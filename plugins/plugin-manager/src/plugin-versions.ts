@@ -40,14 +40,20 @@ const fileOfPlugin = (entries: ReadonlyArray<HistoryEntry>, version: string | nu
 }
 
 /**
- * The versions of one plugin: the history entries that recorded its file, one per content hash, newest first. An entry
+ * What one entry served of a file: its import graph's hash where the host follows imports, so a helper file's edit is a
+ * version of its own, else the file's content hash.
+ */
+const versionIn = (entry: HistoryEntry, file: string): string | undefined => entry.imports?.[file] ?? entry.files[file]
+
+/**
+ * The versions of one plugin: the history entries that recorded its file, one per version hash, newest first. An entry
  * that repeats a content the history already holds is the same version served again, so the newest attempt names it —
  * and it is the live one when that attempt serves.
  */
 const versionsOf = (entries: ReadonlyArray<HistoryEntry>, file: string): ReadonlyArray<HistoryEntry> => {
   const byContent = new Map<string, HistoryEntry>()
   for (const entry of entries) {
-    const content = entry.files[file]
+    const content = versionIn(entry, file)
     if (content === undefined) continue
     const known = byContent.get(content)
     if (known === undefined || known.id < entry.id) byContent.set(content, entry)
@@ -60,15 +66,19 @@ const versionsOf = (entries: ReadonlyArray<HistoryEntry>, file: string): Readonl
  * entry's whole recorded file set, so another plugin's later edit is overwritten (`restored`) and a plugin added since
  * loses its file on disk (`removed`) (`packages/plugin-host/src/plugin-host.ts`, `revertNow`). Empty when the entry and
  * what serves now differ on this plugin's file alone. The serving set is the entry the history marks `active`: that is
- * what the last load wrote to disk, and the page reads no other view of the directory.
+ * what the last load wrote to disk, and the page reads no other view of the directory. A plugin whose own file is
+ * the same changes too when a helper file it shares is written back (`shared`).
  */
 const revertScope = (entries: ReadonlyArray<HistoryEntry>, own: string, entry: HistoryEntry) => {
   const serving = entries.find(other => other.status === 'active')
-  if (serving === undefined) return { restored: [], removed: [] }
+  if (serving === undefined) return { restored: [], shared: [], removed: [] }
   return {
     restored: Object.entries(entry.files)
       .filter(([file, hash]) => file !== own && serving.files[file] !== hash)
       .map(([file]) => fileName(file)),
+    shared: Object.keys(entry.files)
+      .filter(file => file !== own && serving.files[file] === entry.files[file] && versionIn(serving, file) !== versionIn(entry, file))
+      .map(file => fileName(file)),
     removed: Object.keys(serving.files)
       .filter(file => file !== own && entry.files[file] === undefined)
       .map(file => fileName(file)),
@@ -80,8 +90,12 @@ const namesList = (files: ReadonlyArray<string>): string => (files.length < 2 ? 
 
 /** The sentence the revert confirm adds when it also changes another plugin: ` That also restores a and removes b.` */
 const revertScopeText = (entries: ReadonlyArray<HistoryEntry>, own: string, entry: HistoryEntry): string => {
-  const { restored, removed } = revertScope(entries, own, entry)
-  const parts = [...(restored.length === 0 ? [] : [`also restores ${namesList(restored)}`]), ...(removed.length === 0 ? [] : [`removes ${namesList(removed)}`])]
+  const { restored, shared, removed } = revertScope(entries, own, entry)
+  const parts = [
+    ...(restored.length === 0 ? [] : [`also restores ${namesList(restored)}`]),
+    ...(shared.length === 0 ? [] : [`also changes ${namesList(shared)} through the helper files written back`]),
+    ...(removed.length === 0 ? [] : [`removes ${namesList(removed)}`]),
+  ]
   return parts.length === 0 ? '' : ` That ${parts.join(' and ')}.`
 }
 
@@ -92,6 +106,7 @@ export class PluginVersions {
   static readonly fileName = fileName
   static readonly versionWords = versionWords
   static readonly fileOfPlugin = fileOfPlugin
+  static readonly versionIn = versionIn
   static readonly versionsOf = versionsOf
   static readonly revertScopeText = revertScopeText
   static readonly whenText = whenText

@@ -1,8 +1,9 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { agentLoopPlugin } from '@notrecode/agent-loop'
+import { AgentLoopFailure, agentRun } from '@notrecode/agent-loop/contracts'
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
@@ -11,6 +12,7 @@ import { modelsPlugin, scriptedModels, type ScriptedStep } from '@notrecode/mode
 import type { ModelRequest } from '@notrecode/models/contracts'
 import { builtin, local } from '@notrecode/runtime'
 import { onlyBuiltins } from '@notrecode/runtime/testing'
+import { runsCancel } from '@notrecode/runs/contracts'
 import { messagesSend, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
 import { triggersPlugin } from '@notrecode/triggers'
 import { ConfigProvider, Deferred, Effect, Fiber, FileSystem, Layer, Logger, Ref, Schema, type Scope } from 'effect'
@@ -242,6 +244,36 @@ describe('a delegated batch in isolated workspaces', () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
+  it.live('a refused input names the operation and the field, never the value', () =>
+    Effect.gen(function* () {
+      const home = yield* scratchHome
+      const strictCreate = defineOperation({
+        id: 'workspaces.create',
+        kind: 'mutation',
+        input: Schema.Struct({ thread: Schema.String, project: Schema.Literal('elsewhere') }),
+        output: Schema.Struct({ path: Schema.String, base: Schema.String }),
+      })
+      const strict = definePlugin({
+        id: 'fixture-strict-workspace',
+        version: '1.0.0',
+        operations: [strictCreate],
+        setup: Effect.succeed([
+          contribute(strictCreate).impl({ name: 'fixture', strength: 'default', run: () => Effect.succeed({ path: '/tmp/workspace', base: 'main' }) }),
+        ]),
+      })
+      yield* session(
+        { home, plugins: [strict] },
+        Effect.gen(function* () {
+          const parent = yield* parentIn(home)
+          const failure = yield* Effect.flip(delegate({ threadId: parent, workspace: 'isolated' }))
+          assert.strictEqual(failure._tag, 'DelegationFailure')
+          assert.include(failure.message, 'the field `project` is not what workspaces.create accepts')
+          assert.notInclude(`${failure.message} ${failure.hint}`, home, 'the refused value stays out of the text')
+        }),
+      )
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.live('a workspace that fails mid-batch leaves no child thread, workspace or row behind', () =>
     Effect.gen(function* () {
       const home = yield* scratchHome
@@ -259,6 +291,54 @@ describe('a delegated batch in isolated workspaces', () => {
           for (const thread of yield* Ref.get(workspaces.asked)) assert.include(removed, thread, `the workspace asked for ${thread} is removed`)
           assert.deepStrictEqual(yield* Ref.get(workspaces.removedLive), [], 'each child is archived before its workspace is removed')
           assert.lengthOf(yield* childrenOf(parent), 0, 'no delegation row holds a maxChildren slot')
+        }),
+      )
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('an agent whose batch fails half way has the child already at work stopped by force', () =>
+    Effect.gen(function* () {
+      const home = yield* scratchHome
+      const workspaces = yield* ledger
+      const starts = yield* Ref.make(0)
+      const forced = yield* Ref.make<ReadonlyArray<string>>([])
+      const secondStartFails = definePlugin({
+        id: 'fixture-second-start-fails',
+        version: '1.0.0',
+        setup: Effect.succeed([
+          contribute(agentRun).around({
+            name: 'second-fails',
+            wrap: next => input =>
+              Effect.flatMap(
+                Ref.updateAndGet(starts, count => count + 1),
+                count => (count === 2 ? Effect.fail(new AgentLoopFailure({ message: 'no start', hint: 'none' })) : next(input)),
+              ),
+          }),
+          // In line, and inside the guards of both operations: a refused stop never gets here.
+          contribute(runsCancel).around({
+            name: 'forced',
+            wrap: next => input => (input.force === true ? Ref.update(forced, seen => [...seen, input.runId]) : Effect.void).pipe(Effect.andThen(next(input))),
+          }),
+        ]),
+      })
+      yield* session(
+        { home, plugins: [workspaceFixture({ ledger: workspaces }), secondStartFails] },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const parent = yield* parentIn(home)
+          const agent = { id: 'agent:worker', kind: 'agent', onBehalfOf: alice.participant } as const
+          const failed = yield* kernel
+            .invoke(agentDelegate, {
+              threadId: parent,
+              tasks: [
+                { task: 'Task: apples', agent: 'worker' },
+                { task: 'Task: pears', agent: 'worker' },
+              ],
+              workspace: 'isolated',
+            })
+            .pipe(withInvocation({ participant: agent, scope: { thread: parent }, correlationId: 'undo' }), Effect.flip)
+          assert.include(failed.message, 'no start', 'the batch failed at its second start')
+          assert.lengthOf(yield* Ref.get(forced), 1, 'the undo stops the one child that had started')
         }),
       )
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

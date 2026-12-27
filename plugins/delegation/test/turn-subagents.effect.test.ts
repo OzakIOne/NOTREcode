@@ -210,14 +210,39 @@ describe('the subagents under a turn', () => {
       s.expect(part('run-b', 'outcome')).toHaveAttribute('data-state', 'failed')
       // A CLI subagent's step is its CLI's own: the row says only that it runs.
       s.expect(part('toolu_1', 'outcome')).toHaveText('Running')
-      s.expect(row('toolu_1')).toHaveAttribute('aria-label', 'Map delegation: Map the delegation plugin, Running, 1m 05s')
-      s.expect(part('toolu_1', 'duration')).toHaveText('1m 05s')
+      s.expect(row('toolu_1')).toHaveAttribute('aria-label', 'Map delegation: Map the delegation plugin, Running, 1m in all · last step 1m ago')
+      s.expect(part('toolu_1', 'duration')).toHaveText('1m in all · last step 1m ago')
       // Every row shows whether it is open: a chevron that points down (opens here), turned up by its aria-expanded, never
       // a right arrow (that one would promise a page).
       for (const id of ['run-a', 'run-b', 'toolu_1']) s.expect(part(id, 'chevron')).toHaveAttribute('class', new RegExp(iconMasks.chevronDown, 'u'))
       assert.include([...s.subscriptions], 'tick')
-      s.subscription('tick', TurnSubagentsMessage.Ticked({ now: 70_000 }))
-      s.expect(part('toolu_1', 'duration')).toHaveText('1m 09s')
+      s.subscription('tick', TurnSubagentsMessage.Ticked({ now: 130_000 }))
+      s.expect(part('toolu_1', 'duration')).toHaveText('2m in all · last step 2m ago')
+    }),
+  )
+
+  // Owner 2026-12-25: the time since the last step, and how long the subagent has existed; a narrow row opens to the second.
+  it.effect('a live row says how long it has existed and when its last step was; its opened row repeats both', () =>
+    Effect.gen(function* () {
+      const day = 86_400_000
+      const now = 3 * day
+      const child: TurnChild = { ...delegated, id: 'run-l', state: 'running', result: null, detail: null, finishedAt: null, startedAt: day }
+      const whole = (row: TurnChild) => SubagentLabels.liveTimes(row, now).whole
+      const minutes = (count: number) => now - count * 60_000
+      assert.strictEqual(whole({ ...child, stateSince: minutes(50), lastStepAt: minutes(14) }), '2d in all · last step 14m ago')
+      assert.strictEqual(
+        whole({ ...child, stateSince: minutes(3), lastStepAt: minutes(14) }),
+        '2d in all · last step 3m ago',
+        'a new turn is newer than its old step',
+      )
+      assert.strictEqual(whole(child), '2d in all', 'an unknown last step is not said, nor its age in its place')
+      const stepped: TurnChild = { ...cli, startedAt: day, steps: [{ kind: 'text', text: 'Read a file', state: 'finished', at: minutes(9) }] }
+      assert.strictEqual(whole(stepped), '2d in all · last step 9m ago')
+
+      const s = yield* loaded([cli])
+      s.expect(part('toolu_1', 'times')).toBeAbsent()
+      s.click(row('toolu_1'))
+      s.expect(Locator.attr('data-part', 'times')).toHaveText('Time1m in all · last step 1m ago')
     }),
   )
 
@@ -263,6 +288,13 @@ describe('the subagents under a turn', () => {
       s.expect(part('run-w', 'outcome')).toHaveText('Waiting · Run the unit tests')
       s.expect(part('run-w', 'glyph')).toHaveAttribute('class', new RegExp(iconMasks.clock, 'u'))
       s.expect(row('run-w')).toHaveAttribute('data-state', 'waiting')
+      // The command a wait watches is a detail: only the opened row has it.
+      const polls = yield* loaded([{ ...parked, waitingOn: '“The dialog is on main”', waitDetail: 'poll landq.sh status every 60s' }])
+      polls.expect(part('run-w', 'outcome')).toHaveText('Waiting for: “The dialog is on main”')
+      polls.click(row('run-w'))
+      polls
+        .expect(Locator.inside(Locator.attr('id', 'turn-subagent-body-run-w'), Locator.attr('data-part', 'detail')))
+        .toHaveText(/poll landq\.sh status every 60s/u)
     }),
   )
 
@@ -290,7 +322,7 @@ describe('the subagents under a turn', () => {
       const head = Locator.attr('data-part', 'summary')
       s.expect(Locator.attr('data-part', 'preview')).toBeAbsent()
       s.click(head)
-      s.expect(Locator.attr('data-preview', 'a')).toHaveText('claude-opus-5-51m 00s')
+      s.expect(Locator.attr('data-preview', 'a')).toHaveText('claude-opus-5-51m')
       s.expect(Locator.attr('data-preview', 'c')).toExist()
       s.expect(Locator.attr('data-preview', 'd')).toBeAbsent()
       s.expect(Locator.attr('data-part', 'preview-more')).toHaveText('+1')
@@ -646,6 +678,20 @@ describe('the subagents under a turn', () => {
       s.expect(head).toHaveAttribute('aria-label', '3 subagents · 2 running · 1 finished')
       reads([])
       s.expect(head).toBeAbsent()
+    }),
+  )
+
+  it.effect('a press on the band’s button asks the row open; the person’s own later fold stays', () =>
+    Effect.gen(function* () {
+      const { s } = yield* docked({ threadId: 'asked', rows: [child('a')] })
+      s.expect(head).toHaveAttribute('aria-expanded', 'false')
+      assert.include([...s.subscriptions], Subscription.keyOf('asked', ['p1', 'asked'] as const))
+      s.subscription(Subscription.keyOf('asked', ['p1', 'asked'] as const), TurnSubagentsMessage.Opened())
+      s.expect(head).toHaveAttribute('aria-expanded', 'true')
+      s.click(head)
+      s.expect(head).toHaveAttribute('aria-expanded', 'false')
+      const reload = yield* docked({ threadId: 'asked', rows: [child('a')] })
+      reload.s.expect(head).toHaveAttribute('aria-expanded', 'false')
     }),
   )
 

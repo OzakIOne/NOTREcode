@@ -10,7 +10,7 @@ import { builtinOperations } from '../src/exposed/builtin-operations.gen.ts'
  * The registry still carries undescribed flags (the cap below). It only goes down: annotate the Schema field and lower the
  * number in the same change, never raise it.
  */
-const undescribed = 579
+const undescribed = 578
 
 const blankFlags = () =>
   builtinOperations.flatMap(operation =>

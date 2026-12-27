@@ -12,6 +12,7 @@ import { triggersFire, triggersGet } from '@notrecode/triggers/contracts'
 import { agent, human } from '@notrecode/kernel-test/invocation'
 import { ConfigProvider, Effect, FileSystem, Layer, Option, Path, Schema, type Scope, Stream } from 'effect'
 import { decide, prStewardCheck, prStewardList, prStewardMerge, prStewardPlugin, prStewardStatus, prStewardStop, prStewardWatch } from '../src/index.ts'
+import { summarize } from '../src/decide.ts'
 import type { PrView } from '../src/gh.ts'
 
 const NoConfig = Schema.Struct({})
@@ -114,6 +115,13 @@ describe('pr-steward decisions', () => {
     assert.deepStrictEqual(quiet.plan, { _tag: 'Act', wake: null, updateBranch: false })
     assert.deepStrictEqual(decide({ previous: first.seen, view: { ...basePr, state: 'MERGED' }, config: steward }).plan, { _tag: 'Stop', phase: 'merged' })
   })
+
+  it('says nothing about a review GitHub has no decision for: `gh` prints an empty one', () => {
+    const steward = { ...config, threadId: 't1' }
+    const { seen } = decide({ previous: null, view: { ...basePr, reviewDecision: '' }, config: steward })
+    assert.strictEqual(seen?.pr.review, null)
+    assert.notInclude(summarize(steward, 'watching', seen?.pr ?? null), 'review')
+  })
 })
 
 describe('pr-steward', () => {
@@ -199,10 +207,13 @@ describe('pr-steward', () => {
             const trigger = yield* kernel.invoke(triggersGet, { id: 'pr-steward-acme-app-12' })
             assert.deepStrictEqual(
               [trigger.source.type, trigger.action],
-              ['github.pr', { _tag: 'Invoke', operation: 'prSteward.check', input: { id: 'acme/app#12' } }],
+              ['github.pr', { _tag: 'Invoke', operation: 'prSteward.check', input: { id: 'acme/app#12', threadId: thread.id } }],
             )
             const [ciReply] = yield* replies(1)
             assert.include(ciReply === undefined ? '' : textOf(ciReply), 'Failing checks on aaaaaaa: lint')
+
+            const elsewhere = yield* Effect.flip(kernel.invoke(prStewardCheck, { id: 'acme/app#12', threadId: 'another-thread' }))
+            assert.strictEqual(elsewhere._tag, 'StewardNotFound', 'a call that names a thread the steward does not wake checks nothing')
 
             // A review lands and the base moved: the trigger's action (fired here as its source would) checks again.
             yield* setPr({
@@ -251,6 +262,14 @@ describe('pr-steward', () => {
               'merged',
               'stopped',
             ])
+            const relayed = yield* Effect.flip(
+              kernel
+                .invoke(prStewardMerge, { id: 'acme/app#12', approved: true })
+                .pipe(Effect.provideService(CurrentInvocation, human('bob', { onBehalfOf: { id: 'alice', kind: 'human' } }))),
+            )
+            assert.strictEqual(relayed._tag, 'MergeRefused')
+            assert.include(relayed.message, 'only a person merges')
+
             return Option.none()
           }),
         )

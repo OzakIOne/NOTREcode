@@ -23,6 +23,7 @@
   "dependencies": {
     "@effect/ui": "catalog:",
     "@effect/ui-kit": "catalog:",
+    "@notrecode/agent-runtime-contracts": "workspace:*",
     "@notrecode/cli-plugin": "workspace:*",
     "@notrecode/design": "workspace:*",
     "@notrecode/events-bus": "workspace:*",

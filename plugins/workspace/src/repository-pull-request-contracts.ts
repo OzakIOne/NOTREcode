@@ -1,0 +1,188 @@
+import { defineOperation } from '@notrecode/kernel/operation'
+import { Schema } from 'effect'
+import { PullRequestRefused } from './pull-request-contracts.ts'
+export { PullRequestRefused } from './pull-request-contracts.ts'
+
+const AbsolutePath = Schema.Trimmed.check(Schema.isNonEmpty()).annotate({
+  description: 'Absolute path of a repository on the machine that runs this call.',
+})
+
+/** The three states a forge reports for a pull request: GitHub and GitLab both distinguish merged from closed. */
+const PullRequestState = Schema.Literals(['open', 'closed', 'merged'])
+
+/** What `vcs.pullRequest.overview` and `vcs.pullRequest.search` filter on: open, closed or all. */
+export const PullRequestFilter = Schema.Literals(['open', 'closed', 'all'])
+export type PullRequestFilter = typeof PullRequestFilter.Type
+
+/** How the forge's checks rollup reads: passing, failing, pending, none at all, or unknown when the forge could not say. */
+export const PullRequestChecks = Schema.Literals(['passing', 'failing', 'pending', 'none', 'unknown'])
+export type PullRequestChecks = typeof PullRequestChecks.Type
+
+/** One check's own state in a pull request detail. */
+export const PullRequestCheckState = Schema.Literals(['passing', 'failing', 'pending', 'unknown'])
+export type PullRequestCheckState = typeof PullRequestCheckState.Type
+
+/** One pull request as a repository list shows it. A value the forge does not supply is null or unknown, never zero. */
+export const PullRequestRow = Schema.Struct({
+  number: Schema.Int.check(Schema.isGreaterThan(0)),
+  title: Schema.String,
+  url: Schema.String,
+  state: PullRequestState,
+  draft: Schema.Boolean,
+  author: Schema.NullOr(Schema.String),
+  head: Schema.String,
+  base: Schema.String,
+  headCommit: Schema.NullOr(Schema.String),
+  mergeCommit: Schema.NullOr(Schema.String),
+  additions: Schema.NullOr(Schema.Int),
+  deletions: Schema.NullOr(Schema.Int),
+  checks: PullRequestChecks,
+  failingChecks: Schema.Array(Schema.String),
+  reviewDecision: Schema.NullOr(Schema.String),
+  updatedAt: Schema.Int,
+  mergedAt: Schema.NullOr(Schema.Int),
+})
+export type PullRequestRow = typeof PullRequestRow.Type
+
+/** One file a pull request changes. Lines are null when the forge does not report them (GitLab). */
+export const PullRequestFile = Schema.Struct({
+  path: Schema.String,
+  status: Schema.String,
+  additions: Schema.NullOr(Schema.Int),
+  deletions: Schema.NullOr(Schema.Int),
+})
+export type PullRequestFile = typeof PullRequestFile.Type
+
+/** One check in a pull request detail, with its own state and when it started and completed. */
+export const PullRequestCheck = Schema.Struct({
+  name: Schema.String,
+  state: PullRequestCheckState,
+  startedAt: Schema.NullOr(Schema.Int),
+  completedAt: Schema.NullOr(Schema.Int),
+  url: Schema.NullOr(Schema.String),
+})
+export type PullRequestCheck = typeof PullRequestCheck.Type
+
+/** One match from a multi-repository search. */
+export const PullRequestSearchHit = Schema.Struct({
+  number: Schema.Int.check(Schema.isGreaterThan(0)),
+  title: Schema.String,
+  state: PullRequestState,
+  author: Schema.NullOr(Schema.String),
+  url: Schema.String,
+  updatedAt: Schema.Int,
+})
+export type PullRequestSearchHit = typeof PullRequestSearchHit.Type
+
+/**
+ * The project page's read, beside `vcs.pullRequest.list`: that one asks through this machine's `gh` sign-in, so only the
+ * owner's own page may call it. This one spends only the token configured for the forge, so agents may call it too, and it
+ * reads GitLab as well. One operation for both would hand the owner's sign-in to every caller or take the page's away.
+ */
+export const vcsPullRequestOverview = defineOperation({
+  id: 'vcs.pullRequest.overview',
+  kind: 'query',
+  exposure: ['admin'],
+  description:
+    'Pull requests of one repository, newest update first, read from its GitHub or GitLab forge with the configured token: state, draft flag, author, head and base branches, head and merge commits, added and deleted lines, review decision, and a checks rollup with the failing check names. Values the forge does not report (GitLab lines, checks) read null or unknown, never zero. `maxAge` serves an in-memory answer keyed by repository and state while it is that fresh. Read-only: it changes nothing in the repository or on the forge.',
+  input: Schema.Struct({
+    root: AbsolutePath,
+    state: Schema.optionalKey(PullRequestFilter).annotate({
+      description: 'State filter: `open`, `closed` (merged included) or `all`. Defaults to `open`.',
+    }),
+    maxAge: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).annotate({
+      description: 'Serve a cached answer at most this many milliseconds old, keyed by repository and state. Omitted reads the forge again.',
+    }),
+  }),
+  output: Schema.Struct({
+    /** Absolute path of the repository root that was read. */
+    root: Schema.String,
+    /** When the forge answered, epoch milliseconds; a cache hit keeps the original read time so its age shows. */
+    readAt: Schema.Int,
+    /** The repository as the forge names it: `owner/repository` for GitHub, the project path for GitLab. */
+    slug: Schema.String,
+    rows: Schema.Array(PullRequestRow).check(Schema.isMaxLength(50)),
+  }),
+  error: PullRequestRefused,
+})
+
+export const vcsPullRequestGet = defineOperation({
+  id: 'vcs.pullRequest.get',
+  kind: 'query',
+  exposure: ['admin'],
+  description:
+    'One pull request of a repository in full: its row as `vcs.pullRequest.overview` reports it, its description, up to 100 changed files with added and deleted lines when the forge reports them (null for GitLab), and every check with its state, start and completion times and link. `filesCapped` says more files exist past the 100 listed. Read-only.',
+  input: Schema.Struct({
+    root: AbsolutePath,
+    number: Schema.Int.check(Schema.isGreaterThan(0)).annotate({ description: 'The pull request number (GitHub) or merge request iid (GitLab).' }),
+  }),
+  output: Schema.Struct({
+    row: PullRequestRow,
+    body: Schema.String,
+    files: Schema.Array(PullRequestFile).check(Schema.isMaxLength(100)),
+    filesCapped: Schema.Boolean,
+    checks: Schema.Array(PullRequestCheck),
+  }),
+  error: PullRequestRefused,
+})
+
+export const vcsPullRequestSearch = defineOperation({
+  id: 'vcs.pullRequest.search',
+  kind: 'query',
+  exposure: ['admin'],
+  description:
+    'Search pull requests by text across repositories (the given `roots`, else every known project): GitHub issue search restricted to this repository\u2019s pull requests, GitLab merge request search. Returns up to `limit` matches and, for each repository that could not be read, an `unread` entry with its reason and the one next step, never a silent gap. Read-only.',
+  input: Schema.Struct({
+    query: Schema.String.check(Schema.isNonEmpty()).annotate({ description: 'Text to find in pull request titles and descriptions.' }),
+    roots: Schema.optionalKey(
+      Schema.Array(AbsolutePath)
+        .check(Schema.isMinLength(1), Schema.isMaxLength(50))
+        .annotate({ description: 'Repositories to search; omitted searches every known project (`projects.list`).' }),
+    ),
+    state: Schema.optionalKey(PullRequestFilter).annotate({
+      description: 'State filter: `open`, `closed` (merged included) or `all`. Omitted searches every state.',
+    }),
+    limit: Schema.optionalKey(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })).annotate({ description: 'Most matches to return. Defaults to 20.' }),
+    ),
+  }),
+  output: Schema.Struct({
+    hits: Schema.Array(
+      Schema.Struct({
+        /** Absolute path of the repository root the match came from. */
+        root: Schema.String,
+        /** The repository folder name. */
+        project: Schema.String,
+        ...PullRequestSearchHit.fields,
+      }),
+    ).check(Schema.isMaxLength(50)),
+    unread: Schema.Array(
+      Schema.Struct({
+        root: Schema.String,
+        reason: Schema.String,
+        hint: Schema.String,
+      }),
+    ),
+  }),
+  error: PullRequestRefused,
+})
+
+export const vcsLastFetch = defineOperation({
+  id: 'vcs.lastFetch',
+  kind: 'query',
+  exposure: ['ui'],
+  description:
+    'When a repository last fetched from its remote: on jj the newest `op log` operation whose description starts `fetch from git remote`, its end time; on git the modification time of `FETCH_HEAD`. Nothing found says `at: null` and `source: none` (never fetched), never a guessed time. Read-only.',
+  input: Schema.Struct({ root: AbsolutePath }),
+  output: Schema.Struct({
+    /** Absolute path of the repository root that was read. */
+    root: Schema.String,
+    vcs: Schema.Literals(['jj', 'git']),
+    /** Epoch milliseconds of the newest fetch, or null when the repository never fetched. */
+    at: Schema.NullOr(Schema.Int),
+    source: Schema.Literals(['jj-op-log', 'git-fetch-head', 'none']),
+  }),
+  error: PullRequestRefused,
+})
+
+export const repositoryPullRequestOperations = [vcsPullRequestOverview, vcsPullRequestGet, vcsPullRequestSearch, vcsLastFetch] as const

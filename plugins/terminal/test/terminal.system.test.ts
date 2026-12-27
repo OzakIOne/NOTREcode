@@ -8,11 +8,12 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { processesList, processesLogs, processesShutdown } from '@notrecode/processes/contracts'
 import { processesPlugin, processesSupervisorPlugin } from '@notrecode/processes'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
-import { ConfigProvider, Deferred, Effect, Fiber, FileSystem, Path, Stream } from 'effect'
+import { ConfigProvider, Deferred, Effect, Fiber, FileSystem, Path, Schema, Stream } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
 import { terminalClose, terminalFollow, terminalInput, terminalList, terminalOpen, terminalRun } from '../src/contracts.ts'
 import { inputPieces } from '../src/run-in-terminal.ts'
 import { terminalPlugin, type TerminalOptions } from '../src/plugin.ts'
+import { runCodeBlock } from '../src/ui-metadata.ts'
 
 /** Reads a follow until its output holds `needle`: the shell's own echo is the signal, never a timer. */
 const outputUntil = (stream: Stream.Stream<{ readonly _tag: string; readonly text?: string }, unknown>, needle: string) =>
@@ -473,6 +474,53 @@ describe('terminal on a real supervisor', () => {
           kernel.invoke(processesShutdown, { confirm: true }).pipe(Effect.ignore),
         )
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    30_000,
+  )
+
+  // What a code block sends: its own declaration, its templates filled as the page fills them (owner ask ^ekhmzxqr).
+  it.live(
+    'Run in terminal runs a code block at the thread’s workspace root, wherever its shell moved to',
+    () =>
+      withTerminalRun({}, ({ kernel, root }) =>
+        Effect.gen(function* () {
+          const size = { cols: 200, rows: 20 }
+          const cursorOf = (name: string) => Effect.map(kernel.invoke(processesLogs, { name, tail: 1 }), logs => logs.cursor)
+          /** A press on the block's button: its declared input with the page's facts, and the open terminal's key. */
+          const asPressed = (text: string) =>
+            Schema.decodeUnknownSync(terminalRun.input)(
+              Object.fromEntries([
+                ...Object.entries(runCodeBlock.input).map(
+                  ([key, value]) => [key, typeof value === 'string' ? value.replaceAll('{threadId}', 't1').replaceAll('{text}', text) : value] as const,
+                ),
+                ['open', ['a']],
+              ]),
+            )
+          const a = yield* kernel.invoke(terminalOpen, { thread: 't1', key: 'a', size })
+          const at = yield* cursorOf(a.name)
+          yield* kernel.invoke(terminalInput, { name: a.name, data: 'cd / && echo "moved $((6*3))"\r' })
+          yield* outputUntil(kernel.stream(terminalFollow, { name: a.name, from: at }), 'moved 18')
+          const run = yield* kernel.invoke(terminalRun, asPressed('echo "root $PWD"'))
+          assert.strictEqual(run.key, 'a')
+          const seen = yield* outputUntil(kernel.stream(terminalFollow, { name: a.name }), `root ${root}`)
+          assert.include(String(seen), `root ${root}`)
+
+          // A block that opens with an empty line and a note still runs its command at the root, and the shell takes the
+          // next press after it.
+          const noted = yield* kernel.invoke(terminalRun, asPressed('\n# a note about it\necho "noted $PWD"'))
+          assert.strictEqual(noted.key, 'a')
+          yield* outputUntil(kernel.stream(terminalFollow, { name: a.name }), `noted ${root}`)
+
+          // A background job is the block's first line: bash would put a `cd … && … &` list in the background whole, and
+          // the lines after it would run in the folder the shell was in.
+          const away = yield* cursorOf(a.name)
+          yield* kernel.invoke(terminalInput, { name: a.name, data: 'cd / && echo "away $((6*3))"\r' })
+          yield* outputUntil(kernel.stream(terminalFollow, { name: a.name, from: away }), 'away 18')
+          const background = yield* kernel.invoke(terminalRun, asPressed('sleep 1 &\necho "after-bg $PWD"'))
+          assert.strictEqual(background.key, 'a')
+          const afterBackground = String(yield* outputUntil(kernel.stream(terminalFollow, { name: a.name }), 'after-bg '))
+          assert.include(afterBackground, `after-bg ${root}`)
+        }),
+      ),
     30_000,
   )
 

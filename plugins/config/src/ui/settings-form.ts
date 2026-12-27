@@ -3,7 +3,16 @@ import { Html } from '@effect/ui/html'
 import { Button } from '@effect/ui-kit'
 import { configGet, configSchema, configSet, configUnset, EffectiveSetting, PluginSettings, SettingInfo } from '@notrecode/config/contracts'
 import { Effect, Option, Record, Schema, Stream } from 'effect'
-import { InstallationVersion, installationVersion, type PluginDetail, pluginsConfigure, pluginsInfo } from '@notrecode/plugin-manager/contracts'
+import {
+  type IncomingRevision,
+  InstallationVersion,
+  installationUpdates,
+  installationVersion,
+  type PluginDetail,
+  pluginsConfigure,
+  pluginsInfo,
+  UpdateStatus,
+} from '@notrecode/plugin-manager/contracts'
 import { PluginVersions } from '@notrecode/plugin-manager/plugin-versions'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { PanelParts } from '@notrecode/web-plugin/panel'
@@ -18,7 +27,7 @@ import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { settingLabel } from '@notrecode/web-plugin/settings-form/labels'
 import { descriptionNodes, fieldId, shapeControl } from '@notrecode/web-plugin/settings-form/controls'
-import { type Shape, SettingShape, type SourceItem } from '@notrecode/web-plugin/settings-form/shape'
+import { RegionSlotItem, type Shape, SettingShape, type SourceItem } from '@notrecode/web-plugin/settings-form/shape'
 import { SettingSource } from '@notrecode/runtime-contracts/settings'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import type { UiContribution } from '@notrecode/runtime-contracts/ui'
@@ -55,12 +64,12 @@ export const ConfigMessage = UiSchema.TaggedEnum({
     themes: Schema.Array(ThemeCard),
     /** Which notrecode this is (`installation.version`), for General's About; absent when nothing answered. */
     version: Schema.optionalKey(InstallationVersion),
+    /** What its checkout runs against its remote (`installation.updates`), for About's latest release; absent when nothing answered. */
+    latest: Schema.optionalKey(UpdateStatus),
     /** The profile that applies here (`profiles.list`); absent when nothing answered. */
     profile: Schema.optionalKey(Schema.NullOr(ProfileTarget)),
     /** The slot items the registry holds, by slot, as their plugins declare them (`ui.contributions`). */
-    slotItems: Schema.optionalKey(
-      Schema.Record(Schema.String, Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String, plugin: Schema.String }))),
-    ),
+    slotItems: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(RegionSlotItem))),
     /** Each plugin's name, by id: what a region card shows beside an item. */
     pluginNames: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   },
@@ -95,6 +104,8 @@ export const ConfigMessage = UiSchema.TaggedEnum({
   RegistryChanged: { version: Schema.Number },
   /** An Appearance card or the Motion switch: the page's theme command paints and saves it. */
   ChoseTheme: ThemeChoice,
+  /** About's next step: the page opens Update NOTREcode, the view that moves this installation's checkout. */
+  OpenedUpdate: {},
   /**
    * The theme the picker's preview pane draws (the pointer or the focus moved to it), `null` for none: the pane alone
    * repaints, so looking at a theme costs no page repaint until a pick.
@@ -111,9 +122,14 @@ export type ConfigMessage = typeof ConfigMessage.Type
 
 /**
  * What the form asks of the page: Appearance's choice goes to the page's one theme command (`page.theme.choose`, the
- * rail switch's and the palette's), which paints at once and saves `web.theme`; the form only shows it as chosen.
+ * rail switch's and the palette's), which paints at once and saves `web.theme`; the form only shows it as chosen. About's
+ * next step opens the view that moves this installation (`kind`, a panel the layout registered), which the page opens the
+ * one way every island asks for a panel.
  */
-export const ConfigEvents = UiSchema.TaggedEnum({ ThemeChose: ThemeChoice })
+export const ConfigEvents = UiSchema.TaggedEnum({
+  ThemeChose: ThemeChoice,
+  OpenedPanel: { kind: Schema.NonEmptyString, params: Schema.Record(Schema.String, Schema.Json) },
+})
 type ConfigEvents = typeof ConfigEvents.Type
 
 const savedNotice = (result: Pick<typeof configSet.output.Type, 'key' | 'live' | 'note' | 'restartRequired'>) =>
@@ -133,7 +149,7 @@ const configRead = () =>
     changes: changeEvents({ settings: () => true }),
     read: Effect.gen(function* () {
       const client = yield* KernelClient
-      const [schema, values, entries, plugins, version, profile] = yield* Effect.all(
+      const [schema, values, entries, plugins, version, latest, profile] = yield* Effect.all(
         [
           client.invoke(configSchema, {}),
           client.invoke(configGet, {}),
@@ -143,6 +159,9 @@ const configRead = () =>
           client.invoke(pluginsList, {}).pipe(Effect.orElseSucceed(() => [])),
           // Which notrecode this is, for General's About: the same answer the CLI and agents get.
           client.invoke(installationVersion, {}).pipe(Effect.option),
+          // What that checkout runs against its remote, for About's latest release: the answer Update NOTREcode reads,
+          // which never fetches (only a person's Check for updates does) so a Settings page asks no service anything.
+          client.invoke(installationUpdates, {}).pipe(Effect.option),
           // The profile Saving to names; without the config plugin's profiles the picker offers this machine only.
           SaveTargets.load(client),
         ],
@@ -157,9 +176,10 @@ const configRead = () =>
         pluginNames: Object.fromEntries(plugins.map(plugin => [plugin.id, plugin.name] as const)),
       }
 
-      return Option.match(version, {
-        onNone: () => ConfigMessage.Loaded(loaded),
-        onSome: answer => ConfigMessage.Loaded({ ...loaded, version: answer }),
+      return ConfigMessage.Loaded({
+        ...loaded,
+        ...(Option.isSome(version) ? { version: version.value } : {}),
+        ...(Option.isSome(latest) ? { latest: latest.value } : {}),
       })
     }),
     failed: error => ConfigMessage.Failed({ message: describeError(error) }),
@@ -341,11 +361,13 @@ const ConfigModel = Schema.Struct({
   outside: Schema.Array(Schema.String),
   /** Which notrecode this is, for General's About; `null` until read. */
   version: Schema.NullOr(InstallationVersion),
+  /** What its checkout runs against its remote, for About's latest release; `null` until read, or when the read failed. */
+  latest: Schema.NullOr(UpdateStatus),
   /** The ids each declared source listed, by source; `null`: unreadable, so its lists stay free text. */
   sources: Schema.Record(Schema.String, Schema.NullOr(Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })))),
   settings: Schema.Array(EffectiveSetting),
   /** The slot items the registry holds, by slot, as their plugins declare them (`ui.contributions`). */
-  slotItems: Schema.Record(Schema.String, Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String, plugin: Schema.String }))),
+  slotItems: Schema.Record(Schema.String, Schema.Array(RegionSlotItem)),
   /** Each plugin's name, by id: the caption beside a region item. */
   pluginNames: Schema.Record(Schema.String, Schema.String),
   /** The themes Appearance offers: the built-in ones, then the contributed ones. */
@@ -413,9 +435,16 @@ const shapeFor = (info: SettingInfo): Shape => {
 
 /** The slot items the registry holds, by slot, in their declared order: what Page regions names its rows from. */
 const slotItemsOf = (entries: ReadonlyArray<UiContribution>) => {
-  const bySlot: { [slot: string]: Array<{ readonly id: string; readonly title: string; readonly plugin: string }> } = {}
+  const bySlot: { [slot: string]: Array<RegionSlotItem> } = {}
   for (const entry of entries)
-    if (entry._tag === 'SlotItem') (bySlot[entry.slot] ??= []).push({ id: entry.id, title: entry.title ?? entry.id, plugin: entry.plugin })
+    if (entry._tag === 'SlotItem')
+      (bySlot[entry.slot] ??= []).push({
+        id: entry.id,
+        title: entry.title ?? entry.id,
+        plugin: entry.plugin,
+        ...(entry.rank === undefined ? {} : { rank: entry.rank }),
+        ...(entry.hiddenByDefault === true ? { hiddenByDefault: true } : {}),
+      })
   return bySlot
 }
 
@@ -744,15 +773,36 @@ const styles = {
     margin: 0,
     paddingBlock: 1.5,
     fontSize: 'md',
-    '& dt': { color: 'fg-muted' },
+    // A term sits on its value's line, even where the value is a link with a phone's 44 px target (`commit`): without it
+    // the term reads at the top of that box, a line above the words it names.
+    '& dt': { color: 'fg-muted', alignSelf: 'center' },
     '& dd': { margin: 0, overflowWrap: 'anywhere', fontVariantNumeric: 'tabular-nums' },
   }),
+  // Two facts on one line (a commit and its time): both on the middle of it, and a phone keeps the 44 px target of the link.
+  fact: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.5 }),
   commit: css.class({
     fontFamily: 'mono',
     fontSize: 'sm',
     color: 'accent',
     _hover: { textDecoration: 'underline' },
     phone: { display: 'inline-flex', alignItems: 'center', minHeight: '44px' },
+  }),
+  // A view a state names, pressable in the sentence itself, so the words that name the next step are the step.
+  // Underlined at rest, because a word inside a sentence is not a link otherwise; a phone's 44 px press area reaches over
+  // the line without spacing it (the message list's tally link).
+  panelOpener: css.class({
+    padding: 0,
+    border: 'none',
+    backgroundColor: 'transparent',
+    color: 'accent',
+    font: 'inherit',
+    textDecorationLine: 'underline',
+    textUnderlineOffset: '2px',
+    cursor: 'pointer',
+    _hover: { color: 'accent-ink' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '2px' },
+    position: 'relative',
+    phone: { '&::after': { content: '""', position: 'absolute', insetInline: '-4px', insetBlock: '-14px' } },
   }),
 }
 
@@ -770,6 +820,7 @@ const generalTopics: ReadonlyArray<{
       { key: 'web.settingsOpensIn', label: 'Open Settings in' },
       { key: 'web.maxTabs', label: 'Maximum open tabs' },
       { key: 'web.busyEnter', label: 'Enter while a turn runs' },
+      { key: 'web.afterSend', label: 'After you send a message' },
       { key: 'web.forceStopAfter', label: 'Offer Force stop after', unit: 's' },
       { key: 'web.reloadOnUpdate', label: 'Reload onto a new build by itself' },
     ],
@@ -1242,11 +1293,94 @@ const appearanceView = ConfigDef.fragment((h, model: ConfigModel, info: SettingI
     )
 })
 
+/** The newest revision this installation fetched but does not run: one to fetch, else one an update left for its restart. */
+const latestRevision = (latest: UpdateStatus): IncomingRevision | null => latest.incoming[0] ?? latest.notRunning[0] ?? null
+
 /**
- * General's About: which notrecode this is, from `installation.version` (the CLI and agents ask the same operation). A
- * commit links to its GitHub page; what nobody could tell reads as unknown, never as missing (golden rule 19).
+ * One plain state for About, in Update NOTREcode's words: the words before the view it names and the words after it. A
+ * read that did not answer, a remote nobody fetched and an install that runs from no checkout each say so instead of
+ * reading as up to date.
  */
-const aboutView = ConfigDef.fragment((h, version: InstallationVersion) =>
+interface AboutState {
+  readonly before: string
+  /** `null` when the state names no view: nothing in it is pressable. */
+  readonly after: string | null
+}
+
+/** What About says now, and the view it names when the state has a step. */
+const aboutState = (latest: UpdateStatus | null): AboutState => {
+  /** A state that names no view: nothing in it is a step. */
+  const flat = (words: string) => ({ before: words, after: null })
+  if (latest === null) return { before: 'Not checked yet: ', after: ' reads the checkout this installation runs from' }
+  // A release binary, npm or nix install has no checkout: that reason already names what updates it instead.
+  if (latest.unavailable !== null) return flat(latest.checkout === null ? latest.unavailable : `Not checked yet. ${latest.unavailable}`)
+  const checkout = latest.checkout
+  if (checkout === null) return flat('No checkout to update')
+  if (latest.behind > 0) {
+    const revisions = TextKit.plural({ count: latest.behind, one: 'new revision' })
+    return latest.canApply
+      ? { before: `${revisions} for NOTREcode: review in `, after: ', then Update…' }
+      : { before: `${revisions} for NOTREcode: `, after: ' names what holds it back' }
+  }
+  // An update moved the checkout, and the server keeps the code it started with until a restart runs the new one.
+  if (latest.restart > 0)
+    return {
+      before: `${TextKit.plural({ count: latest.restart, one: 'revision' })} in the checkout this server does not run yet: Restart server in `,
+      after: '',
+    }
+  return flat(`Up to date with ${checkout.remote}/${checkout.branch}`)
+}
+
+/** About's one plain state; the view it names is the step, pressable in the sentence (`#config-version-next`). */
+const aboutStateView = ConfigDef.fragment((h, latest: UpdateStatus | null) => {
+  const state = aboutState(latest)
+  if (state.after === null) return state.before
+  return [
+    state.before,
+    h.button
+      .attr('type', 'button')
+      .attr('id', 'config-version-next')
+      .class(styles.panelOpener)
+      .on('click', () => ConfigMessage.OpenedUpdate())
+      .children('Update NOTREcode'),
+    state.after,
+  ]
+})
+
+/** The latest release's commit and time beside the installed ones: its page when the remote names one, its id alone else. */
+const latestReleaseView = ConfigDef.fragment((h, latest: UpdateStatus) => {
+  const revision = latestRevision(latest)
+  if (revision === null) return []
+  const repository = latest.checkout?.repositoryUrl ?? null
+  // The installed commit above reads 12 characters: both do, so the two are read the same way.
+  const short = revision.commit.slice(0, 12)
+  return [
+    h.dt.children('Latest fetched'),
+    h.dd
+      .class(styles.fact)
+      .children(
+        repository === null
+          ? h.span.attr('id', 'config-version-latest').class(styles.commit).children(short)
+          : h.a
+              .attr('id', 'config-version-latest')
+              .attr('href', `${repository}/commit/${revision.commit}`)
+              .attr('target', '_blank')
+              .attr('rel', 'noreferrer noopener')
+              .class(styles.commit)
+              .children(short),
+        h.span.attr('id', 'config-version-latest-when').class(styles.source).children(PluginVersions.whenText(revision.at)),
+      ),
+  ]
+})
+
+/**
+ * General's About: which notrecode this is, from `installation.version`, then the latest release it does not run, from
+ * `installation.updates` — the two operations the CLI and agents ask, so the page reads no service of its own and touches
+ * no network (that answer never fetches: only a person's Check for updates does). A commit links to its GitHub page and a
+ * time reads as every other time in Settings; one plain state under them says up to date, the one next step, or that
+ * nobody checked yet — what nobody could tell reads as unknown, never as current (golden rule 19).
+ */
+const aboutView = ConfigDef.fragment((h, version: InstallationVersion, latest: UpdateStatus | null) =>
   h.section
     .key('general-about')
     .class(styles.topic)
@@ -1276,7 +1410,9 @@ const aboutView = ConfigDef.fragment((h, version: InstallationVersion) =>
           h.dd
             .attr('id', 'config-version-released')
             .children(version.releasedAt === null ? 'Unknown' : PluginVersions.whenText(Date.parse(version.releasedAt))),
+          latest === null ? [] : latestReleaseView(h, latest),
         ),
+      h.p.class(settingsNote).attr('id', 'config-version-state').children(aboutStateView(h, latest)),
     ),
 )
 
@@ -1315,6 +1451,7 @@ export const ConfigNoDeps = ConfigDef.make({
       plugins: [],
       outside: [],
       version: null,
+      latest: null,
       sources: {},
       slotItems: {},
       pluginNames: {},
@@ -1346,7 +1483,7 @@ export const ConfigNoDeps = ConfigDef.make({
         : $.run(CreateProfile.make({ name: $.model.profileDraft.trim(), from: $.model.profile })),
     ProfileCreated: ($, { error }) =>
       error === '' ? $.evolve({ profileDraft: null, profileError: '', saveTo: 'auto', reads: $.model.reads + 1 }) : $.evolve({ profileError: error }),
-    Loaded: ($, { plugins, settings, themes, version, profile, slotItems, pluginNames }) => {
+    Loaded: ($, { plugins, settings, themes, version, latest, profile, slotItems, pluginNames }) => {
       // A plugin the registry does not list keeps the rows `plugins.info` gave it; one asked for is read once.
       const listed = new Set(plugins.map(plugin => plugin.id))
       const outside = $.model.outside.filter(id => !listed.has(id))
@@ -1358,6 +1495,7 @@ export const ConfigNoDeps = ConfigDef.make({
         outside,
         sources: { ...$.model.sources, ...Object.fromEntries([...unasked.keys()].map(key => [key, null])) },
         version: version ?? $.model.version,
+        latest: latest ?? $.model.latest,
         profile: profile === undefined ? $.model.profile : profile,
         settings: [...settings, ...$.model.settings.filter(setting => outside.includes(setting.plugin))],
         themes,
@@ -1427,6 +1565,9 @@ export const ConfigNoDeps = ConfigDef.make({
     // Shown as chosen at once; the page's theme command paints it and saves it, and the next read confirms it.
     ChoseTheme: ($, { _tag, ...asked }) =>
       $.evolve({ pending: { ...$.model.pending, [themeKey]: themeAfter($.model, asked) } }).emit(ConfigEvents.ThemeChose(asked)),
+    // The panel that moves this installation (`plugin-manager`'s Update NOTREcode, the kind its status chip opens too):
+    // a plugin imports another only through contracts, so the kind is named here as the chip names it.
+    OpenedUpdate: $ => $.emit(ConfigEvents.OpenedPanel({ kind: 'notrecode-update', params: {} })),
     // The pane beside the list alone follows the pointer: the page keeps the theme it has until a card is picked.
     HoveredTheme: ($, { name }) => $.evolve({ hovered: name }),
     SearchedThemes: ($, { text }) => $.evolve({ themeQuery: text, hovered: null }),
@@ -1553,7 +1694,7 @@ export const ConfigNoDeps = ConfigDef.make({
               .children(props.modifiedOnly && props.query.trim() === '' ? 'Nothing differs from the defaults.' : 'No setting matches.')
           : [],
         // Which notrecode this is reads last, out of the settings' way (council round 2).
-        searching || model.version === null ? [] : aboutView(h, model.version),
+        searching || model.version === null ? [] : aboutView(h, model.version, model.latest),
         model.error === '' ? h.p.attr('id', 'config-error') : errorView(h, model),
       )
   },

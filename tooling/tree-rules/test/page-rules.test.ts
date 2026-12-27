@@ -2,6 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { glyphs, maskNames, masksFile } from '../rules/glyphs.ts'
 import { drawnBy, notices } from '../rules/notices.ts'
 import { ownerNames } from '../rules/owner-names.ts'
+import { pagePolls } from '../rules/page-polls.ts'
 import { ownerVariable, serveOwner } from '../rules/serve-owner.ts'
 import { paneBaseline, StyleScan } from '../rules/styles.ts'
 
@@ -110,6 +111,18 @@ describe('notices', () => {
       assert.isTrue(notices.reads(drawer), drawer)
       assert.deepStrictEqual(factOf('', drawer), { instructs: false, draws: false })
     }
+  })
+})
+
+describe('page polls', () => {
+  it('names the lines that start a plain timer in a page module, not a paced one or a comment', () => {
+    const path = 'plugins/x/src/ui/card.ts'
+    const text = " * as `Stream.tick('1 second')` does\nconst a = PageVisibility.poll('2 seconds')\nconst b = Stream.tick('2 seconds')"
+    assert.deepStrictEqual(pagePolls.scan({ path, text }), [3])
+    assert.isUndefined(pagePolls.scan({ path, text: "const a = PageVisibility.poll('2 seconds')" }))
+    assert.isTrue(pagePolls.reads(path))
+    assert.isTrue(pagePolls.reads('plugins/x/src/web/page.ts'))
+    assert.isFalse(pagePolls.reads('plugins/x/src/plugin.ts'))
   })
 })
 

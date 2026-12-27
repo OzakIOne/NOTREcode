@@ -1,6 +1,7 @@
 /* oxlint-disable antislop/no-export-bag -- this module is the one remote-call seam: `ServerCalls` groups the HTTP and socket
    surface, but `serverTarget` and `thinServerTarget` are the pre-boot target resolution `../caller.ts`, the contributed
    runtime and the tests import by name, both from the booted runtime and from the thin path's dynamic import. */
+import { Host } from '@notrecode/host/host'
 import { WireError } from '@notrecode/kernel/errors'
 import { type OperationDef, type StreamKind, type UnaryKind } from '@notrecode/kernel/operation'
 import type { NotrecodeConfig } from '@notrecode/runtime/config'
@@ -11,7 +12,7 @@ import type { CallerShape as Caller } from '@notrecode/cli-plugin'
 import type { Connection } from '@notrecode/sdk/client'
 import type { ClientInfo } from '@notrecode/transport/client'
 import { Config, Effect, type FileSystem, Option, type Path, Redacted, Schema, Stream } from 'effect'
-import { ChildProcess, ChildProcessSpawner } from 'effect/process'
+import { type ChildProcessSpawner } from 'effect/process'
 import { Socket } from 'effect/socket'
 import { diskConfig } from './disk-config.ts'
 import { cliErrors, type CliFailure } from './errors.ts'
@@ -30,30 +31,15 @@ const firstSet = (names: ReadonlyArray<string>) =>
     Effect.map(Option.firstSomeOf),
   )
 
-/**
- * The machine's name as the shell prints it: `uname -n`, since a hostname is what labels a session for its owner and
- * `node:os` is not importable here. Spawned only for a remote call, and omitted when there is no `uname` or it stays
- * silent past a second: a command that cannot name its machine still reaches the server.
- */
-const machineName = Effect.scoped(
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const child = yield* spawner.spawn(ChildProcess.make('uname', ['-n'], { stdin: 'ignore', stdout: 'pipe', stderr: 'ignore' }))
-    const first = yield* child.stdout.pipe(Stream.decodeText(), Stream.splitLines, Stream.runHead, Effect.timeoutOption('1 second'))
-
-    return Option.flatMap(Option.flatten(first), line => (line.trim() === '' ? Option.none<string>() : Option.some(line.trim())))
-  }),
-).pipe(Effect.orElseSucceed((): Option.Option<string> => Option.none()))
-
 /** What this CLI tells a server it is: its kind, its name, its version, and who and where it runs when the machine says. */
 const clientIdentity = Effect.gen(function* () {
   const user = yield* firstSet(['USER', 'USERNAME'])
   const platform = yield* Config.option(Config.String('OSTYPE')).pipe(Effect.orElseSucceed((): Option.Option<string> => Option.none()))
-  const host = yield* machineName
+  const host = yield* (yield* Host).hostname
 
   let identity: ClientInfo = { kind: 'cli', name: 'notre', version }
   if (Option.isSome(user)) identity = { ...identity, user: user.value }
-  if (Option.isSome(host)) identity = { ...identity, host: host.value }
+  if (host !== undefined) identity = { ...identity, host }
   if (Option.isSome(platform)) identity = { ...identity, platform: platform.value }
   return identity
 })

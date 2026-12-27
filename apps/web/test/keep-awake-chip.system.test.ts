@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, Schema } from 'effect'
-import { count, openSession, openThreads, platform, seeAttached, seeText, seeVisible, text, type Viewport } from '@notrecode/web-testing'
+import { count, openSession, platform, seeAttached, seeText, seeVisible, text, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The keep-awake status chip on the real app: the plugin holds an OS sleep inhibitor (`keep-awake.mode: on`, applied
@@ -50,10 +50,22 @@ const reload = (page: Page) =>
     yield* Effect.promise(() => page.locator('#connection[data-status="connected"]').waitFor({ state: 'attached', timeout: 0 }))
   })
 
-/** The status row the chip lives in: a phone opens the drawer that carries the thread list. */
+/**
+ * The status row the chip lives in: a wide page docks it at the window's bottom, and a phone draws it in the drawer's foot
+ * (`shell-view.ts`), so the drawer has to be open. The bottom bar's Threads opens the thread list instead (`8d94106f30b`,
+ * `openPhonePanel`), which leaves the bar's items hidden inside the closed drawer.
+ */
 const openStatusRow = (page: Page, viewport: Viewport) =>
   Effect.gen(function* () {
-    yield* openThreads(page, viewport)
+    if (phone(viewport)) {
+      // The bar steps aside while a field has the caret (the keyboard is up): put it down first, as a tap outside does.
+      yield* Effect.promise(() =>
+        page.evaluate(() => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+          if (document.querySelector('#open-sidebar[aria-expanded="true"]') === null) document.querySelector<HTMLElement>('#open-sidebar')?.click()
+        }),
+      )
+    }
     yield* seeAttached(page, statusRow)
   })
 

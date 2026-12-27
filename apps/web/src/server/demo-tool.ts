@@ -64,8 +64,8 @@ export const demoToolsPlugin = definePlugin({
           { written: input.text },
         ),
     }),
-    // The dev app has no repository: what a review shows is the demo journal, one added line per note. Only when the
-    // reviews plugin is loaded (contributeEach skips an operation nobody registered).
+    // A review shows the demo journal, one added line per note, once the demo tool wrote one; before that, what the run
+    // really changed. Only when the reviews plugin is loaded (contributeEach skips an operation nobody registered).
     ...[
       exposeTools({
         name: 'demo-tools',
@@ -74,13 +74,13 @@ export const demoToolsPlugin = definePlugin({
           { _tag: 'Internal', operation: demoNotify.id, reason: 'stands in for a dev server’s terminal notification in the dev app' },
         ],
       }),
-      contribute(reviewsChanges).impl({
+      contribute(reviewsChanges).around({
         name: 'journal',
-        run: () =>
-          Effect.map(Ref.get(journal), notes =>
+        wrap: next => input =>
+          Effect.flatMap(Ref.get(journal), notes =>
             notes.length === 0
-              ? { source: 'none' as const, files: [], truncated: false }
-              : {
+              ? next(input)
+              : Effect.succeed({
                   source: 'tool-calls' as const,
                   truncated: false,
                   files: [
@@ -103,7 +103,7 @@ export const demoToolsPlugin = definePlugin({
                       ],
                     },
                   ],
-                },
+                }),
           ),
       }),
     ].map(contribution => contributeEach({ select: operation => operation.id === contribution.operationId, build: () => contribution.spec })),

@@ -5,6 +5,7 @@ import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools, type ToolExposure } from '@notrecode/runtime-contracts/exposure'
 import { threadsArchive, threadsPurge } from '@notrecode/threads/contracts'
 import { Effect, Schema } from 'effect'
+import { webHostOf } from './address.ts'
 import {
   BrowserRefused,
   browserClick,
@@ -133,7 +134,7 @@ const channels = [
   whenLoaded(
     contribute(threadsPurge).observe({
       name: 'close-purged-thread-browsers',
-      tap: event => (event._tag === 'Succeeded' ? Effect.forEach(event.input.threads, closeOn, { discard: true }) : Effect.void),
+      tap: event => (event._tag === 'Succeeded' ? Effect.forEach(event.output.purged, closeOn, { discard: true }) : Effect.void),
     }),
   ),
 ]
@@ -145,15 +146,6 @@ const off = () =>
       hint: 'Turn it on where a browser may run: `notre plugins enable agent-browser` (an embedder passing `agent-browser.enabled` does the same). It starts its own Chromium in a fresh profile and never opens the browser you are signed into.',
     }),
   )
-
-const loopback = (value: string) => {
-  try {
-    const host = new URL(value).hostname
-    return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]'
-  } catch {
-    return false
-  }
-}
 
 export const browserPlugin = (options: BrowserOptions = {}) =>
   definePlugin({
@@ -226,17 +218,21 @@ export const browserPlugin = (options: BrowserOptions = {}) =>
           strength: 'default',
           run: input => Effect.as(driver.close(input.threadId), { threadId: input.threadId }),
         }),
-        // Leaving loopback is leaving this machine: a person decides that once, on the call that does it.
         // Its panel: the frame beside the thread, its URL, and the hand-off (`src/ui/browser-panel.ts`).
         browserPanelUi,
+        // Leaving loopback is leaving this machine: a person decides that once, on the call that does it. The sidecar checks
+        // the address again where the page ends up (`src/sidecar.ts`).
         contribute(browserNavigate).admit({
           name: 'egress-approval',
-          guard: input =>
-            Effect.succeed(
-              loopback(input.url)
-                ? Verdict.allow
-                : Verdict.ask(`navigating thread ${input.threadId} to ${input.url} leaves this machine; a person must approve`),
-            ),
+          guard: input => {
+            const host = webHostOf(input.url)
+            if (host === undefined)
+              return Effect.succeed(Verdict.deny(`this browser opens web addresses only, not ${input.url}: give one that starts with http:// or https://`))
+
+            return Effect.succeed(
+              host.local ? Verdict.allow : Verdict.ask(`navigating thread ${input.threadId} to ${input.url} leaves this machine; a person must approve`),
+            )
+          },
         }),
         ...channels,
       ]

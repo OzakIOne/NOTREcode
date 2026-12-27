@@ -4,7 +4,15 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { runsList, runsStatusLines, runsWatchLifecycle, type RunSummary } from '@notrecode/runs/contracts'
 import { messagesList, StartedBy, type StartedByCreator, threadsGet, threadsList } from '@notrecode/threads/contracts'
-import { type PlacementFacts, type ThreadFacts, threadsCounts, threadsCountsChanges, threadsFacts, threadsPlacementFacts } from '@notrecode/threads/facts'
+import {
+  type PlacementFacts,
+  type ThreadFacts,
+  threadsCounts,
+  threadsCountsChanges,
+  threadsFacts,
+  threadsPlacementFacts,
+  threadsReadable,
+} from '@notrecode/threads/facts'
 import { ThreadSections } from '@notrecode/threads/thread-sections'
 import { Array, Effect, Stream } from 'effect'
 import { turnRunKind } from './contracts.ts'
@@ -195,7 +203,7 @@ const stateFromRuns = (input: {
     return input.live !== null ? { state: input.live, waitingOn, empty: false } : { state: input.base.state, waitingOn, empty: input.empty && !input.anyRun }
   if (last.held !== undefined) return { state: 'waiting', waitingOn, empty: false }
   if (working.includes(last.state)) return { state: 'working', waitingOn, empty: false }
-  // A turn waiting to start leaves its thread at work while another run of the thread still works.
+  // A turn waiting to start leaves its thread running while another run of the thread still works.
   if (waiting.includes(last.state)) return { state: input.live === 'working' ? 'working' : 'waiting', waitingOn, empty: false }
   if (input.live !== null) return { state: input.live, waitingOn, empty: false }
   return { state: last.state === 'failed' ? 'failed' : input.base.state, waitingOn, empty: false }
@@ -340,12 +348,13 @@ interface CountScope {
   readonly startedBy?: ReadonlyArray<StartedByCreator> | undefined
 }
 
-/** Of these threads, the ones in `scope`'s project and started by its creators, as `threads.list` keeps them. */
+/** Of these threads, the ones the caller may read in `scope`'s project and started by its creators, as `threads.list` keeps them. */
 const inScope = Effect.fn('threads count in scope')(function* (threads: ReadonlyArray<string>, scope: CountScope) {
-  if (scope.project === undefined && scope.startedBy === undefined) return threads
   const kernel = yield* Kernel
+  const { threads: read } = yield* kernel.invoke(threadsReadable, { threads })
+  if (scope.project === undefined && scope.startedBy === undefined) return read
   const inside = yield* Effect.forEach(
-    threads,
+    read,
     thread =>
       kernel.invoke(threadsGet, { thread }).pipe(
         Effect.map(found => (scope.project === undefined || found.project === scope.project) && StartedBy.keeps(found.createdBy, scope.startedBy)),
@@ -354,7 +363,7 @@ const inScope = Effect.fn('threads count in scope')(function* (threads: Readonly
     { concurrency: 8 },
   )
 
-  return threads.filter((_, index) => inside[index] === true)
+  return read.filter((_, index) => inside[index] === true)
 })
 
 /**
@@ -384,13 +393,13 @@ const threadCountsContribution = whenLoaded(
 )
 
 /**
- * "N at work · N in line" (`runs.statusLines`): the threads this server's list counts so, so the bar and the list say the
+ * "N running · N in line" (`runs.statusLines`): the threads this server's list counts so, so the bar and the list say the
  * same numbers, plus the runs that belong to no thread, which the list cannot show. Each left out at zero, as the operation
  * leaves it.
  */
-const atWorkContribution = whenLoaded(
+const runningContribution = whenLoaded(
   contribute(runsStatusLines).finalize({
-    name: 'agent-loop-at-work',
+    name: 'agent-loop-running',
     map: output =>
       Effect.gen(function* () {
         const kernel = yield* Kernel
@@ -441,7 +450,7 @@ const placementFactsContribution = whenLoaded(
 export const threadListContributions = [
   threadFactsContribution,
   threadCountsContribution,
-  atWorkContribution,
+  runningContribution,
   countsChangesContribution,
   threadListEmptyContribution,
   placementFactsContribution,

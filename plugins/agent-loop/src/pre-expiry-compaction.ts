@@ -1,5 +1,6 @@
 import type { Invocation } from '@notrecode/kernel/invocation'
 import { Duration, Effect, FiberMap } from 'effect'
+import type { TurnReader } from './turn-messages.ts'
 
 /**
  * Pre-expiry compaction (`promptCache.preExpiryCompaction`), the second idle-cache strategy beside keep-warm. A root
@@ -14,6 +15,8 @@ export interface PreExpiryCompaction {
   readonly agent: string
   readonly model: string
   readonly as: Invocation
+  /** Whose turn armed it: the summary leaves out what that turn may not read. */
+  readonly reader: TurnReader | undefined
 }
 
 export interface PreExpiryCompactor<R = never> {

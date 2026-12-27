@@ -205,7 +205,7 @@ logged and the turn continues. `agent.context.memory` reports the notes and byte
 
 ## Design carried from the prototype
 
-1. **Redaction before storage.** `redactText` (`@notrecode/runtime-contracts/text`) ports `@dshfiles/optmem-core`: private keys, JWTs,
+1. **Redaction before storage.** `redactText` (`@notrecode/runtime-contracts/redaction`) ports `@dshfiles/optmem-core`: private keys, JWTs,
    `sk-…`/GitHub/Slack/AWS/GCP/GitLab/npm token shapes, bearer tokens, `key = value` assignments and tokenized URLs.
    Text and tags are redacted on the way in, and the note records how many replacements it made
    (`[REDACTED:api-key]`, `[REDACTED:secret]`, …). Every read returns the redacted text, so search, list and digest

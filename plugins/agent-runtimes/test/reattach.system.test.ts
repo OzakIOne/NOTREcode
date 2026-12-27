@@ -231,12 +231,13 @@ const outlived = (options: {
 
 /**
  * What the server that takes over does before its first new message: how often it asks the store for one message or sends
- * one, and how often it reads the session's file.
+ * one, how many of the agent's own messages it reads, and how often it reads the session's file.
  */
 const callsBeforeNew = (old: number) =>
   Effect.gen(function* () {
     const home = yield* turnHome
     let calls = 0
+    let ownRows = 0
     let fileReads = 0
     let counting = true
     const recording = Tracer.make({
@@ -254,7 +255,11 @@ const callsBeforeNew = (old: number) =>
           name: 'counted',
           wrap: next => input => {
             if (counting && input.correlationId !== undefined) calls += 1
-            return next(input)
+            return Effect.tap(next(input), page =>
+              Effect.sync(() => {
+                if (counting) ownRows += page.messages.filter(message => message.author.kind === 'agent').length
+              }),
+            )
           },
         }),
         contribute(messagesSend).around({
@@ -277,6 +282,7 @@ const callsBeforeNew = (old: number) =>
         yield* other.next('held')
         yield* other.kill
         calls = 0
+        ownRows = 0
         fileReads = 0
         yield* home.answerLate
         yield* finished(threadId)
@@ -285,8 +291,97 @@ const callsBeforeNew = (old: number) =>
     ).pipe(Effect.withTracer(recording))
     assert.isFalse(counting, 'the new message was posted here')
 
-    return { calls, fileReads }
+    return { calls, ownRows, fileReads }
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+
+const oldCalls = 60
+
+/** The turn's old calls, its words and its last ones are in the thread once, in order. */
+const toldOnce = (messages: ReadonlyArray<Message>) => {
+  assert.deepStrictEqual(
+    partsOf(messages).flatMap(part => (part._tag === 'ToolCall' && part.callId.startsWith('toolu-old-') ? [part.callId] : [])),
+    Array.from({ length: oldCalls }, (_, at) => `toolu-old-${String(at)}`),
+  )
+  for (const words of ['first words', 'words after the answer', 'last words']) assert.strictEqual(countOf(messages, words), 1, words)
+}
+
+/** A long turn whose two servers are killed one after the other: the third one finds the place the second one left. */
+const takenOverTwice = Effect.gen(function* () {
+  const home = yield* turnHome
+  const first = yield* serverProcess({ ...home.dirs, runs: shortLease })
+  const threadId = yield* session(
+    { ...home.options, runs: shortLease },
+    Effect.gen(function* () {
+      const thread = yield* threadSaying(`take STEPS${String(oldCalls)}`)
+      yield* first.tell({ _tag: 'ask', threadId: thread, wait: false, holdPost: { text: 'words after the answer', at: 'after' } })
+      yield* answer(thread)
+      yield* first.next('held')
+
+      return thread
+    }),
+  )
+  yield* first.kill
+  const second = yield* serverProcess({ ...home.dirs, runs: shortLease })
+  yield* second.tell({ _tag: 'hold', holdPost: { text: 'last words', at: 'after' } })
+  yield* second.next('ready')
+  yield* home.answerLate
+  yield* second.next('held')
+  yield* second.kill
+  let oldSends = 0
+  const counted = definePlugin({
+    id: 'test-counts-old-sends',
+    version: '1.0.0',
+    setup: Effect.succeed([
+      contribute(messagesSend).around({
+        name: 'counted',
+        wrap: next => input => {
+          if (JSON.stringify(input.parts).includes('old output')) oldSends += 1
+          return next(input)
+        },
+      }),
+    ]),
+  })
+  yield* session(
+    { ...home.options, runs: shortLease, plugins: [counted] },
+    Effect.gen(function* () {
+      const [run] = yield* finished(threadId)
+      assert.strictEqual(run?.state, 'completed')
+      toldOnce(yield* messagesOf(threadId))
+    }),
+  )
+  assert.strictEqual(oldSends, 0, 'no old line is worked on again')
+  assert.lengthOf(yield* home.read, 1, 'the CLI read the message once')
+}).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+
+/** One message comes in the middle of a long turn and one while no server drives it: the CLI reads each once, after the turn. */
+const waitedMeanwhile = Effect.gen(function* () {
+  const home = yield* turnHome
+  yield* session(
+    { ...home.options, runs: shortLease },
+    Effect.gen(function* () {
+      const kernel = yield* Kernel
+      const threadId = yield* threadSaying(`take STEPS${String(oldCalls)}`)
+      const say = (text: string) => kernel.invoke(messagesSend, { thread: threadId, parts: [{ _tag: 'Text', text }] })
+      const other = yield* serverProcess({ ...home.dirs, runs: shortLease })
+      yield* other.tell({ _tag: 'ask', threadId, wait: false, holdPost: { text: 'words after the answer', at: 'after' } })
+      yield* answer(threadId)
+      yield* other.next('held')
+      yield* say('sent in the middle')
+      yield* other.kill
+      yield* say('sent while nobody drove')
+      yield* home.answerLate
+      // The stand-in CLI repeats what it reads, so a message it read once is in the thread twice.
+      const waited = ['sent in the middle', 'sent while nobody drove']
+      yield* eventually('the CLI read both', messagesOf(threadId), messages => waited.every(text => countOf(messages, text) > 1))
+      yield* finished(threadId)
+      const nothing = yield* Effect.flip(kernel.invoke(agentRun, { threadId, agent: 'claude-code', wait: true }))
+      assert.strictEqual(nothing._tag, 'NothingToRun', 'nothing waits any more')
+      const messages = yield* messagesOf(threadId)
+      toldOnce(messages)
+      for (const text of waited) assert.strictEqual(countOf(messages, text), 2, text)
+    }).pipe(Effect.scoped),
+  )
+}).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
 // Each case boots the built-in plugins twice, one of them in a process of its own; the first one the whole turn's too.
 describe('a turn whose server is killed leaves what one server would have left', () => {
@@ -380,15 +475,18 @@ describe('a server that wakes up after another one took its turn leaves nothing 
 
 describe('a turn taken over by another server', () => {
   it.live(
-    'asks the store as often before its first new message after 60 old calls as after 5, and reads the session file once',
+    'reads and asks the store as much before its first new message after 120 old calls as after 60, and reads the session file once',
     () =>
       Effect.gen(function* () {
-        const many = yield* callsBeforeNew(60)
-        const few = yield* callsBeforeNew(5)
-        assert.strictEqual(many.calls, few.calls)
+        const long = yield* callsBeforeNew(120)
+        const short = yield* callsBeforeNew(60)
+        // Live, 2026-12-27: a turn of several days read its 39,695 messages back to find its last one.
+        assert.deepStrictEqual([long.calls, long.ownRows], [short.calls, short.ownRows], 'store calls, own messages read')
         // It can be tens of megabytes, and took up to 5.3 s each time at the switch of 2026-12-24 21:54.
-        assert.deepStrictEqual([many.fileReads, few.fileReads], [1, 1], 'the session file is read once')
+        assert.deepStrictEqual([long.fileReads, short.fileReads], [1, 1], 'the session file is read once')
       }),
     120_000,
   )
+  it.live('finds its place again when the next server is killed too', () => takenOverTwice, 120_000)
+  it.live('leaves what was sent meanwhile to the next turn, which reads it once', () => waitedMeanwhile, 90_000)
 })

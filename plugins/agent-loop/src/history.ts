@@ -32,6 +32,8 @@ export const StepMeta = Schema.Struct({
   runId: Schema.String,
   step: Schema.Int,
   promptThrough: Schema.Int,
+  /** Messages up to `promptThrough` the prompt left out: their writers may not join this turn, so the next one reads them. */
+  unread: Schema.optionalKey(Schema.Array(Schema.Int)),
   /** The model that answered this step, so a page of the thread names the model without its older change part. */
   model: Schema.optionalKey(ModelRef),
   /** This step's request fingerprint; absent means unknown, so the next step records no break against it. */
@@ -223,12 +225,16 @@ interface ReadEntry {
   readonly entry: Entry
   /** On an own step: the last message its prompt had read. */
   readonly promptThrough: number | undefined
+  /** On an own step: the messages before that one its prompt had left out. */
+  readonly unread?: ReadonlyArray<number> | undefined
 }
 
 const readEntry = (message: Message, selfId: string): ReadEntry | undefined => {
   if (isOwn(message, selfId)) {
     if (markerOf(message) !== undefined) return undefined
-    return { entry: { _tag: 'Self', seq: message.seq, message }, promptThrough: stepOf(message)?.promptThrough }
+    const step = stepOf(message)
+
+    return { entry: { _tag: 'Self', seq: message.seq, message }, promptThrough: step?.promptThrough, unread: step?.unread }
   }
   const recipient = contextInjectionRecipient(message)
   if (recipient !== undefined && recipient !== selfId) return undefined
@@ -268,6 +274,8 @@ const inPromptOrder = (items: ReadonlyArray<ReadEntry>): ReadonlyArray<Entry> =>
     .sort((left, right) => left.promptThrough - right.promptThrough)
   // From here `latest` is the highest seq among the steps up to that one, so one lookup answers for all of them.
   for (const [index, step] of steps.entries()) step.latest = Math.max(step.latest, steps[index - 1]?.latest ?? 0)
+  const passedBy = new Map<number, number>()
+  for (const { entry, unread } of items) for (const seq of unread ?? []) passedBy.set(seq, Math.max(passedBy.get(seq) ?? 0, entry.seq))
   const keyOf = (seq: number) => {
     let low = 0
     let high = steps.length
@@ -276,7 +284,7 @@ const inPromptOrder = (items: ReadonlyArray<ReadEntry>): ReadonlyArray<Entry> =>
       if ((steps[middle]?.promptThrough ?? seq) < seq) low = middle + 1
       else high = middle
     }
-    return Math.max(seq, steps[low - 1]?.latest ?? 0)
+    return Math.max(seq, steps[low - 1]?.latest ?? 0, passedBy.get(seq) ?? 0)
   }
   return items
     .map(({ entry }) => ({ entry, key: entry._tag === 'Self' ? entry.seq : keyOf(entry.seq), rank: entry._tag === 'Self' ? 0 : 1 }))
@@ -431,13 +439,13 @@ const turnStarts = (entries: ReadonlyArray<Entry>) => {
  * Splits the history before the `keep`-th last user turn. The cut moves to an earlier turn until every kept message has
  * a higher seq than every summarized one, so "every message up to `throughSeq`" names exactly the summarized part.
  */
-const splitForCompaction = (entries: ReadonlyArray<Entry>, keep: number) => {
+const splitForCompaction = (entries: ReadonlyArray<Entry>, keep: number, before = Number.POSITIVE_INFINITY) => {
   const starts = turnStarts(entries)
   let cut = starts.length >= keep ? (starts[starts.length - keep] ?? 0) : 0
   const maxSeq = (slice: ReadonlyArray<Entry>) => slice.reduce((max, entry) => Math.max(max, entry.seq), 0)
   const minSeq = (slice: ReadonlyArray<Entry>) => slice.reduce((min, entry) => Math.min(min, entry.seq), Number.POSITIVE_INFINITY)
   // A cut lands only before a user turn, so a tool call and its result are never split.
-  while (cut > 0 && (entries[cut]?._tag !== 'User' || minSeq(entries.slice(cut)) <= maxSeq(entries.slice(0, cut)))) cut--
+  while (cut > 0 && (entries[cut]?._tag !== 'User' || Math.min(before, minSeq(entries.slice(cut))) <= maxSeq(entries.slice(0, cut)))) cut--
   return { head: entries.slice(0, cut), tail: entries.slice(cut) }
 }
 

@@ -24,9 +24,9 @@ import { panelsOf, stateOf } from './all-kinds-session.ts'
 
 /**
  * The sizes and colours of views whose content is checked in the test process (`page-actions`, `fleet-hosts-manage`,
- * `zen`, `web-fork-sync` and the launcher's `badges`): only a real browser lays them out. The review card's boxes stay
- * inside the card at 1280 and 390 px, the launcher's count keeps its light digits, a layout menu at the bottom edge stays
- * inside the window, zen's exit is a 44 px target, and on a phone Forget is one too and the fork card fits the screen.
+ * `focus panel`, `web-fork-sync` and the launcher's `badges`): only a real browser lays them out. The review card's boxes
+ * stay inside the card at 1280 and 390 px, the launcher's count keeps its light digits, a layout menu at the bottom edge
+ * stays inside the window, Focus panel's exit is a 44 px target, and on a phone Forget is one too and the fork card fits the screen.
  */
 
 /** A turn that writes a file, held for approval, then for review. */
@@ -74,19 +74,19 @@ const placedMenu = (page: Page) =>
     })
   })
 
-/** Zen mode from the palette, its one way out measured, then left by it. */
-const zenExitIsATarget = (page: Page, where: string) =>
+/** Focus panel from the palette, its one way out measured, then left by it. */
+const focusExitIsATarget = (page: Page, where: string) =>
   Effect.gen(function* () {
     yield* pressKey(page, 'ControlOrMeta+k')
-    yield* fill(page, '#palette-input', 'Zen mode')
-    yield* seeText(page, '#palette', 'Zen mode')
+    yield* fill(page, '#palette-input', 'Focus panel')
+    yield* seeText(page, '#palette', 'Focus panel')
     yield* press(page, '#palette-input', 'Enter')
-    yield* seeVisible(page, '[data-wb-zen-exit]')
-    const exit = yield* Effect.promise(() => page.locator('[data-wb-zen-exit]').boundingBox())
-    assert.isAtLeast(Math.round(exit?.width ?? 0), 44, `${where}: the zen exit is 44 px wide`)
-    assert.isAtLeast(Math.round(exit?.height ?? 0), 44, `${where}: the zen exit is 44 px high`)
-    yield* clickOn(page, '[data-wb-zen-exit]')
-    yield* Effect.promise(() => page.locator('[data-wb-zen]').waitFor({ state: 'detached', timeout: 5000 }))
+    yield* seeVisible(page, '[data-wb-focus-exit]')
+    const exit = yield* Effect.promise(() => page.locator('[data-wb-focus-exit]').boundingBox())
+    assert.isAtLeast(Math.round(exit?.width ?? 0), 44, `${where}: the focus exit is 44 px wide`)
+    assert.isAtLeast(Math.round(exit?.height ?? 0), 44, `${where}: the focus exit is 44 px high`)
+    yield* clickOn(page, '[data-wb-focus-exit]')
+    yield* Effect.promise(() => page.locator('[data-wb-focus]').waitFor({ state: 'detached', timeout: 5000 }))
   })
 
 const card = '[data-review-card]'
@@ -122,7 +122,7 @@ const reviewBoxesStayInside = (page: Page, where: string) =>
     }
   })
 
-describe('web: the boxes of the review card, zen and the panels', () => {
+describe('web: the boxes of the review card, focus and the panels', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
       'the review card holds its boxes, the launcher count its digit colour, a layout menu the window, and a phone fits them',
@@ -154,7 +154,7 @@ describe('web: the boxes of the review card, zen and the panels', () => {
           yield* seeVisible(page, pill)
           assert.strictEqual(yield* Effect.promise(() => page.locator(pill).evaluate(element => getComputedStyle(element).color)), 'rgb(254, 252, 250)')
 
-          yield* zenExitIsATarget(page, 'desktop')
+          yield* focusExitIsATarget(page, 'desktop')
           // A layout menu opened at the window's bottom edge opens upwards, whole.
           const wide = yield* pairedTools(page, desktop)
           const below = yield* wide.call('page.layout.open', { kind: 'traces', to: { _tag: 'Bottom', index: 0 } })
@@ -166,7 +166,7 @@ describe('web: the boxes of the review card, zen and the panels', () => {
           yield* pressKey(page, 'Escape')
 
           const small = yield* open(phone)
-          yield* zenExitIsATarget(small, 'phone')
+          yield* focusExitIsATarget(small, 'phone')
           yield* openOnPhone(small, reviewed)
           yield* reviewBoxesStayInside(small, 'phone')
 

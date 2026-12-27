@@ -1,4 +1,3 @@
-import { threadChanged } from '@notrecode/threads/latest-messages'
 import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
@@ -9,6 +8,7 @@ import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design
 import { explainError } from '@notrecode/web-plugin/errors'
 import { markdownNodes } from '@notrecode/web-plugin/markdown'
 import { prose } from '@notrecode/web-plugin/markdown-blocks'
+import { slotItems } from '@notrecode/web-plugin/slot-items'
 import { stackCard, stackIcons, stackRow } from '@notrecode/web-plugin/stack-card'
 import { Effect, Schema, Stream } from 'effect'
 import {
@@ -16,7 +16,6 @@ import {
   type DiffLine,
   Review,
   type ReviewComment,
-  reviewPartKind,
   reviewsAccept,
   reviewsComment,
   reviewsGet,
@@ -24,6 +23,7 @@ import {
   reviewsReject,
   reviewsRequestChanges,
 } from '../contracts.ts'
+import { reviewMoved } from './review-moved.ts'
 
 /**
  * The review card in a thread's body (`thread.body`, where the run's card ends): the thread's newest review as one
@@ -53,6 +53,8 @@ export const ReviewCardMessage = UiSchema.TaggedEnum({
   TypedChanges: { text: Schema.String },
   Decided: { decision: Decision },
   Answered: { review: Review },
+  /** An item of `review.card.actions` asks the page for something (open a panel, run a command). */
+  SlotAsked: { event: IslandEvents },
   Failed: { message: Schema.String, tag: Schema.String },
 })
 type ReviewCardMessage = typeof ReviewCardMessage.Type
@@ -157,24 +159,23 @@ const isOpen = (review: Review | null) => review !== null && (review.status === 
 const mayRequestChanges = (model: ReviewCardModel) =>
   model.review !== null && (model.changes.trim() !== '' || model.review.comments.some(comment => !comment.delivered))
 
-/** A message carrying a review card part (in the snapshot or as it arrives) means the thread's newest review moved. */
-const watchCards = (threadId: string) =>
-  threadChanged({
-    thread: threadId,
-    changes: event =>
-      (event._tag === 'Snapshot' ? event.messages : [event.message]).some(message =>
-        message.parts.some(part => part._tag === 'Extension' && part.kind === reviewPartKind),
-      ),
-  }).pipe(
-    Stream.map(() => ReviewCardMessage.Refreshed()),
-    Stream.catchCause(() => Stream.empty),
-  )
-
 const styles = {
   card: css.class({ marginTop: 1.5 }),
   title: css.class({ margin: 0, fontSize: 'sm', fontWeight: 'medium', flex: 'none' }),
-  status: css.class({ fontSize: 'xs', color: 'fg-muted', fontFamily: 'mono', flex: 'none', overflowWrap: 'anywhere' }),
+  status: css.class({
+    fontSize: 'xs',
+    color: 'fg-muted',
+    fontFamily: 'mono',
+    flex: 'none',
+    overflowWrap: 'anywhere',
+    phone: { fontFamily: 'sans' },
+    '[data-status="pending"] &': { phone: { color: 'warning-ink' } },
+  }),
   stats: css.class({ marginLeft: 'auto', fontSize: 'sm', color: 'fg-muted', flex: 'none' }),
+  /** A phone has no room beside the status: the size reads as the title's second line, past the fold control. */
+  reviewSize: css.class({
+    phone: { flex: '1 1 100%', lineHeight: 'snug', marginLeft: 6, marginTop: -1.5, position: 'relative', left: '2px' },
+  }),
   actions: css.class({
     display: 'flex',
     alignItems: 'center',
@@ -190,7 +191,7 @@ const styles = {
       marginLeft: 1,
       marginRight: 0.5,
       marginBottom: 1,
-      '& > button': { width: '100%' },
+      '& > button, & > [data-slot-item] > button': { width: '100%' },
     },
   }),
   body: css.class({
@@ -299,7 +300,11 @@ export const ReviewCardNoDeps = Def.make({
       commandsOpen: false,
       diffOpen: false,
     }).run(LoadReview.make()),
-  subscriptions: ({ model }) => [model.threadId === '' ? false : Subscription.make('cards', model.threadId, watchCards)],
+  subscriptions: ({ model }) => [
+    model.threadId === ''
+      ? false
+      : Subscription.make('cards', model.threadId, threadId => Stream.map(reviewMoved(threadId), () => ReviewCardMessage.Refreshed())),
+  ],
   update: {
     Loaded: ($, { threadId, review }) => {
       const moved = review?.id !== $.model.review?.id
@@ -329,6 +334,7 @@ export const ReviewCardNoDeps = Def.make({
     },
     Commented: ($, { review }) => $.evolve({ review, draft: null, busy: false, error: '', errorTag: '' }),
     TypedChanges: ($, { text }) => $.evolve({ changes: text }),
+    SlotAsked: ($, { event }) => $.emit(event),
     Decided: ($, { decision }) => {
       const review = $.model.review
       if (review === null || $.model.busy || (decision === 'changes' && !mayRequestChanges($.model))) return $
@@ -474,6 +480,18 @@ export const ReviewCardNoDeps = Def.make({
     const actions = open
       ? [
           h.div.class(styles.actions).children(
+            ...slotItems(h, {
+              slot: 'review.card.actions',
+              params: {
+                threadId: review.threadId,
+                runId: review.runId,
+                reviewId: review.id,
+                project: review.project ?? '',
+                status: review.status,
+              },
+              key: review.id,
+              onEmit: event => ReviewCardMessage.SlotAsked({ event }),
+            }),
             button({
               label: 'Reject',
               style: buttonClasses.secondarySm,
@@ -603,20 +621,23 @@ export const ReviewCardNoDeps = Def.make({
       .attr('aria-label', `Review · ${review.agent}`)
       .class(classes(stackCard, stackRow.card, styles.card))
       .children(
-        h.div.class(classes(stackRow.line, phoneTargets)).children(
-          h.button
-            .attr('type', 'button')
-            .class(stackRow.toggle)
-            .attr('data-review-part', 'toggle')
-            .attr('aria-expanded', model.expanded ? 'true' : 'false')
-            .attr('aria-label', model.expanded ? 'Fold the review' : 'Show the review')
-            .on('click', ReviewCardMessage.Toggled())
-            .children(h.span.class(stackIcons.chevron).attr('aria-hidden', 'true')),
-          h.h2.attr('data-review-part', 'title').class(styles.title).children(`Review · ${review.agent}`),
-          statusNode,
-          h.span.attr('data-review-part', 'stats').class(styles.stats).children(`${filesLabel} · +${additions} −${deletions}`),
-          ...actions,
-        ),
+        h.div
+          .class(classes(stackRow.line, phoneTargets))
+          .attr('data-row-fold', '')
+          .children(
+            h.button
+              .attr('type', 'button')
+              .class(stackRow.toggle)
+              .attr('data-review-part', 'toggle')
+              .attr('aria-expanded', model.expanded ? 'true' : 'false')
+              .attr('aria-label', model.expanded ? 'Fold the review' : 'Show the review')
+              .on('click', ReviewCardMessage.Toggled())
+              .children(h.span.class(stackIcons.chevron).attr('aria-hidden', 'true')),
+            h.h2.attr('data-review-part', 'title').class(styles.title).children(`Review · ${review.agent}`),
+            statusNode,
+            h.span.attr('data-review-part', 'stats').class(classes(styles.stats, styles.reviewSize)).children(`${filesLabel} · +${additions} −${deletions}`),
+            ...actions,
+          ),
         ...body,
         ...(model.error === '' ? [] : [h.p.attr('data-review-part', 'error').class(inlineError).attr('role', 'alert').children(model.error)]),
       )

@@ -1,5 +1,5 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
-import { beforeAll, it } from '@effect/vitest'
+import { assert, beforeAll, it } from '@effect/vitest'
 import { agentLoopPlugin, AgentLoopSettings, ThreadSettings } from '@notrecode/agent-loop'
 import { withConfigBuiltin } from '@notrecode/config/builtin'
 import { contribute } from '@notrecode/kernel/contribution'
@@ -113,6 +113,41 @@ export const scratch = Effect.gen(function* () {
 
 export type Scratch = Effect.Success<typeof scratch>
 
+/**
+ * Stops every warm session this home still has once the case ends (golden rule 13): a warm keeper otherwise waits out its
+ * idle time, minutes after the test. It stops them instead of reaping them: a keeper keeps its session from a reap while a
+ * background task works. One that stays fails the case, so the test that left it is named.
+ */
+export const reapedAtEnd = (home: string) =>
+  Effect.addFinalizer(() =>
+    Effect.gen(function* () {
+      const names = yield* sessionsOf(home)
+      const left = yield* Effect.filter(
+        names.map(name => name.slice(0, -'.json'.length)),
+        runId =>
+          Effect.gen(function* () {
+            const record = yield* KeeperClient.find({ home, runId })
+            if (Option.isNone(record)) return false
+            yield* KeeperClient.stop(record.value).pipe(Effect.timeout('15 seconds'), Effect.ignore)
+            yield* KeeperClient.waitLeft(record.value)
+
+            return Option.isSome(yield* KeeperClient.find({ home, runId }))
+          }),
+      )
+      assert.deepStrictEqual(left, [], 'every session this test started has ended')
+    }).pipe(Effect.orDie),
+  )
+
+/** The keeper records of this home's warm sessions. */
+export const sessionsOf = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const names = yield* fs.readDirectory(path.join(home, 'agent-runtimes', 'keepers')).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+
+    return names.filter(name => name.startsWith('session-') && name.endsWith('.json') && !name.endsWith('.wake.json'))
+  })
+
 /** Every mode `session` understands: one per fake CLI, plus the two-provider and hanging variants the tests add. */
 const runtimeModes = [
   'claude',
@@ -170,6 +205,11 @@ export interface SessionOptions {
         readonly claudeUnansweredMs?: number
         readonly claudeWakeIdleMs?: number
         readonly claudeWakeCheckMs?: number
+        readonly backgroundOutputNotice?: boolean
+        readonly backgroundOutputLimitMb?: number
+        readonly backgroundOutputLowDiskMb?: number
+        readonly backgroundOutputLowDiskFileMb?: number
+        readonly backgroundOutputCheckMs?: number
         readonly unreadRetryMs?: number
         readonly unreadMailMaxAgeMs?: number
         readonly unreadMailSkips?: ReadonlyArray<string>
@@ -188,6 +228,8 @@ export interface SessionOptions {
     | undefined
   /** The `claude` the Claude Code runtime runs instead of the fake CLI: a shim for a recorded session (claude-live). */
   readonly claudeBinary?: string
+  /** More arguments for the fake CLI the Claude Code runtime runs: what a case makes it play. */
+  readonly claudeArgs?: ReadonlyArray<string>
   /** Runs local turns under a keeper recorded below `home`, as the built-in entry does; off leaves the CLI in this process. */
   readonly keepers?: boolean
   /** The MCP gateway each Claude Code turn is handed, as the built-in registry provides it from the home; none by default. */
@@ -252,14 +294,15 @@ export const session = <A, E>(options: SessionOptions, use: Effect.Effect<A, E, 
       ? kept
       : Layer.merge(kept, Layer.effect(FileSystem.FileSystem, Effect.map(FileSystem.FileSystem, options.files)).pipe(Layer.provide(NodeServices.layer)))
   if (options.mode === 'claude' || options.mode === 'claude-fresh' || options.mode === 'both' || hangs) {
-    const binary = options.claudeBinary === undefined ? fake(hangs ? ['--fake-hang'] : []) : { binary: options.claudeBinary, args: [] }
+    const binary =
+      options.claudeBinary === undefined ? fake([...(hangs ? ['--fake-hang'] : []), ...(options.claudeArgs ?? [])]) : { binary: options.claudeBinary, args: [] }
     const base = { ...binary, ...options.runtimeOptions }
     const claudeOptions = options.mode === 'claude-fresh' ? { ...base, resume: false } : base
     const services = options.mcpGateway === undefined ? watched : Layer.merge(watched, Layer.succeed(McpGateway, options.mcpGateway))
     runtimes.push(withSpawner(claudeCodeRuntime(claudeOptions), services))
   }
   if (options.mode === 'codex' || options.mode === 'both' || options.mode === 'hang-with-codex')
-    runtimes.push(withSpawner(codexRuntime(fake(['--fake-codex'])), nodeServices))
+    runtimes.push(withSpawner(codexRuntime(fake(['--fake-codex'])), kept))
   if (options.mode === 'opencode' || options.mode === 'opencode-hang' || options.mode === 'opencode-no-serve') {
     const opencode = {
       binary: process.execPath,

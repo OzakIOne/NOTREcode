@@ -11,7 +11,9 @@ import type { MenuItem } from '@notrecode/runtime-contracts/ui'
 import { Effect } from 'effect'
 import { vcsHistoryPanel } from '../src/ui-metadata.ts'
 import VcsHistoryIsland, {
+  LoadLastFetch,
   LoadLog,
+  LoadLogPullRequests,
   LoadRoots,
   ReadPatch,
   RunRewrite,
@@ -113,7 +115,7 @@ const unplaced: ReadonlyArray<Unplaced> = [
 ]
 
 /** The log as `vcs.log` answers it: the same layout the operation runs, so the rows carry real lanes. */
-const logOf = (vcs: VcsKind, landmarks: ReadonlyArray<VcsLandmark> = defaultLandmarks) => {
+const logOf = (vcs: VcsKind, landmarks: ReadonlyArray<VcsLandmark> = defaultLandmarks, workspaceRemoved: string | null = null) => {
   const byCommit = new Map(unplaced.map(entry => [entry.commitId, entry]))
   const rows = layoutGraph(
     unplaced.map(entry => ({
@@ -130,6 +132,7 @@ const logOf = (vcs: VcsKind, landmarks: ReadonlyArray<VcsLandmark> = defaultLand
     landedHidden: 0,
     landmarks: [...landmarks],
     checkout: { kind: 'root' as const, name: 'app', repository: root },
+    workspaceRemoved,
     revisions: rows.flatMap(row => {
       const entry = byCommit.get(row.commitId)
       return entry === undefined ? [] : [{ ...entry, graph: row.graph }]
@@ -164,6 +167,8 @@ const opened = (vcs: VcsKind = 'jj', log = logOf(vcs)) =>
       .resolve(LoadLog, VcsHistoryMessage.Loaded({ log, now }))
       .emitted(IslandEvents.TitleChanged({ title: '' }))
       .resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [{ root: '/work/app-threads/thread-1', label: 'thread-1' }], serverProject: null }))
+      .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+      .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
   })
 
 const row = (changeId: string) => Locator.attr('data-vcs-revision', changeId)
@@ -248,6 +253,8 @@ describe('VCS graph on Effect UI', () => {
         .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
         .emitted(IslandEvents.TitleChanged({ title: '' }))
         .resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [], serverProject: null }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.send(VcsHistoryMessage.ToggledTarget({ open: true }))
       assert.isTrue(s.model.targetOpen)
       s.send(VcsHistoryMessage.PickedLandmark({ id: 'trunk-remote' }))
@@ -321,21 +328,25 @@ describe('VCS graph on Effect UI', () => {
       s.expect(Locator.attr('data-vcs-confirm', 'push')).toHaveText(/Everyone with access to the remote/)
       s.expectNone()
       s.click(Locator.attr('data-vcs-action', 'confirm-push'))
-      s.expectExact(RunWrite.make({ write: 'push', root }))
+      s.expectExact(RunWrite.make({ write: 'push', root, thread }))
       s.expect(Locator.attr('data-vcs-confirm')).toBeAbsent()
       s.resolve(RunWrite, VcsHistoryMessage.Wrote({ write: 'push', output: 'Changes to push to origin:\n  bookmark: main' }))
       s.expect(Locator.attr('data-vcs-notice')).toHaveText(/bookmark: main/)
       s.expectExact(LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }))
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       // Cancel leaves the confirmation without sending anything.
       s.click(Locator.attr('data-vcs-action', 'push'))
       s.click(Locator.attr('data-vcs-action', 'cancel-push'))
       s.expectNone()
       s.click(Locator.attr('data-vcs-action', 'fetch'))
-      s.expectExact(RunWrite.make({ write: 'fetch', root }))
+      s.expectExact(RunWrite.make({ write: 'fetch', root, thread }))
       s.resolve(RunWrite, VcsHistoryMessage.Wrote({ write: 'fetch', output: '' }))
       s.expect(Locator.attr('data-vcs-notice')).toHaveText('Fetch done')
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
     }),
   )
 
@@ -348,11 +359,15 @@ describe('VCS graph on Effect UI', () => {
       s.childEmit(Menu, 'vcs-actions', MenuEvents.Picked({ value: 'empty', checked: false }))
       s.expectExact(LoadLog.make({ ...follows, revset: '', hideEmpty: false, hideLanded: true, limit: 200 }))
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: { ...logOf('jj'), truncated: true }, now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       // A cut-short view ends on a sentinel: its coming into view reads the next page, once until it answers.
       s.expect(Locator.attr('data-vcs-more')).toExist()
       s.mounted(ReachEdge, undefined)
       s.expectExact(LoadLog.make({ ...follows, revset: '', hideEmpty: false, hideLanded: true, limit: 400 }))
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.expect(Locator.attr('data-vcs-more')).toBeAbsent()
     }),
   )
@@ -366,14 +381,20 @@ describe('VCS graph on Effect UI', () => {
       s.click(Locator.attr('data-vcs-action', 'landed'))
       // The view reads again with the landed revisions, and the choice is this panel's URL state (a link keeps it).
       s.expectExact(vcsUrl.save({ landed: 'show' }), LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: false, limit: 200 }))
-      s.resolve(vcsUrl.writing, undefined).resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+      s.resolve(vcsUrl.writing, undefined)
+        .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.expect(Locator.attr('data-vcs-action', 'landed')).toHaveAttribute('aria-pressed', 'true')
       // Pressed, the toggle says what pressing it again does.
       s.expect(Locator.attr('data-vcs-action', 'landed')).toHaveText('Hide landed')
       s.click(Locator.attr('data-vcs-action', 'landed'))
       // Hidden again is the default, so the address bar drops the parameter instead of naming it.
       s.expectExact(vcsUrl.save({ landed: '' }), LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }))
-      s.resolve(vcsUrl.writing, undefined).resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+      s.resolve(vcsUrl.writing, undefined)
+        .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.expect(Locator.attr('data-vcs-action', 'landed')).toHaveAttribute('aria-pressed', 'false')
     }),
   )
@@ -386,7 +407,10 @@ describe('VCS graph on Effect UI', () => {
       // Its Show is the toolbar's Show landed.
       s.click(Locator.attr('data-vcs-action', 'show-landed'))
       s.expectExact(vcsUrl.save({ landed: 'show' }), LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: false, limit: 200 }))
-      s.resolve(vcsUrl.writing, undefined).resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+      s.resolve(vcsUrl.writing, undefined)
+        .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.expect(Locator.attr('data-vcs-landed-hidden')).toBeAbsent()
       s.expect(Locator.attr('data-vcs-action', 'landed-count')).toBeAbsent()
       s.expect(Locator.attr('data-vcs-action', 'landed')).toHaveText('Hide landed')
@@ -401,6 +425,46 @@ describe('VCS graph on Effect UI', () => {
     }),
   )
 
+  it.effect('scene: a removed workspace folder reads the project, says so in one line and offers no write', () =>
+    Effect.gen(function* () {
+      const gone = '/work/app-threads/thread-1'
+      const log = logOf('jj', defaultLandmarks, gone)
+      const s = yield* opened('jj', log)
+      // The rows are the project's, and one plain line says why they are not the thread workspace's (owner ask00050).
+      s.expect(Locator.attr('data-vcs-rows', '6')).toExist()
+      s.expect(Locator.attr('data-vcs-removed', gone)).toHaveText("This thread's workspace folder was removed, so this is the project's graph.")
+      // Nothing here writes into the project's checkout: no Fetch, Push or Undo, and no rewrite on a row.
+      s.expect(Locator.attr('data-vcs-action', 'fetch')).toBeAbsent()
+      s.expect(Locator.attr('data-vcs-action', 'push')).toBeAbsent()
+      s.expect(Locator.attr('data-vcs-action', 'undo')).toBeAbsent()
+      const merge = log.revisions.find(entry => entry.changeId === 'mmmmmmmm')
+      assert.deepStrictEqual(
+        merge === undefined
+          ? []
+          : VcsRowMenu.entries(log, merge)
+              .flat()
+              .map(entry => entry.value),
+        ['full-diff', 'focus', 'copy'],
+        'the row menu keeps its reads and offers no rewrite',
+      )
+      const story = yield* Story.make(VcsHistoryNoDeps, {})
+      story
+        .resolve(ReadOpening, opening())
+        .resolve(LoadLog, VcsHistoryMessage.Loaded({ log, now }))
+        .emitted(IslandEvents.TitleChanged({ title: '' }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
+        .resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [], serverProject: null }))
+      story.send(VcsHistoryMessage.OpenedRowMenu({ changeId: 'mmmmmmmm', x: 0, y: 0 }))
+      story.send(VcsHistoryMessage.PickedRowAction({ action: 'describe' }))
+      assert.isNull(story.model.draft, 'no rewrite form opens for the project')
+      // A workspace that is still there says nothing.
+      const kept = yield* opened('jj')
+      kept.expect(Locator.attr('data-vcs-removed')).toBeAbsent()
+      kept.expect(Locator.attr('data-vcs-action', 'fetch')).toExist()
+    }),
+  )
+
   it.effect('scene: a Filter revset names the view, so Show landed waits until it is cleared', () =>
     Effect.gen(function* () {
       const s = yield* opened('jj')
@@ -408,6 +472,8 @@ describe('VCS graph on Effect UI', () => {
       s.type(Locator.attr('id', 'vcs-history-revset'), 'mine()')
       s.submit(Locator.attr('id', 'vcs-history-revset'))
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.expect(Locator.attr('data-vcs-action', 'landed')).toBeDisabled(true)
     }),
   )
@@ -418,7 +484,11 @@ describe('VCS graph on Effect UI', () => {
       const two = yield* opened()
       one.click(Locator.attr('data-vcs-action', 'landed'))
       one.expectExact(vcsUrl.save({ landed: 'show' }), LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: false, limit: 200 }))
-      one.resolve(vcsUrl.writing, undefined).resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+      one
+        .resolve(vcsUrl.writing, undefined)
+        .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       one.expect(Locator.attr('data-vcs-action', 'landed')).toHaveAttribute('aria-pressed', 'true')
       two.expect(Locator.attr('data-vcs-action', 'landed')).toHaveAttribute('aria-pressed', 'false')
       two.expectNone()
@@ -432,9 +502,13 @@ describe('VCS graph on Effect UI', () => {
         .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: { ...logOf('jj'), truncated: true }, now }))
         .emitted(IslandEvents.TitleChanged({ title: '' }))
         .resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [], serverProject: null }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.send(VcsHistoryMessage.ReachedEnd()).expectHas(LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 400 }))
       assert.isTrue(s.model.loading, 'a second sighting waits for this page')
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.send(VcsHistoryMessage.ReachedEnd())
       assert.strictEqual(s.model.limit, 400, 'a whole view reads nothing more')
     }),
@@ -447,6 +521,8 @@ describe('VCS graph on Effect UI', () => {
         .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
         .emitted(IslandEvents.TitleChanged({ title: '' }))
         .resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [], serverProject: null }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.send(VcsHistoryMessage.OpenedRowMenu({ changeId: 'mmmmmmmm', x: 200, y: 120 }))
       assert.deepStrictEqual(s.model.rowMenu, { changeId: 'mmmmmmmm', x: 200, y: 120 })
       s.send(VcsHistoryMessage.PickedRowAction({ action: 'describe' }))
@@ -454,12 +530,14 @@ describe('VCS graph on Effect UI', () => {
       assert.deepStrictEqual(s.model.draft, { kind: 'describe', changeId: 'mmmmmmmm', text: 'merge a and b' })
       s.send(VcsHistoryMessage.TypedDraft({ text: 'merge: a and b, described' }))
         .send(VcsHistoryMessage.SubmittedDraft())
-        .expectExact(RunRewrite.make({ root, rewrite: { _tag: 'Describe', revision: 'mmmmmmmm', message: 'merge: a and b, described' } }))
+        .expectExact(RunRewrite.make({ root, thread, rewrite: { _tag: 'Describe', revision: 'mmmmmmmm', message: 'merge: a and b, described' } }))
       s.resolve(RunRewrite, VcsHistoryMessage.Rewrote({ output: 'Working copy now at: mmmmmmmm' })).expectExact(
         LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
       assert.strictEqual(s.model.notice, 'Working copy now at: mmmmmmmm')
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       // The trunk is immutable: the writes that would rewrite it are off.
       s.send(VcsHistoryMessage.OpenedRowMenu({ changeId: 'kkkkkkkk', x: 0, y: 0 }))
       s.send(VcsHistoryMessage.PickedRowAction({ action: 'bookmark' }))
@@ -491,6 +569,8 @@ describe('VCS graph on Effect UI', () => {
           .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
           .emitted(IslandEvents.TitleChanged({ title: '' }))
           .resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [], serverProject: null }))
+          .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+          .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
         const jj = logOf('jj')
         const merge = jj.revisions.find(entry => entry.changeId === 'mmmmmmmm')
         const trunk = jj.revisions.find(entry => entry.changeId === 'kkkkkkkk')
@@ -553,6 +633,8 @@ describe('VCS graph on Effect UI', () => {
         .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
         .emitted(IslandEvents.TitleChanged({ title: '' }))
         .resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [], serverProject: null }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.send(VcsHistoryMessage.OpenedRowMenu({ changeId: 'aaaaaaaa', x: 0, y: 0 })).send(VcsHistoryMessage.PickedRowAction({ action: 'rebase' }))
       assert.strictEqual(s.model.picking, 'aaaaaaaa')
       s.send(VcsHistoryMessage.ClickedRow({ changeId: 'bbbbbbbb' }))
@@ -560,18 +642,20 @@ describe('VCS graph on Effect UI', () => {
       assert.deepStrictEqual(s.model.pending, { _tag: 'Rebase', revision: 'aaaaaaaa', onto: 'bbbbbbbb', what: 'branch' })
       s.resolve(HtmlCommand.Focus, { found: true })
       s.send(VcsHistoryMessage.ConfirmedRewrite()).expectExact(
-        RunRewrite.make({ root, rewrite: { _tag: 'Rebase', revision: 'aaaaaaaa', onto: 'bbbbbbbb', what: 'branch' } }),
+        RunRewrite.make({ root, thread, rewrite: { _tag: 'Rebase', revision: 'aaaaaaaa', onto: 'bbbbbbbb', what: 'branch' } }),
       )
       assert.isNull(s.model.pending)
       s.resolve(RunRewrite, VcsHistoryMessage.RewriteFailed({ problem: { message: 'conflict', hint: '' } }))
       s.send(VcsHistoryMessage.OpenedRowMenu({ changeId: 'bbbbbbbb', x: 0, y: 0 })).send(VcsHistoryMessage.PickedRowAction({ action: 'abandon' }))
       assert.deepStrictEqual(s.model.pending, { _tag: 'Abandon', revision: 'bbbbbbbb' })
       s.resolve(HtmlCommand.Focus, { found: true })
-      s.send(VcsHistoryMessage.ConfirmedRewrite()).expectExact(RunRewrite.make({ root, rewrite: { _tag: 'Abandon', revision: 'bbbbbbbb' } }))
+      s.send(VcsHistoryMessage.ConfirmedRewrite()).expectExact(RunRewrite.make({ root, thread, rewrite: { _tag: 'Abandon', revision: 'bbbbbbbb' } }))
       s.resolve(RunRewrite, VcsHistoryMessage.Rewrote({ output: '' })).expectHas(
         LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
     }),
   )
 
@@ -582,6 +666,8 @@ describe('VCS graph on Effect UI', () => {
         .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
         .emitted(IslandEvents.TitleChanged({ title: '' }))
         .resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [], serverProject: null }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.send(VcsHistoryMessage.DragEntered({ changeId: 'kkkkkkkk' }))
       assert.strictEqual(s.model.dropOver, 'kkkkkkkk')
       // `main` already names the trunk: dropping it there changes nothing.
@@ -591,28 +677,36 @@ describe('VCS graph on Effect UI', () => {
       s.send(VcsHistoryMessage.Dropped({ changeId: 'aaaaaaaa', data: { [dragTypes.bookmark]: 'main' } }))
       assert.deepStrictEqual(s.model.pending, { _tag: 'Bookmark', name: 'main', revision: 'aaaaaaaa' })
       s.resolve(HtmlCommand.Focus, { found: true })
-      s.send(VcsHistoryMessage.ConfirmedRewrite()).expectExact(RunRewrite.make({ root, rewrite: { _tag: 'Bookmark', name: 'main', revision: 'aaaaaaaa' } }))
+      s.send(VcsHistoryMessage.ConfirmedRewrite()).expectExact(
+        RunRewrite.make({ root, thread, rewrite: { _tag: 'Bookmark', name: 'main', revision: 'aaaaaaaa' } }),
+      )
       s.resolve(RunRewrite, VcsHistoryMessage.Rewrote({ output: '' })).expectHas(
         LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       // A tag no listed revision holds yet is created, not moved: it runs at once.
       s.send(VcsHistoryMessage.Dropped({ changeId: 'bbbbbbbb', data: { [dragTypes.tag]: 'v1' } })).expectExact(
-        RunRewrite.make({ root, rewrite: { _tag: 'Tag', name: 'v1', revision: 'bbbbbbbb' } }),
+        RunRewrite.make({ root, thread, rewrite: { _tag: 'Tag', name: 'v1', revision: 'bbbbbbbb' } }),
       )
       s.resolve(RunRewrite, VcsHistoryMessage.Rewrote({ output: '' })).expectHas(
         LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.send(VcsHistoryMessage.Dropped({ changeId: 'bbbbbbbb', data: { [dragTypes.revision]: 'aaaaaaaa' } }))
       s.resolve(HtmlCommand.Focus, { found: true })
       s.send(VcsHistoryMessage.ConfirmedRewrite()).expectExact(
-        RunRewrite.make({ root, rewrite: { _tag: 'Rebase', revision: 'aaaaaaaa', onto: 'bbbbbbbb', what: 'branch' } }),
+        RunRewrite.make({ root, thread, rewrite: { _tag: 'Rebase', revision: 'aaaaaaaa', onto: 'bbbbbbbb', what: 'branch' } }),
       )
       s.resolve(RunRewrite, VcsHistoryMessage.Rewrote({ output: '' })).expectHas(
         LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
     }),
   )
 
@@ -643,9 +737,12 @@ describe('VCS graph on Effect UI', () => {
       s.drop(row('bbbbbbbb'), { data: { [dragTypes.revision]: 'aaaaaaaa' } })
       s.resolve(HtmlCommand.Focus, { found: true })
       s.click(Locator.attr('data-vcs-action', 'confirm-rewrite'))
-      s.expectExact(RunRewrite.make({ root, rewrite: { _tag: 'Rebase', revision: 'aaaaaaaa', onto: 'bbbbbbbb', what: 'branch' } }))
+      s.expectExact(RunRewrite.make({ root, thread, rewrite: { _tag: 'Rebase', revision: 'aaaaaaaa', onto: 'bbbbbbbb', what: 'branch' } }))
       s.expect(Locator.attr('data-vcs-confirm-rewrite')).toBeAbsent()
-      s.resolve(RunRewrite, VcsHistoryMessage.Rewrote({ output: '' })).resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+      s.resolve(RunRewrite, VcsHistoryMessage.Rewrote({ output: '' }))
+        .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
     }),
   )
 
@@ -658,8 +755,11 @@ describe('VCS graph on Effect UI', () => {
         /Move bookmark “main”.*from.*kkkk · base.*onto.*aaaa · feat: a.*Move main forwards to aaaa/,
       )
       s.click(Locator.attr('data-vcs-action', 'confirm-rewrite'))
-      s.expectExact(RunRewrite.make({ root, rewrite: { _tag: 'Bookmark', name: 'main', revision: 'aaaaaaaa' } }))
-      s.resolve(RunRewrite, VcsHistoryMessage.Rewrote({ output: '' })).resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+      s.expectExact(RunRewrite.make({ root, thread, rewrite: { _tag: 'Bookmark', name: 'main', revision: 'aaaaaaaa' } }))
+      s.resolve(RunRewrite, VcsHistoryMessage.Rewrote({ output: '' }))
+        .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
     }),
   )
 
@@ -705,13 +805,18 @@ describe('VCS graph on Effect UI', () => {
         .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('git'), now }))
         .emitted(IslandEvents.TitleChanged({ title: '' }))
         .resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [], serverProject: null }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.send(VcsHistoryMessage.OpenedRowMenu({ changeId: 'bbbbbbbb', x: 0, y: 0 })).send(VcsHistoryMessage.PickedRowAction({ action: 'bookmark' }))
       s.send(VcsHistoryMessage.SubmittedDraft())
       assert.strictEqual(s.model.notice, 'Name the branch first.')
       s.send(VcsHistoryMessage.TypedDraft({ text: 'fix-b' }))
         .send(VcsHistoryMessage.SubmittedDraft())
-        .expectExact(RunRewrite.make({ root, rewrite: { _tag: 'Bookmark', name: 'fix-b', revision: 'bbbbbbbb' } }))
-      s.resolve(RunRewrite, VcsHistoryMessage.Rewrote({ output: '' })).resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('git'), now }))
+        .expectExact(RunRewrite.make({ root, thread, rewrite: { _tag: 'Bookmark', name: 'fix-b', revision: 'bbbbbbbb' } }))
+      s.resolve(RunRewrite, VcsHistoryMessage.Rewrote({ output: '' }))
+        .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('git'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       // An existing branch moves only after the card under the row, in git's words.
       s.send(VcsHistoryMessage.OpenedRowMenu({ changeId: 'bbbbbbbb', x: 0, y: 0 })).send(VcsHistoryMessage.PickedRowAction({ action: 'bookmark' }))
       s.send(VcsHistoryMessage.TypedDraft({ text: 'feat-a' })).send(VcsHistoryMessage.SubmittedDraft())
@@ -726,13 +831,18 @@ describe('VCS graph on Effect UI', () => {
       assert.deepStrictEqual(s.model.draft, { kind: 'tag', changeId: 'aaaaaaaa', text: '' })
       s.send(VcsHistoryMessage.TypedDraft({ text: 'v1' }))
         .send(VcsHistoryMessage.SubmittedDraft())
-        .expectExact(RunRewrite.make({ root, rewrite: { _tag: 'Tag', name: 'v1', revision: 'aaaaaaaa' } }))
-      s.resolve(RunRewrite, VcsHistoryMessage.Rewrote({ output: '' })).resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('git'), now }))
+        .expectExact(RunRewrite.make({ root, thread, rewrite: { _tag: 'Tag', name: 'v1', revision: 'aaaaaaaa' } }))
+      s.resolve(RunRewrite, VcsHistoryMessage.Rewrote({ output: '' }))
+        .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('git'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       // Focus history on git names the commit alone: git lists its ancestors.
       s.send(VcsHistoryMessage.OpenedRowMenu({ changeId: 'aaaaaaaa', x: 0, y: 0 }))
         .send(VcsHistoryMessage.PickedRowAction({ action: 'focus' }))
         .expectExact(LoadLog.make({ ...follows, revset: 'aaaaaaaa', hideEmpty: true, hideLanded: true, limit: 200 }))
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('git'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
     }),
   )
 
@@ -751,7 +861,10 @@ describe('VCS graph on Effect UI', () => {
       s.expect(Locator.attr('data-vcs-hint')).toHaveText(/--root <path>/)
       s.click(Locator.attr('data-vcs-action', 'refresh'))
       s.expectHas(LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }))
-      s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now })).emitted(IslandEvents.TitleChanged({ title: '' }))
+      s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .emitted(IslandEvents.TitleChanged({ title: '' }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.expect(Locator.attr('data-vcs-problem')).toBeAbsent()
     }),
   )
@@ -761,6 +874,8 @@ describe('VCS graph on Effect UI', () => {
       const s = yield* opened('jj')
       s.click(Locator.attr('data-vcs-action', 'refresh'))
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('git'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.expectNone()
       s.expect(Locator.attr('data-vcs-kind', 'git')).toExist()
       s.expect(Locator.attr('data-vcs-title')).toHaveText('VCS')
@@ -775,6 +890,8 @@ describe('VCS graph on Effect UI', () => {
       s.submit(Locator.attr('id', 'vcs-history-revset'))
       s.expectExact(LoadLog.make({ ...follows, revset: 'mine()', hideEmpty: true, hideLanded: true, limit: 200 }))
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.click(Locator.attr('data-vcs-action', 'search'))
       s.expectHas(vcsUrl.save({ q: '' }))
       s.resolve(vcsUrl.writing, undefined).resolve(HtmlCommand.Focus, { found: true })
@@ -825,7 +942,10 @@ describe('VCS graph on Effect UI', () => {
       // The revision comes with the opening, before the log: the row is selected once the log holds it.
       s.resolve(ReadOpening, opening({ revision: 'aaaa' }))
       s.resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [], serverProject: null }))
-      s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now })).emitted(IslandEvents.TitleChanged({ title: '' }))
+      s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .emitted(IslandEvents.TitleChanged({ title: '' }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.expectHas(ShowRevision.make({ root, changeId: 'aaaaaaaa' }))
       s.resolve(HtmlCommand.ScrollIntoView, { found: true })
       s.expect(Locator.inside(row('aaaaaaaa'), Locator.attr('role', 'option'))).toHaveAttribute('aria-selected', 'true')
@@ -839,11 +959,16 @@ describe('VCS graph on Effect UI', () => {
       const s = yield* HtmlScene.make(VcsHistoryNoDeps, {})
       s.resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [], serverProject: null }))
       s.resolve(ReadOpening, opening({ revision: 'zzzz' }))
-      s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now })).emitted(IslandEvents.TitleChanged({ title: '' }))
+      s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .emitted(IslandEvents.TitleChanged({ title: '' }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       const around = 'ancestors(zzzz, 8) | descendants(zzzz, 8)'
       s.expectExact(LoadLog.make({ ...follows, revset: around, hideEmpty: true, hideLanded: true, limit: 200 }))
       s.expect(Locator.attr('id', 'vcs-history-revset')).toHaveValue(around)
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.expect(Locator.attr('data-vcs-notice')).toHaveText('Revision zzzz is not in this repository')
       s.expectNone()
     }),
@@ -868,6 +993,8 @@ describe('which repository the VCS graph reads', () => {
       return s
         .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: { ...logOf('jj'), root: fields?.pick || root }, now }))
         .emitted(IslandEvents.TitleChanged({ title: '' }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
     })
 
   it.effect('story: with no pick and no thread of its own it follows the focused thread, reading each newly focused one once', () =>
@@ -876,6 +1003,8 @@ describe('which repository the VCS graph reads', () => {
       s.send(VcsHistoryMessage.FollowedThread({ threadId: 'thread-2' }))
       s.expectExact(LoadLog.make({ root: '', thread: 'thread-2', revset: '', hideEmpty: true, hideLanded: true, limit: 200 }))
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.send(VcsHistoryMessage.FollowedThread({ threadId: 'thread-2' }))
       s.expectNone()
       // Focus leaves every thread: the graph shows none, never the last one or a guess.
@@ -904,7 +1033,10 @@ describe('which repository the VCS graph reads', () => {
       s.resolve(ReadOpening, opening({ focused: '' }))
       s.resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [{ root, label: 'app' }], serverProject: root }))
       s.expectExact(LoadLog.make({ root, thread: '', revset: '', hideEmpty: true, hideLanded: true, limit: 200 }))
-      s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now })).emitted(IslandEvents.TitleChanged({ title: '' }))
+      s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .emitted(IslandEvents.TitleChanged({ title: '' }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.expect(Locator.attr('data-vcs-source', 'server-project')).toExist()
       s.expect(Locator.attr('data-vcs-empty', 'no-thread')).toBeAbsent()
     }),
@@ -915,15 +1047,22 @@ describe('which repository the VCS graph reads', () => {
       const s = yield* Story.make(VcsHistoryNoDeps, {})
       s.resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [], serverProject: root })).resolve(ReadOpening, opening({ focused: '' }))
       s.expectExact(LoadLog.make({ root, thread: '', revset: '', hideEmpty: true, hideLanded: true, limit: 200 }))
-      s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now })).emitted(IslandEvents.TitleChanged({ title: '' }))
+      s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .emitted(IslandEvents.TitleChanged({ title: '' }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.send(VcsHistoryMessage.FollowedThread({ threadId: thread })).expectExact(
         LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.send(VcsHistoryMessage.FollowedThread({ threadId: '' })).expectExact(
         LoadLog.make({ root, thread: '', revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
     }),
   )
 
@@ -933,7 +1072,10 @@ describe('which repository the VCS graph reads', () => {
       s.send(VcsHistoryMessage.FollowedThread({ threadId: thread })).expectExact(
         LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
-      s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now })).emitted(IslandEvents.TitleChanged({ title: '' }))
+      s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .emitted(IslandEvents.TitleChanged({ title: '' }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
     }),
   )
 
@@ -944,6 +1086,8 @@ describe('which repository the VCS graph reads', () => {
       s.expectExact(vcsUrl.save({ root: other }, 'push'), LoadLog.make({ root: other, thread: '', revset: '', hideEmpty: true, hideLanded: true, limit: 200 }))
       s.resolve(vcsUrl.writing, undefined)
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: { ...logOf('jj'), root: other }, now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.send(VcsHistoryMessage.FollowedThread({ threadId: 'thread-2' }))
       s.expectNone()
       assert.strictEqual(s.model.root, other)
@@ -953,7 +1097,10 @@ describe('which repository the VCS graph reads', () => {
         LoadLog.make({ root: '', thread: 'thread-2', revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
       assert.isNull(s.model.root)
-      s.resolve(vcsUrl.writing, undefined).resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+      s.resolve(vcsUrl.writing, undefined)
+        .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
     }),
   )
 
@@ -968,6 +1115,8 @@ describe('which repository the VCS graph reads', () => {
       )
       assert.isNull(s.model.root)
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
     }),
   )
 
@@ -979,6 +1128,8 @@ describe('which repository the VCS graph reads', () => {
         LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       assert.isFalse(s.model.showLanded)
     }),
   )
@@ -1010,6 +1161,8 @@ describe('which repository the VCS graph reads', () => {
         .resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
         .emitted(IslandEvents.TitleChanged({ title: '' }))
         .resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [], serverProject: null }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.send(VcsHistoryMessage.Copied({ id: 'kkkkkkkk', copied: true }))
       assert.strictEqual(s.model.notice, '')
       assert.deepStrictEqual(heard, ['Copied kkkkkkkk'])
@@ -1021,7 +1174,10 @@ describe('which repository the VCS graph reads', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(VcsHistoryNoDeps, {})
       s.resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots: [], serverProject: null })).resolve(ReadOpening, opening({ query: 'feat-a' }))
-      s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now })).emitted(IslandEvents.TitleChanged({ title: '' }))
+      s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
+        .emitted(IslandEvents.TitleChanged({ title: '' }))
+        .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
+        .resolve(LoadLogPullRequests, VcsHistoryMessage.PullRequestsFailed({ root }))
       s.expect(Locator.attr('id', 'vcs-history-search')).toHaveValue('feat-a')
       s.expect(Locator.attr('data-vcs-revision')).toHaveCount(1)
     }),

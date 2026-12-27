@@ -24,7 +24,9 @@ describe('multi-repository pull requests', () => {
         yield* b.jj.text(['git', 'remote', 'add', 'origin', 'git@github.com:owner-b/repo-b.git'], { cwd: path.join(project, 'repo-b') })
         const fixture = decodeGitHubPulls(yield* fs.readFileString(path.join(import.meta.dirname, 'fixtures', 'github-pulls.json')))
         const recording = replayGitHub(fixture)
-        const kernel = yield* workspaceKernel({ pullRequests: { secret: 'secret:GITHUB', apiBase: 'https://api.github.com', http: recording.client } })
+        const kernel = yield* workspaceKernel({
+          pullRequests: { github: { secret: 'secret:GITHUB', apiBase: 'https://api.github.com' }, http: recording.client },
+        })
         const workspace = yield* kernel.invoke(workspacesCreate, { thread: 'pr', project })
         for (const repo of workspace.repos) {
           yield* fs.writeFileString(path.join(repo.path, 'work.txt'), 'work\n')

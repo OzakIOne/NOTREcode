@@ -159,7 +159,7 @@ const layoutEntries = (facts: TabFacts): ReadonlyArray<Entry> => {
     { value: 'layout:splitDown', label: 'Split down', icon: 'splitDown' },
     floating ? { value: 'layout:dock', label: 'Dock', icon: 'tab' } : { value: 'layout:float', label: 'Float', icon: 'expand' },
     ...(floating ? [] : [{ value: 'layout:maximize', label: facts.maximized ? 'Restore' : 'Maximize', icon: 'expand' } satisfies Entry]),
-    { value: 'layout:zen', label: 'Zen mode', icon: 'expand' },
+    { value: 'layout:focus', label: 'Focus panel', icon: 'expand' },
     { value: 'layout:toLeft', label: 'Move to left sidebar', icon: 'sidebar' },
     { value: 'layout:toRight', label: 'Move to right sidebar', icon: 'sidebar' },
     ...resetEntries(facts),

@@ -111,6 +111,9 @@
         "agent-browser": {
           "source": "notrecode:standard"
         },
+        "browser-use": {
+          "source": "notrecode:standard"
+        },
         "integration-queue": {
           "source": "notrecode:standard"
         },
@@ -184,6 +187,9 @@
           "source": "notrecode:standard"
         },
         "ui-kit": {
+          "source": "notrecode:standard"
+        },
+        "assist": {
           "source": "notrecode:standard"
         },
         "launcher": {
@@ -302,6 +308,12 @@
         "tweet-context": {
           "source": "notrecode:standard"
         },
+        "fabric": {
+          "source": "notrecode:standard"
+        },
+        "cloud-sessions": {
+          "source": "notrecode:standard"
+        },
         "compositions": {
           "source": "notrecode:standard"
         },
@@ -360,6 +372,9 @@
           "source": "notrecode:standard"
         },
         "keep-awake": {
+          "source": "notrecode:standard"
+        },
+        "projects": {
           "source": "notrecode:standard"
         },
         "starters": {

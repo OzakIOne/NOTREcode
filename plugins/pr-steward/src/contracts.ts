@@ -132,7 +132,12 @@ export const prStewardCheck = defineOperation({
   kind: 'mutation',
   description:
     'Reads the PR now (gh pr view) and acts on what changed since the last check: wakes the agent, updates the branch, stops once merged or closed. The steward’s triggers call it; call it to check without waiting. Runs only when the user or an automation asked.',
-  input: Id,
+  input: Schema.Struct({
+    ...Id.fields,
+    threadId: Schema.optionalKey(Schema.NonEmptyString).annotate({
+      description: 'The thread the steward wakes, when the caller names it: any other one is refused. The steward’s triggers name it.',
+    }),
+  }),
   output: StewardStatus,
   error: StewardError,
 })

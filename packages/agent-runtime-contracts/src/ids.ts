@@ -40,6 +40,13 @@ export type ExternalProtocolId = typeof ExternalProtocolId.Type
 /** The `Extension` part kind that keeps a CLI session's running spend, so a turn resuming it records only its own. */
 export const sessionSpentKind = 'agent.external.spent'
 
+/** What a turn posts a message under: its run's id and the message's place in the CLI's output. Its usage rows have the run's id alone. */
+export class TurnMessageId {
+  static readonly make = (runId: string, key: string) => `${runId}:${key}`
+  /** Whether a run's turn posted the message with this correlation id; one posted without a place has the run's id alone. */
+  static readonly isOf = (correlationId: string, runId: string) => correlationId === runId || correlationId.startsWith(TurnMessageId.make(runId, ''))
+}
+
 /** Marks a notice of the runtime (why a thread's input waits, a session that cannot be saved): neither an answer nor new input. */
 export const unreadNoticeKind = 'agent.external.unread-notice'
 

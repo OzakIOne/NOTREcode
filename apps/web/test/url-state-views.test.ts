@@ -48,7 +48,7 @@ describe('a view writes the choice it owns to the URL', () => {
       list.send(ThreadListMessage.ChoseFilter({ filter: 'unread' }))
       assert.include(search(), 'p.threads.filter=unread')
       list.send(ThreadListMessage.ChoseSort({ sort: 'recent' }))
-      assert.isFalse(search().includes('p.threads.sort='))
+      assert.include(search(), 'p.threads.sort=recent', 'Last activity is a pick of its own, written rather than read as no order')
     }),
   )
 

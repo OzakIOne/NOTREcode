@@ -29,8 +29,11 @@ const writer = (over: Partial<Writer> = {}): Writer => ({
   ...over,
 })
 
-const reported = (state: OnlyReadsReport['state'], writers: ReadonlyArray<Writer> = [], options: { readonly at?: number; readonly by?: string } = {}) =>
-  OnlyReadsMessage.Loaded({ report: { threadId: 't1', state, by: options.by ?? 't1', writers }, now: options.at ?? now })
+const reported = (
+  state: OnlyReadsReport['state'],
+  writers: ReadonlyArray<Writer> = [],
+  options: { readonly at?: number; readonly by?: string; readonly why?: OnlyReadsReport['why'] } = {},
+) => OnlyReadsMessage.Loaded({ report: { threadId: 't1', state, by: options.by ?? 't1', why: options.why ?? 'setting', writers }, now: options.at ?? now })
 
 const reading = (held: boolean, pending: boolean, asked = 0) => Subscription.keyOf('report', [held, pending, asked])
 
@@ -77,7 +80,7 @@ describe('the notice of a thread that only reads', () => {
       s.expect(dock).toHaveAttribute('data-dock-approval', false)
       s.expect(notice).toBeAbsent()
       s.expect(line).toHaveText(
-        'Only reads: on. Agents here can read files but not change them. 2 agents stopped: check the last changes. A background command started earlier may still be writing.',
+        'Only reads: agents here cannot change files. 2 agents stopped: check the last changes. A background command started earlier may still be writing.',
       )
     }),
   )
@@ -110,11 +113,25 @@ describe('the notice of a thread that only reads', () => {
     }),
   )
 
+  it.effect('in plan mode says who can still change files until nobody can, then leaves it to the Plan chip', () =>
+    Effect.gen(function* () {
+      const s = yield* scene
+      s.subscription(reading(false, false), reported('pending', [writer()], { why: 'plan' }))
+      s.expect(notice).toHaveText(/Plan mode: pending\. 1 agent started earlier and can still change files/u)
+      s.expect(stop).toHaveText('Stop it now')
+      s.subscription(reading(true, true), reported('on', [], { why: 'plan' }))
+      s.expect(dock).toHaveAttribute('data-empty', 'true')
+      s.expect(line).toBeAbsent()
+      s.subscription(reading(true, false), reported('unknown', [], { why: 'plan' }))
+      s.expect(notice).toHaveText(/Plan mode: unknown\..*agent-loop\.mode/u)
+    }),
+  )
+
   it.effect('says why a thread below only reads, and that an unreadable setting refuses changes', () =>
     Effect.gen(function* () {
       const s = yield* scene
       s.subscription(reading(false, false), reported('on', [], { by: 't0' }))
-      s.expect(line).toHaveText('Only reads: on. Agents here can read files but not change them, because a thread above this one only reads.')
+      s.expect(line).toHaveText('Only reads: agents here cannot change files, because a thread above this one only reads.')
       s.subscription(reading(true, false), reported('unknown'))
       s.expect(notice).toHaveText(/Only reads: unknown\. The setting could not be read, so changes are refused\./u)
     }),

@@ -4,8 +4,8 @@ import { openSession, platform, seeAttached, type Viewport } from '@notrecode/we
 
 /**
  * The first run's Recommended plugins step (marketplace-plan D11), on a fresh installation in a real browser at 1280
- * and 390: a row per recommended plugin that is off, with its name and pitch, ticked by default; unticking one and
- * pressing Turn on enables the rest and answers the step. Screenshots with `NOTRECODE_SCREENSHOTS=1`.
+ * and 390: a row per recommended plugin that is off, with its name and pitch, unticked by default (`e0a8ea12fbb`);
+ * ticking one and pressing Enable turns on the ones ticked and answers the step. Screenshots with `NOTRECODE_SCREENSHOTS=1`.
  */
 const viewports: ReadonlyArray<Viewport> = [
   { name: 'desktop', width: 1280, height: 800 },
@@ -33,16 +33,25 @@ describe('web: the recommended plugins step', () => {
             yield* seeAttached(page, `${step}[data-open="true"]`)
             const rows = yield* Effect.promise(() => page.locator(`${step} input[type="checkbox"]`).count())
             assert.isAtLeast(rows, 1, 'every recommended plugin that is off is a row')
-            const ticked = yield* Effect.promise(() => page.locator(`${step} input[type="checkbox"]:checked`).count())
-            assert.strictEqual(ticked, rows, 'every row starts ticked')
+            const ticked = () => Effect.promise(() => page.locator(`${step} input[type="checkbox"]:checked`).count())
+            // Unticked by default (`e0a8ea12fbb`: recommended plugins start unticked, Skip keeps them off): the list is the
+            // person's own picks, never a pre-ticked set to undo.
+            assert.strictEqual(yield* ticked(), 0, 'every row starts unticked: the person picks')
             yield* Effect.promise(() => page.locator(step).scrollIntoViewIfNeeded())
             yield* shoot('01-step')
+            // A press ticks one row and only that one: the answer is what the person picked.
+            yield* Effect.promise(() => page.locator(`${step} input[type="checkbox"]`).first().check())
+            assert.strictEqual(yield* ticked(), 1, 'a ticked row is the one the person picked')
+            yield* shoot('02-ticked')
             if (viewport.name === 'phone') {
-              // Untick all but the first row, then answer: the step turns done with the one plugin on.
-              const boxes = page.locator(`${step} input[type="checkbox"]`)
-              for (let index = 1; index < rows; index++) yield* Effect.promise(() => boxes.nth(index).uncheck())
+              // The ticked row is the one plugin turned on: answering the step turns it done.
               yield* Effect.promise(() => page.locator('#onboarding-run-harness-recommended-plugins').click())
               yield* Effect.promise(() => page.locator(`${step}[data-status="done"]`).waitFor({ state: 'attached', timeout: 20_000 }))
+            } else {
+              // A desk leaves the step unanswered: unticking the row leaves nothing picked, and the card stays open.
+              yield* Effect.promise(() => page.locator(`${step} input[type="checkbox"]`).first().uncheck())
+              assert.strictEqual(yield* ticked(), 0, 'unticking it leaves nothing picked')
+              assert.isTrue(yield* Effect.promise(() => page.locator(`${step}[data-status="todo"]`).isVisible()), 'the step is still to do')
             }
             const overflow = yield* Effect.promise(() => page.evaluate(() => document.documentElement.scrollWidth - globalThis.innerWidth))
             assert.isAtMost(overflow, 0, `the card does not scroll sideways (${overflow} px over)`)

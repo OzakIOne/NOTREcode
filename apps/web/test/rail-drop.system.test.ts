@@ -14,6 +14,7 @@ const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
 
 const ready = (page: Page) => Effect.promise(() => page.locator('#thread-view [data-wb-root]:not([data-wb-loading])').waitFor({ timeout: 30_000 }))
 const wait = (locator: Locator) => Effect.promise(() => locator.first().waitFor({ state: 'visible', timeout: 15_000 }))
+const count = (page: Page, selector: string) => Effect.promise(() => page.locator(selector).count())
 
 /** Presses `from`, moves past the drag threshold, then to `to`; `release` ends it there. */
 const dragTo = (page: Page, from: Locator, to: { readonly x: number; readonly y: number }) =>
@@ -26,6 +27,15 @@ const dragTo = (page: Page, from: Locator, to: { readonly x: number; readonly y:
     await page.mouse.move(to.x, to.y, { steps: 12 })
   })
 const release = (page: Page) => Effect.promise(() => page.mouse.up())
+
+/**
+ * Waits until the rail under `selector` says it takes the drop: the page draws `data-target` a frame after the last move,
+ * so a read straight after the drag caught the rail before it answered and called a taken drop a missed one.
+ */
+const takesDrop = (page: Page, selector: string) =>
+  Effect.promise(() =>
+    page.waitForFunction((scoped: string) => document.querySelector(scoped)?.getAttribute('data-target') === 'true', selector, { timeout: 15_000 }),
+  )
 
 const boxOf = (page: Page, selector: string) =>
   Effect.promise(async () => {
@@ -54,12 +64,17 @@ describe('web: the rails are drop zones', () => {
           yield* Effect.promise(() => page.locator('[data-launcher-view="discover"]').click())
           yield* wait(page.locator('[data-wb-center] #discover'))
 
-          // The Discover tab onto the left rail's free space, between its items and its foot.
+          // The Discover tab onto the left rail, past the middle band of a single view (the band folds a drop into a
+          // folder; the rail itself keeps no free space once its views are as many as a laptop holds).
           const rail = yield* boxOf(page, '[data-wb-rail="left"]')
+          const railItems = '[data-wb-rail="left"] [data-wb-rail-item]'
+          const views = yield* count(page, railItems)
+          const target = yield* boxOf(page, `${railItems}[data-tip="VCS"]`)
           yield* dragTo(page, page.locator('[data-wb-center] [data-wb-tab]', { hasText: 'Discover' }), {
-            x: rail.x + rail.width / 2,
-            y: rail.y + rail.height / 2,
+            x: target.x + target.width / 2,
+            y: target.y + target.height * 0.9,
           })
+          yield* takesDrop(page, '[data-wb-rail="left"]')
           assert.strictEqual(
             yield* Effect.promise(() => page.locator('[data-wb-rail="left"]').getAttribute('data-target')),
             'true',
@@ -67,8 +82,10 @@ describe('web: the rails are drop zones', () => {
           )
           yield* paths.shoot(page, 'chrome-r21/rail-drop-left-desktop.png')
           yield* release(page)
-          yield* wait(page.locator('[data-wb-rail="left"] [data-wb-rail-item]', { hasText: 'Discover' }))
+          yield* wait(page.locator(railItems, { hasText: 'Discover' }))
           assert.strictEqual(yield* Effect.promise(() => page.locator('[data-wb-center] #discover').count()), 0, 'the panel left the main area')
+          const tips = yield* Effect.promise(() => page.locator(railItems).evaluateAll(items => items.map(item => item.getAttribute('data-tip') ?? '')))
+          assert.strictEqual(yield* count(page, railItems), views + 1, `the tab is one more rail item: ${tips.join(' | ')}`)
 
           // A launcher tile onto the right edge: while it is dragged the right side offers a rail as wide as the left one.
           yield* openLauncher(page)
@@ -76,6 +93,7 @@ describe('web: the rails are drop zones', () => {
           yield* dragTo(page, page.locator('[data-wb-center] [data-launcher-view]').first(), right)
           const strip = yield* boxOf(page, '[data-wb-dock-side="right"]')
           assert.isAtLeast(strip.width, rail.width - 1, 'the right drop rail is as wide as the left rail')
+          yield* takesDrop(page, '[data-wb-dock-side="right"]')
           assert.strictEqual(
             yield* Effect.promise(() => page.locator('[data-wb-dock-side="right"]').first().getAttribute('data-target')),
             'true',

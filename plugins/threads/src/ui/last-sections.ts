@@ -5,7 +5,10 @@ import { Effect, Option, Schema, Stream } from 'effect'
  * Where the thread list last drew each thread on this device: its section, or `child` for a subagent, which its parent
  * draws. It places the rows until their facts are read, marked as last known, never as what a thread does now.
  */
-export const LastSections = Schema.Record(Schema.String, Schema.Literals(['needs-you', 'pinned', 'active', 'failed', 'idle', 'done', 'archived', 'child']))
+export const LastSections = Schema.Record(
+  Schema.String,
+  Schema.Literals(['needs-you', 'pinned', 'active', 'waiting', 'failed', 'idle', 'done', 'archived', 'child']),
+)
 export type LastSections = typeof LastSections.Type
 
 /** The most threads kept: several pages of the list, the ones drawn latest. */

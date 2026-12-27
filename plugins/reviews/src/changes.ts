@@ -64,7 +64,41 @@ const touchedFiles = (messages: ReadonlyArray<Message>): ReadonlyArray<DiffFile>
   return [...paths].map(path => ({ path, oldPath: null, status: 'modified', additions: 0, deletions: 0, binary: false, hunks: [] }))
 }
 
-/** The default `reviews.changes`: the JJ workspace diff when the thread has one, else the files the run's tool calls wrote. */
+const checkpointDiffId = 'checkpoints.diff'
+const checkpointListId = 'checkpoints.list'
+const CheckpointEntry = Schema.Struct({ id: Schema.String, runId: Schema.NullOr(Schema.String) })
+const decodeCheckpointEntries = Schema.decodeUnknownOption(Schema.Array(CheckpointEntry))
+const CheckpointDiff = Schema.Struct({ files: Schema.Array(Schema.Unknown), patch: Schema.String, patchTruncated: Schema.Boolean })
+const decodeCheckpointDiff = Schema.decodeUnknownOption(CheckpointDiff)
+
+/**
+ * The diff since the checkpoint recorded at this very run's turn. A checkpoint of another run is never used: an older
+ * one would show another turn's lines as this one's. Any failure answers `Option.none()` so the caller falls back to
+ * the tool calls; an empty file list is an answer (nothing changed), not a reason to look at the tool calls.
+ */
+const checkpointChanges = Effect.fn('checkpoint changes')(function* (input: {
+  readonly threadId: string
+  readonly runId: string
+  readonly maxBytes: number
+}): Effect.fn.Return<Option.Option<ChangeSet>, never, Kernel> {
+  const kernel = yield* Kernel
+  if (Option.isNone(yield* Effect.option(kernel.operation(checkpointDiffId)))) return Option.none()
+  const listed = yield* Effect.result(kernel.invokeEncoded(checkpointListId, { threadId: input.threadId, limit: 500 }))
+  if (listed._tag === 'Failure') return Option.none()
+  const entries = decodeCheckpointEntries(listed.success)
+  if (Option.isNone(entries)) return Option.none()
+  const row = entries.value.find(entry => entry.runId === input.runId)
+  if (row === undefined) return Option.none()
+  const diff = yield* Effect.result(kernel.invokeEncoded(checkpointDiffId, { checkpointId: row.id, maxBytes: input.maxBytes }))
+  if (diff._tag === 'Failure') return Option.none()
+  const decoded = decodeCheckpointDiff(diff.success)
+  if (Option.isNone(decoded)) return Option.none()
+  if (decoded.value.files.length === 0) return Option.some({ source: 'none', files: [], truncated: false } satisfies ChangeSet)
+
+  return Option.some({ source: 'checkpoint', files: parseGitPatch(decoded.value.patch), truncated: decoded.value.patchTruncated } satisfies ChangeSet)
+})
+
+/** The default `reviews.changes`: the JJ workspace diff when the thread has one, else the checkpoint at this run's turn, else the files its tool calls wrote. */
 const defaultChanges = Effect.fn('default changes')(function* (input: { readonly threadId: string; readonly runId: string; readonly maxBytes: number }) {
   const kernel = yield* Kernel
   const hasJj = Option.isSome(yield* Effect.option(kernel.operation(workspacesDiff.id)))
@@ -90,6 +124,8 @@ const defaultChanges = Effect.fn('default changes')(function* (input: { readonly
       return { source: 'jj', files, truncated: value.truncated } satisfies ChangeSet
     }
   }
+  const checkpoint = yield* checkpointChanges(input)
+  if (Option.isSome(checkpoint)) return checkpoint.value
   const files = touchedFiles(yield* runMessages(input.threadId, input.runId))
 
   return { source: files.length === 0 ? 'none' : 'tool-calls', files, truncated: false } satisfies ChangeSet

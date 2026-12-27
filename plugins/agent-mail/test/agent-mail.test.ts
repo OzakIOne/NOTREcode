@@ -1061,7 +1061,7 @@ describe('agent mail', () => {
   )
 
   it.live(
-    'a shortened id: reading takes it, while a reply or a thread address is refused with the whole id to use',
+    'a shortened id: reading, answering and sending to a thread take it, and the answer shows the whole id and the title',
     () =>
       session(
         { pingPong: false },
@@ -1072,23 +1072,33 @@ describe('agent mail', () => {
           const short = mail.id.slice(0, 8)
           assert.strictEqual((yield* kernel.invoke(agentsMail, { id: short })).id, mail.id)
 
-          const reply = yield* Effect.flip(kernel.invoke(agentsSend, { replyTo: short, body: 'answer', wake: false }))
-          assert.deepInclude(reply, { _tag: 'MailNotFound', id: short, hint: `A reply needs the whole id: pass replyTo ${mail.id}.` })
+          const sent = yield* kernel.invoke(agentsSend, { to: `thread:${thread.id.slice(0, 8)}`, body: 'second report', wake: false })
+          assert.deepInclude(sent, { to: `thread:${thread.id}`, thread: thread.id, title: 'coordinator' })
+          const reply = yield* kernel.invoke(agentsSend, { replyTo: short, to: `thread:${thread.id}`, body: 'answer', wake: false })
+          assert.strictEqual(reply.replyTo, mail.id)
 
-          const address = yield* Effect.flip(kernel.invoke(agentsSend, { to: `thread:${thread.id.slice(0, 8)}`, body: 'report', wake: false }))
-          assert.deepInclude(address, {
-            _tag: 'MailRefused',
-            reason: 'unknownRecipient',
-            hint: `A message needs the whole id: send it to thread:${thread.id}.`,
-          })
+          const tooShort = yield* Effect.flip(kernel.invoke(agentsSend, { to: `thread:${thread.id.slice(0, 7)}`, body: 'report', wake: false }))
+          assert.deepInclude(tooShort, { _tag: 'MailRefused', reason: 'unknownRecipient' })
+          const noMail = yield* Effect.flip(kernel.invoke(agentsSend, { replyTo: mail.id.slice(0, 7), body: 'answer', wake: false }))
+          assert.strictEqual(noMail._tag, 'MailNotFound')
           const nowhere = yield* Effect.flip(kernel.invoke(agentsSend, { to: 'thread:no-such-thread', body: 'report', wake: false }))
           assert.deepInclude(nowhere, { _tag: 'MailRefused', reason: 'unknownRecipient' })
 
           const kept = yield* kernel.invoke(agentsRead, { box: 'all', limit: 10 })
           assert.deepStrictEqual(
             kept.map(row => row.id),
-            [mail.id],
+            [reply.id, sent.id, mail.id],
             'a refused address leaves no message behind',
+          )
+          const relayed = {
+            participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } },
+            scope: {},
+            correlationId: 'relayed',
+          } as const
+          assert.deepStrictEqual(
+            yield* kernel.invoke(agentsRead, { box: 'all', limit: 10 }).pipe(withInvocation(relayed)),
+            [],
+            'someone acting for a person reads only their own',
           )
         }),
       ),

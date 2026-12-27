@@ -11,6 +11,7 @@ import { classes, truncate } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { textShimmer } from '@notrecode/web-plugin/text-shimmer'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Effect, Option, Schema, Stream } from 'effect'
 import { lineViews } from './line-views.ts'
 
@@ -53,6 +54,10 @@ const ThreadLineProps = Schema.Struct({
   own: Schema.optionalKey(OwnCount),
   /** The turn at work: how long it runs, and the command or thought it is in (`''` for none). Absent at rest. */
   working: Schema.optionalKey(Schema.Struct({ clock: Schema.String, tool: Schema.String, thought: Schema.String })),
+  /** Facts a card in the thread's foot already shows: the line leaves them out (`thread-line.ts`). */
+  omit: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Band ids that stand as buttons in the jump row while live (`threads.edgeBands`): the line leaves them out too. */
+  edgeBands: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 
 /** One read of the bands: the thread, and what asked for it (the props' version, the watch's and the clock's round). */
@@ -111,9 +116,9 @@ const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg' },
     phone: { height: '44px' },
-    // Zen keeps the messages and the composer (RM-7): what failed or needs the person is on the composer's edge
+    // Focus panel keeps the messages and the composer (RM-7): what failed or needs the person is on the composer's edge
     // (`thread-edge.ts`), which reads the facts this line goes on reading.
-    '[data-wb-zen] &': { display: 'none' },
+    '[data-wb-focus] &': { display: 'none' },
   }),
   /** Two facts, one on a phone or in a pane as narrow: each width draws its own pick, so "2 more" is right in both. */
   wide: css.class({
@@ -227,10 +232,7 @@ const watched = (threadId: string) =>
   )
 
 /** What changed elsewhere and no band watches (an automation another page armed). */
-const every30s = Stream.tick('30 seconds').pipe(
-  Stream.drop(1),
-  Stream.map(() => ThreadLineMessage.Refresh()),
-)
+const every30s = PageVisibility.rereads('30 seconds').pipe(Stream.map(() => ThreadLineMessage.Refresh()))
 
 /**
  * An answer just pressed takes its band away, and a refused one brings it back: only what stays empty is told. Told again
@@ -299,11 +301,15 @@ export const ThreadLine = Html.component({
     const asks = (h.props.asks === true || model.docked) && !open
     const working = asks ? undefined : h.props.working
     const known = withOwn(model.views, h.props.own)
-    const views = asks ? known.filter(view => view.state !== 'live') : known
+    const without = h.props.omit === undefined ? known : known.filter(view => !h.props.omit?.includes(view.id))
+    const views = asks ? without.filter(view => view.state !== 'live') : without
+    // A band that stands as its own button in the jump row says nothing here while it stands there.
+    const configured = h.props.edgeBands ?? []
+    const standing = views.filter(view => view.state === 'live' && view.edge !== undefined && configured.includes(view.id)).map(view => view.id)
     // Nothing to say, no line, its bands open or not: they fold once no row is left either (`Emptied`), and opened from the message box's
     // Status button they say that nothing runs, and that button folds them.
-    if (views.length === 0 && working === undefined) return h.span.attr('hidden', '')
-    const urgent = model.views.filter(view => view.state === 'failed' || view.state === 'needs')
+    if (views.every(view => standing.includes(view.id)) && working === undefined) return h.span.attr('hidden', '')
+    const urgent = views.filter(view => view.state === 'failed' || view.state === 'needs')
     /** The turn at work: one fact among the others, after what needs the person. A narrow line drops its thought. */
     const turn = (alone: boolean, narrow: boolean) =>
       working === undefined
@@ -328,7 +334,7 @@ export const ThreadLine = Html.component({
     const facts = (room: number, place: string) => {
       const narrow = room === 1
       // One need and the turn at work fill a narrow line: what else runs is in the bands, a press away.
-      const line = ThreadBands.pick(narrow && working !== undefined ? urgent : views, room)
+      const line = ThreadBands.pick(narrow && working !== undefined ? urgent : views, room, standing)
       const drawn = line.facts.map(fact =>
         h.span
           .key(fact.id)
@@ -350,7 +356,7 @@ export const ThreadLine = Html.component({
           line.more !== null && h.span.key('more').class(styles.more).attr('data-part', 'line-more').children(line.more),
         )
     }
-    const all = ThreadBands.pick(views, views.length)
+    const all = ThreadBands.pick(views, views.length, standing)
     const said = (views: ReadonlyArray<ThreadBandView>) => views.map(view => view.text)
     const turnWords = working === undefined ? [] : [working.clock === '' ? 'Working' : `Working for ${working.clock}`]
     const words = [...said(urgent), ...turnWords, ...said(all.facts.filter(view => view.state === 'live')), ...said(all.counts)]

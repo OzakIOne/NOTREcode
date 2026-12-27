@@ -157,6 +157,8 @@ const sealedEnvironment = Effect.fn('sealed environment')(function* (state: Pick
     // A fresh home's first visit would open `?setup` by itself; a verification drives the app, and `--pass-env
     // NOTRECODE_WEB_SETUP_OPENS` with `first-visit` brings the setup page back.
     NOTRECODE_WEB_SETUP_OPENS: 'never',
+    // Its pictures and recorded outputs are published: they never name the machine it ran on.
+    NOTRECODE_TEST_MACHINE_NAME: 'my-machine',
     NO_COLOR: '1',
     CI: '1',
   }

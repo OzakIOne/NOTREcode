@@ -575,47 +575,47 @@ describe('layout update', () => {
     expect(Object.keys(current().layout.panels)).toEqual([])
   })
 
-  it('shows one panel alone in zen mode, holds the layout while it shows, and restores it on leaving', async () => {
+  it('shows one panel alone in focus, holds the layout while it shows, and restores it on leaving', async () => {
     const { send, current } = await setup()
     send(LayoutMessage.OpenedPanel({ kind: 'notes', params: {} }))
     send(LayoutMessage.Pressed({ command: 'splitRight' }))
     const before = current().layout
-    send(LayoutMessage.Pressed({ command: 'zen' }))
-    expect(current().zen, 'the focused panel').toBe(Layouts.activePanel(before)?.id)
+    send(LayoutMessage.Pressed({ command: 'focus' }))
+    expect(current().focused, 'the focused panel').toBe(Layouts.activePanel(before)?.id)
     send(LayoutMessage.Pressed({ command: 'splitDown' }))
     send(LayoutMessage.Pressed({ command: 'closeTab' }))
-    expect(current().layout, 'layout commands wait until zen is left').toBe(before)
-    send(LayoutMessage.Pressed({ command: 'zen' }))
-    expect(current().zen).toBeNull()
+    expect(current().layout, 'layout commands wait until focus is left').toBe(before)
+    send(LayoutMessage.Pressed({ command: 'focus' }))
+    expect(current().focused).toBeNull()
     expect(current().layout).toBe(before)
   })
 
-  it('keeps zen entered before the saved layout arrived while the restored layout still has its panel', async () => {
+  it('keeps focus entered before the saved layout arrived while the restored layout still has its panel', async () => {
     const defaultDocument = (): LayoutDocument => ({ version: documentVersion, layout: Layouts.openPanel(emptyLayout, { kind: 'notes' }), states: {} })
     const { part } = await setup(defaultDocument)
     const fresh = part.layoutInit().model
-    const zen = part.layoutUpdate(fresh, LayoutMessage.Pressed({ command: 'zen' })).model
-    expect(zen.zen, 'the default panel').toBe('p0')
-    expect(part.layoutUpdate(zen, LayoutMessage.Restored({ document: null, notice: '' })).model.zen, 'the same panel came back').toBe('p0')
+    const focus = part.layoutUpdate(fresh, LayoutMessage.Pressed({ command: 'focus' })).model
+    expect(focus.focused, 'the default panel').toBe('p0')
+    expect(part.layoutUpdate(focus, LayoutMessage.Restored({ document: null, notice: '' })).model.focused, 'the same panel came back').toBe('p0')
     const elsewhere = Layouts.openPanel(Layouts.openPanel(emptyLayout, { kind: 'counter' }), { kind: 'notes' })
     const without: LayoutDocument = { version: documentVersion, layout: Layouts.closePanel(elsewhere, { panel: 'p0' }), states: {} }
-    expect(part.layoutUpdate(zen, LayoutMessage.Restored({ document: without, notice: '' })).model.zen, 'its panel is gone').toBeNull()
+    expect(part.layoutUpdate(focus, LayoutMessage.Restored({ document: without, notice: '' })).model.focused, 'its panel is gone').toBeNull()
   })
 
-  it('leaves zen when its panel closes or another panel shows, and opens it on a chosen group', async () => {
+  it('leaves focus when its panel closes or another panel shows, and opens it on a chosen group', async () => {
     const { send, current } = await setup()
     send(LayoutMessage.OpenedPanel({ kind: 'notes', params: {} }))
     send(LayoutMessage.Pressed({ command: 'splitRight' }))
     const first = Layouts.activePanel(current().layout)?.id ?? ''
-    send(LayoutMessage.Pressed({ command: 'zen' }))
-    expect(current().zen).toBe(first)
+    send(LayoutMessage.Pressed({ command: 'focus' }))
+    expect(current().focused).toBe(first)
     send(LayoutMessage.OpenedPanel({ kind: 'notes', params: {} }))
-    expect(current().zen, 'another panel shown leaves zen').toBeNull()
-    send(LayoutMessage.Pressed({ command: 'zen' }))
-    send(LayoutMessage.ClosedTab({ panel: current().zen ?? '' }))
-    expect(current().zen, 'closing the shown panel leaves zen').toBeNull()
-    send(LayoutMessage.ChoseGroupAction({ group: 'g1', action: 'zen' }))
-    expect(current().zen).toBe(current().layout.groups.g1?.active)
+    expect(current().focused, 'another panel shown leaves focus').toBeNull()
+    send(LayoutMessage.Pressed({ command: 'focus' }))
+    send(LayoutMessage.ClosedTab({ panel: current().focused ?? '' }))
+    expect(current().focused, 'closing the shown panel leaves focus').toBeNull()
+    send(LayoutMessage.ChoseGroupAction({ group: 'g1', action: 'focus' }))
+    expect(current().focused).toBe(current().layout.groups.g1?.active)
   })
 })
 
@@ -851,7 +851,7 @@ describe('group menu icons', () => {
         ['splitDown', 'splitDown'],
         ['float', 'float'],
         ['maximize', 'maximize'],
-        ['zen', 'zen'],
+        ['focus', 'focus'],
         ['close', 'close'],
         ['toLeft', 'toLeft'],
         ['toRight', 'toRight'],

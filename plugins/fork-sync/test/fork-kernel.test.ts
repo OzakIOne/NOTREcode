@@ -2,7 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
-import { agent } from '@notrecode/kernel-test/invocation'
+import { agent, human } from '@notrecode/kernel-test/invocation'
 import { Effect } from 'effect'
 import { forkStatus, forkSync } from '../src/contracts.ts'
 import { forkSyncPlugin } from '../src/index.ts'
@@ -20,6 +20,10 @@ describe('fork-sync through the kernel', () => {
       const refused = yield* Effect.flip(kernel.invoke(forkSync, { confirm: true }).pipe(asAgent))
       assert.include(refused.message, 'only a person can sync the NOTREcode fork')
       assert.include(refused._tag === 'ForkSyncFailed' ? refused.hint : '', 'notre fork sync --yes')
+      const relayed = yield* Effect.flip(
+        kernel.invoke(forkSync, { confirm: true }).pipe(withInvocation(human('bob', { onBehalfOf: { id: 'alice', kind: 'human' } }))),
+      )
+      assert.include(relayed.message, 'only a person can sync the NOTREcode fork')
       // A person gets past the guard: here the checkout is missing, which the engine says.
       const missing = yield* Effect.flip(kernel.invoke(forkSync, { confirm: true }))
       assert.include(missing.message, 'does not run from a checkout')

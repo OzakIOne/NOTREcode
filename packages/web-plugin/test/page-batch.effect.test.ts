@@ -51,6 +51,31 @@ describe('the reads of a drawn page', () => {
     }),
   )
 
+  it.effect('a read its rows gave up holds back no later one, and one nobody waits for is never sent', () =>
+    Effect.gen(function* () {
+      const reads = yield* heldReads(2)
+      const ask = pageBatch({ read: reads.read, max: 50 })
+      const row = (id: string) => Effect.forkChild(ask({ group: 't', id }), { startImmediately: true })
+
+      const lost = yield* Effect.forEach(['a', 'b'], row)
+      yield* TestClock.adjust('16 millis')
+      yield* reads.begun(0)
+      const gone = yield* row('c')
+      yield* Fiber.interrupt(gone)
+      const again = yield* row('a')
+      yield* Fiber.interruptAll(lost)
+      // The first read never answers: before 2026-12-26 a Retry waited behind it for up to a minute.
+      yield* reads.begun(1)
+      yield* reads.end(1)
+      assert.strictEqual(yield* Fiber.join(again), 'a@2')
+
+      const nobody = yield* row('d')
+      yield* Fiber.interrupt(nobody)
+      yield* TestClock.adjust('16 millis')
+      assert.strictEqual(reads.asked.length, 2, 'a read nobody waits for is not sent')
+    }),
+  )
+
   it.effect('a read holds at most `max` rows, and a failed one does not stop the next', () =>
     Effect.gen(function* () {
       const asked: Array<ReadonlyArray<string>> = []

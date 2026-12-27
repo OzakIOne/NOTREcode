@@ -39,7 +39,7 @@ const kernelOf = (options: { readonly registryVersion: string }) =>
     const client = yield* registry(options.registryVersion).pipe(Effect.provide(FetchHttpClient.layer))
     const { kernel } = yield* accountsKernel({
       // No `cli` override: the fixture CLIs on the scratch PATH are the ones the inventory reads.
-      accounts: { cli: {} },
+      onlyNamedCli: true,
       httpClient: client,
       plugins: [
         threadsPlugin,

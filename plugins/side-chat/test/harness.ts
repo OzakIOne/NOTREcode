@@ -1,16 +1,16 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { agentLoopPlugin, agentRun } from '@notrecode/agent-loop'
+import { instructionsPlugin } from '@notrecode/instructions'
 import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { human } from '@notrecode/kernel-test/invocation'
 import { modelsPlugin, scriptedModels, type ScriptedTurn } from '@notrecode/models'
 import type { ModelRequest } from '@notrecode/models/contracts'
 import { builtin, local } from '@notrecode/runtime'
+import type { ConfigStore, LiveConfig } from '@notrecode/runtime-contracts/services'
 import { runsWatch, RunStates } from '@notrecode/runs/contracts'
 import { type Message, messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { ConfigProvider, Effect, FileSystem, Layer, Path, Schema, type Scope, Stream } from 'effect'
-import type { SqlClient } from 'effect/sql'
-import { type SideChatOptions, sideChatPlugin } from '../src/index.ts'
 
 const NoConfig = Schema.Struct({})
 
@@ -20,17 +20,36 @@ export interface SessionInput {
   readonly home: string
   /** Every model call goes through this script. */
   readonly script: (request: ModelRequest) => ScriptedTurn
-  readonly options?: SideChatOptions
   /** No model for new threads: a turn nothing picked a model for is refused. */
   readonly unrouted?: boolean
+  /** An installation shared with other people: their invitations and rights are loaded, and `alice` owns it. */
+  readonly shared?: boolean
+  /** `side-chat.onlyReads`: every new side chat only reads. */
+  readonly onlyReads?: boolean
 }
 
 /**
- * One process lifetime on `home`: the local runtime (its built-ins, minus this plugin's own entry) with a scripted
- * model, one native agent, and the side-chat plugin under test. The installation's own SQL client is in scope too, so a
- * case can read or seed a stored link without going through the operation that would also repair it.
+ * One process lifetime on `home`: the local runtime with a scripted model and one native agent; the
+ * side-chat plugin under test is its own built-in. The installation's settings are in scope too, so a
+ * case can read and write what a thread is set to.
  */
-export const session = <A, E>(input: SessionInput, use: Effect.Effect<A, E, Kernel | Scope.Scope | SqlClient.SqlClient>) => {
+export const session = <A, E>(input: SessionInput, use: Effect.Effect<A, E, Kernel | Scope.Scope | ConfigStore | LiveConfig>) => {
+  const configured = Effect.gen(function* () {
+    if (input.shared !== true && input.onlyReads !== true) return
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    yield* fs.makeDirectory(input.home, { recursive: true })
+    const config = {
+      ...(input.shared === true ? { sharing: true } : {}),
+      plugins: {
+        builtin: {
+          ...(input.shared === true ? { members: { config: { owners: [alice.participant.id] } } } : {}),
+          ...(input.onlyReads === true ? { 'side-chat': { config: { onlyReads: true } } } : {}),
+        },
+      },
+    }
+    yield* fs.writeFileString(path.join(input.home, 'config.json'), `${JSON.stringify(config)}\n`)
+  }).pipe(Effect.provide(NodeServices.layer))
   const extra = [
     builtin({
       id: 'models',
@@ -51,27 +70,39 @@ export const session = <A, E>(input: SessionInput, use: Effect.Effect<A, E, Kern
         }),
       ],
     }),
+    // A boot without a project leaves this one off. It reads the test's folder only, never this machine's own rules.
+    builtin({
+      id: 'instructions',
+      description: 'Rules of the project.',
+      enabledByDefault: true,
+      config: NoConfig,
+      plugins: () => [instructionsPlugin({ nativeRules: false, globalRules: false })],
+    }),
   ]
   const runtime = local({
     project: null,
     pluginLoad: 'off',
-    builtins: distribution => [...distribution.filter(entry => entry.id !== 'side-chat'), ...extra],
-    plugins: [sideChatPlugin(input.options)],
+    builtins: distribution => [...distribution, ...extra],
   })
   const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: input.home } })))
-  return use.pipe(Effect.provideService(CurrentInvocation, alice), Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))))
+  return Effect.andThen(
+    configured,
+    use.pipe(Effect.provideService(CurrentInvocation, alice), Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment)))),
+  )
 }
 
 /** The invocation a person's own call carries, so writing goes through as `alice`. */
 const asAlice = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(withInvocation(alice))
 
-/** A fresh installation home under a scoped temp directory. */
+/** A fresh installation home, and a project folder, under a scoped temp directory. */
 export const scratch = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-side-chat-' })
+  const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-side-chat-' }))
+  const folder = path.join(root, 'project')
+  yield* fs.makeDirectory(folder)
 
-  return { home: path.join(root, 'home') }
+  return { home: path.join(root, 'home'), folder }
 }).pipe(Effect.provide(NodeServices.layer))
 
 /** A message posted to a thread as the person, then one turn to completion. */
@@ -98,4 +129,5 @@ export const settled = (kernel: KernelShape, runId: string) =>
     Stream.runHead,
   )
 
-export const createThread = (kernel: KernelShape, title: string) => asAlice(kernel.invoke(threadsCreate, { title }))
+/** A thread of the person's, working in `folder`: that is where its files and instruction files are looked for. */
+export const createThread = (kernel: KernelShape, title: string, folder: string) => asAlice(kernel.invoke(threadsCreate, { title, project: folder }))

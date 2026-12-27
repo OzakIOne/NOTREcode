@@ -3,7 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { contribute } from '@notrecode/kernel/contribution'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
-import { defineOperation } from '@notrecode/kernel/operation'
+import { type AnyOperation, defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { Effect, Exit, Fiber, Queue, Ref, Schedule, Schema, Scope, Stream } from 'effect'
 import { connect } from '../src/client.ts'
@@ -53,7 +53,7 @@ const breaking = {
   }),
 }
 
-const contractsPlugin = (asked: Ref.Ref<ReadonlyArray<string>>, served: typeof after | typeof before | typeof breaking) =>
+const contractsPlugin = (asked: Ref.Ref<ReadonlyArray<string>>, served: Readonly<Record<string, AnyOperation>>) =>
   definePlugin({
     id: 'contracts',
     version: '1.0.0',
@@ -138,6 +138,36 @@ describe('a contract that differs from the server’s', () => {
         assert.deepStrictEqual(yield* client.invoke(after.save, { text: 'c' }), { cursor: '1', text: 'c', author: 'nobody' })
         assert.deepStrictEqual(yield* Ref.get(asked), notes, 'one question per drifted operation, none for a matching one')
       }),
+    )
+
+    it.effect(
+      'a peer from before the fingerprints left out the help texts asks for nothing on an equal server, and is answered in its own terms on another',
+      () =>
+        Effect.gen(function* () {
+          const asked = yield* Ref.make<ReadonlyArray<string>>([])
+          const older = { min: 1, max: 4 }
+          const helped = (text: string) =>
+            defineOperation({ ...before.save, description: text, input: Schema.Struct({ text: Schema.String.annotate({ description: text }) }) })
+          const servedNotes = helped('What the note says')
+          const plugin = definePlugin({
+            id: 'notes',
+            version: '1.0.0',
+            operations: [servedNotes],
+            setup: Effect.succeed([contribute(servedNotes).impl({ name: 'impl', run: input => Effect.succeed({ cursor: '1', text: input.text }) })]),
+          })
+          const contracts = contractsPlugin(asked, { save: servedNotes, watch: before.watch })
+          const { wsUrl } = yield* serveNotes({ kernel: yield* makeKernel([contracts, plugin]) })
+
+          const old = yield* connect(wsUrl, { token: 'alice-token', protocol: older })
+          yield* old.invoke(servedNotes, { text: 'a' })
+          assert.deepStrictEqual(yield* Ref.get(asked), [], 'the texts it hashes are the ones the server hashes for it')
+          yield* old.invoke(helped('Another text'), { text: 'a' })
+          assert.deepStrictEqual(yield* Ref.get(asked), ['notes.save'], 'it asks, and finds the contract it was announced')
+
+          const current = yield* connect(wsUrl, { token: 'alice-token' })
+          yield* current.invoke(helped('Another text'), { text: 'a' })
+          assert.deepStrictEqual(yield* Ref.get(asked), ['notes.save'], 'a text makes no difference any more')
+        }),
     )
 
     it.effect('a server that would misread the call, or be misread, is refused before anything runs, and the refusal says why', () =>

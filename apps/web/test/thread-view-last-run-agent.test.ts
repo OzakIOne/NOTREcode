@@ -52,6 +52,12 @@ describe('whether a turn runs', () => {
     assert.isTrue(send(opened, ThreadViewMessage.Failed({ message: 'offline' })).turnKnown)
   })
 
+  it('is known for a thread the server does not have: none runs, and nothing kept of it stays', () => {
+    const none = ThreadViewMessage.FoundNoThread({ threadId: 't1' })
+    for (const before of [opened, answered(true)]) assert.deepInclude(send(before, none), { missing: true, turnKnown: true, busy: false, messages: [] })
+    assert.isFalse(send(opened, ThreadViewMessage.FoundNoThread({ threadId: 't2' })).missing, 'an answer about another thread changes nothing')
+  })
+
   it('stays known when an idle thread is shown again, and is asked again for a running or another one', () => {
     assert.isTrue(openThread(answered(false), 't1', 'Fix', undefined).turnKnown)
     assert.isFalse(openThread(answered(true), 't1', 'Fix', undefined).turnKnown)

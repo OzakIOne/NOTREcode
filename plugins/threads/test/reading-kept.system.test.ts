@@ -102,7 +102,7 @@ interface Link {
   restarted: boolean
   /** Pages of messages: passed on, never answered, asked of a thread that is not there, or only the next one never answered. */
   pages: 'pass' | 'hold' | 'refuse' | 'lose one'
-  /** The watch that carries the thread's newest messages is asked of a thread that is not there, so it fails. */
+  /** The watch that carries the thread's newest messages is asked in a way the server cannot read, so it fails: a thread that is not there has its own screen. */
   watchRefused: boolean
   /** The newest page is asked for without a cursor: a test that loses it names it. */
   tail: boolean
@@ -147,7 +147,7 @@ const proxied = (page: Page, link: Link) =>
             return
           }
           if (link.watchRefused && text.includes('"messages.watch"')) {
-            server.send(text.replace(/"thread":"[^"]+"/u, '"thread":"gone"'))
+            server.send(text.replace(/"thread":"[^"]+"/u, '"thread":0'))
             return
           }
           if (link.pages !== 'pass' && text.includes('"messages.list"') && text.includes(link.only) && (link.tail || text.includes('"cursor"'))) {

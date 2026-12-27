@@ -28,7 +28,8 @@
     "./builtins": "./src/builtins.ts",
     "./test-boot": "./src/test-boot.ts",
     "./testing": "./src/testing.ts",
-    "./runtime-operations": "./src/runtime-plugin.ts"
+    "./runtime-operations": "./src/runtime-plugin.ts",
+    "./approved-changes": "./src/approved-changes.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",

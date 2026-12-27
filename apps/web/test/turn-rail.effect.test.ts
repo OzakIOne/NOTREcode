@@ -58,7 +58,10 @@ describe('the turn rail', () => {
       s.expect(Locator.attr('data-turn-seq', '2')).toHaveAttribute('tabindex', '-1')
       // No turn in view yet: ↑ goes to the last, ↓ to the first.
       s.click(Locator.attr('data-part', 'turn-previous')).emitted({ _tag: 'Pressed', messageId: 'c', seq: 3 })
-      s.click(Locator.attr('data-part', 'turn-next')).emitted({ _tag: 'Pressed', messageId: 'a', seq: 1 })
+      const fresh = yield* HtmlScene.make(TurnRail, railOf('all'))
+      fresh.expectMount(WatchTurns({}))
+      fresh.expectMount(PlaceCard({}))
+      fresh.click(Locator.attr('data-part', 'turn-next')).emitted({ _tag: 'Pressed', messageId: 'a', seq: 1 })
       // Each mark says which day it falls on, and the rail draws a rule where the day changes.
       s.expect(Locator.attr('data-turn-day', RailTurns.dayKey(turns[0]?.at ?? 0))).toExist()
     }),
@@ -132,6 +135,19 @@ describe('the turn rail', () => {
       s.expectMount(PlaceCard({}))
       // One mark for the thread's first slot, named with its first turn, and its card counts what it holds.
       s.expect(Locator.inside(Locator.attr('data-turn-mark', 'msg-t0--p2'), Locator.attr('data-part', 'turn-card'))).toHaveText(/turns[\s\S]*Ask t0/u)
+    }),
+  )
+
+  // Owner, 2026-12-27: quick presses met the turn they had just asked for, since the turn in view is read a scroll later.
+  it.effect('each press of ↑ goes one turn further, also before the scroll is read', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(TurnRail, railOf('all'))
+      s.expectMount(WatchTurns({}))
+      s.expectMount(PlaceCard({}))
+      const previous = Locator.attr('data-part', 'turn-previous')
+      s.click(previous).emitted({ _tag: 'Pressed', messageId: 'c', seq: 3 })
+      s.click(previous).emitted({ _tag: 'Pressed', messageId: 'b', seq: 2 })
+      s.click(previous).emitted({ _tag: 'Pressed', messageId: 'a', seq: 1 })
     }),
   )
 

@@ -102,18 +102,26 @@ const ancestryWithin = Effect.fn('threads lineage ancestry within')(function* (s
   return chain
 })
 
-/** Every thread above this one, whoever asks: a rule read from the parents must not end at one the caller cannot see. */
+/**
+ * Every thread above this one, whoever asks: a rule read from the parents must not end at one the caller cannot see, nor at
+ * one that is deleted. `complete` is false when the way up breaks off at a thread nothing is known of.
+ */
 const ancestors = Effect.fn('threads lineage ancestors')(function* (store: ThreadsStore, threadId: string) {
-  const chain = yield* ancestryWithin(store, threadId, { visible: () => Effect.succeed(true) })
-  const projects = new Map(chain.map(({ linked }) => [linked.thread.id, linked.thread.project]))
-  // Each link names the one after it. The last names a parent that is gone, or closes a cycle written by hand.
-  const above = chain.flatMap(({ parent }, index) =>
-    parent === null || (index === chain.length - 1 && projects.has(parent.threadId))
-      ? []
-      : [{ threadId: parent.threadId, project: projects.get(parent.threadId) ?? null, kind: parent.kind }],
-  )
+  yield* store.getThread(threadId)
+  const above: Array<{ readonly threadId: string; readonly project: string | null; readonly kind: string }> = []
+  const seen = new Set([threadId])
+  let step = yield* store.stepUp(threadId)
+  while (step !== undefined && step.parent !== null) {
+    const { thread: parent, kind }: { readonly thread: string; readonly kind: string } = step.parent
+    // A cycle written by hand: every thread of it is listed already.
+    if (seen.has(parent)) return { ancestors: above, complete: true }
+    if (above.length >= maxDepth) return { ancestors: above, complete: false }
+    seen.add(parent)
+    step = yield* store.stepUp(parent)
+    above.push({ threadId: parent, project: step?.project ?? null, kind })
+  }
 
-  return { ancestors: above }
+  return { ancestors: above, complete: step !== undefined }
 })
 
 const tree = Effect.fn('threads tree')(function* (store: ThreadsStore, input: { readonly threadId: string; readonly limit?: number | undefined }) {

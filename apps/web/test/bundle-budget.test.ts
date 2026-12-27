@@ -109,6 +109,12 @@ describe('web bundle budget', () => {
           [],
           'the members contract loads with the page: import what the page starts with from thread-access.ts',
         )
+        // The newest threads' titles say nothing before the server answered, so their code is fetched beside the connection.
+        assert.deepStrictEqual(
+          initialModules.filter(id => /\/(shell\/thread-titles|runtime-contracts\/src\/thread-feed|web-plugin\/src\/thread-guesses)\.ts$/u.test(id)),
+          [],
+          'the thread titles and their feed rules load with the page: keep them behind the import() in shell-subscriptions.ts',
+        )
         // The dev-only sync inspector is not a build artifact: `import.meta.env.DEV` is a literal false in a build, so
         // neither its entry nor its chunk ships.
         assert.deepStrictEqual(
@@ -142,6 +148,13 @@ describe('web bundle budget', () => {
           measured.chunks.some(chunk => chunk.isDynamicEntry && chunk.fileName.includes('/settings-dialog-')),
           'the Settings dialog frame must be a dynamic entry of its own',
         )
+        // The run's own question draws its files with the composer's tray (`answer-files.ts`): imported there, the tray was in
+        // the page's boot chunk, about 7 kB before compression.
+        assert.deepStrictEqual(
+          initialModules.filter(id => id.endsWith('/plugins/threads/src/ui/composer-tray-component.ts')),
+          [],
+          'the attachment tray loads with its own chunk: draw it through pagePart, never a static import',
+        )
         // Rich markdown is lazy from the thread view; Pele is lazy again, only after a closed fence mounts.
         const peleModule = /\/node_modules\/pele\//u
         assert.deepStrictEqual(
@@ -149,10 +162,14 @@ describe('web bundle budget', () => {
           [],
           'rich markdown and Pele must not ride along with the page',
         )
-        const peleChunks = measured.chunks.filter(chunk => chunk.modules.some(module => peleModule.test(module.id)))
-        assert.isTrue(
-          peleChunks.some(chunk => chunk.isDynamicEntry && chunk.modules.some(module => module.id.endsWith('/pele/dist/esm/lazy.js'))),
-          'the local Pele loader must be a dynamic entry of its own, not part of rich markdown',
+        // Excalidraw's Mermaid import uses the same loader statically, so its chunk is shared, no longer a dynamic entry: what
+        // counts is that it holds Pele alone, so a diagram in a message fetches neither rich markdown nor the whiteboard.
+        const peleLoader = measured.chunks.find(chunk => chunk.modules.some(module => module.id.endsWith('/pele/dist/esm/lazy.js')))
+        assert.isDefined(peleLoader, 'the local Pele loader is in no chunk')
+        assert.deepStrictEqual(
+          peleLoader.modules.filter(module => !peleModule.test(module.id)).map(module => module.id),
+          [],
+          'the local Pele loader must be a chunk of its own, not part of rich markdown or the whiteboard editor',
         )
         // The plain-HTTP path: a page that boots keeps its WebCrypto fingerprints, and only a boot failure or a missing
         // `crypto.subtle` fetches the failure screen and the pure SHA-256 fallback.

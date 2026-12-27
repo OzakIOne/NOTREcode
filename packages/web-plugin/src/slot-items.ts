@@ -87,7 +87,7 @@ export const slotItems = <Msg, R = never>(
   const pending = options.pending
   return slotSource()
     .ordered(options.slot, options.params)
-    .filter(item => (options.only === undefined || item.id === options.only) && options.skip?.includes(item.id) !== true)
+    .filter(item => (options.only === undefined || item.id === options.only) && options.skip?.includes(item.id) !== true && item.silent !== true)
     .map(item => {
       const key = `${options.key}:${item.id}`
       const child = slotItemChild(

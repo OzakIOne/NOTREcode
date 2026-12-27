@@ -1,5 +1,5 @@
 import { boundedOutput } from '@notrecode/kernel/bounded-output'
-import { redactText } from '@notrecode/runtime-contracts/text'
+import { redactText } from '@notrecode/runtime-contracts/redaction'
 import { Clock, Duration, Effect, Option, PlatformError, Schedule, Schema } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import type { CheckDefinition, CheckResult } from './contracts.ts'

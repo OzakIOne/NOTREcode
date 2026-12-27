@@ -2,10 +2,11 @@ import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { runsList } from '@notrecode/runs/contracts'
-import { threadsArchiveHolds } from '@notrecode/threads/contracts'
+import { threadsArchiveHolds, threadsKeepForForks, ThreadsStorageFailure } from '@notrecode/threads/contracts'
 import { Effect } from 'effect'
 import { turnRunKind } from '../contracts.ts'
 import { threadListContributions } from '../thread-facts.ts'
+import { copySnapshots } from '../mentions.ts'
 import type { ContributionDomain } from './sources.ts'
 
 /**
@@ -44,6 +45,23 @@ export const threadsDomain: ContributionDomain = {
                     { by: 'agent-loop', reason: `the last turn could not be read: ${error._tag}`, hint: 'Check it with notre runs list.' },
                   ],
                 }),
+              ),
+            ),
+        }),
+      ),
+      // A deletion waits for this: a fork that lost the text of a mentioned file would read the file again, as it is now.
+      whenLoaded(
+        contribute(threadsKeepForForks).finalize({
+          name: 'agent-loop-mention-snapshots',
+          map: (output, input) =>
+            copySnapshots(input.copies).pipe(
+              Effect.map(copied => ({ copied: output.copied + copied, by: [...output.by, 'agent-loop'] })),
+              Effect.mapError(
+                cause =>
+                  new ThreadsStorageFailure({
+                    message: `the texts of mentioned files could not be copied to a fork: ${cause.message}`,
+                    hint: 'none of the thread’s messages was deleted; check that the database is writable, then run the purge again',
+                  }),
               ),
             ),
         }),

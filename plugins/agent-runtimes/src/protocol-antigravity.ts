@@ -3,7 +3,7 @@ import type { ExternalEvent } from '@notrecode/agent-runtime-contracts/events'
 import { antigravityProtocolId } from '@notrecode/agent-runtime-contracts/ids'
 import type { ExternalProtocol, ExternalProtocolArgs } from '@notrecode/agent-runtime-contracts/protocol'
 import { LeftoverLine, leftoverTool } from './leftover-work.ts'
-import { jsonOf, short } from './protocol-lines.ts'
+import { jsonOf, short } from '@notrecode/agent-runtime-contracts/protocol-lines'
 import { cliActivity } from './tool-views.ts'
 
 /**
@@ -140,8 +140,7 @@ const modelArgs = (input: ExternalProtocolArgs) => {
 }
 
 const antigravityArgs = (input: ExternalProtocolArgs) => [
-  '--print',
-  input.prompt,
+  ...(input.prompt.startsWith('-') ? [`--print=${input.prompt}`] : ['--print', input.prompt]),
   '--output-format',
   'stream-json',
   ...modelArgs(input),

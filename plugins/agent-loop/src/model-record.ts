@@ -24,6 +24,22 @@ const latest = Effect.fn('agent-loop latest')(function* (threadId: string) {
   return Option.getOrNull(Option.flatMapNullishOr(found, ModelChanges.changeOf))
 })
 
+/**
+ * The model the thread last answered on by someone's choice, null when none is recorded. A `failover` answered on a model
+ * nobody picked, so it is walked past, however many came in a row, to the model the first of them left.
+ */
+const chosen = Effect.fn('agent-loop chosen')(function* (threadId: string) {
+  const kernel = yield* Kernel
+  const { found, messages } = yield* MessagePages.upTo(input => kernel.invoke(messagesList, input), {
+    query: { thread: threadId, order: 'desc', limit: pageSize, extension: modelChangePartKind },
+    atMost: scanned,
+    until: message => (ModelChanges.changeOf(message)?.reason ?? 'failover') !== 'failover',
+  })
+  if (Option.isSome(found)) return ModelChanges.changeOf(found.value)?.to ?? null
+
+  return messages.flatMap(message => ModelChanges.changeOf(message) ?? []).at(-1)?.from ?? null
+})
+
 const same = (a: ModelRef, b: ModelRef) => a.model === b.model && a.effort === b.effort
 
 const providerOf = (model: string) => model.split('/')[0] ?? model
@@ -58,4 +74,4 @@ const next = (input: {
   return { ...base, from, reason: from.model === to.model ? 'effort' : 'selected', by: input.by, detail: null }
 }
 
-export const ModelRecord = { latest, next } as const
+export const ModelRecord = { latest, chosen, next } as const

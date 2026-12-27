@@ -4,7 +4,7 @@ import { artifactIdOf, artifactsGet } from '@notrecode/artifacts/contracts'
 import { Effect, FileSystem } from 'effect'
 import { Base64 } from 'effect/encoding'
 import { HttpServerResponse } from 'effect/http'
-import { animationsFrames, tweetsContext } from '../src/index.ts'
+import { animationsFrames, animationsSave, tweetsContext } from '../src/index.ts'
 import type { AnimationFramesInput } from '../src/contracts.ts'
 import { asAgent, failureOf, ffmpegFixture, isJpeg, mediaHosts, scratch, tweetKernel } from './harness.ts'
 
@@ -185,6 +185,52 @@ describe('tweets.context with video', () => {
         assert.match(result.images[0]?.name ?? '', /^tweet-2111694212857266430-frame-01\.jpg$/u)
         const first = yield* imageBytes(kernel, result.images[0]?.uri ?? '')
         assert.isTrue(first._tag === 'Success' && isJpeg(first.success))
+      }).pipe(Effect.provide(NodeServices.layer)),
+    60_000,
+  )
+})
+
+describe('animations.save', () => {
+  it.live(
+    'saves the video a public page holds and reads its animation back from the artifact',
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* scratch
+        const fs = yield* FileSystem.FileSystem
+        yield* boxClip({ file: dir.file('workspace', 'page.mp4'), x: SLIDE })
+        const video = yield* fs.readFile(dir.file('workspace', 'page.mp4'))
+        const html = '<!doctype html><html><body><video controls src="/page.mp4"></video></body></html>'
+        const hosts = yield* mediaHosts(request =>
+          Effect.succeed(
+            request.path === '/page.html'
+              ? HttpServerResponse.text(html, { contentType: 'text/html' })
+              : HttpServerResponse.uint8Array(video, { contentType: 'video/mp4', headers: { 'content-length': String(video.byteLength) } }),
+          ),
+        )
+        const kernel = yield* tweetKernel({
+          scratch: dir,
+          plugin: { http: hosts.http, config: { videos: { allowHosts: ['page.example'] } } },
+        })
+        const saved = yield* kernel.invoke(animationsSave, { url: 'https://page.example/page.html' }).pipe(asAgent)
+        assert.strictEqual(saved.candidates.length, 1)
+        assert.strictEqual(saved.candidates[0]?.foundIn, '<video src>')
+        assert.strictEqual(saved.saved?.mediaType, 'video/mp4')
+        assert.strictEqual(saved.saved?.size, video.byteLength)
+        assert.strictEqual(saved.saved?.foundIn, '<video src>')
+        assert.strictEqual(saved.saved?.durationSeconds, 2)
+        assert.isTrue(saved.untrusted)
+        assert.deepStrictEqual(hosts.received, ['/page.example/page.html', '/page.example/page.mp4'])
+
+        // The chain: the artifact reference the save answered is what the timing call reads.
+        const frames = yield* kernel.invoke(animationsFrames, { path: saved.saved?.uri ?? '', maxFrames: 4 }).pipe(asAgent)
+        assert.deepInclude(frames.source, { width: 320, height: 180, frameRate: 25, durationSeconds: 2 })
+        // Read through artifacts.get into a folder scoped to the call: the answer names the reference it was given, and
+        // the workspace keeps only the file the person wrote there.
+        assert.strictEqual(frames.source.path, saved.saved?.uri)
+        assert.deepStrictEqual(yield* fs.readDirectory(dir.file('workspace')), ['page.mp4'])
+        assert.strictEqual(frames.motions.length, 1)
+        assert.isAbove(frames.frames.length, 0)
+        assert.strictEqual(frames.images.length, frames.frames.length)
       }).pipe(Effect.provide(NodeServices.layer)),
     60_000,
   )

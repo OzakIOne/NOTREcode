@@ -95,6 +95,12 @@ export const entries: ReadonlyArray<Exposure> = [
     },
   },
 
+  {
+    _tag: 'View',
+    operation: 'accounts.next',
+    reason: 'page-only: the quota ring and quota panel read which account the next turn would use; accounts.list names every account on every channel',
+  },
+
   { _tag: 'Tool', operation: 'accounts.enable' },
 
   { _tag: 'Tool', operation: 'accounts.disable' },
@@ -157,6 +163,32 @@ export const entries: ReadonlyArray<Exposure> = [
     _tag: 'Tool',
     operation: 'accounts.clearRefusal',
     render: { _tag: 'Text', lines: ['{account.id}\t{account.displayName}\t{auth.state|default:unchecked}'] },
+  },
+
+  {
+    _tag: 'Tool',
+    operation: 'accounts.models.allowed',
+    cli: { positional: ['kind'] },
+    render: {
+      _tag: 'Text',
+      lines: [
+        '{kind}\t{list|default:every model}\t{counts.allowed} of {counts.offered} offered',
+        { each: 'models', lines: ['  {id}\t{allowed|yes:allowed}{allowed|no:not allowed}{offered|yes:}{offered|no:\tno longer offered}'] },
+      ],
+    },
+  },
+
+  {
+    _tag: 'Tool',
+    operation: 'accounts.models.allow',
+    cli: { positional: ['kind'] },
+    render: {
+      _tag: 'Text',
+      lines: [
+        '{kind}\t{list|default:every model}\t{counts.allowed} of {counts.offered} offered',
+        { each: 'models', lines: ['  {id}\t{allowed|yes:allowed}{allowed|no:not allowed}{offered|yes:}{offered|no:\tno longer offered}'] },
+      ],
+    },
   },
 
   {
@@ -443,6 +475,12 @@ export const entries: ReadonlyArray<Exposure> = [
     _tag: 'Internal',
     operation: 'agent.external.planCheck',
     reason: 'agent runtimes ask it while a wrapped official CLI runs; accounts.quota is the exposed read',
+  },
+
+  {
+    _tag: 'Internal',
+    operation: 'agent.external.modelAllowed',
+    reason: 'agent runtimes ask it about the model a wrapped official CLI reported; `ai-accounts.cli.<kind>.only` is the exposed setting',
   },
 
   {

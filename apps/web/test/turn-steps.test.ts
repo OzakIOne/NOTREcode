@@ -187,6 +187,23 @@ describe('the rows the runs’ lifecycle moves', () => {
     }),
   )
 
+  // 2026-12-26: an agent that waited for a yes on the owner's Chrome stayed under Working on an open page.
+  it.effect('a row waits while a plugin’s question holds its turn, whatever its tools still say, and reads the facts again after', () =>
+    Effect.gen(function* () {
+      const running = { runId: 'turn-1', step: { threadId: 'chrome', state: 'running' as const } }
+      const steps = yield* TurnSteps.held(
+        Stream.make(running, { threadId: 'chrome', waits: true }, running, { threadId: 'chrome', waits: false }, running, {
+          runId: 'turn-1',
+          step: { threadId: 'chrome', state: null },
+        }),
+      ).pipe(Stream.runCollect)
+      assert.deepStrictEqual(
+        Array.from(steps, step => step.state),
+        ['running', 'waiting', null, 'running', null],
+      )
+    }),
+  )
+
   it.effect('a run on no thread moves nothing', () =>
     Effect.gen(function* () {
       const steps = yield* TurnSteps.ofLifecycles({ entries: Stream.make(answered), threads: new Map(), threadOf: () => Effect.succeed(null) }).pipe(

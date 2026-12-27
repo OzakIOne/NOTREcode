@@ -42,7 +42,7 @@ const thread: ReadonlyArray<Message> = [
   message(4, 9_000, [{ _tag: 'ToolResult', callId: 'check', output: { status: 'completed', summary: 'check: 3 red' }, isError: false }]),
 ]
 
-describe("the context column's Background jobs card", () => {
+describe("the context column's Background commands card", () => {
   it.effect('lists the commands run in the background, running first, with their live time or how they ended', () =>
     Effect.sync(() => {
       const rows = BackgroundJobs.of(thread, 10_000, true)
@@ -53,15 +53,38 @@ describe("the context column's Background jobs card", () => {
           ['check', 'node --run check', '', 'passed', null, 'check: 3 red', '6s'],
         ],
       )
-      const answer = { rows: rows.map(row => ({ ...row })), count: 2, running: 1, runningText: '1 running' }
+      const answer = { rows: rows.map(row => ({ ...row })), ...BackgroundJobs.counted(rows) }
       const card = ContextCards.view({ now: 10_000, card: backgroundJobsCard, answer, threadId: 't1' })
-      assert.strictEqual(card?.summary, '1 running · 2 jobs')
+      assert.strictEqual(card?.summary, '1 of 2 running')
       assert.strictEqual(card?.rows[0]?.label, 'Land the stack')
       assert.strictEqual(card?.rows[0]?.detail, 'tooling/land-line/land-line.sh abc thread-1')
       assert.isNull(card?.rows[1]?.detail)
       assert.strictEqual(card?.rows[1]?.value, '6s')
+      assert.deepStrictEqual(
+        card?.rows.map(row => (row.actions ?? []).map(action => [action.title, action.busy, action.command, action.input])),
+        [[['Stop', 'Stopping…', 'page.delegation.stopbackgroundcommand', { threadId: 't1', id: 'land' }]], []],
+      )
     }),
   )
+
+  it('the heading counts what runs, or what ended once none runs, and never calls a command nobody reports an end for ended', () => {
+    const heading = (now: number, followed: boolean, messages: ReadonlyArray<Message>) => {
+      const rows = BackgroundJobs.of(messages, now, followed)
+
+      return ContextCards.view({
+        now,
+        card: backgroundJobsCard,
+        answer: { rows: rows.map(row => ({ ...row })), ...BackgroundJobs.counted(rows) },
+        threadId: 't1',
+      })?.summary
+    }
+    const landed = message(5, 9_500, [{ _tag: 'ToolResult', callId: 'land', output: { status: 'completed', summary: '' }, isError: false }])
+    assert.strictEqual(heading(4_000, true, thread.slice(0, 3)), '2 running')
+    assert.strictEqual(heading(10_000, true, thread), '1 of 2 running')
+    assert.strictEqual(heading(10_000, true, [...thread, landed]), '2 ended')
+    assert.strictEqual(heading(10_000, false, thread), '1 of 2 ended')
+    assert.strictEqual(heading(4_000, false, thread.slice(0, 3)), '2 unknown')
+  })
 
   it.effect('lists a foreground command the CLI moved to the background, and not one whose output only quotes that line', () =>
     Effect.sync(() => {
@@ -118,7 +141,7 @@ describe("the context column's Background jobs card", () => {
         BackgroundJobs.of(thread, 9_000 + finishedLingerMs + 1, true).map(row => row.callId),
         ['land'],
       )
-      assert.isNull(ContextCards.view({ now: 0, card: backgroundJobsCard, answer: { rows: [], count: 0, running: 0, runningText: '' }, threadId: 't1' }))
+      assert.isNull(ContextCards.view({ now: 0, card: backgroundJobsCard, answer: { rows: [], ...BackgroundJobs.counted([]) }, threadId: 't1' }))
     }),
   )
 
@@ -139,7 +162,7 @@ describe("the context column's Background jobs card", () => {
     }),
   )
 
-  it.effect('a stopped job reads failed with its status and time', () =>
+  it.effect('a stopped job reads stopped, not failed, with its time, and a later second end does not change it', () =>
     Effect.sync(() => {
       const stopped: ReadonlyArray<Message> = [
         message(1, 1_000, [
@@ -147,11 +170,12 @@ describe("the context column's Background jobs card", () => {
           { _tag: 'ToolResult', callId: 'watch', output: 'Command running in background with ID: b4', isError: false },
         ]),
         message(2, 13_000, [{ _tag: 'ToolResult', callId: 'watch', output: { status: 'stopped', summary: 'stopped by the person' }, isError: false }]),
+        message(3, 14_000, [{ _tag: 'ToolResult', callId: 'watch', output: { status: 'failed', summary: 'read again' }, isError: false }]),
       ]
       const rows = BackgroundJobs.of(stopped, 13_000, true)
       assert.deepStrictEqual(
         rows.map(row => [row.mark, row.outcome]),
-        [['failed', 'stopped · 12s']],
+        [['stopped', 'stopped · 12s']],
       )
     }),
   )
@@ -175,10 +199,48 @@ describe("the context column's Background jobs card", () => {
       const rows = BackgroundJobs.of(ended, 251_000, true)
       assert.strictEqual(rows[0]?.mark, 'passed')
       assert.isTrue(rows[0]?.outcome.startsWith('exit 0 · '))
-      const answer = { rows: rows.map(row => ({ ...row })), count: 1, running: 0, runningText: '' }
+      const answer = { rows: rows.map(row => ({ ...row })), ...BackgroundJobs.counted(rows) }
       const card = ContextCards.view({ now: 251_000, card: backgroundJobsCard, answer, threadId: 't1' })
       assert.strictEqual(card?.rows[0]?.detail, 'until s=$(notre runs list)')
       assert.strictEqual(card?.rows[0]?.value, rows[0]?.outcome)
     }),
   )
+
+  it('lists the commands of our own agent with how each ended, running first, and drops one that ended long ago', () => {
+    const ended = (jobId: string, status: 'exited' | 'killed' | 'timedOut', exitCode: number | null, endedAt = 9_000) => ({
+      jobId,
+      name: jobId,
+      startedAt: 1_000,
+      startedBy: 'agent:default',
+      endedAt,
+      status,
+      exitCode,
+    })
+    const now = 10_000 + finishedLingerMs
+    const rows = BackgroundJobs.sorted(
+      BackgroundJobs.ofShell(
+        {
+          own: [{ jobId: 'job-1', name: 'pnpm dev', startedAt: 500, startedBy: 'agent:default' }],
+          ended: [
+            ended('ok', 'exited', 0, 11_000),
+            ended('red', 'exited', 2, 11_000),
+            ended('stopped', 'killed', null, 11_000),
+            ended('late', 'timedOut', null, 11_000),
+            ended('old', 'exited', 0),
+          ],
+        },
+        now,
+      ),
+    )
+    assert.deepStrictEqual(
+      rows.map(row => [row.id, row.callId, row.name, row.mark, row.since, row.outcome]),
+      [
+        ['job-1', null, 'pnpm dev', 'running', 500, ''],
+        ['ok', null, 'ok', 'passed', null, 'exit 0 · 10s'],
+        ['red', null, 'red', 'failed', null, 'exit 2 · 10s'],
+        ['stopped', null, 'stopped', 'stopped', null, 'stopped · 10s'],
+        ['late', null, 'late', 'failed', null, 'time limit reached · 10s'],
+      ],
+    )
+  })
 })

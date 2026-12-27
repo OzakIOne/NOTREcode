@@ -7,7 +7,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { contribute } from '@notrecode/kernel/contribution'
 import { Deferred, Effect, Exit, Fiber, Scope } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { messagesList, threadsArchive, threadsFork, threadsPurge, threadsSearch, threadsUnarchive } from '../src/contracts.ts'
+import { messagesList, threadsArchive, threadsFork, threadsKeepForForks, threadsPurge, threadsSearch, threadsUnarchive } from '../src/contracts.ts'
 import { threadsPlugin } from '../src/index.ts'
 import { makeStore } from '../src/store.ts'
 import { alice, createThread, database, send } from './harness.ts'
@@ -41,8 +41,8 @@ const found = (kernel: KernelShape, thread: string, query: string) =>
   Effect.map(kernel.invoke(threadsSearch, { thread, query }), answer => answer.hits.flatMap(hit => hit.messages?.map(message => message.id) ?? []))
 
 /** A long archived thread with a fork of all of it, one of 1,500 messages, and a fork of the first fork. */
-const forked = Effect.gen(function* () {
-  const kernel = yield* makeKernelWithBus([threadsPlugin])
+const forkedWith = Effect.fnUntraced(function* (...plugins: Parameters<typeof makeKernelWithBus>[0]) {
+  const kernel = yield* makeKernelWithBus([threadsPlugin, ...plugins])
   const source = (yield* createThread(kernel, { title: 'Long' })).id
   yield* fill(source)
   const whole = yield* fork(kernel, source, long)
@@ -53,6 +53,8 @@ const forked = Effect.gen(function* () {
 
   return { kernel, source, forks: [whole, short, second] }
 })
+
+const forked = forkedWith()
 
 describe('a long thread deleted for good', () => {
   it.live('goes in steps, and its forks show the same between any two of them', () =>
@@ -95,6 +97,49 @@ describe('a long thread deleted for good', () => {
       }
       assert.deepStrictEqual((yield* Fiber.join(purge)).purged, [source])
       assert.isAbove(reads, 0)
+    }).pipe(withInvocation(alice), Effect.provide(database)),
+  )
+
+  it.live('what its forks still need is copied before the first message goes, and copied again after a stop', () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const calls: Array<{ readonly pairs: ReadonlyArray<readonly [string, string]>; readonly stored: unknown }> = []
+      const at = { source: '', stopsAt: 2 }
+      const copies = definePlugin({
+        id: 'copies',
+        version: '0.0.0',
+        setup: Effect.succeed([
+          contribute(threadsKeepForForks).finalize({
+            name: 'copies',
+            map: (output, input) =>
+              Effect.gen(function* () {
+                const stored = yield* sql`SELECT COUNT(*) AS n FROM messages WHERE thread_id = ${at.source}`.pipe(Effect.orDie)
+                calls.push({ pairs: input.copies.map(copy => [copy.from, copy.to] as const), stored: stored[0]?.n })
+                if (calls.length === at.stopsAt) return yield* Effect.die('the process stopped')
+
+                return { ...output, by: [...output.by, 'copies'] }
+              }),
+          }),
+        ]),
+      })
+      const { kernel, source, forks } = yield* forkedWith(copies)
+      const [whole = '', short = ''] = forks
+      at.source = source
+      const before = yield* Effect.forEach(forks, thread => read(kernel, thread))
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(kernel.invoke(threadsPurge, { threads: [source], confirm: true }))))
+      assert.deepStrictEqual(yield* sql`SELECT COUNT(*) AS n FROM messages WHERE thread_id = ${source}`, [{ n: long }], 'no message went')
+      assert.strictEqual((yield* Effect.flip(kernel.invoke(threadsFork, { threadId: source })))._tag, 'ThreadNotFound', 'a fork made now would miss the copy')
+
+      calls.length = 0
+      at.stopsAt = 0
+      assert.deepStrictEqual((yield* kernel.invoke(threadsPurge, { threads: [source], confirm: true })).purged, [source])
+      assert.deepStrictEqual([...new Set(calls.map(call => call.stored))], [long], 'every copy comes before the first message goes')
+      assert.isAtMost(Math.max(...calls.map(call => call.pairs.length)), 1_000)
+      const pairs = new Set(calls.flatMap(call => call.pairs.map(pair => pair.join(' '))))
+      const expected = (fork: string, upto: number) => Array.from({ length: upto }, (_, index) => `${source}-${index + 1} ${fork}:${index + 1}`)
+      // The fork of the first fork finds its copy there, by the thread between them.
+      assert.deepStrictEqual(pairs, new Set([...expected(whole, long), ...expected(short, 1_500)]))
+      assert.deepStrictEqual(yield* Effect.forEach(forks, thread => read(kernel, thread)), before)
     }).pipe(withInvocation(alice), Effect.provide(database)),
   )
 

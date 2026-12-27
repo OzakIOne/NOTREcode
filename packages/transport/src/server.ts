@@ -3,7 +3,7 @@ import { onFollowing } from '@notrecode/kernel/following'
 import { CallerGrant, CallerOwner, CallerSession, type CallerSessionShape, CurrentInvocation, type Invocation } from '@notrecode/kernel/invocation'
 import { type InvokeOptions, Kernel, type KernelShape, type PinRef } from '@notrecode/kernel/kernel-service'
 import { type AnyOperation } from '@notrecode/kernel/operation'
-import { Cause, Deferred, Duration, Effect, Fiber, FiberMap, Latch, Match, Option, Queue, Result, Schema, Stream } from 'effect'
+import { Cause, Deferred, Duration, Effect, Exit, Fiber, FiberMap, Latch, Match, Option, Queue, Ref, Result, Schema, Stream } from 'effect'
 import { HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { Socket } from 'effect/socket'
 import { Authenticate, type Authenticated, type Presentation } from './authenticate.ts'
@@ -13,8 +13,9 @@ import { Unauthenticated } from './errors.ts'
 import { encodeStopped, makeStreamHub, StreamConsumerLagged, streamKey, type StreamHubShape, type SharedElement } from './stream-hub.ts'
 import { HealthProof } from './health.ts'
 import { ensureExposed, type Exposure, reachableBy } from './exposure.ts'
-import { contractFingerprint } from './contracts.ts'
+import { ContractFingerprint, ContractManifestSchema } from './contracts.ts'
 import {
+  plainFingerprintVersion,
   type ClientFrame,
   ClientInfo,
   type ConnectionLimits,
@@ -111,6 +112,7 @@ const frameTooLarge = (options: { readonly operation: string; readonly bytes: nu
   })
 
 /** Who a joined call that did not decode was from, when it says so. */
+const readManifest = Schema.decodeUnknownOption(ContractManifestSchema)
 const decodeCallHead = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String, operation: Schema.String }))
 
 /**
@@ -154,6 +156,11 @@ interface Dispatch {
   readonly session?: CallerSessionShape
   /** What the connection said it is, when it said anything: the `channel` every call it dispatches carries. */
   readonly client?: ClientInfo | undefined
+  /**
+   * Asked once more after `exposed` and right before the operation runs: an owner who ended the session while the call
+   * waited to start refuses it there, which the admission window (up to hundreds of ms on a load) would otherwise miss.
+   */
+  readonly beforeRun?: Effect.Effect<void, WireError> | undefined
 }
 
 interface Request {
@@ -306,6 +313,32 @@ const presentedAt = (authenticate: Authenticate['Service'], presentation: Presen
   authenticate: token => authenticate.authenticate(token, presentation),
 })
 
+/** The refusal of a call whose session the owner ended, or whose connection is gone and whose own call ended with it. */
+const sessionEnded = (operationId: string) =>
+  new OperationDenied({
+    operationId,
+    // Not the exposure either: a session that stopped being current is its own refusal, with its own step.
+    by: 'transport/session',
+    reason: 'this authenticated session is no longer current',
+    hint: 'Reconnect to the installation and pair the tab again.',
+  })
+
+/**
+ * Whether this call is a write. A mutation the server received whole outlives the socket that sent it (`serveConnection`
+ * waits for it when the connection ends); a read or a stream still ends with its connection, as it always did.
+ */
+const mutationOf = (kernel: KernelShape, operation: string): Effect.Effect<boolean> =>
+  kernel.operation(operation).pipe(
+    Effect.map((found: AnyOperation) => found.kind === 'mutation'),
+    Effect.orElseSucceed(() => false),
+  )
+
+/** Writes still running after their caller left, and how many this server takes at once (`serveConnection` adopts them). */
+interface Finishing {
+  readonly outliving: Ref.Ref<number>
+  readonly limit: number
+}
+
 const liveSession = (options: {
   readonly dispatch: Dispatch
   readonly authenticate: Authenticate['Service']
@@ -315,28 +348,31 @@ const liveSession = (options: {
    */
   readonly source?: Authenticate['Service']
   readonly token: string
-  readonly connection?: { active: boolean }
+  /** `ended` is the owner ending the session (`ConnectionRegistry.disconnect`), not the caller leaving. */
+  readonly connection?: { active: boolean; ended?: boolean }
+  /**
+   * Whether the call this session belongs to still runs (`serveConnection`'s `writing`): a write keeps the session it was
+   * given while it runs. Absent, the session is the connection's, which is current only while the connection is.
+   */
+  readonly running?: (() => boolean) | undefined
 }): CallerSessionShape => ({
   source: options.source ?? options.authenticate,
   connection: options.connection,
   check: operation =>
     Effect.gen(function* () {
-      const denied = () =>
-        new OperationDenied({
-          operationId: operation,
-          // Not the exposure either: a session that stopped being current is its own refusal, with its own step.
-          by: 'transport/session',
-          reason: 'this authenticated session is no longer current',
-          hint: 'Reconnect to the installation and pair the tab again.',
-        })
-      if (options.connection?.active === false) return yield* denied()
+      const denied = () => sessionEnded(operation)
+      // The connection's session is strict, as it always was: once the connection is gone it answers for nothing, a
+      // session a plugin kept from a closed tab included. A write that outlived a caller that simply left keeps its own
+      // session, and only while that call runs. Asked after the credential too, so a page that leaves while its token is
+      // being checked is not lent out for the rest of that check.
+      const lapsed = () => Effect.sync(() => options.connection?.ended === true || (options.connection?.active === false && options.running?.() !== true))
+      if (yield* lapsed()) return yield* denied()
       const authenticated = yield* options.authenticate.authenticate(options.token).pipe(Effect.mapError(denied))
       const dispatch = { ...options.dispatch, authenticated }
       yield* exposed(dispatch, operation)
       const grant = callerGrantOf(authenticated)
       if (grant !== undefined && !grant.has(operation)) return yield* denied()
-      const disconnected = yield* Effect.sync(() => options.connection?.active === false)
-      if (disconnected) return yield* denied()
+      if (yield* lapsed()) return yield* denied()
 
       const checked = { participant: authenticated.participant, scope: authenticated.scope, owner: authenticated.owner === true, grant }
       return authenticated.login === undefined ? checked : { ...checked, login: authenticated.login }
@@ -355,6 +391,7 @@ const invoke = (dispatch: Dispatch, request: Request) =>
     grantEffect(
       dispatch,
       exposed(dispatch, request.operation).pipe(
+        Effect.andThen(dispatch.beforeRun ?? Effect.void),
         Effect.andThen(dispatch.kernel.invokeEncoded(request.operation, request.input, pinOf(request))),
         Effect.provideService(CurrentInvocation, invocationOf(dispatch, request)),
         Effect.provideService(CallerSession, dispatch.session),
@@ -505,7 +542,7 @@ const sameContracts = (held: ContractFingerprints | undefined, current: Contract
 }
 
 /** The contract fingerprints of every operation this participant may call: what the client compares its own against. */
-const exposedContracts = Effect.fn('exposed contracts')(function* (dispatch: Dispatch): Effect.fn.Return<ContractFingerprints> {
+const exposedContracts = Effect.fn('exposed contracts')(function* (dispatch: Dispatch, version: number): Effect.fn.Return<ContractFingerprints> {
   const exposure = dispatch.exposure
   const participant = dispatch.authenticated.participant
   const ceiling = dispatch.authenticated.ceiling
@@ -516,7 +553,7 @@ const exposedContracts = Effect.fn('exposed contracts')(function* (dispatch: Dis
       (typeof exposure === 'function' ? exposure(operation, participant) : exposure.includes(operation.id)),
   )
   const entries = yield* Effect.forEach(operations, operation =>
-    Effect.map(contractFingerprint(operation), fingerprint => [operation.id, fingerprint] as const),
+    Effect.map(ContractFingerprint.of(operation, version), fingerprint => [operation.id, fingerprint] as const),
   )
 
   return Object.fromEntries(entries)
@@ -632,6 +669,8 @@ const serveConnection = (options: {
   readonly limits: ConnectionLimits
   /** One per listening server: the encoded streams every connection of it shares, fanned out to their subscribers. */
   readonly hub: StreamHubShape
+  /** One per listening server: the writes still running after their caller left (`Finishing`). */
+  readonly finishing: Finishing
   readonly connections?: ConnectionRegistry | undefined
   readonly remoteAddress?: string | undefined
   readonly transport?: SessionTransport | undefined
@@ -685,12 +724,9 @@ const serveConnection = (options: {
       return
     }
     const authenticated = opening.authenticated
-    const connection = { active: true }
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        connection.active = false
-      }),
-    )
+    // Set by `serveConnection`'s own finalizer, before anything it starts or waits for: the connection is over as soon as
+    // its scope closes, whatever a write it still owes keeps running under it.
+    const connection = { active: true, ended: false }
     const starting: Dispatch = { kernel: options.kernel, exposure: options.exposure, authenticated, claimed: opening.claimed, client: opening.info }
     const dispatch: Dispatch =
       opening.claimed === undefined
@@ -700,7 +736,7 @@ const serveConnection = (options: {
     yield* Effect.annotateCurrentSpan('participant', authenticated.participant.id)
     yield* Effect.annotateCurrentSpan('protocol', version)
 
-    const contracts = flow ? exposedContracts(dispatch) : Effect.succeed(undefined)
+    const contracts = flow ? exposedContracts(dispatch, version) : Effect.succeed(undefined)
     const welcome = yield* options.kernel.generation
     const welcomeContracts = yield* contracts
     // Only a client that named its contracts' etag hears theirs: every other peer reads the Welcome it always did.
@@ -724,12 +760,15 @@ const serveConnection = (options: {
       client: opening.info,
       remoteAddress: options.remoteAddress,
       login: authenticated.login,
-      disconnect: () =>
+      disconnect: () => {
+        // The owner ends the session, which is not a caller leaving: a write that has not started is refused from here on.
+        connection.ended = true
         void runFork(
           writer
             .write(new Socket.CloseEvent(disconnectedCloseCode, 'disconnected by the server owner'))
             .pipe(Effect.ignore, Effect.andThen(Deferred.succeed(disconnected, undefined))),
-        ),
+        )
+      },
     })
     if (tracking !== undefined) yield* Effect.addFinalizer(() => Effect.sync(() => tracking.close()))
     // A new generation seldom changes a contract, and the client keeps the fingerprints it holds when a frame names none.
@@ -746,8 +785,65 @@ const serveConnection = (options: {
       Effect.forkScoped,
     )
 
-    // Closing the socket ends the read loop, which closes this scope and interrupts every open request and stream.
+    // Closing the socket ends the read loop: the scope interrupts every call it still runs, except the writes the
+    // finalizer below waits for first. `writing` names them: a mutation the caller pressed was received whole, so it is
+    // the server's to finish.
     const running = yield* FiberMap.make<string>()
+    const writing = new Set<string>()
+    /**
+     * A caller that leaves does not take its write with it. This runs before the scope interrupts what is left: joined
+     * calls still queued start here (the loop that would have started them left with the socket), and the writes still
+     * running are waited for. An interrupt, which is the server ending, stops the wait, and the scope then interrupts
+     * them as it always did. `finishing.limit` bounds what a client that connects and leaves again can pile up: past it,
+     * a write ends with its socket as before. Reads and streams are waited for by nobody.
+     */
+    yield* Effect.addFinalizer(() =>
+      // First, before a write is started or waited for: the connection is over, so every session it lent — its own and the
+      // ones a plugin kept — answers for nothing from here on. A call still running under it keeps its own.
+      Effect.andThen(
+        Effect.sync(() => {
+          connection.active = false
+        }),
+        Effect.interruptible(
+          Effect.gen(function* () {
+            // The registry says so at once too: what lingers below is a call the connection received, not a session a
+            // person can still reach.
+            if (tracking !== undefined) tracking.close()
+            yield* Fiber.interrupt(draining)
+            // Whatever the read loop left queued, taken without waiting: an empty queue is the common case.
+            const queued = yield* Queue.clear(joined)
+            // One message starts in one step, as the loop would have started it: the write's kind is looked up here, and a
+            // lookup cut in half would end that write with the connection.
+            yield* Effect.forEach(
+              queued,
+              message =>
+                Effect.uninterruptible(
+                  Effect.forEach(message.calls, call => (unstarted.delete(call.id) && call._tag === 'Invoke' ? admit(call, call.ifNoneMatch) : Effect.void), {
+                    discard: true,
+                  }),
+                ),
+              { discard: true },
+            )
+            const still = (yield* Effect.forEach([...writing], id => FiberMap.get(running, id), { discard: false })).flatMap(found =>
+              Option.isSome(found) ? [found.value] : [],
+            )
+            // One place per write this connection still owes, taken at once: two hundred writes are two hundred places on
+            // the server's own count, not one after the other as they finish.
+            const room = Math.min(
+              still.length,
+              yield* Ref.get(options.finishing.outliving).pipe(Effect.map(count => Math.max(0, options.finishing.limit - count))),
+            )
+            if (room > 0) yield* Ref.update(options.finishing.outliving, count => count + room)
+            // Past the limit there is no place left for them: they end with the connection, as every call did before.
+            yield* Effect.forEach(still.slice(room), fiber => Fiber.interrupt(fiber), { discard: true, concurrency: 'unbounded' })
+            if (room > 0)
+              yield* Effect.forEach(still.slice(0, room), fiber => Fiber.await(fiber), { discard: true, concurrency: 'unbounded' }).pipe(
+                Effect.ensuring(Ref.update(options.finishing.outliving, count => count - room)),
+              )
+          }),
+        ),
+      ),
+    )
     const requestOf = (frame: Extract<ClientFrame, { readonly operation: string }>): Request => ({
       operation: frame.operation,
       input: frame.input,
@@ -836,6 +932,7 @@ const serveConnection = (options: {
           calls.push(call)
         }
         yield* Queue.offer(joined, { id: message.id, calls })
+        filled.openUnsafe()
       })
     /** A joined call that does not decode is refused by its own id when it has one, so its caller is not left waiting. */
     const unreadable = (encoded: Schema.Json, error: Schema.SchemaError) =>
@@ -843,16 +940,34 @@ const serveConnection = (options: {
         onNone: () => send(protocolError(error)),
         onSome: call => fail(call.id)(new InvalidInput({ operationId: call.operation, by: 'transport', message: error.message })),
       })
-    const startJoined = Effect.flatMap(Queue.take(joined), message =>
+    /** Starts one message whole, answering `Taken`, as the loop always did. */
+    const startWhole = (message: { readonly id: string; readonly calls: ReadonlyArray<JoinedCall> }) =>
       Effect.forEach(
         message.calls,
         call =>
           // Cancelled before it started: nothing runs and nothing is answered, as for any cancelled call.
           unstarted.delete(call.id) ? Effect.andThen(admit(call, call._tag === 'Invoke' ? call.ifNoneMatch : undefined), Effect.yieldNow) : Effect.void,
         { discard: true },
-      ).pipe(Effect.andThen(send({ _tag: 'Taken', id: message.id }))),
-    )
-    yield* startJoined.pipe(Effect.forever, Effect.forkScoped)
+      ).pipe(Effect.andThen(send({ _tag: 'Taken', id: message.id })))
+    // The loop takes a message only in the step that starts it (`takeUnsafe` + start, uninterruptible): a `take` whose fiber
+    // is interrupted as it resumes would carry the message out of the queue and lose it, where the close below reads the
+    // queue but cannot see it. Waiting for work is a latch, which loses nothing when it is interrupted.
+    const filled = yield* Latch.make(false)
+    const draining = yield* Effect.gen(function* () {
+      yield* filled.await
+      yield* Effect.uninterruptible(
+        Effect.suspend(() => {
+          const next = Queue.takeUnsafe(joined)
+          // Shut in this same step, never one step later: an offer that lands in between opens the latch, and a close after
+          // it would shut the latch over a message nobody takes until the next one arrives.
+          if (next === undefined || Exit.isFailure(next)) {
+            filled.closeUnsafe()
+            return Effect.void
+          }
+          return startWhole(next.value)
+        }),
+      )
+    }).pipe(Effect.forever, Effect.forkScoped)
     const handle = (frame: ClientFrame, raw: string) =>
       Match.valueTags(frame, {
         Hello: () => send({ _tag: 'ProtocolError', message: 'already authenticated; Hello is only valid as the first frame' }),
@@ -863,6 +978,20 @@ const serveConnection = (options: {
         Stream: stream => admit(stream),
         Joined: join,
       })
+    /**
+     * A write's own session: the same `source` and the same `connection` object (a plugin compares both by identity), current
+     * while the connection is, or while this very call still runs. Once the call ended and the caller left, it refuses,
+     * whatever operation is asked for. Everything else is the connection's own session, which is strict as it always was.
+     */
+    const callSession = (callId: string) =>
+      liveSession({
+        dispatch: starting,
+        authenticate,
+        source: options.authenticate,
+        token: opening.token,
+        connection,
+        running: () => writing.has(callId),
+      })
     const start = (frame: Extract<ClientFrame, { readonly operation: string }>, ifNoneMatch: string | undefined) => {
       // Neither a defect nor an interrupt matches `onFailure`: unanswered, the caller of a read or a stream waits for good.
       const answered = (cause: Cause.Cause<WireError>) =>
@@ -871,9 +1000,16 @@ const serveConnection = (options: {
           : Cause.hasInterruptsOnly(cause)
             ? socketInterrupted(frame.operation)
             : Effect.failCause(cause)
-      const effect =
+      const run = (dispatch: Dispatch) =>
         frame._tag === 'Invoke'
           ? invoke(dispatch, requestOf(frame)).pipe(
+              Effect.flatMap(output => {
+                if (version >= plainFingerprintVersion || frame.operation !== 'operations.contracts') return Effect.succeed(output)
+                return Option.match(readManifest(output), {
+                  onNone: () => Effect.succeed(output),
+                  onSome: manifest => ContractFingerprint.inManifest(manifest, version),
+                })
+              }),
               Effect.catchCause(answered),
               Effect.matchEffect({
                 onSuccess: output =>
@@ -884,17 +1020,29 @@ const serveConnection = (options: {
               }),
             )
           : streamed(frame).pipe(Effect.catchCause(answered), Effect.matchEffect({ onSuccess: send, onFailure: fail(frame.id) }))
-      return FiberMap.run(
-        running,
-        frame.id,
+      const traced = (effect: Effect.Effect<void>) =>
         tracking === undefined
           ? effect
           : tracked(
               tracking,
               { requestId: frame.id, operation: frame.operation, kind: frame._tag === 'Invoke' ? 'invoke' : 'stream', input: frame.input },
               effect,
-            ),
-      )
+            )
+      return Effect.gen(function* () {
+        const write = frame._tag === 'Invoke' ? yield* mutationOf(options.kernel, frame.operation) : false
+        // The owner ended this session, or the caller left and this is a read or a stream: nothing runs, as before.
+        if (connection.ended || (connection.active === false && !write)) return
+        if (!write) return yield* FiberMap.run(running, frame.id, traced(run(dispatch)))
+        writing.add(frame.id)
+        // A write carries its own session, and one more look at the owner's end after `exposed`: the admission window is
+        // long enough for a disconnect to land in, and a call that already runs may still finish afterwards.
+        const own: Dispatch = {
+          ...dispatch,
+          ...(dispatch.session === undefined ? {} : { session: callSession(frame.id) }),
+          beforeRun: Effect.suspend(() => (connection.ended ? Effect.fail(sessionEnded(frame.operation)) : Effect.void)),
+        }
+        yield* FiberMap.run(running, frame.id, traced(run(own)).pipe(Effect.onExit(() => Effect.sync(() => writing.delete(frame.id)))))
+      })
     }
     const oversized = (raw: string, bytes: number) => {
       const head = requestHead.exec(raw.slice(0, 1024))
@@ -908,9 +1056,12 @@ const serveConnection = (options: {
       if (bytes > options.limits.maxFrameBytes) return oversized(raw, bytes)
       return decodeClientFrame(raw).pipe(Effect.matchEffect({ onSuccess: frame => handle(frame, raw), onFailure: error => send(protocolError(error)) }))
     }
-    yield* Effect.forEach(opening.rest, receive, { discard: true })
+    // A frame in hand is handled whole, even when the socket ends while the read loop holds it: a write among these frames
+    // was received, so it is the server's to admit (`the finalizer above` waits for what it started).
+    const whole = (raw: string) => Effect.uninterruptible(receive(raw))
+    yield* Effect.forEach(opening.rest, whole, { discard: true })
     yield* pull.pipe(
-      Effect.flatMap(frames => Effect.forEach(frames, receive, { discard: true })),
+      Effect.flatMap(frames => Effect.forEach(frames, whole, { discard: true })),
       Effect.forever,
       Effect.raceFirst(Deferred.await(disconnected)),
     )
@@ -945,6 +1096,7 @@ export const serveSocket = Effect.fn('transport socket serve')(function* (option
   const streamBuffer = options.streamBuffer ?? defaultStreamBuffer
   // One socket on its own: it shares its streams with nobody, but the path stays the same as a listening server's.
   const hub = yield* makeStreamHub({ buffer: streamBuffer })
+  const finishing: Finishing = { outliving: yield* Ref.make(0), limit: limitsOf(options).maxInFlight }
   yield* serveConnection({
     socket: options.socket,
     connectionId: options.connectionId,
@@ -957,6 +1109,7 @@ export const serveSocket = Effect.fn('transport socket serve')(function* (option
     streamBuffer,
     limits: limitsOf(options),
     hub,
+    finishing,
     connections: options.connections,
     remoteAddress: options.remoteAddress,
     transport: options.transport,
@@ -1107,6 +1260,9 @@ export const makeTransportApp = Effect.fn('transport app')(function* (options: T
   const streamBuffer = options.streamBuffer ?? defaultStreamBuffer
   // Every connection of this server shares one hub, so N watchers of one stream read it once.
   const hub = yield* makeStreamHub({ buffer: streamBuffer })
+  // And one hold on the writes their callers left: a client that connects and leaves again cannot pile up more than this
+  // server's `maxInFlight` of them, however many connections it opens.
+  const finishing: Finishing = { outliving: yield* Ref.make(0), limit: limitsOf(options).maxInFlight }
 
   let nextConnection = 0
   return Effect.gen(function* () {
@@ -1139,6 +1295,7 @@ export const makeTransportApp = Effect.fn('transport app')(function* (options: T
       streamBuffer,
       limits: limitsOf(options),
       hub,
+      finishing,
       connections: options.connections,
       remoteAddress: Option.getOrUndefined(request.remoteAddress),
       transport: 'websocket',

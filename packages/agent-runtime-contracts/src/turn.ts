@@ -26,6 +26,11 @@ export const ExternalProcessResult = Schema.Struct({
   refusal: Schema.optionalKey(Schema.Literals(['quota', 'auth'])),
   /** Set when NOTREcode stopped the CLI because its account's plan was spent and extra usage is not allowed: why, for the run's reason. */
   planStop: Schema.optionalKey(Schema.String),
+  /**
+   * Set when the CLI answered on a model this installation does not allow its account (`agent.external.modelAllowed`):
+   * why, for the run's reason. The turn fails on it instead of taking the switch for the thread's model.
+   */
+  modelStop: Schema.optionalKey(Schema.String),
   /** `local`, or the worker the CLI ran on when the lease named one (`ExternalAccountLease.host`). */
   ranOn: Schema.optionalKey(Schema.String),
   /** Set when a remote turn hit its limit and the worker killed it: the limit that killed it, in milliseconds. */

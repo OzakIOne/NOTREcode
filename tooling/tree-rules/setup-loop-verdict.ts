@@ -18,6 +18,7 @@ const stayingLoops: ReadonlyMap<string, readonly [count: number, reason: string]
   ['plugins/chat-bridge/src/plugin.ts', [1, 'ends with the `chatBridge.serve` call that runs it']],
   ['plugins/chat-discord/src/gateway.ts', [1, 'the heartbeat of one connection, and ends with it']],
   ['plugins/chat-slack/src/adapter.ts', [2, 'read and answer one connection, and end with it']],
+  ['plugins/cloud-sessions/src/codex-follow.ts', [1, 'renews the lease of one followed message, and ends with that message']],
   ['plugins/code-intel/src/lsp/servers.ts', [1, 'stops the idle language servers this generation started']],
   ['plugins/decisions/src/decisions-sql.ts', [1, 'writes the decisions this generation queued']],
   ['plugins/delegation/src/shared-subagents.ts', [1, 'reads the subagents of the pages this generation still serves, and ends with the last page']],

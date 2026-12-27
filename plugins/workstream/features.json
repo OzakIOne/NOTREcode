@@ -78,7 +78,7 @@
         }
       },
       "evidenceVersion": 1,
-      "operations": ["workstream.link", "workstream.unlink", "workstream.thread"],
+      "operations": ["workstream.link", "workstream.start", "workstream.unlink", "workstream.thread"],
       "settings": [],
       "proof": [
         {
@@ -91,13 +91,66 @@
           "test": "links a thread to two plans, two phases and an item, shows them as a card, and unlinks one"
         },
         {
+          "kind": "unit",
+          "file": "plugins/workstream/test/link-main.test.ts",
+          "test": "finds it on main, says so, and starts no jj process while the repository stands still"
+        },
+        {
           "kind": "system",
           "file": "plugins/workstream/test/work-panel.system.test.ts",
-          "test": "shows every item and ask by stage, the person\u2019s asks, the board, the changelog and the thread\u2019s card"
+          "test": "shows every item and ask by stage, the person’s asks, the board, the changelog and the thread’s card"
         },
         {
           "kind": "debt",
           "id": "WS1"
+        }
+      ]
+    },
+    {
+      "id": "task-threads",
+      "title": "Start, link and share a task's threads from its sheet",
+      "summary": "A task's sheet in the Workstreams panel lists every thread linked to it: its title, who started it, whether it runs or waits, and who is in it now. Start a thread makes one on the task (`workstream.start`) and opens it with the task's text in the message box, unsent: no agent runs before the person sends. Link a thread… picks an existing one, which changes no one's access. Share this thread… (an icon beside the ×) opens the thread with its Share sheet, for who may share it. Unlink leaves Undo in the row.",
+      "surfaces": ["web", "agent"],
+      "evidence": {
+        "web": {
+          "scenes": ["workstream-work-populated"],
+          "screenshots": [
+            "plugins/workstream/artifacts/work-threads/desktop-01-empty.webp",
+            "plugins/workstream/artifacts/work-threads/phone-01-empty.webp",
+            "plugins/workstream/artifacts/work-threads/desktop-04-linked.webp",
+            "plugins/workstream/artifacts/work-threads/phone-04-linked.webp"
+          ],
+          "recordings": []
+        }
+      },
+      "evidenceVersion": 1,
+      "operations": ["workstream.start"],
+      "settings": [],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/workstream/test/start.test.ts",
+          "test": "makes one thread, titled after the first of the work, and links it to all of it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/workstream/test/work-threads.effect.test.ts",
+          "test": "Unlink leaves Undo in the row, and Undo links the thread again"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/workstream/test/work-threads.effect.test.ts",
+          "test": "with members, participants and runs off it still lists, starts and links, and offers no Share"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/workstream/test/work-threads.system.test.ts",
+          "test": "starts a thread with the task's text unsent, links one, unlinks it, puts it back and opens Share at 1280 px"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/workstream/artifacts/work-threads/desktop-04-linked.webp",
+          "phone": "plugins/workstream/artifacts/work-threads/phone-04-linked.webp"
         }
       ]
     },
@@ -145,7 +198,7 @@
         {
           "kind": "system",
           "file": "plugins/workstream/test/work-panel.system.test.ts",
-          "test": "shows every item and ask by stage, the person\u2019s asks, the board, the changelog and the thread\u2019s card"
+          "test": "shows every item and ask by stage, the person’s asks, the board, the changelog and the thread’s card"
         },
         {
           "kind": "screenshot",

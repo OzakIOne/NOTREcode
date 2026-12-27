@@ -3,7 +3,8 @@ import { contribute } from '@notrecode/kernel/contribution'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { Deferred, Effect, Schema, Stream } from 'effect'
+import { Deferred, Effect, Fiber, Schema, Stream, Tracer } from 'effect'
+import { TestClock } from 'effect/testing'
 import type { ContextCard } from '../src/context-cards.ts'
 import { type ThreadBand, type ThreadBandView, ThreadBands, uiThreadBands } from '../src/thread-bands.ts'
 import { contributeUi } from '../src/ui.ts'
@@ -79,6 +80,26 @@ describe('ThreadBand', () => {
   })
 })
 
+const edgeBand = {
+  _tag: 'ThreadBand',
+  plugin: 'demo',
+  id: 'subagents',
+  title: 'Subagents',
+  query: { operation: 'demo.subagents', input: { threadId: '{threadId}' } },
+  live: [{ when: { field: 'running' }, text: ['{running|plural:subagent|subagents} running'] }],
+  edge: { icon: 'users', when: { field: 'running' }, text: ['{running|plural:subagent|subagents}'], strip: 'subagents' },
+} as const satisfies ThreadBand
+
+describe('ThreadBand edge', () => {
+  it('stands as a jump-row button only while its when holds, with its icon, short words and strip', () => {
+    const edge = (running: number, waiting: number) => ThreadBands.view(edgeBand, { running, waiting })?.edge
+    assert.deepStrictEqual(edge(1, 2), { icon: 'users', text: '1 subagent', strip: 'subagents' })
+    assert.deepStrictEqual(edge(3, 0), { icon: 'users', text: '3 subagents', strip: 'subagents' })
+    assert.isUndefined(edge(0, 2), 'waiting alone keeps the live band off the jump row')
+    assert.isUndefined(edge(0, 0))
+  })
+})
+
 describe('ThreadBands.pick', () => {
   const views = [
     fact('quiet', '1 goal paused'),
@@ -104,6 +125,29 @@ describe('ThreadBands.pick', () => {
   it('says that a fact it had no room for needs the person', () => {
     assert.strictEqual(ThreadBands.pick(views, 1).more, '1 needs you')
     assert.isNull(ThreadBands.pick(views, 3).more)
+  })
+
+  it('leaves out a band that already stands as its own button in the jump row', () => {
+    const standing: ThreadBandView = {
+      id: 'delegation.subagents',
+      title: 'Subagents',
+      state: 'live',
+      text: '3 subagents running',
+      edge: { icon: 'users', text: '3 subagents', strip: 'subagents' },
+    }
+    const line = ThreadBands.pick([standing, ...views], 3, ['delegation.subagents'])
+    assert.notInclude(
+      line.facts.map(each => each.id),
+      'delegation.subagents',
+    )
+    assert.notInclude(
+      line.counts.map(each => each.id),
+      'delegation.subagents',
+    )
+    assert.include(
+      ThreadBands.pick([standing, ...views], 3).facts.map(each => each.id),
+      'delegation.subagents',
+    )
   })
 })
 
@@ -170,6 +214,42 @@ describe('ThreadBands.read', () => {
           ['needs', 'Checks: 2 red'],
         ],
       )
+    }),
+  )
+
+  // A read another caller already started leaves no span of its own, so a slow line did not say which band it waited for.
+  it.effect('gives every band and the cards a span that lasts as long as the line waits for it, also a band left out', () =>
+    Effect.gen(function* () {
+      const spans: Array<Tracer.NativeSpan> = []
+      const tracer = Tracer.make({
+        span: options => {
+          const span = new Tracer.NativeSpan(options)
+          spans.push(span)
+          return span
+        },
+      })
+      const late = { ...queue, id: 'late', query: { operation: 'demo.late' } }
+      const answer = (operation: string): Effect.Effect<Schema.Json> => {
+        if (operation === 'ui.contributions') return Effect.succeed([queue, late])
+
+        return operation === 'demo.late' ? Effect.never : Effect.succeed({ messages: [{ state: 'waiting' }] })
+      }
+      const line = yield* Effect.forkChild(ThreadBands.read(answer, 't9').pipe(Effect.withTracer(tracer)), { startImmediately: true })
+      yield* TestClock.adjust('5 seconds')
+      assert.deepStrictEqual(
+        (yield* Fiber.join(line)).map(each => each.id),
+        ['demo.queue'],
+      )
+      const waits = spans.map(({ name, attributes, status }) => [
+        name,
+        attributes.get('band') ?? attributes.get('cards'),
+        status._tag === 'Ended' ? Number((status.endTime - status.startTime) / 1_000_000n) : null,
+      ])
+      assert.sameDeepMembers(waits, [
+        ['thread band read', 'demo.queue', 0],
+        ['thread band read', 'demo.late', 5000],
+        ['thread band cards read', 0, 0],
+      ])
     }),
   )
 })

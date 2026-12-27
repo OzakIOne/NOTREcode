@@ -49,6 +49,42 @@ describe('page visibility', () => {
     }),
   )
 
+  it.effect('PageVisibility.poll reads now and at each interval, nothing while the tab is hidden, and at once when it is back', () =>
+    Effect.gen(function* () {
+      let state: 'hidden' | 'visible' = 'visible'
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+      const flip = (next: 'hidden' | 'visible') =>
+        Effect.sync(() => {
+          state = next
+          document.dispatchEvent(new Event('visibilitychange'))
+        }).pipe(Effect.andThen(settled))
+      yield* Effect.ensuring(
+        Effect.gen(function* () {
+          const reads = yield* Ref.make(0)
+          const running = yield* PageVisibility.poll('2 seconds').pipe(
+            Stream.runForEach(() => Ref.update(reads, count => count + 1)),
+            Effect.forkChild,
+          )
+          yield* settled
+          assert.strictEqual(yield* Ref.get(reads), 1, 'reads at once')
+          yield* TestClock.adjust('4 seconds')
+          assert.strictEqual(yield* Ref.get(reads), 3, 'then every 2 s')
+          yield* flip('hidden')
+          yield* TestClock.adjust('10 minutes')
+          assert.strictEqual(yield* Ref.get(reads), 3, 'a hidden tab reads nothing')
+          yield* flip('visible')
+          assert.strictEqual(yield* Ref.get(reads), 4, 'the person is back: read at once')
+          yield* TestClock.adjust('2 seconds')
+          assert.strictEqual(yield* Ref.get(reads), 5, 'and on at the same pace')
+          yield* Fiber.interrupt(running)
+        }),
+        Effect.sync(() => {
+          Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+        }),
+      )
+    }),
+  )
+
   it.effect('PageVisibility.whenShown holds the changes of a hidden tab and gives the newest one, once, when it is back', () =>
     Effect.gen(function* () {
       let state: 'hidden' | 'visible' = 'visible'

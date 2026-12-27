@@ -1,3 +1,4 @@
+import { ContentHash } from '@notrecode/kernel/hash'
 import { Clock, FileSystem, Path, Effect } from 'effect'
 import {
   type ActionResult,
@@ -89,7 +90,8 @@ const receiptOf = (input: {
     })),
     bytes,
     counts: { will: will.length, blocked: blocked.length, skipped: skipped.length },
-    token: planned.map(entry => segmentOf(entry.item, entry.outcome)).join('|'),
+    // A hash: the receipt shows its items' words itself, and a token is only compared.
+    token: ContentHash.long(planned.map(entry => segmentOf(entry.item, entry.outcome)).join('|')),
     blocked: will.length === 0 ? (blocked[0]?.note ?? null) : null,
   }
 }

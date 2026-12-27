@@ -3,11 +3,11 @@ import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { wallSeconds } from '@notrecode/runtime-contracts/text'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
-import { KernelClient } from '@notrecode/web-plugin/client'
 import { cardTabs } from '@notrecode/web-plugin/card-tabs'
-import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
-import { describeError } from '@notrecode/web-plugin/errors'
+import { classes, phoneTargets } from '@notrecode/web-plugin/design'
+import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { pageSettings } from '@notrecode/web-plugin/page-settings'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Clock, Effect, Option, Schema, Stream } from 'effect'
 import { ThreadSubagent } from '../contracts.ts'
 import { SubagentList } from './subagent-list.ts'
@@ -34,8 +34,6 @@ export const SubagentsCardMessage = UiSchema.TaggedEnum({
   Recalled: { threadId: Schema.String, rows: Schema.Array(ThreadSubagent), finished: Schema.Number, now: Schema.Number },
   /** Nothing kept for the thread yet. */
   Missed: { threadId: Schema.String },
-  Failed: { message: Schema.String },
-  Refresh: {},
   Ticked: { now: Schema.Number },
   /** The page's subagent window settings, now and after each change. */
   Windowed: { shown: Schema.Number, more: Schema.Number },
@@ -68,32 +66,6 @@ export class RecallCard extends Command.Service<RecallCard>()('subagents-card/Re
   )
 }
 
-export class LoadCard extends Command.Service<LoadCard>()('subagents-card/Load', { args: {}, success: SubagentsCardMessage, mode: 'switch' }) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* KernelClient
-      const params = yield* IslandParams
-      const threadId = params.threadId ?? ''
-
-      return () =>
-        threadId === ''
-          ? Effect.succeed(SubagentsCardMessage.Loaded({ threadId, rows: [], finished: 0, now: 0 }))
-          : Effect.gen(function* () {
-              const now = yield* Clock.currentTimeMillis
-              const answer = yield* ThreadSubagentsSource.read(threadId).pipe(Effect.provideService(KernelClient, client))
-
-              return SubagentsCardMessage.Loaded({ threadId, rows: answer.rows, finished: answer.finished, now })
-            }).pipe(
-              Effect.match({
-                onSuccess: value => value,
-                onFailure: error => SubagentsCardMessage.Failed({ message: `The thread's subagents could not be read: ${describeError(error)}` }),
-              }),
-            )
-    }),
-  )
-}
-
-const watchThread = (threadId: string) => threadChanges(threadId).pipe(Stream.map(() => SubagentsCardMessage.Refresh()))
 /** What the thread's other subagent views read: the card draws the same answer as soon as any of them has it. */
 const shared = (threadId: string) =>
   ThreadSubagentsSource.changes(threadId).pipe(
@@ -103,7 +75,26 @@ const shared = (threadId: string) =>
   )
 
 /** A subagent no run journals and no message of the thread announces still settles within this. */
-const polls = Stream.tick('15 seconds').pipe(Stream.map(() => SubagentsCardMessage.Refresh()))
+const polls = PageVisibility.rereads('15 seconds')
+
+/** The card's own reads. One that fails for a while is told by the row above the composer, for every place at once. */
+const cardReads = Stream.unwrap(
+  Effect.gen(function* () {
+    const { threadId = '' } = yield* IslandParams
+    if (threadId === '') return Stream.succeed(SubagentsCardMessage.Loaded({ threadId, rows: [], finished: 0, now: 0 }))
+
+    return LiveRead.follow({
+      changes: Stream.merge(threadChanges(threadId), polls),
+      read: Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis
+        const answer = yield* ThreadSubagentsSource.read(threadId)
+
+        return SubagentsCardMessage.Loaded({ threadId, rows: answer.rows, finished: answer.finished, now })
+      }),
+      trouble: yield* ThreadSubagentsSource.trouble(threadId),
+    })
+  }),
+)
 const ticks = wallSeconds.pipe(Stream.map(now => SubagentsCardMessage.Ticked({ now })))
 
 /** The thread list's subagent window (`web.subagentsShown`, `web.subagentsMore`), so both lists cap alike. */
@@ -140,7 +131,6 @@ const Model = Schema.Struct({
   rows: Schema.Array(ThreadSubagent),
   finished: Schema.Number,
   now: Schema.Number,
-  error: Schema.String,
   /** A read answered on this mount: a kept answer recalled after it is older and changes nothing. */
   read: Schema.Boolean,
   /** The window's first rows and each Show more's (`web.subagentsShown`, `web.subagentsMore`), and the presses so far. */
@@ -169,18 +159,13 @@ const Def = Html.component({ name: 'SubagentsCard', model: Model, message: Subag
 
 export const SubagentsCardNoDeps = Def.make({
   init: $ =>
-    $.set({ threadId: '', rows: [], finished: 0, now: 0, error: '', read: false, shown: defaultShown, more: defaultMore, pressed: 0, view: '' }).run(
-      RecallCard.make(),
-      LoadCard.make(),
-    ),
+    $.set({ threadId: '', rows: [], finished: 0, now: 0, read: false, shown: defaultShown, more: defaultMore, pressed: 0, view: '' }).run(RecallCard.make()),
   update: {
     Loaded: ($, { threadId, rows, finished, now }) =>
-      $.evolve({ threadId, rows: [...rows], finished, now, error: '', read: true, view: viewOf($.model.view, threadId, rows) }),
+      $.evolve({ threadId, rows: [...rows], finished, now, read: true, view: viewOf($.model.view, threadId, rows) }),
     Recalled: ($, { threadId, rows, finished, now }) =>
       $.model.read ? $ : $.evolve({ threadId, rows: [...rows], finished, now, view: viewOf($.model.view, threadId, rows) }),
     Missed: ($, { threadId }) => ($.model.read ? $ : $.evolve({ threadId })),
-    Failed: ($, { message }) => $.evolve({ error: message }),
-    Refresh: $ => $.run(LoadCard.make()),
     Ticked: ($, { now }) => $.evolve({ now }),
     Windowed: ($, { shown, more }) => $.evolve({ shown, more }),
     ShowMore: $ => $.evolve({ pressed: $.model.pressed + 1 }),
@@ -194,9 +179,8 @@ export const SubagentsCardNoDeps = Def.make({
   subscriptions: ({ model }) => {
     const running = model.rows.some(row => row.mark === 'running')
     return [
-      model.threadId === '' ? false : Subscription.make('thread', model.threadId, watchThread),
+      Subscription.make('rows', cardReads),
       model.threadId === '' ? false : Subscription.make('shared', model.threadId, shared),
-      Subscription.make('poll', polls),
       running ? Subscription.make('tick', 'clock', () => ticks) : false,
       Subscription.make('window', 'settings', () => subagentWindow),
     ]
@@ -218,7 +202,6 @@ export const SubagentsCardNoDeps = Def.make({
       .attr('data-subagents-active', String(active.length))
       .attr('data-subagents-finished', String(model.finished))
       .children(
-        model.error !== '' && h.p.class(inlineError).attr('role', 'alert').children(model.error),
         model.rows.length > 0 &&
           cardTabs(h, {
             key: 'subagents-tabs',
@@ -245,6 +228,6 @@ export const SubagentsCardNoDeps = Def.make({
 })
 
 /** Subagents card on Effect UI: its read takes this instance's thread (`local`). */
-export const SubagentsCard = SubagentsCardNoDeps.pipe(Component.provide([LoadCard.layer, RecallCard.layer], { local: true }))
+export const SubagentsCard = SubagentsCardNoDeps.pipe(Component.provide([RecallCard.layer], { local: true }))
 
 export default { component: SubagentsCard, events: IslandEvents } satisfies IslandModule

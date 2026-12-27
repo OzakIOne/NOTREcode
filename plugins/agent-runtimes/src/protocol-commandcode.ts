@@ -1,7 +1,7 @@
 import { Option, Schema } from 'effect'
 import type { ExternalEvent } from '@notrecode/agent-runtime-contracts/events'
 import type { ExternalProtocol, ExternalProtocolArgs } from '@notrecode/agent-runtime-contracts/protocol'
-import { jsonOf, short } from './protocol-lines.ts'
+import { jsonOf, short } from '@notrecode/agent-runtime-contracts/protocol-lines'
 
 /**
  * Command Code's official CLI (`cmd`, npm `command-code` 1.93.6) in its documented headless mode. Pinned against
@@ -109,8 +109,7 @@ const commandcodeEvents = (line: string): Option.Option<ReadonlyArray<ExternalEv
  * continue a specific headless session; a bare `--resume` (no id) errors in print mode, so it is only passed with one.
  */
 const commandcodeArgs = (input: ExternalProtocolArgs) => [
-  '-p',
-  input.prompt,
+  ...(input.prompt.startsWith('-') ? [`--print=${input.prompt}`] : ['-p', input.prompt]),
   '--output-format',
   'json',
   ...(input.model === undefined || input.model === null ? [] : ['--model', input.model]),

@@ -114,14 +114,22 @@ Two reads answer what an agent otherwise opens an ssh session for:
   A job of the job runner counts with the number in its folder's file `workers`, and anything else with a file in `other-workers`
   named by its pid; without a number it is a full place, the cores divided by three (two on a Mac). `taken_workers` in `disk.sh` counts
   all of it, and whoever starts work holds `workers.lock` meanwhile. A left-over system file of main-check counts as one worker there.
-- **Closed after a restart**, on a host that may have gone down for a reason: a line `boot ID` in the same `host-limits` names the start of
-  the machine it was opened for. After a restart the ids differ and nothing starts there, however the machine came back, until somebody opens it:
-  `f=~/.cache/notrecode/test-remote/detached/host-limits; { grep -v '^boot ' $f; echo "boot $(cat /proc/sys/kernel/random/boot_id)"; } >$f.next; mv $f.next $f`
-  (the same command asks for this rule the first time). What waits then starts within a second. Until then `ls`, `submit` and `wait` say since when it
-  is closed, `waits.tsv` gives the reason `closed`, new runs go to an open host, and one that waits moves
+- **A closed host** starts nothing: no run and no job of the job runner. Three kinds of lines in the same `host-limits` close it, each by itself,
+  and what already runs goes on to its end:
+  - `boot ID`, on a host that may have gone down for a reason, names the start of the machine it was opened for. After a restart the ids differ,
+    however the machine came back, until somebody opens it:
+    `f=~/.cache/notrecode/test-remote/detached/host-limits; { grep -v '^boot ' $f; echo "boot $(cat /proc/sys/kernel/random/boot_id)"; } >$f.next; mv $f.next $f`
+    (the same command asks for this rule the first time).
+  - `hours 08:00 20:00` opens it between those times only, by its own clock; `hours 22:00 06:00` goes past midnight.
+  - `free-disk 20480 /mnt/c` closes it while the disk of that path has fewer MB free, for a disk the lanes are not on (theirs has its own floor):
+    under WSL the Linux disk is a file that grows on the Windows one. It opens again by itself.
+
+  A line of these that nobody can read, or a disk that does not answer within 5 s, closes the host as well. What waits starts within seconds of the opening.
+  Until then `ls`, `submit` and `wait` say why it is closed, `waits.tsv` gives the reason `closed`, new runs go to an open host, and one that waits moves
   when its `wait` is asked and an open host starts it at once, without the time it waited here, so it passes nobody there; a landing run moves
-  to any open host. The rest stays. A host without the line is never closed. The jobs of the
-  job runner wait the same way.
+  to any open host. The rest stays. A host without such a line is never closed. The hours of `notre fleet hours` are something else: with those a sender
+  leaves the host out altogether, also while it is open.
+
 - **A host that stops answering keeps what it was given**, because it may have started it. New runs leave it out. `run` asks it
   again every 5 s, and moves its part only when the host says that the part still waits. The same files sent again are not started
   elsewhere either, unless you say `--fresh`.
@@ -193,10 +201,12 @@ Two reads answer what an agent otherwise opens an ssh session for:
     that cannot be put under its limit does not start. The other: after each gate that ended while runs waited, one of them
     starts, also when the next gate is already there, so gates back to back do not hold a run for ever. The third is a switch
     for a host that cannot fence a gate, a Mac: `echo 4500 > ~/.cache/notrecode/test-remote/detached/beside-gate` there lets one
-    unit or system run start beside a gate, with one worker, while 4,500 MB are free past the 1.5 GB that always stay free. Such a
-    run then needs that memory after a gate too. Typechecks, preflights and acceptance runs are passed over and keep their turn
-    after a gate. The queue reads the file each time it picks a run, and `rm` ends it; a file with no whole number from 1 is off,
-    and so is one nobody touched for more than 60 seconds: whoever turns it on keeps a process that touches it.
+    unit or system run start beside a gate, with one worker, while 4,500 MB are free past the 1.5 GB that always stay free, and
+    only when that host has a recorded time for each of its files, under 5 minutes together. While the switch is on nothing else
+    starts beside a gate, also not after one that ended: longer runs, a run with a file never timed there, typechecks, preflights
+    and acceptance runs are passed over until no gate runs, or go to another host after 10 minutes. The queue reads
+    the file each time it picks a run, and `rm` ends it; a file with no whole number from 1 is off, and so is one nobody touched
+    for more than 60 seconds: whoever turns it on keeps a process that touches it.
     It starts nothing more and stops nothing that runs.
   - A run a gate has kept waiting for 10 minutes goes to another allowed host without one, and says so. `run` and `wait` move
     it, `wait` only from the workspace that sent it. With one allowed host it stays, and `wait` says why.
@@ -223,6 +233,11 @@ Two reads answer what an agent otherwise opens an ssh session for:
   `.tmp/test-remote/`, the exit code is 1 and the message names the command that merges it.
 - A host a person paused in the fleet roster takes no new run; `wait` still collects what it already holds.
 - A host needs `flock`; one without it is left out by name, with what to install.
+- **A host with another version of `jj` than yours gets no test file that runs it**: a test of a jj fault stayed green on such a
+  host with the repair taken out. One line says which host, both versions and how many files; they go to a host with your
+  version, wait on a closed one that has it, or are refused with the versions. A file counts when it, or a test helper it names,
+  holds the word `jj`; one that reaches jj only through product code is not found. The programs compared are the list in
+  `tools.ts` and the `tool` line of `status` in `host.sh`.
 - **Green is counted, not believed**: every requested file has to report its tests, over all hosts. A host that does not
   answer makes the verdict `Incomplete`, and so does one that lost the file list, a run in which no test ran, or a host that
   has no result: its checkout or install failed, its process was lost twice, or its disk was full when the result was to be
@@ -253,6 +268,8 @@ scp tooling/test-remote/job-runner.sh <host>:fleet/scratch/fjbin.next && ssh <ho
 - **A job counts in the host's `workers N`** with `fjbin run --workers N`, else with the largest `--maxWorkers` in its command, else as a full
   place (4 on cachyos, 5 on m1). It starts with what is left, from one worker up, and waits while nothing is left; Vitest and the
   typecheck are told the smaller number. After 5 minutes of waiting (`FJ_KEEP_AFTER`, in seconds) the next free worker is kept for it. Say `--workers 1` for a job that runs one process, or it takes the place of a whole test run.
+  On a Linux host with a `workers N` line a job gets two cores per worker it counts and no more, whatever it starts (`CPUQuota`): a program
+  with threads of its own runs slower there, so give it as many threads as it has cores, and `--max` for the longer time. A Mac has no such means.
 - **Under 3000 MB of free memory no job starts on Linux**, also between two gates (`free_memory_mb` in `disk.sh`, 4500 MB beside a gate).
   A shortage ends a job as a whole, before the desktop, the server or a gate. Its state then says that it was killed from outside. It
   is not repeated by itself, because a job is any command and may have changed something.

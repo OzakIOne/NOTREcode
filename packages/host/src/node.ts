@@ -13,6 +13,20 @@ import { type HostAddress, type HostShape, type HostSignal, HostSignalFailed } f
  */
 const current = (): NodeJS.Process | undefined => globalThis.process
 
+/**
+ * The folders every Unix keeps its system programs in. A server or worker started by launchd or a service manager may
+ * search only some of them: a fleet worker on a Mac had no `/usr/sbin`, so its `sysctl` was never found (2026-12-26).
+ */
+const systemFolders = ['/usr/bin', '/bin', '/usr/sbin', '/sbin']
+
+/** `path` (default: this process's own) with the system folders it lacks at its end; undefined on Windows, which has none. */
+export const systemPath = (path = current()?.env['PATH']): string | undefined => {
+  if (current()?.platform === 'win32') return path
+  const folders = (path ?? '').split(':').filter(folder => folder !== '')
+
+  return [...folders, ...systemFolders.filter(folder => !folders.includes(folder))].join(':')
+}
+
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 /** Every interface address Node reports, keeping the interface order; tolerates a runtime without `node:os` (throws there). */
@@ -27,6 +41,14 @@ const addresses = (): ReadonlyArray<HostAddress> => {
     return []
   }
 }
+
+/**
+ * What this machine is called in a test run, so no page, picture or recorded output names the one it ran on: every process
+ * with a test's owner pid (`test-owner.ts`) says `my-machine`. `NOTRECODE_TEST_MACHINE_NAME` says another name, or empty
+ * for the true one. Undefined outside a test run.
+ */
+const testMachineName = (env: Readonly<Record<string, string | undefined>>): string | undefined =>
+  env['NOTRECODE_TEST_MACHINE_NAME'] ?? (env['NOTRECODE_TEST_OWNER_PID'] ? 'my-machine' : undefined)
 
 const probe = (pid: number): boolean => {
   try {
@@ -146,7 +168,7 @@ export const nodeHost: HostShape = {
   networkAddresses: Effect.sync(addresses),
   hostname: Effect.sync(() => {
     try {
-      return hostname() || undefined
+      return testMachineName(current()?.env ?? {}) || hostname() || undefined
     } catch {
       return undefined
     }

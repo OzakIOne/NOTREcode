@@ -154,14 +154,24 @@ const rememberOpened = params => {
   seen.approval = params?.approvalPolicy ?? 'unset'
   seen.sandbox = params?.sandbox ?? 'unset'
   seen.model = params?.model ?? 'unset'
+  seen.config = params?.config
 }
+
+/**
+ * `--fake-servers=<names>`: the MCP servers the person's settings name, one list per `config/read` with `|` between them (the
+ * last one stays). Without it the server does not know `config/read`, as an older one.
+ */
+const serverLists = argv
+  .find(arg => arg.startsWith('--fake-servers='))
+  ?.slice('--fake-servers='.length)
+  .split('|')
 
 /** The pictures the last `turn/start` carried as `localImage` parts, and how many of those files exist. */
 const pictures = { sent: 0, present: 0 }
 const fs = process.getBuiltinModule('fs')
 
 const report = (threadId, prompt) =>
-  `images:${pictures.sent}/${pictures.present} prompt:${prompt} thread:${threadId} threads:${seen.threads} resumes:${seen.resumes} turn:${seen.turns} approval:${seen.approval} sandbox:${seen.sandbox}${seen.forkedAt === null ? '' : ` forked at:${seen.forkedAt}`} model:${seen.model} pid:${process.pid} config:${overrides.join(';')}`
+  `images:${pictures.sent}/${pictures.present} prompt:${prompt} thread:${threadId} threads:${seen.threads} resumes:${seen.resumes} turn:${seen.turns} approval:${seen.approval} sandbox:${seen.sandbox}${seen.forkedAt === null ? '' : ` forked at:${seen.forkedAt}`} conversation:${seen.turnsSent ? 'sent back' : 'kept'} model:${seen.model}${seen.config === undefined ? '' : ` opened:${JSON.stringify(seen.config)}`} pid:${process.pid} config:${overrides.join(';')}`
 
 const finishTurn = (threadId, turnId, prompt, decision) => {
   completedItem(threadId, turnId, { id: `item_${seen.turns}_1`, type: 'agentMessage', text: `${report(threadId, prompt)} decision:${decision}` })
@@ -173,9 +183,21 @@ const finishTurn = (threadId, turnId, prompt, decision) => {
     exitCode: 0,
     status: 'completed',
   })
+  // codex-cli 0.179 marks the text that ends a turn, then reports that response's size.
+  if (argv.some(flag => flag.startsWith('--fake-final-answer')))
+    completedItem(threadId, turnId, { id: `item_${seen.turns}_3`, type: 'agentMessage', text: 'the last answer', phase: 'final_answer' })
+  if (argv.includes('--fake-final-answer-silent')) return
+  if (argv.includes('--fake-final-answer-lost')) {
+    process.stdout.write('', () => process.exit(1))
+    return
+  }
   // codex-cli 0.174: spend per model response on `thread/tokenUsage/updated`, nothing on `turn/completed`.
   const last = { totalTokens: 150, inputTokens: 120, cachedInputTokens: 20, outputTokens: 30, reasoningOutputTokens: 5 }
-  notify('thread/tokenUsage/updated', { threadId, turnId, tokenUsage: { total: { ...last, inputTokens: 120 * seen.turns }, last } })
+  notify('thread/tokenUsage/updated', {
+    threadId,
+    turnId,
+    tokenUsage: { total: { ...last, inputTokens: 120 * seen.turns }, last, modelContextWindow: 258_400 },
+  })
   recordTurn(threadId, turnId, { input_tokens: 120, cached_input_tokens: 20, output_tokens: 30 })
   notify('turn/completed', { threadId, turn: { id: turnId, status: 'completed' } })
 }
@@ -187,26 +209,18 @@ const finishTurn = (threadId, turnId, prompt, decision) => {
 const parkedDirectory = argv.find(arg => arg.startsWith('--fake-parked-call='))?.slice('--fake-parked-call='.length)
 
 const askParked = ({ threadId, turnId, prompt }) => {
-  const file = `${parkedDirectory}/call`
-  const ask = () => {
-    if (!fs.existsSync(file)) return
-    const id = fs.readFileSync(file, 'utf8')
-    if (id === '') return
-    watcher.close()
-    fs.rmSync(file)
+  let asked = 0
+  let told
+  const ask = id => {
+    const requestId = `parked-${asked++}`
     // The program tells the MCP server what it was answered (`<directory>/answer`), and the turn goes on until `<directory>/end`.
-    pending.set(approvalRequestId, (_decision, message) => {
-      const end = () => {
-        if (!fs.existsSync(`${parkedDirectory}/end`)) return
-        ending.close()
-        finishTurn(threadId, turnId, prompt, JSON.stringify(message.result))
-      }
-      const ending = fs.watch(parkedDirectory, end)
-      fs.writeFileSync(`${parkedDirectory}/answer`, JSON.stringify(message.result))
-      end()
+    pending.set(requestId, (_decision, message) => {
+      told = JSON.stringify(message.result)
+      fs.writeFileSync(`${parkedDirectory}/answer`, told)
+      look()
     })
     write({
-      id: approvalRequestId,
+      id: requestId,
       method: 'mcpServer/elicitation/request',
       params: {
         threadId,
@@ -218,8 +232,19 @@ const askParked = ({ threadId, turnId, prompt }) => {
       },
     })
   }
-  const watcher = fs.watch(parkedDirectory, ask)
-  ask()
+  const look = () => {
+    if (told !== undefined && fs.existsSync(`${parkedDirectory}/end`)) {
+      watcher.close()
+      return finishTurn(threadId, turnId, prompt, told)
+    }
+    const file = `${parkedDirectory}/call`
+    const id = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+    if (id === '') return
+    fs.rmSync(file)
+    ask(id)
+  }
+  const watcher = fs.watch(parkedDirectory, look)
+  look()
 }
 
 const runTurn = (id, params) => {
@@ -299,6 +324,8 @@ const runTurn = (id, params) => {
     notify('item/started', { threadId: child, turnId: childTurn, item: command })
     completedItem(child, childTurn, { ...command, aggregatedOutput: 'child', exitCode: 0, status: 'completed' })
     completedItem(child, childTurn, { id: `${childTurn}_say`, type: 'agentMessage', text: 'child' })
+    const spent = { totalTokens: 9_010, inputTokens: 9_000, cachedInputTokens: 0, outputTokens: 10, reasoningOutputTokens: 0 }
+    notify('thread/tokenUsage/updated', { threadId: child, turnId: childTurn, tokenUsage: { total: spent, last: spent, modelContextWindow: 258_400 } })
     notify('turn/completed', { threadId: child, turn: { id: childTurn, status: 'completed' } })
   }
   if (crashes) {
@@ -323,6 +350,12 @@ const handle = line => {
     return
   }
   if (message.method === 'initialized') return
+  if (message.method === 'config/read' && serverLists !== undefined) {
+    const names = (serverLists.length > 1 ? serverLists.shift() : serverLists[0]).split(',').filter(name => name !== '')
+    const person = { name: { type: 'user', file: '/config.toml' }, version: '1', config: { mcp_servers: Object.fromEntries(names.map(name => [name, {}])) } }
+    write({ id: message.id, result: { config: {}, origins: {}, layers: [person, { name: { type: 'system', file: '/system' }, version: '1', config: {} }] } })
+    return
+  }
   if (message.method === 'thread/start') {
     seen.threads += 1
     rememberOpened(message.params)
@@ -334,7 +367,9 @@ const handle = line => {
   if (message.method === 'thread/resume') {
     seen.resumes += 1
     rememberOpened(message.params)
-    write({ id: message.id, result: { thread: { id: message.params.threadId } } })
+    // The real server sends the whole conversation back unless it is told not to.
+    seen.turnsSent = message.params.excludeTurns !== true
+    write({ id: message.id, result: { thread: { id: message.params.threadId, turns: seen.turnsSent ? [{ id: 'turn_stored', items: [] }] : [] } } })
     return
   }
   if (message.method === 'thread/fork') {

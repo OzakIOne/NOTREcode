@@ -1,13 +1,14 @@
 import { type ReasoningEffort, reasoningEfforts } from '@notrecode/runtime-contracts/reasoning-effort'
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
+import { callerIsPerson, CurrentInvocation, type Invocation, type Participant, Participants, withInvocation } from '@notrecode/kernel/invocation'
 import { KernelHandle } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { agentRun, agentsList } from '@notrecode/agent-loop/contracts'
+import { AgentLoopFailure, agentRun, agentsList } from '@notrecode/agent-loop/contracts'
 import { discordReplyProfile } from '@notrecode/agent-loop/settings'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { isGuestSubject } from '@notrecode/runtime-contracts/guests'
+import { agentTurnAdmits } from '@notrecode/runtime-contracts/turn-admission'
 import { modelsList } from '@notrecode/models/contracts'
 import { RunStates, runsApprove, runsGet, runsReject, runsWatch } from '@notrecode/runs/contracts'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
@@ -127,6 +128,13 @@ const clipText = (text: string, max: number) => (text.length <= max ? text : `${
 
 /** Who wrote what the bridge adds from chat: one bot participant, so nothing a chat user writes passes for a person here. */
 const bridgeParticipant = { id: 'chat-bridge', kind: 'bot' } as const
+
+/** The bridge speaking for itself: on nobody's behalf, and not another installation's. */
+const isBridge = (participant: Participant) =>
+  participant.id === bridgeParticipant.id &&
+  participant.kind === bridgeParticipant.kind &&
+  participant.onBehalfOf === undefined &&
+  participant.installation === undefined
 
 /** What a chat-started turn that failed says in the mirror, with the command that shows why. */
 const failedNote = (runId: string) => `The turn failed. \`notre runs show ${runId.slice(0, 8)}\` says why; reply here to try again.`
@@ -702,13 +710,19 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
       })
       /** The profile a channel's threads run as when their binding picked none. */
       const profileOf = (channel: string) => Effect.map(channelNamed(channel), listed => listed?.profile ?? defaultProfile)
+      /** What a turn the bridge starts on a mirrored thread runs on: the binding's picks, else its channel's profile. */
+      const routedTurn = Effect.fnUntraced(function* (binding: ChatBinding) {
+        const run: OwnerTurn = { threadId: binding.thread, agent: binding.route.agent ?? (yield* profileOf(binding.channel)) }
+        if (binding.route.model !== null) run.model = binding.route.model
+        if (binding.route.effort !== null) run.reasoningEffort = binding.route.effort
+
+        return run
+      })
       const runTurn = (binding: ChatBinding, options: { readonly wait?: boolean } = {}) =>
         Effect.gen(function* () {
           const kernel = yield* handle.ready
-          const run: OwnerTurn = { threadId: binding.thread, agent: binding.route.agent ?? (yield* profileOf(binding.channel)) }
+          const run = yield* routedTurn(binding)
           if (options.wait === true) run.wait = true
-          if (binding.route.model !== null) run.model = binding.route.model
-          if (binding.route.effort !== null) run.reasoningEffort = binding.route.effort
           return yield* kernel.invoke(agentRun, run)
         })
 
@@ -1449,7 +1463,7 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
             // (the members plugin answers access at all), and `mayFlipGuests`. Not `manage` among their rights: a
             // member's role carries it through renaming, yet shares only threads they created, and would see a switch
             // that always refuses. Anything else fails closed.
-            const guestsSwitch = (yield* CurrentInvocation).participant.kind === 'human' && (yield* mayFlipGuests(input.thread))
+            const guestsSwitch = (yield* callerIsPerson) && (yield* mayFlipGuests(input.thread))
 
             return {
               pause,
@@ -1489,11 +1503,40 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
           }),
       })
 
+      // The bridge answers its guests in a turn of its own, which holds no more than a guest's post always started: they
+      // may write into it, and it starts for what they wrote while someone else's turn ran.
+      const guestTurns = whenLoaded(
+        contribute(agentTurnAdmits).around({
+          name: 'chat-bridge-guests',
+          band: 'policy',
+          wrap: next => input => {
+            if (!ChatGuests.isGuest(input.writer)) return next(input)
+            const admitted = isBridge(input.user) ? Effect.succeed({ joins: true }) : next(input)
+
+            return Effect.map(admitted, answer => ({ ...answer, startsAs: bridgeParticipant }))
+          },
+        }),
+      )
+
+      // The agent loop starts that turn once the other one ended, naming no agent: it runs on what the chat runs on.
+      const guestTurnRoute = whenLoaded(
+        contribute(agentRun).prepare({
+          name: 'chat-bridge-route',
+          map: input =>
+            Effect.gen(function* () {
+              if (input.agent !== undefined || !isBridge((yield* CurrentInvocation).participant)) return input
+              const binding = yield* store.byThread(input.threadId)
+
+              return binding === undefined ? input : { ...input, ...(yield* routedTurn(binding)) }
+            }).pipe(Effect.catchTag('ChatBridgeStorageFailed', ({ message, hint }) => Effect.fail(new AgentLoopFailure({ message, hint })))),
+        }),
+      )
+
       const takeoverPersonOnly = contribute(chatBridgeTakeover).admit({
         name: 'person-only',
         guard: () =>
           Effect.map(Effect.service(CurrentInvocation), invocation =>
-            invocation.participant.kind === 'human'
+            Participants.actsAsPerson(invocation.participant)
               ? Verdict.allow
               : Verdict.deny('only a person moves the chat bot to another server; ask the user to run `notre chat-bridge takeover --confirm`'),
           ),
@@ -1503,7 +1546,7 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
         name: 'person-only',
         guard: () =>
           Effect.map(Effect.service(CurrentInvocation), invocation =>
-            invocation.participant.kind === 'human'
+            Participants.actsAsPerson(invocation.participant)
               ? Verdict.allow
               : Verdict.deny('only a person lets chat guests into a thread; ask the user to run `notre chat-bridge guests --thread <id> --rights queue`'),
           ),
@@ -2145,6 +2188,8 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
         status,
         route,
         move,
+        guestTurns,
+        guestTurnRoute,
         takeoverPersonOnly,
         takeover,
         guestsPersonOnly,

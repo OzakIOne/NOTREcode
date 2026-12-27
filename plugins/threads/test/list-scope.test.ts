@@ -86,12 +86,13 @@ describe('the thread list Started by (multiplayer M77)', () => {
 })
 
 describe('the thread list saved views', () => {
-  const scope = (filter: string, project = '', sort: 'recent' | 'oldest' | 'title' = 'recent') => ({ filter, project, sort, group: 'state' as const })
+  const scope = (filter: string, project = '', sort: '' | 'recent' | 'oldest' | 'title' = '') => ({ filter, project, sort, group: 'state' as const })
 
   it('reads two scopes as the same when they tick the same states and projects in another order', () => {
     assert.isTrue(ListViews.same(scope('done|archived', '/a|/b'), scope('archived|done', '/b|/a')))
     assert.isFalse(ListViews.same(scope('done'), scope('done', '', 'title')))
     assert.isTrue(ListViews.isDefault(scope('')))
+    assert.isFalse(ListViews.isDefault(scope('', '', 'recent')), 'a picked Last activity is its own scope')
   })
 
   it('saves a scope once under its name and removes it by its scope', () => {

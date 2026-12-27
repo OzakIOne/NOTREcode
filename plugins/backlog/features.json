@@ -26,7 +26,7 @@
         {
           "kind": "unit",
           "file": "plugins/backlog/test/board-ui.effect.test.ts",
-          "test": "scene: c opens the composer over the board; Enter captures the trimmed draft into Todo, a blank one sends nothing"
+          "test": "scene: c focuses the docked composer; Enter captures the trimmed draft into Todo, a blank one sends nothing"
         },
         {
           "kind": "system",
@@ -38,15 +38,25 @@
           "desktop": "plugins/backlog/artifacts/backlog-desktop-01-board.png",
           "phone": "plugins/backlog/artifacts/backlog-phone-01-board.png"
         },
+        {
+          "kind": "unit",
+          "file": "plugins/backlog/test/item-project.test.ts",
+          "test": "an item keeps the project it was given, every captured item gets it, and an update clears it"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/backlog/artifacts/backlog-desktop-10-composer-chip.webp",
+          "phone": "plugins/backlog/artifacts/backlog-phone-10-composer-chip.webp"
+        },
         { "kind": "cli", "recording": "plugins/backlog/artifacts/backlog-list.txt" }
       ]
     },
     {
       "id": "agent-pickup",
       "title": "An agent picks up an item",
-      "summary": "An agent claims one item for the length of a lease, works it in its own thread, JJ workspace and run, and the item moves to doing. A second agent is refused instead of duplicating the work; the holder or a person releases the claim.",
+      "summary": "An agent claims one item for the length of a lease, works it in its own thread, JJ workspace and run, and the item moves to doing. A second agent is refused instead of duplicating the work; the holder, whoever started the item, or a person releases the claim.",
       "surfaces": ["agent", "server"],
-      "operations": ["backlog.claim", "backlog.release", "backlog.start"],
+      "operations": ["backlog.claim", "backlog.release", "backlog.start", "backlog.startSelection"],
       "settings": ["backlog.leaseMinutes", "backlog.promptTemplate"],
       "vision": ["8.1"],
       "proof": [
@@ -60,6 +70,21 @@
           "kind": "unit",
           "file": "plugins/backlog/test/backlog.test.ts",
           "test": "start → review → accept → done, with links, a receipt and the claim released"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/backlog/test/start-selection.test.ts",
+          "test": "one thread for all: its first message names every item, and every item is linked to it"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/backlog/artifacts/backlog-desktop-08-start-sheet-each.webp",
+          "phone": "plugins/backlog/artifacts/backlog-phone-08-start-sheet-each.webp"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/backlog/artifacts/backlog-desktop-09-start-sheet-one.webp",
+          "phone": "plugins/backlog/artifacts/backlog-phone-09-start-sheet-one.webp"
         }
       ]
     },
@@ -175,8 +200,12 @@
         },
         {
           "kind": "screenshot",
-          "desktop": "plugins/backlog/artifacts/backlog-desktop-07-keyboard-menu.png",
-          "phone": "plugins/backlog/artifacts/backlog-phone-07-picks.png"
+          "desktop": "plugins/backlog/artifacts/backlog-desktop-07-picks.webp",
+          "phone": "plugins/backlog/artifacts/backlog-phone-07-picks.webp"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/backlog/artifacts/backlog-desktop-07-keyboard-menu.png"
         },
         {
           "kind": "unit",

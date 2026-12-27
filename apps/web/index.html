@@ -19,6 +19,14 @@
     <style>
       [data-start-empty] {
         max-width: 28rem;
+        /* Over the skeleton, never after it: the skeleton is the window's height, so a static line would be laid out below
+           the window, out of reach (`#app:empty` in base.css). `top: 0` puts it at the window's top, where its own 20vh
+           margin places it. It is here, not in the stylesheet, because a start this document has to say alone has no
+           stylesheet to count on. */
+        position: fixed;
+        top: 0;
+        inset-inline: 0;
+        z-index: 1;
         margin: 20vh auto;
         padding: 0 24px;
         font:

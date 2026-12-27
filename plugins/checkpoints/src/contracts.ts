@@ -70,7 +70,7 @@ export type FileChange = typeof FileChange.Type
 export const DiffFile = Schema.Struct({
   path: Schema.String,
   change: Schema.Literals(['added', 'modified', 'removed']),
-  /** Lines the patch adds; null when it has no section for this file (a blob checkpoint, a binary file, or a patch cut before it). */
+  /** Lines the patch adds; null when it has no section for this file (a binary file, a file too large to line-diff, or a patch cut before it). */
   additions: Schema.NullOr(Count),
   /** Lines the patch removes; null under the same conditions as `additions`. */
   deletions: Schema.NullOr(Count),
@@ -215,9 +215,9 @@ export const CheckpointDiffResult = Schema.Struct({
   files: Schema.Array(DiffFile),
   /** More files changed than one page reports (500); narrow the work or rewind. */
   truncated: Schema.Boolean,
-  /** The unified (`--git`) patch from the baseline to now, cut at a file boundary past `maxBytes`; empty for a blob checkpoint. */
+  /** The unified (`--git`) patch from the baseline to now, cut at a file boundary past `maxBytes`; a blob checkpoint diffs its recorded blobs against the files now. */
   patch: Schema.String,
-  /** The patch hit the byte bound (or the runner's output bound); the files past it carry no patch section. */
+  /** The patch hit the byte bound, a file was too large to line-diff, or the runner's output bound; the files past it carry no patch section. */
   patchTruncated: Schema.Boolean,
   conversation: Schema.Struct({
     /** Messages posted after the checkpoint, capped at 500; `truncated` says more exist. */

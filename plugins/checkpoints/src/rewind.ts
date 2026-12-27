@@ -29,6 +29,7 @@ import {
 } from './contracts.ts'
 import type { Git } from './git.ts'
 import type { Jj } from './jj.ts'
+import { blobLineDiff } from './line-diff.ts'
 import { clipPatch, defaultMaxPatchBytes, diffFiles } from './patch.ts'
 import type { CheckpointStore } from './store.ts'
 
@@ -212,7 +213,7 @@ export const makeRewinder = (deps: RewinderDeps) => {
       return yield* turnCheckpoint(turnId)
     })
 
-  /** The file list with line counts and the unified patch: JJ meta or a git member use their own patch; a blob checkpoint has no patch. */
+  /** The file list with line counts and the unified patch: JJ meta or a git member use their own patch; a blob checkpoint diffs its recorded blobs against the files now. */
   const fileDiff = (checkpoint: Checkpoint, maxBytes: number): Effect.Effect<ContentDiff, CheckpointDiffError> =>
     Effect.gen(function* () {
       if (checkpoint.kind === 'repos') {
@@ -258,7 +259,41 @@ export const makeRewinder = (deps: RewinderDeps) => {
           recorded,
           tree.files.map(file => ({ path: file.path, hash: file.hash })),
         )
-        return { files: changes.map(change => ({ ...change, additions: null, deletions: null })), patch: '', patchTruncated: false }
+        const recordedByPath = new Map(recorded.map(file => [file.path, file.hash]))
+        const currentByPath = new Map(tree.files.map(file => [file.path, file.bytes]))
+        const diffed = yield* Effect.forEach(
+          changes,
+          change =>
+            Effect.gen(function* () {
+              const recordedHash = recordedByPath.get(change.path)
+              let before: Uint8Array | null = null
+              if (recordedHash !== undefined) {
+                const blob = yield* deps.store.blob(recordedHash)
+                if (Option.isNone(blob))
+                  return yield* new CheckpointIoFailure({
+                    path: change.path,
+                    message: `the checkpoint blob ${recordedHash} is missing from storage`,
+                    hint: 'Take a new checkpoint; the stored snapshot for this checkpoint is incomplete.',
+                  })
+                before = blob.value
+              }
+
+              return blobLineDiff({ path: change.path, change: change.change, before, after: currentByPath.get(change.path) ?? null })
+            }),
+          { concurrency: 1 },
+        )
+        const sections: Array<string> = []
+        let diffTruncated = false
+        for (const entry of diffed) {
+          if (entry.truncated) diffTruncated = true
+          if (entry.section !== '') sections.push(entry.section)
+        }
+        const clipped = clipPatch(sections.join(''), maxBytes)
+        return {
+          files: diffFiles(changes, clipped.patch),
+          patch: clipped.patch,
+          patchTruncated: clipped.truncated || diffTruncated,
+        } satisfies ContentDiff
       }
 
       const path = checkpoint.workspacePath

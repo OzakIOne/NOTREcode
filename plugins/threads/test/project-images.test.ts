@@ -3,7 +3,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Layer, Path, Result, Schema } from 'effect'
 import { Base64 } from 'effect/encoding'
-import { maxProjectImageBytes, ProjectImage, projectsAdd, projectsList, projectsSetImage } from '../src/projects-contracts.ts'
+import { maxProjectImageBytes, ProjectImage, projectsAdd, projectsDetectedImage, projectsList, projectsSetImage } from '../src/projects-contracts.ts'
 import { makeThreadsPlugin, threadsPlugin } from '../src/index.ts'
 import { database } from './harness.ts'
 
@@ -93,6 +93,36 @@ describe('projects.setImage', () => {
       assert.strictEqual(refused._tag, 'ProjectImageRejected')
       assert.include(refused._tag === 'ProjectImageRejected' ? refused.hint : '', 'Change image')
       assert.deepStrictEqual(yield* listed(kernel, folder), { image: null, imageSource: null })
+    }).pipe(Effect.provide(database), Effect.provide(NodeServices.layer)),
+  )
+})
+
+describe('projects.detectedImage', () => {
+  it('serves only a full interactive client (the web app, the TUI): never a paired token or a guest', () => {
+    assert.deepStrictEqual(projectsDetectedImage.exposure, ['ui'])
+  })
+
+  it.live('answers the folder’s own logo even when a person set another picture, and null when it has none', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([threadsPlugin])
+      const { folder, fs, path } = yield* scratchProject(kernel)
+      yield* fs.makeDirectory(path.join(folder, '.github'))
+      yield* fs.writeFile(path.join(folder, '.github', 'logo.png'), pngBytes(32))
+      const found = dataUrl('image/png', pngBytes(32))
+      yield* kernel.invoke(projectsSetImage, { path: folder, image: png })
+      assert.deepStrictEqual(yield* kernel.invoke(projectsDetectedImage, { path: folder }), { path: folder, image: found })
+
+      const bare = yield* scratchProject(kernel)
+      assert.deepStrictEqual(yield* kernel.invoke(projectsDetectedImage, { path: bare.folder }), { path: bare.folder, image: null })
+    }).pipe(Effect.provide(database), Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('refuses an unknown project with the next step', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([threadsPlugin])
+      const unknown = yield* Effect.flip(kernel.invoke(projectsDetectedImage, { path: '/nowhere/at/all' }))
+      assert.strictEqual(unknown._tag, 'ProjectUnavailable')
+      assert.include(unknown._tag === 'ProjectUnavailable' ? unknown.hint : '', 'notre projects add')
     }).pipe(Effect.provide(database), Effect.provide(NodeServices.layer)),
   )
 })

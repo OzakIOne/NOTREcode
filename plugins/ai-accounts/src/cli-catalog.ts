@@ -1,6 +1,6 @@
 import { Efforts, type ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 import type { Kernel } from '@notrecode/kernel/kernel-service'
-import { Array, Effect, Option, Schema } from 'effect'
+import { Array, Effect, Option, Record, Schema } from 'effect'
 import type { CliRunner } from './cli-runner.ts'
 import type { AccountKind } from './contracts.ts'
 import type { CliOutput, ProfileEnvironment } from './drivers.ts'
@@ -468,27 +468,51 @@ const catalogSourceOf = (kind: CliKind): CatalogSource | undefined => {
 }
 
 /**
- * A reading with the installation's own additions (`cli.<kind>.extraModels`) after its ids: an id the reading already
- * lists keeps its own label, each new one is `extra`. A reading that listed nothing becomes `configured` with them.
+ * A reading as this installation offers it. First the installation's own additions (`cli.<kind>.extraModels`) after its
+ * ids: an id the reading already lists keeps its own label, each new one is `extra`, and a reading that listed nothing
+ * becomes `configured` with them. Then the allow-list (`ai-accounts.cli.<kind>.only`), cut last so neither the read nor those
+ * additions can offer an id it leaves out: an older release a CLI keeps under "more", or one it gains later, stays off
+ * until someone names it. An alias row survives only while its own id is allowed — the exact ids a person blessed are
+ * the rows. An unset (or empty) list leaves the reading whole, and a read that allowed nothing says so in `detail`.
  */
-export const withExtraModels = ({
+export const withAllowedModels = ({
   reading,
   extraModels,
+  only,
   kind,
 }: {
   readonly reading: CatalogReading
   readonly extraModels: ReadonlyArray<string>
+  readonly only: ReadonlyArray<string>
   readonly kind: CliKind
 }): CatalogReading => {
   const extra = dedupe(extraModels).filter(id => !reading.ids.includes(id))
-  if (Array.isReadonlyArrayEmpty(extra)) return reading
-  const added = `${extra.length} added by cli.${kind}.extraModels.`
+  const added: CatalogReading = Array.isReadonlyArrayEmpty(extra)
+    ? reading
+    : {
+        ...reading,
+        ids: [...reading.ids, ...extra],
+        extra,
+        state: reading.state === 'discovered' ? 'discovered' : 'configured',
+        detail: `${reading.detail} ${extra.length} added by cli.${kind}.extraModels.`,
+      }
+  const allowed = dedupe(only)
+  if (Array.isReadonlyArrayEmpty(allowed)) return added
+  // A reading that lists nothing but allowed ids is already what the list says: its own detail stays as it answered.
+  if (added.ids.every(id => allowed.includes(id))) return added
+  const ids = added.ids.filter(id => allowed.includes(id))
+  const aliases = Record.filter(added.aliases ?? {}, (_, alias) => ids.includes(alias))
+
   return {
-    ...reading,
-    ids: [...reading.ids, ...extra],
-    extra,
-    state: reading.state === 'discovered' ? 'discovered' : 'configured',
-    detail: `${reading.detail} ${added}`,
+    ...added,
+    ids,
+    ...(added.aliases === undefined ? {} : { aliases }),
+    ...(added.extra === undefined ? {} : { extra: added.extra.filter(id => ids.includes(id)) }),
+    state: ids.length === 0 ? 'unavailable' : added.state,
+    detail:
+      ids.length === 0
+        ? `${added.detail} None of its ids is one ai-accounts.cli.${kind}.only allows (${allowed.join(', ')}).`
+        : `${added.detail} ${added.ids.length - ids.length} id(s) left out by ai-accounts.cli.${kind}.only.`,
   }
 }
 

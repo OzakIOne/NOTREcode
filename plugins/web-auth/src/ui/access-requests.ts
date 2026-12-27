@@ -8,6 +8,7 @@ import { IslandEvents, type IslandModule } from '@notrecode/web-plugin'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { describeError } from '@notrecode/web-plugin/errors'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { AccessRequest, AccessRequestRole, webAccessRequests, webApproveAccess, webDenyAccess } from '../contracts.ts'
 
 /**
@@ -188,7 +189,9 @@ export const AccessRequestsNoDeps = AccessDef.make({
     Failed: ($, { message }) => $.evolve({ busy: '', error: message }),
   },
   subscriptions: () => [
-    Subscription.make('access-requests', 'waiting', () => Stream.tick('2 seconds').pipe(Stream.mapEffect(() => KernelClient.use(client => loadWith(client))))),
+    Subscription.make('access-requests', 'waiting', () =>
+      PageVisibility.poll('2 seconds').pipe(Stream.mapEffect(() => KernelClient.use(client => loadWith(client)))),
+    ),
   ],
   view: (h, model) =>
     h.section

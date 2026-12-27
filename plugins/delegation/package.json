@@ -26,11 +26,13 @@
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/storage": "workspace:*",
     "@notrecode/threads": "workspace:*",
+    "@notrecode/tools-core": "workspace:*",
     "@notrecode/triggers": "workspace:*",
     "@notrecode/web-plugin": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@notrecode/ui-scenes": "workspace:*",
     "happy-dom": "catalog:"
   },
   "notrecode": {

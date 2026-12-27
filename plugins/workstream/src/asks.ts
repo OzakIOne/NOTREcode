@@ -104,14 +104,25 @@ const bulletsOf = (text: string): ReadonlyArray<string> =>
  */
 const sentenceEnd = /(?<=[.!?])(?<!\b(?:[Ee]\.g|[Ii]\.e|vs|cf)\.)(?!(?<=\.\.)[^\S\r\n]+\p{Ll})\s+|\r?\n+/u
 
-/** One bullet is one ask; a message without bullets gives one ask per sentence (never per clause). */
-const chunksOf = (text: string): ReadonlyArray<string> => {
+interface Chunk {
+  readonly text: string
+  /** Its first sentence, without the examples that follow it: what an earlier capture wrote as an ask of its own. */
+  readonly first: string
+}
+
+/** One bullet is one ask; a message without bullets gives one ask per sentence (never per clause), with the examples after it. */
+const chunksOf = (text: string): ReadonlyArray<Chunk> => {
   const bullets = bulletsOf(text)
-  if (bullets.length > 0) return bullets
-  return text
-    .split(sentenceEnd)
-    .map(chunk => chunk.trim())
-    .filter(chunk => chunk.length > 0)
+  if (bullets.length > 0) return bullets.map(bullet => ({ text: bullet, first: bullet }))
+  const chunks: Array<Chunk> = []
+  for (const sentence of text.split(sentenceEnd).map(each => each.trim())) {
+    if (sentence.length === 0) continue
+    const before = chunks.at(-1)
+    if (before !== undefined && AskLanguage.illustrates(sentence) && !AskLanguage.agrees(before.text))
+      chunks[chunks.length - 1] = { text: `${before.text} ${sentence}`, first: before.first }
+    else chunks.push({ text: sentence, first: sentence })
+  }
+  return chunks
 }
 
 /** Too short to be a request: a filler sentence, not an ask the owner would confirm. */
@@ -154,10 +165,10 @@ export const proposeCaptures = (input: {
     let requested = false
     let before =
       text
-        .slice(0, text.indexOf(chunks[0] ?? ''))
+        .slice(0, text.indexOf(chunks[0]?.first ?? ''))
         .replace(/[-*+]\s*$/u, '')
         .trim() || undefined
-    for (const chunk of chunks) {
+    for (const { text: chunk, first } of chunks) {
       if (AskLanguage.agrees(chunk)) continue
       const context = quote || before || (/\b(?:this|that|it|here|these|those)\b/iu.test(chunk) ? previous : undefined)
       if (AskLanguage.continues(chunk) && !quote && requested) continue
@@ -165,7 +176,7 @@ export const proposeCaptures = (input: {
       if (chunk.length < shortestAsk && !AskLanguage.continues(chunk)) continue
       requested = true
       const seen = `#${String(seq)}`
-      const known = captured.get(`${seen}\u0000${normalize(chunk)}`)
+      const known = captured.get(`${seen}\u0000${normalize(chunk)}`) ?? captured.get(`${seen}\u0000${normalize(first)}`)
       if (known !== undefined) {
         skipped += 1
         held.add(known)
@@ -184,6 +195,7 @@ export const proposeCaptures = (input: {
     if (message.seq > cursor && !joins) capture(message.seq, message.text, message.reason ?? null)
     previous =
       chunksOf(message.text)
+        .map(chunk => chunk.text)
         .filter(chunk => !AskLanguage.agrees(chunk) && !AskLanguage.pointsBack(chunk))
         .at(-1) ?? previous
   }

@@ -2,8 +2,10 @@ import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
 import * as NodePath from '@effect/platform-node/NodePath'
 import { assert, describe, it } from '@effect/vitest'
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
+import { contribute } from '@notrecode/kernel/contribution'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import type { KernelShape } from '@notrecode/kernel/kernel-service'
+import { definePlugin } from '@notrecode/kernel/plugin'
 import { Effect, Layer, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
@@ -11,8 +13,11 @@ import {
   messagesList,
   messagesSend,
   threadsArchive,
+  threadsArchiveHolds,
   threadsExport,
   threadsFork,
+  threadsImport,
+  threadsKeepForForks,
   threadsPurge,
   threadsPurgeable,
   threadsSearch,
@@ -54,24 +59,27 @@ const search = (kernel: KernelShape, thread: string, query: string) =>
 const read = (kernel: KernelShape, thread: string) => Effect.map(page(kernel, thread), found => found.messages)
 
 /** Questions 1, 3 and 5 of alice, each answered by an agent, and a fork at 4 with two messages of its own. */
-const forked = Effect.gen(function* () {
-  const kernel = yield* makeKernelWithBus([threadsPlugin])
-  const source = (yield* createThread(kernel, { title: 'Source' })).id
-  for (const [value, as] of [
-    ['question one', alice],
-    ['answer two', agent],
-    ['question three', alice],
-    ['answer four', agent],
-    ['question five', alice],
-    ['answer six', agent],
-  ] as const)
-    yield* send(kernel, source, value, as)
-  const child = (yield* fork(kernel, source, 4)).id
-  yield* send(kernel, child, 'own question', alice)
-  yield* send(kernel, child, 'own answer', agent)
+const forkedWith = (...plugins: Parameters<typeof makeKernelWithBus>[0]) =>
+  Effect.gen(function* () {
+    const kernel = yield* makeKernelWithBus([threadsPlugin, ...plugins])
+    const source = (yield* createThread(kernel, { title: 'Source' })).id
+    for (const [value, as] of [
+      ['question one', alice],
+      ['answer two', agent],
+      ['question three', alice],
+      ['answer four', agent],
+      ['question five', alice],
+      ['answer six', agent],
+    ] as const)
+      yield* send(kernel, source, value, as)
+    const child = (yield* fork(kernel, source, 4)).id
+    yield* send(kernel, child, 'own question', alice)
+    yield* send(kernel, child, 'own answer', agent)
 
-  return { kernel, source, child }
-})
+    return { kernel, source, child }
+  })
+
+const forked = forkedWith()
 
 const archiveAndPurge = (kernel: KernelShape, thread: string) =>
   Effect.gen(function* () {
@@ -305,6 +313,87 @@ describe('what happens to the source later', () => {
   )
 })
 
+describe('a purge of a thread with forks', () => {
+  /** Unfinished work on the thread with a message of its own that says so. */
+  const busy = definePlugin({
+    id: 'busy',
+    version: '0.0.0',
+    operations: [],
+    setup: Effect.succeed([
+      contribute(threadsArchiveHolds).finalize({
+        name: 'busy',
+        map: (output, input) =>
+          Effect.succeed(input.thread === held.thread ? { holds: [...output.holds, { by: 'busy', reason: 'a turn runs', hint: 'stop it' }] } : output),
+      }),
+    ]),
+  })
+  const held = { thread: '' }
+
+  const lines = Effect.gen(function* () {
+    held.thread = ''
+    const { kernel, source, child } = yield* forkedWith(busy)
+    const grandchild = (yield* fork(kernel, child, 5)).id
+    const other = (yield* fork(kernel, source, 2)).id
+    yield* kernel.invoke(threadsArchive, { thread: source })
+
+    return { kernel, source, child, grandchild, other }
+  })
+
+  it.live('names every fork first, and deletes nothing', () =>
+    Effect.gen(function* () {
+      const { kernel, source, child, grandchild, other } = yield* lines
+      const threads = [source, child, grandchild, other]
+      const before = yield* Effect.forEach(threads, thread => read(kernel, thread))
+
+      const { purged, preview } = yield* kernel.invoke(threadsPurge, { threads: [source], forks: [child] })
+      assert.deepStrictEqual(purged, [])
+      assert.deepStrictEqual(
+        preview?.map(each => [each.thread, each.messages, each.forkCount]),
+        [[source, 6, 3]],
+      )
+      assert.sameMembers(preview?.[0]?.forks.map(each => each.thread) ?? [], [child, grandchild, other])
+      assert.deepStrictEqual(
+        (yield* kernel.invoke(threadsPurgeable, { olderThanDays: 0 })).threads.map(each => [each.thread.id, each.forks]),
+        [[source, 3]],
+      )
+      assert.deepStrictEqual(yield* Effect.forEach(threads, thread => read(kernel, thread)), before)
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.live('deletes only the forks it is told to, and the others show the same', () =>
+    Effect.gen(function* () {
+      const { kernel, source, child, grandchild, other } = yield* lines
+      const kept = [grandchild, other]
+      const before = yield* Effect.forEach(kept, thread => read(kernel, thread))
+
+      const { purged, skipped } = yield* kernel.invoke(threadsPurge, { threads: [source], forks: [child], confirm: true })
+      assert.sameMembers([...purged], [source, child])
+      assert.deepStrictEqual(skipped, [])
+      assert.deepStrictEqual(yield* Effect.forEach(kept, thread => read(kernel, thread)), before)
+      assert.deepStrictEqual(yield* Effect.forEach([source, child], stored), [0, 0])
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.live('leaves a thread that is no fork of it, one with unfinished work, and the forks of a thread restored since', () =>
+    Effect.gen(function* () {
+      const { kernel, source, child, grandchild, other } = yield* lines
+      const stranger = (yield* createThread(kernel, { title: 'Stranger' })).id
+      held.thread = child
+      const refused = yield* kernel.invoke(threadsPurge, { threads: [source], forks: [stranger, child, other], confirm: true })
+      assert.deepStrictEqual(refused.purged, [source, other])
+      assert.deepStrictEqual(refused.skipped, [
+        { thread: stranger, reason: 'not-a-fork' },
+        { thread: child, reason: 'held' },
+      ])
+      assert.deepStrictEqual(yield* seqsOf(kernel, child), [1, 2, 3, 4, 5, 6])
+
+      const restored = yield* kernel.invoke(threadsPurge, { threads: [child], forks: [grandchild], confirm: true })
+      assert.deepStrictEqual(restored.purged, [])
+      assert.deepStrictEqual(yield* seqsOf(kernel, grandchild), [1, 2, 3, 4, 5])
+    }).pipe(Effect.provide(database)),
+  )
+})
+
 describe('a caller who does not read a thread as it is stored', () => {
   it.live('gets a copy of what they read', () =>
     Effect.gen(function* () {
@@ -320,6 +409,65 @@ describe('a caller who does not read a thread as it is stored', () => {
       const own = (yield* fork(kernel, source)).id
       assert.strictEqual(yield* stored(own), 0)
       assert.include(JSON.stringify(yield* read(kernel, own)), secret)
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('gets what plugins kept for messages that moved to an archive file, when the source is deleted', () =>
+    Effect.gen(function* () {
+      const asked: Array<{ readonly from: string; readonly to: string }> = []
+      const copies = definePlugin({
+        id: 'copies',
+        version: '0.0.0',
+        setup: Effect.succeed([
+          contribute(threadsKeepForForks).finalize({
+            name: 'copies',
+            map: (output, input) =>
+              Effect.sync(() => {
+                asked.push(...input.copies)
+
+                return output
+              }),
+          }),
+        ]),
+      })
+      const kernel = yield* makeKernelWithBus([threadsPlugin, agentRedactionPlugin(), copies])
+      const source = (yield* createThread(kernel, { title: 'Source' })).id
+      for (const value of ['key sk-live1234567890abcdef', 'thanks', 'done']) yield* send(kernel, source, value)
+      const written = yield* read(kernel, source)
+      const copy = (yield* kernel.invoke(threadsFork, { threadId: source }).pipe(withInvocation({ ...agent, scope: { thread: source } }))).id
+      const taken = yield* read(kernel, copy)
+      yield* kernel.invoke(threadsArchive, { thread: source })
+      yield* TestClock.adjust('31 days')
+      yield* kernel.invoke(threadsArchiveMessages, { apply: true })
+      assert.strictEqual(yield* stored(source), 1, 'the older messages are in the file')
+
+      assert.deepStrictEqual((yield* kernel.invoke(threadsPurge, { threads: [source], confirm: true })).purged, [source])
+      assert.deepStrictEqual(
+        asked.map(({ from, to }) => [from, to]),
+        written.map((message, index) => [message.id, taken[index]?.id]),
+      )
+    }).pipe(withInvocation(alice), Effect.provide(onDisk)),
+  )
+
+  it.live('gets a copy of what they read of an imported thread too, and a page of it hides the same words', () =>
+    Effect.gen(function* () {
+      const secret = 'sk-live1234567890abcdef'
+      const kernel = yield* makeKernelWithBus([threadsPlugin, agentRedactionPlugin()])
+      const written = (yield* createThread(kernel)).id
+      yield* send(kernel, written, 'plain')
+      yield* send(kernel, written, `key ${secret}`)
+      const document = yield* kernel.invoke(threadsExport, { threadId: written }).pipe(withInvocation(alice))
+      const source = (yield* kernel.invoke(threadsImport, { document, asNew: true }).pipe(withInvocation(alice))).id
+      const asAgent = withInvocation({ ...agent, scope: { thread: source } })
+
+      const seen = (yield* kernel.invoke(messagesList, { thread: source }).pipe(asAgent)).messages
+      assert.lengthOf(seen, 2)
+      assert.notInclude(JSON.stringify(seen), secret)
+      assert.include(JSON.stringify(yield* read(kernel, source)), secret, 'the person still reads it')
+
+      const copy = (yield* kernel.invoke(threadsFork, { threadId: source }).pipe(asAgent)).id
+      assert.strictEqual(yield* stored(copy), 2)
+      assert.notInclude(JSON.stringify(yield* read(kernel, copy)), secret)
     }).pipe(Effect.provide(database)),
   )
 })

@@ -1,10 +1,12 @@
 import * as NodeHttpServer from '@effect/platform-node/NodeHttpServer'
+import { assert } from '@effect/vitest'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { artifactsPlugin } from '@notrecode/artifacts'
+import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { contribute } from '@notrecode/kernel/contribution'
 import { type Participant, withInvocation } from '@notrecode/kernel/invocation'
-import { makeKernel } from '@notrecode/kernel/kernel'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { makeMembersPlugin } from '@notrecode/members'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
 import { Effect, Exit, FileSystem, Layer, Path } from 'effect'
@@ -59,8 +61,12 @@ export const mediaHosts = (respond: (input: { readonly host: string; readonly pa
     return { baseUrl, received, http }
   })
 
-/** A kernel with the artifacts store, a `workspace.root` answering the scratch directory, and this plugin. */
-export const tweetKernel = (input: { readonly scratch: Scratch; readonly plugin?: TweetContextOptions }) =>
+/**
+ * A kernel with the artifacts store, a `workspace.root` answering the scratch directory, and this plugin. `members` adds
+ * the members plugin (with `root` as the owner) and the in-process event bus it needs, for the one test that asks whether
+ * a role's right is checked before a download starts.
+ */
+export const tweetKernel = (input: { readonly scratch: Scratch; readonly plugin?: TweetContextOptions; readonly members?: boolean }) =>
   Effect.gen(function* () {
     const context = yield* Layer.build(Layer.mergeAll(NodeServices.layer, SqlitePlatform.node({ filename: input.scratch.file('notre.db') })))
     const workspace = definePlugin({
@@ -69,11 +75,21 @@ export const tweetKernel = (input: { readonly scratch: Scratch; readonly plugin?
       operations: [workspaceRoot],
       setup: Effect.succeed([contribute(workspaceRoot).impl({ name: 'scratch', run: () => Effect.succeed({ root: input.scratch.file('workspace') }) })]),
     })
-    return yield* makeKernel([
+    const plugins = [
       workspace,
       artifactsPlugin({ root: input.scratch.file('artifacts'), baseDir: input.scratch.dir, expose: false }),
       tweetContextPlugin({ expose: false, ...input.plugin }),
-    ]).pipe(Effect.provideContext(context))
+      ...(input.members === true ? [makeMembersPlugin({ owners: ['root'] })] : []),
+    ]
+    const kernel = yield* makeKernelWithBus(plugins).pipe(Effect.provideContext(context))
+    // A plugin whose setup failed is excluded silently; its operations then answer "not registered", so say why here.
+    const info = yield* kernel.generation
+    assert.isEmpty(
+      info.diagnostics.filter(line => line.includes('tweet-context')),
+      info.diagnostics.join('\n'),
+    )
+
+    return kernel
   })
 
 export const asAgent = withInvocation({

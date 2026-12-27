@@ -20,6 +20,7 @@ import {
   projectsList,
   projectsMove,
   projectsRemove,
+  projectsDetectedImage,
   projectsSetImage,
 } from './projects-contracts.ts'
 
@@ -440,6 +441,21 @@ const setImage = Effect.fn('projects set image')(function* (context: ProjectsCon
   return project
 })
 
+/** The folder's own picture for a known project, even when a person set another one: `null` when it holds none. */
+const detectedImageOf = Effect.fn('projects detected image query')(function* (context: ProjectsContext, typed: string) {
+  const files = yield* filesOf(context.localFolders)
+  const path = Option.match(files, { onNone: () => typed.trim(), onSome: each => each.path.normalize(expand(each, typed.trim())) })
+  if (!(yield* listProjects(context.sql)).some(project => project.path === path))
+    return yield* new ProjectUnavailable({
+      path,
+      message: `${path} is not a known project`,
+      hint: `Add it with notre projects add ${path}`,
+    })
+  if (Option.isNone(files) || !context.detectImages) return { path, image: null }
+
+  return { path, image: yield* detectedImage(context, files.value, path) }
+})
+
 /**
  * A thread's absolute project becomes its tools' workspace root, so a remote caller may only start one in a known
  * project; a local caller, an agent of this installation and the owner start one anywhere `threads.create` accepts.
@@ -470,5 +486,6 @@ export const projectContributions = (context: ProjectsContext) => [
   contribute(projectsRemove).impl({ name: 'sqlite', strength: 'default', run: input => remove(context, input.path) }),
   contribute(projectsMove).impl({ name: 'sqlite', strength: 'default', run: input => move(context, input.path, input.before) }),
   contribute(projectsSetImage).impl({ name: 'sqlite', strength: 'default', run: input => setImage(context, input.path, input.image) }),
+  contribute(projectsDetectedImage).impl({ name: 'file-system', strength: 'default', run: input => detectedImageOf(context, input.path) }),
   contribute(projectsBrowse).impl({ name: 'file-system', strength: 'default', run: input => browse(context, input.path ?? '~') }),
 ]

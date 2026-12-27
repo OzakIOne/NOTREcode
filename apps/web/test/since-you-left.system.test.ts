@@ -36,7 +36,9 @@ describe('web: since you left', () => {
           const invoke = (operation: string, input: Schema.Json) => invokeOperation({ server, token, operation, input })
           // The page reported the answer it showed before it closed: wait for its report, not for a time.
           const seen = invoke('threads.seen', { thread }).pipe(Effect.flatMap(body => Schema.decodeUnknownEffect(Schema.fromJsonString(Seen))(body)))
-          yield* seen.pipe(Effect.repeat({ until: place => place.seq > 1, schedule: Schedule.spaced('100 millis') }), Effect.timeout('10 seconds'))
+          const seenPast = (seq: number) =>
+            seen.pipe(Effect.repeat({ until: place => place.seq > seq, schedule: Schedule.spaced('100 millis') }), Effect.timeout('10 seconds'))
+          const left = yield* seenPast(1)
           yield* Effect.promise(() => first.close())
 
           // A turn runs with no page open.
@@ -58,6 +60,8 @@ describe('web: since you left', () => {
           )
           assert.strictEqual(order, 'between', 'the line sits between what was read and what is new')
           yield* paths.shoot(back, 'web-thread-ux/since-you-left-desktop.png')
+          // The line is drawn before the page's report of the new answer has landed: closing now could lose it.
+          yield* seenPast(left.seq)
           yield* Effect.promise(() => back.close())
 
           // Read to its end: the next open draws no line.

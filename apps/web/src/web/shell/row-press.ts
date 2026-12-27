@@ -51,23 +51,58 @@ export const rowAt = (lookup: RowLookup, target: EventTarget | null): RowObject 
 const longPressMs = 500
 const longPressSlop = 10
 
-/** The press a long press turned into is not also a tap: the click (and Android's menu) that follow it are dropped. */
+/**
+ * How long the swallowing holds after the lift when the browser sends no click for that press: a click of a press that
+ * ended reaches the page within a frame or two, and a person's next press ends the swallowing by itself.
+ */
+const swallowGraceMs = 300
+/** A press whose lift never arrives (its window lost the pointer) ends the swallowing here rather than never. */
+const swallowLimitMs = 10_000
+
+/**
+ * The press a long press turned into is not also a tap: the click (and Android's menu) that follow it are dropped,
+ * however long the press lasted. The next trusted `pointerdown` ends the swallowing at once, so the buttons the hold put
+ * on screen answer the person's next press, and a lift with no click after it ends it a moment later. A timer from the
+ * hold itself was wrong both ways: it made the next tap dead, and it was gone when a finger stayed past it, so the lift
+ * pressed whatever the hold had opened under it.
+ */
 const swallowRelease = () => {
-  // oxlint-disable-next-line antislop/no-passthrough-variable -- a snapshot: the timer below can end after its page closed.
+  // oxlint-disable-next-line antislop/no-passthrough-variable -- a snapshot: the timers below can end after its page closed.
   const page = document
+  let done = false
+  let grace: ReturnType<typeof globalThis.setTimeout> | undefined
+  let limit: ReturnType<typeof globalThis.setTimeout> | undefined
+  const stop = () => {
+    if (done) return
+    done = true
+    page.removeEventListener('click', swallow, { capture: true })
+    page.removeEventListener('contextmenu', swallow, { capture: true })
+    page.removeEventListener('pointerdown', ended, { capture: true })
+    page.removeEventListener('pointerup', lifted, { capture: true })
+    page.removeEventListener('pointercancel', lifted, { capture: true })
+    globalThis.clearTimeout(grace)
+    globalThis.clearTimeout(limit)
+  }
   // The browser's own events only: the menu a row draws itself is asked for with a `contextmenu` of the page's own.
   const swallow = (event: Event) => {
     if (!event.isTrusted) return
     event.preventDefault()
     event.stopPropagation()
-    page.removeEventListener(event.type, swallow, { capture: true })
+  }
+  // The next press is the person's own: whatever it lands on answers it.
+  const ended = (event: Event) => {
+    if (event.isTrusted) stop()
+  }
+  const lifted = (event: Event) => {
+    if (!event.isTrusted || grace !== undefined) return
+    grace = globalThis.setTimeout(stop, swallowGraceMs)
   }
   page.addEventListener('click', swallow, { capture: true })
   page.addEventListener('contextmenu', swallow, { capture: true })
-  globalThis.setTimeout(() => {
-    page.removeEventListener('click', swallow, { capture: true })
-    page.removeEventListener('contextmenu', swallow, { capture: true })
-  }, 1_000)
+  page.addEventListener('pointerdown', ended, { capture: true })
+  page.addEventListener('pointerup', lifted, { capture: true })
+  page.addEventListener('pointercancel', lifted, { capture: true })
+  limit = globalThis.setTimeout(stop, swallowLimitMs)
 }
 
 /** The pointer events a press reads, on one queue in arrival order; listening starts with the stream, before any press. */
@@ -127,6 +162,14 @@ const heldOn = <A>(at: (target: EventTarget | null) => A | undefined): Stream.St
       }),
     )
   })
+
+/**
+ * The hold itself, for a surface whose rows name themselves: the palette's sheet opens the actions of the result under the
+ * finger with it, so a phone reaches any result and not only the one the list starts on.
+ */
+export class RowHold {
+  static readonly on = <A>(at: (target: EventTarget | null) => A | undefined): Stream.Stream<{ readonly target: A; readonly from: string }> => heldOn(at)
+}
 
 /** A row that draws a menu of its own for a right click (`data-press-menu`): a long press opens that menu instead. */
 const ownMenuAt = (target: EventTarget | null): Element | undefined =>

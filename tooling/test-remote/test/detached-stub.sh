@@ -293,6 +293,7 @@ fi
 # A host that cannot fence a gate, with its switch on: one run of test files goes on beside the gate.
 if want seat; then
 hosts a=a; export NOTRECODE_TEST_DETACHED_FREE_MB=5000; gate_starts; echo 4500 >"$T/a/d/beside-gate"; echo '// HOLD page' >t/page.system.test.ts
+printf '%s\t90000\n' t/page.system.test.ts t/two.test.ts >"$T/a/d/durations.tsv"
 id=$(remote submit system t/page.system.test.ts); until_file "$T/a/d/runs/$id/pid"; other=$(remote submit unit t/two.test.ts)
 check "one system run starts beside a landing gate, with one worker" '[ "$(state "$id")" = running ] && [ "$(cat "$T/a/d/runs/$id/workers")" = 1 ] && [ -e "$T/a/d/runs/$id/gate" ]'
 # The next gate is there while the run beside the first one still goes on.
@@ -308,8 +309,10 @@ fi
 if want 'seat-turns'; then
 { cat "$HERE/tooling/test-remote/disk.sh"; sed '/^verb=/,$d' "$HERE/tooling/test-remote/host.sh"; } >"$T/functions.sh"
 gate_starts; d=$T/a/d; echo 4500 >"$d/beside-gate"
-waits() { # ID PROJECT MINUTES IT HAS WAITED [FILE]
-  local dir=$d/runs/$1; mkdir -p "$dir"; echo waiting >"$dir/state"; echo "$2" >"$dir/project"; echo "$1" >"$dir/owner"; echo 90 >"$dir/seconds"; echo 4 >"$dir/want"
+printf '%s\t%s\n' t/page.ts 90000 t/half.ts 150000 t/rest.ts 149000 t/edge.ts 150000 t/long.ts 473000 >"$d/durations.tsv"
+waits() { # ID PROJECT MINUTES IT HAS WAITED [FILE [ITS TEST FILES]]
+  local dir=$d/runs/$1; mkdir -p "$dir"; echo waiting >"$dir/state"; echo "$2" >"$dir/project"; echo "$1" >"$dir/owner"; echo 4 >"$dir/want"
+  : >"$dir/files"; [ "$2" = typecheck ] || printf '%s\n' ${5:-t/page.ts} >"$dir/files"
   echo $((($(date +%s) - $3 * 60) * 1000)) >"$dir/order"; [ -z "${4:-}" ] || : >"$dir/$4"
 }
 # The run its first look would start and with how many workers, or nothing. The second look ends it.
@@ -329,14 +332,22 @@ check "a switch nobody touched for more than 60 seconds is off" '[ "$fresh" = "p
 starts 4499
 check "with less free memory than the file names none starts, and the note says that the gate is the reason" '[ -z "$first" ] && [ "$(tail -1 "$d/waits.tsv" | cut -f2)" = gate ]'
 : >"$d/owed"; starts 4499; rm "$d/owed"
-check "after a gate the typecheck has its turn all the same, and the runs of test files still wait for that memory" '[ "$first" = "types 1" ]'
+check "after a gate no typecheck takes the turn while the switch is on, and the runs of test files still wait for that memory" '[ -z "$first" ]'
 waits urgent unit 0 urgent; waits fix unit 0 landing; starts 5000; one=$first; rm -r "$d/runs/fix"; starts 5000
 check "a landing run goes first, then an urgent one" '[ "$one" = "fix 1" ] && [ "$first" = "urgent 1" ]'
 echo running >"$d/runs/urgent/state"; echo $gate >"$d/runs/urgent/pid"; echo 1 >"$d/runs/urgent/workers"; echo 1 >"$d/runs/urgent/lane"; starts 9000
 check "beside a run that goes on none starts, however much memory is free" '[ -z "$first" ]'
 rm -r "$d/runs/urgent"; echo all >"$d/beside-gate"; starts 9000; none=$first; rm "$d/beside-gate"; starts 9000
 check "without the file, or with no number in it, none starts" '[ -z "$none$first" ]'
-echo 4500 >"$d/beside-gate"; rm -r "$d/runs/page" "$d/runs/files"; starts 9000
+echo 4500 >"$d/beside-gate"; rm -r "$d/runs/page" "$d/runs/files"
+waits long system 8 '' t/long.ts; waits sum unit 7 '' 't/half.ts t/edge.ts'; waits new unit 6 '' 't/page.ts t/new.ts'; starts 9000; none=$first
+: >"$d/owed"; starts 9000; rm "$d/owed"; none=$none$first; waits brief unit 1 '' 't/half.ts t/rest.ts'; starts 9000
+check "a run recorded at five minutes or more, or with a file nobody recorded, does not start beside a gate, also not after one, and a shorter one behind it does" '[ -z "$none" ] && [ "$first" = "brief 1" ]'
+brief_status() { printf '%s\n' "$@" | HOME=$T/a NOTRECODE_TEST_DETACHED_ROOT=$d NOTRECODE_TEST_DETACHED_FREE_MB=9000 bash "$T/host-asked.sh" status - - - - unit; }
+cat "$HERE/tooling/test-remote/disk.sh" "$HERE/tooling/test-remote/host.sh" >"$T/host-asked.sh"
+touch "$d/beside-gate"; short=$(brief_status t/page.ts); long=$(brief_status t/long.ts); unknown=$(brief_status t/new.ts)
+check "and the host tells a sender so: the gate is in the way of the long and the unknown run, not of the brief one" '! echo "$short" | grep -q "^gate yes" && echo "$long" | grep -q "^gate yes" && echo "$unknown" | grep -q "^gate yes"'
+rm -r "$d/runs"/{long,sum,new,brief}; starts 9000
 check "a typecheck alone in the line stays there" '[ -z "$first" ] && [ "$(tail -1 "$d/waits.tsv" | cut -f2)" = gate ]'
 gate_ends; starts 9000
 check "and starts once no gate runs" '[ "${first% *}" = types ]'
@@ -346,10 +357,10 @@ fi
 if want 'line-length'; then
 { cat "$HERE/tooling/test-remote/disk.sh"; sed '/^verb=/,$d' "$HERE/tooling/test-remote/host.sh"; } >"$T/functions.sh"; d=$T/a/d
 recorded() { # ID STATE PROJECT WANT SECONDS [WORKERS SECONDS IT RAN]
-  local dir=$d/runs/$1; mkdir -p "$dir"; echo "$2" >"$dir/state"; echo "$3" >"$dir/project"; echo "$1" >"$dir/owner"; echo "$4" >"$dir/want"; echo "$5" >"$dir/seconds"
+  local dir=$d/runs/$1; mkdir -p "$dir"; echo "$2" >"$dir/state"; echo "$3" >"$dir/project"; echo "$1" >"$dir/owner"; echo "$4" >"$dir/want"; printf '%s\n0\n' "$5" >"$dir/seconds"
   echo "$(date +%s)000" >"$dir/order"; [ -z "${6:-}" ] || { echo "$6" >"$dir/workers"; echo $(($(date +%s) - $7)) >"$dir/start"; echo $$ >"$dir/pid"; }
 }
-line() { HOME=$T/a NOTRECODE_TEST_DETACHED_ROOT=$d NOTRECODE_TEST_DETACHED_FREE_MB=9000 bash -c '. "$1"; walked=$(walk -v "done"); ahead any 0 "" - "$2"' _ "$T/functions.sh" "$1"; }
+line() { HOME=$T/a NOTRECODE_TEST_DETACHED_ROOT=$d NOTRECODE_TEST_DETACHED_FREE_MB=9000 bash -c '. "$1"; walked=$(walk -v "done"); ahead any 0 "" - "$2" yes' _ "$T/functions.sh" "$1"; }
 near() { [ "$1" -ge $(($2 - 3)) ] && [ "$1" -le $(($2 + 3)) ]; } # the clock moves between the writing and the reading
 mkdir -p "$d"; echo 'workers 2' >"$d/host-limits"
 recorded a running unit 4 47 1 38; recorded b running system 1 267 1 9
@@ -495,14 +506,51 @@ opened_for first; remote unit t/one.test.ts >/dev/null; rc=$?; drained a
 check "a host opened for this start of the machine runs what it is sent" '[ $rc = 0 ]'
 echo second >"$T/boot"; id=$(remote submit unit t/two.test.ts); sent=$(cat "$T/err"); remote wait "$id" 2 >/dev/null; rc=$?; said=$(cat "$T/err")
 check "after a restart nothing starts there, and the queue notes why" '[ $rc = 75 ] && [ "$(state "$id")" = waiting ] && [ "$(tail -1 "$T/a/d/waits.tsv" | cut -f2)" = closed ]'
-at='restarted at 20[0-9-]* [0-9][0-9]:[0-9][0-9]'
-check "the sender, a wait and the list of runs say that it is closed, and since when" 'echo "$sent" | grep -q "a is closed since the machine $at: this run waits there" && echo "$said" | grep -q "this run waits: the machine $at" && remote ls | grep -q "closed: this machine $at"'
+at='closed (it restarted at 20[0-9-]* [0-9][0-9]:[0-9][0-9], and nobody has opened it since)'
+check "the sender, a wait and the list of runs say that it is closed, and since when" 'echo "$sent" | grep -q "queue of a is $at: this run waits there" && echo "$said" | grep -q "this run waits: the queue there is $at" && remote ls | grep -q "$at: nothing starts here"'
 opened_for second; remote wait "$id" 20 >/dev/null; rc=$?; drained a
 check "written the new id, the host starts what waited" '[ $rc = 0 ]'
 echo third >"$T/boot"; id=$(remote submit unit t/three.test.ts); hosts a=a,b=b; remote wait "$id" 20 >/dev/null; rc=$?
-check "a run that waits on a closed host goes to an open one with room, and its time on the closed one gives it no place before others" '[ $rc = 0 ] && [ -e "$T/b/d/runs/$id/pid" ] && grep -q "of a is closed since the machine $at: this run goes to b" "$T/err" && [ "$(cat "$T/b/d/runs/$id/order")" = "$(awk '"'"'$1 == "submitted" { print $2; exit }'"'"' "$T/b/d/runs/$id/events")" ]'
+check "a run that waits on a closed host goes to an open one with room, and its time on the closed one gives it no place before others" '[ $rc = 0 ] && [ -e "$T/b/d/runs/$id/pid" ] && grep -q "of a is $at: this run goes to b" "$T/err" && [ "$(cat "$T/b/d/runs/$id/order")" = "$(awk '"'"'$1 == "submitted" { print $2; exit }'"'"' "$T/b/d/runs/$id/events")" ]'
 echo '// again' >t/one.test.ts; remote unit t/one.test.ts t/two.test.ts >/dev/null; rc=$?
-check "and a new one gets no part there" '[ $rc = 0 ] && [ -z "$(grep -lx waiting "$T"/a/d/runs/*/state)" ] && grep -q "a is closed since the machine $at: it gets no part" "$T/err"'
+check "and a new one gets no part there" '[ $rc = 0 ] && [ -z "$(grep -lx waiting "$T"/a/d/runs/*/state)" ] && grep -q "of a is $at: it gets no part" "$T/err"'
+fi
+if want opening; then
+# Whether the lines `hours` and `free-disk` of `host-limits` close a host, asked of the function itself with a clock and a disk of our own.
+mkdir -p "$T/a/d"; limits=$T/a/d/host-limits
+mkdir "$T/df"; printf '#!/bin/sh\n[ -e "$2" ] || exit 1\necho head; echo "x x x 500 x"\n' >"$T/df/df"; chmod +x "$T/df/df"
+closes() { PATH=$T/df:$PATH bash -c '. "$1"; clock=$3; date() { echo "$clock"; }; closed_by "$2"' _ "$HERE/tooling/test-remote/disk.sh" "$T/a/d" "${1:-12:00}"; }
+at() { local time; for time in "$@"; do closes "$time" >/dev/null && printf 'shut ' || printf 'open '; done; }
+echo 'hours 08:00 20:00' >"$limits"
+check "a host with hours is open from the first minute to before the last, and says its hours when closed" '[ "$(at 07:59 08:00 19:59 20:00)" = "shut open open shut " ] && [ "$(closes 20:00)" = "its hours are 08:00 to 20:00" ]'
+echo 'hours 22:00 06:00' >"$limits"
+check "hours may go past midnight" '[ "$(at 21:59 22:00 00:00 05:59 06:00)" = "shut open open open shut " ]'
+printf 'hours 8 20' >"$limits"
+check "hours nobody can read close it, and the reason shows the line" '[ "$(closes)" = "its line \"hours 8 20\" is not of the form \"hours 08:00 20:00\"" ]'
+disk_line() { printf 'workers 2\nfree-disk %s\n' "$1" >"$limits"; closes; }
+check "a named disk under its limit closes it, one with enough room does not" '[ "$(disk_line "501 $T")" = "$T has 500 MB free of the 501 MB it must keep" ] && ! disk_line "500 $T"'
+check "a disk or a limit nobody can read closes it" 'disk_line "1 $T/none" | grep -q "cannot be read" && disk_line "many $T" | grep -q "is not of the form"'
+hosts a=a; disk_real() { printf 'workers 2\nfree-disk %s %s\n' "$1" "$T" >"$limits"; }
+disk_real 99999999999; id=$(remote submit unit t/one.test.ts); sent=$(cat "$T/err"); remote wait "$id" 2 >/dev/null; rc=$?; said=$(cat "$T/err"); was=$(state "$id")
+check "a run sent to a host whose disk is short waits there, and the sender and a wait say why" '[ $rc = 75 ] && [ "$was" = waiting ] && echo "$sent" | grep -q "queue of a is closed ($T has [0-9]* MB free" && echo "$said" | grep -q "closed ($T has [0-9]* MB free"'
+disk_real 1; remote wait "$id" 20 >/dev/null; rc=$?; drained a
+check "with room on the disk again it starts by itself" '[ $rc = 0 ]'
+fi
+if want tool-version; then
+# Host a has room and an older jj, host b the version of this machine. A test that runs jj says nothing on a.
+says_jj() { echo "echo 'jj $2'" | fake_command "$1" jj; }
+says_jj "$T/bin" 0.48.0-abc; says_jj "$T/a/.nix-profile/bin" 0.47.1-def; says_jj "$T/b/.nix-profile/bin" 0.48.0
+hosts a=a,b=b; echo "// run('jj')" >t/one.test.ts
+echo 'export NOTRECODE_TEST_DETACHED_CORES=1' >"$T/env-b"
+id=$(remote submit unit t/one.test.ts t/two.test.ts); sent=$(cat "$T/err"); remote wait "$id" 20 >/dev/null; rc=$?
+check "the file that runs jj goes to the host with this machine's version" '[ $rc = 0 ] && grep -qx t/one.test.ts "$T/b/d/runs/$id/files" && ! grep -qsx t/one.test.ts "$T/a/d/runs/$id/files"'
+check "one line says why, with both versions and how many files" '[ "$(echo "$sent" | grep -c "a has jj 0.47.1 and this machine 0.48.0: 1 file that runs it goes to another host")" = 1 ]'
+id=$(remote submit unit t/two.test.ts); check "a run without such a file says nothing about versions" '! grep -q "has jj" "$T/err"'; remote wait "$id" 20 >/dev/null
+drained b; echo first >"$T/boot"; echo 'export NOTRECODE_TEST_DETACHED_BOOT=$STUB/boot' >"$T/env-b"; echo 'boot other' >"$T/b/d/host-limits"; echo '// again' >>t/one.test.ts
+id=$(remote submit unit t/one.test.ts); remote wait "$id" 4 >/dev/null; rc=$?
+check "with that host closed it waits there, and no move brings it to the other" '[ $rc = 75 ] && [ "$(cat "$T/b/d/runs/$id/state")" = waiting ] && [ ! -e "$T/a/d/runs/$id" ]'
+remote stop "$id" >/dev/null; says_jj "$T/b/.nix-profile/bin" 0.49.0; before=$(ls "$T"/?/d/runs | wc -l); out=$(remote submit unit --fresh t/one.test.ts); rc=$?
+check "with no host of this version nothing is sent, and the message names each version" '[ $rc != 0 ] && [ "$(ls "$T"/?/d/runs | wc -l)" = "$before" ] && grep -q "a has jj 0.47.1" "$T/err" && grep -q "b has jj 0.49.0" "$T/err"'
 fi
 if want modules; then
 # Each run is told where Vitest keeps what it compiled; the fake one writes a file there. The other parts have an empty lockfile.
@@ -568,8 +616,9 @@ first=$(queue unit t/three.test.ts --fresh); second=$(NOTRECODE_TEST_DETACHED_OW
 check "a name the host never served does not go before a run that was there first" '[ "$(at "$first" picked)" -lt "$(at "$second" picked)" ]'
 # A host keeps thousands of ended runs for days, and every command asks each host for its status before it sends anything.
 for v in "$T"/a/d/host-*.sh; do :; done
-looks=$(env HOME="$T/a" NOTRECODE_TEST_DETACHED_ROOT="$T/a/d" bash -x "$v" status '' '' me none unit </dev/null 2>&1 >/dev/null | grep -c "$first/state")
-check "one question about the host looks at an ended run once, not once per answer ($looks)" '[ "$looks" = 1 ]'
+env HOME="$T/a" NOTRECODE_TEST_DETACHED_ROOT="$T/a/d" bash -x "$v" status '' '' me none unit </dev/null 2>"$T/trace" >/dev/null
+walks=$(grep -cE '^\++ walk( |$)' "$T/trace"); looks=$(grep -c "$first/state" "$T/trace")
+check "one question about the host goes through the runs once, not once per answer, and the shell opens no ended one ($walks, $looks)" '[ "$walks" = 1 ] && [ "$looks" = 0 ]'
 fi
 
 if want patience; then
@@ -889,6 +938,13 @@ asks; one=$started short=$before; lists; one_listed=$listed
 for n in 1 2 3 4 5; do cp -R "$d/$id" "$d/copy-$n"; done; asks; lists; rm -r "$T/a/.nix-profile"
 echo "cat started $one times with 1 run waiting, $started with 6; ls started $one_listed programs, then $listed"
 check "nor does the list of runs, which still names each one" '[ "$listed" = "$one_listed" ] && [ "$(grep -c " waiting .* unit 0/1 files, 0 red, rc=, for [0-9]*s$" "$T/listed")" = 6 ]'
+# A host keeps the runs of three days: some thousand ended ones, of which `ls` names ten. Before the
+# next check, whose queue may start and end some of the copies where memory is free.
+for n in 01 02 03 04 05 06 07 08 09 10 11 12; do cp -R "$d/$id" "$d/ended-$n"; echo "done" >"$d/ended-$n/state"; echo "1$n" >"$d/ended-$n/order"; done; : >"$T/walked"
+awk '/^verb=/{print "eval \"real_$(declare -f walk)\"; walk() { echo walk >>\"$WALKED\"; real_walk \"$@\"; }"} {print}' "$v" >"$T/a/d/host-walks.sh"
+WALKED=$T/walked HOME=$T/a NOTRECODE_TEST_DETACHED_ROOT=$T/a/d bash "$T/a/d/host-walks.sh" ls >"$T/listed"; named=$(awk '/^ended-/{printf "%s ", $1}' "$T/listed"); walked=$(wc -l <"$T/walked" | tr -d ' ')
+echo "ls went through the kept runs $walked times and named $named"
+check "ls goes through the kept runs once, and names those that wait and the ten that ended last" '[ "$walked" = 1 ] && [ "$named" = "ended-03 ended-04 ended-05 ended-06 ended-07 ended-08 ended-09 ended-10 ended-11 ended-12 " ] && grep -q "^$id waiting " "$T/listed"'
 # The process that serves a queue looks once a second for as long as anything waits. Three looks at a line it cannot serve, for want of a lane.
 walks() {
   { cat "$HERE/tooling/test-remote/disk.sh"; sed '/^verb=/,$d' "$HERE/tooling/test-remote/host.sh"; } >"$T/functions.sh"; : >"$T/walked"

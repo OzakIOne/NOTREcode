@@ -41,7 +41,9 @@ the host's own: `effect`, `effect/encoding`, `effect/process`, `effect/sql`, `@e
 `@notrecode/runtime`, `@notrecode/mcp`, `@notrecode/mcp/contracts`, `@notrecode/storage`, `@notrecode/tools-core/workspace`,
 `@notrecode/docklayout/contracts` and `@notrecode/runtime-contracts/` `exposure`, `ui`, `ui-host`, `http-streams`, `page-commands`,
 `redacted-string`, `secrets`, `services` (`packages/runtime/src/plugin-api-modules.ts`). Anything else the plugin bundles or installs
-beside itself.
+beside itself. Import them by package name, never by a path or a `file:` URL into a checkout: under
+`plugins.imports: 'closure'` a path makes the whole package part of your plugin, a second copy that every save loads again
+(about 2 seconds instead of 50 ms).
 
 <!-- include: hello-plugin/package.json -->
 
@@ -356,7 +358,8 @@ button {
     subscription), the `label` templates its answer fills (`{count}`, the count `field` reads; `{path}`, a field of the
     answer; the first template that fills wins) and the page command a press runs. The web status bar, the TUI status
     line and `notre status` all draw it from that one declaration; while `field` counts zero, or the query fails, it draws
-    nothing.
+    nothing. `rows` names a second query, read only while the item is open, whose answer is drawn as a list: groups of
+    rows with a title, a detail, an age and the page command a press runs (`StatusRows`; `threads.atWork` is the example).
 14. **A panel's header actions are data**: `PanelKind.actions` (title, icon, page command, input, `primary`), as VS Code's
     view `menus`. The frame draws them where the panel sits now: the view's own title row in the main area and on a phone
     (Linear), the sidebar's title bar in a sidebar; `primary` actions show inline in declared order up to the bar's

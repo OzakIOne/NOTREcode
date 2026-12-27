@@ -1,18 +1,21 @@
-import { contribute, type Contribution } from '@notrecode/kernel/contribution'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { contribute, type Contribution, type EachContribution } from '@notrecode/kernel/contribution'
+import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { invoke, type Kernel } from '@notrecode/kernel/kernel-service'
 import { leftoversDisown, leftoversOwn, leftoversOwnerGone } from '@notrecode/leftovers/contracts'
 import { Clock, Effect, Exit, type FileSystem, Match, Option, type Path, Schema, Semaphore } from 'effect'
+import { GitCommandFailed } from './command-errors.ts'
 import { workspaceRepos, workspacesGet } from './contracts.ts'
 import { FileChanges } from './file-changes.ts'
 import type { Git } from './git.ts'
 import type { Jj } from './jj.ts'
+import { makePullRequestFetch } from './pull-request-fetch.ts'
+import { type ForgeReads, tokenForge } from './pull-request-forge.ts'
 import { type VcsKind, VcsPathNotFound, type VcsRepositoryNotFound, VcsRevisionNotFound, VcsUnsupported } from './vcs-contracts.ts'
 import { type GitTarget, SnapshotCache, snapshotStore } from './vcs-snapshot.ts'
 import {
   type CodeSource,
-  type PullRequestRefs,
   PullRequestProviderMissing,
+  type PullRequestRefs,
   type SnapshotOwner,
   type SourceFile,
   type SourceOrigin,
@@ -20,6 +23,7 @@ import {
   VcsSideMissing,
   VcsSnapshotFailed,
   VcsSourceMultiRepo,
+  vcsPullRequestList,
   vcsPullRequestRefs,
   vcsResolveSource,
   vcsSnapshot,
@@ -197,6 +201,10 @@ export interface VcsSourceDependencies {
   }) => Effect.Effect<Located, VcsRepositoryNotFound, Kernel>
   /** The snapshot cache folder; undefined reads `NOTRECODE_HOME`, else `~/.notrecode`. */
   readonly snapshotDirectory: string | undefined
+  /** The forges this installation reads with a token; undefined when it configures none. */
+  readonly pullRequests?: ForgeReads | undefined
+  /** Where the refs fetched for pull requests are recorded (`pullRequestLedger`). */
+  readonly pullRequestLedgerFile: string | undefined
 }
 
 /**
@@ -205,9 +213,19 @@ export interface VcsSourceDependencies {
  * list and export is read through git's plumbing by commit id, for git and jj alike (jj's commits live in its backing
  * git store), so nothing here moves a working copy, a branch or an index.
  */
-export const vcsSourceContributions = ({ jj, git, fs, path, locate, snapshotDirectory }: VcsSourceDependencies): ReadonlyArray<Contribution> => {
+export const vcsSourceContributions = ({
+  jj,
+  git,
+  fs,
+  path,
+  locate,
+  snapshotDirectory,
+  pullRequests,
+  pullRequestLedgerFile,
+}: VcsSourceDependencies): ReadonlyArray<Contribution | EachContribution> => {
   const cacheDirectory = snapshotCacheDirectory(snapshotDirectory)
   const exports = Semaphore.makeUnsafe(1)
+  const pullRequestFetch = makePullRequestFetch({ fs, path, git, ledgerFile: pullRequestLedgerFile })
   let lastSweep = 0
 
   /** Where git reads a repository's objects: the checkout itself, or jj's backing store (`jj git root`). */
@@ -352,6 +370,79 @@ export const vcsSourceContributions = ({ jj, git, fs, path, locate, snapshotDire
       return yield* trustedHead(commitId)
     }).pipe(Effect.orElseSucceed(() => false))
 
+  /** The identity and dates a git working-copy commit records: fixed, so the same tree always gives the same commit id. */
+  const workingCopyEnvironment = {
+    GIT_AUTHOR_NAME: 'notrecode',
+    GIT_AUTHOR_EMAIL: 'notrecode@localhost',
+    GIT_AUTHOR_DATE: '2000-01-01T00:00:00 +0000',
+    GIT_COMMITTER_NAME: 'notrecode',
+    GIT_COMMITTER_EMAIL: 'notrecode@localhost',
+    GIT_COMMITTER_DATE: '2000-01-01T00:00:00 +0000',
+  } as const
+
+  /**
+   * Git's working tree as a commit on top of `head`, or null when the tree holds nothing HEAD does not. It is built in a
+   * temporary copy of the index (`GIT_INDEX_FILE`), never the checkout's own, so the person's index, HEAD, refs, stash
+   * and files stay as they were; ignored files stay out, untracked files come in and deletions show. The copy knows
+   * which files did not change, so git reads only the others. Its fixed identity, dates and message make a repeated
+   * read answer the same commit id.
+   */
+  const workingCopyHead = Effect.fn('vcs source working copy')(function* (located: Located, target: GitTarget, head: string) {
+    if (located.vcs !== 'git') return null
+    const status = yield* git.text(['status', '--porcelain=v1', '--untracked-files=normal'], {
+      cwd: located.root,
+      // Without it `git status` rewrites the checkout's index, and holds its lock while an agent commits.
+      environment: { GIT_OPTIONAL_LOCKS: '0' },
+      maxOutputBytes: diffOutputBytes,
+    })
+    if (status === '') return null
+
+    return yield* Effect.scoped(
+      Effect.gen(function* () {
+        const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-git-index-' }).pipe(
+          Effect.mapError(
+            error =>
+              new GitCommandFailed({
+                command: 'notrecode working copy index',
+                exitCode: -1,
+                stderr: error.message,
+                hint: 'Check that TMPDIR is writable and has room for a temporary git index.',
+              }),
+          ),
+        )
+        const run = {
+          cwd: target.cwd,
+          environment: { ...target.environment, ...workingCopyEnvironment, GIT_INDEX_FILE: path.join(scratch, 'index') },
+        }
+        const own = yield* git.text(['rev-parse', '--path-format=absolute', '--git-path', 'index'], {
+          cwd: target.cwd,
+          ...(target.environment === undefined ? {} : { environment: target.environment }),
+        })
+        // Git skips a file whose times match the index, unless the index is no newer than the file: the copy keeps the
+        // index's own age (in whole seconds, never later), or an edit made right after a commit would be missed.
+        yield* Effect.gen(function* () {
+          const modified = Option.getOrThrow((yield* fs.stat(own)).mtime)
+          const wholeSecond = Math.floor(modified.getTime() / 1000)
+          yield* fs.copyFile(own, run.environment.GIT_INDEX_FILE)
+          yield* fs.utimes(run.environment.GIT_INDEX_FILE, wholeSecond, wholeSecond)
+        }).pipe(Effect.catchCause(() => git.text(['read-tree', head], run)))
+        yield* git.text(['add', '-A'], run)
+        const tree = yield* git.text(['write-tree'], run)
+        const headTree = yield* git.text(['rev-parse', `${head}^{tree}`], run)
+        if (tree === headTree) return null
+        const commitId = yield* git.text(['-c', 'commit.gpgsign=false', 'commit-tree', tree, '-p', head, '-m', 'Working copy'], run)
+        const revision: SourceRevision = {
+          changeId: commitId,
+          commitId,
+          label: '@',
+          author: 'notrecode <notrecode@localhost>',
+        }
+
+        return revision
+      }),
+    )
+  })
+
   /** A source pinned to its sides. A pull request is fetched first through the forge plugin (`vcs.pullRequest.refs`). */
   const resolveEnds = Effect.fn('vcs resolve-source')(function* (source: CodeSource) {
     const local = { origin: 'local' as const, pullRequest: null, file: null }
@@ -361,11 +452,12 @@ export const vcsSourceContributions = ({ jj, git, fs, path, locate, snapshotDire
           const start = yield* changeSetStart(source)
           const target = yield* gitTarget(start.located)
           const headName = start.located.vcs === 'jj' ? '@' : 'HEAD'
-          const head = (yield* revisionOf(start.located, target, headName, headName)).revision
+          const headAt = (yield* revisionOf(start.located, target, headName, headName)).revision
+          const head = (yield* workingCopyHead(start.located, target, headAt.commitId)) ?? headAt
           const startAt = start.located.vcs === 'jj' ? (yield* jjRevision(start.located, start.base, start.label)).revision.commitId : start.base
-          const base = yield* forkPoint(start.located, target, startAt, head.commitId, start.label)
+          const base = yield* forkPoint(start.located, target, startAt, headAt.commitId, start.label)
 
-          return { ...local, trusted: yield* localTrust(target, head.commitId), located: start.located, target, base, head } satisfies Ends
+          return { ...local, trusted: yield* localTrust(target, headAt.commitId), located: start.located, target, base, head } satisfies Ends
         }),
       Revision: source =>
         Effect.gen(function* () {
@@ -641,7 +733,7 @@ export const vcsSourceContributions = ({ jj, git, fs, path, locate, snapshotDire
           const commitId = ends.head.commitId
           if (ends.trusted) return { commitId, trusted: true }
           // Language servers run the head's build scripts on this machine: only a person decides that.
-          if (invocation.participant.kind !== 'human') return { commitId, trusted: false }
+          if (!Participants.actsAsPerson(invocation.participant)) return { commitId, trusted: false }
           const cache = yield* cacheDirectory
           if (cache === undefined || !isCommitId(commitId)) return { commitId, trusted: false }
           const at = yield* Clock.currentTimeMillis
@@ -660,15 +752,28 @@ export const vcsSourceContributions = ({ jj, git, fs, path, locate, snapshotDire
     }),
 
     contribute(vcsPullRequestRefs).impl({
+      name: 'forge-token',
+      strength: 'default',
+      run: input =>
+        Effect.gen(function* () {
+          const target = yield* pullRequestFetch.targetOf(yield* locate(input), input.remote)
+          const forge = yield* tokenForge(target.url, pullRequests)
+
+          return yield* pullRequestFetch.fetch({ target, forge, number: input.number, thread: input.thread })
+        }),
+    }),
+
+    contribute(vcsPullRequestList).impl({
       name: 'no-forge',
       strength: 'default',
       run: () =>
         Effect.fail(
           new PullRequestProviderMissing({
-            message: 'No forge plugin answers pull requests here, so a pull request cannot be fetched.',
-            hint: 'Enable the GitHub plugin: notre plugins enable workstream-github',
+            message: 'The GitHub plugin is off, so pull requests cannot be listed.',
+            hint: 'Enable the GitHub plugin: `notre plugins enable workstream-github`',
           }),
         ),
     }),
+    ...pullRequestFetch.leftovers,
   ]
 }

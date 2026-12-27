@@ -214,6 +214,50 @@ const withCanvas = <A>(input: CanvasInput, use: (mounted: ReturnType<typeof moun
 
 const layersOf = (host: HTMLElement) => [...host.querySelectorAll<HTMLDivElement>('[data-branch-map-chips]')]
 
+/** The camera the world layer draws with: portrait turns the world a quarter, so its zoom is the matrix's length. */
+const cameraOf = (host: HTMLElement) => {
+  const match = /matrix\(([^)]+)\)/u.exec(host.querySelector<SVGGElement>('svg g[transform]')?.getAttribute('transform') ?? '')
+  const matrix = (match?.[1] ?? '').split(' ').map(Number)
+  return { k: Math.hypot(matrix[0] ?? 0, matrix[1] ?? 0), x: matrix[4] ?? 0, y: matrix[5] ?? 0 }
+}
+
+/** Drags the map by `to`, from a press in its middle, far past wherever its limits stop it. */
+const dragTo = (viewport: HTMLElement, to: Point, flush: (at: number) => void) => {
+  viewport.dispatchEvent(new PointerEvent('pointerdown'))
+  viewport.dispatchEvent(new PointerEvent('pointermove', { clientX: to[0], clientY: to[1] }))
+  viewport.dispatchEvent(new PointerEvent('pointerup'))
+  flush(performance.now())
+}
+
+/** A branch's label as the map drew it: its whole text, and the four corners of its plate on screen. */
+const labelAt = (host: HTMLElement, name: string) => {
+  const text = [...host.querySelectorAll('svg g[transform] > text')].find(each => each.textContent?.startsWith(name.slice(0, 8)))
+  if (text === undefined) return undefined
+  const group = text.parentElement
+  const rect = group?.querySelector('rect')
+  const transform = group?.getAttribute('transform') ?? ''
+  const [, tx = '0', ty = '0'] = /translate\(([^,]+),([^)]+)\)/u.exec(transform) ?? []
+  const radians = (Number(/rotate\(([^)]+)\)/u.exec(transform)?.[1] ?? 0) * Math.PI) / 180
+  const [x = 0, y = 0, width = 0, height = 0] = ['x', 'y', 'width', 'height'].map(attribute => Number(rect?.getAttribute(attribute)))
+  const corners = [
+    [x, y],
+    [x + width, y],
+    [x + width, y + height],
+    [x, y + height],
+  ].map(([cx = 0, cy = 0]) => ({
+    x: Number(tx) + cx * Math.cos(radians) - cy * Math.sin(radians),
+    y: Number(ty) + cx * Math.sin(radians) + cy * Math.cos(radians),
+  }))
+  return { text: text.textContent ?? '', corners }
+}
+
+/** Whether a name is drawn whole (a name cut at the screen's edge ends with an ellipsis) with its plate on the screen. */
+const showsWhole = (host: HTMLElement, name: string, box: { readonly width: number; readonly height: number }) => {
+  const label = labelAt(host, name)
+  if (label === undefined || !label.text.startsWith(name)) return false
+  return label.corners.every(corner => corner.x >= -1 && corner.x <= box.width + 1 && corner.y >= -1 && corner.y <= box.height + 1)
+}
+
 const assertFullCanvas = (viewport: HTMLElement) => {
   assert.strictEqual(viewport.style.position, 'absolute')
   for (const side of ['top', 'right', 'bottom', 'left'] as const) {
@@ -238,6 +282,44 @@ describe('the branch map edge chips', () => {
           }
         }
       }
+    })
+  })
+
+  it('flies to an edge label on click but not drag while details are open', () => {
+    const snapshot = snapshotOf([branch('only', 'working', 3, 2)])
+    const camera = cameraAt('landscape', tipOf(snapshot, 'only'), targetFor.left)
+    withCanvas({ ...inputFor(snapshot, 'landscape', camera), selected: 'only' }, ({ host, flush }) => {
+      const button = host.querySelector<HTMLButtonElement>('[data-branch-map-chip]')
+      assert.isNotNull(button)
+      const transform = () => host.querySelector('svg g[transform]')?.getAttribute('transform')
+      const before = transform()
+      button.dispatchEvent(new PointerEvent('pointerdown'))
+      button.dispatchEvent(new PointerEvent('pointermove', { clientX: 10 }))
+      button.dispatchEvent(new MouseEvent('click', { detail: 1 }))
+      flush(performance.now() + 500)
+      assert.equal(transform(), before)
+      button.click()
+      flush(performance.now() + 500)
+      assert.notEqual(transform(), before)
+    })
+  })
+
+  it('zooms a grouped pill on click but not drag while details are open', () => {
+    const snapshot = snapshotOf(Array.from({ length: 100 }, (_, index) => branch(String(index), 'working', 3, 2)))
+    withCanvas({ ...inputFor(snapshot, 'landscape'), selected: '0' }, ({ host, viewport, flush }) => {
+      const pill = host.querySelector('[data-pill]')
+      assert.isNotNull(pill)
+      const transform = () => host.querySelector('svg g[transform]')?.getAttribute('transform')
+      const before = transform()
+      pill.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      viewport.dispatchEvent(new PointerEvent('pointermove', { clientX: 10 }))
+      viewport.dispatchEvent(new PointerEvent('pointerup'))
+      flush(performance.now())
+      assert.equal(transform(), before)
+      pill.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      viewport.dispatchEvent(new PointerEvent('pointerup'))
+      flush(performance.now())
+      assert.notEqual(transform(), before)
     })
   })
 
@@ -294,6 +376,72 @@ describe('the branch map edge chips', () => {
           `${orientation} names today`,
         )
       })
+  })
+
+  const details = {
+    ...inputFor(snapshotOf([branch('live', 'working', 3, 2), branch('next', 'question', 5, 1)]), 'landscape'),
+    selected: 'live',
+  }
+  for (const [action, id] of [
+    ['switch', 'next'],
+    ['close', ''],
+    ['next waiting', 'next'],
+  ] as const) {
+    it(`allows ${action} with details open`, () => {
+      withCanvas(details, ({ viewport, events }) => {
+        if (action === 'next waiting') viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'n' }))
+        else {
+          const target = id === '' ? viewport : viewport.querySelector('[data-hit="next"]')
+          assert.isNotNull(target)
+          target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+          viewport.dispatchEvent(new PointerEvent('pointerup'))
+        }
+        assert.deepEqual(
+          events.filter(event => event._tag === 'Selected'),
+          [{ _tag: 'Selected', id }],
+        )
+      })
+    })
+  }
+
+  for (const alreadyOpen of [true, false]) {
+    it(`discards a drag without selecting when details ${alreadyOpen ? 'are open' : 'open mid-drag'}`, () => {
+      withCanvas({ ...details, selected: alreadyOpen ? 'live' : '' }, ({ host, viewport, update, events, flush }) => {
+        const transform = () => host.querySelector('svg g[transform]')?.getAttribute('transform')
+        const before = transform()
+        viewport.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' }))
+        if (!alreadyOpen) update(details)
+        viewport.dispatchEvent(new PointerEvent('pointermove', { clientX: 50, clientY: 40 }))
+        viewport.dispatchEvent(new PointerEvent('pointerup'))
+        flush(performance.now())
+        assert.equal(transform(), before)
+        assert.deepEqual(
+          events.filter(event => event._tag === 'Selected'),
+          [],
+        )
+      })
+    })
+  }
+
+  it('holds the camera through drawer gestures and restores zoom on close', () => {
+    const input = inputFor(snapshotOf([branch('live', 'working', 3, 2)]), 'landscape')
+    withCanvas(input, ({ host, viewport, flush, update }) => {
+      const zoom = () => {
+        viewport.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -40 }))
+        flush(performance.now())
+      }
+      update({ ...input, selected: 'live' })
+      const transform = () => host.querySelector('svg g[transform]')?.getAttribute('transform')
+      const before = transform()
+      zoom()
+      viewport.dispatchEvent(new KeyboardEvent('keydown', { key: '+' }))
+      flush(performance.now())
+      assert.deepEqual(transform(), before)
+      update(input)
+      assert.deepEqual(transform(), before)
+      zoom()
+      assert.notDeepEqual(transform(), before)
+    })
   })
 
   it('stops a wheel pan or zoom-out at the map instead of drifting into empty space', () => {
@@ -550,5 +698,75 @@ describe('the branch map edge chips', () => {
       const [x, y] = toScreen('landscape', { k: matrix[0] ?? 0, x: matrix[4] ?? 0, y: matrix[5] ?? 0 }, tipOf(snapshot, 'live'))
       assert.isTrue(x > 0 && x < width && y > 0 && y < height, `the live tip is at ${x},${y} in a ${width}×${height} map`)
     })
+  })
+})
+
+describe('the branch map drag limits', () => {
+  const workspace = 'agent-web-ux-enter-sends-the-message-now'
+  const bookmark = 'fix/branch-map-drag-bounds'
+  const longNames = snapshotOf([branch(workspace, 'working', 3, 2), branch(bookmark, 'idle', 4, 1)])
+  const phone = { width: 390, height: 760 }
+  const corners: ReadonlyArray<Point> = [
+    [1e6, 1e6],
+    [1e6, -1e6],
+    [-1e6, 1e6],
+    [-1e6, -1e6],
+  ]
+
+  it('lets a drag bring a long workspace name and a long bookmark name whole into view, at every zoom and on a phone', () => {
+    // A parked branch is named only from 210 px of ray, so its bookmark name joins at the closer zooms.
+    const zooms: ReadonlyArray<{ readonly k: number; readonly names: ReadonlyArray<string> }> = [
+      { k: 1, names: [workspace] },
+      { k: 1.5, names: [workspace, bookmark] },
+      { k: 3, names: [workspace, bookmark] },
+    ]
+    for (const [orientation, box] of [
+      ['landscape', { width, height }],
+      ['portrait', phone],
+    ] as const)
+      for (const { k, names } of zooms)
+        for (const name of names) {
+          const tried: Array<string> = []
+          let shown = false
+          for (const corner of corners) {
+            shown ||= withCanvas(
+              inputFor(longNames, orientation, { k, x: 300, y: 300 }),
+              ({ host, viewport, flush }) => {
+                dragTo(viewport, corner, flush)
+                const label = labelAt(host, name)
+                tried.push(label === undefined ? 'not drawn' : `${label.text} at ${label.corners[0]?.x.toFixed(0)},${label.corners[0]?.y.toFixed(0)}`)
+                return showsWhole(host, name, box)
+              },
+              box,
+            )
+          }
+          assert.isTrue(shown, `${orientation} k=${k}: ${name} never shows whole there: ${tried.join('; ')}`)
+        }
+  })
+
+  it('keeps the drag limits a short name had, so short labels drag as far as they always did', () => {
+    const snapshot = snapshotOf([branch('live', 'working', 3, 2), branch('parked', 'idle', 4, 1)])
+    const layout = layoutOf(snapshot)
+    const labelRoom = labelRoomOf(snapshot.branches.map(each => each.name))
+    for (const [orientation, box] of [
+      ['landscape', { width, height }],
+      ['portrait', phone],
+    ] as const)
+      withCanvas(
+        inputFor(snapshot, orientation, { k: 2, x: 300, y: 300 }),
+        ({ host, viewport, flush }) => {
+          const margins = mapMargins({ orientation, viewport: box, labelRoom })
+          const reach = mapMargins({ orientation, viewport: box, labelRoom, share: 1 })
+          for (const corner of corners) {
+            dragTo(viewport, corner, flush)
+            const expected = clampCamera(orientation, box, layout.bounds, { k: 2, x: corner[0], y: corner[1] }, margins, reach)
+            const actual = cameraOf(host)
+            assert.closeTo(actual.k, expected.k, 1e-9, `${orientation} zoom at ${corner}`)
+            assert.closeTo(actual.x, expected.x, 1e-6, `${orientation} x dragged to ${corner}`)
+            assert.closeTo(actual.y, expected.y, 1e-6, `${orientation} y dragged to ${corner}`)
+          }
+        },
+        box,
+      )
   })
 })

@@ -95,6 +95,7 @@ describe('thread list project groups', () => {
 
   it('names the archived toast and normalises a typed title', () => {
     assert.strictEqual(ThreadRow.archiveToast('Fix the sidebar'), 'Archived “Fix the sidebar”')
+    assert.strictEqual(ThreadRow.archiveToast('Fix the sidebar', ['1 automation turned off']), 'Archived “Fix the sidebar” · 1 automation turned off')
     assert.strictEqual(ThreadRow.renameTitle('  Release notes  '), 'Release notes')
     assert.isNull(ThreadRow.renameTitle('   '), 'an empty title cancels the rename')
     assert.strictEqual(ThreadRow.renameTitle('x'.repeat(250))?.length, 200)

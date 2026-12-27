@@ -1,7 +1,8 @@
 import { pageCode } from '@notrecode/web-plugin/page-part'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { KernelClient } from '@notrecode/web-plugin/client'
-import { Clock, Effect, Option, Schedule, Schema, Stream } from 'effect'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
+import { Clock, Effect, Option, Schema, Stream } from 'effect'
 import { ServerThreadIds } from '../server-thread-ids.ts'
 import type { FleetCatalog } from './fleet-catalog.ts'
 
@@ -21,7 +22,7 @@ const Servers = Schema.Struct({
 const decodeServers = Schema.decodeUnknownEffect(Servers)
 
 /** Re-read while the thread is open: a link drops and comes back on its own, and nothing pushes its status. */
-const every = Schedule.spaced('5 seconds')
+const every = '5 seconds'
 
 /** The link of `threadId`'s machine, then every change; nothing for a thread of this server or a server without web-app. */
 const watch = (threadId: string): Stream.Stream<FleetLink | null, never, KernelClient> => {
@@ -43,7 +44,7 @@ const watch = (threadId: string): Stream.Stream<FleetLink | null, never, KernelC
     ),
     Effect.orElseSucceed(() => null),
   )
-  return Stream.fromEffectSchedule(read, every)
+  return PageVisibility.poll(every).pipe(Stream.mapEffect(() => read))
 }
 
 /** The machine stopped answering: its last dial failed, or its link dropped and is redialing. */

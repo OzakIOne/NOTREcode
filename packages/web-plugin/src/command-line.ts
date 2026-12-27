@@ -144,16 +144,16 @@ const inline = <M>(h: Html.H<M>, command: string) =>
       ]),
     )
 
-/** The copy button: its command rides on the button, so the delegated listener copies what the page shows now. */
-const copyButton = <M>(h: Html.H<M>, command: string) => {
+/** The copy button: its command rides on the button, so the delegated listener copies what the page shows now. With a button's classes in `look` it is that button and says so in words. */
+const copyButton = <M>(h: Html.H<M>, command: string, look?: string) => {
   if (globalThis.document !== undefined) listenForCopies(globalThis.document)
   return h.button
     .attr('type', 'button')
-    .class(styles.copy)
+    .class(look ?? styles.copy)
     .attr('data-copy-command', command)
     .attr('aria-label', 'Copy command')
     .attr('data-tip', 'Copy command')
-    .children(h.span.class(iconMasks.copy).attr('aria-hidden', 'true'))
+    .children(h.span.class(iconMasks.copy).attr('aria-hidden', 'true'), look !== undefined && 'Copy command')
 }
 
 /**

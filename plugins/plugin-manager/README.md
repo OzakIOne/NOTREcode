@@ -141,9 +141,13 @@ A preset is a recipe someone picks by name instead of assembling plugins: one se
 the plugins it switches (`true` on, `false` off). `presets.list` (`notre presets catalog`) lists them, `presets.preview`
 shows one item by item — the unchanged switches included, so the exact set is the answer — and `presets.apply` writes it
 in one generation. A preset only switches and configures what the installation has: it never carries a removal, so
-applying one never turns off a plugin it does not name.
+applying one never turns off a plugin it does not name. It sets only the config keys it names: the accounts, secret
+names and theme a plugin already has stay as they are, where any other pack states a plugin's whole config.
 
-Five ship built in (`essentials`, `daily`, `team`, `review-first`, `offline`, `src/preset-document.ts`). `everything` is
+`presets.leave` (`notre presets leave`) puts back the switches and those keys, and keeps every other change made since;
+without `confirm: true` it lists what would go back and writes nothing. `presets.active` names the presets that are on.
+
+Six ship built in (`essentials`, `daily`, `team`, `review-first`, `offline`, `zen`, `src/preset-document.ts`). `everything` is
 never one of them: it is the pack `coding-default` plus `multiplayer-server`, and a recipe that switched every plugin
 would also switch back the ones a person turned off.
 
@@ -158,7 +162,7 @@ would also switch back the ones a person turned off.
 `<home>/presets.json` and `<project>/.notrecode/presets.json` (read only once a human granted the project trust, `notre
 trust`) each declare a list; a preset of your own is listed after the built-ins with the layer it came from (`source`:
 `builtin`, `installation`, `project`), previews and applies exactly as a built-in one does, and is undone the same way
-(`notre packs remove <preset> --restore patched`). A file that does not decode fails `presets.list` with the file and
+(`notre presets leave <preset>`). A file that does not decode fails `presets.list` with the file and
 what to write instead; the id `everything` is refused there too, with the hint that names the reason.
 
 `presets.installPreview` returns a `token` that binds a plan to the state it was read on; passing it to

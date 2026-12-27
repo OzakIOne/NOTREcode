@@ -118,6 +118,24 @@ describe('collectors', () => {
     }).pipe(Effect.provide(database)),
   )
 
+  it.effect('looks past a mail between an answer and the complaint about it, and never counts the mail itself', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([threadsPlugin, selfImprovePlugin])
+      const thread = yield* kernel.invoke(threadsCreate, { title: 'fix the build' })
+      const say = (kind: 'human' | 'agent' | 'mcp' | 'automation', text: string) =>
+        kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text }] }).pipe(withInvocation(inThread(thread.id, kind)))
+      yield* say('agent', 'Done: the menu closes now.')
+      yield* say('mcp', 'Mail from another agent: the nightly report looks horrible.')
+      yield* say('automation', 'Wake: the timer you set has ended.')
+      yield* say('human', 'the menu is still open')
+      const result = yield* kernel.invoke(improveSignals, { kind: 'correction' })
+      assert.deepStrictEqual(
+        result.signals.map(signal => [signal.key, signal.hits]),
+        [['correction:messages.send:incomplete-or-unfixed', 1]],
+      )
+    }).pipe(Effect.provide(database)),
+  )
+
   it.effect('records rejected approvals and retried runs by run kind', () =>
     Effect.gen(function* () {
       const gated = definePlugin({
@@ -672,6 +690,21 @@ describe('contracts and pure rules', () => {
     assert.deepStrictEqual(Friction.correctionThemesOf('Investigate again and confirm everything'), [])
     assert.deepStrictEqual(Friction.correctionThemesOf('still broken after your change'), ['incomplete-or-unfixed'])
     assert.deepStrictEqual(Friction.correctionThemesOf(`${'context '.repeat(80)} revert it`), [])
+  })
+
+  it('hears a complaint said in everyday words, and leaves a plain request alone', () => {
+    for (const [text, theme] of [
+      ['the export button is still not there', 'incomplete-or-unfixed'],
+      ['the totals were never updated', 'incomplete-or-unfixed'],
+      ['this page used to show the date', 'incomplete-or-unfixed'],
+      ['this table looks horrible', 'poor-result'],
+      ['opening a file takes forever', 'poor-result'],
+      ['that is not ok', 'poor-result'],
+      ['we said one report per day', 'process-complaint'],
+    ] as const)
+      assert.include(Friction.correctionThemesOf(text), theme, text)
+    for (const text of ['please run the export again tomorrow', 'does the export still support csv?', 'show the totals in a table', 'is the slow query fixed?'])
+      assert.deepStrictEqual(Friction.correctionThemesOf(text), [], text)
   })
 
   it('accepts only guidance paths in model patches and parses fenced JSON once', () => {

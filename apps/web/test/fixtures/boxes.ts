@@ -42,11 +42,16 @@ export const openThreadId = (page: Page) =>
 /** Waits for the first of `selector`'s elements to be drawn: a cold dev server compiles a panel on its first open. */
 export const seeFirst = (page: Page, selector: string) => Effect.promise(() => page.locator(selector).first().waitFor({ timeout: 30_000 }))
 
-/** The first element of `selector`, drawn and measured. */
+/**
+ * The first element of `selector`, drawn and measured. A list replaces a row's element when its state moves (a run that just
+ * ended), so one replaced between the wait and the measure is waited for and measured again, a few times at most.
+ */
 export const boxOf = (page: Page, selector: string) =>
   Effect.gen(function* () {
-    yield* seeFirst(page, selector)
-    const box = yield* Effect.promise(() => page.locator(selector).first().boundingBox())
+    const box = yield* seeFirst(page, selector).pipe(
+      Effect.andThen(Effect.promise(() => page.locator(selector).first().boundingBox())),
+      Effect.repeat({ until: measured => measured !== null, times: 5 }),
+    )
 
     return box ?? (yield* Effect.die(new Error(`${selector} has no box`)))
   })

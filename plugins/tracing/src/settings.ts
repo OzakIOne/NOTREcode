@@ -46,11 +46,6 @@ export const TracingSettings = Schema.Struct({
       maxStops: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 100, maximum: 1_000_000 }))).annotate({
         description: 'Stops kept at most, newest first. Default 20000.',
       }),
-      /** One picture of the calls the process is in, taken during a stop. Default false. */
-      nameBlockedCall: Schema.optionalKey(Schema.Boolean).annotate({
-        description:
-          'Find out what the server is stuck in: when it has answered nobody for 0.4 seconds, a second thread takes one picture of the system calls it is in (macOS only) and notes whether the whole machine stood still. No picture is taken of a stop whose cause is known without one. Only names of functions and times are kept. It ends by itself after ten pictures (five an hour at most), after 24 hours, or when a picture may have held the server for more than 0.1 seconds; turn it off and on to start again. Default false.',
-      }),
     }),
   ).annotate({ description: 'When the server answered nobody, and what it was running then (`notre traces stops`). On whenever the store is.' }),
   /** Export spans to an OpenTelemetry collector over OTLP/HTTP (JSON). Off unless an endpoint is set. */

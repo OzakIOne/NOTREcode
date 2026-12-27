@@ -30,7 +30,7 @@ describe('harness update plan', () => {
         yield* fs.writeFileString(path.join(bin, 'opencode'), script(`${record}\nprintf '0.9.1\\n'`))
         yield* fs.chmod(path.join(bin, 'opencode'), 0o755)
         const env = { HOME: root, PATH: bin, TMPDIR: root }
-        const kernel = yield* accountsKernel({ accounts: { cli: {} } }).pipe(Effect.map(accounts => accounts.kernel))
+        const kernel = yield* accountsKernel({ onlyNamedCli: true }).pipe(Effect.map(accounts => accounts.kernel))
 
         const one = yield* kernel.invoke(harnessUpdatePlan, { providers: ['claude'] }).pipe(withEnv(env))
         assert.deepStrictEqual(

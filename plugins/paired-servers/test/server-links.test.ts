@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
-import { Effect, Layer, Schedule } from 'effect'
+import { Deferred, Effect, Fiber, Layer, Option, Schedule } from 'effect'
 import { Socket } from 'effect/socket'
 import { TestClock } from 'effect/testing'
 import { WebServerFailure } from '../src/contracts.ts'
@@ -20,8 +20,13 @@ const welcome = JSON.stringify({
   protocol: 2,
 })
 
-/** An in-memory paired server: welcomes each dial and answers pings until it goes silent. */
-const silentAfterWelcome = (silent: () => boolean) =>
+/** Welcomes each dial and answers pings until it goes silent. */
+const silentAfterWelcome = (silent: () => boolean) => answering(() => 'welcome', silent)
+
+type Answer = 'welcome' | 'refused' | 'closed'
+
+/** An in-memory paired server: `answer` is asked once per dial, and a silent one stops answering after it. */
+const answering = (answer: () => Answer, silent: () => boolean = () => false) =>
   Layer.succeed(Socket.WebSocketConstructor)(() => {
     const listeners = new Map<string, Set<Listener>>()
     const emit = (type: string, event: Socket.WebSocketEvent) => queueMicrotask(() => listeners.get(type)?.forEach(listener => listener(event)))
@@ -35,7 +40,11 @@ const silentAfterWelcome = (silent: () => boolean) =>
       },
       send: data => {
         if (typeof data !== 'string' || silent()) return
-        if (data.includes('"Hello"')) emit('message', { data: welcome })
+        if (data.includes('"Hello"')) {
+          const said = answer()
+          if (said === 'closed') socket.close()
+          else emit('message', { data: said === 'welcome' ? welcome : JSON.stringify({ _tag: 'Rejected', reason: 'unknown token' }) })
+        }
         const ping = /"_tag":"Ping","id":"([^"]+)"/u.exec(data)
         if (ping !== null) emit('message', { data: JSON.stringify({ _tag: 'Pong', id: ping[1] }) })
       },
@@ -44,6 +53,19 @@ const silentAfterWelcome = (silent: () => boolean) =>
   })
 
 const buildBox = { name: 'build-box', url: 'http://build-box.test:7340', token: 'secret:SERVER_BuildBox' }
+
+/** A stored token that counts how often it is read; the secret stores answer once `ready` is done. */
+const countedToken = (ready: Effect.Effect<void> = Effect.void) => {
+  let reads = 0
+  return {
+    reads: () => reads,
+    read: () =>
+      Effect.suspend(() => {
+        reads += 1
+        return Effect.as(ready, 't')
+      }),
+  }
+}
 
 describe('server links', () => {
   it.live('a paired server that goes silent without closing its socket stops reading online', () =>
@@ -109,6 +131,78 @@ describe('server links', () => {
       yield* TestClock.adjust('5 minutes')
       yield* Effect.flip(links.client(buildBox))
       assert.strictEqual(reads, 2)
+    }).pipe(Effect.scoped),
+  )
+
+  // 2026-12-27: a paired machine that did not take its dials had its token read from the secret stores every 10 s for half a
+  // day, 0.8 s and several programs each time.
+  it.effect('a server that does not answer is dialed again with the token already read', () =>
+    Effect.gen(function* () {
+      const tokens = countedToken()
+      const links = yield* makeServerLinks({ servers: [buildBox], tokenOf: tokens.read, webSocket: answering(() => 'closed') })
+      yield* Effect.forEach([1, 2, 3], () => Effect.andThen(Effect.flip(links.client(buildBox)), TestClock.adjust('1 minute')))
+      assert.strictEqual(tokens.reads(), 1)
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('a refused token says so, is dialed with again, and is read again after its own window', () =>
+    Effect.gen(function* () {
+      const tokens = countedToken()
+      let answer: Answer = 'refused'
+      let dials = 0
+      const links = yield* makeServerLinks({
+        servers: [buildBox],
+        tokenOf: tokens.read,
+        webSocket: answering(() => {
+          dials += 1
+          return answer
+        }),
+      })
+      const failure = yield* Effect.flip(links.client(buildBox))
+      assert.include(failure.message, 'refused the token')
+      assert.include(failure.hint, 'Pair it again')
+      assert.strictEqual((yield* Effect.flip(links.client(buildBox))).message, failure.message)
+      yield* TestClock.adjust('1 minute')
+      yield* Effect.flip(links.client(buildBox))
+      assert.deepStrictEqual({ dials, reads: tokens.reads() }, { dials: 2, reads: 1 })
+      yield* TestClock.adjust('4 minutes')
+      yield* Effect.flip(links.client(buildBox))
+      assert.deepStrictEqual({ dials, reads: tokens.reads() }, { dials: 3, reads: 2 })
+      // A refusal that passes (a server still starting) needs no new token.
+      answer = 'welcome'
+      yield* TestClock.adjust('10 seconds')
+      yield* links.client(buildBox)
+      assert.deepStrictEqual({ dials, reads: tokens.reads() }, { dials: 4, reads: 2 })
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('a token stored again is read at the next call, without a wait', () =>
+    Effect.gen(function* () {
+      const tokens = countedToken()
+      let answer: Answer = 'refused'
+      const links = yield* makeServerLinks({ servers: [buildBox], tokenOf: tokens.read, webSocket: answering(() => answer) })
+      yield* Effect.flip(links.client(buildBox))
+      answer = 'welcome'
+      yield* links.tokenStored('SERVER_Other')
+      yield* Effect.flip(links.client(buildBox))
+      assert.strictEqual(tokens.reads(), 1)
+      yield* links.tokenStored('SERVER_BuildBox')
+      yield* links.client(buildBox)
+      assert.strictEqual(tokens.reads(), 2)
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('a token read that outlasts its caller is finished and kept', () =>
+    Effect.gen(function* () {
+      const stores = yield* Deferred.make<void>()
+      const tokens = countedToken(Deferred.await(stores))
+      const links = yield* makeServerLinks({ servers: [buildBox], tokenOf: tokens.read, webSocket: answering(() => 'welcome') })
+      const listed = yield* Effect.forkChild(links.client(buildBox).pipe(Effect.timeoutOption('1500 millis')))
+      yield* TestClock.adjust('1500 millis')
+      assert.isTrue(Option.isNone(yield* Fiber.join(listed)))
+      yield* Deferred.succeed(stores, undefined)
+      yield* links.client(buildBox)
+      assert.strictEqual(tokens.reads(), 1)
     }).pipe(Effect.scoped),
   )
 })

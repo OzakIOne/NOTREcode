@@ -177,6 +177,12 @@ describe('remote MCP sign-in (OAuth)', () => {
 
             const denied = yield* Effect.flip(withInvocation(agent)(kernel.invoke(mcpServersLogin, { name: 'remote', redirectUri: 'http://127.0.0.1:1/' })))
             assert.strictEqual(denied._tag, 'OperationDenied')
+            const relayed = yield* Effect.flip(
+              withInvocation({ participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } }, scope: {}, correlationId: 'relayed' })(
+                kernel.invoke(mcpServersLogin, { name: 'remote', redirectUri: 'http://127.0.0.1:1/' }),
+              ),
+            )
+            assert.strictEqual(relayed._tag, 'OperationDenied')
 
             const out = yield* asOwner(kernel.invoke(mcpServersLogout, { name: 'remote', confirm: true }))
             assert.deepStrictEqual(out, { name: 'remote', signedOut: true })

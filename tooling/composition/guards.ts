@@ -13,6 +13,7 @@ import {
   commentBlocks as commentBlockRule,
   CompositionScan,
   coreExposure,
+  directPictures as directPictureRule,
   frameSources,
   operationIds,
   packageLiterals,
@@ -22,7 +23,7 @@ import { imports } from '../tree-rules/rules/imports.ts'
 import { TreeRules, type TreeReading } from '../tree-rules/tree.ts'
 
 /**
- * The composition guards (G1–G16, `README.md`): each one reads the tree, finds today's offenders of one
+ * The composition guards (G1–G17, `README.md`): each one reads the tree, finds today's offenders of one
  * dependency rule and compares them with its frozen list `test/<id>.allow.json`, which may only shrink. A new offender
  * fails, and so does a frozen one that stopped offending: `node tooling/composition/guards.ts --write [id…]` rewrites the
  * lists from the tree.
@@ -462,6 +463,15 @@ const packagesNoPluginOperations: Guard = {
     }),
 }
 
+/** G17 */
+const directPictures: Guard = {
+  id: 'direct-pictures',
+  row: 'G17',
+  rule: 'a test takes no more pictures of its own than frozen: `shootInto` and `paths.shoot` refuse one that names the machine it was taken on',
+  counted: true,
+  scan: options => countsOf(options, directPictureRule),
+}
+
 const guards: ReadonlyArray<Guard> = [
   appsNoPlugin,
   appsNoPluginLiterals,
@@ -480,6 +490,7 @@ const guards: ReadonlyArray<Guard> = [
   evidenceHome,
   fanIn,
   packagesNoPluginOperations,
+  directPictures,
 ]
 
 const frozenFile = (options: { readonly root: string; readonly guard: Guard }) => `${options.root}/tooling/composition/test/${options.guard.id}.allow.json`

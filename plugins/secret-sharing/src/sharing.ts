@@ -2,6 +2,7 @@ import { seal } from '@notrecode/drop/seal'
 import { CallerGrant, CallerOwner, CurrentInvocation, type Participant } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import type { Secrets } from '@notrecode/runtime-contracts/secrets'
+import { callerDecides } from '@notrecode/runtime-contracts/person-only'
 import { type Context, Effect, Option, Redacted, Schema } from 'effect'
 import type { Aead, Kdf, KeyAgreement, SecureRandom } from 'effect/crypto'
 import type { Grant, GrantState } from './contracts.ts'
@@ -46,12 +47,16 @@ const isUnknownOperation = (error: unknown) => {
 const utf8 = new TextEncoder()
 
 export const makeSharing = (deps: SharingDeps) => {
-  /** A person, never an agent: a secret leaves this machine only through their decision. */
+  /** A person, never somebody acting for them: a secret leaves this machine only through their decision. */
   const requirePerson = (what: string, command: string) =>
     Effect.gen(function* () {
       const invocation = yield* CurrentInvocation
-      if (invocation.participant.kind === 'agent')
-        return yield* failure('agent-refused', `an agent may not ${what}`, `Ask the person who owns this installation to run \`${command}\` themselves.`)
+      if (!(yield* callerDecides))
+        return yield* failure(
+          'agent-refused',
+          `${invocation.participant.kind} ${invocation.participant.id} may not ${what}: only a person may`,
+          `Ask the person who owns this installation with a question; they run \`${command}\` themselves.`,
+        )
       if ((yield* CallerGrant) !== undefined && !(yield* CallerOwner))
         return yield* failure('not-owner', `only the installation owner may ${what}`, `Run \`${command}\` from the owner's own session.`)
       const me = yield* (yield* Kernel).invokeEncoded('members.me', {}).pipe(

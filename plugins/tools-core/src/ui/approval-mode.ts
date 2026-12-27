@@ -2,7 +2,7 @@ import { Command, Component, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Button } from '@effect/ui-kit'
 import { ApprovalMode as ModeSchema, approvalsGetMode, approvalsSetMode } from '../contracts.ts'
-import { Effect, Layer, Schema } from 'effect'
+import { Effect, Layer, Option, Schema } from 'effect'
 import { askPerson } from '@notrecode/web-plugin/ask-person'
 import { PageDialog } from '@notrecode/web-plugin/dialog'
 import { classes, phoneTargets } from '@notrecode/web-plugin/design'
@@ -25,14 +25,14 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 /** The mode a thread runs its tools under: the operation's own Schema is the source, the older `full-auto` included. */
 type Mode = typeof ModeSchema.Type
 
-/** The modes this panel offers: `full-auto` is the older name of `full-access` and is never written. */
-const choices = [
+/** The modes a person picks, here and on the composer's chip: `full-auto` is the older name of `full-access` and is never written. */
+export const choices = [
   { mode: 'ask', label: 'Ask', hint: 'Every file change and command asks first.' },
   { mode: 'auto-edit', label: 'Auto-edit', hint: 'File changes run; commands still ask.' },
   { mode: 'full-access', label: 'Full access', hint: 'Nothing asks: file tools, processes, code mode and MCP callers’ writes run unasked.' },
 ] as const satisfies ReadonlyArray<{ readonly mode: Mode; readonly label: string; readonly hint: string }>
 
-const ModeSource = Schema.Literals(['thread', 'parent', 'project', 'default'])
+export const ModeSource = Schema.Literals(['thread', 'parent', 'project', 'default'])
 type ModeSource = typeof ModeSource.Type
 
 export const ApprovalModeMessage = UiSchema.TaggedEnum({
@@ -52,11 +52,26 @@ export const ApprovalModeMessage = UiSchema.TaggedEnum({
 const ThreadParams = Schema.Struct({ threadId: ThreadId })
 
 /**
+ * The scope a read asks for: one thread's mode, or the mode a thread that does not exist yet would get (its project's,
+ * else the installation's). Absent, the read is the panel's own thread, from its params.
+ */
+export const ReadScope = Schema.Struct({ thread: Schema.optionalKey(Schema.String), project: Schema.optionalKey(Schema.String) })
+
+/** `approvals.getMode` for one scope, as the message the reading view handles next. */
+const asked = (client: typeof KernelClient.Service, scope: typeof ReadScope.Type, threadId: string) =>
+  client.invoke(approvalsGetMode, scope).pipe(
+    Effect.match({
+      onSuccess: read => ApprovalModeMessage.Loaded({ threadId, mode: read.mode, source: read.source }),
+      onFailure: error => ApprovalModeMessage.Failed({ message: describeError(error) }),
+    }),
+  )
+
+/**
  * `approvals.getMode` for the panel's thread. A panel built without that param has nothing to read, so it answers at
  * once and the view draws the refusal's one line: no call, and no default claimed.
  */
 export class LoadMode extends Command.Service<LoadMode>()('approval-mode-island/LoadMode', {
-  args: {},
+  args: { scope: Schema.optionalKey(ReadScope) },
   success: ApprovalModeMessage,
   mode: 'switch',
 }) {
@@ -66,19 +81,43 @@ export class LoadMode extends Command.Service<LoadMode>()('approval-mode-island/
       // The panel's params are fixed when its host builds this layer: the panel is refused here, not retried later.
       const params = yield* IslandParams
 
-      return () =>
-        islandParams(ThreadParams).pipe(
-          Effect.provideService(IslandParams, params),
-          Effect.flatMap(({ threadId }) =>
-            client.invoke(approvalsGetMode, { thread: threadId }).pipe(
-              Effect.match({
-                onSuccess: read => ApprovalModeMessage.Loaded({ threadId, mode: read.mode, source: read.source }),
-                onFailure: error => ApprovalModeMessage.Failed({ message: describeError(error) }),
-              }),
-            ),
-          ),
-          Effect.catchTag('notrecode/web/IslandParamsInvalid', error => Effect.succeed(ApprovalModeMessage.Refused({ hint: error.hint }))),
-        )
+      return ({ scope }: { readonly scope?: typeof ReadScope.Type | undefined }) =>
+        scope === undefined
+          ? islandParams(ThreadParams).pipe(
+              Effect.provideService(IslandParams, params),
+              Effect.flatMap(({ threadId }) => asked(client, { thread: threadId }, threadId)),
+              Effect.catchTag('notrecode/web/IslandParamsInvalid', error => Effect.succeed(ApprovalModeMessage.Refused({ hint: error.hint }))),
+            )
+          : asked(client, scope, scope.thread ?? '')
+    }),
+  )
+}
+
+/** What a composer hands its approval mode chip: the thread it writes in (`''` before the first send) and its folder. */
+const ComposerParams = Schema.Struct({ threadId: Schema.String, project: Schema.optionalKey(Schema.String) })
+
+/**
+ * The mode a composer holds: its thread's, or the one a thread that does not exist yet would get — its project's, else the
+ * installation's — so the chip names the mode a new thread will run in before the person has sent anything.
+ */
+export class LoadComposerMode extends Command.Service<LoadComposerMode>()('approval-mode-island/LoadComposerMode', {
+  args: {},
+  success: ApprovalModeMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+      const params = yield* IslandParams
+
+      return () => {
+        const held = Option.getOrUndefined(Schema.decodeUnknownOption(ComposerParams)(params))
+        const threadId = held?.threadId ?? ''
+        const project = held?.project ?? ''
+        const scope = threadId !== '' ? { thread: threadId } : project === '' ? {} : { project }
+
+        return asked(client, scope, threadId)
+      }
     }),
   )
 }
@@ -137,6 +176,14 @@ export class SetMode extends Command.Service<SetMode>()('approval-mode-island/Se
   )
 }
 
+/** What a person answers before a thread runs unasked. */
+export const fullAccessQuestion = {
+  title: 'Turn on full access for this thread?',
+  body: 'Full access asks nothing: file changes, commands, processes, code mode and MCP callers’ writes run without a question.',
+  confirmLabel: 'Turn on full access',
+  danger: true,
+} as const
+
 const styles = {
   effective: css.class({ margin: 0, fontSize: 'md', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }),
   choices: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
@@ -173,7 +220,7 @@ const ApprovalModeDef = Html.component({ name: 'ApprovalMode', model: ApprovalMo
 /** The mode in the user's words, with the older name of `full-access` named as such rather than silently renamed. */
 const modeName = (mode: Mode): string => (mode === 'full-auto' ? 'full-access (older name `full-auto`)' : mode)
 
-const sourceText = {
+export const sourceText = {
   thread: 'set for this thread',
   parent: 'from the thread it was started from',
   project: 'from this project’s setting',
@@ -181,7 +228,7 @@ const sourceText = {
 } as const satisfies Record<ModeSource, string>
 
 /** The read the controls start from: the mode in effect, with the older `full-auto` shown as the mode it means. */
-const choiceOf = (mode: Mode): Mode => (mode === 'full-auto' ? 'full-access' : mode)
+export const choiceOf = (mode: Mode): (typeof choices)[number]['mode'] => (mode === 'full-auto' ? 'full-access' : mode)
 
 const choiceFor = (mode: Mode) => choices.find(choice => choice.mode === mode)
 
@@ -215,15 +262,7 @@ export const ApprovalModeNoDeps = ApprovalModeDef.make({
     ClickedApply: $ => {
       const { choice, loaded, busy, confirming } = $.model
       if (!loaded || busy || choice === null) return $.evolve({})
-      if (choice === 'full-access' && !confirming)
-        return $.evolve({ confirming: true, error: '' }).run(
-          AskConfirm.make({
-            title: 'Turn on full access for this thread?',
-            body: 'Full access asks nothing: file changes, commands, processes, code mode and MCP callers’ writes run without a question.',
-            confirmLabel: 'Turn on full access',
-            danger: true,
-          }),
-        )
+      if (choice === 'full-access' && !confirming) return $.evolve({ confirming: true, error: '' }).run(AskConfirm.make(fullAccessQuestion))
       return $.evolve({ confirming: false, busy: true, notice: '', error: '' }).run(SetMode.make({ level: 'thread', id: $.model.threadId, mode: choice }))
     },
     // Clearing this thread's own setting: the project's setting, then the default, applies again.

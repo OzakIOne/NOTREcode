@@ -5,6 +5,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { contribute } from '@notrecode/kernel/contribution'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
+import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { IslandInstance, IslandParams } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
@@ -48,6 +49,27 @@ const fixedRepository = definePlugin({
   version: '0.0.0',
   operations: [vcsResolveSource],
   setup: Effect.succeed([contribute(vcsResolveSource).impl({ name: 'fixed', strength: 'default', run: () => Effect.succeed(changeSet) })]),
+})
+
+const threadsGet = defineOperation({
+  id: 'threads.get',
+  kind: 'query',
+  description: 'test: one thread title',
+  input: Schema.Struct({ thread: Schema.String }),
+  output: Schema.Struct({ id: Schema.String, title: Schema.String }),
+})
+
+const titledThreads = definePlugin({
+  id: 'titled-threads',
+  version: '0.0.0',
+  operations: [threadsGet],
+  setup: Effect.succeed([
+    contribute(threadsGet).impl({
+      name: 'fixed',
+      strength: 'default',
+      run: ({ thread }: { readonly thread: string }) => Effect.succeed({ id: thread, title: 'Fix the login redirect' }),
+    }),
+  ]),
 })
 
 const connection = (kernel: KernelShape) =>
@@ -112,6 +134,7 @@ const inPanel = (element: Element, panel: string, selector: string) => element.q
 const filesIn = (element: Element, panel: string) =>
   [...element.querySelectorAll(`[data-panel="${panel}"] [data-code-viewer-file]`)].map(each => each.getAttribute('data-code-viewer-file'))
 const panelIdOf = (element: Element, panel: string) => inPanel(element, panel, '[data-code-viewer-panel]')?.getAttribute('data-code-viewer-panel') ?? ''
+const titleOf = (element: Element, panel: string) => inPanel(element, panel, '[data-code-viewer-title]')?.textContent ?? ''
 
 describe('two viewer panels on one page', () => {
   it.live('each registers under its own id and keeps its own filter and layout', () =>
@@ -125,6 +148,9 @@ describe('two viewer panels on one page', () => {
       yield* BrowserHost.mountEffect(twoPanels(), {}, element, { head: false }).pipe(Effect.provideService(KernelClient, connection(kernel)))
       yield* settled(element, () => filesIn(element, 'p8').length === 3 && filesIn(element, 'p9').length === 3)
       yield* settled(element, () => panelIdOf(element, 'p8') !== '' && panelIdOf(element, 'p9') !== '')
+      yield* settled(element, () => titleOf(element, 'p8') !== '')
+      assert.strictEqual(titleOf(element, 'p8'), 'Changes', 'without the threads plugin the head says Changes, never the uuid')
+      assert.strictEqual(titleOf(element, 'p9'), 'Changes')
 
       const left = panelIdOf(element, 'p8')
       const right = panelIdOf(element, 'p9')
@@ -149,6 +175,22 @@ describe('two viewer panels on one page', () => {
       unified.click()
       yield* settled(element, () => inPanel(element, 'p9', '[data-code-viewer-panel]')?.getAttribute('data-layout') === 'unified')
       assert.strictEqual(inPanel(element, 'p8', '[data-code-viewer-panel]')?.getAttribute('data-layout'), 'split')
+    }).pipe(Effect.scoped),
+  )
+
+  it.live('the head names the thread it shows through threads.get', () =>
+    Effect.gen(function* () {
+      globalThis.history.replaceState(null, '', '/')
+      const kernel = yield* makeKernel([codeViewerPlugin({ openWait: '1 second' }), fixedRepository, titledThreads], {})
+      const element = yield* Effect.acquireRelease(
+        Effect.sync(() => document.body.appendChild(document.createElement('div'))),
+        created => Effect.sync(() => created.remove()),
+      )
+      yield* BrowserHost.mountEffect(twoPanels(), {}, element, { head: false }).pipe(Effect.provideService(KernelClient, connection(kernel)))
+      yield* settled(element, () => filesIn(element, 'p8').length === 3 && filesIn(element, 'p9').length === 3)
+      yield* settled(element, () => titleOf(element, 'p8') === 'Fix the login redirect' && titleOf(element, 'p9') === 'Fix the login redirect')
+      assert.strictEqual(titleOf(element, 'p8'), 'Fix the login redirect')
+      assert.strictEqual(titleOf(element, 'p9'), 'Fix the login redirect')
     }).pipe(Effect.scoped),
   )
 })

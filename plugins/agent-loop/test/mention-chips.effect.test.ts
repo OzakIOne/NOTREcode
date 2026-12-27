@@ -290,6 +290,7 @@ const backlogItem = {
   tags: [],
   assignee: null,
   parent: null,
+  project: null,
   attention: 'none',
   attentionNote: null,
   links: [],

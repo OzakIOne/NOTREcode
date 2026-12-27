@@ -17,7 +17,8 @@
     "./diff-colors": "./src/ui/diff-colors.ts",
     "./ui/diff-stat": "./src/ui/diff-stat.ts",
     "./ui/review": "./src/ui/review.ts",
-    "./ui/review-card": "./src/ui/review-card.ts"
+    "./ui/review-card": "./src/ui/review-card.ts",
+    "./ui/review-decide": "./src/ui/review-decide.ts"
   },
   "dependencies": {
     "@effect/ui": "catalog:",
@@ -53,7 +54,7 @@
           "reviews.list"
         ],
         "capabilities": [],
-        "json": "ReviewSummary[] {id, runId, threadId, agent, mode, status, round, createdAt, files, comments}",
+        "json": "ReviewSummary[] {id, runId, threadId, agent, mode, status, round, createdAt, files, comments, project, additions, deletions, tests, decidedAt, decidedBy}",
         "replaces": [
           "reviews.list"
         ]

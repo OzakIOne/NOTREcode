@@ -31,6 +31,7 @@ import { PluginNeed } from '@notrecode/runtime-contracts/plugin-needs'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { tabStrip } from '@notrecode/web-plugin/tab-strip'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { openTab, timeLeft } from './portal-rows.ts'
 
 /**
@@ -910,7 +911,7 @@ export const PortalsNoDeps = PortalsDef.make({
     model.threadId === ''
       ? false
       : Subscription.make('portals', model.threadId, threadId =>
-          Stream.tick(`${refreshMillis} millis`).pipe(
+          PageVisibility.poll(`${refreshMillis} millis`).pipe(
             Stream.mapEffect(() =>
               KernelClient.use(client =>
                 client.invoke(portalsList, { thread: threadId }).pipe(

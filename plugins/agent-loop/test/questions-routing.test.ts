@@ -15,10 +15,11 @@ import { threadsPlugin } from '@notrecode/threads'
 import { type MessagePart, messagesList, messagesSend, threadsArchive, threadsCreate, threadsLink } from '@notrecode/threads/contracts'
 import { toolsExposed } from '@notrecode/runtime-contracts/exposure'
 import { layerEnvSecrets } from '@notrecode/runtime-contracts/secrets'
+import { uiContextCards, uiContextCardsChanges } from '@notrecode/runtime-contracts/context-cards'
 import { uiHostPlugin } from '@notrecode/runtime-contracts/ui-host'
 import { approvalsPlugin } from '@notrecode/tools-core'
 import { layerStaticTokens } from '@notrecode/transport'
-import { Effect, Fiber, Ref, Schema, type Scope } from 'effect'
+import { Effect, Fiber, Ref, Schema, type Scope, Stream } from 'effect'
 import { HttpEffect } from 'effect/http'
 import { SqlClient } from 'effect/sql'
 import { agentRun } from '../src/contracts.ts'
@@ -357,6 +358,43 @@ describe('questions waiting together', () => {
         const rows = yield* eventually(questionRows(kernel), found => found.length === 1 && found[0]?.body.includes('Drop the legacy column?') === true)
         assert.strictEqual(rows[0]?.thread, top.id)
         assert.include(rows[0]?.body ?? '', `Asked by a subagent in thread ${child.id}.`)
+      }),
+    ),
+  )
+
+  it.live("the Context column's Questions card hears an answer to a subagent's question at once, and counts one less", () =>
+    withQuestions({ pollMillis: 10 }, kernel =>
+      Effect.gen(function* () {
+        const top = yield* createThread(kernel, 'Plan')
+        const child = yield* delegated(kernel, top.id, 'Migrate the schema')
+        yield* kernel
+          .invoke(questionsAsk, { questions: [{ question: 'Keep the old API?', options: [{ label: 'Yes' }, { label: 'No' }] }] })
+          .pipe(withInvocation(agentIn(top.id, 'run-top')), Effect.forkScoped)
+        yield* storedQuestions(kernel, 1)
+        yield* kernel
+          .invoke(questionsAsk, { questions: [{ question: 'Drop the legacy column?', options: [{ label: 'Drop' }, { label: 'Keep' }] }] })
+          .pipe(withInvocation(agentIn(child.id, 'run-child', 'agent:migrator')), Effect.forkScoped)
+        const [, held] = yield* storedQuestions(kernel, 2)
+        yield* kernel.invoke(questionsEscalate, { id: held?.id ?? '' }).pipe(withInvocation(agentIn(top.id, 'run-top-2')))
+
+        const waiting = kernel.invoke(uiContextCards, { threadId: top.id }).pipe(
+          withInvocation(alice),
+          Effect.map(cards => cards.find(card => card.id === 'agent-loop.questions')?.needs),
+        )
+        // What the column does: it reads its cards again on each change it hears. The two open questions come first.
+        const counts = yield* kernel.stream(uiContextCardsChanges, { threadId: top.id }).pipe(
+          Stream.filter(change => change.card === 'agent-loop.questions'),
+          Stream.mapEffect(() => waiting),
+          Stream.zipWithIndex,
+          Stream.tap(([, index]) =>
+            index === 1 ? kernel.invoke(questionsAnswer, { id: held?.id ?? '', selected: ['Drop'] }).pipe(withInvocation(alice)) : Effect.void,
+          ),
+          Stream.map(([needs]) => needs),
+          Stream.take(3),
+          Stream.runCollect,
+          withInvocation(alice),
+        )
+        assert.deepStrictEqual(counts, ['2 waiting', '2 waiting', '1 waiting'])
       }),
     ),
   )

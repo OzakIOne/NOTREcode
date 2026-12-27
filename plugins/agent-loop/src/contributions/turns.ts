@@ -1,5 +1,5 @@
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, callerIsPerson } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, callerIsPerson, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { modelsUnserved } from '@notrecode/models/contracts/serving'
 import { RoutePick } from '@notrecode/runtime-contracts/route-pick'
@@ -7,8 +7,9 @@ import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { runsGet, runsList, runsStart, type RunSummary } from '@notrecode/runs/contracts'
 import { continuedElsewhere } from '@notrecode/runs/continued-elsewhere'
 import { messagesList, messagesSend, threadsGet } from '@notrecode/threads/contracts'
+import type { Message } from '@notrecode/threads/follow-contracts'
 import { MessagePages } from '@notrecode/threads/message-pages'
-import { Effect, Option, Schema } from 'effect'
+import { Data, Effect, Option, Schema } from 'effect'
 import {
   agentCliFallback,
   AgentLoopFailure,
@@ -24,10 +25,14 @@ import {
   turnRunKind,
 } from '../contracts.ts'
 import { Conversation } from '../history.ts'
+import { liveGoalRounds } from '../goal-rounds.ts'
 import { publishLostRoute } from '../notification.ts'
 import { AgentPresets } from '../presets.ts'
 import type { ResolvedAgent } from '../settings.ts'
+import { RanRoute } from '../ran-route.ts'
 import { fallbackCovers, harnessMove, routeLoss } from '../route-loss.ts'
+import { nextTurnOf } from '../last-turn.ts'
+import { FollowsTurn, TurnMessages } from '../turn-messages.ts'
 import { ThreadSettings } from '../thread-settings.ts'
 import { hasPending, TurnInput, TurnOutput } from '../turn.ts'
 import { forkTurn } from '../turn-fork.ts'
@@ -152,18 +157,18 @@ export class Turns {
 }
 
 /**
- * The agent's newest own message, read from the thread's end: a long thread is never loaded whole to find it. The first
+ * The newest message of the thread and the agent's newest own one, read from the thread's end: a long thread is never loaded whole to find it. The first
  * page is 4 messages, where the answer usually sits: 25 of them weigh 500 kB on a thread whose messages are 20 kB.
  */
-const lastOwnSeq = Effect.fn('agent-loop last own seq')(function* (threadId: string, agent: ResolvedAgent) {
+const threadEnd = Effect.fn('agent-loop thread end')(function* (threadId: string, agent: ResolvedAgent) {
   const kernel = yield* Kernel
-  const { found } = yield* MessagePages.upTo(input => kernel.invoke(messagesList, input), {
+  const { found, messages } = yield* MessagePages.upTo(input => kernel.invoke(messagesList, input), {
     query: { thread: threadId, order: 'desc', limit: 4 },
     atMost: Number.POSITIVE_INFINITY,
     until: message => message.author.kind === 'agent' && message.author.id === agent.participantId && Conversation.markerOf(message) === undefined,
   })
 
-  return Option.match(found, { onNone: () => 0, onSome: message => message.seq })
+  return { newest: messages[0]?.seq ?? 0, own: Option.match(found, { onNone: () => 0, onSome: message => message.seq }) }
 })
 
 /**
@@ -190,30 +195,87 @@ const turnChoice = Effect.fnUntraced(function* (
   return { preset, model }
 })
 
+/** What comes after a turn: one more of the same person's, a turn for each of these messages' writers, or nothing. */
+type AfterTurn = Data.TaggedEnum<{
+  Next: { readonly runId: string }
+  Others: { readonly messages: ReadonlyArray<Message>; readonly readsAfter: number }
+  Done: {}
+}>
+const AfterTurn = Data.taggedEnum<AfterTurn>()
+
+/** What a finished turn left on the thread, oldest first, split by who may join a turn of the same person. */
+const leftBy = Effect.fn('agent-loop left by turn')(function* (turn: TurnInput, output: TurnOutput, agent: ResolvedAgent) {
+  const kernel = yield* Kernel
+  const { unread = [] } = output
+  const page = yield* kernel.invoke(messagesList, {
+    thread: turn.threadId,
+    cursor: Math.min(output.seenThrough, ...unread.map(seq => seq - 1)),
+    limit: 500,
+  })
+  const selfId = agent.participantId
+  const messages = (yield* liveGoalRounds(page.messages)).filter(
+    message => (message.seq > output.seenThrough || unread.includes(message.seq)) && TurnMessages.isInput(message, selfId),
+  )
+  if (turn.readsAfter === undefined) return { joining: messages.length > 0, others: [] }
+  const others = yield* TurnMessages.closedTo(messages, { threadId: turn.threadId, reader: { user: turn.user, readsAfter: turn.readsAfter, selfId } })
+
+  return { joining: others.length < messages.length, others }
+})
+
 /**
- * After a turn completes: start the next one when messages arrived that it did not see, else release the thread.
+ * After a turn completes: start the next one when messages arrived that it did not see, else release the thread, naming
+ * the messages that wait for a turn of their writer's own.
  */
-const continueOrRelease = (sources: AgentLoopSources, threadId: string, run: RunSummary, agent: ResolvedAgent) =>
-  sources.turnState.lockFor(threadId).withPermit(
+const continueOrRelease = (sources: AgentLoopSources, turn: TurnInput, run: RunSummary, agent: ResolvedAgent) =>
+  sources.turnState.lockFor(turn.threadId).withPermit(
     Effect.gen(function* () {
+      const { threadId } = turn
       const kernel = yield* Kernel
+      let after: AfterTurn = AfterTurn.Done()
       sources.turnState.ended.delete(run.runId)
       // agent.run already claimed a newer turn once this one's journal ended: that turn owns the thread now.
-      if (sources.turnState.active.get(threadId) !== run.runId) return Option.none<string>()
+      if (sources.turnState.active.get(threadId) !== run.runId) return after
       if (run.state === 'completed') {
         const detail = yield* kernel.invoke(runsGet, { runId: run.runId })
         const output = yield* decodeTurnOutput(detail.output)
-        if (yield* hasPending({ threadId, seenThrough: output.seenThrough, selfId: agent.participantId })) {
+        const left = yield* leftBy(turn, output, agent)
+        if (left.joining) {
           const next = WallClock.randomId()
           sources.turnState.active.set(threadId, next)
-          return Option.some(next)
+          return AfterTurn.Next({ runId: next })
         }
+        if (left.others.length > 0 && turn.readsAfter !== undefined) after = AfterTurn.Others({ messages: left.others, readsAfter: turn.readsAfter })
       }
 
       Turns.releaseClaim(sources, threadId, run.runId)
-      return Option.none<string>()
+      return after
     }),
   )
+
+/**
+ * Starts the turn that reads the messages a finished one left, as the first of their writers who may start one. Its own
+ * end looks after the rest. Messages of people who may start none stay on the thread for whoever does.
+ */
+const startForOthers = Effect.fn('agent-loop start turn for others')(function* (
+  threadId: string,
+  left: { readonly messages: ReadonlyArray<Message>; readonly readsAfter: number },
+) {
+  const kernel = yield* Kernel
+  const current = yield* CurrentInvocation
+  for (const participant of yield* TurnMessages.startersOf(left.messages, threadId)) {
+    const started = yield* kernel.invoke(agentRun, nextTurnOf(threadId, undefined)).pipe(
+      Effect.provideService(FollowsTurn, { readsAfter: left.readsAfter }),
+      withInvocation({ ...current, participant }),
+      Effect.as(true),
+      // Already answered: the queue started a turn for it first.
+      Effect.catchTag('NothingToRun', () => Effect.succeed(true)),
+      Effect.catchCause(cause =>
+        Effect.as(Effect.logInfo(`no turn started on thread ${threadId} for the messages ${participant.id} left waiting`, cause), false),
+      ),
+    )
+    if (started) return
+  }
+})
 
 /** Held by the one native turn a thread runs at a time, whichever server of the home started it. */
 const turnKeyOf = (threadId: string) => `${turnRunKind}:${threadId}`
@@ -246,9 +308,10 @@ const follow = (
       const startInput: MutableRunStart = { kind: turnRunKind, input: turn, threadId: turn.threadId, runId, exclusiveKey: turnKeyOf(turn.threadId) }
       if (input.parentRunId !== undefined) startInput.parentRunId = input.parentRunId
       const run = yield* kernel.invoke(runsStart, startInput)
-      const next = yield* continueOrRelease(sources, input.turn.threadId, run, input.agent)
-      if (Option.isNone(next)) return
-      runId = next.value
+      const next = yield* continueOrRelease(sources, turn, run, input.agent)
+      if (next._tag === 'Others') yield* startForOthers(turn.threadId, next)
+      if (next._tag !== 'Next') return
+      runId = next.runId
       // A follow-up is a new turn: it runs with the preset the thread has now, and with that preset's model when the
       // preset changed (a model the caller named stays).
       const { preset: previous, ...rest } = turn
@@ -337,8 +400,26 @@ const nextCliMove = Effect.fn('agent cli fallback')(function* (sources: AgentLoo
   return Option.isNone(move) ? null : { harness: move.value.harness, model: move.value.model }
 })
 
+interface HeldClaim {
+  threadId: string | undefined
+  runId: string | undefined
+}
+
+const giveBack = (sources: AgentLoopSources, held: HeldClaim) => {
+  if (held.threadId !== undefined && held.runId !== undefined) Turns.releaseClaim(sources, held.threadId, held.runId)
+  held.threadId = undefined
+  held.runId = undefined
+}
+
 /** `agent.run`'s implementation: the runtime a bare model or role names, else the native turn loop. */
 const startTurn = (sources: AgentLoopSources, call: typeof agentRun.input.Type) =>
+  Effect.suspend(() => {
+    const held: HeldClaim = { threadId: undefined, runId: undefined }
+    // A start that wrote no row gives the thread back: a claim left behind reads as a queued turn, and every later start joins it.
+    return startTurnHolding(sources, call, held).pipe(Effect.onExit(() => Effect.sync(() => giveBack(sources, held))))
+  })
+
+const startTurnHolding = (sources: AgentLoopSources, call: typeof agentRun.input.Type, held: HeldClaim) =>
   Effect.gen(function* () {
     const { settings, turnState } = sources
     const kernel = yield* Kernel
@@ -401,13 +482,12 @@ const startTurn = (sources: AgentLoopSources, call: typeof agentRun.input.Type) 
     }
     // Naming the default agent when it has no model, preset or harness of its own picks nothing: a caller echoing
     // what agents.list marked default (a composer before any pick) gets the same start as one naming no agent.
-    const ownsNothing = (id: string) => {
-      const entry = settings.agents.find(agent => agent.id === id)
-      return id === settings.defaultAgentId && entry !== undefined && entry.model === undefined && entry.presetId === undefined && entry.harness === undefined
-    }
-    // Nothing names a route or an agent: neither the call nor the thread. Only a person starting the thread from a surface
-    // runs on the installation's start choice ("Use for new threads", else its `defaultModel`), and the thread keeps it;
-    // anyone else is refused (owner, 2026-12-15: no turn starts without a model or an agent profile).
+    const ownsNothing = (id: string) => RanRoute.picksNothing(settings.agents.find(agent => agent.id === id))
+    // Nothing names a route or an agent: neither the call nor the thread. A thread that ran before goes on with the model
+    // it last answered on, whoever starts the turn (ask a41krges); it is read each time, never saved. Else only a person
+    // starting the thread from a surface runs on the installation's start choice ("Use for new threads", else its
+    // `defaultModel`), and the thread keeps it; anyone else is refused (owner, 2026-12-15: no turn starts without a model
+    // or an agent profile).
     const unchosen =
       input.route === undefined &&
       savedRoute === undefined &&
@@ -415,8 +495,10 @@ const startTurn = (sources: AgentLoopSources, call: typeof agentRun.input.Type) 
       (named === undefined || ownsNothing(named)) &&
       Option.isNone(overrides.model)
     const person = unchosen ? yield* callerIsPerson : false
-    const startRoute = person ? ((yield* ThreadSettings.startRoute) ?? settings.startRoute) : undefined
-    if (startRoute !== undefined) {
+    const last = unchosen && RanRoute.namesNoModel(settings, overrides) ? yield* RanRoute.of(input.threadId) : undefined
+    if (last?.runtime !== undefined) return yield* handoff({ ...input, agent: last.runtime, route: last.route })
+    const startRoute = last?.route ?? (person ? ((yield* ThreadSettings.startRoute) ?? settings.startRoute) : undefined)
+    if (startRoute !== undefined && last === undefined) {
       // A CLI's model (`codex/gpt-6-sol`) runs on that CLI: its runtime serves the turn on that route.
       const runtime = (yield* kernel.invoke(agentsList, {})).find(agent => agent.external === true && startRoute.model.startsWith(`${agent.id}/`))
       if (runtime !== undefined) {
@@ -492,30 +574,40 @@ const startTurn = (sources: AgentLoopSources, call: typeof agentRun.input.Type) 
     const route = asked ?? (startRoute !== undefined && model === startRoute.model ? startRoute : undefined)
     // The route the thread keeps when it has none: the call's, or the start choice a person's turn ran on.
     const pickedRoute = input.route ?? (asked === undefined ? route : undefined)
-    const threadChose = savedRoute !== undefined || Option.isSome(overrides.model) || threadAgent !== undefined
+    // The model it last answered on is followed, not kept: saving it would pin a thread that later moves.
+    const threadChose = savedRoute !== undefined || Option.isSome(overrides.model) || threadAgent !== undefined || last !== undefined
     const kept = switched ? explicitRoute : threadChose ? undefined : keptOf({ route: pickedRoute, model: input.model })
     const thread = yield* kernel.invoke(threadsGet, { thread: input.threadId })
     // The caller's message is posted under the claim, once nothing refuses the turn: a refused run leaves no message.
     const post = (message: NonNullable<typeof input.message>) =>
       Effect.map(kernel.invoke(messagesSend, { thread: thread.id, parts: message.parts }), posted => ({ messageId: posted.id }))
+    const follows = yield* FollowsTurn
     const claimed = yield* turnState.lockFor(thread.id).withPermit(
       Effect.gen(function* () {
         const running = yield* Turns.runningTurn(sources, thread.id)
         const joins = Option.isSome(running)
         const posted = input.message === undefined || (joins && input.message.postWhenJoined === false) ? {} : yield* post(input.message)
         if (joins) return { _tag: 'Joined' as const, ...running.value, posted }
-        const since = yield* lastOwnSeq(thread.id, agent)
-        const pending = yield* hasPending({ threadId: thread.id, seenThrough: since, selfId: agent.participantId })
+        const end = yield* threadEnd(thread.id, agent)
+        const pending =
+          follows === undefined
+            ? yield* hasPending({ threadId: thread.id, seenThrough: end.own, selfId: agent.participantId })
+            : TurnMessages.waits((yield* kernel.invoke(messagesList, { thread: thread.id, cursor: follows.readsAfter, limit: 500 })).messages, {
+                after: follows.readsAfter,
+                selfId: agent.participantId,
+              })
         // A retry answers the thread as it stands: any input at all, answered or not, is enough to run on.
         const runnable = pending || (input.retry === true && (yield* hasPending({ threadId: thread.id, seenThrough: 0, selfId: agent.participantId })))
         if (!runnable) return yield* new NothingToRun({ thread: thread.id, hint: nothingToRunHint })
 
         const runId = input.runId ?? WallClock.randomId()
         turnState.active.set(thread.id, runId)
+        held.threadId = thread.id
+        held.runId = runId
         if (kept !== undefined) yield* keepChoice(thread.id, kept)
         if (switchedAgent !== undefined) yield* keepAgent(thread.id, switchedAgent)
 
-        return { _tag: 'Claimed' as const, runId, posted }
+        return { _tag: 'Claimed' as const, runId, posted, readsAfter: follows?.readsAfter ?? end.newest }
       }),
     )
     // Where this turn's events begin on the durable bus, read before anything publishes one: a watcher that subscribes
@@ -528,6 +620,7 @@ const startTurn = (sources: AgentLoopSources, call: typeof agentRun.input.Type) 
       agent: agent.id,
       model,
       user: caller.participant,
+      readsAfter: claimed.readsAfter,
       project: thread.project,
       requestedModel: route?.model ?? input.model ?? null,
       ...(input.reasoningEffort === undefined ? {} : { reasoningEffort: input.reasoningEffort }),
@@ -547,13 +640,13 @@ const startTurn = (sources: AgentLoopSources, call: typeof agentRun.input.Type) 
       deferDrive: true,
     }
     if (input.parentRunId !== undefined) created.parentRunId = input.parentRunId
-    // A start that wrote no row gives the thread back: a claim left behind reads as a queued turn, and every later start joins it.
-    const journaled = yield* journalTurn(sources, created, turnKeyOf(thread.id)).pipe(
-      Effect.onExit(exit =>
-        exit._tag === 'Success' && exit.value.runId === claimed.runId ? Effect.void : Effect.sync(() => Turns.releaseClaim(sources, thread.id, claimed.runId)),
-      ),
-    )
-    if (journaled.runId !== claimed.runId) return { runId: journaled.runId, started: false, state: journaled.state, eventsFrom, ...claimed.posted }
+    const journaled = yield* journalTurn(sources, created, turnKeyOf(thread.id))
+    if (journaled.runId !== claimed.runId) {
+      giveBack(sources, held)
+      return { runId: journaled.runId, started: false, state: journaled.state, eventsFrom, ...claimed.posted }
+    }
+    held.threadId = undefined
+    held.runId = undefined
     if (input.wait !== true) {
       yield* Effect.forkIn(follow(sources, withParent({ runId: claimed.runId, turn, agent }, input.parentRunId)), sources.forkScope)
       return { runId: claimed.runId, started: true, state: 'queued' as const, eventsFrom, ...claimed.posted }
@@ -568,6 +661,16 @@ const startTurn = (sources: AgentLoopSources, call: typeof agentRun.input.Type) 
         }),
       ),
     )
+    // The caller waits for this turn alone; what it left for others starts beside it.
+    if (run.state === 'completed')
+      yield* Effect.gen(function* () {
+        const detail = yield* kernel.invoke(runsGet, { runId: run.runId })
+        const { others } = yield* leftBy(turn, yield* decodeTurnOutput(detail.output), agent)
+        if (others.length > 0) yield* startForOthers(thread.id, { messages: others, readsAfter: claimed.readsAfter })
+      }).pipe(
+        Effect.catchCause(cause => Effect.logWarning('what a finished turn left unread was not checked; send the message again', cause)),
+        Effect.forkIn(sources.forkScope),
+      )
 
     return { runId: run.runId, started: true, state: run.state, eventsFrom, ...claimed.posted }
   }).pipe(Effect.catchTag(runErrorTags, runsFailure))

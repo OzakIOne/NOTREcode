@@ -112,6 +112,66 @@
           "recordings": ["plugins/tweet-context/artifacts/animations-frames.txt"]
         }
       }
+    },
+    {
+      "id": "page-video",
+      "title": "The video a public page holds, saved as an artifact",
+      "summary": "animations.save reads a page's own HTML only (a direct video file, <video src>, <source src>, og:video or a JSON-LD VideoObject.contentUrl) and saves one of those videos with artifacts.put, so animations.frames reads the whole animation instead of a few stills. It reaches the network and stores a file, so it takes the queue right as artifacts.put does. The address guard checks the page and every redirect hop; the body streams into a temporary file under the byte, time and media-type limits (the announced length first, then the bytes counted while streaming, the type read from the bytes), and a cut or refused download leaves no artifact. The answer lists at most 50 of the videos a page names and says how many it left out, while `pick` still searches every one; none, a sign-in wall, HLS/DASH and DRM refuse with what was found and the one next step. animations.frames reads the artifact through artifacts.get into a folder scoped to the call, never into the workspace. The tool has a CLI form (`notre animations save <url>`); its recording, and with it the cli surface, is ^vdsav003 in plans/work/video-download.md.",
+      "surfaces": ["agent", "mcp"],
+      "operations": ["animations.save", "animations.frames"],
+      "settings": ["tweet-context.ffmpeg", "tweet-context.videos.maxBytes"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/tweet-context/test/videos.test.ts",
+          "test": "saves a direct video file address as an artifact and names where it came from"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/tweet-context/test/videos.test.ts",
+          "test": "finds the video in each of the four places a page names one"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/tweet-context/test/videos.test.ts",
+          "test": "answers every video of a page, saves none of them, then saves the one pick names"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/tweet-context/test/videos.test.ts",
+          "test": "refuses what it cannot save with a reason and the one next step, storing nothing"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/tweet-context/test/videos.test.ts",
+          "test": "names what the refusal found: the private address a redirect pointed at"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/tweet-context/test/videos.test.ts",
+          "test": "keeps a last segment that is not valid percent-encoding as it is, instead of failing after the download"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/tweet-context/test/videos.test.ts",
+          "test": "answers at most 50 of the videos a page names, says how many were left out, and still saves the one pick names"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/tweet-context/test/videos.test.ts",
+          "test": "refuses a viewer before the page is requested, and saves for a member who may queue"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/tweet-context/test/videos.test.ts",
+          "test": "reads a saved video through artifacts.get, and refuses one it cannot read instead of guessing a path"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/tweet-context/test/ffmpeg.system.test.ts",
+          "test": "saves the video a public page holds and reads its animation back from the artifact"
+        }
+      ]
     }
   ]
 }

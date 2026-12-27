@@ -1,0 +1,148 @@
+{
+  "plugin": "browser-use",
+  "features": [
+    {
+      "id": "own-chrome",
+      "title": "Agents use your own Chrome on the sites you list",
+      "summary": "An agent opens a page of a listed site in a tab of its own, with your sign-ins, through the OpenCode Browse command and extension. It reads the page as an outline and clicks, types, chooses and scrolls with named actions; no operation runs code in the page. An empty list allows nothing. Turn on Browser use in Settings, Plugins, and follow its set-up; `notre chrome status` names the next step.",
+      "surfaces": ["agent", "mcp", "web"],
+      "operations": [
+        "chrome.status",
+        "chrome.open",
+        "chrome.read",
+        "chrome.click",
+        "chrome.fill",
+        "chrome.choose",
+        "chrome.press",
+        "chrome.scroll",
+        "chrome.wait",
+        "chrome.back",
+        "chrome.picture"
+      ],
+      "settings": ["browser-use.sites", "browser-use.command"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/browser-use/test/sessions.test.ts",
+          "test": "is refused while no site is listed, and on a site that is not"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/browser-use/test/sessions.test.ts",
+          "test": "reads, chooses, scrolls, waits, goes back and takes a picture"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/browser-use/test/set-up.test.ts",
+          "test": "ticks each step when it is done, and names the one that is next"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/browser-use/test/own-chrome.system.test.ts",
+          "test": "is turned on, set up, asked and stopped from the page"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/browser-use/artifacts/set-up-desktop.webp",
+          "phone": "plugins/browser-use/artifacts/set-up-phone.webp"
+        }
+      ],
+      "evidence": {
+        "web": {
+          "scenes": ["browser-use-acting"],
+          "screenshots": ["plugins/browser-use/artifacts/set-up-desktop.webp", "plugins/browser-use/artifacts/set-up-phone.webp"],
+          "recordings": []
+        }
+      }
+    },
+    {
+      "id": "asked-first",
+      "title": "You are asked before the first page and before each button",
+      "summary": "A card above the message box of the thread shows the button's words and the site, and waits two minutes for your yes, which covers that one press; no answer is a no. On a page with a password, code or card field the agent cannot act and hands you the tab. Meanwhile the thread stands under Needs you, with its count and an inbox row. A yes counts only while the page is unchanged; a page that keeps changing ends in a refusal, not in more questions. What looks like paying or sending is marked, as a best effort, and asks first as a link or a choice in a list too; other links and choices go through without a question.",
+      "surfaces": ["web"],
+      "operations": ["chrome.session", "chrome.answer", "chrome.handOver"],
+      "evidence": {
+        "web": {
+          "scenes": ["browser-use-first-question", "browser-use-button-phone", "browser-use-acting", "browser-use-handed-over"],
+          "screenshots": [
+            "plugins/browser-use/artifacts/question-desktop.webp",
+            "plugins/browser-use/artifacts/question-phone.webp",
+            "plugins/browser-use/artifacts/button-desktop.webp",
+            "plugins/browser-use/artifacts/button-phone.webp",
+            "plugins/browser-use/artifacts/pay-desktop.webp",
+            "plugins/browser-use/artifacts/pay-phone.webp"
+          ],
+          "recordings": []
+        }
+      },
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/browser-use/test/sessions.test.ts",
+          "test": "opens a link at once, and shows a button to the owner first"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/browser-use/test/sessions.test.ts",
+          "test": "is not done after a yes when ${what} changed meanwhile (${name})"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/browser-use/test/sessions.test.ts",
+          "test": "on a page that keeps changing by itself ends in a clear refusal, not in one question after another"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/browser-use/test/attention.test.ts",
+          "test": "puts its thread under “Needs you”, in the count and in the inbox, until the answer; each question anew"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/browser-use/test/session-card.effect.test.ts",
+          "test": "answers the question it shows, by its number"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/browser-use/artifacts/question-desktop.webp",
+          "phone": "plugins/browser-use/artifacts/question-phone.webp"
+        }
+      ]
+    },
+    {
+      "id": "lasting-stop",
+      "title": "One press stops the agent until you say go on",
+      "summary": "Cancel in Chrome's bar, closing the tab, or Stop using Chrome on the card closes your Chrome to that thread. Only you lift it, with Let it ask again on the card: no agent, automation, plan step, MCP client or command line can.",
+      "surfaces": ["web"],
+      "operations": ["chrome.stop", "chrome.goOn"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/browser-use/test/sessions.test.ts",
+          "test": "is lifted by nobody but the owner on the page"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/browser-use/test/sessions.test.ts",
+          "test": "lasts when they press Cancel in Chrome between two actions"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/browser-use/test/plan-step.test.ts",
+          "test": "cannot lift their stop from one of its steps"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/browser-use/artifacts/stopped-desktop.webp",
+          "phone": "plugins/browser-use/artifacts/stopped-phone.webp"
+        }
+      ],
+      "evidence": {
+        "web": {
+          "scenes": ["browser-use-stopped", "browser-use-stopped-phone"],
+          "screenshots": ["plugins/browser-use/artifacts/stopped-desktop.webp", "plugins/browser-use/artifacts/stopped-phone.webp"],
+          "recordings": []
+        }
+      }
+    }
+  ]
+}

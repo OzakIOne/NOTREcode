@@ -13,11 +13,18 @@ archiving or purging a thread closes its browser and removes its profile.
 
 It never falls back to the browser you are signed into: the profile is a fresh directory under the system temp
 directory (or `profileRoot`), and a browser it cannot start is a refusal that names the fix. Navigating off loopback
-asks a person first (`Verdict.ask`): leaving this machine is a decision, never a default.
+asks a person first (`Verdict.ask`): leaving this machine is a decision, never a default. Only `http:` and `https:`
+addresses open. The address is checked again after each call and before the next one: when a redirect, a link or a script
+took the page to a host nobody approved, the browser goes to an empty page and the call is refused with that address. An
+approved host stays approved until the thread's browser closes. The check looks at where the page is, so the request that
+led there was already sent; what a page loads by itself (images, frames, scripts) is not checked.
 
 The browser runs in a child, `src/sidecar.ts`: a checkout starts that file, an installed `notre` starts itself again as
 `notre __browser-sidecar <profile>`. Both load `playwright-core` when the first page opens, and an ended child refuses the
 call at once with its last line of stderr.
+
+When the browser program itself is missing, `browser.navigate` answers with one command that installs exactly the version
+this installation uses and leaves the browsers of other projects in place. It needs `npx`, no checkout, and a person's yes.
 
 ## Operations
 

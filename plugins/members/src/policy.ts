@@ -16,6 +16,8 @@ export interface CustomRole {
 
 export interface ThreadSetting {
   readonly visibility: Visibility
+  /** Nobody chose the visibility: the thread is only named here for its grants, approvals or rules. */
+  readonly unchosen?: true
   readonly grants: ReadonlyArray<ThreadGrant>
   /** Absent: `everyone` (D39). */
   readonly approvals?: ApprovalPolicy
@@ -40,6 +42,12 @@ export interface ThreadFacts {
   readonly id: string
   readonly project: string | null
   readonly createdBy: string
+  /** The threads it was made from (forked, delegated, handed off…), nearest first; absent for a thread made from none. */
+  readonly above?: ReadonlyArray<string>
+  /** The way up is not known in full: it breaks off, or is longer than one read follows. */
+  readonly aboveUnknown?: true
+  /** Of a thread an agent made: the thread it works for, and those above it up to the first a person made. Their people keep it. */
+  readonly worksFor?: ReadonlyArray<Pick<ThreadFacts, 'id' | 'createdBy'>>
 }
 
 /**
@@ -53,6 +61,16 @@ export const defaultOperationRights = {
   'threads.tree': 'read',
   'threads.model': 'read',
   'threads.replay': 'read',
+  'threads.turns': 'read',
+  // What a thread plans, works on and changed: its words as much as its messages are.
+  'todos.get': 'read',
+  'workstream.thread': 'read',
+  'reviews.waiting': 'read',
+  'reviews.changes': 'read',
+  'reviews.threadDiff': 'read',
+  'workspaces.diff': 'read',
+  'workspaces.paths': 'read',
+  'workspaces.status': 'read',
   'threads.diff': 'read',
   'threads.access': 'read',
   'messages.list': 'read',
@@ -70,6 +88,30 @@ export const defaultOperationRights = {
   'runs.timeline': 'read',
   'runs.children': 'read',
   'runs.inspect': 'read',
+  // What its agent did, saw and said, its goals and plans. The reads that may leave out the thread, name a goal, a plan
+  // or a folder instead, or list over many threads are decided in thread-content.ts and thread-lists.ts.
+  'browser.console': 'read',
+  'browser.network': 'read',
+  'browser.screenshot': 'read',
+  'browser.snapshot': 'read',
+  'catchUp.recap': 'read',
+  'checkpoints.list': 'read',
+  'delegation.callSubagents': 'read',
+  'delegation.pageTurnChildren': 'read',
+  'delegation.turnChildren': 'read',
+  'delegation.threadBackgroundJobs': 'read',
+  'delegation.threadSubagents': 'read',
+  'goals.watch': 'read',
+  'plans.watch': 'read',
+  'handoff.brief': 'read',
+  'notreui.closed.watch': 'read',
+  'notreui.state.get': 'read',
+  'thread.pullRequest.list': 'read',
+  'turns.summary': 'read',
+  'ui.contextCards': 'read',
+  'ui.threadBands': 'read',
+  'runs.replay': 'read',
+  'shareLinks.preview': 'read',
   // Shared drafts: decided on the thread the draft belongs to, resolved through `drafts.get` (a draft linked to no
   // thread is a guest's refusal, never an open document).
   'drafts.get': 'read',
@@ -79,6 +121,10 @@ export const defaultOperationRights = {
   'drafts.open': 'queue',
   // Claiming a revision is the first half of a send from the shared composer: whoever may send may claim.
   'drafts.claim': 'queue',
+  // The caller's own unsent text on a thread it may read; the operation answers nobody else's.
+  'drafts.kept': 'read',
+  'drafts.keep': 'read',
+  'drafts.keptWatch': 'read',
   'drafts.snapshot': 'manage',
   'drafts.remove': 'manage',
   // Spaces: decided on the scope the space belongs to, resolved through `spaces.scopeOf` (a thread's rights, a project
@@ -121,6 +167,9 @@ export const defaultOperationRights = {
   'annotations.reveal': 'comment',
   'annotations.send': 'queue',
   'annotations.discuss': 'comment',
+  // Read from the thread's messages, so whoever reads those reads its own among them.
+  'annotations.sent': 'read',
+  'accounts.next': 'read',
   'messages.send': 'queue',
   // The thread's message queue (multiplayer M9): a queued message is a send that waits for the turn, and sending one now
   // is a steer or a new turn.
@@ -130,6 +179,139 @@ export const defaultOperationRights = {
   'agent.queue.remove': 'queue',
   'agent.queue.move': 'queue',
   'agent.queue.transfer': 'queue',
+  // What it plans, when it wakes, its workspace, its asks and its reviews change with the thread. The ones whose input
+  // names a trigger, an ask, a review or a queued landing are decided on the thread it belongs to (thread-writes.ts).
+  'todos.write': 'steer',
+  'triggers.create': 'steer',
+  'triggers.update': 'steer',
+  'triggers.enable': 'steer',
+  'triggers.disable': 'steer',
+  'triggers.remove': 'steer',
+  'triggers.fire': 'steer',
+  'wake.me': 'steer',
+  'workspaces.create': 'steer',
+  'workspaces.snapshot': 'steer',
+  'workspaces.repairBase': 'steer',
+  'workspaces.stack': 'steer',
+  'workspaces.stackDrop': 'steer',
+  'workspaces.startThread': 'steer',
+  'workspaces.integrate': 'approve',
+  'workspaces.landReady': 'approve',
+  'workspaces.landAll': 'approve',
+  'workspaces.stackLand': 'approve',
+  'workspaces.remove': 'manage',
+  'landing.enqueue': 'approve',
+  'integrations.enqueue': 'approve',
+  'integrations.dismiss': 'approve',
+  'integrations.cancel': 'approve',
+  'integrations.retry': 'approve',
+  'workstream.link': 'steer',
+  'workstream.start': 'queue',
+  'workstream.unlink': 'steer',
+  'workstream.asks.capture': 'steer',
+  'workstream.asks.merge': 'steer',
+  'workstream.asks.close': 'steer',
+  'workstream.asks.built': 'steer',
+  'workstream.asks.subject': 'steer',
+  'workstream.asks.export': 'steer',
+  'reviews.accept': 'approve',
+  'reviews.reject': 'approve',
+  'reviews.requestChanges': 'approve',
+  'reviews.comment': 'comment',
+  'reviews.markViewed': 'read',
+  // Its goals, plans, questions, files and tools: work done in the thread. The ones whose input names a goal, a plan, a
+  // question, a landing or a folder, or leaves out the calling thread, are decided on the thread it stands for (thread-work.ts).
+  'threads.side.open': 'read',
+  // The read of the thread inside this operation is the real guard; this right only holds if that read ever changes.
+  'threads.side.ask': 'read',
+  'notreui.saved.save': 'read',
+  'viewer.open': 'read',
+  'threads.subscribe': 'read',
+  'threads.side.promote': 'queue',
+  'animations.save': 'queue',
+  'artifacts.put': 'queue',
+  'artifacts.copyNamed': 'queue',
+  'artifacts.deliver': 'queue',
+  'whiteboard.create': 'queue',
+  'drafts.create': 'queue',
+  'drafts.append': 'queue',
+  'notreui.state.put': 'queue',
+  'questions.ask': 'steer',
+  'questions.escalate': 'steer',
+  'questions.link': 'steer',
+  'questions.unlink': 'steer',
+  'goals.create': 'steer',
+  'goals.block': 'steer',
+  'goals.complete': 'steer',
+  'goals.extend': 'steer',
+  'goals.pause': 'steer',
+  'goals.resume': 'steer',
+  'goals.update': 'steer',
+  'plans.start': 'steer',
+  'plans.cancel': 'steer',
+  'plans.extend': 'steer',
+  'plans.pause': 'steer',
+  'plans.resume': 'steer',
+  'projectScripts.run': 'steer',
+  'bestof.start': 'steer',
+  'swarm.start': 'steer',
+  'backlog.start': 'steer',
+  'backlog.startSelection': 'steer',
+  'prSteward.watch': 'steer',
+  'prSteward.check': 'steer',
+  'prSteward.stop': 'steer',
+  'delegation.resolve': 'steer',
+  'threads.mute': 'steer',
+  'agent.threadRoute': 'steer',
+  'agent.external.sessions.wake': 'steer',
+  'accounts.useForThread': 'steer',
+  'models.route.set': 'steer',
+  'context.compact': 'steer',
+  'checkpoints.create': 'steer',
+  'checks.run': 'steer',
+  'runs.fork': 'steer',
+  'runs.skip': 'steer',
+  'runs.compensate': 'steer',
+  'references.attach': 'steer',
+  'references.detach': 'steer',
+  'browser.navigate': 'steer',
+  'browser.click': 'steer',
+  'browser.fill': 'steer',
+  'browser.close': 'steer',
+  'chatBridge.catchUp': 'steer',
+  'vcs.abandon': 'steer',
+  'vcs.bookmark.set': 'steer',
+  'vcs.describe': 'steer',
+  'vcs.duplicate': 'steer',
+  'vcs.edit': 'steer',
+  'vcs.fetch': 'steer',
+  'vcs.new': 'steer',
+  'vcs.rebase': 'steer',
+  'vcs.revert': 'steer',
+  'vcs.tag.set': 'steer',
+  'vcs.undo': 'steer',
+  // Fetches a pull request into the repository, and lets go of an export a thread holds.
+  'vcs.pullRequest.refs': 'steer',
+  'vcs.snapshot.release': 'steer',
+  'plans.approve': 'approve',
+  'plans.reject': 'approve',
+  'envelopes.create': 'approve',
+  'thread.pullRequest.open': 'approve',
+  'prSteward.merge': 'approve',
+  'swarm.land': 'approve',
+  'landing.drop': 'approve',
+  'landing.requeue': 'approve',
+  'vcs.push': 'approve',
+  'threads.setProject': 'manage',
+  'threads.purge': 'manage',
+  'runs.prune': 'manage',
+  'chatBridge.bind': 'manage',
+  'chatBridge.move': 'manage',
+  'chatBridge.unbind': 'manage',
+  'chatBridge.route': 'manage',
+  'chatBridge.pause': 'manage',
+  'chatBridge.resume': 'manage',
+  'hosting.export': 'manage',
   'agent.queue.send': 'steer',
   'agent.queue.sendAll': 'steer',
   'agent.queue.pause': 'steer',
@@ -141,6 +323,8 @@ export const defaultOperationRights = {
   'agent.steer': 'steer',
   'agent.steer.deliver': 'steer',
   'agent.interrupt': 'steer',
+  'agent.backgroundCommands': 'read',
+  'agent.stopBackgroundCommand': 'steer',
   'agent.mode': 'steer',
   'agent.delegate': 'steer',
   'threads.handoff': 'steer',
@@ -208,6 +392,10 @@ const sharingOperations = new Set([
   'shareLinks.summarize',
   'shareLinks.download',
   'chatBridge.guests',
+  // A chat channel or another installation gets the thread itself.
+  'chatBridge.bind',
+  'chatBridge.move',
+  'hosting.export',
 ])
 
 const builtinPatterns = {
@@ -325,8 +513,37 @@ export interface DecideOptions {
   readonly defaultVisibility: Visibility
 }
 
-const settingOf = (options: { readonly snapshot: Snapshot; readonly thread: ThreadFacts; readonly defaultVisibility: Visibility }): ThreadSetting =>
-  options.snapshot.threads.get(options.thread.id) ?? { visibility: options.defaultVisibility, grants: [] }
+/** Whether any thread is private: by the default, or because somebody chose it. */
+const keepsPrivate = (options: { readonly snapshot: Snapshot; readonly defaultVisibility: Visibility }): boolean =>
+  options.defaultVisibility === 'private' || options.snapshot.threads.values().some(setting => setting.visibility === 'private' && setting.unchosen !== true)
+
+const chosenFor = (snapshot: Snapshot, thread: string): ThreadSetting | undefined => {
+  const setting = snapshot.threads.get(thread)
+  return setting === undefined || setting.unchosen === true ? undefined : setting
+}
+
+/** Whether a changed setting may open the threads below this one, which follow it while nobody chose for them. */
+const opensBelow = (options: { readonly before: Snapshot; readonly after: Snapshot; readonly thread: string }): boolean => {
+  const before = chosenFor(options.before, options.thread)?.visibility
+  const after = chosenFor(options.after, options.thread)?.visibility
+
+  return before !== after && after !== 'private'
+}
+
+const settingOf = (options: { readonly snapshot: Snapshot; readonly thread: ThreadFacts; readonly defaultVisibility: Visibility }): ThreadSetting => {
+  const chosen = (thread: string) => chosenFor(options.snapshot, thread)
+  const own = chosen(options.thread.id)
+  if (own !== undefined) return own
+  const named: ThreadSetting = { grants: [], ...options.snapshot.threads.get(options.thread.id), visibility: options.defaultVisibility, unchosen: true }
+  // It holds what the thread above it says: while nobody chose for it, it is as private as the nearest one chosen.
+  const source = options.thread.above?.map(chosen).find(setting => setting !== undefined)
+  // What is not known above it counts as private.
+  const kept = source === undefined ? options.thread.aboveUnknown === true : source.visibility === 'private'
+  if (!kept) return named
+
+  // A project rule shares new threads of the project, not what a thread kept private leads to.
+  return { ...named, visibility: 'private', grants: named.grants.filter(grant => grant.via !== 'project-rule') }
+}
 
 /**
  * The rule, in order: a guest is decided by its invitation's grant on the thread it names — with or without an
@@ -355,9 +572,14 @@ const decide = (options: DecideOptions): Decision => {
     if (membership !== undefined && options.thread.createdBy === options.subject) return allow
     const setting = settingOf({ snapshot: options.snapshot, thread: options.thread, defaultVisibility: options.defaultVisibility })
     const right = options.right
-    if (right !== undefined && setting.grants.some(grant => grantHolds(options.snapshot, grant.participant, options.subject) && grant.rights.includes(right)))
-      return allow
-    if (setting.visibility === 'private')
+    const granted = (grants: ReadonlyArray<ThreadGrant>) =>
+      right !== undefined && grants.some(grant => grantHolds(options.snapshot, grant.participant, options.subject) && grant.rights.includes(right))
+    if (granted(setting.grants)) return allow
+    // The people of the thread an agent made it for are not shut out of it while nobody chose for it; their role still decides, below.
+    const theirs = (options.thread.worksFor ?? []).some(
+      thread => thread.createdBy === options.subject || granted(options.snapshot.threads.get(thread.id)?.grants ?? []),
+    )
+    if (setting.visibility === 'private' && !(setting.unchosen === true && theirs))
       return deny(
         `thread ${options.thread.id} is private and ${options.subject} has no ${right ?? 'access'} grant on it; ask its creator or an admin of ${org.id} to run \`notre threads share ${options.thread.id} --with ${options.subject}\``,
       )
@@ -423,6 +645,59 @@ const reportingChain = (options: {
   return next === null || seen.includes(next) ? seen : reportingChain({ snapshot: options.snapshot, org: options.org, from: next, seen })
 }
 
+/** A person this installation has no account for: a guest, or someone another installation vouches for. */
+interface Subject {
+  readonly id: string
+  readonly outside: boolean
+}
+
+/** Whether `writer` holds every role right `reader` holds, organization by organization and project by project. */
+const rolesCover = (options: { readonly snapshot: Snapshot; readonly writer: string; readonly reader: string }) => {
+  const { snapshot, writer, reader } = options
+  const theirs = snapshot.memberships.filter(row => row.participant === reader || row.participant === writer)
+
+  return theirs.every(({ org, project }) => {
+    const held = membershipOf(snapshot, { org, subject: reader, project })?.role
+    const own = membershipOf(snapshot, { org, subject: writer, project })?.role
+    if (held === undefined || held === own || own === 'owner') return true
+    if (isAdminRole(held) || own === undefined) return false
+    const patterns = patternsOf(snapshot, { org, role: own })
+
+    return (
+      own === 'admin' || patternsOf(snapshot, { org, role: held }).every(needed => patterns.some(pattern => pattern === needed || matches(pattern, needed)))
+    )
+  })
+}
+
+/**
+ * Whether what `writer` writes may join a turn that runs for `reader` (owner 2026-12-26): only when the writer may do
+ * all the reader may, on the thread and by role, since the turn acts for the reader. `reader` undefined is a turn that
+ * runs for no person, which nothing narrows. Someone from outside never covers someone from here.
+ */
+const joinsTurnOf = (options: {
+  readonly snapshot: Snapshot
+  readonly writer: Subject
+  readonly reader: Subject | undefined
+  readonly installationOwners: ReadonlySet<string>
+  readonly thread: ThreadFacts
+  readonly defaultVisibility: Visibility
+  readonly defaultApprovals?: ApprovalPolicy
+}): boolean => {
+  const { snapshot, writer, reader, installationOwners } = options
+  if (installationOwners.has(writer.id) || (!writer.outside && !enforced(snapshot))) return true
+  if (reader === undefined || installationOwners.has(reader.id) || (writer.outside && !reader.outside)) return false
+  if (asksApproval({ ...options, subject: writer.id }) && !asksApproval({ ...options, subject: reader.id })) return false
+  const setting = settingOf(options)
+  // Someone from outside holds what was shared with them and nothing else, whatever this installation leaves open.
+  const held = (subject: Subject): ReadonlyArray<Right> =>
+    subject.outside
+      ? setting.grants.filter(grant => grantMatches(grant.participant, subject.id)).flatMap(grant => grant.rights)
+      : threadRights({ ...options, subject: subject.id })
+  const own = held(writer)
+
+  return held(reader).every(right => own.includes(right)) && rolesCover({ snapshot, writer: writer.id, reader: reader.id })
+}
+
 export const Policy = {
   subjectOf,
   enforced,
@@ -453,6 +728,9 @@ export const Policy = {
   threadRights,
   roleIn,
   settingOf,
+  keepsPrivate,
+  opensBelow,
   approvalPolicyOf,
   asksApproval,
+  joinsTurnOf,
 }

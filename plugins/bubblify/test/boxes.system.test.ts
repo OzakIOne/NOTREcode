@@ -64,8 +64,8 @@ type Shot = ReturnType<typeof shootInto>
 const appsFollowTheirDrag = (page: Page, project: string, shot: Shot) =>
   Effect.gen(function* () {
     yield* runPageCommand({ page, command: 'page.layout.projectscope', input: { on: true } })
-    // The registry's order: VCS history's plugin registers its kinds first.
-    yield* seeApps(page, ['vcs-history', 'threads'])
+    // The registry's order: VCS history's plugin registers its kinds first, Projects last.
+    yield* seeApps(page, ['vcs-history', 'threads', 'projects'])
     yield* hidePairing(page)
 
     // VP25: with VCS shown, a bubble press brings Threads forward.
@@ -86,21 +86,21 @@ const appsFollowTheirDrag = (page: Page, project: string, shot: Shot) =>
     yield* seeAttached(page, `${app('vcs-history')}[data-drop="before"]`)
     yield* shot(page, 'project-apps-desktop-02-dragging.png')
     yield* Effect.promise(() => page.mouse.up())
-    yield* seeApps(page, ['threads', 'vcs-history'])
+    yield* seeApps(page, ['threads', 'vcs-history', 'projects'])
     yield* shot(page, 'project-apps-desktop-03-reordered.png')
     // The drop wrote the layout, not only the column: the shell carries the layout's order back on the page.
-    yield* seeAttached(page, 'html[data-layout-apps=\'["threads","vcs-history"]\']')
+    yield* seeAttached(page, 'html[data-layout-apps=\'["threads","vcs-history","projects"]\']')
 
     // The order is the layout's: "Apps" is saved with it, "Plain" saved from it then clears it (the registry's order
     // again). A switch keeps the arrangement it leaves in the layout it leaves, so each keeps its own order.
     yield* runPageCommand({ page, command: 'page.layout.preset.save', input: { name: 'Apps' } })
     yield* runPageCommand({ page, command: 'page.layout.preset.save', input: { name: 'Plain' } })
     yield* runPageCommand({ page, command: 'page.layout.apps', input: {} })
-    yield* seeApps(page, ['vcs-history', 'threads'])
+    yield* seeApps(page, ['vcs-history', 'threads', 'projects'])
     yield* runPageCommand({ page, command: 'page.layout.preset.apply', input: { name: 'Apps' } })
-    yield* seeApps(page, ['threads', 'vcs-history'])
+    yield* seeApps(page, ['threads', 'vcs-history', 'projects'])
     yield* runPageCommand({ page, command: 'page.layout.preset.apply', input: { name: 'Plain' } })
-    yield* seeApps(page, ['vcs-history', 'threads'])
+    yield* seeApps(page, ['vcs-history', 'threads', 'projects'])
   })
 
 /** The bubbles scroll inside their half of the rail, so its foot stays in it; the second column hangs on the rail's edge. */

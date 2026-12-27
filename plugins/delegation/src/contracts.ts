@@ -151,9 +151,13 @@ export const delegationLineage = defineOperation({
   id: 'delegation.lineage',
   kind: 'query',
   description:
-    'Internal to presence: the coordinator turn (`parentRunId`) that delegated each of these runs, for the runs a delegation started within a turn. Not exposed. Read-only.',
+    'Internal: the coordinator turn (`parentRunId`) that delegated each of these runs, for the runs a delegation started within a turn, and the thread each delegated run was given (`children`), also before it starts. Not exposed. Read-only.',
   input: Schema.Struct({ runIds: Schema.Array(Schema.String).check(Schema.isMaxLength(100)) }),
-  output: Schema.Struct({ lineage: Schema.Array(Schema.Struct({ runId: Schema.String, parentRunId: Schema.String })) }),
+  output: Schema.Struct({
+    lineage: Schema.Array(Schema.Struct({ runId: Schema.String, parentRunId: Schema.String })),
+    /** The thread each of these runs was given, also before the run starts. */
+    children: Schema.Array(Schema.Struct({ runId: Schema.String, threadId: Schema.String })),
+  }),
   error: DelegationError,
 })
 
@@ -161,7 +165,7 @@ export const delegationLineage = defineOperation({
  * Starts ready backlog items made on this board up to a target of active agent turns, never imported or tracker-synced
  * ones, and never past the host load gate or `max`: reads active turns, host load and the ready queue itself, then
  * claims each item with `backlog.start`. Refuses (starting nothing) at target, on load at or past `loadBelow`, on
- * unknown load or an empty queue. Runs only when the user or an automation asked.
+ * unknown load or an empty queue, with the arithmetic and the words `runs.pool` answers.
  */
 export const delegationFill = defineOperation({
   id: 'delegation.fill',
@@ -254,6 +258,8 @@ export const TurnChild = Schema.Struct({
   current: Schema.NullOr(Schema.String),
   /** What a running child is parked on: its background work, a person's answer or an armed wake (`Wakes in 30m`); absent while its turn works. */
   waitingOn: Schema.optionalKey(Schema.String),
+  /** The command that wait watches, for the details of its row; absent for any other wait. */
+  waitDetail: Schema.optionalKey(Schema.String),
   /** A wake that is set, and whose time is known, ends that wait; absent for every other one (a background job, a place in line, a message). */
   resumesItself: Schema.optionalKey(Schema.Boolean),
   /** A CLI subagent's transcript, newest last (its 40 latest steps), followed live while it runs; empty for NOTREcode, whose thread is its transcript. */
@@ -275,6 +281,8 @@ export const TurnChild = Schema.Struct({
    * notrecode child when nothing says it: its row then gives no time. A CLI subagent works from its start, so it has none.
    */
   stateSince: Schema.optionalKey(Schema.Number),
+  /** When a live notrecode child took its newest step. Absent when its newest messages name none; mail it received is no step. */
+  lastStepAt: Schema.optionalKey(Schema.Number),
   finishedAt: Schema.NullOr(Schema.Number),
   /** The child's own thread (notrecode); null for a CLI subagent. */
   threadId: Schema.NullOr(Schema.String),
@@ -418,7 +426,7 @@ export const delegationThreadSubagents = defineOperation({
   output: Schema.Struct({
     rows: Schema.Array(ThreadSubagent),
     count: Schema.Int,
-    /** The ones that work now: what the thread list's Working filter counts too. */
+    /** The ones that work now: what the thread list's Running filter counts too. */
     running: Schema.Int,
     /** The live ones where nothing works: parked on a wake, a person or their background jobs (`waitingOn`). */
     waiting: Schema.Int,
@@ -444,12 +452,15 @@ export const delegationSubagentsWatch = defineOperation({
   error: DelegationError,
 })
 
-/** One background command as the context column's Background jobs card lists it (`BackgroundJobs.of`). */
+/** One background command as the context column's Background commands card lists it (`BackgroundJobs`). */
 const ThreadBackgroundJob = Schema.Struct({
-  callId: Schema.String,
+  /** What `agent.stopBackgroundCommand` takes. */
+  id: Schema.String,
+  /** The call that started it, to go to in the thread; null for a job of NOTREcode's own agent. */
+  callId: Schema.NullOr(Schema.String),
   name: Schema.String,
   command: Schema.String,
-  mark: Schema.Literals(['running', 'passed', 'failed', 'unknown']),
+  mark: Schema.Literals(['running', 'passed', 'failed', 'stopped', 'unknown']),
   startedAt: Schema.Number,
   since: Schema.NullOr(Schema.Number),
   result: Schema.String,
@@ -460,14 +471,14 @@ export const delegationThreadBackgroundJobs = defineOperation({
   id: 'delegation.threadBackgroundJobs',
   kind: 'query',
   description:
-    "One thread's background commands for its context column: each `Bash` call its agent ran in the background and each `Monitor`, running first, with its live time while it runs and how it ended for ten minutes after. Read from the thread's messages; starts nothing. Read-only.",
+    "One thread's background commands for its context column: each `Bash` call its agent ran in the background, each `Monitor` and each background job of NOTREcode's own agent, running first, with its live time while it runs and how it ended for ten minutes after. `id` is what agent.stopBackgroundCommand takes. Starts nothing. Read-only.",
   input: Schema.Struct({ threadId: Schema.String.annotate({ description: 'The thread the column shows.' }) }),
   output: Schema.Struct({
     rows: Schema.Array(ThreadBackgroundJob),
     count: Schema.Int,
     running: Schema.Int,
-    /** `2 running`, or `''` when none runs, so the card's summary says it only then. */
-    runningText: Schema.String,
+    /** What the card's heading says: `2 running`, `1 of 2 running` once one is over, `2 ended`; `''` with no row. */
+    countText: Schema.String,
   }),
   error: DelegationError,
 })

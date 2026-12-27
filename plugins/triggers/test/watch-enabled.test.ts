@@ -1,10 +1,11 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { contributeEach } from '@notrecode/kernel/contribution'
+import { contribute, contributeEach } from '@notrecode/kernel/contribution'
+import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { Effect, FileSystem, Path, Ref, Schedule } from 'effect'
+import { Effect, FileSystem, Path, Ref, Schedule, Schema } from 'effect'
 import { triggersCreate, triggersDisable, triggersEnable, triggersList } from '../src/index.ts'
-import { as, boot, type Recorded, scratch } from './harness.ts'
+import { as, boot, type Recorded, scratch, supervise } from './harness.ts'
 
 /**
  * An operation trigger taps its operation through a kernel refresh. Only an enabled one may: a disabled trigger in a project
@@ -115,6 +116,43 @@ describe('which triggers observe their operation', () => {
 
       yield* as(kernel.invoke(triggersCreate, every(5)))
       assert.strictEqual(yield* Ref.get(checks), 1, 'the save checks its own source; the rewatch reuses every description it has')
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  // Planted fault: without the `confidential` check the unsent words reach whoever armed the trigger, an agent too.
+  it.live('an event of a confidential operation says how the call ended, never what it carried', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const calls = yield* Ref.make<ReadonlyArray<Recorded>>([])
+      const secret = defineOperation({
+        id: 'fixture.unsent',
+        kind: 'mutation',
+        confidential: true,
+        description: 'Fixture for a call whose words are for its caller alone',
+        input: Schema.Struct({ words: Schema.String }),
+        output: Schema.String,
+      })
+      const holder = definePlugin({
+        id: 'fixture-unsent',
+        version: '1.0.0',
+        operations: [secret],
+        setup: Effect.succeed([contribute(secret).impl({ name: 'echo', run: input => Effect.succeed(input.words) })]),
+      })
+      const kernel = yield* boot({ db: dirs.db, calls, plugins: [holder] })
+      const fires = yield* supervise(kernel)
+      yield* as(
+        kernel.invoke(triggersCreate, {
+          name: 'after an unsent text',
+          source: { type: 'operation', config: { operation: 'fixture.unsent' } },
+          action: { _tag: 'Invoke' as const, operation: 'fixture.record', input: { note: '{{event}}' } },
+        }),
+      )
+      yield* untilTapped(kernel, 'fixture.unsent', true)
+      yield* as(kernel.invoke(secret, { words: 'zebra-unsent-words' }))
+
+      const fire = JSON.stringify([yield* fires.next, yield* Ref.get(calls)])
+      assert.include(fire, 'succeeded')
+      assert.notInclude(fire, 'zebra-unsent-words')
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 })

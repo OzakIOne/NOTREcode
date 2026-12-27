@@ -1,4 +1,4 @@
-$ notre threads new|send|archive|list|purgeable|purge (one session)
+$ notre threads new|send|fork|archive|list|purgeable|purge (one session)
 $ notre threads new 'settled last month'
 <id1>
 settled last month
@@ -10,19 +10,41 @@ $ notre threads archive <id1>
 archived <id1> since <time>	settled last month
 
 $ notre threads list
-no threads yet; create one with `notre threads new "<title>"`.
+no threads yet; create one with `notre threads new "<title>"`, and `notre threads list --all` shows the archived ones.
 
 $ notre threads list --all
 <id1>	<time>	settled last month
 
 $ notre threads purgeable --older-than-days 0
-<id1>	<time>	1 msg	settled last month
+<id1>	<time>	1 msg	0 fork(s)	settled last month
+
+$ notre threads purge <id1>
+would purge <id1>	1 msg	settled last month
 
 $ notre threads purge <id1> --yes
-purged 1, skipped 0
+purged 1
 
 $ notre threads purgeable --older-than-days 0
 nothing archived long enough; archive first with notre threads archive
 
 $ notre threads list --all
-no threads yet; create one with `notre threads new "<title>"`.
+no threads yet; create one with `notre threads new "<title>"`, and `notre threads list --all` shows the archived ones.
+
+$ notre threads new 'has a fork'
+<id3>
+has a fork
+
+$ notre threads send <id3> 'Try it both ways.'
+1	<id4>
+
+$ notre threads fork <id3>
+<id5>
+has a fork (fork)
+
+$ notre threads archive <id3>
+archived <id3> since <time>	has a fork
+
+$ notre threads purge <id3>
+would purge <id3>	1 msg	has a fork
+  1 fork(s) keep every message they show; delete one too with --forks <id>:
+  <id5>	has a fork (fork)

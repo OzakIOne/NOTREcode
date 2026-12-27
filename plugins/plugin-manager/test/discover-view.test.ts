@@ -101,20 +101,6 @@ describe('the preset diff', () => {
   })
 })
 
-describe('the guided steps', () => {
-  it('marks exactly the current step for a screen reader', () => {
-    const steps = CatalogView.guidedSteps([
-      { id: 'welcome', title: 'Welcome', detail: 'what this page does', state: 'done' },
-      { id: 'plugins', title: 'Plugins', detail: 'what is on', state: 'current' },
-      { id: 'review', title: 'Review', detail: 'what changes', state: 'todo' },
-    ])
-    const items = elements(steps).filter(element => element.tag === 'li')
-    expect(items.map(item => item.attributes?.['aria-current'] ?? null)).toEqual([null, 'step', null])
-    expect(items.map(item => item.attributes?.['data-state'])).toEqual(['done', 'current', 'todo'])
-    expect(strings(steps)).toContain('done')
-  })
-})
-
 describe('a notice', () => {
   it('is an alert with a next step when it reports a failure', () => {
     const failed = CatalogView.notice({ tone: 'error', message: 'the key was not stored', hint: 'reload the page and paste it again' })

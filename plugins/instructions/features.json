@@ -89,6 +89,31 @@
       ]
     },
     {
+      "id": "environment",
+      "title": "An agent is told what it runs on",
+      "summary": "An optional five-line block at the end of the instructions names the model, the provider (the CLI of a built-in runtime, never an account's name, id or profile folder), the reasoning effort and the thread's workspace. A fact nobody knows is left out instead of guessed, the text holds while those facts hold so a provider cache still serves it, and with the setting off the instructions are byte for byte what they were.",
+      "surfaces": ["agent"],
+      "operations": ["instructions.resolve"],
+      "settings": ["instructions.environment"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/instructions/test/environment.test.ts",
+          "test": "turned on, adds the five-line block naming the model, the provider, the effort and the workspace"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/instructions/test/environment.test.ts",
+          "test": "is off by default: the documents are byte for byte the ones without it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/instructions/test/environment.test.ts",
+          "test": "is byte for byte the same on a second turn"
+        }
+      ]
+    },
+    {
       "id": "fresh",
       "title": "An edit shows on the next turn, with no restart",
       "summary": "Every call stats its candidates, so an edited, deleted or new instruction file appears on the next turn. A parsed file is reused only while its mtime and size hold and it was already old when read, so a same-size edit inside the racy window is never hidden.",

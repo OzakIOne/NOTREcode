@@ -1,17 +1,22 @@
 import type * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe } from '@effect/vitest'
-import { agentInterrupt, agentOnlyReads, agentRun } from '@notrecode/agent-loop'
+import { agentInterrupt, agentMode, agentOnlyReads, agentPlanApprove, agentRun } from '@notrecode/agent-loop'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { runsGet } from '@notrecode/runs'
 import { messagesSend, threadsFork, threadsLink } from '@notrecode/threads/contracts'
-import { Effect, FileSystem, Option, Path, Schedule, type Scope } from 'effect'
+import { Effect, FileSystem, Option, Path, Schedule, Schema, type Scope } from 'effect'
 import { KeeperClient } from '../src/keeper/client.ts'
-import { live, scratch, type Scratch, session, spawns, threadWith } from './harness.ts'
+import { live, messagesOf, scratch, type Scratch, session, spawns, textOf, threadWith } from './harness.ts'
 
 /** Real keepers and real processes around fake CLIs: whether a turn of a thread that only reads starts, and in which process. */
 
+/** What `threads.side.open` answers, as far as these cases read it; the plugin is a built-in, not a dependency. */
+const OpenedSideChat = Schema.Struct({ sideChat: Schema.Struct({ threadId: Schema.String }) })
+
 const hold = (threadId: string, value: boolean) =>
   Effect.flatMap(Effect.service(Kernel), kernel => kernel.invokeEncoded('config.set', { key: 'approvals.onlyReads', value, scope: 'thread', thread: threadId }))
+
+const mode = (threadId: string, to: 'plan' | 'build') => Effect.flatMap(Effect.service(Kernel), kernel => kernel.invoke(agentMode, { threadId, mode: to }))
 
 const say = (thread: string, text: string) =>
   Effect.flatMap(Effect.service(Kernel), kernel => kernel.invoke(messagesSend, { thread, parts: [{ _tag: 'Text', text }] }))
@@ -115,6 +120,41 @@ describe('a thread that only reads, on a wrapped CLI', () => {
       }
     }),
   )
+
+  for (const { name, onlyReads } of [
+    { name: 'a side chat of a thread that may write starts free like its thread', onlyReads: false },
+    { name: 'with `side-chat.onlyReads` on, a side chat’s first turn starts held, and the thread itself stays free', onlyReads: true },
+  ]) {
+    gated(name, () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        yield* reapedAtEnd(dirs.home)
+        const claude = yield* warmClaude(dirs)
+        yield* warm(
+          dirs,
+          claude.binary,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            if (onlyReads) yield* kernel.invokeEncoded('config.set', { key: 'side-chat.onlyReads', value: true })
+            const thread = yield* threadWith('first')
+            assert.strictEqual((yield* run(thread)).state, 'completed')
+            const opened = yield* kernel.invokeEncoded('threads.side.open', { thread }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(OpenedSideChat)))
+            const side = opened.sideChat.threadId
+            yield* say(side, 'aside')
+            const aside = yield* run(side)
+            assert.strictEqual(aside.state, 'completed', aside.reason ?? '')
+            assert.strictEqual((yield* kernel.invoke(agentOnlyReads, { threadId: side })).state, onlyReads ? 'on' : 'off')
+            assert.strictEqual((yield* kernel.invoke(agentOnlyReads, { threadId: thread })).state, 'off')
+          }),
+        )
+        const [main, side, ...more] = yield* claude.started
+        assert.lengthOf(more, 0)
+        assert.notInclude(main ?? '', 'CLAUDE_CODE_SHELL')
+        for (const part of ['--fork-session', '--resume warm-1']) assert.include(side ?? '', part)
+        assert.strictEqual((side ?? '').includes('CLAUDE_CODE_SHELL'), onlyReads)
+      }),
+    )
+  }
 
   gated('a subagent’s next turn leaves the claude that could write once the thread above it only reads', () =>
     Effect.gen(function* () {
@@ -228,6 +268,70 @@ describe('a thread that only reads, on a wrapped CLI', () => {
     }),
   )
 
+  gated('in plan mode its turns start held and are told to plan; the approved plan is built by a claude that may write', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* reapedAtEnd(dirs.home)
+      const claude = yield* warmClaude(dirs)
+      yield* warm(
+        dirs,
+        claude.binary,
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* threadWith('first')
+          yield* mode(thread, 'plan')
+          const planned = yield* run(thread)
+          assert.strictEqual(planned.state, 'completed', planned.reason ?? '')
+          assert.include(textOf(yield* messagesOf(thread)), 'This turn is in plan mode')
+          const approved = yield* kernel.invoke(agentPlanApprove, { threadId: thread })
+          assert.strictEqual(approved.mode, 'build')
+          const built = yield* kernel
+            .invoke(runsGet, { runId: approved.runId ?? '' })
+            .pipe(Effect.repeat({ schedule: Schedule.spaced('100 millis'), until: turn => turn.state === 'completed' }), Effect.timeout('15 seconds'))
+          assert.strictEqual(built.kind, 'agent.external.claude-code')
+          const instruction = (yield* messagesOf(thread)).find(message => message.seq === approved.messageSeq)
+          assert.include(textOf(instruction === undefined ? [] : [instruction]), 'echo: first')
+          yield* say(thread, 'third')
+          assert.strictEqual((yield* run(thread)).state, 'completed')
+          const later = (yield* messagesOf(thread)).filter(message => textOf([message]).startsWith('echo: third'))
+          assert.lengthOf(later, 1)
+          assert.notInclude(textOf(later), 'This turn is in plan mode')
+        }),
+      )
+      const [held, free, ...more] = yield* claude.started
+      assert.lengthOf(more, 0)
+      assert.include(held ?? '', 'CLAUDE_CODE_SHELL')
+      assert.include(free ?? '', '--resume warm-1')
+      assert.notInclude(free ?? '', 'CLAUDE_CODE_SHELL')
+    }),
+  )
+
+  gated('a turn that runs since before plan mode is listed until it was stopped', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* reapedAtEnd(dirs.home)
+      const path = yield* Path.Path
+      const claude = yield* warmClaude(dirs, { FAKE_WARM_GATE: path.join(path.dirname(dirs.home), 'turn-gate') })
+      yield* warm(
+        dirs,
+        claude.binary,
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* threadWith('first')
+          const free = yield* kernel.invoke(agentRun, { threadId: thread, agent: 'claude-code' })
+          yield* claude.started.pipe(Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: lines => lines.length > 0 }), Effect.timeout('15 seconds'))
+          yield* mode(thread, 'plan')
+          const pending = yield* reportOnce(thread, report => report.writers.length > 0)
+          assert.deepStrictEqual([pending.state, pending.why, pending.writers.map(each => each.runId)], ['pending', 'plan', [free.runId]])
+          const early = yield* Effect.flip(kernel.invoke(agentPlanApprove, { threadId: thread }))
+          assert.strictEqual(early._tag, 'TurnActive')
+          yield* kernel.invoke(agentInterrupt, { runId: free.runId })
+          assert.strictEqual((yield* reportOnce(thread, report => report.writers.length === 0)).state, 'on')
+        }),
+      )
+    }),
+  )
+
   gated('a CLI NOTREcode cannot hold is never started, and the thread that may write runs it', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
@@ -240,6 +344,11 @@ describe('a thread that only reads, on a wrapped CLI', () => {
           assert.strictEqual(refused.state, 'failed')
           assert.include(refused.reason ?? '', 'this thread only reads')
           yield* hold(thread, false)
+          yield* mode(thread, 'plan')
+          const planning = yield* run(thread, 'pi')
+          assert.strictEqual(planning.state, 'failed')
+          assert.include(planning.reason ?? '', 'this thread is in plan mode')
+          yield* mode(thread, 'build')
           const turn = yield* run(thread, 'pi')
           assert.strictEqual(turn.state, 'completed', turn.reason ?? '')
         }),

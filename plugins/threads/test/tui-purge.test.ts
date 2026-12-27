@@ -25,6 +25,13 @@ describe('the threads purge TUI screen', () => {
       assert.strictEqual(rows[0]?.key, thread.id, 'the row is keyed by the thread it purges')
       assert.include(rows[0]?.detail ?? '', 'message(s)', 'the row says what a purge would delete with it')
 
+      assert.include(purgeScreen.rows({ ...preview, threads: preview.threads.map(each => ({ ...each, forks: 2 })) })[0]?.detail ?? '', '2 fork(s) keep')
+
+      assert.include(
+        purgeScreen.rows({ ...preview, warning: 'lost', threads: preview.threads.map(each => ({ ...each, forks: 2 })) })[0]?.detail ?? '',
+        'not the texts of mentioned files',
+      )
+
       const purge = purgeScreen.actions.find(action => action.key === 'd')
       assert.isDefined(purge)
       assert.isTrue(purge?.confirm, 'a purge cannot be undone: it asks a second press')

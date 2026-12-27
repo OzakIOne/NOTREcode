@@ -34,7 +34,8 @@ export type SidecarRequest = typeof SidecarRequest.Type
 
 export const SidecarReply = Schema.Union([
   Schema.Struct({ id: Schema.Int, ok: Schema.Literal(true), value: Schema.Unknown }),
-  Schema.Struct({ id: Schema.Int, ok: Schema.Literal(false), error: Schema.String }),
+  /** `hint`: the step that repairs it, when the sidecar knows the cause better than its supervisor. */
+  Schema.Struct({ id: Schema.Int, ok: Schema.Literal(false), error: Schema.String, hint: Schema.optional(Schema.String) }),
 ])
 export type SidecarReply = typeof SidecarReply.Type
 

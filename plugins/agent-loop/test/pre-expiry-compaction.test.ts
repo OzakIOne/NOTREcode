@@ -63,7 +63,7 @@ describe('pre-expiry compaction', () => {
           Deferred.doneUnsafe(compacted, Effect.void)
         }),
       )
-      yield* compactor.arm({ threadId: 'root', agent: 'default', model: 'anthropic/claude-opus-5-5', as: alice, lifetime: 1_800_000 })
+      yield* compactor.arm({ threadId: 'root', agent: 'default', model: 'anthropic/claude-opus-5-5', as: alice, reader: undefined, lifetime: 1_800_000 })
       yield* TestClock.adjust(Duration.minutes(26))
       assert.deepStrictEqual(runs, [], 'not before the lead')
       yield* TestClock.adjust(Duration.minutes(1))
@@ -74,7 +74,7 @@ describe('pre-expiry compaction', () => {
 
       const cancelled = Deferred.makeUnsafe<void>()
       const second = yield* makePreExpiryCompactor(() => Effect.sync(() => Deferred.doneUnsafe(cancelled, Effect.void)))
-      yield* second.arm({ threadId: 'other', agent: 'default', model: 'anthropic/claude-opus-5-5', as: alice, lifetime: 1_800_000 })
+      yield* second.arm({ threadId: 'other', agent: 'default', model: 'anthropic/claude-opus-5-5', as: alice, reader: undefined, lifetime: 1_800_000 })
       yield* TestClock.adjust(Duration.minutes(10))
       yield* second.disarm('other')
       yield* TestClock.adjust(Duration.hours(1))

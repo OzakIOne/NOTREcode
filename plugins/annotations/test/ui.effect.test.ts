@@ -3,11 +3,11 @@ import { Subscription } from '@effect/ui'
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
-import type { Annotation } from '@notrecode/annotations/contracts'
+import type { Annotation, SentAnnotation } from '@notrecode/annotations/contracts'
 import { AnnotationsChipNoDeps } from '../src/ui/chip.ts'
 import { CallDrafts, Dismiss, DraftsMessage, RestoreDrafts } from '../src/ui/drafts-view.ts'
 import { FocusField } from '../src/ui/annotation-list.ts'
-import { AnnotationsLayerNoDeps, LayerMessage, WriteDraft } from '../src/ui/layer.ts'
+import { AnnotationsLayerNoDeps, LayerMessage, ReadSent, WriteDraft } from '../src/ui/layer.ts'
 import type { ShownAnnotation } from '../src/ui/local-drafts.ts'
 import { AnnotationsPanelNoDeps } from '../src/ui/panel.ts'
 import { Surface } from '../src/ui/surface.ts'
@@ -58,6 +58,7 @@ describe('the composer chip', () => {
         'page.annotations.reveal',
         'page.annotations.send',
         'page.annotations.discuss',
+        'page.annotations.sent.toggle',
       ],
     )
   })
@@ -474,6 +475,108 @@ describe('the timeline layer', () => {
       s.expectHas(WriteDraft.make({ threadId: 't1', write: { _tag: 'Remove', id: 'alice:k2' } }))
       s.resolve(WriteDraft, LayerMessage.Answered())
       s.expect(box).toBeAbsent()
+    }),
+  )
+
+  it.effect('sent quotes stay marked only when showSent; showSent false paints nothing', () =>
+    Effect.gen(function* () {
+      const s = yield* layer()
+      const sent: SentAnnotation = {
+        messageId: 'm9',
+        seq: 4,
+        at: 1_700_000_000_000,
+        quotes: [
+          { text: 'passage one', comment: 'why one?', messageId: 'm1' },
+          { text: 'passage two', comment: '', messageId: 'm2' },
+        ],
+        reply: { messageId: 'm10', excerpt: 'Because one.' },
+      }
+      s.subscription('sent', LayerMessage.SentLoaded({ showSent: false, items: [sent] }))
+      s.expect(Locator.attr('data-annotations', 'sent-mark')).toBeAbsent()
+      s.expect(Locator.attr('data-annotations', 'sent-sheet')).toBeAbsent()
+      s.subscription('sent', LayerMessage.SentLoaded({ showSent: true, items: [sent] }))
+      s.expect(Locator.attr('data-annotations', 'sent-mark')).toHaveCount(2)
+      s.expectMount(
+        Surface({
+          annotations: [],
+          active: [],
+          reveal: null,
+          pending: null,
+          sent: [
+            { messageId: 'm1', index: 1, text: 'passage one' },
+            { messageId: 'm2', index: 2, text: 'passage two' },
+          ],
+        }),
+      )
+      s.subscription('sent', LayerMessage.SentLoaded({ showSent: false, items: [] }))
+      s.expect(Locator.attr('data-annotations', 'sent-mark')).toBeAbsent()
+      s.expect(Locator.attr('data-annotations', 'sent-sheet')).toBeAbsent()
+    }),
+  )
+
+  it.effect('pressing a sent mark opens its sheet with the reply; Show the answer reveals it and Annotate again drafts it', () =>
+    Effect.gen(function* () {
+      const s = yield* layer()
+      const sent: SentAnnotation = {
+        messageId: 'm9',
+        seq: 4,
+        at: 1_700_000_000_000,
+        quotes: [{ text: 'passage one', comment: 'why one?', messageId: 'm1' }],
+        reply: { messageId: 'm10', excerpt: 'Because one.' },
+      }
+      s.subscription('sent', LayerMessage.SentLoaded({ showSent: true, items: [sent] }))
+      s.expectMount(
+        Surface({
+          annotations: [],
+          active: [],
+          reveal: null,
+          pending: null,
+          sent: [{ messageId: 'm1', index: 1, text: 'passage one' }],
+        }),
+      )
+      s.mounted(Surface, { _tag: 'PressedSent', messageId: 'm1', index: 1 })
+      const sheet = Locator.attr('data-annotations', 'sent-sheet')
+      s.expect(sheet).toExist()
+      s.expect(sheet).toHaveText(/Your annotation · Sent .*passage one.*why one\?.*Answered by the agent.*Because one\./u)
+      s.click(HtmlLocator.role('button', { name: 'Show the answer' }))
+      s.emitted(IslandEvents.RunCommand({ command: 'timeline.message.reveal', input: { messageId: 'm10' } }))
+      s.expect(sheet).toBeAbsent()
+
+      s.mounted(Surface, { _tag: 'PressedSent', messageId: 'm1', index: 1 })
+      s.click(HtmlLocator.role('button', { name: 'Annotate again' }))
+      s.expectHas(WriteDraft.make({ threadId: 't1', write: { _tag: 'Add', text: 'passage one', comment: '', messageId: 'm1' } }))
+      s.resolve(WriteDraft, LayerMessage.Answered())
+      s.expect(sheet).toBeAbsent()
+    }),
+  )
+
+  it.effect('a sent mark opens its sheet by keyboard, and a sent annotation without an answer says so and looks for it again', () =>
+    Effect.gen(function* () {
+      const s = yield* layer()
+      const sent: SentAnnotation = {
+        messageId: 'm9',
+        seq: 4,
+        at: 1_700_000_000_000,
+        quotes: [{ text: 'passage one', comment: '', messageId: 'm1' }],
+        reply: null,
+      }
+      s.subscription('sent', LayerMessage.SentLoaded({ showSent: true, items: [sent] }))
+      s.expectMount(
+        Surface({
+          annotations: [],
+          active: [],
+          reveal: null,
+          pending: null,
+          sent: [{ messageId: 'm1', index: 1, text: 'passage one' }],
+        }),
+      )
+      s.keydown(Locator.attr('data-annotations', 'sent-mark'), 'Enter')
+      const sheet = Locator.attr('data-annotations', 'sent-sheet')
+      s.expectHas(ReadSent.make({ threadId: 't1' }))
+      s.expect(sheet).toHaveText(/Your annotation · Sent .*passage one.*No answer linked to this annotation\./u)
+      s.expect(HtmlLocator.role('button', { name: 'Show the answer' })).toBeAbsent()
+      s.resolve(ReadSent, LayerMessage.SentRead({ items: [{ ...sent, reply: { messageId: 'm10', excerpt: 'Because one.' } }] }))
+      s.expect(sheet).toHaveText(/Answered by the agent.*Because one\./u)
     }),
   )
 

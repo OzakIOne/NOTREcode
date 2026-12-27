@@ -7,6 +7,7 @@ import { workerBrowser } from './engine.ts'
 import { builtPage } from './built-page.ts'
 import { printFailureRecord } from './failure-record.ts'
 import { seedAt } from './paired.ts'
+import { takePicture } from './picture.ts'
 import { sessionEnv } from './session-env.ts'
 import { stopSupervisorOnClose } from '@notrecode/serve-testing/scratch-supervisor'
 import { writeScreenshotReported } from './screenshot-write.ts'
@@ -32,7 +33,7 @@ const layout = Effect.fn('web session layout')(function* (artifactsRoot?: string
     shoot: (page: Page, name: string) =>
       screenshots
         ? Effect.gen(function* () {
-            const bytes = yield* Effect.promise(() => page.screenshot({ fullPage: true, animations: 'disabled' }))
+            const bytes = yield* takePicture(page)
             yield* writeScreenshotReported({ file: path.join(artifacts, name), bytes })
           })
         : Effect.void,
@@ -289,9 +290,12 @@ export const openSession = Effect.fn('dev session open')(function* (script: stri
   /**
    * One page, connected. `as` opens it as another person: the dev entry lists one server token per participant and
    * `?as=<participant>` serves that person's token in the page's meta tags, so the second session is a different identity.
-   * `navigationTimeout` raises the `goto` budget for a test that navigates a cold dev server on a loaded host.
+   * `navigationTimeout` raises the `goto` budget for a test that navigates a cold dev server on a loaded host. A
+   * `serviceWorkers: 'block'` page is the one to read its requests through `page.route`: the app's offline worker claims
+   * the page once it is idle and answers every later asset, and Playwright never routes a request a worker answers
+   * (playwright#1090), so the intercepted list would stay empty while the page loads.
    */
-  const open = (viewport: Viewport, options: { readonly as?: string; readonly navigationTimeout?: number } = {}) =>
+  const open = (viewport: Viewport, options: { readonly as?: string; readonly navigationTimeout?: number; readonly serviceWorkers?: 'allow' | 'block' } = {}) =>
     Effect.promise(async () => {
       // Reduced motion settles the drawer and dialog at once, so a screenshot never catches them mid-slide.
       const page = await newPage({
@@ -300,6 +304,7 @@ export const openSession = Effect.fn('dev session open')(function* (script: stri
         colorScheme: viewport.colorScheme ?? 'light',
         hasTouch: viewport.touch ?? false,
         isMobile: viewport.touch ?? false,
+        serviceWorkers: options.serviceWorkers ?? 'allow',
       })
       await remember(page)
       page.on('pageerror', error => pageErrors.push(error.message))

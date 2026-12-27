@@ -122,10 +122,12 @@ describe('web: the chrome holds still', () => {
           )
           yield* seeText(page, '[data-part="meter-line"]', '3 turns')
 
-          // A rail item's full name, in the shell's tooltip (the label under the icon truncates).
+          // A rail item's full name, in the shell's tooltip, only while the label under its icon is cut: one that fits says
+          // it already (`data-tip-when`), so the label gets too little room here.
           const item = page.locator('[data-wb-rail="left"] [data-wb-rail-item]').first()
           const name = yield* Effect.promise(() => item.getAttribute('data-tip'))
           assert.isString(name, 'a rail item names itself for the tooltip')
+          yield* Effect.promise(() => item.getByText(name ?? '', { exact: true }).evaluate((label: HTMLElement) => (label.style.maxWidth = '20px')))
           yield* Effect.promise(() => item.hover())
           yield* seeText(page, '[data-shell-tip]', name ?? '')
           assert.isNull(yield* Effect.promise(() => item.getAttribute('title')), 'no native title doubles the tooltip')

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Array, Deferred, Effect, Fiber, Option } from 'effect'
+import { LandingQueueFiles } from '../src/landing-fleet.ts'
 import { makeLaneCandidates, StackText } from '../src/lane-candidates.ts'
-import { makeNextPush } from '../src/next-push.ts'
 import { elapsed, type Fixture, fixture, live, verdict } from './lane-fixture.ts'
 import type { ProgramGate } from './program-gates.ts'
 
@@ -38,7 +38,14 @@ type Program = (gate: ProgramGate) => Effect.Effect<number, unknown>
 /** Both lanes, their gates as they start (`l-top on l-under`, or `on main`), and lane 2 started once lane 1 is staged. */
 const lanes = Effect.fnUntraced(function* (
   t: Fixture,
-  options: { readonly under: Program; readonly top: Program; readonly lines?: number; readonly underLines?: ReadonlyArray<{ seq: number; branch: string }> },
+  options: {
+    readonly under: Program
+    readonly top: Program
+    readonly lines?: number
+    readonly underLines?: ReadonlyArray<{ seq: number; branch: string }>
+    /** Whether someone moved `l-top` to the front of the queue. */
+    readonly moved?: boolean
+  },
 ) {
   yield* t.repositories
   const gates: Array<string> = []
@@ -50,13 +57,21 @@ const lanes = Effect.fnUntraced(function* (
       return yield* (gate.branches[0] === 'l-top' ? options.top : options.under)(gate)
     }),
   )
+  if (options.moved === true) yield* t.ledger.append(2, 'l-top', 'queued', LandingQueueFiles.movedDetail(0, 'thread-lead'))
   yield* t.ledger.append(2, 'l-top', 'running', row)
+  const script = t.path.join(t.root, 'delete-landed.sh')
+  yield* t.fs.writeFileString(script, 'echo "asked: $*"\n')
+  const log = t.path.join(t.root, 'delete-landed.log')
+  const deleteLanded = { script, repo: t.lander, base: 'main', log, jjRepo: '', replaced: 'delete', localNames: 'off', untouched: [] }
   const consumer = Effect.gen(function* () {
-    const nextPush = yield* makeNextPush()
     const candidates = yield* makeLaneCandidates()
     const stack = { candidates, lines: options.lines ?? 2 }
 
-    return { candidates, one: yield* t.lane({ beside: { lane: 1, nextPush, stack } }), two: yield* t.lane({ beside: { lane: 2, nextPush, stack } }) }
+    return {
+      candidates,
+      one: yield* t.lane({ deleteLanded, beside: { lane: 1, stack } }),
+      two: yield* t.lane({ deleteLanded, beside: { lane: 2, stack } }),
+    }
   })
   const first = yield* consumer
   const underLines = options.underLines ?? under
@@ -74,6 +89,8 @@ const lanes = Effect.fnUntraced(function* (
     two,
     gates,
     log: Effect.map(t.git(t.origin, ['log', '--format=%s', 'main']), text => text.split('\n')),
+    /** What each ended gate asked the delete-landed hook: the lines its push carried, none without a push. */
+    asked: Effect.map(t.fs.readFileString(log), text => text.match(/asked: .*/gu) ?? []),
     rows: (seq: number) => Effect.map(t.events(seq), events => events.filter(event => !event.startsWith('note '))),
   }
 })
@@ -99,6 +116,7 @@ describe('a lane on top of the other lane', () => {
           assert.deepStrictEqual(rows.slice(0, 2), [`running ${row}`, `running ${row}; on top of 1`])
           assert.match(rows[2] ?? '', /^pushed /u)
           assert.lengthOf(rows, 3)
+          assert.deepStrictEqual(yield* ran.asked, ['asked: origin l-under', 'asked: origin l-top'])
         }),
       ),
     )
@@ -277,6 +295,7 @@ describe('a lane on top of the other lane', () => {
         assert.deepStrictEqual(yield* ran.log, ['base'])
         assert.deepStrictEqual(ran.gates, ['l-under on main', 'l-top on l-under'])
         assert.match((yield* ran.rows(2)).at(-1) ?? '', /^cancelled /u)
+        assert.deepStrictEqual(yield* ran.asked, ['asked: origin', 'asked: origin'], 'neither gate pushed: no branch counts as landed')
       }),
     ),
   )
@@ -348,7 +367,7 @@ describe('a lane on top of the other lane', () => {
     ),
   )
 
-  it.live('a handover while one lane has the next push: both are still pushed, each gated once', () =>
+  it.live("a handover while the green lane on top waits for the other's push: both are still pushed, each gated once", () =>
     live(
       Effect.gen(function* () {
         const t = yield* fixture
@@ -491,6 +510,7 @@ describe('a lane on top of the other lane', () => {
   for (const off of [
     { name: 'the setting is 0', lines: 0, underLines: under },
     { name: 'the other batch has more lines than the setting allows', lines: 1, underLines: [...under, { seq: 3, branch: 'l-more' }] },
+    { name: 'someone moved its line to the front of the queue', lines: 2, underLines: under, moved: true },
   ])
     it.live(`gates on main as before when ${off.name}`, () =>
       live(

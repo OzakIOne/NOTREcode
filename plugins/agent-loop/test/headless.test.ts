@@ -90,9 +90,13 @@ it.live('with a web shell loaded, the same loop declares its timeline islands', 
         'threads',
         // Its row kind: Mod+. on a thread row lists the operations that take a thread.
         'threads.thread',
+        // Its Threads tab on a project's page.
+        'threads.project',
         'threads:landing',
         // Its setup-project command: start a thread in a fresh project folder.
         'threads.setup-project',
+        // Its page command that sets a project's picture.
+        'page.threads.project.image',
         // Its thread header breadcrumb: the parent, the sub-threads and the work the thread is linked to.
         'threads.breadcrumb',
         // Its command palette tabs: Threads and Messages.
@@ -103,6 +107,8 @@ it.live('with a web shell loaded, the same loop declares its timeline islands', 
         'threads.search-messages',
         'runs',
         'elsewhere',
+        // Its panel of rights and changes: what a person allowed agents to do.
+        'rights',
         // The runs plugin's row kind, for run rows.
         'runs.run',
         // Its status sections: the runs here and the ones on other machines.
@@ -133,7 +139,10 @@ it.live('with a web shell loaded, the same loop declares its timeline islands', 
         'page.agentloop.remember',
         'page.agentloop.reject',
         'page.agentloop.interrupt',
-        // The Questions panel and the thread's Questions card (thread-questions, slice 3), the bare Ask row and its card.
+        // Opens a visual review over its own thread, and the part that hears it asked for from elsewhere.
+        'page.agentloop.review.open',
+        'agent-loop.review-opener',
+        // The Questions panel and the thread's Questions card (thread-questions, slice 3), the row of a question in the messages.
         'questions.questions',
         'questions',
         'agent-loop.view.questions.ask',
@@ -157,10 +166,10 @@ it.live('with a web shell loaded, the same loop declares its timeline islands', 
         'only-reads',
       ],
     )
-    // The composer's `/` commands the loop and the threads plugin contribute (DSH's /plan, /compact, /archive, /tree, /diff, /context).
+    // The composer's `/` commands the loop and the threads plugin contribute (DSH's /plan, /compact, /archive, /settle, /tree, /diff, /context).
     assert.sameMembers(
       entries.flatMap(entry => (entry._tag === 'ComposerCommand' ? [entry.id] : [])),
-      ['threads.archive', 'threads.fork', 'threads.tree', 'threads.diff', 'agent-loop.plan', 'agent-loop.compact', 'agent-loop.context'],
+      ['threads.archive', 'threads.settle', 'threads.fork', 'threads.tree', 'threads.diff', 'agent-loop.plan', 'agent-loop.compact', 'agent-loop.context'],
     )
   }).pipe(Effect.scoped, Effect.provide(SqlitePlatform.node({ filename: ':memory:' })), Effect.provide(NodeServices.layer)),
 )

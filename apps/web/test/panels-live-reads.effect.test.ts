@@ -17,7 +17,8 @@ import { Files } from '@notrecode/tools-core/ui/files'
 import { Disconnected } from '@notrecode/transport/client'
 import { IslandParams } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
-import { Effect, Layer, PubSub, Schema, type Scope, Stream } from 'effect'
+import { focusedThreadAttribute } from '@notrecode/web-plugin/page-focus'
+import { Effect, Layer, Option, PubSub, Schema, type Scope, Stream } from 'effect'
 
 /**
  * The Backlog board, the budgets, the settings form, the Files panel, the accounts and the subagents mounted in a page, and
@@ -68,6 +69,7 @@ const item = (title: string) => ({
   tags: [],
   links: [],
   parent: null,
+  project: null,
   attention: 'none',
   attentionNote: null,
   claim: null,
@@ -329,6 +331,8 @@ describe('a view while what it shows never stops changing', () => {
     it.effect(`${name} shows newer answers during the changes and the last one after them`, () =>
       Effect.gen(function* () {
         const page = yield* pageOf(view)
+        // A view that waits for the first word of its watch reads after 2 s when the watch says nothing (live-read.ts).
+        yield* PageTime.pass(1_500)
         assert.deepStrictEqual([page.drawn(), page.seen.asked], [0, 1], 'one read as it opens')
         yield* Effect.repeat(Effect.andThen(page.change, PageTime.pass(200)), { times: 49 })
         const during = `${page.drawn()} after ${page.seen.changes} changes in 10 s; ${page.seen.asked} reads asked, ${page.seen.answered} answered`
@@ -428,4 +432,70 @@ describe('what an open thread follows while it never stops changing', () => {
       }).pipe(Effect.scoped),
     )
   }
+})
+
+const asksThread = Schema.decodeUnknownOption(Schema.Struct({ thread: Schema.Literals(['t1', 't2']) }))
+
+/** The page's focused thread, as the shell writes it. */
+const focus = (thread: string) => Effect.sync(() => document.documentElement.setAttribute(focusedThreadAttribute, thread))
+
+describe('the account chips of the focused thread', () => {
+  it.effect('a refresh asked for the thread before answers for the thread focused now', () =>
+    Effect.gen(function* () {
+      yield* focus('t1')
+      const inUse = { t1: 'work', t2: 'home' }
+      const both = [account('Work'), account('Home')].map((each, index) =>
+        index === 0
+          ? each
+          : { ...each, account: { ...each.account, id: 'home' }, auth: { ...each.auth, account: 'home' }, quota: { ...each.quota, account: 'home' } },
+      )
+      const seen = { refreshed: 0 }
+      const answer = Effect.fnUntraced(function* (id: string, thread: 't1' | 't2' | undefined) {
+        if (id === 'accounts.list') return both
+        if (id === 'accounts.working') return []
+        if (id === 'accounts.refresh') {
+          return yield* Effect.delay(
+            Effect.sync(() => {
+              seen.refreshed += 1
+              return both
+            }),
+            '5 seconds',
+          )
+        }
+        if (id !== 'accounts.thread' || thread === undefined) return yield* notServed(id)
+
+        return { accounts: [{ kind: 'codex', account: inUse[thread], pinned: false }] }
+      })
+      const client = KernelClient.of({
+        participant: { id: 'alice', kind: 'human' },
+        invoke: (operation, input) =>
+          Effect.flatMap(answer(operation.id, Option.getOrUndefined(asksThread(input))?.thread), found =>
+            Schema.decodeUnknownEffect(operation.output)(found).pipe(Effect.orDie),
+          ),
+        invokeById: id => Effect.fail(notServed(id)),
+        stream: () => Stream.never,
+        generations: Stream.empty,
+        status: Stream.never,
+        nextAttempt: Stream.empty,
+        retryNow: Effect.void,
+        protocol: Effect.succeed(2),
+        backlog: Effect.succeed({ streams: 0, queued: 0 }),
+      })
+      const element = yield* Effect.acquireRelease(
+        Effect.sync(() => document.body.appendChild(document.createElement('div'))),
+        created => Effect.sync(() => created.remove()),
+      )
+      const used = () => [...element.querySelectorAll('[data-in-use]')].map(each => /Work|Home/u.exec(each.outerHTML)?.[0])
+      yield* BrowserHost.mountEffect(AccountStatus.pipe(params({})), {}, element, { head: false }).pipe(
+        Effect.provideService(KernelClient, client),
+        PageTime.mounted,
+      )
+      yield* PageTime.pass(1_000)
+      assert.deepStrictEqual(used(), ['Work'])
+      yield* Effect.andThen(focus('t2'), PageTime.pass(1_000))
+      assert.deepStrictEqual([used(), seen.refreshed], [['Home'], 0])
+      yield* PageTime.pass(5_000)
+      assert.deepStrictEqual([used(), seen.refreshed], [['Home'], 1])
+    }).pipe(Effect.ensuring(Effect.sync(() => document.documentElement.removeAttribute(focusedThreadAttribute))), Effect.scoped),
+  )
 })

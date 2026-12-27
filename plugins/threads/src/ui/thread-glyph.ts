@@ -1,3 +1,5 @@
+import type { Html } from '@effect/ui/html'
+import { crossGlyph, diamondGlyph, dotGlyph, tickGlyph } from '@notrecode/web-plugin/status-glyph'
 import { css } from '@notrecode/design/css'
 
 /**
@@ -99,6 +101,14 @@ const marks = {
   done: ['✓', 'Done'],
   idle: ['', 'Finished'],
 } as const
+
+/** What a row's state shape says, without colour. */
+export type ThreadShape = 'waiting' | 'working' | 'failed' | 'finished'
+
+const shapeGlyphs = { waiting: diamondGlyph, working: dotGlyph, failed: crossGlyph, finished: tickGlyph } as const
+
+/** The quiet row's state shape: a diamond waits on the person, a dot works, a cross failed, a check finished. */
+export const shapeGlyph = <M>(h: Html.H<M>, shape: ThreadShape) => shapeGlyphs[shape](h).attr('data-part', 'row-glyph').attr('data-shape', shape)
 
 /** The thread state glyph the thread list and the header's breadcrumb share. */
 export class ThreadGlyph {

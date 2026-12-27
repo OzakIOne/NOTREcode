@@ -14,11 +14,14 @@
     "./prompt": "./src/prompt-contracts.ts",
     "./notification": "./src/notification.ts",
     "./questions": "./src/question-contracts.ts",
+    "./question-answers": "./src/question-answers.ts",
     "./seams": "./src/seams.ts",
     "./settings": "./src/settings-contracts.ts",
     "./thread-settings": "./src/thread-settings.ts",
     "./terminal-messages": "./src/terminal-messages.ts",
     "./tool-name": "./src/tool-name.ts",
+    "./background-commands": "./src/background-commands.ts",
+    "./turn-messages": "./src/turn-messages.ts",
     "./cli/threads": "./src/cli/threads.ts",
     "./cli/placement": "./src/cli/placement.ts",
     "./cli/run-again": "./src/cli/run-again.ts",
@@ -33,6 +36,7 @@
     "./web/thread-context": "./src/ui/thread-context.ts",
     "./ui/only-reads": "./src/ui/only-reads.ts",
     "./ui/question-card": "./src/ui/question-card.ts",
+    "./ui/review-opener": "./src/ui/review-opener.ts",
     "./ui/question-status": "./src/ui/question-status.ts",
     "./ui/subagent-question": "./src/ui/subagent-question.ts",
     "./ui/tool-meta": "./src/ui/tool-meta.ts",
@@ -71,17 +75,20 @@
   "notrecode": {
     "id": "agent-loop",
     "extends": [
+      "./background-commands",
       "./cli/turn",
       "./cli/turn-render",
       "./context",
       "./modes",
       "./only-reads",
       "./prompt",
+      "./question-answers",
       "./questions",
       "./queue",
       "./terminal-messages",
       "./thread-settings",
-      "./tool-name"
+      "./tool-name",
+      "./turn-messages"
     ],
     "cli": [
       {

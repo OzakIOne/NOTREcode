@@ -68,6 +68,8 @@ const slow = new Set([
   'leaves',
   'restart',
   'closed',
+  'opening',
+  'tool-version',
   'modules',
   'order',
   'places',

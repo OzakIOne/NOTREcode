@@ -1,17 +1,18 @@
 # @notrecode/tweet-context
 
-Two agent tools for visual references: `tweets.context` reads a public X post (text, photos, quoted post, same-author thread, content-aware video stills) and `animations.frames` reads the timing and key frames of a local video or GIF so an agent can rebuild the animation in code. Every image is stored with `artifacts.put` and listed in the result's `images`, so the artifacts plugin attaches it to the next model request for vision models.
+Three agent tools for visual references: `tweets.context` reads a public X post (text, photos, quoted post, same-author thread, content-aware video stills), `animations.save` saves the video a public page holds as an artifact, and `animations.frames` reads the timing and key frames of a local video, GIF or saved video so an agent can rebuild the animation from the whole thing instead of a few stills. Every image is stored with `artifacts.put` and listed in the result's `images`, so the artifacts plugin attaches it to the next model request for vision models.
 
-A built-in, **off by default**: its two tools would sit in every agent's tool list, and `tweets.context` sends post ids to a third party. Turn it on with `notre plugins enable tweet-context`.
+A built-in, **off by default**: its three tools would sit in every agent's tool list, and `tweets.context` sends post ids to a third party. Turn it on with `notre plugins enable tweet-context`.
 
 ## Operations
 
-| Operation           | Kind  | Exposed                     | Notes                                                                                                                                                                                                                                                  |
-| ------------------- | ----- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tweets.context`    | query | tool, MCP, `notre`, palette | `url` (an x.com or twitter.com `/status/<id>` link), `maxFrames` 0–24 (default 12), `startSeconds`/`endSeconds` (0–600) → `{ post, quote?, quoteUnavailable?, threadPosts, threadWarning?, images, untrusted: true }`; fails with `TweetContextFailed` |
-| `animations.frames` | query | tool, MCP, `notre`, palette | `path`, `maxFrames` 0–24 (default 12), `startSeconds`/`endSeconds` (at most 60 s apart) → `{ source, window, timeline, motions, frames, images, warnings, untrusted: true }`; fails with `AnimationFramesFailed`                                       |
+| Operation           | Kind  | Exposed                     | Notes                                                                                                                                                                                                                                                                        |
+| ------------------- | ----- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tweets.context`    | query | tool, MCP, `notre`, palette | `url` (an x.com or twitter.com `/status/<id>` link), `maxFrames` 0–24 (default 12), `startSeconds`/`endSeconds` (0–600) → `{ post, quote?, quoteUnavailable?, threadPosts, threadWarning?, images, untrusted: true }`; fails with `TweetContextFailed`                       |
+| `animations.save`   | query | tool, MCP, `notre`, palette | `url` (a public page or the video's own address), `pick` (one candidate `url` when the page names several) → `{ source, candidates, saved?, warnings, untrusted: true }`; fails with `AnimationsSaveFailed`                                                                  |
+| `animations.frames` | query | tool, MCP, `notre`, palette | `path` (a file, or the `artifact:` URI `animations.save` answered), `maxFrames` 0–24 (default 12), `startSeconds`/`endSeconds` (at most 60 s apart) → `{ source, window, timeline, motions, frames, images, warnings, untrusted: true }`; fails with `AnimationFramesFailed` |
 
-`notre tweets context <url>` and `notre animations frames <path>` are generated from the exposures (text renders declared in `src/plugin.ts`). Posts and frames reference images by `uri`; `images` holds each `{ uri, mediaType, name, size }` once, at the top level, because the artifacts plugin looks for images at most three levels deep in a tool result.
+`notre tweets context <url>`, `notre animations save <url>` and `notre animations frames <path>` are generated from the exposures (text renders declared in `src/plugin.ts`). Posts and frames reference images by `uri`; `images` holds each `{ uri, mediaType, name, size }` once, at the top level, because the artifacts plugin looks for images at most three levels deep in a tool result.
 
 ### tweets.context
 
@@ -19,6 +20,13 @@ A built-in, **off by default**: its two tools would sit in every agent's tool li
 2. Photos come from `pbs.twimg.com` (10 MB each), videos from `video.twimg.com` (the highest-bitrate MP4 variant under 25 MB, at most 10 minutes long). A media URL or a redirect that leaves its host is refused before any request.
 3. At most 8 media items across the post, its quote and its follow-ups, within a shared 100 s budget; at most 12 same-author follow-ups (other authors are left out). A media failure becomes a warning on its post; the text always comes back.
 4. Video: the MP4 is downloaded into a scoped temporary directory, scanned at about 2 FPS at 64×36 (at most 120 candidates), then distinct, sharp stills spread over the window are re-extracted at up to 960 px and stored as JPEG artifacts. The raw video is deleted when the call ends.
+
+### animations.save
+
+1. The page's own HTML only: a direct video file, `<video src>`, `<source src>`, `og:video` or a JSON-LD `VideoObject.contentUrl`. Nothing runs a script and no browser is opened, so a player that builds its video in JavaScript names nothing here.
+2. One video is saved; several are answered as a list and `pick: <url>` names one. A page that names none, needs a sign-in, plays a stream in pieces (HLS/DASH) or is protected by DRM fails with what was found and the one next step: no cookie, no browser session, no paywall, DRM or block work-around, and no video-site extractor.
+3. The address guard checks the page and every redirect hop (`@notrecode/web-tools/address-guard`): loopback, private, link-local and reserved addresses are refused. The body streams into a temporary file, never into memory, and the bytes are counted while streaming: a download past `maxBytes` (announced first, then counted), past `timeoutSeconds`, or cut short leaves no artifact. The media type comes from the bytes (`@notrecode/artifacts/sniff`), never from the header alone.
+4. `artifacts.put` stores it; the answer carries the `artifact:` URI, its media type, its size, its duration when ffmpeg can read it, and where on the page the address was found. `animations.frames` takes that URI as its `path`, writing the bytes into the thread's workspace through `artifacts.materialize` first.
 
 ### animations.frames
 
@@ -40,7 +48,7 @@ Without ffmpeg, `tweets.context` still returns the post with a warning, and `ani
 
 ## Observability
 
-Spans: `tweet context fetch` (posts and image counts), `tweet context fetch post` / `download photo` / `download video` (client spans naming the host, status and body size), `tweet context sample video`, `tweet context sample frames`, `tweet context store images`, `animation frames sample` (frame and motion counts), and `ffmpeg probe` / `ffmpeg scan` / `ffmpeg sample` per process with its exit code. No URLs, paths or payloads.
+Spans: `video save` (video and candidate counts), `video download` (the host only, its status code and the bytes read), `tweet context fetch` (posts and image counts), `tweet context fetch post` / `download photo` / `download video` (client spans naming the host, status and body size), `tweet context sample video`, `tweet context sample frames`, `tweet context store images`, `animation frames sample` (frame and motion counts), and `ffmpeg probe` / `ffmpeg scan` / `ffmpeg sample` per process with its exit code. No URLs, paths or payloads.
 
 ## Provenance
 
@@ -52,7 +60,8 @@ Deltas:
 2. The DSH attachment store becomes `artifacts.put` (tagged with the caller's thread, expiring with the artifacts retention); results list `images` instead of rendering DSH content blocks.
 3. Errors on the wire are `TweetContextFailed` and `AnimationFramesFailed` with `reason`, `message` and `hint`; per-media failures stay warnings, as upstream.
 4. Relative animation paths resolve from the workspace (`workspace.root`) instead of the DSH thread folder; agents are confined to it.
-5. The ffmpeg command is configurable (`ffmpeg`), so Nix users can run it through `comma`.
+5. `animations.save` is new here (not a port): the page's video as an artifact, through the shared address guard, the artifact store and the plugin's own ffmpeg probe.
+6. The ffmpeg command is configurable (`ffmpeg`), so Nix users can run it through `comma`.
 
 Not ported: the Backlog import API (`backlog-api.ts`), which fed DSH Backlog items ([plans/31](../../plans/31-deferred.md#plugins)).
 
@@ -60,5 +69,6 @@ Not ported: the Backlog import API (`backlog-api.ts`), which fed DSH Backlog ite
 
 1. `test/tweets.test.ts`: the plugin in a real kernel with the artifacts plugin, against a local HTTP server standing in for FxEmbed and the X media hosts; the recorded FxEmbed answer for post 2111694212857266430 (`test/fixtures/`), photos, quotes, follow-ups, host and redirect refusals, limits and typed failures.
 2. `test/tweet-model.test.ts`, `test/animation-model.test.ts`: the pure logic, ported.
-3. `test/ffmpeg.system.test.ts` (real ffmpeg): an MP4 slide, a GIF, staggered motions, a loop, refusals with hints, a missing ffmpeg, and the recorded post's video sampled into JPEG artifacts.
-4. CLI recordings: [tweet-context.txt](../../plugins/tweet-context/artifacts/tweet-context.txt) (live FxEmbed), [animations-frames.txt](../../plugins/tweet-context/artifacts/animations-frames.txt).
+3. `test/videos.test.ts`: `animations.save` against a local HTTP server standing in for public pages — a direct file, each of the four places a page names one, several videos, none, too large by the announced length and while streaming, bytes that are not a video, a redirect to a private address, a cut connection, and nothing stored on any refusal.
+4. `test/ffmpeg.system.test.ts` (real ffmpeg): an MP4 slide, a GIF, staggered motions, a loop, refusals with hints, a missing ffmpeg, the recorded post's video sampled into JPEG artifacts, and a saved page video read back through `animations.frames` from its artifact URI.
+5. CLI recordings: [tweet-context.txt](../../plugins/tweet-context/artifacts/tweet-context.txt) (live FxEmbed), [animations-frames.txt](../../plugins/tweet-context/artifacts/animations-frames.txt).

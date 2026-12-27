@@ -635,12 +635,13 @@ const registerContributions = <R>(options: {
     const mask = iconOf(icon)
     return mask === undefined ? item : { ...item, icon: mask }
   }
-  // A composer command is data the composer's menus read from `ui.contributions` themselves: nothing to register here.
   const disposers = options.entries.flatMap(entry => {
     if (entry._tag === 'PanelKind') return [options.registry.registerKind(kindOf(entry))]
     if (entry._tag === 'ToolView') return [options.registry.registerToolView(entry)]
     if (entry._tag === 'SlotItem') return [options.registry.registerSlotItem(itemOf(entry))]
     if (entry._tag === 'PageCommand') return [options.registry.registerPageCommand(entry)]
+    // The composer's menus read their rows from `ui.contributions` themselves; a sent `/<slash> <words>` finds its command here.
+    if (entry._tag === 'ComposerCommand') return [options.registry.registerComposerCommand(entry)]
     if (entry._tag === 'MenuItem') return [options.registry.registerMenuItem(entry)]
     if (entry._tag === 'PathOpener') return [options.registry.registerPathOpener(entry)]
     if (entry._tag === 'CodeBlockAction') return [options.registry.registerCodeBlockAction(entry)]
@@ -649,14 +650,18 @@ const registerContributions = <R>(options: {
     // the first item a status bar draws.
     if (entry._tag === 'StatusItem') {
       if (entry.drawnBy !== undefined) return []
-      const { _tag, query: _query, label: _label, tone: _tone, command: _command, drawnBy: _drawnBy, id, ...carried } = entry
+      const { _tag, query: _query, label: _label, tone: _tone, command: _command, drawnBy: _drawnBy, rows, id, ...carried } = entry
       return [
         options.registry.registerSlotItem({
           ...carried,
           slot: 'statusbar.items',
           id: `${entry.plugin}.${id}`,
           body: () =>
-            import('@notrecode/web-plugin/status-item').then(module => islandBody({ plugin: entry.plugin, island: module.statusItemIsland(entry), search })),
+            // An item that lists rows draws them in a popover, a module only such an item loads.
+            (rows === undefined
+              ? import('@notrecode/web-plugin/status-item').then(module => module.statusItemIsland(entry))
+              : import('@notrecode/web-plugin/status-rows').then(module => module.statusRowsIsland({ ...entry, rows }))
+            ).then(island => islandBody({ plugin: entry.plugin, island, search })),
         }),
       ]
     }
@@ -709,7 +714,7 @@ const loadInputs = (input: { readonly entry: UiContribution; readonly version: s
  * (`loadInputs`). An entry a generation left as it was keeps its registration, so its drawn island stays mounted: registering
  * every entry again gave each a new body and remounted the rail's bell and the composer's tool chip on every live
  * setting (owner round 13). A changed entry registers its replacement before the old one goes (make-before-break), so
- * a drawn panel keeps its body until the next one loaded.
+ * a drawn panel keeps its body until the next one loaded. The page hears of the whole generation once (`Registry.batch`).
  */
 const syncContributions = <R>(
   options: Parameters<typeof registerContributions<R>>[0] & {
@@ -724,13 +729,15 @@ const syncContributions = <R>(
     entry,
     key: JSON.stringify([entry, ...loadInputs({ entry, version: versions.get(entry.plugin) ?? '', grants: options.grants?.[entry.plugin] ?? [] })]),
   }))
-  for (const { entry, key } of keyed) if (!registered.has(key)) registered.set(key, registerContributions({ ...options, entries: [entry] }))
   const current = new Set(keyed.map(({ key }) => key))
-  for (const [key, unregister] of registered) {
-    if (current.has(key)) continue
-    unregister()
-    registered.delete(key)
-  }
+  options.registry.batch(() => {
+    for (const { entry, key } of keyed) if (!registered.has(key)) registered.set(key, registerContributions({ ...options, entries: [entry] }))
+    for (const [key, unregister] of registered) {
+      if (current.has(key)) continue
+      unregister()
+      registered.delete(key)
+    }
+  })
 }
 
 /** Plugin UI sources on the Effect UI registry: module, island and frame bodies, grants, registration from `ui.contributions`. */

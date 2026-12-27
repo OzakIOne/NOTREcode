@@ -203,6 +203,18 @@ const styles = {
     // A phone draws the wrench alone, a 44 px square: the row's words were cut to "Al" (dogfood 2026-12-05 d-phone #11).
     phone: { height: '44px', minWidth: '44px', justifyContent: 'center' },
     touch: { height: '44px' },
+    // Under either phone setting the default profile's chip says nothing: folded out of the row, its menu stays reachable
+    // from the composer's ⋯ (`composer-more-component.ts`).
+    ':is([data-phone-header="project"], [data-new-page-choosers]) &': {
+      '&[data-agent-default]': {
+        display: 'block',
+        position: 'absolute',
+        left: 0,
+        bottom: 0,
+        visibility: 'hidden',
+        pointerEvents: 'none',
+      },
+    },
   }),
   // The name stays the button's label and tip on a phone, where the run state keeps its dot the same way.
   label: css.class({
@@ -211,6 +223,11 @@ const styles = {
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
     phone: { position: 'absolute', width: '1px', height: '1px', clipPath: 'inset(50%)' },
+    // A side chat's narrow column draws the icon alone too, so its row's other controls keep their size. Only there: the
+    // container is the message box's own row, and a desk thread beside its context column has one as narrow.
+    '@container (inline-size < 30rem)': {
+      '[data-part="side-chat"] &': { position: 'absolute', width: '1px', height: '1px', clipPath: 'inset(50%)' },
+    },
   }),
   positioner: css.class({ margin: 0, padding: 0, border: 0, backgroundColor: 'transparent', overflow: 'visible' }),
   popup: css.class({
@@ -356,8 +373,9 @@ export const ThreadToolsNoDeps = ToolsDef.make({
     const suffix = model.threadId === '' ? '' : `-${model.threadId}`
     const ordered = [...model.agents.filter(agent => agent.isDefault), ...model.agents.filter(agent => !agent.isDefault)]
     const current = ordered.find(agent => agent.id === model.current)
+    const defaultProfile = current === undefined || current.isDefault
     // Owner d22#1099: the select reads "Agent" while the thread runs the default profile.
-    const label = current === undefined || current.isDefault ? 'Agent' : current.name
+    const label = defaultProfile ? 'Agent' : current.name
     const policyOf = (profile: Profile) => model.presets?.find(preset => preset.id === profile.policy)
     const shown = ordered.find(agent => agent.id === (model.highlighted ?? model.current)) ?? ordered[0]
     const items = ordered.map(agent => ({ value: agent.id, label: agent.name }))
@@ -386,6 +404,7 @@ export const ThreadToolsNoDeps = ToolsDef.make({
             .attr('type', 'button')
             .attr('id', `thread-tools${suffix}`)
             .attr('data-thread-tools', '')
+            .attr('data-agent-default', defaultProfile ? '' : undefined)
             .attr('aria-label', model.error === null ? `Agent for this thread: ${label}` : `Agent for this thread: ${label}. ${model.error}`)
             .attr('data-tip', model.error ?? label)
             .class(styles.trigger)

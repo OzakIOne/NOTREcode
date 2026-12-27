@@ -175,8 +175,12 @@ without touching this one.
 | `github` | the official `gh` CLI (`issue list/comment/close/reopen`), the user's own login       | `repo: owner/name`, optional `command` (absolute `gh`), `args`, `labels` |
 | `linear` | GraphQL over `HttpClient`; the token is `secret:ALIAS`, resolved server-side per call | `team: ENG`, `token: secret:LINEAR`, optional `endpoint`, `labels`       |
 
-`backlog.sync` pushes first (local comments, a close when the item is in a done/dropped column, a reopen when a person
-moved a closed one back), then pulls: new open issues become items in the first column, remote comments are mirrored,
+**Sending is off until you switch it on**: a linked source is only read, and `push: true` on it sends local comments,
+closes and reopens. The first sync after that sends every local comment the item already holds, so read them first when
+others can see the tracker.
+
+`backlog.sync` pushes first for a source with `push: true` (local comments, a close when the item is in a done/dropped
+column, a reopen when a person moved a closed one back), then pulls: new open issues become items in the first column, remote comments are mirrored,
 remote text edits apply unless the item was edited here too (then flagged). A remote **close, reopen or deletion is only
 flagged** (`attention: tracker`, with what to do); a person answers by moving the item, and the next sync pushes that.
 
@@ -236,6 +240,7 @@ out of the board until they fire:
 | `promptTemplate`         | built in                                  | Used when the project has no `WORKFLOW.md`.                                                                                                           |
 | `refs`                   | `{ link: true, moveToDoing: true }`       | What a `b:<id>` in a thread message does.                                                                                                             |
 | `sources`                | none                                      | Trackers; configuring one also turns the plugin on.                                                                                                   |
+| `sources[].push`         | off                                       | Send local comments, closes and reopens to the tracker; without it a source is only read.                                                             |
 | `sources[].autoStart`    | off                                       | Start an isolated run for a ready issue carrying `label` (or a comment `mention`); `project` required.                                                |
 | `pollMinutes`            | off                                       | Scheduled `backlog.reconcile` (tracker API quota and machine time).                                                                                   |
 | `parentWhenChildrenDone` | `review`                                  | What a parent does once every child is closed and one is done: `review`, `done`, or `off`.                                                            |
@@ -292,7 +297,9 @@ Breaking the review-mode finalize, the claim check or the "never mark done" rule
 ## Limits
 
 1. Board reads load every item (bounded by `limit`, max 1000): fine for a personal board, not for 100k items.
-2. GitHub sync reads at most 500 issues per source per pass and does not map labels back or sync assignees.
+2. GitHub and Linear sync read at most 10,000 issues per source per pass, and do not map labels back or sync assignees. A
+   read that hits that limit, or that `labels` narrows, never reports an issue as gone. Linear leaves archived issues out,
+   so an issue archived there reads as gone.
 3. `WORKFLOW.md` front matter (tracker, hooks, agent) is not read yet.
 4. A blocked parent does not block its children: readiness looks at an item's own blockers and children, not at its
    ancestors. Start the children first; the parent becomes ready once every child is closed.

@@ -695,6 +695,9 @@ export const integrationsList = defineOperation({
   exposure: ['ui'],
   description: 'Queued and settled integrations in queue order (`enqueued_at`, then insertion order), filtered by thread, target or status. Read-only.',
   input: Schema.Struct({
+    id: Schema.optionalKey(
+      Schema.Trimmed.check(Schema.isMinLength(1), Schema.isMaxLength(128)).annotate({ description: 'Only the entries whose id starts with this.' }),
+    ),
     thread: Schema.optionalKey(
       Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)).annotate({
         description: 'Only the entries of this thread, as `notre threads list` prints it.',
@@ -733,6 +736,7 @@ export const integrationsCancel = defineOperation({
 export const integrationsWatch = defineOperation({
   id: 'integrations.watch',
   kind: 'subscription',
+  onGenerationChange: 'restart',
   exposure: ['ui'],
   description: 'The matching integrations now, then each change (a new entry, a status move). Read-only.',
   input: Schema.Struct({

@@ -64,7 +64,7 @@ describe('probeNetworkWrapper', () => {
         const working = yield* workingUnshare
         assert.isTrue(
           Option.isNone(yield* probeNetworkWrapper(working.prefix)),
-          'the wrapper exits 0, exactly as `unshare --net true` does on a host that allows the namespace: nothing to refuse',
+          'the wrapper exits 0, exactly as `unshare --net /bin/sh -c :` does on a host that allows the namespace: nothing to refuse',
         )
       }),
     ).pipe(Effect.provide(NodeServices.layer)),

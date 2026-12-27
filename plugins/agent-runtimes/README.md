@@ -136,12 +136,15 @@ account allows it (`spendCredit`). Any other key in a lease is dropped.
      the app-server, pictures as `localImage` parts, because `codex exec` cannot ask mid-turn; such a turn on a worker is
      refused before it starts, naming a local account as the way out); the app-server's other requests are never left waiting: a
      sandbox escalation (`item/permissions/requestApproval`) asks on the same card and grants `{ permissions, scope: 'turn' }`,
-     a NOTREcode call the turn made over MCP that needs a person asks on it too, for that one call only,
+     a NOTREcode call that a Codex or Claude Code turn made over MCP and that needs a person asks on it too, for that one call only,
      `request_user_input` and an MCP server's one-field form become notrecode questions on the thread (a secret question is
      left unanswered rather than stored) while the run waits on its own approval card (`waitingApproval`, back to `running`
      once the question is answered; deciding the card withdraws the question), and a method notrecode does not know gets a JSON-RPC error the person about each call the CLI asks about, on the run's own approval card (`awaitApproval(…, { live: true })` in `@notrecode/runs`): the run
      shows `waitingApproval`, the server waits, and `runs.approve` / `runs.reject` answers that process; `ask` mode opens
      the thread `untrusted` and read-only, `auto-edit` `on-request` and writable (t3code's mapping);
+   - a form an MCP server asks for in a Claude Code turn (`elicitation`, which the CLI waits on without an end) is answered in
+     every mode: one field becomes a notrecode question on the thread, and a form with more fields, a link, or a turn that
+     can ask no question declines it at once. Its answer fills the form and approves nothing;
    - a Claude Code subagent (its `Agent` tool, run in the background): the subagent's tool calls become rows, its
      narration and thinking are not posted as the agent's answer, and the `Agent` call's answer is the subagent's
      outcome (`task_notification`: status and summary), never the launch metadata the CLI says not to quote;
@@ -177,6 +180,9 @@ makes itself, cut at the last step the copied messages hold, and later turns res
 | Codex                        | the app-server's `thread/fork` with `lastTurnId`, for that one turn also under `codex exec`, whose `fork` copies whole sessions only | the profile has no `CODEX_HOME`, the account lives on a worker, or the fork is not taken after a completed turn (mid-turn, or at a message before the turn's end) |
 | The others, and every import | no copy                                                                                                                              | always                                                                                                                                                            |
 
+A stored session that names no thread (written before that field) counts as the source's when it is older than the thread that
+holds it, so a fork never writes into it, also after its source was deleted for good.
+
 A fork that falls back costs one uncached read of the conversation and loses nothing else. Codex names a turn in the session's
 rollout, whose last 256 kB are read after each turn; the name and the session's total ride in the hidden spend marker, so a
 fork counts only its own tokens.
@@ -208,6 +214,12 @@ A local CLI turn on an installation with a home (the built-in entry gives it one
    them: a server that gave up waiting for its keeper (`keeperAttachTimeoutMs`, default 2 min, for a loaded host) never
    launches it, and that keeper exits without running the CLI instead of answering nobody.
    A keeper that exits before it listens fails the turn at once, with the reason its exit code names.
+   Stop on a warm Claude Code session only interrupts its turn: Claude ends the command of its running step itself, and
+   the CLI and its background commands go on. Force stop, and Stop on any other CLI, end the CLI and the commands it runs,
+   although each has a process group of its own: the keeper notes the groups below the CLI right before it asks the CLI to
+   end, and ends those left once it is gone (`tool-groups.ts`). Force stop names on the thread the background commands it
+   ended, as on our own loop. A process started outside the CLI (a named
+   process, a dev server) is not among them. A CLI without a keeper has no such look.
 2. The server attaches with the token and reads the lines in order; it acknowledges each one once it applied it (posted
    the message, recorded usage), and a line is applied uninterruptibly, so a server that leaves stops between two lines.
    Each message a keeper line posts is keyed by run, line and position (its correlation id, as the native loop's
@@ -235,8 +247,9 @@ A local CLI turn on an installation with a home (the built-in entry gives it one
    CLI, and the drain stops waiting for them, so the old server exits at once. The successor's `runs.recover` drives
    the run again; the turn finds the keeper's record and re-attaches instead of starting a CLI. It replays the lines
    the old server acknowledged without posting, publishing or recording anything (that rebuilds the session, the step
-   count and the model), then applies the rest live. An interrupt (`agent.interrupt`, a stop that is not a handover)
-   still stops the CLI through the keeper.
+   count and the model), then applies the rest live. A stop that is not a handover
+   still goes through the keeper: Stop interrupts the turn of a warm Claude Code session and leaves its CLI running;
+   Force stop, and Stop on any other CLI, end the CLI.
    An older shared server does the same for a newer `notre serve` (`runs.takeOver`), and `takeBack: true` makes it drive
    its keeper turns again when that server is gone. A CLI a keeper already holds keeps the environment it was started
    with; one started after the move gets the new server's.
@@ -388,6 +401,15 @@ When the keeper had left with every job reported, the wake is closed with a log 
 report, or the limit is over, the agent gets one message that names all such jobs of the session, and one turn to read it.
 No job is told twice.
 
+The output file of a background command has no limit of its own, and a command that prints that file fills the disk. While
+such a command runs, the size of its file is read every `backgroundOutputCheckMs` (5 s); nothing is read while none runs.
+Past `backgroundOutputLimitMb` (1 GB), or past `backgroundOutputLowDiskFileMb` (200 MB) with less than
+`backgroundOutputLowDiskMb` (3 GB) free, the thread and every thread that delegated the work to it get one message with the
+command's description, the file and its size, never its content. A command a subagent started counts. After a server restart
+the thread's own commands are followed at once and a subagent's from the thread's next turn on. Commands in the foreground,
+other agents and turns on a remote worker are not watched. Nothing is stopped or deleted; `backgroundOutputNotice: false`
+turns the notice off.
+
 What a session prints is stored once, whoever reads it. The keeper keeps one mark, the last line stored in the thread. Only
 a reader that stores lines moves it, one line at a time without a gap; a watcher reads without moving it, and the next turn
 starts from it. A session with no task running is still watched, quietly: no run shows, the session may end when it idles,
@@ -471,6 +493,11 @@ first account, in the accounts' own order, whose reading proves room; extra usag
 parks on `quota-reset:<n>` until the earliest reset the account plugin names (an exhausted account's `exhaustedUntil`, else
 its cooldown), also across a restart. Without a known reset the strict admission refuses, so nothing spins. A thread whose
 route names an account waits for that account.
+
+A thread whose own account refills within 15 minutes waits for it, says until when, and keeps its session, even while another
+account has room: moving would read the whole conversation again for a few minutes gained. This covers a refusal before the
+first output and a stop half way. A reset further away, already past or unknown moves the thread at once. With `quotaResume`
+off for the thread nothing would resume it, so a refused turn goes on on another account as before.
 
 A sign-in that ends is handled the same way (`refusal: 'auth'`), before or after the first output: the account is recorded
 as signed out, so the next turns skip it, and the follow-up goes on on another account with room, or waits for a reset. A
@@ -652,8 +679,13 @@ answers, is stopped, or hits `remoteTurnTimeoutMs`.
    reported. Codex reports tokens only.
 7. **The CLI owns its loop and approvals.** The runtime offers it no `approvalMode` and a nominal `maxSteps` (the CLI
    decides when to stop). Its own permission flags are what `args` is for. notrecode's tools reach it through the MCP
-   gateway (`agent-runtimes.mcpGateway`, Claude Code and Codex): `notre mcp serve` with the turn's `NOTRE_THREAD_ID` and
-   `NOTRE_RUN_ID`, so each call runs in that thread, under the thread's own approval mode. The CLI's shell gets `NOTRE_THREAD_ID`, `NOTRE_AGENT_ID` and `NOTRE_HOME`,
+   gateway (`agent-runtimes.mcpGateway`, Claude Code and Codex): `notre mcp serve` with the turn's `NOTRE_THREAD_ID`,
+   `NOTRE_AGENT_ID` and `NOTRE_RUN_ID`, so each call runs in that thread, under the thread's own approval mode. In a Codex thread that asks
+   (`ask`, `auto-edit`) that one server carries `default_tools_approval_mode: approve`, so NOTREcode's own card asks
+   instead of Codex, whose question is a form without fields that nothing can show. Codex merges two entries of one name
+   field by field, so the entry goes in when the thread opens, under a name no Codex settings use (`notrecode`, else
+   `notrecode_2`…; `src/codex-own-server.ts`). Every other MCP server is asked about by Codex as before. A Codex that does
+   not know the setting refuses the call, and the thread says to update it. The CLI's shell gets `NOTRE_THREAD_ID`, `NOTRE_AGENT_ID` and `NOTRE_HOME`,
    so a `notre` command there is the agent's, not the person's.
 8. **An account switch never loses context, and never asks.** Every account here is the owner's, so a carry moves the
    transcript without a prompt (Claude Code's session file and folder, found by a checked id); a runtime that never
@@ -709,9 +741,9 @@ answers, is stopped, or hits `remoteTurnTimeoutMs`.
     lost and that the agent should check first. A waiting call its client cancelled, or whose client went away, is dropped
     and never reaches the next server. Nothing is sent while the recorded server's process does not run.
     The owner token is in none of this: the keeper makes one password per session, hands it to its CLI in
-    `NOTRECODE_MCP_PASS` and takes nothing else on that address, and sends the server the password that server recorded. A
-    program that takes the port of a killed keeper or server can read a request and answer it falsely, but what it reads
-    opens nothing. A keeper that cannot listen leaves the server's own address in place; that session sends the server's
+    `NOTRECODE_MCP_PASS` and takes nothing else on that address, and sends the server the password that server recorded,
+    once the server has proved that it holds it. A program that takes the port of a killed keeper can read a request and
+    answer it falsely, but what it reads opens nothing. A keeper that cannot listen leaves the server's own address in place; that session sends the server's
     password itself, and has to reconnect after a restart.
     Sessions started by an older build keep the server's address until they end.
 
@@ -764,7 +796,11 @@ on an ended Claude run starts a follow-up turn that resumes `sess-1`, and `now` 
    one on the same home after a restart. Vibe's export report is driven through a fixture that writes one and prints the
    gateway's page on stderr: the run's reason is exactly the fixed diagnostic, with no stderr, no page and no credential,
    and one process.
-8. `test/switch-smoke.system.test.ts` (system, real processes): the combined smoke mode, run the way a person runs it,
+8. `test/codex-own-server.system.test.ts` (system, the real `codex` with a scripted model, a scratch home and no login;
+   skipped on a host without `codex`): NOTREcode's own tools in every approval mode, a yes, a no, a thread that only
+   reads, a person's own operation, a server of the same name in the person's or the project's Codex settings, another
+   server's tool and its form without fields, and a Codex that does not know the setting.
+9. `test/switch-smoke.system.test.ts` (system, real processes): the combined smoke mode, run the way a person runs it,
    against `fake-cli.mjs` behind two executable shims named `claude` and `codex`. It proves the mode refuses before it
    boots anything without both provider opt-ins and an explicit `NOTRECODE_SMOKE_WORKSPACE`, and that the round trip
    reports one thread with three completed runs in order (Claude Code, Codex, Claude Code), the handoff token posted
@@ -868,6 +904,8 @@ turn that had opened a new session would have posted a second marker with anothe
     A thread that only reads (`approvals.onlyReads`) keeps these modes, so its cached context stays valid, and is held by
     hooks that refuse every tool not known to read and by a sandboxed shell. A `claude` started before the switch is
     replaced on the next turn; while a command it started still runs, the turn is refused and says so.
+    A thread in plan mode (`agent-loop.mode`) is held the same way, on Claude and Codex. Its turn is told to answer with a plan,
+    and can still ask the person and write its todos. A CLI that cannot be held (Copilot, Vibe, pi, opencode, any CLI on another machine) does not start, and the thread says why.
     The same holds, on Claude and Codex, for a thread below one that only reads (a subagent, at any depth). A turn already
     running when the switch is made keeps the CLI's own tools (its edits and its shell) until it ends: only NOTREcode's own
     tools refuse at once. `agent.onlyReads` lists such a turn (its journal says how its CLI started), and so does a

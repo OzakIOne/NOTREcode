@@ -57,3 +57,44 @@ describe('where a stored picture is drawn from', () => {
     }),
   )
 })
+
+/**
+ * A picture an agent's message names by its path is copied into the installation when its read fails, and the read is
+ * asked again for the copy: a save needs its bytes, or the copy comes back as an address another origin's page follows.
+ */
+describe('a named picture a save reads', () => {
+  it.effect('comes back as bytes when the save asked for bytes, through the copy it names', () =>
+    Effect.gen(function* () {
+      const { client } = yield* SceneKernel.make({ scene: 'image-address', fixtures: [] })
+      const base = viewer.artifactBase
+      const reads = attachmentReads.of()
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          viewer.artifactBase = base
+          attachmentReads.provide(reads)
+        }),
+      )
+      viewer.artifactBase = 'http://127.0.0.1:1'
+      let copied = 0
+      attachmentReads.provide({
+        ...reads,
+        get: (_client, { id }) =>
+          Effect.succeed({
+            artifact: { size: 3, mediaType: 'image/png', name: null },
+            handle: { path: `/artifacts/${id}?token=1.a` },
+            base64: 'AAEC',
+            thumbnail: null,
+          }),
+        readImage: () => Effect.fail(new Error('the path is gone')),
+        copyNamed: () =>
+          Effect.sync(() => {
+            copied += 1
+            return { uri: 'artifact:ab', mediaType: 'image/png', size: 3, name: null }
+          }),
+      })
+      const read = (as?: 'bytes') => loadImage(client, { uri: 'shots/a.png', threadId: 't1', size: 'full', seq: 1, ...(as === undefined ? {} : { as }) })
+      assert.strictEqual(yield* read('bytes'), 'data:image/png;base64,AAEC')
+      assert.strictEqual(copied, 1)
+    }),
+  )
+})

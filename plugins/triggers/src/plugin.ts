@@ -1,5 +1,5 @@
-import { Clauses } from '@notrecode/kernel/clause'
-import { contribute, contributeEach } from '@notrecode/kernel/contribution'
+import { readClauses } from '@notrecode/kernel/clause-reader'
+import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
 import { CallerOwner, CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { raiseNotice } from '@notrecode/kernel/notices'
@@ -12,7 +12,7 @@ import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { migrate } from '@notrecode/storage'
 import { modelsUnserved } from '@notrecode/models/contracts/serving'
 import { runsGet, runsKinds, runsList } from '@notrecode/runs/contracts'
-import { threadsGet } from '@notrecode/threads/contracts'
+import { type MovedThread, threadsArchive, threadsArchiveHolds, threadsGet, ThreadsStorageFailure, threadsUnarchive } from '@notrecode/threads/contracts'
 import {
   type Leftover,
   leftoverFailure,
@@ -51,15 +51,20 @@ import {
   triggersUpdate,
   triggersWatch,
   triggersAdmit,
+  triggersWakeWords,
   triggersWebhook,
   type WebhookResult,
+  type WakeInput,
   wakeMe,
+  wakeThreadOf,
   type Writable,
 } from './contracts.ts'
 import { triggerExposures } from './exposures.ts'
+import { ArmedCalls } from './armed.ts'
+import { ArmingGuard } from './arming.ts'
 import { triggerActivity } from './activity.ts'
 import { catalogEntries as catalogRows } from './exposures.ts'
-import { defaultMaxDepth, makePipeline, triggerParticipant } from './pipeline.ts'
+import { defaultMaxDepth, makePipeline, TriggerIdentity } from './pipeline.ts'
 import { SourceEnd, triggerSource } from './source.ts'
 import { commandSources } from './sources/commands.ts'
 import { eventSource, pluginSource, processSource, runSource, threadSource } from './sources/kernel.ts'
@@ -163,11 +168,13 @@ const wakeRowTitle = (trigger: Trigger): string => {
 }
 
 /** One trigger as `triggers.list` lists it, with its own title and next fire time read at `now`. */
-const listedTrigger = (stored: StoredTrigger, now: number): ListedTrigger => {
+const listedTrigger = Effect.fnUntraced(function* (stored: StoredTrigger, now: number) {
   const trigger = stored.trigger
+  const { refused } = yield* readClauses(trigger.where)
   const nextAt = TimeSchedule.nextFireAt({
     source: trigger.source,
-    enabled: trigger.enabled,
+    // A pattern that cannot run lets no event through, so there is no next fire to announce.
+    enabled: trigger.enabled && refused === null,
     once: trigger.once,
     createdAt: trigger.createdAt,
     cursor: stored.cursor,
@@ -180,8 +187,9 @@ const listedTrigger = (stored: StoredTrigger, now: number): ListedTrigger => {
     title: reminderTitle(trigger),
     nextAt,
     nextText: nextAt === null ? null : TextKit.until({ now, at: nextAt }),
-  }
-}
+    problem: refused === null ? null : `where.${refused.path}: ${refused.message}. ${refused.hint}`,
+  } satisfies ListedTrigger
+})
 
 /** The HTTP status a webhook answers a settled fire with: accepted, deduped, rate limited, failed, and accepted for the rest. */
 const webhookStatus = {
@@ -338,12 +346,8 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
       const validateRest = (spec: { readonly where?: Trigger['where'] | undefined; readonly action: Trigger['action'] }) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
-          const broken = Clauses.brokenPatterns(spec.where ?? [])[0]
-          if (broken !== undefined)
-            return yield* new InvalidTrigger({
-              message: `where.${broken.path}: /${broken.matches}/ is not a valid regular expression`,
-              hint: 'Fix the pattern.',
-            })
+          const { refused } = yield* readClauses(spec.where ?? [])
+          if (refused !== null) return yield* new InvalidTrigger({ message: `where.${refused.path}: ${refused.message}`, hint: refused.hint })
           type Wake = Extract<Trigger['action'], { _tag: 'Wake' }>
           const wakes: ReadonlyArray<Wake> =
             spec.action._tag === 'Steps'
@@ -435,6 +439,53 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
 
           return ids.join(',')
         })
+
+      /** The whole id of the thread a wake names: a short one would be saved as it is and never match a message. */
+      const wholeThreadId = (given: string) =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const threadId = given.trim().replace(/^thread:/u, '')
+          if (threadId === '' || threadId.includes('{{')) return threadId
+
+          return yield* kernel.invoke(threadsGet, { thread: threadId }).pipe(
+            Effect.map(thread => thread.id),
+            // A thread that cannot be read right now says nothing about this one: the wake keeps the id as it was given.
+            Effect.catch(error =>
+              error._tag === 'ThreadNotFound'
+                ? Effect.fail(new InvalidTrigger({ message: `no thread ${threadId} here, so this wake could never fire`, hint: error.hint }))
+                : Effect.succeed(threadId),
+            ),
+          )
+        })
+
+      /** The trigger an id already names; a store that cannot be read answers none, so the call is judged as a new one. */
+      const storedOf = (id: string | undefined) =>
+        id === undefined
+          ? Effect.succeed(Option.none<Trigger>())
+          : store.get(id).pipe(
+              Effect.map(Option.map(stored => stored.trigger)),
+              Effect.orElseSucceed(() => Option.none<Trigger>()),
+            )
+
+      const wakeWithWholeThreads = (input: WakeInput) =>
+        Effect.gen(function* () {
+          const threadId = input.threadId === undefined ? undefined : yield* wholeThreadId(input.threadId)
+          const target = input.on !== 'thread' || input.target === undefined ? undefined : yield* wholeThreadId(input.target)
+
+          return { ...(threadId === undefined ? {} : { threadId }), ...(target === undefined ? {} : { target }) }
+        }).pipe(
+          // The same input when nothing was shortened: the guards then judge it once.
+          Effect.map(whole =>
+            (whole.threadId ?? input.threadId) === input.threadId && (whole.target ?? input.target) === input.target ? input : { ...input, ...whole },
+          ),
+        )
+
+      /** A thread as a wake's answer names it: the whole id, and its title when the caller may read it. */
+      const threadNamed = (threadId: string) =>
+        Effect.flatMap(Effect.service(Kernel), kernel => kernel.invoke(threadsGet, { thread: threadId })).pipe(
+          Effect.map(thread => `${threadId} (${thread.title})`),
+          Effect.orElseSucceed(() => threadId),
+        )
 
       /** Refuses a template path this source's declared events cannot render, naming the paths that source sends. */
       const validateTemplates = (
@@ -607,15 +658,57 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
           )
         })
 
+      /** A wake turned on for an archived thread would be used up by its first fire, which an archived thread never gets. */
+      const refuseArchived = (trigger: Trigger) =>
+        Effect.gen(function* () {
+          const threadId = wakeThreadOf(trigger.action)
+          if (threadId === null) return
+          const kernel = yield* Kernel
+          const thread = yield* Effect.option(kernel.invoke(threadsGet, { thread: threadId }))
+          if (Option.isNone(thread) || thread.value.archivedAt === null) return
+          return yield* new InvalidTrigger({
+            message: `${trigger.name} wakes an archived thread, so it stays off`,
+            hint: `Restore the thread first: notre threads unarchive ${threadId}`,
+          })
+        })
+
       const setEnabled = (id: string, enabled: boolean) =>
         Effect.gen(function* () {
-          yield* load(id)
+          const stored = yield* load(id)
+          if (enabled) yield* refuseArchived(stored.trigger)
           yield* store.setEnabled(id, enabled)
           yield* rewatch
           yield* notify
 
           return (yield* load(id)).trigger
         })
+
+      /** Archiving a thread turns its wakes off: left on, each would fire once into a thread that takes no message. */
+      const wakesOffWithThread = (threadId: string) =>
+        Effect.gen(function* () {
+          const off = yield* store.archiveWakes(threadId)
+          if (off > 0) {
+            yield* rewatch
+            yield* notify
+          }
+
+          return off
+        }).pipe(Effect.catchCause(cause => Effect.as(Effect.logWarning(`the wakes of archived thread ${threadId} could not be turned off`, cause), 0)))
+
+      /** Restoring a thread turns nothing on: its lists are read again, and offer the wakes back. */
+      const offerWakesBack = (threadId: string) =>
+        Effect.gen(function* () {
+          const off = yield* store.offerWakes(threadId)
+          if (off > 0) yield* notify
+
+          return off
+        }).pipe(Effect.catchCause(cause => Effect.as(Effect.logWarning(`the wakes of restored thread ${threadId} could not be offered back`, cause), 0)))
+
+      /** The archived or restored thread, saying what became of its wakes; as it was when it had none. */
+      const alsoWakes = (thread: MovedThread, count: number, became: string): MovedThread =>
+        count === 0
+          ? thread
+          : { ...thread, also: [...(thread.also ?? []), { by: 'triggers', text: `${count === 1 ? '1 automation' : `${count} automations`} ${became}` }] }
 
       // ── Sources that live in this plugin's process state ─────────────────────────────────────────────
       const operationEventsFor = (operation: string, outcome: string) =>
@@ -624,7 +717,8 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
       const ownSources = [
         ...triggerSource({
           type: 'operation',
-          description: 'An operation call finished (succeeded or failed), e.g. fs.write, workspaces.integrate. Observed only while a trigger watches it.',
+          description:
+            'An operation call finished (succeeded or failed), e.g. fs.write, workspaces.integrate. Observed only while a trigger watches it. `input` and `output` are null for a confidential operation (someone’s unsent text).',
           config: OperationConfig,
           eventData: Schema.Struct({ operation: Schema.String, outcome: Schema.Literals(['succeeded', 'failed']), input: Schema.Json, output: Schema.Json }),
           describe: config => ({ summary: `${config.operation} ${config.outcome ?? 'any'}`, operations: [config.operation] }),
@@ -793,7 +887,11 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
               })
               .pipe(
                 // It watches as the automation, like its action runs: never with the rights of the server that holds it open.
-                Stream.provideService(CurrentInvocation, { participant: triggerParticipant(trigger), scope: {}, correlationId: `trigger:${trigger.id}` }),
+                Stream.provideService(CurrentInvocation, {
+                  participant: TriggerIdentity.participant(trigger),
+                  scope: {},
+                  correlationId: `trigger:${trigger.id}`,
+                }),
                 Stream.provideService(CallerOwner, false),
                 Stream.runForEach(event =>
                   Effect.suspend(() => {
@@ -1010,13 +1108,13 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
               const now = yield* Clock.currentTimeMillis
               const rows = yield* store.listed({ enabled: input.enabled, threadId: input.threadId, spentLimit: input.spentLimit ?? listedSpentTriggers })
 
-              return rows.map(stored => listedTrigger(stored, now))
+              return yield* Effect.forEach(rows, stored => listedTrigger(stored, now))
             }),
         }),
         contribute(triggersWatch).impl({ name: 'store', run: watchListed }),
         contribute(triggersGet).impl({
           name: 'store',
-          run: input => Effect.zipWith(load(input.id), Clock.currentTimeMillis, (stored, now) => listedTrigger(stored, now)),
+          run: input => Effect.flatMap(Effect.all([load(input.id), Clock.currentTimeMillis]), ([stored, now]) => listedTrigger(stored, now)),
         }),
         contribute(triggersUpdate).impl({
           name: 'store',
@@ -1069,6 +1167,38 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
             run: input => reapWakes(input).pipe(Effect.mapError(leftoverFailure)),
           }),
         ].map(whenLoaded),
+        ...[
+          // Before the answer, not observed after it: a wake armed once the thread reads as archived is not one of these.
+          contribute(threadsArchive).finalize({
+            name: 'wakes-off',
+            map: thread => Effect.map(wakesOffWithThread(thread.id), count => alsoWakes(thread, count, 'turned off')),
+          }),
+          contribute(threadsUnarchive).finalize({
+            name: 'wakes-offered',
+            map: thread => Effect.map(offerWakesBack(thread.id), count => alsoWakes(thread, count, 'still off')),
+          }),
+          contribute(threadsArchiveHolds).finalize({
+            name: 'armed-wake',
+            map: (output, input) =>
+              store.list({ enabled: true, threadId: input.thread }).pipe(
+                Effect.map(([armed]) =>
+                  armed === undefined
+                    ? output
+                    : {
+                        holds: [
+                          ...output.holds,
+                          {
+                            by: 'triggers',
+                            reason: `"${armed.trigger.name.slice(0, 300)}" will still wake it`,
+                            hint: `Turn it off with notre triggers disable ${armed.trigger.id}, or archive the thread by hand.`,
+                          },
+                        ],
+                      },
+                ),
+                Effect.mapError(error => new ThreadsStorageFailure({ message: error.message, hint: error.hint })),
+              ),
+          }),
+        ].map(whenLoaded),
         contribute(triggersEnable).impl({ name: 'store', run: input => setEnabled(input.id, true) }),
         contribute(triggersDisable).impl({ name: 'store', run: input => setEnabled(input.id, false) }),
         contribute(triggersRemove).impl({
@@ -1101,11 +1231,44 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
           run: input => store.history({ id: input.id, threadId: input.threadId, outcomes: input.outcomes, limit: input.limit ?? 50 }),
         }),
         contribute(triggersAdmit).impl({ name: 'pipeline', strength: 'default', run: () => Effect.succeed({}) }),
+        contribute(triggersWakeWords).impl({ name: 'pipeline', strength: 'default', run: ({ name, event }) => Effect.succeed({ name, event }) }),
         contribute(triggersRun).impl({
           name: 'supervisor',
           run: () => Stream.merge(Stream.fromPubSub(fires), Stream.fromEffect(supervisorLock.withPermit(supervise)).pipe(Stream.drain)),
         }),
         contribute(triggersWebhook).impl({ name: 'verify', run: webhook }),
+        // Arming a command asks what running it asks; a stored trigger that keeps its command was asked for already.
+        contribute(triggersCreate).admit({
+          name: 'armed-calls',
+          guard: input =>
+            ArmingGuard.judge({ calls: ArmedCalls.ofTrigger(input), stored: storedOf(input.id), id: input.id, thread: wakeThreadOf(input.action) }),
+        }),
+        contribute(triggersUpdate).admit({
+          name: 'armed-calls',
+          guard: input =>
+            ArmingGuard.judge({
+              calls: ArmedCalls.ofTrigger(input),
+              stored: storedOf(input.id),
+              id: input.id,
+              thread: input.action === undefined ? null : wakeThreadOf(input.action),
+            }),
+        }),
+        contribute(wakeMe).admit({
+          name: 'armed-calls',
+          guard: input =>
+            Effect.gen(function* () {
+              const verdict = yield* ArmingGuard.judge({ calls: ArmedCalls.ofWake(input), stored: storedOf(undefined), id: undefined, thread: null })
+              // A yes is for the exact call; a short id is replaced before the call runs, so that yes would not hold.
+              // An id that names no one thread is refused before the call runs, with why.
+              const shortened = verdict._tag === 'Ask' && (yield* wakeWithWholeThreads(input).pipe(Effect.orElseSucceed(() => input))) !== input
+
+              return shortened
+                ? Verdict.deny('this wake needs a yes, and a yes is for the exact call: give the whole thread id (threads.list shows it)')
+                : verdict
+            }),
+        }),
+        // Before the guards decide: they read the whole id, never the short one.
+        contribute(wakeMe).prepare({ name: 'whole-ids', map: wakeWithWholeThreads }),
         contribute(wakeMe).impl({
           name: 'expand',
           run: input =>
@@ -1122,7 +1285,12 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
               if (expanded._tag === 'Invalid') return yield* new InvalidTrigger({ message: expanded.message, hint: expanded.hint })
               const trigger = yield* save(expanded.spec, { origin: 'api', file: null })
 
-              return { trigger, summary: `${trigger.name}: ${trigger.summary}${trigger.once ? ' (once)' : ''} → wakes ${threadId}` }
+              const watched = input.on === 'thread' && target !== undefined && target !== threadId ? `, on messages in ${yield* threadNamed(target)}` : ''
+
+              return {
+                trigger,
+                summary: `${trigger.name}: ${trigger.summary}${trigger.once ? ' (once)' : ''} → wakes ${yield* threadNamed(threadId)}${watched}`,
+              }
             }),
         }),
         // The observe tap exists only for operations a trigger watches (see rewatch).
@@ -1141,8 +1309,9 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
                       outcome: event._tag === 'Succeeded' ? 'succeeded' : 'failed',
                       at,
                       correlationId: invocation.correlationId,
-                      input: Template.bounded(asJson(event.input), 2_000),
-                      output: Template.bounded(asJson(event._tag === 'Succeeded' ? event.output : event.error), 8_000),
+                      // An event reaches whoever armed the trigger, an agent too: a confidential call says only how it ended.
+                      input: operation.confidential === true ? null : Template.bounded(asJson(event.input), 2_000),
+                      output: operation.confidential === true ? null : Template.bounded(asJson(event._tag === 'Succeeded' ? event.output : event.error), 8_000),
                     }
                     yield* PubSub.publish(operationEvents, observed)
                   })

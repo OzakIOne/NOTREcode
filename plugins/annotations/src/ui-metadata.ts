@@ -189,4 +189,24 @@ export const pageCommands = [
     needsThread: true,
     run: { _tag: 'Operation', operation: 'annotations.discuss', input: thread },
   },
+  {
+    _tag: 'PageCommand',
+    plugin: 'annotations',
+    id: 'page.annotations.sent.toggle',
+    title: 'Show or hide sent annotations',
+    description:
+      'Set whether the focused thread shows the annotations you already sent, underlined with a dotted line and opening their quote and answer on a press (`annotations.showSent`, a thread setting). Run only when the user asked.',
+    input: PageCommands.input(
+      Schema.Struct({
+        show: Schema.Boolean.annotate({ description: 'true shows your sent annotations in the thread; false hides them.' }),
+      }),
+    ),
+    authority: 'human',
+    needsThread: true,
+    run: {
+      _tag: 'Operation',
+      operation: 'config.set',
+      input: { key: 'annotations.showSent', value: '{input.show}', scope: 'thread', thread: '{threadId}' },
+    },
+  },
 ] as const satisfies ReadonlyArray<UiContribution>

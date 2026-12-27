@@ -95,3 +95,44 @@ export const harnessesSettingsSection = {
   rank: 3,
   source: { _tag: 'Island', module: '@notrecode/ai-accounts/ui/harnesses' },
 } satisfies UiContribution
+
+/** The thread list's quota ring: which account the next turn uses, from recorded readings, and the quota panel on a press. */
+export const quotaRing = {
+  _tag: 'SlotItem',
+  plugin: 'ai-accounts',
+  slot: 'threads.list-toolbar',
+  id: 'ai-accounts.quota-ring',
+  title: 'Quota ring',
+  source: { _tag: 'Island', module: '@notrecode/ai-accounts/ui/quota-ring' },
+} satisfies UiContribution
+
+/** The limit card above the composer while a message waits behind a spent usage limit: which account is out, when it resets, and one press to continue on another account or wait. */
+export const limitCard = {
+  _tag: 'SlotItem',
+  plugin: 'ai-accounts',
+  slot: 'thread.composer.dock',
+  id: 'ai-accounts.limit-card',
+  title: 'Usage limit',
+  rank: 470,
+  asks: true,
+  source: { _tag: 'Island', module: '@notrecode/ai-accounts/ui/limit-card' },
+} satisfies UiContribution
+
+/**
+ * Quota as a panel, opened from the ring: "Next turn uses <name>" with the ring, its percent used and reset, and every
+ * account's windows below. `multiple`: two panels keep their own state (writing plugins rule 7).
+ */
+export const quotaPanel = {
+  _tag: 'PanelKind',
+  plugin: 'ai-accounts',
+  id: 'ai-accounts-quota',
+  title: 'Quota',
+  category: 'people',
+  icon: 'activity',
+  multiple: true,
+  paletteLabel: 'Open Quota',
+  keywords: 'quota usage limits accounts',
+  description: 'Which account the next turn uses, and what each account has left',
+  header: 'own',
+  source: { _tag: 'Island', module: '@notrecode/ai-accounts/ui/quota-view' },
+} satisfies UiContribution

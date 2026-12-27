@@ -1,6 +1,7 @@
 import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
+import { heardTogether } from '@notrecode/runtime-contracts/heard'
 import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { runsWatchLifecycle } from '@notrecode/runs/contracts'
@@ -11,6 +12,7 @@ import { describeError } from '@notrecode/web-plugin/errors'
 import { watchOf } from '@notrecode/web-plugin/followed-watch'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { Notice } from '@notrecode/web-plugin/notice'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Clock, Effect, Schema, Stream } from 'effect'
 import { agentInterrupt } from '../contracts.ts'
 import { agentOnlyReads, OnlyReadsReport } from '../only-reads-contracts.ts'
@@ -18,7 +20,7 @@ import { agentOnlyReads, OnlyReadsReport } from '../only-reads-contracts.ts'
 /**
  * What a thread that only reads says above its composer. The lock refuses the next step of our own agents at once, but a
  * wrapped CLI keeps the rights it started with, so until those ended the thread says "pending", counts them and offers
- * to stop them; then it says "on". A slot item of `thread.composer.dock`; a thread that may change files draws nothing.
+ * to stop them; then it says "on". A thread in plan mode says the same until its Plan chip is true. A slot item of `thread.composer.dock`; a thread that may change files draws nothing.
  *
  * Everything shown is `agent.onlyReads`; the stop is `agent.interrupt`, the one the composer's own Stop calls.
  */
@@ -48,18 +50,15 @@ const reportRead = (options: { readonly held: boolean; readonly pending: boolean
         threadId === ''
           ? Stream.empty
           : LiveRead.follow({
-              changes: Stream.mergeAll(
-                [
-                  changeEvents({
-                    // An agent that starts or ends anywhere may be one of a thread below this one.
-                    watch: options.held ? [watchOf(runsWatchLifecycle)] : [],
-                    settings: key => key === OnlyReads.key,
-                  }),
-                  // A CLI ends after its run did, which nothing announces.
-                  ...(options.pending ? [Stream.tick('2 seconds')] : []),
-                ],
-                { concurrency: 'unbounded' },
-              ),
+              changes: heardTogether([
+                changeEvents({
+                  // An agent that starts or ends anywhere may be one of a thread below this one.
+                  watch: options.held ? [watchOf(runsWatchLifecycle)] : [],
+                  settings: key => key === OnlyReads.key || key === OnlyReads.planKey,
+                }),
+                // A CLI ends after its run did, which nothing announces.
+                ...(options.pending ? [PageVisibility.rereads('2 seconds')] : []),
+              ]),
               read: Effect.gen(function* () {
                 const report = yield* client.invoke(agentOnlyReads, { threadId })
 
@@ -143,9 +142,11 @@ const namesOf = (writers: ReadonlyArray<Writer>, options: { readonly threadId: s
 
 const unseen = 'A background command started earlier may still be writing.'
 
+const nameOfHold = (report: OnlyReadsReport) => (report.why === 'plan' ? 'Plan mode' : 'Only reads')
+
 const pendingText = (report: OnlyReadsReport, now: number) => {
   const { writers } = report
-  const opening = `Only reads: pending. ${countOf(writers)} started earlier and can still change files: ${namesOf(writers, { threadId: report.threadId, now })}.`
+  const opening = `${nameOfHold(report)}: pending. ${countOf(writers)} started earlier and can still change files: ${namesOf(writers, { threadId: report.threadId, now })}.`
   return turns(writers).length === 0
     ? `${opening} ${writers.length === 1 ? 'It ends on its own.' : 'They end on their own.'}`
     : `${opening} ${writers.length === turns(writers).length ? 'A' : 'Another'} background command may still be writing too. Stopping cuts the step in progress, which may leave a half-made change.`
@@ -153,31 +154,32 @@ const pendingText = (report: OnlyReadsReport, now: number) => {
 
 const onText = (model: Model, report: OnlyReadsReport) =>
   [
-    'Only reads: on.',
-    report.by === report.threadId
-      ? 'Agents here can read files but not change them.'
-      : 'Agents here can read files but not change them, because a thread above this one only reads.',
+    `Only reads: agents here cannot change files${report.by === report.threadId ? '' : ', because a thread above this one only reads'}.`,
     ...(model.stopped === 0 ? [] : [`${TextKit.plural({ count: model.stopped, one: 'agent' })} stopped: check the last changes.`]),
     ...(model.sawWriting ? [unseen] : []),
   ].join(' ')
+
+/** Nothing to say: the thread may change files, or it plans and its Plan chip already says so. */
+const isQuiet = (model: Model) =>
+  model.report === null || model.report.state === 'off' || (model.report.why === 'plan' && model.report.state === 'on' && model.error === '')
 
 const Def = Html.component({ name: 'OnlyReads', model: Model, message: OnlyReadsMessage, events: IslandEvents })
 
 const contentOf = Def.fragment((h, model: Model) => {
   const { report } = model
-  if (report === null || report.state === 'off') return null
+  if (report === null || isQuiet(model)) return null
   if (model.error !== '')
     return Notice.view(h, {
       tone: 'warning',
       marker: 'only-reads',
-      text: `Only reads: unknown. Who can still change files could not be read: ${model.error}`,
+      text: `${nameOfHold(report)}: unknown. Who can still change files could not be read: ${model.error}`,
       actions: [{ label: 'Try again', onPress: OnlyReadsMessage.PressedRead() }],
     })
   if (report.state === 'unknown')
     return Notice.hint(h, {
       tone: 'warning',
       marker: 'only-reads',
-      text: `Only reads: unknown. The setting could not be read, so changes are refused. Check it with \`notre config get ${OnlyReads.key} --thread ${report.by}\`.`,
+      text: `${nameOfHold(report)}: unknown. The setting could not be read, so changes are refused. Check it with \`notre config get ${report.why === 'plan' ? OnlyReads.planKey : OnlyReads.key} --thread ${report.by}\`.`,
     })
   if (report.state === 'on') return h.p.class(styles.on).attr('role', 'status').attr('data-only-reads-line', '').children(onText(model, report))
   const stopping = model.stopping.length
@@ -186,7 +188,7 @@ const contentOf = Def.fragment((h, model: Model) => {
     return Notice.view(h, {
       tone: 'danger',
       marker: 'only-reads',
-      text: `Only reads: pending. ${countOf(running)} could not be stopped and can still change files: ${namesOf(running, { threadId: report.threadId, now: model.now })}.`,
+      text: `${nameOfHold(report)}: pending. ${countOf(running)} could not be stopped and can still change files: ${namesOf(running, { threadId: report.threadId, now: model.now })}.`,
       actions: [{ label: 'Try again', onPress: OnlyReadsMessage.PressedStop() }],
     })
   const count = turns(report.writers).length
@@ -255,7 +257,7 @@ export const OnlyReadsNoDeps = Def.make({
       h.div
         .attr('data-only-reads', state)
         // A thread that may change files draws no box, so the stack keeps no gap for it.
-        .attr('data-empty', state === 'off' ? 'true' : 'false')
+        .attr('data-empty', isQuiet(model) ? 'true' : 'false')
         // A notice waits on a person: twice the room, or a phone hides its button under the fold.
         .attr('data-dock-approval', state !== 'off' && (state !== 'on' || model.error !== '') ? '' : undefined)
         .class(styles.dock)

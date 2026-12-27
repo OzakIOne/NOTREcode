@@ -1,7 +1,8 @@
+import { BudgetsStorageFailure, budgetsThreadOf } from '@notrecode/budgets/contracts'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { contribute } from '@notrecode/kernel/contribution'
 import { minIdPrefix, resolveIdPrefix } from '@notrecode/kernel/id-prefix'
-import { CurrentInvocation, type Participant } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, type Participant, Participants } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { ConditionProbes } from '@notrecode/plans/condition-probes'
 import { plansCancel, plansStart } from '@notrecode/plans/contracts'
@@ -120,8 +121,6 @@ const detailOf = (error: unknown): { readonly tag: string; readonly text: string
 const ownerOf = (participant: Participant): string =>
   participant.kind === 'human' ? participant.id : participant.onBehalfOf === undefined ? 'local' : ownerOf(participant.onBehalfOf)
 
-const isPerson = (participant: Participant) => participant.kind === 'human'
-
 /** A probe's history line: its verdict, the receipt it read and the checks that passed only on a retry. */
 const probeDetail = (verdict: GoalVerdict) =>
   [
@@ -158,6 +157,8 @@ export const goalsPlugin = (options: GoalsOptions = {}) =>
       const changes = yield* PubSub.sliding<Goal>(64)
       // One writer at a time: a round, a tool call and a person's pause never interleave on one goal's row.
       const lock = yield* Semaphore.make(1)
+      // The thread of each goal being created, by trigger: its budget is set before the goal is stored.
+      const starting = new Map<string, string>()
 
       const refused = (message: string, hint: string) => new GoalsRefused({ message, hint })
 
@@ -620,6 +621,8 @@ export const goalsPlugin = (options: GoalsOptions = {}) =>
               )
             }),
           )
+          const id = WallClock.randomId()
+          const triggerId = `${triggerPrefix}${id}`
           const created = yield* lock.withPermit(
             Effect.gen(function* () {
               const open = yield* store.latest(threadId)
@@ -628,8 +631,7 @@ export const goalsPlugin = (options: GoalsOptions = {}) =>
                   `thread ${threadId} already has ${open.value.goal.phase} goal ${open.value.goal.id}`,
                   'Complete, block or update that goal first (notre goals show / complete / update).',
                 )
-              const id = WallClock.randomId()
-              const triggerId = `${triggerPrefix}${id}`
+              starting.set(triggerId, threadId)
               const planId = yield* startWaits({ goalId: id, threadId, objective: input.objective, doneWhen: input.doneWhen })
               const budgetId = input.maxCostMicros === undefined ? null : `goal-${id.slice(0, 8)}`
               if (budgetId !== null)
@@ -696,7 +698,7 @@ export const goalsPlugin = (options: GoalsOptions = {}) =>
                 },
                 { kind: 'created', by: invocation.participant.id, detail: input.objective.slice(0, 500) },
               )
-            }),
+            }).pipe(Effect.ensuring(Effect.sync(() => starting.delete(triggerId)))),
           )
           // An agent creating a goal is inside its turn: the end of that turn starts round 1.
           if (input.start ?? invocation.participant.kind !== 'agent') yield* kick(created.goal, 'goal created')
@@ -713,7 +715,7 @@ export const goalsPlugin = (options: GoalsOptions = {}) =>
         Effect.gen(function* () {
           const invocation = yield* CurrentInvocation
           const participant = invocation.participant
-          if (isPerson(participant)) return invocation
+          if (Participants.actsAsPerson(participant)) return invocation
           if ((participant.kind === 'agent' || participant.kind === 'mcp') && invocation.scope.thread === stored.goal.threadId) return invocation
           return yield* refused(
             `only a person or the agent of goal ${stored.goal.id}'s thread may ${action} it (${participant.id} is ${participant.kind} on ${invocation.scope.thread === undefined ? 'no thread' : `thread ${invocation.scope.thread}`})`,
@@ -725,7 +727,7 @@ export const goalsPlugin = (options: GoalsOptions = {}) =>
       const conditionsOnlyForPeople = (stored: StoredGoal, input: Pick<typeof goalsUpdate.input.Type, 'doneWhen' | 'selfHeal'>) =>
         Effect.gen(function* () {
           const invocation = yield* CurrentInvocation
-          if (isPerson(invocation.participant)) return invocation
+          if (Participants.actsAsPerson(invocation.participant)) return invocation
           if (input.doneWhen !== undefined || input.selfHeal !== undefined)
             return yield* refused(
               `only a person may change goal ${stored.goal.id}'s doneWhen or selfHeal (${invocation.participant.id} is ${invocation.participant.kind})`,
@@ -877,13 +879,13 @@ export const goalsPlugin = (options: GoalsOptions = {}) =>
             const invocation = yield* CurrentInvocation
             const stored = yield* resolve(input)
             if (stored.goal.phase === 'complete') return yield* refused(`goal ${stored.goal.id} is already complete`, 'Nothing to do.')
-            if (!isPerson(invocation.participant) && !GoalRules.agentMayComplete(stored.goal))
+            if (!Participants.actsAsPerson(invocation.participant) && !GoalRules.agentMayComplete(stored.goal))
               return yield* refused(
                 `goal ${stored.goal.id} is ${stored.goal.phase} (${stored.goal.reason?.code ?? 'user'}): a person decides what happens to it`,
                 'Tell the user what you verified and ask them to complete or resume the goal (notre goals complete / resume).',
               )
             // No structured conditions, but the objective may still list them in prose: an agent then cites every one.
-            if (!isPerson(invocation.participant) && stored.goal.doneWhen === undefined) {
+            if (!Participants.actsAsPerson(invocation.participant) && stored.goal.doneWhen === undefined) {
               const items = GoalRules.doneWhenItems(stored.goal.objective)
               const missing = GoalRules.missingItems({ items, evidence: input.evidence })
               if (missing.length > 0)
@@ -892,7 +894,7 @@ export const goalsPlugin = (options: GoalsOptions = {}) =>
                   'Give the evidence for each numbered done-when item, citing it as (k), then call goals_complete again.',
                 )
             }
-            if (isPerson(invocation.participant) || stored.goal.doneWhen === undefined) {
+            if (Participants.actsAsPerson(invocation.participant) || stored.goal.doneWhen === undefined) {
               const finished = yield* finish(stored, { evidence: input.evidence, by: invocation.participant.id })
               yield* releaseWaits(finished.goal, `goal ${finished.goal.id} was completed by ${invocation.participant.id}`)
 
@@ -925,7 +927,7 @@ export const goalsPlugin = (options: GoalsOptions = {}) =>
             const stored = yield* resolve(input)
             if (stored.goal.phase !== 'active')
               return yield* refused(`goal ${stored.goal.id} is ${stored.goal.phase}, not active`, 'Only an active goal blocks.')
-            if (isPerson(invocation.participant)) {
+            if (Participants.actsAsPerson(invocation.participant)) {
               const next = yield* settle(stored, { phase: 'blocked', reason: { code: 'user', message: input.reason }, by })
               return { goal: next.goal, blocked: true, reports: 0, needed: 0, note: 'blocked' } satisfies BlockOutcome
             }
@@ -968,12 +970,12 @@ export const goalsPlugin = (options: GoalsOptions = {}) =>
               const roundLimited = goal.phase === 'blocked' && goal.reason?.code === 'round-limit'
               if (goal.phase !== 'active' && !roundLimited)
                 return yield* refused(`goal ${goal.id} is ${goal.phase}`, 'Only an active goal or one blocked by its round limit is extended.')
-              if (!isPerson(invocation.participant) && !roundLimited && goal.rounds < goal.maxRounds - 1)
+              if (!Participants.actsAsPerson(invocation.participant) && !roundLimited && goal.rounds < goal.maxRounds - 1)
                 return yield* refused(
                   `round ${goal.rounds} of ${goal.maxRounds}: an agent extends only on its last round`,
                   'Keep working; extend on the last round if real work remains.',
                 )
-              if (!isPerson(invocation.participant) && goal.idleRounds > 0)
+              if (!Participants.actsAsPerson(invocation.participant) && goal.idleRounds > 0)
                 return yield* refused(
                   `goal ${goal.id}'s last ${goal.idleRounds === 1 ? 'round' : `${goal.idleRounds} rounds`} produced nothing new: more rounds would re-poll unchanged work`,
                   'Report what you are waiting for to the user; a person can extend the goal (notre goals extend) once something changed.',
@@ -1168,6 +1170,22 @@ export const goalsPlugin = (options: GoalsOptions = {}) =>
         contribute(goalsProgress).impl({ name: 'messages', strength: 'default', run: progress }),
         contribute(goalsBrief).impl({ name: 'sqlite', strength: 'default', run: brief }),
         contribute(goalsSweep).impl({ name: 'sqlite', strength: 'default', run: sweep }),
+        // A goal's rounds run on its own thread, so its cost limit belongs to that thread.
+        whenLoaded(
+          contribute(budgetsThreadOf).finalize({
+            name: 'goals-trigger',
+            map: (output, { scope, subject }) => {
+              if (output.threadId !== null || scope !== 'trigger') return Effect.succeed(output)
+              const threadId = starting.get(subject)
+              return threadId === undefined
+                ? store.threadOfTrigger(subject).pipe(
+                    Effect.map(stored => ({ threadId: stored })),
+                    Effect.mapError(({ message, hint }) => new BudgetsStorageFailure({ message, hint })),
+                  )
+                : Effect.succeed({ threadId })
+            },
+          }),
+        ),
         // A goal not yet complete is unfinished work: auto-archive would hide it from its owner.
         whenLoaded(
           contribute(threadsArchiveHolds).finalize({

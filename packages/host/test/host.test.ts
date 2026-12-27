@@ -32,6 +32,27 @@ describe('Host', () => {
     }),
   )
 
+  it.effect('is called `my-machine` in a test run, and its true name where a test asks for that', () =>
+    Effect.gen(function* () {
+      assert.strictEqual(yield* nodeHost.hostname, 'my-machine')
+      const trueName = yield* Effect.acquireUseRelease(
+        Effect.sync(() => {
+          const before = globalThis.process.env['NOTRECODE_TEST_MACHINE_NAME']
+          globalThis.process.env['NOTRECODE_TEST_MACHINE_NAME'] = ''
+          return before
+        }),
+        () => nodeHost.hostname,
+        before =>
+          Effect.sync(() => {
+            if (before === undefined) delete globalThis.process.env['NOTRECODE_TEST_MACHINE_NAME']
+            else globalThis.process.env['NOTRECODE_TEST_MACHINE_NAME'] = before
+          }),
+      )
+      assert.notStrictEqual(trueName, 'my-machine')
+      assert.isAbove(trueName?.length ?? 0, 0)
+    }),
+  )
+
   it.effect('snapshots the environment as a copy', () =>
     Effect.gen(function* () {
       const env = yield* nodeHost.env

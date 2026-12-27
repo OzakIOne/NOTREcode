@@ -7,10 +7,10 @@ import { textShimmer } from '@notrecode/web-plugin/text-shimmer'
 import { toastClasses } from '../ui/toast-classes.ts'
 
 /**
- * One small card in the window's bottom corner while the page is not connected or runs an older build than its server
+ * One small card below the phone header or in the desktop window's bottom corner while the page is not connected or runs an older build than its server
  * (owner 2026-12-11: the full-width bar pushed the whole layout down and back up). VS Code's and Linear's notices,
  * adopted: the page's toast surface (`toast-classes.ts`), floating over the content so nothing moves; a glyph, one word
- * for the state, the countdown and one action. A drop shows only after two seconds (Discord), so a blip draws nothing,
+ * for the state, the countdown and one action. A drop shows only after two visible seconds, so a blip draws nothing,
  * and "Back online" follows only a drop the card showed. The update card waits for the person: Reload, or Later.
  *
  * It draws from the shell's Model only and lives in the entry chunk: a card fetched lazily could not load while the
@@ -26,7 +26,12 @@ const noticeStyles = {
     paddingBlock: 0.5,
     paddingRight: 0.5,
     '&[data-status="connected"]': { color: 'fg-muted', animation: 'fade 600ms ease-out 1.6s reverse forwards' },
-    phone: { minHeight: '44px', right: '8px' },
+    // WhatsApp's connection status sits at the top. Leave the thread title, composer and navigation available.
+    phone: {
+      minHeight: '44px',
+      right: '8px',
+      '&[data-status]': { bottom: 'auto', top: 'calc(env(safe-area-inset-top) + var(--ios-top-extra, 0px) + 56px)' },
+    },
   }),
   glyph: css.class({ display: 'inline-flex', flex: 'none', color: 'fg-muted' }),
   closedGlyph: css.class({ display: 'inline-flex', flex: 'none', color: 'danger-ink' }),

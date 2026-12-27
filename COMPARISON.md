@@ -44,6 +44,7 @@ Legend: ✓ yes · ◐ partial · ✗ no · ? not verified. Each cell: status, t
 | Clove              | Workbenches                 | `cba43b33e6` | 2026-11-30 |
 | Kody               | Workbenches                 | `eeef9496f9` | 2026-11-30 |
 | jj-musubi          | VCS tooling                 | `4176fd2d67` | 2026-11-30 |
+| Fabric             | App platforms               | —            | 2026-12-27 |
 
 ## Capability matrix: Harnesses
 
@@ -92,7 +93,7 @@ Legend: ✓ yes · ◐ partial · ✗ no · ? not verified. Each cell: status, t
 | ------------------------------------------------------ | ---------------------------------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------- | --------------------------- | ------------------------------ | ------------------------------------- | -------------------- | ----------------------------------- |
 | Persistent sessions with resume/continue               | ✓ plugins/threads; `notre --continue` / `--resume <thread>`                  | ✓ thread sidebar                                    | ✓ `-c`, `-s`, `session`                                              | ✓ sessions                                   | ✓ session-persistence-jsonl | ✓ `-c`, `-r`, `--session`      | ✓ `-c`, `-r`                          | ✓ `resume`           | ✓ sessions                          |
 | Fork / branch a session                                | ✓ `threads.fork`                                                             | ✓ heading: Trademarks and forks                     | ✓ `--fork`                                                           | ✓ subagent_fork, session fork                | ?                           | ✓ `--fork`                     | ✓ `--fork-session`                    | ✓ `codex fork`       | ◐ heading: Fork Session             |
-| Checkpoint and rewind files + conversation             | ✓ plugins/checkpoints on the JJ op log (H6)                                  | ✓ docs/user/snap-shot.md                            | ✓ snapshot.ts, session/revert.ts                                     | ◐ JJ revision panel; no per-turn rewind seen | ✓ session-undo              | ?                              | ✓ rewind                              | ?                    | ?                                   |
+| Checkpoint and rewind files + conversation             | ✓ plugins/checkpoints on the JJ op log (H6), our own agent only              | ✓ docs/user/snap-shot.md                            | ✓ snapshot.ts, session/revert.ts                                     | ◐ JJ revision panel; no per-turn rewind seen | ✓ session-undo              | ?                              | ✓ rewind                              | ?                    | ?                                   |
 | Session export / import                                | ✓ `threads.export` / `threads.import`                                        | ✓ thread-migration, browser-import                  | ✓ `session export/import`                                            | ?                                            | ✓ thread-transfer           | ✓ `--export` HTML              | ◐ `import` from other agents, `purge` | ◐ `migrate-rollouts` | ✓ heading: session export [options] |
 | Portable handoff to another agent or provider          | ✓ `threads.handoff` to a fresh context or another runtime                    | ✓ portable-handoffs, provider-switching-and-context | ✗ not in docs                                                        | ?                                            | ✓ thread-transfer           | ◐ pi-durable reset and handoff | ?                                     | ?                    | ?                                   |
 | Search across past sessions                            | ✓ `threads.search`                                                           | ?                                                   | ◐ session full-text search behind a dev flag (09bfa6041, 2026-11-20) | ✓ session-search plugin                      | ✓ session-search            | ?                              | ◐ resume picker filter                | ?                    | ◐ heading: Search Sessions          |
@@ -429,6 +430,15 @@ Legend: ✓ yes · ◐ partial · ✗ no · ? not verified. Each cell: status, t
 | accounts/subscriptions | Subscription / OAuth login (ChatGPT, Claude, Copilot)         | ✓         | ◐         |
 | deploy                 | Per-thread worktree / JJ workspace isolation                  | ✓         | ✓         |
 |                        | Sync VCS history (op log, commits, bookmarks) across machines | ✗         | ✓         |
+
+## Capability matrix: App platforms
+
+| Group                 | Feature                                                                   | notrecode | Fabric |
+| --------------------- | ------------------------------------------------------------------------- | --------- | ------ |
+| multiplayer           | Discover what another installation offers: signed entries, search, revoke | ✓         | ◐      |
+| plugins/extensibility | Plugin system                                                             | ✓         | ◐      |
+|                       | Hot reload with versioned history and revert                              | ✓         | ✓      |
+| deploy                | Self-hosted server / cloud deploy                                         | ◐         | ✓      |
 
 ## They have, we don’t (prioritized)
 

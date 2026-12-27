@@ -39,7 +39,7 @@ import {
  *
  * On both: every effort of the model picker is whole, the agent menu keeps its height while the pointer moves, a running
  * tool leaves the composer's row inside its card with Stop on Send's seat, the agent chip is whole or its mark alone, and
- * Discover fits its pane, where a press on a card's pitch opens it.
+ * Discover fits its pane, where a press on a card's pitch opens it and, on a phone, a switch scrolls under the title.
  */
 
 const menu = '[role="listbox"][aria-label="Mentions and commands"]'
@@ -340,6 +340,23 @@ const sidebarKeepsItsWidths = (page: Page) =>
     yield* seeAttached(page, '[data-wb-dock="left"]')
   })
 
+/** What a press meets where a switch scrolled up to Discover's sticky title overlaps it. */
+const overTitle = (page: Page, selector: string) =>
+  Effect.promise(() =>
+    page.locator(selector).evaluate(target => {
+      const header = document.querySelector('#discover [data-panel-header]')
+      if (header === null) return 'no title'
+      target.scrollIntoView({ block: 'start', behavior: 'instant' })
+      const title = header.getBoundingClientRect()
+      const box = target.getBoundingClientRect()
+      const [left, right] = [Math.max(title.left, box.left), Math.min(title.right, box.right)]
+      const [top, bottom] = [Math.max(title.top, box.top), Math.min(title.bottom, box.bottom)]
+      if (left >= right || top >= bottom) return `no overlap: title ${JSON.stringify(title)}, switch ${JSON.stringify(box)}`
+      const met = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+      return header.contains(met) ? 'title' : (met?.outerHTML.slice(0, 200) ?? 'nothing')
+    }),
+  )
+
 /** Discover with a release only a catalog lists: its display options are inline or folded, and a card opens from its pitch. */
 const discoverFitsItsPane = (page: Page, viewport: Viewport) =>
   Effect.gen(function* () {
@@ -372,6 +389,15 @@ const discoverFitsItsPane = (page: Page, viewport: Viewport) =>
     const pitch = yield* boxOf(page, `${card} p`)
     yield* Effect.promise(() => page.mouse.click(pitch.x + pitch.width / 2, pitch.y + pitch.height / 2))
     yield* seeVisible(page, '#discover-detail', 10_000)
+    if (viewport.name === 'phone') {
+      // The first card and a built-in's long page both have enough below them to bring their switch up to the title.
+      yield* clickOn(page, '#discover-back')
+      yield* seeVisible(page, '#discover-plugins [data-toggle="activity"]')
+      assert.strictEqual(yield* overTitle(page, '#discover-plugins [data-toggle="activity"]'), 'title')
+      yield* clickOn(page, '#discover-open-config')
+      yield* seeVisible(page, '#discover-detail[data-plugin="config"] #discover-features')
+      assert.strictEqual(yield* overTitle(page, '#discover-toggle'), 'title')
+    }
     yield* Effect.promise(() => page.setViewportSize({ width: viewport.width, height: viewport.height }))
   })
 
@@ -538,6 +564,51 @@ const catalogHost = Effect.gen(function* () {
   return `${HttpServer.formatAddress(server.address)}/notrecode.catalog.json`
 })
 
+/**
+ * Search as a screen covers the page down to the bar and is the only place the bar marks. Red-first: the screen was one
+ * more item of the shell's grid, so the page moved to a row of its own and Search held the upper half; a list's own
+ * search field drew over it, and the bar marked the page under it too.
+ */
+const searchScreenCoversThePage = (page: Page) =>
+  Effect.gen(function* () {
+    yield* clickOn(page, '#phone-nav-threads')
+    yield* seeVisible(page, '#thread-search', 10_000)
+    yield* clickOn(page, '#phone-nav-search')
+    yield* seeVisible(page, '#search-screen', 20_000)
+    const screen = yield* boxOf(page, '#search-screen')
+    const bar = yield* boxOf(page, '#phone-nav')
+    assert.deepStrictEqual([screen.x, screen.y, screen.width], [0, 0, phone.width], 'Search starts at the top of the page, edge to edge')
+    assert.strictEqual(screen.height, bar.y, 'Search ends where the bar starts')
+    assert.deepStrictEqual(yield* boxOf(page, '#thread-view'), screen, 'the page under it keeps its place')
+    const seen = yield* Effect.promise(() =>
+      page.evaluate(() => {
+        const field = document.querySelector('#thread-search')?.getBoundingClientRect()
+        const over = field === undefined ? null : document.elementFromPoint(field.left + field.width / 2, field.top + field.height / 2)
+
+        return {
+          inSearch: over !== null && over.closest('#search-screen') !== null,
+          marked: [...document.querySelectorAll('#phone-nav [aria-current="page"]')].map(item => item.id),
+        }
+      }),
+    )
+    assert.isTrue(seen.inSearch, 'the list’s own search field is under the screen')
+    assert.deepStrictEqual(seen.marked, ['phone-nav-search'], 'the bar marks Search alone')
+  })
+
+/**
+ * Over an open thread a bar that folds keeps a 32 px row and draws its open 56 px over the page. Red-first: Search ended
+ * at the row, so it covered the top 24 px of the bar's places.
+ */
+const searchScreenClearsTheFoldingBar = (page: Page) =>
+  Effect.gen(function* () {
+    yield* seeVisible(page, '#phone-nav[data-phone-bar-over]:not([data-hidden])', 10_000)
+    yield* clickOn(page, '#phone-nav-search')
+    yield* seeVisible(page, '#search-screen', 20_000)
+    const screen = yield* boxOf(page, '#search-screen')
+    const place = yield* boxOf(page, '#phone-nav-search')
+    assert.isAtMost(screen.y + screen.height, place.y, 'Search ends above the places of the open bar')
+  })
+
 describe('web: the boxes of menus checked in process', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
@@ -627,6 +698,8 @@ describe('web: the boxes of menus checked in process', () => {
           for (const [key, value] of [
             ['agent-loop.agents', [{ id: 'default', tools: ['shell.run'] }]],
             ['approvals.mode', 'full-access'],
+            // A command ends with a plain Stop; Force stop shows on a turn that has to finish its call first.
+            ['agent-loop.steering', { interruptibleTools: [] }],
             ['web.forceStopAfter', 1],
           ] as const)
             yield* invoke('config.set', { key, value })
@@ -678,9 +751,15 @@ describe('web: the boxes of menus checked in process', () => {
             }),
           )
           assert.isTrue(reach, 'resume is a 44 px target on a phone')
-          // A phone has a finger, not a mouse: a tap focuses the objective, which unfolds it in place and reads it whole.
-          const folded = yield* drawnObjective(small)
+          // A tap anywhere on the row's line folds the open row (owner, 2026-12-25); the next one opens it, and focuses the
+          // objective, which reads whole in place: a phone has a finger, not a mouse.
+          const body = small.locator('[data-goal-part="body"]')
           yield* clickOn(small, objective)
+          yield* Effect.promise(() => body.waitFor({ state: 'hidden', timeout: 5_000 }))
+          const folded = yield* drawnObjective(small)
+          assert.isTrue(folded.cut, 'a folded row cuts the objective to one line')
+          yield* clickOn(small, objective)
+          yield* Effect.promise(() => body.waitFor({ state: 'visible', timeout: 5_000 }))
           const unfolded = yield* drawnObjective(small)
           assert.isAbove(unfolded.height, folded.height, 'a tap unfolds the objective in place')
           assert.isFalse(unfolded.cut, 'the tap reads the objective whole')
@@ -701,6 +780,18 @@ describe('web: the boxes of menus checked in process', () => {
           yield* neverWider(small, 'the graph')
           yield* isTall(small, `${graph} [data-vcs-target]`, 44)
           yield* discoverFitsItsPane(small, phone)
+          yield* invoke('config.set', { key: 'web.searchOpensIn', value: 'screen' })
+          yield* Effect.promise(() => small.goto(answered))
+          yield* seeText(small, '#messages', 'First answer.')
+          yield* searchScreenCoversThePage(small)
+          yield* invoke('config.set', { key: 'web.phoneBar', value: { places: ['threads', 'new', 'search'], hides: 'scroll' } })
+          yield* Effect.promise(() => small.goto(answered))
+          yield* seeText(small, '#messages', 'First answer.')
+          yield* searchScreenClearsTheFoldingBar(small)
+          yield* invoke('config.unset', { key: 'web.phoneBar' })
+          yield* invoke('config.set', { key: 'web.searchOpensIn', value: 'palette' })
+          yield* Effect.promise(() => small.goto(answered))
+          yield* seeText(small, '#messages', 'First answer.')
           // Its own thread: the script answers a thread by its first message.
           const { id: heldOnPhone } = Schema.decodeUnknownSync(Created)(yield* invoke('threads.create', { title: 'Held on a phone', project }))
           yield* openThread(small, heldOnPhone)

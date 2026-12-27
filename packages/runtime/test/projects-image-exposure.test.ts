@@ -13,3 +13,15 @@ describe('projects.setImage exposure', () => {
     assert.include(expand(['@default']), 'projects.list', 'the picture itself travels with the list a paired client reads')
   })
 })
+
+/**
+ * Who may read a project folder's detected picture (`projects.detectedImage`): a full interactive client only, like
+ * `projects.setImage`, since it reveals a file of a known project.
+ */
+describe('projects.detectedImage exposure', () => {
+  it('serves @ui and refuses @default and @guest', () => {
+    assert.include(expand(['@ui']), 'projects.detectedImage')
+    assert.notInclude(expand(['@default']), 'projects.detectedImage')
+    assert.notInclude(expand(['@guest']), 'projects.detectedImage')
+  })
+})

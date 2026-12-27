@@ -1,4 +1,6 @@
+import { PageCommands } from '@notrecode/runtime-contracts/page-commands'
 import type { UiContribution } from '@notrecode/runtime-contracts/ui'
+import { Schema } from 'effect'
 
 /**
  * Threads: every thread, grouped by state or project, searchable, with its row actions. One list, so no param; the
@@ -15,7 +17,7 @@ export const threadListPanel = {
   description: 'Every thread, grouped by state or project, with search, filters and row actions.',
   // A list that fills a sidebar or a pane, as DSH's thread list does: no centered page.
   pageColumn: false,
-  keywords: 'conversations sessions history sidebar',
+  keywords: 'conversations sessions history sidebar running working',
   // Lists the threads of the project the page's project scope chooses; its own project picker hides while scope is on.
   project: 'follows',
   // A sidebar’s list: its search and filters are the top.
@@ -58,6 +60,20 @@ export const threadBreadcrumb = {
   pinned: true,
   requires: ['threads.tree', 'threads.model', 'threads.facts'],
   source: { _tag: 'Island', module: '@notrecode/threads/ui/breadcrumb' },
+} satisfies UiContribution
+
+/**
+ * The project page's Threads tab (`project.tabs`, contract C5): the thread list pinned to the project its island param
+ * names, after the overview.
+ */
+export const projectThreads = {
+  _tag: 'SlotItem',
+  plugin: 'threads',
+  slot: 'project.tabs',
+  id: 'threads.project',
+  title: 'Threads',
+  after: ['projects.overview'],
+  source: { _tag: 'Island', module: '@notrecode/threads/ui/project-threads' },
 } satisfies UiContribution
 
 /** A phone's new-thread page opens on the threads to resume, above its composer (plans/09-decisions.md, Phone landing). */
@@ -245,4 +261,21 @@ export const projectsMentionSource = {
     label: ['{name}'],
     card: ['{path}'],
   },
+} satisfies UiContribution
+
+/**
+ * Sets a project's picture, the one every place that names it draws instead of its initials (`projects.setImage`), or
+ * clears it with `image: null` (a logo found in the folder, if any, shows again). The shared picture sheet's Use this
+ * picture and the bubbles' Remove image run it.
+ */
+export const projectImage = {
+  _tag: 'PageCommand',
+  plugin: 'threads',
+  id: 'page.threads.project.image',
+  title: "Set a project's picture",
+  description:
+    'Set the picture the project `path` draws instead of its initials (`image`, a base64 data URL of a PNG, JPEG, WebP or SVG of at most 256 KB), or clear it with `image: null`. Only the picture changes: the folder is never written. Runs only when the user asked.',
+  input: PageCommands.input(Schema.Struct({ path: Schema.NonEmptyString, image: Schema.NullOr(Schema.NonEmptyString) })),
+  authority: 'human',
+  run: { _tag: 'Operation', operation: 'projects.setImage', input: { path: '{input.path}', image: '{input.image}' } },
 } satisfies UiContribution

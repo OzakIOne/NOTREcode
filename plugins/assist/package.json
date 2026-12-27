@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./contracts": "./src/contracts.ts",
+    "./builtin": "./src/builtin.ts",
     "./cli/assist": "./src/cli/assist.ts",
     "./cli/get-help": "./src/cli/get-help.ts"
   },
@@ -89,6 +90,9 @@
         "operations": [],
         "capabilities": [],
         "json": "{session, scope, lifetime, tools, state}[]",
+        "replaces": [
+          "assist.list"
+        ],
         "remote": {
           "localOnly": "the sessions are credential files under this installation’s own home, so there is nothing for a server to answer"
         }

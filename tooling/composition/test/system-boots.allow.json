@@ -17,7 +17,6 @@
     "apps/web/test/clipboard-image.system.test.ts": 1,
     "apps/web/test/composer-chip-phone-effort.system.test.ts": 1,
     "apps/web/test/composer-cursors.system.test.ts": 1,
-    "apps/web/test/composer-dock-approval.system.test.ts": 1,
     "apps/web/test/composer-keyboard.system.test.ts": 1,
     "apps/web/test/composer-long-chip.system.test.ts": 1,
     "apps/web/test/composer-order.system.test.ts": 1,
@@ -155,6 +154,8 @@
     "apps/web/test/card-boxes.system.test.ts": 1,
     "apps/web/test/menu-boxes.system.test.ts": 1,
     "apps/web/test/answer-boxes.system.test.ts": 1,
-    "apps/web/test/panel-boxes.system.test.ts": 1
+    "apps/web/test/panel-boxes.system.test.ts": 1,
+    "apps/web/test/conversation-steady.system.test.ts": 1,
+    "apps/web/test/long-press-release.system.test.ts": 1
   }
 }

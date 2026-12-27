@@ -389,6 +389,13 @@ describe('the disk plugin', () => {
         )
         if (asAgent._tag !== 'DiskReclaimRefused') assert.fail(`expected a refusal, got ${asAgent._tag}`)
         assert.strictEqual(asAgent.reason, 'not-a-person')
+        const relayed = yield* Effect.flip(
+          kernel
+            .invoke(diskReclaim, { kind: 'store-prune', ids: ['cache:none'], expectedFreeBytes: 0, confirm: true })
+            .pipe(withInvocation(human('bob', { onBehalfOf: { id: 'alice', kind: 'human' } }))),
+        )
+        if (relayed._tag !== 'DiskReclaimRefused') assert.fail(`expected a refusal, got ${relayed._tag}`)
+        assert.strictEqual(relayed.reason, 'not-a-person')
         const wrongBytes = yield* Effect.flip(
           kernel
             .invoke(diskReclaim, { kind: 'store-prune', ids: ['cache:none'], expectedFreeBytes: 1, confirm: true })

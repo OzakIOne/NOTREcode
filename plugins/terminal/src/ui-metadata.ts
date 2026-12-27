@@ -61,7 +61,10 @@ export const runInTerminalCommand = {
   },
 } satisfies UiContribution
 
-/** The Run in terminal button on a shell block of an answer: the block's code, in the thread the answer is in. */
+/**
+ * The Run in terminal button on a shell block of an answer: the block's code, in the thread the answer is in, at that
+ * thread's workspace root (`folder: ''`), so a terminal someone moved elsewhere still runs the block where it belongs.
+ */
 export const runCodeBlock = {
   _tag: 'CodeBlockAction',
   plugin: 'terminal',
@@ -70,5 +73,5 @@ export const runCodeBlock = {
   icon: 'terminal',
   languages: ['sh', 'bash', 'shell', 'zsh', 'fish'],
   command: 'page.terminal.run',
-  input: { thread: '{threadId}', text: '{text}' },
+  input: { thread: '{threadId}', text: '{text}', folder: '' },
 } satisfies UiContribution

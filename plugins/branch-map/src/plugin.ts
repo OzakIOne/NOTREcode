@@ -107,7 +107,8 @@ export const branchMapPlugin = (options: BranchMapOptions = {}) =>
     version: '0.1.0',
     operations: [branchMapRead, branchMapCounts],
     setup: Effect.sync(() => {
-      const read = Effect.fn('branch-map read')(function* (input: typeof branchMapRead.input.Type) {
+      /** `trunkSync` lists two more ranges of revisions (`syncOf`): the card's counts say nothing of it, so they leave it out. */
+      const read = Effect.fn('branch-map read')(function* (input: typeof branchMapRead.input.Type, asked: { readonly trunkSync: boolean }) {
         const kernel = yield* Kernel
         const grant = yield* CallerGrant
         const now = yield* Clock.currentTimeMillis
@@ -209,7 +210,7 @@ export const branchMapPlugin = (options: BranchMapOptions = {}) =>
         const working = running === null ? null : new Set([...running, ...led])
         const branches = withinWindow(deriveBranches({ revisions, facts: facts(working) }), now - windowDays * day)
         const trunk = log.landmarks.find(landmark => landmark.id === 'trunk')?.label ?? 'main'
-        const trunkSync = yield* syncOf(kernel, log)
+        const trunkSync = asked.trunkSync ? yield* syncOf(kernel, log) : null
 
         return { root: log.root, trunk, trunkCommit: trunkCommit(log), trunkSync, branches, sources, truncated: log.truncated, windowDays, readAt: now }
       })
@@ -220,7 +221,7 @@ export const branchMapPlugin = (options: BranchMapOptions = {}) =>
       const readCounts = Effect.fn('branch-map read counts')(function* (key: string, input: typeof branchMapCounts.input.Type) {
         const running = reading.get(key)
         if (running !== undefined) return running
-        const fiber = yield* read(input).pipe(
+        const fiber = yield* read(input, { trunkSync: false }).pipe(
           Effect.map(countsOf),
           Effect.tap(counts => Effect.sync(() => cached.set(key, counts))),
           Effect.ensuring(Effect.sync(() => reading.delete(key))),
@@ -235,7 +236,7 @@ export const branchMapPlugin = (options: BranchMapOptions = {}) =>
        * last read while it is fresh, and from the stale one while the next runs. A caller under a grant reads its own.
        */
       const counts = Effect.fn('branch-map counts')(function* (input: typeof branchMapCounts.input.Type) {
-        if ((yield* CallerGrant) !== undefined) return countsOf(yield* read(input))
+        if ((yield* CallerGrant) !== undefined) return countsOf(yield* read(input, { trunkSync: false }))
         const key = `${input.thread ?? ''}\n${input.root ?? ''}`
         const now = yield* Clock.currentTimeMillis
         const last = cached.get(key)
@@ -247,7 +248,7 @@ export const branchMapPlugin = (options: BranchMapOptions = {}) =>
 
       return [
         contributeUi({ plugin: 'branch-map', entries: [branchMapPanel, branchMapCard] }),
-        contribute(branchMapRead).impl({ name: 'jj', strength: 'default', run: read }),
+        contribute(branchMapRead).impl({ name: 'jj', strength: 'default', run: input => read(input, { trunkSync: true }) }),
         contribute(branchMapCounts).impl({ name: 'jj', strength: 'default', run: counts }),
         whenLoaded(
           exposeTools({

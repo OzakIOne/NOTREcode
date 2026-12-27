@@ -1,6 +1,6 @@
 import { contribute, type Contribution } from '@notrecode/kernel/contribution'
 import { GitRemote } from '@notrecode/runtime-contracts/git-remote'
-import { Effect } from 'effect'
+import { Effect, Option } from 'effect'
 import type { HttpClient } from 'effect/http'
 import type { GitCommandFailed, JjCommandFailed, Workspace, WorkspaceMissingDirectory, WorkspaceNotFound, WorkspaceStorageFailure } from './contracts.ts'
 import { makeGitHubForge } from './github-forge.ts'
@@ -105,10 +105,25 @@ interface Forge {
   }) => Effect.Effect<PullRequestSummary, PullRequestRefused>
 }
 
+/** One forge as the installation configures it: its own token reference and API origin, never shared with another forge. */
+export interface ForgeSetting {
+  /** A `secret:ALIAS` reference; `undefined` keeps this forge off. */
+  readonly secret?: string | undefined
+  readonly apiBase?: string | undefined
+}
+
+/** What the installation configures per forge. */
+export interface ForgeSettings {
+  readonly github?: ForgeSetting | undefined
+  readonly gitlab?: ForgeSetting | undefined
+}
+
+const forgeNames = { github: 'GitHub', gitlab: 'GitLab' } satisfies Record<ForgeTarget['forge'], string>
+
 /**
  * Which forge a workspace publishes to, and what it needs: GitHub from `<owner>/<repository>`, GitLab from one project
  * path (subgroups included). GitLab is picked by the remote host, because a self-hosted GitLab cannot be told from any
- * other host: `gitlab.com`, else `workspace.pullRequests.apiBase` when the installation sets the API origin of its own
+ * other host: `gitlab.com`, else `workspace.pullRequests.gitlab.apiBase` when the installation sets the API origin of its own
  * GitLab. Any other host is refused with that setting, never guessed.
  */
 export type ForgeTarget =
@@ -117,11 +132,16 @@ export type ForgeTarget =
 
 /**
  * Which forge a remote publishes to. Pure and total over the URL: an installation that publishes to `github.com` or
- * `gitlab.com` needs no setting, and a self-hosted GitLab is the one the `workspace.pullRequests.apiBase` origin names.
+ * `gitlab.com` needs no setting, and a self-hosted GitLab is the one the `workspace.pullRequests.gitlab.apiBase` origin names.
  */
 export const ForgeSelection = {
+  /** What a refusal says when a forge has no token reference: the forge's name and the one command that turns it on. */
+  off: (forge: ForgeTarget['forge']) => ({
+    name: forgeNames[forge],
+    hint: `Turn it on with \`notre config set workspace.pullRequests.${forge}.secret secret:${forge.toUpperCase()}\` (the alias, never the token itself), then retry.`,
+  }),
   /** The forge of one remote, or the refusal that names the setting when the host is neither public forge nor named. */
-  of: (input: { readonly remote: string | undefined; readonly apiBase: string | undefined }): Effect.Effect<ForgeTarget, PullRequestRefused> =>
+  of: (input: { readonly remote: string | undefined; readonly settings: ForgeSettings }): Effect.Effect<ForgeTarget, PullRequestRefused> =>
     Effect.suspend(() => {
       const remote = input.remote === undefined ? undefined : GitRemote.parse(input.remote)
       if (remote === undefined)
@@ -129,7 +149,7 @@ export const ForgeSelection = {
           refused(
             // The wording the pull request tests assert; the hint carries the GitLab case.
             'This workspace has no GitHub origin remote.',
-            'Add one inside the workspace (`git remote add origin git@github.com:<owner>/<repo>.git`, or a GitLab one once `workspace.pullRequests.apiBase` names that host), then retry.',
+            'Add one inside the workspace (`git remote add origin git@github.com:<owner>/<repo>.git`, or a GitLab one once `workspace.pullRequests.gitlab.apiBase` names that host), then retry.',
           ),
         )
       if (remote.host === 'github.com') {
@@ -141,16 +161,17 @@ export const ForgeSelection = {
               'Point origin at one repository (`git remote set-url origin git@github.com:<owner>/<repo>.git`), then retry.',
             ),
           )
-        return Effect.succeed<ForgeTarget>({ forge: 'github', apiBase: input.apiBase, owner, repo })
+        return Effect.succeed<ForgeTarget>({ forge: 'github', apiBase: input.settings.github?.apiBase, owner, repo })
       }
+      const gitlabBase = input.settings.gitlab?.apiBase
       if (remote.host === 'gitlab.com')
-        return Effect.succeed<ForgeTarget>({ forge: 'gitlab', apiBase: input.apiBase ?? 'https://gitlab.com/api/v4', project: remote.path })
-      const configured = input.apiBase === undefined || input.apiBase.length === 0 ? undefined : input.apiBase
+        return Effect.succeed<ForgeTarget>({ forge: 'gitlab', apiBase: gitlabBase ?? 'https://gitlab.com/api/v4', project: remote.path })
+      const configured = gitlabBase === undefined || gitlabBase.length === 0 ? undefined : gitlabBase
       if (configured !== undefined) return Effect.succeed<ForgeTarget>({ forge: 'gitlab', apiBase: configured, project: remote.path })
       return Effect.fail(
         refused(
           `The origin host ${remote.host} is not a forge this installation publishes to.`,
-          `Name that host GitLab API in the setting (\`notre config set workspace.pullRequests.apiBase https://${remote.host}/api/v4\`), then retry: GitHub and gitlab.com need no setting.`,
+          `Name that host GitLab API in the setting (\`notre config set workspace.pullRequests.gitlab.apiBase https://${remote.host}/api/v4\`), then retry: GitHub and gitlab.com need no setting.`,
         ),
       )
     }),
@@ -212,26 +233,18 @@ const templateOf = Effect.fn('pull request template read')(
 )
 
 export interface PullRequestDependencies extends ForgeInspectionDependencies {
-  /** The installation `secret:ALIAS` reference; `undefined` keeps publishing off. */
-  readonly secret: string | undefined
+  /** The token reference and API origin of each forge; a forge without a token reference stays off. */
+  readonly forges: ForgeSettings
   readonly http: HttpClient.HttpClient | undefined
-  /** Default `https://api.github.com`; a recorded fixture supplies its own transport. */
-  readonly apiBase: string | undefined
 }
 
 /**
  * `thread.pullRequest.open` and `thread.pullRequest.list` over the workspace own forge origin, GitHub or GitLab by host.
- * Off unless the installation names a token reference; every refusal names one next step, and nothing here pushes or
+ * Off unless the installation names a token reference for that forge; every refusal names one next step, and nothing here pushes or
  * fetches.
  */
 export const pullRequestContributions = (deps: PullRequestDependencies): ReadonlyArray<Contribution> => {
-  const configured = deps.secret !== undefined && deps.secret.length > 0 && deps.http !== undefined
   const http = deps.http
-
-  const off = refused(
-    'Pull request publishing is off: this installation configures no forge token reference.',
-    'Turn it on with `notre config set workspace.pullRequests.secret secret:GITHUB` (the alias, never the token itself), then retry.',
-  )
 
   /** A workspace read failure as a refusal naming one next step. */
   const refusalOf = (thread: string) => (error: ForgeError) =>
@@ -268,10 +281,30 @@ export const pullRequestContributions = (deps: PullRequestDependencies): Readonl
         .trim()
     }).pipe(Effect.mapError(refusalOf(thread)))
 
+  const publishingOff = (forge: ForgeTarget['forge']) => {
+    const off = ForgeSelection.off(forge)
+    return refused(`Pull request publishing is off: this installation configures no ${off.name} token reference.`, off.hint)
+  }
+
+  const secretOf = (forge: ForgeTarget['forge']) => {
+    const secret = deps.forges[forge]?.secret
+    return secret === undefined || secret.length === 0 ? undefined : secret
+  }
+
   /** The workspace as the forge sees it: configured, single-repository, with a forge origin and a branch. */
   const prepare = (thread: string, repository?: string, title?: string) =>
     Effect.gen(function* () {
-      if (!configured || http === undefined) return yield* Effect.fail(off)
+      // With no token at all the setting is the first step, whatever the thread still misses: a workspace or an origin.
+      if (http === undefined || (secretOf('github') === undefined && secretOf('gitlab') === undefined)) {
+        const target = yield* deps.load(thread).pipe(
+          Effect.flatMap(workspace => remoteOf(thread, workspace)),
+          Effect.flatMap(remote => ForgeSelection.of({ remote, settings: deps.forges })),
+          // Only for the forge's name in the refusal: git that does not answer must not hold the refusal back.
+          Effect.timeout('1 second'),
+          Effect.option,
+        )
+        return yield* Effect.fail(publishingOff(Option.isSome(target) ? target.value.forge : 'github'))
+      }
       const workspace = yield* deps.load(thread).pipe(Effect.mapError(refusalOf(thread)))
       const multi = workspace.vcs === 'multi' || workspace.repos.length > 0
       const member = repository === undefined ? undefined : workspace.repos.find(repo => repo.name === repository)
@@ -287,19 +320,21 @@ export const pullRequestContributions = (deps: PullRequestDependencies): Readonl
         )
       }
       const selected = member === undefined ? workspace : { ...workspace, path: member.path, vcs: member.vcs, base: member.base, repos: [] }
+      const target = yield* ForgeSelection.of({ remote: yield* remoteOf(thread, selected), settings: deps.forges })
+      const secret = secretOf(target.forge)
+      if (secret === undefined) return yield* Effect.fail(publishingOff(target.forge))
       const inspection = yield* inspectOf(thread, selected)
-      const target = yield* ForgeSelection.of({ remote: yield* remoteOf(thread, selected), apiBase: deps.apiBase })
 
       const forge: Forge =
         target.forge === 'github'
           ? makeGitHubForge({
               owner: target.owner,
               repo: target.repo,
-              secret: deps.secret ?? '',
+              secret,
               client: http,
               apiBase: target.apiBase,
             })
-          : makeGitLabForge({ project: target.project, secret: deps.secret ?? '', client: http, apiBase: target.apiBase })
+          : makeGitLabForge({ project: target.project, secret, client: http, apiBase: target.apiBase })
       return { inspection, forge, workspace: selected, target: target.forge }
     })
 

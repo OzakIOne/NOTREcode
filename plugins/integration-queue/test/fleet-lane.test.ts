@@ -7,7 +7,6 @@ import { LaneGate, makeLandingLane } from '../src/landing-lane.ts'
 import { heldIn, makeLandingLedger } from '../src/landing-ledger.ts'
 import { makeLandingPush } from '../src/landing-push.ts'
 import { makeLandingVerdicts } from '../src/landing-verdicts.ts'
-import { makeNextPush } from '../src/next-push.ts'
 import { gitRunner, readyRepositories } from './ready-repositories.ts'
 
 /**
@@ -136,7 +135,6 @@ const fixture = Effect.gen(function* () {
         directory: queue,
         ledger,
         pusher,
-        nextPush: yield* makeNextPush(),
         verdicts: makeLandingVerdicts({ ledger, guard: Option.none(), main: '', spare: false }),
         lane: 1,
         host: { name: 'host-a', config: '/l/lander.conf', command: `bash ${script}`, ssh: 'host-a', local: !remote },

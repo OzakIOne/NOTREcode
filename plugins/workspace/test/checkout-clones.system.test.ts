@@ -143,7 +143,9 @@ exec "${yield* executable('jj')}" "$@"
       const { path: cwd } = yield* kernel.invoke(workspacesCreate, { thread: 'guarded', project: root })
       for (const name of [...names, 'edited', 'half']) assert.strictEqual(yield* fs.readFileString(`${cwd}/${name}`), contents, name)
       assert.strictEqual(yield* jj.text(['diff', '--summary'], { cwd }), '')
-      assert.strictEqual(yield* fs.readFileString(`${source}/half`), 'half')
+      // The script cuts the file at the read before a clone, and only a Mac clones: elsewhere jj writes every file itself.
+      const system = yield* (yield* ChildProcessSpawner.ChildProcessSpawner).string(ChildProcess.make('uname', ['-s'], { stdin: 'ignore' }))
+      assert.strictEqual(yield* fs.readFileString(`${source}/half`), system.trim() === 'Darwin' ? 'half' : contents)
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

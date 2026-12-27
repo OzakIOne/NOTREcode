@@ -66,6 +66,20 @@ export const reviewMigrations: ReadonlyArray<Migration> = [
     id: '005-viewed-hunk-hash',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => Effect.asVoid(sql`ALTER TABLE viewed_files RENAME COLUMN fingerprint TO hunk_hash`)),
   },
+  {
+    // The project each review belongs to, so a project's overview lists its reviews; older reviews read null, and every
+    // step checks what is already there so opening the store twice is safe.
+    // migration-guard-allow: reviews holds one row per gated review, a few dozen at most on a long-lived home; the column,
+    // index and one null fill stay small and run once.
+    id: '006-review-project',
+    run: Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const columns = yield* sql<{ readonly name: string }>`SELECT name FROM pragma_table_info('reviews') WHERE name = 'project'`
+      if (columns.length === 0) yield* sql`ALTER TABLE reviews ADD COLUMN project TEXT`
+      yield* sql`CREATE INDEX IF NOT EXISTS reviews_project ON reviews (project, created_at)`
+      yield* sql`UPDATE reviews SET doc = json_set(doc, '$.project', NULL) WHERE json_extract(doc, '$.project') IS NULL`
+    }),
+  },
 ]
 
 const envelopeMigrations: ReadonlyArray<Migration> = [
@@ -101,6 +115,7 @@ export type ReviewListFilter = {
   readonly status?: string
   readonly threadId?: string
   readonly runId?: string
+  readonly project?: string
   readonly reviewerThread?: string
   readonly limit: number
 }
@@ -116,9 +131,9 @@ export const makeReviewStore = Effect.gen(function* () {
   const save = (review: Review) =>
     Effect.flatMap(
       encodeReview(review),
-      doc => sql`INSERT INTO reviews (id, run_id, thread_id, status, created_at, undelivered, reviewer_thread, doc)
-        VALUES (${review.id}, ${review.runId}, ${review.threadId}, ${review.status}, ${review.createdAt}, ${undeliveredOf(review)}, ${review.reviewer?.threadId ?? null}, ${doc})
-        ON CONFLICT (id) DO UPDATE SET status = excluded.status, undelivered = excluded.undelivered, reviewer_thread = excluded.reviewer_thread, doc = excluded.doc`,
+      doc => sql`INSERT INTO reviews (id, run_id, thread_id, project, status, created_at, undelivered, reviewer_thread, doc)
+        VALUES (${review.id}, ${review.runId}, ${review.threadId}, ${review.project ?? null}, ${review.status}, ${review.createdAt}, ${undeliveredOf(review)}, ${review.reviewer?.threadId ?? null}, ${doc})
+        ON CONFLICT (id) DO UPDATE SET project = excluded.project, status = excluded.status, undelivered = excluded.undelivered, reviewer_thread = excluded.reviewer_thread, doc = excluded.doc`,
     ).pipe(Effect.asVoid, Effect.mapError(reviewsFailure('write review')))
 
   const docsOf = (rows: ReadonlyArray<unknown>) => Effect.flatMap(decodeDocs(rows), docs => Effect.forEach(docs, row => decodeReview(row.doc)))
@@ -135,6 +150,7 @@ export const makeReviewStore = Effect.gen(function* () {
         ${filter.status === undefined ? sql`` : sql`AND status = ${filter.status}`}
         ${filter.threadId === undefined ? sql`` : sql`AND thread_id = ${filter.threadId}`}
         ${filter.runId === undefined ? sql`` : sql`AND run_id = ${filter.runId}`}
+        ${filter.project === undefined ? sql`` : sql`AND project = ${filter.project}`}
         ${filter.reviewerThread === undefined ? sql`` : sql`AND reviewer_thread = ${filter.reviewerThread}`}
         ORDER BY created_at DESC, id DESC LIMIT ${filter.limit}`,
       docsOf,
@@ -145,6 +161,15 @@ export const makeReviewStore = Effect.gen(function* () {
     Effect.flatMap(sql`SELECT doc FROM reviews WHERE thread_id = ${threadId} AND undelivered > 0 ORDER BY created_at`, docsOf).pipe(
       Effect.mapError(reviewsFailure('read review comments')),
     )
+
+  /** Of these threads, the ones with a review waiting for a person's decision (`status: 'pending'`), in one grouped read. */
+  const pendingThreads = (threads: ReadonlyArray<string>) =>
+    threads.length === 0
+      ? Effect.succeed<ReadonlySet<string>>(new Set())
+      : Effect.map(
+          sql<{ readonly thread_id: string }>`SELECT DISTINCT thread_id FROM reviews WHERE status = 'pending' AND ${sql.in('thread_id', threads)}`,
+          rows => new Set(rows.map(row => row.thread_id)),
+        ).pipe(Effect.mapError(reviewsFailure('list pending review threads')))
 
   /** Read-modify-write in one transaction, so two decisions on one review never both apply. */
   const update = <E>(id: string, change: (review: Review) => Effect.Effect<Review, E>) =>
@@ -195,6 +220,7 @@ export const makeReviewStore = Effect.gen(function* () {
     save,
     find,
     list,
+    pendingThreads,
     withUndelivered,
     update,
     viewedFiles,

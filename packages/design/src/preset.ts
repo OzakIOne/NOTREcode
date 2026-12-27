@@ -193,6 +193,23 @@ export const notrecodePreset = define.preset(
       paneTable: '@container (inline-size < 52rem)',
       /** A thread pane too tight for the composer's whole row: the folder chip folds into ⋯, the model chip shortens. */
       paneTight: '@container (inline-size < 22rem)',
+      /**
+       * The message box's row (`thread-panel-part.ts`) while it holds more than a phone has room for: every way to send a
+       * draft beside Stop, or plan mode's chip and Approve. Only in the phone layout: names and words go, or fold into ⋯.
+       */
+      composerFull: '[data-phone] [data-part="composer-bar"]:is([data-every-send], :has([data-mode="plan"])) &',
+      /** The same row while Stop, Steer and Queue stand side by side in it. */
+      composerSends: '[data-phone] [data-part="composer-bar"][data-every-send] &',
+      /** Plan mode's row in a desktop pane beside other panes: Status folds into ⋯ and the model's name gives way, never a button. */
+      composerPane: ['@container (inline-size < 30rem)', '[data-part="composer-bar"]:not([data-phone] *):has([data-mode="plan"]) &'],
+      /** The same row a step narrower: Plan and Approve keep their glyphs. */
+      composerPaneTight: ['@container (inline-size < 28rem)', '[data-part="composer-bar"]:not([data-phone] *):has([data-mode="plan"]) &'],
+      /** That row with no readable room for the model's name: its mark alone. */
+      composerPaneBare: ['@container (inline-size < 24rem)', '[data-part="composer-bar"]:not([data-phone] *):has([data-mode="plan"]) &'],
+      /** The same row while Stop, Steer and Queue stand side by side in it: the model is its mark alone. */
+      composerPaneSends: ['@container (inline-size < 30rem)', '[data-part="composer-bar"][data-every-send]:not([data-phone] *):has([data-mode="plan"]) &'],
+      /** That row with room for the sends alone: Approve and the chip's × fold into ⋯. */
+      composerPaneSendsTight: ['@container (inline-size < 24rem)', '[data-part="composer-bar"][data-every-send]:not([data-phone] *):has([data-mode="plan"]) &'],
       /** A pointer that cannot hover: hover-revealed controls stay visible. */
       touch: '@media (hover: none)',
       /**
@@ -281,9 +298,10 @@ export const notrecodePreset = define.preset(
       ':focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
       // A phone's open menu or picker (a top-layer popover) blurs and dims the app behind it, as iOS's menus do: the page is
       // out of reach while it is open, and a tap on it lands outside the menu, which closes it (owner, 2026-12-16). Only a
-      // phone draws the bottom bar (`#phone-nav`), so the rule keys on it: globals take no media condition. A tooltip is a
-      // popover too, and leaves the page as it is.
-      ':root:has(#phone-nav) :popover-open:not([role="tooltip"])::backdrop': {
+      // phone draws the bottom bar, so the rule keys on the attribute the shell writes while it does (`data-phone-nav`):
+      // globals take no media condition, and `:root:has(#phone-nav)` made each node put anywhere restyle the whole page. A
+      // tooltip is a popover too, and leaves the page as it is.
+      ':root[data-phone-nav] :popover-open:not([role="tooltip"])::backdrop': {
         backgroundColor: 'backdrop',
         backdropFilter: 'blur(6px)',
         WebkitBackdropFilter: 'blur(6px)',

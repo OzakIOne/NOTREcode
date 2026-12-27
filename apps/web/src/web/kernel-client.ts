@@ -113,6 +113,12 @@ const pageCatalogs = ['ui.contributions', 'ui.operations', 'plugins.list', 'tool
  */
 const deviceKeptReads = [...pageCatalogs, 'agents.list']
 
+/**
+ * What an open thread asks again every 30 seconds, for the cards and bands that announce no change: the same answer costs
+ * no body either. They say what the thread holds, so they stay in this page's memory.
+ */
+const pageKeptReads = ['ui.contextCards', 'ui.threadBands']
+
 /** The transport URL and token come from meta tags the dev entry injects; the browser socket is provided by the entry. */
 export const kernelClientLayer = (options: {
   readonly url: string
@@ -120,7 +126,7 @@ export const kernelClientLayer = (options: {
   /** A new credential when a server that took this one's place refuses the old one (`ConnectOptions.renewToken`). */
   readonly renewToken?: EffectType.Effect<Option.Option<string>>
 }) => {
-  const answers = makeConditionalReads({ revalidate: deviceKeptReads, store: cacheAnswerStore(options.url) })
+  const answers = makeConditionalReads({ revalidate: deviceKeptReads, inMemory: pageKeptReads, store: cacheAnswerStore(options.url) })
   return Layer.effect(
     KernelClient,
     Effect.gen(function* () {
@@ -133,12 +139,12 @@ export const kernelClientLayer = (options: {
         // A frozen server keeps the socket open: silence for 20 s brings the reconnect bar instead of a green dot (dogfood
         // 2026-12-04 #11).
         heartbeat: { interval: '10 seconds', timeout: '10 seconds' },
-        // A page load read `ui.contributions` eight times from its islands (plans/work/web-sync-engine.md, S2).
+        // A page load read `ui.contributions` eight times from its islands (apps/web/README.md "How the page syncs").
         catalogs: pageCatalogs,
         // Opening a long thread asked 109–144 things in its first second, and the page of messages waited behind them for up
         // to 6.7 s before the server began to read it (2026-12-24).
         joinReads: { line: makeReadLine, exceptReads: parts.flatMap(part => part.readsAtOnce ?? []) },
-        // The sync inspector and `notre sync status` read it (plans/work/web-sync-engine.md, S7).
+        // The sync inspector and `notre sync status` read it (apps/web/README.md "How the page syncs").
         probe,
         loadCode: chunkTries,
       }).pipe(

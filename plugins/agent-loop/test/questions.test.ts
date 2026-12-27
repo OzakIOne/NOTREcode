@@ -465,6 +465,12 @@ describe('questions (ask the user)', () => {
         const closed = yield* kernel.invoke(messagesList, { thread: parent.id, order: 'desc', limit: 200 }).pipe(withInvocation(alice))
         const result = closed.messages.flatMap(message => message.parts).find(part => part._tag === 'ToolResult' && part.callId === call?.callId)
         assert.deepNestedInclude(result ?? {}, { 'output.status': 'answered', 'output.selected': ['Yes'] })
+        const rows = closed.messages.filter(message => message.parts.some(part => 'callId' in part && part.callId === call?.callId))
+        assert.deepStrictEqual(
+          rows.map(row => row.parts.flatMap(part => (part._tag === 'Extension' && part.kind === 'agent.step' ? [part.data] : []))),
+          [[{ promptThrough: 0 }], [{ promptThrough: 0 }]],
+          'neither row answers what was sent in the top thread',
+        )
       }),
     ),
   )

@@ -30,6 +30,83 @@ export const pullRequestPanel = {
 } satisfies UiContribution
 
 /**
+ * A repository's pull requests (`vcs.pullRequest.list`), open or closed: a row opens one on the forge or starts a draft
+ * about it. Two panels keep their own list, so one can show the open ones beside the closed ones.
+ */
+export const pullRequestsPanel = {
+  _tag: 'PanelKind',
+  plugin: 'workspace',
+  id: 'pull-requests',
+  title: 'Pull requests',
+  category: 'code',
+  description: 'The pull requests of the project, open and closed.',
+  keywords: 'pr prs github merge review forge',
+  icon: 'pullRequest',
+  multiple: true,
+  // Shows the project the page's project scope chooses.
+  project: 'follows',
+  source: { _tag: 'Island', module: '@notrecode/workspace/ui/pull-requests' },
+} satisfies UiContribution
+
+/** Pull requests in one tap on a phone: a place of its bottom bar, in the short word the page's title explains. */
+export const pullRequestsPhonePlace = {
+  _tag: 'SlotItem',
+  plugin: 'workspace',
+  slot: 'shell.phone-bar',
+  id: 'pull-requests',
+  title: 'PRs',
+  icon: 'pullRequest',
+  rank: 300,
+  // A page the read is refused to (a guest's) has no place for it either.
+  requires: ['vcs.pullRequest.list'],
+  source: { _tag: 'Command', command: 'page.panel.open', input: { kind: 'pull-requests' } },
+} satisfies UiContribution
+
+/**
+ * One pull request of a repository, opened from the pull requests tab or a link: its branches, author, description,
+ * checks and files, and the sections other plugins add under it (`pull-request.sections`). Its `root` and `number`
+ * params are the repository's absolute path and the pull request number, as strings the shell carries.
+ */
+export const repositoryPullRequestPanel = {
+  _tag: 'PanelKind',
+  plugin: 'workspace',
+  id: 'repository-pull-request',
+  title: 'Pull request',
+  description: 'One pull request of a repository: its branches, author, description, checks and changed files.',
+  keywords: 'pull request pr merge checks files review github gitlab',
+  category: 'code',
+  icon: 'pullRequest',
+  multiple: true,
+  params: ['root', 'number'],
+  needs: ['root', 'number'],
+  source: { _tag: 'Island', module: '@notrecode/workspace/ui/repository-pull-request' },
+} satisfies UiContribution
+
+/** The project page's Pull requests tab: the project's repository pull requests, by state. */
+export const pullRequestsTab = {
+  _tag: 'SlotItem',
+  plugin: 'workspace',
+  slot: 'project.tabs',
+  id: 'workspace.pull-requests',
+  title: 'Pull requests',
+  after: ['projects.overview', 'threads.project'],
+  requires: ['vcs.pullRequest.overview'],
+  source: { _tag: 'Island', module: '@notrecode/workspace/ui/repository-pull-requests' },
+} satisfies UiContribution
+
+/** The project page's History tab: the repository's VCS graph, with its last fetch age and pull request chips. */
+export const historyTab = {
+  _tag: 'SlotItem',
+  plugin: 'workspace',
+  slot: 'project.tabs',
+  id: 'workspace.history',
+  title: 'History',
+  after: ['workspace.pull-requests'],
+  requires: ['vcs.log'],
+  source: { _tag: 'Island', module: '@notrecode/workspace/ui/vcs-history' },
+} satisfies UiContribution
+
+/**
  * The header's Land (owner round 38): "↑ 2 to land" while the thread's workspace has revisions above its base, nothing
  * otherwise. One home per fact (round 44): the context column's Changes card has Land, so the bar keeps this one compact
  * chip only where that card is not on screen (the column folded, a narrow pane, a phone), never more than a click away.

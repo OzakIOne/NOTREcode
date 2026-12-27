@@ -19,6 +19,9 @@ import { ContextColumnBounds } from '@notrecode/web-plugin/context-column'
 import { classes, phoneTargets, popupHeight, srOnly, truncate } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
 import { makePanelChannels } from '@notrecode/web-plugin/panel-channel'
+import { changeEvents } from '@notrecode/web-plugin/change-signals'
+import { type FollowedWatch, watchOf } from '@notrecode/web-plugin/followed-watch'
+import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { describeError } from '../errors.ts'
 import { KernelClient } from '../kernel-client.ts'
 import { isNotExposed } from '@notrecode/web-plugin/client'
@@ -34,6 +37,7 @@ import { switchControl } from '@notrecode/web-plugin/switch'
 import { CardArrangement, ContextArrangement } from './context-arrangement.ts'
 import { CardFolds, ContextCardFolds } from './context-card-folds.ts'
 import { cardTabs } from '@notrecode/web-plugin/card-tabs'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 
 /**
  * The thread's context column (owner round 39): t3code's and Claude's right-side cards beside the conversation. Every card
@@ -91,11 +95,10 @@ export const ContextColumnMessage = UiSchema.TaggedEnum({
   Loaded: { threadId: Schema.String, cards: Cards },
   /** The cards the first answer had no time for, read again on their own: of `asked`, one without a view has nothing to say. */
   LoadedLate: { threadId: Schema.String, asked: Schema.Array(Schema.String), cards: Cards },
-  /** The read failed or ran past `readBudget`: before any card answered, the column says why and offers Retry. */
-  LoadFailed: { threadId: Schema.String, message: Schema.String },
+  /** No card answered within `readBudget`, or a later read keeps failing: a column with no cards yet says why and offers Retry. */
+  LoadFailed: { message: Schema.String },
   PressedRetry: {},
   Received: { cards: Cards },
-  Refresh: {},
   /** The run card started or stopped answering a question in place (the `answering` prop). */
   AnsweringChanged: { answering: Schema.Boolean },
   Ticked: { now: Schema.Number },
@@ -106,6 +109,10 @@ export const ContextColumnMessage = UiSchema.TaggedEnum({
     input: Schema.Record(Schema.String, Schema.Json),
     intent: Schema.optionalKey(Schema.Literals(['current', 'newTab', 'split'])),
   },
+  /** A row's action that says it works (`busy`): the column stays, and reads its card again until the action is gone. */
+  PressedBusyAction: { card: Schema.String, command: Schema.String, input: Schema.Record(Schema.String, Schema.Json) },
+  /** A second passed while such an action works. */
+  WaitedOnAction: {},
   OpenedSheet: { open: Schema.Boolean },
   /** The sheet's second stop: a phone's context sheet is a 50% fold until the person asks for more. */
   ToggledSheet: {},
@@ -166,10 +173,11 @@ const ContextColumnModel = Schema.Struct({
   cards: Cards,
   /** Whether a read answered yet: before it the column draws its frame with its cards loading, never nothing at all. */
   loaded: Schema.Boolean,
-  /** A read is out: another ask waits for it (`stale`) instead of cutting it, so a busy run cannot starve the column. */
-  reading: Schema.Boolean,
-  stale: Schema.Boolean,
-  /** Why the last read failed, `''` when it answered: drawn only while no card was ever drawn, also while a queued read runs. */
+  /** How often a fresh read was asked for by hand (Retry) or by an answer given in place: each starts the live read over. */
+  asks: Schema.Number,
+  /** The cards the last read had no time for. A late answer for any other card is older than what the column shows. */
+  late: Schema.Array(Schema.String),
+  /** Why the last read failed, `''` when it answered: drawn only while no card was ever drawn, also while the read is tried again. */
   failure: Schema.String,
   /** Card ids in the order first seen: a card that needs you later is marked, never moved, until the panel opens again. */
   order: Schema.Array(Schema.String),
@@ -183,6 +191,10 @@ const ContextColumnModel = Schema.Struct({
   copied: Schema.String,
   /** The rows whose words are unfolded whole (`rowKey`), by a press on them. */
   unfolded: Schema.Array(Schema.String),
+  /** The rows' actions pressed and still at work (`actionKey`), their card, and how many more reads wait for them. */
+  working: Schema.Array(Schema.Struct({ key: Schema.String, card: Schema.String, reads: Schema.Int })),
+  /** A read of the working actions' cards is out: the next one waits for it. */
+  rereading: Schema.Boolean,
   /** The tab each card with tabs shows, by card id; a card absent shows its first declared tab, empty or not. */
   tabs: Schema.Record(Schema.String, Schema.String),
   /** The run card was answering a question in place: once it stops, the folded card's count is read again. */
@@ -230,88 +242,111 @@ const readBudget = Duration.seconds(15)
  */
 const firstAnswerMillis = 400
 
-export class LoadCards extends Command.Service<LoadCards>()('context-column/LoadCards', {
-  args: { threadId: Schema.String, since: Schema.NullOr(Schema.Number) },
+const cardsAsked = { threadId: Schema.String, since: Schema.NullOr(Schema.Number), cards: Schema.Array(Schema.String) }
+
+/** Reads only the cards asked for, within the server's own budget per card. One that fails says nothing: the next read of the column asks again. */
+const readAsked = Effect.gen(function* () {
+  const client = yield* KernelClient
+
+  return ({ threadId, since, cards: asked }: { readonly threadId: string; readonly since: number | null; readonly cards: ReadonlyArray<string> }) =>
+    client.invoke(uiContextCards, { threadId, cards: asked, ...(since === null ? {} : { since }) }).pipe(
+      Effect.timeout(readBudget),
+      Effect.map(cards => ContextColumnMessage.LoadedLate({ threadId, asked, cards })),
+      Effect.catch(() => Effect.succeed(ContextColumnMessage.LoadedLate({ threadId, asked: [], cards: [] }))),
+    )
+})
+
+/** Reads the late cards. The server shares a query that still runs, so this waits for the read already under way and starts none. */
+export class LoadLateCards extends Command.Service<LoadLateCards>()('context-column/LoadLateCards', {
+  args: cardsAsked,
   success: ContextColumnMessage,
   mode: 'switch',
 }) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* KernelClient
-
-      return ({ threadId, since }) =>
-        client.invoke(uiContextCards, { threadId, timeoutMillis: firstAnswerMillis, ...(since === null ? {} : { since }) }).pipe(
-          Effect.timeout(readBudget),
-          Effect.map(cards => ContextColumnMessage.Loaded({ threadId, cards })),
-          Effect.catch(error =>
-            Effect.succeed(
-              // A server without the layout's read draws no column: it is never worth an error line beside the thread.
-              Predicate.isTagged(error, 'ResolutionError') || isNotExposed(error)
-                ? ContextColumnMessage.Loaded({ threadId, cards: [] })
-                : ContextColumnMessage.LoadFailed({
-                    threadId,
-                    message: Predicate.isTagged(error, 'TimeoutError')
-                      ? `the server did not answer within ${Duration.format(readBudget)}`
-                      : describeError(error),
-                  }),
-            ),
-          ),
-        )
-    }),
-  )
+  static readonly layer = this.toLayer(readAsked)
 }
 
 /**
- * Reads the late cards within the server's own budget per card. The server shares a query that still runs, so this waits
- * for the read already under way and starts none. One that fails says nothing: the next read of the column asks again.
+ * Reads the cards of the actions at work. A command of its own: a new run stops the one before, so as `LoadLateCards` the
+ * read of each second would stop a slow card's, which then loads on for as long as the action works.
  */
-export class LoadLateCards extends Command.Service<LoadLateCards>()('context-column/LoadLateCards', {
-  args: { threadId: Schema.String, since: Schema.NullOr(Schema.Number), cards: Schema.Array(Schema.String) },
+export class RereadCards extends Command.Service<RereadCards>()('context-column/RereadCards', {
+  args: cardsAsked,
   success: ContextColumnMessage,
   mode: 'switch',
 }) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* KernelClient
-
-      return ({ threadId, since, cards: asked }) =>
-        client.invoke(uiContextCards, { threadId, cards: asked, ...(since === null ? {} : { since }) }).pipe(
-          Effect.timeout(readBudget),
-          Effect.map(cards => ContextColumnMessage.LoadedLate({ threadId, asked, cards })),
-          Effect.catch(() => Effect.succeed(ContextColumnMessage.LoadedLate({ threadId, asked: [], cards: [] }))),
-        )
-    }),
-  )
+  static readonly layer = this.toLayer(readAsked)
 }
 
-/** A tool call that ended or a turn that finished may change any card: read again, at most every half second. */
-const changes = (threadId: string) =>
-  Stream.unwrap(KernelClient.use(client => Effect.map(threadStarts.reading(threadId), options => client.stream(agentEvents, { threadId }, options)))).pipe(
-    Stream.filter(delivery => isAgentProgress(delivery) && (delivery.event._tag === 'ToolFinished' || delivery.event._tag === 'TurnFinished')),
-    Stream.debounce('500 millis'),
-    Stream.map(() => ContextColumnMessage.Refresh()),
-    Stream.catch(() => Stream.empty),
-  )
+/** A tool call that ended or a turn that finished may change any card. */
+const threadWork =
+  (threadId: string): FollowedWatch =>
+  client =>
+    Stream.unwrap(Effect.map(threadStarts.reading(threadId), options => client.stream(agentEvents, { threadId }, options))).pipe(
+      Stream.filter(delivery => isAgentProgress(delivery) && (delivery.event._tag === 'ToolFinished' || delivery.event._tag === 'TurnFinished')),
+    )
 
-/** A change a card watches (a draft annotation added, a landing settled): read again at once, at most every half second. */
-const watched = (threadId: string) =>
-  Stream.unwrap(KernelClient.use(client => Effect.succeed(client.stream(uiContextCardsChanges, { threadId })))).pipe(
-    Stream.debounce('500 millis'),
-    Stream.map(() => ContextColumnMessage.Refresh()),
-    Stream.catch(() => Stream.empty),
-  )
+interface CardsRead {
+  readonly panel: string
+  readonly threadId: string
+  readonly since: number | null
+  readonly alreadyRead: boolean
+}
 
-/** A card the server had no time for is read again soon, quietly, instead of waiting for the next change or the 30 s tick. */
-const unreadRetry = Stream.tick('10 seconds').pipe(
-  Stream.drop(1),
-  Stream.map(() => ContextColumnMessage.Refresh()),
+/**
+ * The cards, kept up to date while the thread works: its tool calls and turns, what a card watches (a draft annotation
+ * added, a landing settled), and every 30 s for what changed without either (a check another page ran). A card the
+ * server had no time for is asked again after 10 s. Each read starts work on the server (the Branch map's counts run
+ * `jj log`), so a busy thread gets one every 2 s at most.
+ */
+const cardsRead = ({ panel, threadId, since, alreadyRead }: CardsRead) =>
+  LiveRead.follow({
+    alreadyRead,
+    rest: { atLeast: '2 seconds', since: null },
+    changes: changeEvents({
+      watch: [
+        threadWork(threadId),
+        watchOf(uiContextCardsChanges, { input: { threadId }, retried: true }),
+        () => PageVisibility.rereads('30 seconds'),
+        () =>
+          PageVisibility.rereads('10 seconds').pipe(
+            Stream.filter(
+              () =>
+                cardChannels
+                  .of(panel)
+                  .current()
+                  ?.some(card => card.unread === true) === true,
+            ),
+          ),
+      ],
+      reloads: true,
+    }),
+    // `letGo`: a Retry asks the server anew. Else it joins the read just given up, which may never answer.
+    read: KernelClient.use(client =>
+      client.invoke(uiContextCards, { threadId, timeoutMillis: firstAnswerMillis, ...(since === null ? {} : { since }) }, { letGo: true }),
+    ).pipe(
+      // A server without the layout's read draws no column: it is never worth an error line beside the thread.
+      Effect.catchIf(
+        error => Predicate.isTagged(error, 'ResolutionError') || isNotExposed(error),
+        () => Effect.succeed<Cards>([]),
+      ),
+      Effect.map(cards => ContextColumnMessage.Loaded({ threadId, cards })),
+    ),
+    failed: error => ContextColumnMessage.LoadFailed({ message: describeError(error) }),
+  })
+
+/** Says why nothing is drawn yet, while the read is tried again: a skeleton for good tells nobody that the server is stuck. */
+const unanswered = PageVisibility.follow(
+  Stream.fromEffect(
+    Effect.delay(
+      Effect.sync(() => ContextColumnMessage.LoadFailed({ message: `the server did not answer within ${Duration.format(readBudget)}` })),
+      readBudget,
+    ),
+  ),
 )
 
-/** What another plugin changed without a tool call or a watch (a subagent's run, a check another page ran): every 30 s. */
-const every30s = Stream.tick('30 seconds').pipe(
-  Stream.drop(1),
-  Stream.map(() => ContextColumnMessage.Refresh()),
-)
+/** An action at work reads its card every second, this many times; then the action is offered again. */
+const workingReads = 10
+const workingTick = PageVisibility.rereads('1 second').pipe(Stream.map(() => ContextColumnMessage.WaitedOnAction()))
 
 /** Escape closes the open sheet wherever the focus is: it may still be on the strip, before the sheet takes it a frame later. */
 const escapes = Stream.suspend(() =>
@@ -843,6 +878,8 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
+    // Pressed and at work: still readable and focused, it takes no second press.
+    '&[aria-disabled="true"]': { cursor: 'default', color: 'fg-subtle', backgroundColor: 'transparent' },
   }),
   /** A row action with an icon is the icon alone (Raycast's accessories): its name is its label and its tip. */
   rowActionIcon: css.class({ justifyContent: 'center', width: '24px', paddingInline: 0, phone: { width: '44px' } }),
@@ -1075,7 +1112,7 @@ const styles = {
       backgroundColor: 'bg',
       position: 'relative',
       minHeight: '36px',
-      paddingInlineStart: '28px',
+      paddingInlineStart: '40px',
       paddingInlineEnd: '14px',
     },
     '[data-phone] [data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': {
@@ -1091,7 +1128,13 @@ const styles = {
     flex: 'none',
     alignItems: 'center',
     justifyContent: 'center',
-    '[data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': { position: 'absolute', insetInlineStart: 0, top: 0, bottom: 0, width: '28px' },
+    '[data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': {
+      position: 'absolute',
+      insetInlineStart: '20px',
+      top: 0,
+      bottom: 0,
+      width: '20px',
+    },
   }),
   /** The card's name before what it says, bold as the titles of the rows beside it. */
   stripTitle: css.class({ '[data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': { fontWeight: 'semibold' } }),
@@ -1149,7 +1192,7 @@ const styles = {
     backgroundColor: 'transparent',
     overflow: 'visible',
     // The layer paints its own interactive scrim beneath the sheet, so suppress the phone's blurred popover backdrop.
-    '&:is(:root:has(#phone-nav) *)[popover]:popover-open::backdrop': { backgroundColor: 'transparent', backdropFilter: 'none' },
+    '&:is(:root[data-phone-nav] *)[popover]:popover-open::backdrop': { backgroundColor: 'transparent', backdropFilter: 'none' },
   }),
   scrim: css.class({ position: 'fixed', inset: 0, zIndex: 40, backgroundColor: 'backdrop' }),
   sheet: css.class({
@@ -1222,6 +1265,9 @@ const avatarView = (h: H, avatar: { readonly id: string; readonly name: string }
 }
 
 /** A row's name in the column's state: its card and its words, which stay put from one read to the next. */
+/** One pressed action of a row: what it runs, so two rows with the same words stay apart. */
+const actionKey = (action: { readonly command: string; readonly input: unknown }) => `${action.command}\u0000${JSON.stringify(action.input)}`
+
 const rowKey = (card: string, row: Cards[number]['rows'][number]) => `${card}\u0000${row.label}`
 
 /**
@@ -1229,7 +1275,17 @@ const rowKey = (card: string, row: Cards[number]['rows'][number]) => `${card}\u0
  * opens nothing unfolds its words whole on a press. Its own actions always end the line, outside its press, so a long
  * label is cut before them and they never move (owner 2026-12-17: Run now and Cancel jumped left of the words).
  */
-const rowView = (h: H, row: Cards[number]['rows'][number], place: { readonly now: number; readonly key: string; readonly unfolded: ReadonlyArray<string> }) => {
+const rowView = (
+  h: H,
+  row: Cards[number]['rows'][number],
+  place: {
+    readonly now: number
+    readonly card: string
+    readonly key: string
+    readonly unfolded: ReadonlyArray<string>
+    readonly working: ContextColumnModel['working']
+  },
+) => {
   const now = place.now
   const tone = markTone(row.state)
   const linked = row.links.length > 0
@@ -1261,12 +1317,20 @@ const rowView = (h: H, row: Cards[number]['rows'][number], place: { readonly now
   const actionButtons = () =>
     rowActions.map(action => {
       const icon = iconOf(action.icon)
-      const button = h.button
+      const named = h.button
         .attr('type', 'button')
         .class(classes(styles.rowAction, icon !== undefined && styles.rowActionIcon, phoneTargets))
         .attr('data-context-row-action', action.id)
         .attr('data-quiet', action.quiet ? '' : undefined)
-        .on('click', ContextColumnMessage.PressedRow({ command: action.command, input: action.input }))
+      if (action.busy !== undefined) {
+        // At work it keeps its place and the focus, and says so: disabled for a press, never taken away under a finger.
+        if (place.working.some(each => each.key === actionKey(action))) return named.attr('aria-disabled', 'true').attr('data-busy', '').children(action.busy)
+        return named
+          .attr('aria-label', `${action.title} ${row.label}`)
+          .on('click', ContextColumnMessage.PressedBusyAction({ card: place.card, command: action.command, input: action.input }))
+          .children(action.title)
+      }
+      const button = named.on('click', ContextColumnMessage.PressedRow({ command: action.command, input: action.input }))
       return icon === undefined
         ? button.children(action.title)
         : button
@@ -1428,6 +1492,7 @@ const cardView = (
     readonly placing: string
     readonly copied: string
     readonly unfolded: ReadonlyArray<string>
+    readonly working: ContextColumnModel['working']
     readonly tabs: { readonly [card: string]: string }
     readonly phone: boolean
     readonly pinned: string
@@ -1818,6 +1883,7 @@ const bodyView = (
     readonly placing: string
     readonly copied: string
     readonly unfolded: ReadonlyArray<string>
+    readonly working: ContextColumnModel['working']
     readonly tabs: { readonly [card: string]: string }
     readonly phone: boolean
     readonly pinned: string
@@ -1844,7 +1910,11 @@ const bodyView = (
             h.ul
               .class(styles.rows)
               .attr('data-list', '')
-              .children(...shown.map(row => rowView(h, row, { now: options.now, key: rowKey(card.id, row), unfolded: options.unfolded }))),
+              .children(
+                ...shown.map(row =>
+                  rowView(h, row, { now: options.now, card: card.id, key: rowKey(card.id, row), unfolded: options.unfolded, working: options.working }),
+                ),
+              ),
         })),
   ]
   // A card whose body a plugin contributes (`context.card:<card>`) draws that body in place of its facts and rows, and
@@ -1959,6 +2029,7 @@ const cardsView = (
       placing: model.placing,
       copied: model.copied,
       unfolded: model.unfolded,
+      working: model.working,
       tabs: model.tabs,
       phone: options.phone,
       pinned: options.pinned ?? '',
@@ -2177,6 +2248,7 @@ const stripIconView = (
               placing: model.placing,
               copied: model.copied,
               unfolded: model.unfolded,
+              working: model.working,
               tabs: model.tabs,
               phone: options.phone,
               pinned: '',
@@ -2415,7 +2487,11 @@ const keptViews = (previous: Cards, cards: Cards): Cards =>
 
 const withCards = (model: ContextColumnModel, cards: Cards): ContextColumnModel => {
   const kept = keptViews(model.cards, cards)
-  return { ...model, cards: kept, loaded: true, failure: '', order: orderOf(model.order, kept) }
+  // An action at work is over once a read no longer offers it.
+  const offered = new Set(kept.flatMap(card => [card, ...(card.tabs ?? [])]).flatMap(each => each.rows.flatMap(row => (row.actions ?? []).map(actionKey))))
+  const working = model.working.filter(each => offered.has(each.key))
+
+  return { ...model, cards: kept, working, loaded: true, failure: '', order: orderOf(model.order, kept) }
 }
 
 /** The cards with the late ones in their places; a late card that turned out to have nothing to say leaves. */
@@ -2429,27 +2505,19 @@ type Update = Component.Update<ContextColumnModel, ContextColumnMessage, typeof 
 
 const readKey = (threadId: string, since: number | null) => `${threadId}:${since ?? ''}`
 
-/** One read at a time: an ask while one is out marks it stale, and the answer starts the next read. */
-const read = ($: Update, model: ContextColumnModel) =>
-  model.reading
-    ? $.set({ ...model, stale: true })
-    : $.set({ ...model, reading: true, stale: false }).run(LoadCards.make({ threadId: $.props.threadId, since: $.props.since }))
-
 /** The kept views, not the raw answer: a strip or a re-mounted column must not get back a card the server had no time for. */
 const share = ($: Update, model: ContextColumnModel) => {
   cardChannels.of($.props.panel).publish(model.cards)
   rememberedCards.set(rememberedKey($.props), { since: $.props.since, cards: model.cards, order: model.order })
 }
 
-const settled = ($: Update, model: ContextColumnModel) => (model.stale ? read($, { ...model, reading: false }) : $.set({ ...model, reading: false }))
-
 export const ContextColumnNoDeps = ContextColumnDef.make({
   init: $ => {
     const empty = {
       cards: [],
       loaded: false,
-      reading: false,
-      stale: false,
+      asks: 0,
+      late: [],
       failure: '',
       order: [],
       now: 0,
@@ -2458,6 +2526,8 @@ export const ContextColumnNoDeps = ContextColumnDef.make({
       placing: '',
       copied: '',
       unfolded: [],
+      working: [],
+      rereading: false,
       tabs: {},
       answeredInPlace: false,
       peek: hoverIntent.idle,
@@ -2479,19 +2549,19 @@ export const ContextColumnNoDeps = ContextColumnDef.make({
   subscriptions: $ => {
     const timed = $.model.cards.some(card => card.rows.some(row => row.since !== null))
     return [
-      // The first read, and again once the viewer's last read arrives (`threads.seen`): what each card counts as new.
+      // Started over once the viewer's last read arrives (`threads.seen`): what each card counts as new.
       $.props.part === 'column'
-        ? Subscription.make('read', [$.props.threadId, $.props.since] as const, ([threadId, since]) =>
-            $.model.seeded === readKey(threadId, since) ? Stream.empty : Stream.make(ContextColumnMessage.Refresh()),
+        ? Subscription.make('read', [$.props.threadId, $.props.since, $.model.asks] as const, ([threadId, since, asks]) =>
+            cardsRead({ panel: $.props.panel, threadId, since, alreadyRead: asks === 0 && $.model.seeded === readKey(threadId, since) }),
           )
         : false,
-      $.props.part === 'column' ? Subscription.make('changes', $.props.threadId, changes) : false,
-      $.props.part === 'column' ? Subscription.make('watched', $.props.threadId, watched) : false,
-      $.props.part === 'column' ? Subscription.make('every', every30s) : false,
-      $.props.part === 'column' && $.model.cards.some(card => card.unread === true) ? Subscription.make('unread', unreadRetry) : false,
+      $.props.part === 'column' && !$.model.loaded && $.model.failure === '' && $.model.cards.length === 0
+        ? Subscription.make('unanswered', $.model.asks, () => unanswered)
+        : false,
       $.props.part === 'column'
         ? Subscription.make('answering', $.props.answering, answering => Stream.make(ContextColumnMessage.AnsweringChanged({ answering })))
         : false,
+      $.model.working.length > 0 ? Subscription.make('working', workingTick) : false,
       $.props.part === 'strip'
         ? Subscription.make(
             'cards',
@@ -2518,32 +2588,31 @@ export const ContextColumnNoDeps = ContextColumnDef.make({
   },
   update: {
     Loaded: ($, { threadId, cards }) => {
-      // An answer for the thread the column showed before: the current one is read now.
-      if (threadId !== $.props.threadId) return settled($, { ...$.model, stale: true })
       const asked = cards.filter(card => card.unread === true).map(card => card.id)
       const model = withCards($.model, cards)
       // Nothing to draw yet and cards still out: the column loads on, it does not say the thread has nothing to show.
       const waits = !$.model.loaded && asked.length > 0 && !model.cards.some(card => hasSomethingToShow(card, threadId))
       if (!waits) share($, model)
-      const next = settled($, { ...model, loaded: !waits })
+      const next = $.set({ ...model, loaded: !waits, late: asked })
       return asked.length === 0 ? next : next.run(LoadLateCards.make({ threadId, since: $.props.since, cards: asked }))
     },
     LoadedLate: ($, { threadId, asked, cards }) => {
-      if (threadId !== $.props.threadId) return $.evolve({})
-      const model = withLateCards($.model, asked, cards)
+      if (threadId !== $.props.threadId) return $.evolve({ rereading: false })
+      // A card still late, or one read again for an action at work; any other came with a newer answer meanwhile.
+      const open = asked.filter(id => $.model.late.includes(id) || $.model.working.some(each => each.card === id))
+      const model = { ...withLateCards($.model, open, cards), rereading: false }
       share($, model)
       return $.set(model)
     },
-    LoadFailed: ($, { threadId, message }) => settled($, { ...$.model, stale: $.model.stale || threadId !== $.props.threadId, failure: message }),
-    PressedRetry: $ => read($, { ...$.model, failure: '' }),
+    LoadFailed: ($, { message }) => $.evolve({ failure: message }),
+    PressedRetry: $ => $.evolve({ failure: '', asks: $.model.asks + 1 }),
     Received: ($, { cards }) => $.set(withCards($.model, cards)),
-    Refresh: $ => read($, $.model),
     // Codex-ask12: the card stopped answering in place because the question was answered; the folded card still held
     // "1 waiting" from its last read until the next tool call or the 30 s tick.
     AnsweringChanged: ($, { answering }) => {
       if (answering) return $.evolve({ answeredInPlace: true })
       if (!$.model.answeredInPlace) return $.evolve({})
-      return read($, { ...$.model, answeredInPlace: false })
+      return $.evolve({ answeredInPlace: false, asks: $.model.asks + 1 })
     },
     Ticked: ($, { now }) => $.evolve({ now }),
     PressedToggle: ($, { open }) => $.emit(ContextColumnEvents.Ran({ command: 'context.toggle', input: { open } })),
@@ -2552,6 +2621,20 @@ export const ContextColumnNoDeps = ContextColumnDef.make({
     PressedRow: ($, { command, input, intent }) => {
       const mapped = Link.command({ command: commandName(command), input }, intent ?? 'current')
       return $.evolve({ sheet: false, placing: '' }).emit(ContextColumnEvents.Ran(mapped))
+    },
+    PressedBusyAction: ($, { card, command, input }) => {
+      const key = actionKey({ command, input })
+      if ($.model.working.some(each => each.key === key)) return $.evolve({})
+      return $.evolve({ working: [...$.model.working, { key, card, reads: workingReads }] }).emit(
+        ContextColumnEvents.Ran({ command: commandName(command), input }),
+      )
+    },
+    WaitedOnAction: $ => {
+      if ($.model.rereading) return $.evolve({})
+      const working = $.model.working.flatMap(each => (each.reads === 0 ? [] : [{ ...each, reads: each.reads - 1 }]))
+      if (working.length === 0) return $.evolve({ working })
+      const cards = [...new Set(working.map(each => each.card))]
+      return $.evolve({ working, rereading: true }).run(RereadCards.make({ threadId: $.props.threadId, since: $.props.since, cards }))
     },
     PickedPlace: ($, { command, input }) => $.evolve({ sheet: false, placing: '' }).emit(ContextColumnEvents.Ran({ command: commandName(command), input })),
     PressedPlace: ($, { action }) => $.evolve({ placing: action }),
@@ -2641,4 +2724,4 @@ export const ContextColumnNoDeps = ContextColumnDef.make({
 })
 
 /** The context column on Effect UI: its reads go through the page's connection, provided by the panel at mount. */
-export const ContextColumn = ContextColumnNoDeps.pipe(Component.provide(Layer.mergeAll(LoadCards.layer, LoadLateCards.layer)))
+export const ContextColumn = ContextColumnNoDeps.pipe(Component.provide(Layer.merge(LoadLateCards.layer, RereadCards.layer)))

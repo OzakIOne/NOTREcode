@@ -1366,6 +1366,7 @@ export const makeFederationPlugin = (options: FederationOptions = {}) =>
                 open: input.open ?? [],
                 now: yield* now,
                 settleAfter: output.settleAfter,
+                waitingAfter: output.waitingAfter,
               })
 
               return ThreadTally.merge(output, [{ name: 'Shared with you', counts: shared }])

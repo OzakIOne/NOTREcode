@@ -3,6 +3,7 @@ import { invokeOperation } from '@notrecode/kernel-test/child'
 import { Console, Effect, Exit, FileSystem, Path, Schema } from 'effect'
 import type { Page } from '@playwright/test'
 import { desktop, devServer, fill, openSession, platform, press, seeText } from '@notrecode/web-testing'
+import { namesIn, trueMachineNames } from '../src/picture.ts'
 
 /**
  * Sessions of one test worker share a server process and a browser (`warm-server.ts`, `workerBrowser`). The first session
@@ -96,6 +97,15 @@ describe('two sessions in one warm server and one browser', () => {
           assert.include(settings, '"value":"queue","source":"default"')
           assert.include(settings, 'overlay')
           assert.isFalse(yield* fs.exists(path.join(second.home, 'pollution.txt')))
+
+          // The page names its machine beside a thread. Every picture of it is published, however the test takes it.
+          assert.include(yield* call('host.targets', {}), 'my-machine')
+          yield* fill(page, '#message-draft', 'Where does this run?')
+          yield* press(page, '#message-draft', 'Enter')
+          yield* seeText(page, '#messages', 'The first session answered.')
+          yield* seeText(page, 'body', 'my-machine')
+          const shown = yield* Effect.promise(() => page.evaluate(() => document.body.innerText))
+          assert.deepStrictEqual(namesIn({ text: shown, names: yield* trueMachineNames }), [], 'the page never says what this machine is really called')
           assert.deepStrictEqual(second.pageErrors, [])
         }),
       // The first session of a run may build the page.

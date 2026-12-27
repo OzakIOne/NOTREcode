@@ -142,7 +142,7 @@
     {
       "id": "roles-and-threads",
       "title": "Who reads, sends, steers and approves in a thread",
-      "summary": "A role decides each operation: a viewer reads a shared thread but cannot send to it, a member works in shared threads and unshares only the threads it created, and an agent acting for a viewer has the viewer's rights and never more. A non-member gets a refused watch and empty lists, and a thread made private disappears from other members' live lists.",
+      "summary": "A role decides each operation: a viewer reads a shared thread but cannot send to it, a member works in shared threads and unshares only the threads it created, and an agent acting for a viewer has the viewer's rights and never more. A non-member gets a refused watch and empty lists, and a thread made private disappears from other members' live lists. The facts and the counts a page reads hold the same threads as the list. Changing a thread's agent or budget needs the right to steer that thread; a default, a saved agent or a budget beyond one thread needs an owner or admin.",
       "surfaces": ["cli", "agent", "mcp", "server"],
       "operations": ["members.list", "members.add", "members.update", "members.remove", "members.me", "threads.access", "threads.share", "threads.unshare"],
       "proof": [
@@ -194,6 +194,276 @@
         {
           "kind": "cli",
           "recording": "plugins/members/artifacts/members-session.txt"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-changes.test.ts",
+          "test": "needs the right to steer that thread"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-changes.test.ts",
+          "test": "needs an admin when it holds beyond one thread"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-changes.test.ts",
+          "test": "shows a thread’s agent and budgets to whoever reads the thread, and no sum over others"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-changes.test.ts",
+          "test": "a goal’s cost limit and a plan’s budget belong to their thread"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-changes.test.ts",
+          "test": "any other setting of one thread is steering it, and what its agent may do unasked is approving there"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-changes.test.ts",
+          "test": "how everyone’s turns run, who is who and the installation’s own settings are an admin’s"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-facts.test.ts",
+          "test": "each caller gets the rows and the counts of the threads their list shows"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-facts.test.ts",
+          "test": "live counts start with the caller’s threads and follow each change of a thread or of a right"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-words.test.ts",
+          "test": "turns, questions and triggers"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-words.test.ts",
+          "test": "what a thread plans, works on and changed"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-words.test.ts",
+          "test": "a review shows its changes to who reads its thread, and is no row for anyone else"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-words.test.ts",
+          "test": "a trigger that names a run is read by who reads the run’s thread"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-words.test.ts",
+          "test": "what is kept of a deleted thread is the owner’s to read"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-content.test.ts",
+          "test": "whoever cannot read the thread gets none of it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-content.test.ts",
+          "test": "whoever only reads it gets all of it and changes nothing"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-content.test.ts",
+          "test": "a folder is read by the role in the project it lies in, and only by an admin outside of all"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-content.test.ts",
+          "test": "what is followed of a thread is refused at the start, and ends when the right is taken"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-content.test.ts",
+          "test": "what a background command was and said is shown to whoever may approve it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-content.test.ts",
+          "test": "what a thread or a run waits for names a background job to whoever may approve it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/watched-commands.test.ts",
+          "test": "is shown to whoever may approve in its thread, and everyone else reads the rest of the row"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/watched-commands.test.ts",
+          "test": "is shown to who may approve in every thread the trigger names; one that names none, to an admin"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/watched-commands.test.ts",
+          "test": "is moved or replaced only by who may approve in every thread the trigger names"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/watched-commands.test.ts",
+          "test": "is set up by who may approve in every thread the trigger names, and by an admin when it names none"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/watched-commands.test.ts",
+          "test": "is run by firing or switching on the trigger only for who may approve in every thread it names"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/watched-commands.test.ts",
+          "test": "is hidden in whatever field it is, as it is held to be one when the trigger is set up"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/command-words.test.ts",
+          "test": "names the command of a trigger to who may approve in its thread, and everyone else reads the rest of the row"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/command-words.test.ts",
+          "test": "says that a command woke the thread, and where whoever may approve there reads what it printed"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-lists.test.ts",
+          "test": "goals, plans, drafts, boards, files and mails"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-lists.test.ts",
+          "test": "a limit counts the rows shown, and the sizes are those of the files shown"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-lists.test.ts",
+          "test": "a server job that acts for nobody sees every row, and one that acts for a person sees the person’s"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-lists.test.ts",
+          "test": "mails and subagents that are followed come and go with the right to read their thread"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-writes.test.ts",
+          "test": "whoever cannot read the thread changes nothing of it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-writes.test.ts",
+          "test": "a trigger needs the right to steer where it acts, and to read what it watches"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-writes.test.ts",
+          "test": "an ask is changed by who may steer every thread it is linked to"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-writes.test.ts",
+          "test": "its creator, the owner and a server job that acts for nobody are not held back"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-writes.test.ts",
+          "test": "an agent plans and wakes itself in its own thread when its person may"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-work.test.ts",
+          "test": "whoever only reads it changes nothing in it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-work.test.ts",
+          "test": "a member who may steer and approve it does"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-work.test.ts",
+          "test": "its creator is not held back, and neither is a server job that acts for nobody"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-work.test.ts",
+          "test": "a call that leaves its thread out is decided on the calling one, and one without any by the project"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-work.test.ts",
+          "test": "a folder is decided by the thread whose workspace or project it is, whatever thread the call names"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-work.test.ts",
+          "test": "what is left of a deleted thread, or holds for more than one, is the owner’s to change"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-reach.test.ts",
+          "test": "whoever cannot read the thread, or only reads it, uses none of it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-reach.test.ts",
+          "test": "whoever may steer or manage it does, and the server closes the browser of a thread for nobody"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-reach.test.ts",
+          "test": "a pull request steward is checked, stopped and merged by the rights in its thread"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-reach.test.ts",
+          "test": "notices of a thread go to one the caller may steer, and mail to one the sender may post in"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-reach.test.ts",
+          "test": "a line of the landing queue is its thread’s, and the order of the queue an admin’s"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-asks.test.ts",
+          "test": "on the board, in the list, by its id and in the history, with numbers over the rows shown"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-asks.test.ts",
+          "test": "one linked to two threads is shown to who reads both, in the work of either as well"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-asks.test.ts",
+          "test": "one that waits too long is named to who reads it, and how fast asks close to who reads them all"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-asks.test.ts",
+          "test": "what landed names the asks it finished to who reads them, and a line of a plan to everyone"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-asks.test.ts",
+          "test": "a line of a plan names the threads that work on it, and what they ask, to who reads them"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/members/test/thread-asks.test.ts",
+          "test": "one whose thread is deleted is the owner’s"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/members/test/thread-landing.system.test.ts",
+          "test": "lands the work of two people, each entry admitted for its own person and landed by the queue itself"
         }
       ]
     },

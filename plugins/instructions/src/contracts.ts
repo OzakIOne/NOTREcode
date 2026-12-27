@@ -1,4 +1,5 @@
 import { defineOperation } from '@notrecode/kernel/operation'
+import { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 import { Schema } from 'effect'
 
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
@@ -63,6 +64,10 @@ export const ResolveInput = Schema.Struct({
       description: "The `<provider>/<name>` a native turn runs on: adds that harness's own global rules file (CLAUDE.md, Codex or opencode AGENTS.md).",
     }),
   ),
+  reasoningEffort: Schema.optionalKey(ReasoningEffort).annotate({
+    description:
+      'The reasoning effort the turn this resolution serves asks the provider for, so a plugin telling the agent its environment can name it. Omitted when nothing knows it.',
+  }),
 })
 export type ResolveInput = typeof ResolveInput.Type
 

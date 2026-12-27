@@ -1,13 +1,39 @@
-import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { contribute, Verdict } from '@notrecode/kernel/contribution'
+import { callerIsPerson, CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { callingAgent } from '@notrecode/runtime-contracts/calling-agent'
+import { forceStopGuard } from '@notrecode/runtime-contracts/force-stop'
+import { isGuestSubject } from '@notrecode/runtime-contracts/guests'
 import { runsCancel, runsDriving, runsGet } from '@notrecode/runs/contracts'
 import { type Message, messagesList, messagesSend } from '@notrecode/threads/contracts'
+import { approvalsGetMode } from '@notrecode/tools-core/contracts'
 import { Array, Effect, Option } from 'effect'
-import { agentInterrupt, agentRun, agentSteer, agentSteerDeliver, NothingToRun, steerParts } from '../contracts.ts'
+import { BackgroundCommands } from '../background-commands.ts'
+import {
+  agentBackgroundCommands,
+  agentInterrupt,
+  agentRun,
+  agentSteer,
+  agentSteerDeliver,
+  agentStopBackgroundCommand,
+  NothingToRun,
+  steerParts,
+} from '../contracts.ts'
 import { activeStates, runErrorTags, runsFailure } from './run-common.ts'
 import type { ContributionDomain } from './sources.ts'
 import { Turns } from './turns.ts'
+
+/**
+ * The names of background commands, and the Stop of one, are for a person of this installation and for its agent in the
+ * thread they belong to: a command line can hold paths or values not meant for a visitor.
+ */
+const ownPersonOrAgentOf = Effect.fn('own person or agent check')(function* <E, R>(thread: Effect.Effect<string | null, E, R>, step: string) {
+  const { participant, scope } = yield* CurrentInvocation
+  if ((yield* callerIsPerson) && participant.installation === undefined && !isGuestSubject(participant.id)) return Verdict.allow
+  const inThread = (yield* callingAgent) !== undefined && scope.thread !== undefined && scope.thread === (yield* thread)
+
+  return inThread ? Verdict.allow : Verdict.deny(step)
+})
 
 /**
  * The turn in flight, steered or stopped: a message the running turn reads at its next step (or at once), and the stop
@@ -82,6 +108,7 @@ export const steeringDomain: ContributionDomain = {
             }
           }).pipe(Effect.catchTag(runErrorTags, runsFailure)),
       }),
+      contribute(agentInterrupt).admit({ name: 'person-forces', guard: forceStopGuard(approvalsGetMode.id) }),
       contribute(agentInterrupt).impl({
         name: 'native',
         strength: 'default',
@@ -95,6 +122,42 @@ export const steeringDomain: ContributionDomain = {
             return { runId: input.runId, state: cancelled.run.state }
           }).pipe(Effect.catchTag(runErrorTags, runsFailure)),
       }),
+      BackgroundCommands.onForceStop,
+      contribute(agentBackgroundCommands).admit({
+        name: 'own-person-or-agent',
+        guard: input =>
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+
+            return yield* ownPersonOrAgentOf(
+              kernel.invoke(runsGet, { runId: input.runId }).pipe(
+                Effect.map(run => run.threadId),
+                Effect.orElseSucceed(() => null),
+              ),
+              'Only a person of this installation, or its agent about a turn of its own thread, reads the names of background commands. Ask that person which run.',
+            )
+          }),
+      }),
+      contribute(agentBackgroundCommands).impl({
+        name: 'native',
+        strength: 'default',
+        run: input =>
+          Effect.gen(function* () {
+            const { turn } = yield* Turns.loadTurn(input.runId)
+            const found = { ...(yield* BackgroundCommands.ofThread(turn.threadId)), known: true }
+
+            return { ...found, text: BackgroundCommands.beforePress(found) }
+          }),
+      }),
+      contribute(agentStopBackgroundCommand).admit({
+        name: 'own-person-or-agent',
+        guard: input =>
+          ownPersonOrAgentOf(
+            Effect.succeed(input.threadId),
+            'Only a person of this installation, or its agent in its own thread, stops one background command. Ask a person to press Stop beside it in the thread.',
+          ),
+      }),
+      contribute(agentStopBackgroundCommand).impl({ name: 'native', strength: 'default', run: BackgroundCommands.stopOne }),
       /**
        * The loop reads its steering messages at every step boundary, and a step runs one model call: nothing here can take
        * one sooner, so the message goes when the step in flight ends. A runtime with a live session (a warm CLI) answers

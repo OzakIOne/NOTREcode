@@ -14,6 +14,7 @@ import { processStatusLines } from './status-lines.ts'
 import {
   portsChip,
   previewCommands,
+  previewReviewAction,
   previewPanel,
   processesBand,
   processesPanel,
@@ -24,7 +25,17 @@ import {
 
 const processUi = contributeUi({
   plugin: 'processes',
-  entries: [processesPanel, portsChip, processRowsItem, processesBand, previewPanel, ...previewCommands, ...processToolViews, processesStatusItem],
+  entries: [
+    processesPanel,
+    portsChip,
+    processRowsItem,
+    processesBand,
+    previewPanel,
+    ...previewCommands,
+    previewReviewAction,
+    ...processToolViews,
+    processesStatusItem,
+  ],
 })
 
 export interface ProcessesOptions {

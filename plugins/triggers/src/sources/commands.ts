@@ -1,6 +1,7 @@
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { captureProcess } from '@notrecode/kernel/bounded-output'
 import { ContentHash } from '@notrecode/kernel/hash'
+import { compilePattern } from '@notrecode/kernel/pattern'
 import { Clock, Duration, Effect, Option, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { SourceFailed, type SourceEvent } from '../contracts.ts'
@@ -50,7 +51,8 @@ const numberOf = (value: Json | undefined): number | undefined => (typeof value 
  * records the value, unless `fireOnStart`; a failed observation is skipped (logged) and retried next round, and a
  * `SourceFailed` stops the source, which its history tells. A trigger that
  * waits for one event ends when nothing can bring it: `over` says so, or every look failed for the quiet limit, or, with
- * `stale`, the value did not move for as long. A standing watch never ends.
+ * `stale`, the value did not move for as long. A standing watch never ends. With `awaited` it emits only when the value
+ * starts to be the awaited one, the first look included: an answer already there is not a baseline to wait past.
  */
 const changes = (options: {
   readonly everyMs: number
@@ -60,14 +62,17 @@ const changes = (options: {
   /** Ends a one-time wait whose value stays the same: for a command, which cannot say it is finished. */
   readonly stale?: boolean
   readonly fireOnStart: boolean
+  readonly awaited?: ((current: Json) => boolean) | undefined
   readonly observe: Effect.Effect<Json, string | SourceFailed, Kernel>
   readonly toEvents: (current: Json, previous: Json | null) => ReadonlyArray<SourceEvent>
   readonly label: string
 }) => {
-  const { context } = options
+  const { context, awaited } = options
   const saved = Template.objectOf(context.cursor)
   const quiet = Math.max(context.quietMillis, 3 * options.everyMs)
   const start: Look = { previous: saved['last'] ?? null, movedAt: numberOf(saved['at']) ?? context.createdAt, seenAt: undefined, first: true }
+  const isNews = (current: Json, previous: Json | null) =>
+    awaited === undefined ? previous !== null || options.fireOnStart : awaited(current) && (previous === null || !awaited(previous))
   const end = (why: string) => [[SourceEnd.event(why)], Option.none<Look>()] as const
 
   return Stream.paginate(start, (state): Effect.Effect<readonly [ReadonlyArray<SourceEvent>, Option.Option<Look>], SourceFailed, Kernel> =>
@@ -97,7 +102,7 @@ const changes = (options: {
       const next = Option.some<Look>({ previous: current, movedAt: now, seenAt: now, first: false })
       const cursor: Json = { last: current, at: now }
       const checkpoint: SourceEvent = { key: null, subject: null, summary: '', data: null, cursor, checkpoint: true }
-      if (state.previous === null && !options.fireOnStart) return [[checkpoint], next] as const
+      if (!isNews(current, state.previous)) return [[checkpoint], next] as const
       const events = options.toEvents(current, state.previous).map(event => ({ ...event, cursor }))
       // A change nobody listens to still moves the cursor, so a restart compares against what was last seen.
       return [events.length === 0 ? [checkpoint] : events, next] as const
@@ -112,6 +117,10 @@ const PollConfig = Schema.Struct({
   input: Schema.optionalKey(Schema.Json),
   cwd: Schema.optionalKey(Schema.String),
   select: Schema.optionalKey(Schema.String).annotate({ description: 'A dotted path into the JSON value; only that part counts as a change.' }),
+  match: Schema.optionalKey(Schema.String).annotate({
+    description:
+      'A regular expression: fires when the output (or the `select`ed part) starts to match it, at the first look too, and not on other changes. A command output is then read as plain text unless `select` is set.',
+  }),
   timeoutSeconds: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3_600 }))),
   fireOnStart: Schema.optionalKey(Schema.Boolean),
 })
@@ -247,9 +256,18 @@ export const commandSources = (spawner: ChildProcessSpawner.ChildProcessSpawner[
       if (config.every !== undefined && Durations.parse(config.every) === undefined) return `every: cannot read "${config.every}" as a duration`
       return null
     },
-    refusal: config => (config.operation === undefined ? Effect.succeed(null) : pollRefusal(config.operation)),
+    refusal: config =>
+      Effect.gen(function* () {
+        const refused = config.operation === undefined ? null : yield* pollRefusal(config.operation)
+        if (refused !== null || config.match === undefined) return refused
+
+        return yield* Effect.match(compilePattern(config.match), {
+          onSuccess: () => null,
+          onFailure: ({ message, hint }): SourceRefusal => ({ message: `match: ${message}`, hint }),
+        })
+      }),
     describe: config => ({
-      summary: `poll ${config.command ?? config.operation ?? ''}${config.select === undefined ? '' : ` .${config.select}`} every ${Durations.describe(Durations.parse(config.every ?? '1m') ?? 60_000)}`,
+      summary: `poll ${config.command ?? config.operation ?? ''}${config.select === undefined ? '' : ` .${config.select}`}${config.match === undefined ? '' : ` until /${config.match}/`} every ${Durations.describe(Durations.parse(config.every ?? '1m') ?? 60_000)}`,
     }),
     events: (config, context) => {
       const select = (value: Json): Json => (config.select === undefined ? value : (Template.readPath(value, config.select) ?? null))
@@ -272,24 +290,37 @@ export const commandSources = (spawner: ChildProcessSpawner.ChildProcessSpawner[
               if (result.exitCode !== 0) return yield* Effect.fail(`\`${config.command}\` exited ${result.exitCode}: ${result.stderr.trim().slice(0, 300)}`)
 
               const text = result.stdout.trim()
+              // A pattern is written against what the command prints, whose spacing a JSON round trip loses.
+              if (config.match !== undefined && config.select === undefined) return text
+
               return select(Option.getOrElse(decodeJson(text), (): Json => text))
             })
-      return changes({
-        everyMs: Durations.parse(config.every ?? '1m') ?? 60_000,
-        context,
-        fireOnStart: config.fireOnStart ?? false,
-        observe,
-        stale: true,
-        label: `poll ${config.command ?? config.operation}`,
-        toEvents: (current, before) => [
-          {
-            key: `poll:${ContentHash.short(JSON.stringify(current))}`,
-            subject: null,
-            summary: `${config.command ?? config.operation} changed${typeof current === 'string' ? `: ${current.slice(0, 120)}` : ''}`,
-            data: { value: Template.bounded(current), previous: Template.bounded(before ?? null) },
-          },
-        ],
-      })
+      const watch = (awaited?: (current: Json) => boolean) =>
+        changes({
+          everyMs: Durations.parse(config.every ?? '1m') ?? 60_000,
+          context,
+          fireOnStart: config.fireOnStart ?? false,
+          awaited,
+          observe,
+          stale: true,
+          label: `poll ${config.command ?? config.operation}`,
+          toEvents: (current, before) => [
+            {
+              key: `poll:${ContentHash.short(JSON.stringify(current))}`,
+              subject: null,
+              summary: `${config.command ?? config.operation} ${config.match === undefined ? 'changed' : `matches /${config.match}/`}${typeof current === 'string' ? `: ${current.slice(0, 120)}` : ''}`,
+              data: { value: Template.bounded(current), previous: Template.bounded(before ?? null) },
+            },
+          ],
+        })
+      if (config.match === undefined) return watch()
+
+      return Stream.unwrap(
+        compilePattern(config.match).pipe(
+          Effect.mapError(({ message, hint }) => new SourceFailed({ type: 'poll', message: `match: ${message}`, hint })),
+          Effect.map(pattern => watch(current => pattern.test(typeof current === 'string' ? current : JSON.stringify(current)))),
+        ),
+      )
     },
   }),
   ...triggerSource({

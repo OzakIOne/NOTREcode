@@ -31,6 +31,11 @@ const sharedNamespaces: ReadonlyArray<{ readonly namespace: string; readonly ent
     reason: 'agent definitions (loop and catalog) and the mailbox verbs agent mail adds',
   },
   {
+    namespace: 'approvals',
+    entries: ['runs', 'tools'],
+    reason: 'what may run unasked: tools owns the mode (`approvals.getMode`), runs lists what a person allowed and takes it back',
+  },
+  {
     namespace: 'compute',
     entries: ['compute', 'compute-microvm'],
     reason: 'compute owns the pool; the microVM backend adds its image and probe verbs (`compute.microvm.*`)',
@@ -56,7 +61,11 @@ const sharedNamespaces: ReadonlyArray<{ readonly namespace: string; readonly ent
   },
   { namespace: 'presence', entries: ['presence', 'threads'], reason: 'the threads store answers who is in a thread; the presence plugin streams it' },
   { namespace: 'processes', entries: ['processes', 'processes-supervisor'], reason: 'one process table, served in-process or by the supervisor daemon' },
-  { namespace: 'projects', entries: ['threads', 'workspace'], reason: 'projects are listed by the thread store; the workspace adds their VCS checkouts' },
+  {
+    namespace: 'projects',
+    entries: ['projects', 'threads', 'workspace'],
+    reason: 'projects are listed by the thread store; the workspace adds their VCS checkouts, and the projects plugin the page that sums one up',
+  },
   { namespace: 'runs', entries: ['runs', 'tracing'], reason: 'tracing adds `runs.inspect`, the span view of one run' },
   {
     namespace: 'secrets',

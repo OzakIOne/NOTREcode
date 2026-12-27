@@ -95,7 +95,7 @@ const ProjectPlugins = Schema.Struct({
    * `file` (default) reloads a plugin when its own file changes, and the files it imports stay as they were loaded for
    * the life of the process. `closure` watches every `.ts` in a plugin source, versions each plugin by its whole relative
    * import graph and loads it through Vite, so editing a helper file a plugin imports answers on the next call. Needs
-   * Vite (a NOTREcode checkout), and a reverted version restores plugin files only.
+   * Vite (a NOTREcode checkout).
    */
   imports: Schema.optionalKey(PluginImports),
   builtin: Schema.optionalKey(Schema.Record(Schema.String, BuiltinSettings)),

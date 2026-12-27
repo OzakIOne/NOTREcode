@@ -4,7 +4,7 @@
     {
       "id": "read-a-change",
       "title": "Read changes, a revision, a range or a pull request as code",
-      "summary": "The viewer panel lists the source's files as a tree, opens the first one and shows base and head side by side or in one column. j and k step through the files the filter keeps, v marks one viewed and u goes to the next unviewed one.",
+      "summary": "The viewer panel lists the source's files as a tree, opens the first one (a narrow panel starts on the whole tree instead) and shows base and head side by side or in one column. j and k step through the files the filter keeps, v marks one viewed and u goes to the next unviewed one.",
       "surfaces": ["web"],
       "evidence": {
         "web": {
@@ -237,7 +237,13 @@
         }
       },
       "operations": [],
-      "proof": [{ "kind": "unit", "file": "plugins/code-viewer/test/viewer.effect.test.ts", "test": "a narrow panel is unified and its tree is a drawer" }]
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/code-viewer/test/viewer.effect.test.ts",
+          "test": "a narrow panel on a named file is unified, has no layout switch and keeps its tree in a drawer"
+        }
+      ]
     }
   ]
 }

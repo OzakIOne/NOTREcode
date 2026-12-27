@@ -127,6 +127,39 @@ describe('notre backlog: generated commands with the exposure render specs', () 
     30_000,
   )
 
+  // Owner ask ask00055, through the CLI an agent runs: one start for each picked item, and the line of one that did not.
+  it.live(
+    'start-selection starts each picked item and prints the line of the one that did not start',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const dirs = yield* scratch
+        yield* fs.writeFileString(
+          path.join(dirs.home, 'config.json'),
+          JSON.stringify({ plugins: { builtin: { backlog: { enabled: true } } }, approvals: { mode: 'auto-edit' } }),
+        )
+        yield* withScript(dirs, JSON.stringify([{ text: ['Done.'], usage: { inputTokens: 3, outputTokens: 1 } }]))
+        const notre = (...args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args })
+
+        assert.isTrue((yield* notre('backlog', 'create', '--title', 'First')).success)
+        const done = yield* notre('backlog', 'create', '--title', 'Already done')
+        const items = Schema.decodeUnknownSync(Board)((yield* notre('backlog', 'list', '--json')).stdout).items
+        const first = items.find(item => item.title === 'First')?.id ?? ''
+        const second = items.find(item => item.title === 'Already done')?.id ?? ''
+        assert.isTrue((yield* notre('backlog', 'move', second, '--status', 'done')).success)
+
+        const started = yield* notre('backlog', 'start-selection', '--ids', first, '--ids', second, '--mode', 'each', '--model', 'scripted/default')
+        const why = started.failure === undefined ? started.output : `${started.failure.message}\n${started.failure.hint}`
+        assert.isTrue(started.success, `notre backlog start-selection failed: ${why}`)
+        assert.match(started.stdout, /thread \S+ run \S+: /u, 'the thread it opened')
+        assert.include(started.stdout, `b:${second} did not start:`, 'the item that did not start is named')
+        assert.include(started.stdout, '1 item(s) started, 1 did not.')
+        assert.isTrue(done.success)
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    30_000,
+  )
+
   it.live(
     'claim takes an item with its generated holder and lease flags; start names the run and thread it opened; reconcile prints its report',
     () =>

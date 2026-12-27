@@ -144,8 +144,11 @@ const racing = (at: Held) =>
         )
         assert.strictEqual(ClaudeSessions.startingIn(threadId), 0, 'no turn holds the lock or waits for it')
         assert.lengthOf(yield* home.read, 2, 'the CLI read each message once')
-        // A stop ends the CLI of the session; the message's turn resumes it in a new one.
-        assert.lengthOf(yield* home.starts, stopped ? 2 : 1, 'one CLI at a time ran the session')
+        // A stop interrupts the turn alone: the CLI stays, and the message goes to the same process.
+        assert.lengthOf(yield* home.starts, 1, 'one CLI ran the whole session')
+        assert.deepStrictEqual(yield* sessionsOf(home.dirs.home), [keeperId], 'one session, the one the thread began with')
+        const results = (yield* fs.readFileString(spool)).split('\\"type\\":\\"result\\"').length - 1
+        assert.strictEqual(results, 3, 'the CLI ended each of its three turns, the stopped one too')
         const live = (yield* Effect.forEach(yield* sessionsOf(home.dirs.home), runId => KeeperClient.find({ home: home.dirs.home, runId }))).flatMap(
           Option.toArray,
         )

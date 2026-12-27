@@ -1,4 +1,4 @@
-import type { Invocation, Participant } from '@notrecode/kernel/invocation'
+import { type Invocation, type Participant, Participants } from '@notrecode/kernel/invocation'
 import { Clock, Effect, FileSystem, Path } from 'effect'
 
 /**
@@ -25,7 +25,7 @@ const participantLine = (participant: Participant): string =>
 const byInvocation = (invocation: Invocation): string => {
   const { participant, channel } = invocation
   const thread = invocation.scope.thread === undefined ? '' : `, thread ${invocation.scope.thread}`
-  if (participant.kind === 'human' && participant.onBehalfOf === undefined && channel === undefined)
+  if (Participants.actsAsPerson(participant) && channel === undefined)
     return `an unknown caller (recorded as ${participantLine(participant)}, no channel)${thread}`
   return `${participantLine(participant)}${channel === undefined ? '' : ` from ${channel}`}${thread}`
 }

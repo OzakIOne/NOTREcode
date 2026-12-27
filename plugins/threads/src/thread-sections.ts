@@ -1,15 +1,21 @@
 import type { ThreadFacts } from './facts-contracts.ts'
 
-/** DSH's sections, plus Failed, in the order the list draws them. */
-export type ThreadSection = 'needs-you' | 'pinned' | 'active' | 'failed' | 'idle' | 'done' | 'archived'
+/** DSH's sections, plus Waiting and Failed, in the order the list draws them. */
+export type ThreadSection = 'needs-you' | 'pinned' | 'active' | 'waiting' | 'failed' | 'idle' | 'done' | 'archived'
 
 /** Where a thread sits outside the sections: a row, under its listed parent, in its missing parent's group, or a draft. */
 type ThreadPlace = 'row' | 'child' | 'orphan' | 'draft'
 
-type SectionFacts = Pick<ThreadFacts, 'pinned' | 'done' | 'settled' | 'snoozedUntil' | 'waitingOn' | 'wake' | 'inLine'>
+type SectionFacts = Pick<ThreadFacts, 'pinned' | 'done' | 'settled' | 'snoozedUntil' | 'waitingOn' | 'wake' | 'inLine' | 'endedAt'>
 type PlaceFacts = Pick<ThreadFacts, 'parent' | 'parentElsewhere' | 'pinned' | 'done' | 'empty' | 'state'>
 
-const order: ReadonlyArray<ThreadSection> = ['needs-you', 'pinned', 'active', 'failed', 'idle', 'done', 'archived']
+const order: ReadonlyArray<ThreadSection> = ['needs-you', 'pinned', 'active', 'waiting', 'failed', 'idle', 'done', 'archived']
+
+/** The `waitingOn` value a thread whose review waits for the person gets (`reviews` plugin's facts finalize). */
+export const reviewWait = 'review'
+
+/** What a row, its card and the status bar say while a thread waits on `reviewWait`, in one shared constant. */
+export const reviewWaitWords = 'Ready for your review'
 
 /**
  * A turn that works or waits with nothing written in its thread for the settle delay stopped moving: a tool call that
@@ -19,28 +25,55 @@ const order: ReadonlyArray<ThreadSection> = ['needs-you', 'pinned', 'active', 'f
 const stalled = (input: { readonly state: ThreadFacts['state']; readonly facts: Pick<ThreadFacts, 'settled' | 'wake' | 'inLine'> | undefined }) =>
   (input.state === 'working' || input.state === 'waiting') && input.facts?.settled === true && input.facts.wake === null && !input.facts.inLine
 
+/** The list's clock, and how long a wait lasts before its row leaves Active (`threads.waitingAfterMinutes`). */
+interface WaitClock {
+  readonly now: number
+  readonly waitingAfter: number
+}
+
+/** Where a parent with no turn of its own stands for the subagents that wait below it. */
+type WaitsBelow = 'active' | 'waiting'
+
 /**
- * A row's section (DSH's): archived, a run waiting on the person (a question it asked, an approval), pinned, a turn
- * working or waiting, a last turn that failed or stalled until it is marked done, done (marked, or settled after the
- * settle delay) or snoozed, else idle. `state` is the facts' state, or the live one a page read from `agent.events` since.
- * A row whose own turn ended while subagents still work below it (`workingBelow`) is at work too, so it never reads as
- * idle or done.
+ * Whether a waiting thread still stands under Active: in line for a slot, in a turn of its own that goes on, or for less
+ * than `waitingAfter`. Half of the waits are over by then (900 background waits, 2026-12-26), and a row that left at once
+ * would hop between the two groups.
  */
-const sectionOf = (input: {
-  readonly archived: boolean
-  readonly state: ThreadFacts['state']
-  readonly facts: SectionFacts | undefined
-  readonly workingBelow: number
-}): ThreadSection => {
+const startsSoon = (facts: Pick<ThreadFacts, 'inLine' | 'endedAt' | 'wake'> | undefined, clock: WaitClock) => {
+  if (facts === undefined || facts.inLine) return true
+  if (facts.endedAt === null) return facts.wake === null
+  return clock.now - facts.endedAt < clock.waitingAfter
+}
+
+/**
+ * A row's section (DSH's): archived, a run waiting on the person (a question it asked, an approval) or on a wake that will
+ * never come, pinned, a turn working, one that only waits, a last turn that failed or stalled until it is marked done, done
+ * (marked, or settled after the settle delay) or snoozed, else idle. `state` is the facts' state, or the live one a page
+ * read from `agent.events` since. A row whose own turn ended stands with its subagents: at work while one works below it
+ * (`workingBelow`) or starts soon, waiting while they only wait (`waitsBelow`), so it never reads as idle or done.
+ */
+const sectionOf = (
+  input: {
+    readonly archived: boolean
+    readonly state: ThreadFacts['state']
+    readonly facts: SectionFacts | undefined
+    readonly workingBelow: number
+    readonly waitsBelow: WaitsBelow | undefined
+  } & WaitClock,
+): ThreadSection => {
   const facts = input.facts
   if (input.archived) return 'archived'
-  if (input.state === 'waiting' && (facts?.waitingOn ?? '') !== '') return 'needs-you'
+  if (input.state === 'waiting' && ((facts?.waitingOn ?? '') !== '' || facts?.wake?.dead !== undefined)) return 'needs-you'
   if (facts?.pinned === true) return 'pinned'
   const stopped = stalled(input)
-  if ((input.state === 'working' || input.state === 'waiting') && !stopped) return 'active'
+  const activeBelow = input.workingBelow > 0 || input.waitsBelow === 'active'
+  if (input.state === 'working' && !stopped) return 'active'
+  if (input.state === 'waiting' && !stopped) return activeBelow || startsSoon(facts, input) ? 'active' : 'waiting'
   if ((input.state === 'failed' || stopped) && facts?.done !== true) return 'failed'
-  if (input.workingBelow > 0) return 'active'
-  if (facts?.done === true || facts?.settled === true || (facts?.snoozedUntil ?? null) !== null) return 'done'
+  if (activeBelow) return 'active'
+  if (facts?.done === true || (facts?.snoozedUntil ?? null) !== null) return 'done'
+  if (input.waitsBelow === 'waiting') return 'waiting'
+  if (facts?.settled === true) return 'done'
   return 'idle'
 }
 
@@ -103,6 +136,26 @@ const workingBelow = (facts: ReadonlyArray<WorkFacts>, chains: ReadonlyMap<strin
 }
 
 /**
+ * How the subagents that wait below each thread stand, at any depth: `active` while one starts soon, `waiting` while all of
+ * them only wait. One that stalled or asks for the person says nothing here; a spent quota goes on by itself.
+ */
+const waitsBelow = (
+  facts: ReadonlyArray<WorkFacts & Pick<ThreadFacts, 'waitingOn' | 'endedAt'>>,
+  clock: WaitClock,
+  chains: ReadonlyMap<string, ReadonlyArray<string>> = new Map(),
+): ReadonlyMap<string, WaitsBelow> => {
+  const ancestorsOf = ancestorsIn(facts)
+  const below = new Map<string, WaitsBelow>()
+  for (const each of facts) {
+    if (each.parent === null || each.state !== 'waiting' || stalled({ state: each.state, facts: each })) continue
+    if (each.waitingOn !== '' && each.waitingOn !== 'quota') continue
+    const stands = startsSoon(each, clock) ? 'active' : 'waiting'
+    for (const ancestor of chains.get(each.thread) ?? ancestorsOf(each.thread)) if (below.get(ancestor) !== 'active') below.set(ancestor, stands)
+  }
+  return below
+}
+
+/**
  * Whether a row is at work through its subagents alone: its own turn ended while some still work below it. Every surface
  * that marks a row asks this, so the solid dot means a turn that runs and the dots add up to the number of threads at work.
  */
@@ -113,44 +166,68 @@ const throughSubagents = (input: { readonly state: ThreadFacts['state']; readonl
  * Each section's rows over every unarchived thread and its facts, as the list would place them with all of them
  * loaded: a thread whose page says nothing was sent in it is a draft by its own facts (`empty`).
  */
-const count = (input: {
-  readonly facts: ReadonlyArray<SectionFacts & PlaceFacts & Pick<ThreadFacts, 'thread'>>
-  readonly open: ReadonlyArray<string>
-  readonly byProject: boolean
-}) => {
+const count = (
+  input: {
+    readonly facts: ReadonlyArray<SectionFacts & PlaceFacts & Pick<ThreadFacts, 'thread'>>
+    readonly open: ReadonlyArray<string>
+    readonly byProject: boolean
+  } & WaitClock,
+) => {
   // Children and orphans both contribute zero top rows, so counting needs no index of listed ids.
   const listed = () => false
   const open = new Set(input.open)
   const below = workingBelow(input.facts)
-  const totals = { 'needs-you': 0, pinned: 0, active: 0, failed: 0, idle: 0, done: 0 }
+  const waits = waitsBelow(input.facts, input)
+  const totals = { 'needs-you': 0, pinned: 0, active: 0, waiting: 0, failed: 0, idle: 0, done: 0 }
   for (const facts of input.facts) {
     const place = placeOf({ facts, listed, emptyMarked: facts.empty, open: open.has(facts.thread), archived: false, byProject: input.byProject })
     if (place !== 'row') continue
-    const section = sectionOf({ archived: false, state: facts.state, facts, workingBelow: below.get(facts.thread) ?? 0 })
+    const section = sectionOf({
+      archived: false,
+      state: facts.state,
+      facts,
+      workingBelow: below.get(facts.thread) ?? 0,
+      waitsBelow: waits.get(facts.thread),
+      now: input.now,
+      waitingAfter: input.waitingAfter,
+    })
     if (section !== 'archived') totals[section]++
   }
   return totals
 }
 
-/** The most active subagents `threads.counts` names: a list past this is a fleet, not a glance. */
+/** The Needs you group's number: the threads waiting on the caller and the failed ones, one sum wherever it is shown. */
+const needsYouOf = (sections: { readonly 'needs-you': number; readonly failed: number }) => sections['needs-you'] + sections.failed
+
+/** The most active subagents, and the most running threads, `threads.counts` names: a list past this is a fleet, not a glance. */
 export const maxActiveSubagents = 100
 
 /**
  * The subagents a turn works or waits on, at any depth, each with its ancestors root first: the list nests a subagent
  * under its parent, so one whose parent is folded or not loaded drew nowhere while it ran (owner 2026-12-20). A parent
- * archived or outside the read ends the chain at its id.
+ * archived or outside the read ends the chain at its id. The ones that work come first: a full list drops only waits.
  */
 const activeSubagents = (facts: ReadonlyArray<WorkFacts>) => {
   const ancestorsOf = ancestorsIn(facts)
   return facts
     .filter(each => each.parent !== null && (each.state === 'working' || each.state === 'waiting') && !stalled({ state: each.state, facts: each }))
+    .toSorted((left, right) => Number(left.state === 'waiting') - Number(right.state === 'waiting'))
+    .slice(0, maxActiveSubagents)
+    .map(each => ({ thread: each.thread, ancestors: ancestorsOf(each.thread) }))
+}
+
+/** The threads `workOf` counts as working, by name, each with its ancestors root first: stalled and top-level ones too. */
+const runningThreads = (facts: ReadonlyArray<WorkFacts>) => {
+  const ancestorsOf = ancestorsIn(facts)
+  return facts
+    .filter(each => each.state === 'working')
     .slice(0, maxActiveSubagents)
     .map(each => ({ thread: each.thread, ancestors: ancestorsOf(each.thread) }))
 }
 
 /**
  * How many threads work, stand in line for a slot, and wait on anything else (a person, a timer, their own background
- * jobs): the one reading behind the status bar, the list's Running and Working, and a parent's words about its subagents.
+ * jobs): the one reading behind the status bar, the list's Running header and filter, and a parent's words about its subagents.
  */
 const workOf = (facts: ReadonlyArray<Pick<ThreadFacts, 'state' | 'inLine'>>) => ({
   working: facts.filter(each => each.state === 'working').length,
@@ -166,7 +243,7 @@ const workOf = (facts: ReadonlyArray<Pick<ThreadFacts, 'state' | 'inLine'>>) => 
 const subagentCounts = (facts: ReadonlyArray<WorkFacts & Pick<ThreadFacts, 'waitingOn'>>) => {
   const working = workingBelow(facts)
   const ancestorsOf = ancestorsIn(facts)
-  const asks = (each: Pick<ThreadFacts, 'state' | 'waitingOn'>) => each.state === 'waiting' && each.waitingOn !== ''
+  const asks = (each: Pick<ThreadFacts, 'state' | 'waitingOn' | 'wake'>) => each.state === 'waiting' && (each.waitingOn !== '' || each.wake?.dead !== undefined)
   const stopped = (each: WorkFacts & Pick<ThreadFacts, 'waitingOn'>) => !asks(each) && (each.state === 'failed' || stalled({ state: each.state, facts: each }))
   const asking = new Map<string, number>()
   for (const each of facts.filter(asks)) for (const ancestor of ancestorsOf(each.thread)) asking.set(ancestor, (asking.get(ancestor) ?? 0) + 1)
@@ -245,8 +322,11 @@ export class ThreadSections {
   static readonly stalled = stalled
   static readonly placeOf = placeOf
   static readonly count = count
+  static readonly needsYouOf = needsYouOf
   static readonly activeSubagents = activeSubagents
+  static readonly runningThreads = runningThreads
   static readonly workingBelow = workingBelow
+  static readonly waitsBelow = waitsBelow
   static readonly throughSubagents = throughSubagents
   static readonly subagentCounts = subagentCounts
   static readonly workOf = workOf

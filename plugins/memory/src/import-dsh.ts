@@ -1,5 +1,5 @@
 import { InstallationDirectories } from '@notrecode/runtime-contracts/installation-directories'
-import { redactText } from '@notrecode/runtime-contracts/text'
+import { redactText } from '@notrecode/runtime-contracts/redaction'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Effect, Path, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'

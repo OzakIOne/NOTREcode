@@ -46,7 +46,7 @@ const outsideTheUrl: ReadonlyMap<string, string> = new Map([
   ['apps/web/src/web/views/palette.ts', "the command palette's query is a popover: it is gone when it closes"],
   ['apps/web/src/web/views/palette-component.ts', 'the palette island draws that same popover query from `palette.ts`'],
   ['plugins/models/src/ui/picker.ts', "the agent and model picker's query is a popover over a pending choice"],
-  ['plugins/threads/src/ui/queue-thread-picker.ts', "the Move to thread picker's query is a dialog over one queued message; it is gone when the dialog closes"],
+  ['packages/web-plugin/src/thread-picker.ts', "the thread picker's query is a dialog over one pending choice; it is gone when the dialog closes"],
   [
     'packages/web-plugin/src/id-picker-component.ts',
     "the id picker's query is a popover over a pending setting value; it is cleared when the picker opens or a pick closes it",

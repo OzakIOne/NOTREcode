@@ -224,6 +224,91 @@ describe('plugin UI sources on the Effect UI registry', () => {
     expect(registry.slotItems('rail.end')).toEqual([])
   })
 
+  it('tells the listeners of a generation once, when every entry of it can be read', () => {
+    const registry = createRegistry<IslandParams>()
+    const kind = (id: string): UiContribution => ({
+      _tag: 'PanelKind',
+      plugin: 'graph',
+      id,
+      title: id,
+      source: { _tag: 'Module', path: 'ui/view.js' },
+    })
+    const item: UiContribution = {
+      _tag: 'SlotItem',
+      plugin: 'graph',
+      slot: 'rail.end',
+      id: 'bell',
+      title: 'Bell',
+      source: { _tag: 'Island', module: '@notrecode/graph/ui/bell' },
+    }
+    const page: UiContribution = {
+      _tag: 'SettingsSection',
+      plugin: 'graph',
+      id: 'graph',
+      title: 'Graph',
+      group: 'plugins',
+      source: { _tag: 'Island', module: '@notrecode/graph/ui/settings' },
+    }
+    const heard: Array<{ readonly kinds: ReadonlyArray<string>; readonly bells: number; readonly pages: number; readonly version: number }> = []
+    registry.subscribe(() =>
+      heard.push({
+        kinds: registry.kinds().map(({ id }) => id),
+        bells: registry.slotItems('rail.end').length,
+        pages: registry.settingsSections().length,
+        version: registry.version(),
+      }),
+    )
+    const sync = (entries: ReadonlyArray<UiContribution>) =>
+      PluginUi.syncContributions({ registry, versions: [{ id: 'graph', version: '1' }], entries, invoke: () => Effect.die('unused') })
+    // A slot read before the generation must not answer from what it held then.
+    expect(registry.slotItems('rail.end')).toEqual([])
+    sync([kind('b'), item, kind('a'), page])
+    expect(heard).toEqual([{ kinds: ['b', 'a'], bells: 1, pages: 1, version: registry.version() }])
+    sync([kind('b'), item, kind('a'), page])
+    expect(heard, 'a generation that changes nothing says nothing').toHaveLength(1)
+    // What leaves and what comes are one change.
+    sync([kind('a'), kind('c')])
+    expect(heard.slice(1)).toEqual([{ kinds: ['a', 'c'], bells: 0, pages: 0, version: registry.version() }])
+    // Outside a batch each registration still tells at once.
+    registry.registerKind({ id: 'd', title: 'd' })
+    expect(heard).toHaveLength(3)
+  })
+
+  it('tells the listeners what was registered before a registration threw, and works on after it', () => {
+    const registry = createRegistry<IslandParams>()
+    const heard: Array<ReadonlyArray<string>> = []
+    registry.subscribe(() => heard.push(registry.kinds().map(({ id }) => id)))
+    const kind = (id: string): UiContribution => ({
+      _tag: 'PanelKind',
+      plugin: 'graph',
+      id,
+      title: id,
+      icon: id,
+      source: { _tag: 'Module', path: 'ui/view.js' },
+    })
+    const sync = (icons: (name: string) => string | undefined) =>
+      PluginUi.syncContributions({
+        registry,
+        versions: [],
+        entries: [kind('a'), kind('b'), kind('c'), kind('d')],
+        invoke: () => Effect.die('unused'),
+        icons,
+      })
+    expect(() =>
+      sync(name => {
+        if (name === 'c') throw new Error('no icon c')
+        return undefined
+      }),
+    ).toThrow('no icon c')
+    expect(heard).toEqual([['a', 'b']])
+    // The next generation registers what is missing, told once again.
+    sync(() => undefined)
+    expect(heard).toEqual([
+      ['a', 'b'],
+      ['a', 'b', 'c', 'd'],
+    ])
+  })
+
   it('registers a prebuilt island again when its plugin version moves, and a bundled one never', () => {
     const registry = createRegistry<IslandParams>()
     const panel = (id: string, source: UiSource): UiContribution => ({

@@ -78,6 +78,11 @@ export interface SessionOptions {
   readonly plugins?: ReadonlyArray<Plugin<RuntimeServices>>
   /** Loads the config built-in (`config.set`), so thread settings such as `agent-loop.mode` can be written. */
   readonly config?: boolean
+  /**
+   * The project the server records as its own, which `threads.create` writes for a caller that names none. `null` serves
+   * no project, so a thread a page or a test creates has no folder at all (a server that runs no checkout).
+   */
+  readonly serverProject?: string | null
   /** Built-in ids left out of the profile (`['mcp']`: no `tools.exposed`, as a profile without the MCP plugin). */
   readonly without?: ReadonlyArray<string>
   /** Model providers loaded instead of the scripted one, with `models.*` settings (a fallback chain). */
@@ -135,7 +140,12 @@ export const session = <A, E>(options: SessionOptions, use: Effect.Effect<A, E, 
   // NOTREui adds its own paragraph to every thread's instructions; these tests read a prompt that holds only what they put in it.
   const base = [...builtinPlugins, ...extra].filter(entry => entry.id !== 'notreui' && !(options.without ?? []).includes(entry.id))
   const builtins = options.config === true ? withConfigBuiltin(base) : base
-  const runtime = local({ project: options.workspace, pluginLoad: 'off', builtins: () => builtins, plugins: options.plugins ?? [] })
+  const runtime = local({
+    project: options.serverProject === undefined ? options.workspace : options.serverProject,
+    pluginLoad: 'off',
+    builtins: () => builtins,
+    plugins: options.plugins ?? [],
+  })
   const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.home } })))
   return use.pipe(Effect.provide(runtime.pipe(Layer.provide(environment))))
 }

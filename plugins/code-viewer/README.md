@@ -56,8 +56,9 @@ The filter takes tokens next to plain words: `status:a`, `lang:ts`, `path:src`, 
 
 Each panel keeps its own filter, layout, viewed marks, fold state and history. The filter, file and place are written
 to the address bar under the panel's own names (`p.code-viewer.<panel>.q`, `.file`, `.at`), so a link reopens the same
-view. Below 700 px the panel is unified, the tree becomes a drawer, and a bottom bar holds Files, Previous, Next,
-Definition, References and Back at 44 px.
+view. Below 700 px the panel is unified and starts on the whole file tree when no file was named; once one is picked the tree becomes a drawer, and a bottom bar holds Files, Previous, Next,
+Definition, References and Back at 44 px. `code-viewer.phoneBar` chooses what that bar holds, and
+`code-viewer.phoneTapCard` (default off) opens a name's card, with its definition and references, on one tap.
 
 ## Settings
 

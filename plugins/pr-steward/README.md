@@ -24,6 +24,10 @@ Every operation is a tool (agents, MCP, the web palette) and a `notre pr-steward
 (`notre pr-steward watch owner/name 12 --thread <thread>`; the number is converted per the input schema, `status <id>`, `list`, `check <id>`, `stop <id>`,
 `merge <id> --approved --yes`). Recorded output: [plugins/runs/artifacts/runs-inspector-session.txt](../../plugins/runs/artifacts/runs-inspector-session.txt).
 
+The pull request page (Projects › a project › Pull requests › one of them) shows the steward too: its phase, its summary, when
+it last checked and its last three actions, with Check now while it watches and Watch when it is stopped. For a pull request
+nobody watches it shows the command above to copy, because a steward needs the thread it wakes.
+
 ## Configuration (data)
 
 `StewardConfig` is plain data: `also` (more `owner/name` + number pairs, one per repository), `repo`, `number`, `threadId`, `wakeOnReview` (default true), `wakeOnChecks` (default

@@ -5,6 +5,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { Deferred, Effect, Fiber, FileSystem, Path, Ref, Scope, Stream } from 'effect'
 import { BrowserRefused } from '../src/contracts.ts'
 import { makeBrowserSupervisor } from '../src/supervisor.ts'
+import playwright from 'playwright-core/package.json' with { type: 'json' }
 
 /**
  * The claim these tests make: an open that never becomes a session leaves nothing on disk. A launch that is refused
@@ -106,6 +107,37 @@ describe('browser profile acquisition', () => {
   )
 
   it.effect(
+    'a machine without the browser program answers with the one step that installs it, not with "take a new snapshot"',
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const root = yield* scratchDirectory('notrecode-profile-root-')
+          const empty = yield* scratchDirectory('notrecode-no-browsers-')
+          const real = yield* ChildProcessSpawner.ChildProcessSpawner
+          // The real sidecar and the real Playwright, which look for their browser in an empty folder.
+          const spawner = ChildProcessSpawner.make(command =>
+            real.spawn(
+              command._tag === 'StandardCommand'
+                ? ChildProcess.make(command.command, command.args, {
+                    ...command.options,
+                    env: { ...command.options.env, PLAYWRIGHT_BROWSERS_PATH: empty },
+                  })
+                : command,
+            ),
+          )
+          const supervisor = yield* makeBrowserSupervisor({ profileRoot: root }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
+          const refused = yield* supervisor.call({ threadId: 'thread-bare', body: { method: 'navigate', url: 'http://127.0.0.1:1/' } }).pipe(Effect.flip)
+          yield* supervisor.closeAll
+          assert.include(refused.hint, `npx --yes playwright-core@${playwright.version} install --no-remove chromium`)
+          assert.notInclude(refused.hint, 'snapshot')
+          assert.include(refused.message, empty, 'the message says where it looked')
+          assert.notInclude(refused.message, '\n', 'without the box Playwright draws around its own, different command')
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
+    { timeout: 30_000 },
+  )
+
+  it.effect(
     'a sidecar that cannot start is refused and leaves no profile behind',
     () =>
       Effect.scoped(
@@ -123,7 +155,7 @@ describe('browser profile acquisition', () => {
             const refused = yield* supervisor.session('thread-refused').pipe(Effect.flip)
             assert.instanceOf(refused, BrowserRefused)
             assert.include(refused.message, 'could not start', 'the refusal names what could not start')
-            assert.include(refused.hint, 'playwright install chromium', 'the hint names the fix')
+            assert.include(refused.hint, 'notre upgrade', 'the hint repairs the program that is missing: this one is not the browser')
             assert.deepStrictEqual(yield* profileEntries(root), [], 'a browser that never started leaves no profile')
           } finally {
             yield* supervisor.closeAll

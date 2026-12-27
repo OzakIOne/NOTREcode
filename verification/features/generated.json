@@ -1155,6 +1155,16 @@
         ]
       }
     },
+    "delegation/background-commands": {
+      "cli": {
+        "files": [
+          "plugins/delegation/artifacts/generated/delegation.threadBackgroundJobs.txt"
+        ],
+        "from": [
+          "op:delegation.threadBackgroundJobs"
+        ]
+      }
+    },
     "delegation/fan-out": {
       "cli": {
         "files": [
@@ -2745,6 +2755,17 @@
         ],
         "from": [
           "panel:threads"
+        ]
+      }
+    },
+    "tools-core/composer-mode": {
+      "web": {
+        "files": [
+          "apps/web/artifacts/generated/panel-approval-mode-desktop.webp",
+          "apps/web/artifacts/generated/panel-approval-mode-phone.webp"
+        ],
+        "from": [
+          "panel:approval-mode"
         ]
       }
     },

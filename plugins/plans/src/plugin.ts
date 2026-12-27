@@ -1,10 +1,12 @@
+import { BudgetsStorageFailure, budgetsThreadOf } from '@notrecode/budgets/contracts'
 import { DecisionCallers } from '@notrecode/runtime-contracts/decision-advice'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { usageReport } from '@notrecode/runtime-contracts/usage'
+import { agentThreadRoute } from '@notrecode/agent-loop/contracts'
 import { todosGet } from '@notrecode/agent-plan/contracts'
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
 import { minIdPrefix, resolveIdPrefix } from '@notrecode/kernel/id-prefix'
-import { CallerGrant, CurrentInvocation, type Participant } from '@notrecode/kernel/invocation'
+import { CallerGrant, callerIsPerson, callerRootedAtOwner, CurrentInvocation, type Participant, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -65,6 +67,8 @@ import { planRun } from './run-kind.ts'
 import { makeStore, migrations } from './store.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
+const decodeSettledRoute = Schema.decodeUnknownOption(agentThreadRoute.output)
+
 /** A plan's settings (`plugins.builtin.plans.config`): what a step gets when it names no loop of its own. */
 export const PlansOptions = Schema.Struct({
   /** Rounds a step gets when its `loop` names none. Default 20, never past 256. */
@@ -115,6 +119,8 @@ export const plansPlugin = (options: PlansOptions = {}) =>
       const sql = yield* SqlClient.SqlClient
       yield* migrate({ plugin: 'plans', migrations })
       const store = makeStore(sql)
+      // The thread of each plan being started, by run: its budget is set before the plan is stored.
+      const starting = new Map<string, string>()
       // A preview's digest hashes the packet's canonical bytes: WebCrypto when the runtime provides it, the same
       // implementation the plugin host records content hashes with otherwise.
       const provided = yield* Effect.serviceOption(Digest.Digest)
@@ -336,16 +342,16 @@ export const plansPlugin = (options: PlansOptions = {}) =>
       /**
        * Council 2026-12-15: a plan's steps run on the thread's route alone, so the thread gets one now from its creator
        * (`agent.threadRoute`), or the plan is refused instead of parking at its first step. Without the agent loop no
-       * step runs a turn, so nothing is settled.
+       * step runs a turn, so nothing is settled. The answer is kept with the plan: saving it on the thread may fail.
        */
       const settleRoute = (threadId: string) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const settled = yield* Effect.result(kernel.invokeEncoded('agent.threadRoute', { threadId }))
-          if (settled._tag === 'Success') return
+          if (settled._tag === 'Success') return Option.getOrNull(Option.map(decodeSettledRoute(settled.success), ({ route }) => route))
           const detail = Option.getOrUndefined(decodeErrorDetail(settled.failure))
           const inner = detail?._tag === 'OperationFailed' ? Option.getOrUndefined(decodeErrorDetail(detail.error)) : detail
-          if (inner?._tag === 'ResolutionError') return
+          if (inner?._tag === 'ResolutionError') return null
           if (inner?._tag !== 'TurnRouteMissing')
             return yield* refused(
               `the plan's route could not be settled: ${inner?._tag ?? 'unknown failure'}`,
@@ -377,7 +383,7 @@ export const plansPlugin = (options: PlansOptions = {}) =>
           const draft = input.stepsFrom === 'todos' ? yield* fromTodos(threadId) : input.plan
           if (draft === undefined) return yield* refused('plans.start needs a plan', 'Pass `plan`, or `stepsFrom: "todos"` to promote the todos.')
           const definition = yield* validated(draft)
-          yield* settleRoute(threadId)
+          const route = yield* settleRoute(threadId)
           const at = yield* Clock.currentTimeMillis
           const id = WallClock.randomId()
           const runId = WallClock.randomId()
@@ -389,7 +395,7 @@ export const plansPlugin = (options: PlansOptions = {}) =>
               ),
             ),
           )
-          if (definition.budgetMicros !== undefined) yield* setBudget({ planId: id, runId, limitMicros: definition.budgetMicros })
+          const grant = yield* CallerGrant
           const row: PlanRow = {
             id,
             threadId,
@@ -402,7 +408,12 @@ export const plansPlugin = (options: PlansOptions = {}) =>
           }
           // runs.start drives the first round inline: the row goes in first so plans.get and plans.cancel find the plan
           // while that round runs, and comes out again when the run never starts.
-          yield* store.insert(row)
+          const rooted = yield* callerRootedAtOwner
+          yield* Effect.gen(function* () {
+            starting.set(runId, threadId)
+            if (definition.budgetMicros !== undefined) yield* setBudget({ planId: id, runId, limitMicros: definition.budgetMicros })
+            yield* store.insert(row, { participant: invocation.participant, grant: grant === undefined ? null : [...grant], rooted, route })
+          }).pipe(Effect.ensuring(Effect.sync(() => starting.delete(runId))))
           yield* kernel.invoke(runsStart, { kind: planRunKind, input: runInput, threadId, runId }).pipe(Effect.tapError(() => Effect.ignore(store.remove(id))))
 
           return (yield* describe(row)).summary
@@ -445,7 +456,7 @@ export const plansPlugin = (options: PlansOptions = {}) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const invocation = yield* CurrentInvocation
-          if (invocation.participant.kind !== 'human')
+          if (!Participants.actsAsPerson(invocation.participant))
             return yield* refused(
               `only a person may resume a plan (${invocation.participant.id} is ${invocation.participant.kind})`,
               'Tell the user why the plan stopped and ask them to resume it (notre plans resume).',
@@ -477,6 +488,11 @@ export const plansPlugin = (options: PlansOptions = {}) =>
             return yield* refused(
               `plan ${row.id} is ${run.state} and parked on no step`,
               'Extend only a step that parked: at its round cap, on a stall, on a condition this installation cannot run, or after a person rejected its gate (notre plans show says which).',
+            )
+          if (PlanKeys.waitsForPerson(run.pendingWait.key) && !(yield* callerIsPerson))
+            return yield* refused(
+              `plan ${row.id} waits for a person to do an action it was refused (${invocation.participant.id} is ${invocation.participant.kind})`,
+              `Tell the user what it waits for, and ask them to do it and to continue the plan themselves (notre plans extend ${row.id} --rounds 1 --justification "…").`,
             )
           yield* kernel.invoke(runsSignal, {
             event: planExtendEvent,
@@ -606,9 +622,25 @@ export const plansPlugin = (options: PlansOptions = {}) =>
         contribute(plansReject).impl({ name: 'runs', strength: 'default', run: rejected }),
         contribute(plansWatch).impl({ name: 'runs', strength: 'default', run: watch }),
         ...planRun({
-          defaultStepRounds: settings.defaultStepRounds ?? defaultStepRounds,
-          stallRounds: settings.stallRounds ?? 3,
+          settings: { defaultStepRounds: settings.defaultStepRounds ?? defaultStepRounds, stallRounds: settings.stallRounds ?? 3 },
+          starterOf: store.starterOf,
         }),
+        // A plan's steps run on its own thread, so its budget belongs to that thread.
+        whenLoaded(
+          contribute(budgetsThreadOf).finalize({
+            name: 'plans-run',
+            map: (output, { scope, subject }) => {
+              if (output.threadId !== null || scope !== 'run') return Effect.succeed(output)
+              const threadId = starting.get(subject)
+              return threadId === undefined
+                ? store.threadOfRun(subject).pipe(
+                    Effect.map(stored => ({ threadId: stored })),
+                    Effect.mapError(({ message, hint }) => new BudgetsStorageFailure({ message, hint })),
+                  )
+                : Effect.succeed({ threadId })
+            },
+          }),
+        ),
         ...[exposeTools({ name: 'plans', entries: planExposures })].map(whenLoaded),
         contributeUi({ plugin: 'plans', entries: [plansPanel] }),
       ]

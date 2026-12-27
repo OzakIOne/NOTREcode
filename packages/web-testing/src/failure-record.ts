@@ -1,4 +1,4 @@
-import { redactText } from '@notrecode/runtime-contracts/text'
+import { redactText } from '@notrecode/runtime-contracts/redaction'
 import type { Page } from '@playwright/test'
 import { Cause, Console, Effect, type Schema } from 'effect'
 import { inject } from 'vitest'

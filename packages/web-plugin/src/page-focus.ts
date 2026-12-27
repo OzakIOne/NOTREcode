@@ -63,3 +63,10 @@ export const focusedDraftProjectAttribute = 'data-focused-draft-project'
  * it follows and to make a second press stop.
  */
 export const followingAttribute = 'data-following'
+
+/**
+ * Present while a phone shows its bottom bar (absent on a desktop, and in Focus panel). The shell writes it on `<html>`
+ * beside the focused thread. The design preset's blur behind an open menu keys on it, and the menus that opt out do too:
+ * asking the document whether it holds the bar (`:has()`) makes every insertion anywhere restyle the whole page.
+ */
+export const phoneNavAttribute = 'data-phone-nav'

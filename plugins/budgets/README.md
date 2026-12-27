@@ -20,7 +20,10 @@ Recorded CLI session: [`plugins/budgets/artifacts/budgets-session.txt`](../../pl
 ## Operations
 
 Every operation is an agent tool and an MCP tool (`exposeTools`), a `notre budgets …` command, and in the runtime's client
-exposure (web). Writes refuse a caller that is not a person (`BudgetsRefused`): an agent cannot raise its own budget.
+exposure (web). Writes refuse a caller that is not a person (`BudgetsRefused`), with one exception: an agent may ask for a
+higher limit of one budget you listed in `budgets.askUpTo`, up to the limit you set there. The card shows the old limit, the
+new one and what is already spent; your yes raises it once. A budget that can cover extra usage or paid API credit, or an
+account where that is unknown, can never be raised this way, which is checked when it is asked and again when it is saved.
 
 | Operation                                                                   | Kind     | What                                                                                                                                                                                                                                                                  |
 | --------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -31,6 +34,7 @@ exposure (web). Writes refuse a caller that is not a person (`BudgetsRefused`): 
 | `budgets.remove { id, confirm: true }`                                      | mutation | Deletes a stored budget; its spend history stays. A config budget says to edit config.                                                                                                                                                                                |
 | `budgets.override { id, scope?, subject?, calls?, runId?, resume?, wait? }` | mutation | `scope: 'call'` (default) lets `calls` (default 1) refused calls through; `scope: 'run'` lets every call of a run tree through until it ends (`runId`, or each held run), and its spend never pauses it. Then resumes held runs. The approval path: no limit changes. |
 | `budgets.resume { id, subject?, wait? }`                                    | mutation | Paused runs continue (`runs.resume`), refused ones retry (`runs.retry`); their next call is checked again.                                                                                                                                                            |
+| `budgets.threadOf { scope, subject }`                                       | query    | Internal seam: the thread a trigger or a run spends for, `null` when nobody vouches for one. Goals and plans finalize it, also for a budget set before the goal or the plan is stored.                                                                                |
 
 `wait: true` drives the resumed runs before answering and reports the ones that could not resume (a `PlanDrift`, …);
 the CLI always waits, since its process ends with the command. The default resumes in the background. Every resume

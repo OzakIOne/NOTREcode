@@ -6,6 +6,7 @@ import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-pl
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, phoneTargets, truncate } from '@notrecode/web-plugin/design'
 import { providerIcon } from '@notrecode/web-plugin/provider-icon'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Clock, Effect, Schema, Stream } from 'effect'
 import { CallSubagent, delegationCallSubagents } from '../contracts.ts'
 import { SubagentLabels } from './subagent-labels.ts'
@@ -132,7 +133,7 @@ const Model = Schema.Struct({
 
 const Def = Html.component({ name: 'CallSubagent', model: Model, message: CallSubagentMessage, events: IslandEvents })
 
-const polls = Stream.tick('3 seconds').pipe(Stream.map(() => CallSubagentMessage.Refresh()))
+const polls = PageVisibility.poll('3 seconds').pipe(Stream.map(() => CallSubagentMessage.Refresh()))
 const ticks = wallSeconds.pipe(Stream.map(now => CallSubagentMessage.Ticked({ now })))
 
 export const CallSubagentNoDeps = Def.make({

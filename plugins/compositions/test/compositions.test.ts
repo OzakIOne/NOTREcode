@@ -7,7 +7,7 @@ import { withInvocation } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { agent as agentCaller } from '@notrecode/kernel-test/invocation'
+import { agent as agentCaller, human } from '@notrecode/kernel-test/invocation'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Effect, FileSystem, Layer, Path, Ref, Schema } from 'effect'
 import {
@@ -179,6 +179,9 @@ describe('agent-proposed compositions need a person', () => {
       const asAgent = withInvocation(agent)
       const direct = yield* Effect.flip(kernel.invoke(operationsConfigure, { changes: [{ contribution: 'greeter/tag-a', enabled: false }] }).pipe(asAgent))
       assert.strictEqual(direct._tag, 'ApprovalRequired')
+      const asRelayed = withInvocation(human('bob', { onBehalfOf: { id: 'alice', kind: 'human' } }))
+      const relayed = yield* Effect.flip(kernel.invoke(operationsConfigure, { changes: [{ contribution: 'greeter/tag-a', enabled: false }] }).pipe(asRelayed))
+      assert.strictEqual(relayed._tag, 'ApprovalRequired')
 
       const proposal = yield* kernel
         .invoke(compositionsPropose, { reason: 'tag a is noise', changes: [{ contribution: 'greeter/tag-a', enabled: false, reason: 'noise' }] })
@@ -198,6 +201,8 @@ describe('agent-proposed compositions need a person', () => {
 
       const selfApproval = yield* Effect.flip(kernel.invoke(compositionsApprove, { id: proposal.id, confirm: true }).pipe(asAgent))
       assert.strictEqual(selfApproval._tag, 'OperationDenied')
+      const relayedApproval = yield* Effect.flip(kernel.invoke(compositionsApprove, { id: proposal.id, confirm: true }).pipe(asRelayed))
+      assert.strictEqual(relayedApproval._tag, 'OperationDenied')
       assert.strictEqual(yield* kernel.invoke(greet, { name: 'ada' }), 'hi ada[a][b]')
 
       const approved = yield* kernel.invoke(compositionsApprove, { id: proposal.id, confirm: true })

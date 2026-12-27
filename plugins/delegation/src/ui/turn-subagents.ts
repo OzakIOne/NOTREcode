@@ -10,13 +10,17 @@ import { pageBatch, perConnection } from '@notrecode/web-plugin/page-batch'
 import { PageDialog } from '@notrecode/web-plugin/dialog'
 import { classes, inlineError, truncate } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
+import { waitingWords } from '@notrecode/web-plugin/hovered-row'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
+import { LiveTrouble } from '@notrecode/web-plugin/live-trouble'
+import { staleLine } from '@notrecode/web-plugin/stale-line'
 import { copyText } from '@notrecode/web-plugin/clipboard'
 import { toasts } from '@notrecode/web-plugin/toast'
 import { providerIcon } from '@notrecode/web-plugin/provider-icon'
 import { stackBanner, stackCard, stackIcons, stackRow } from '@notrecode/web-plugin/stack-card'
 import { StripFold, type StripPlace } from '@notrecode/web-plugin/strip-fold'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Clock, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from 'effect'
 import { delegationPageTurnChildren, delegationRunning, TurnChild } from '../contracts.ts'
 import { SubagentLabels } from './subagent-labels.ts'
@@ -68,7 +72,9 @@ export const TurnSubagentsMessage = UiSchema.TaggedEnum({
   },
   /** Nothing kept for it yet. */
   Missed: {},
-  Failed: { message: Schema.String },
+  /** How the reads of the thread's subagents stand, for every place that draws them: only the row above the composer hears it. */
+  TroubleChanged: { state: Schema.Literals(['none', 'waits', 'reads']) },
+  AskedAgain: {},
   Ticked: { now: Schema.Number },
   /** A row's Open thread or Show its call. */
   Pressed: { id: Schema.String },
@@ -76,6 +82,8 @@ export const TurnSubagentsMessage = UiSchema.TaggedEnum({
   RowToggled: { key: Schema.String },
   /** The header pressed: the list folds to it, or opens. */
   Toggled: {},
+  /** A press on the band's button in the jump row asked this row open (`StripFold.ask`). */
+  Opened: {},
   /** An opened running row's Stop subagent: asked first in the page dialog, stopping a child is a person's decision. */
   PressedStop: { id: Schema.String },
   ConfirmedStop: { id: Schema.String },
@@ -111,6 +119,8 @@ const turnRowsOf = perConnection((client: KernelClient['Service']) =>
           }
           return byTurn
         }),
+        // A call that lost its answer must not hold back the turns drawn after it.
+        Effect.timeout('1 minute'),
       ),
   }),
 )
@@ -271,7 +281,7 @@ export class CopyFailure extends Command.Service<CopyFailure>()('turn-subagents/
 
 const ticks = wallSeconds.pipe(Stream.map(now => TurnSubagentsMessage.Ticked({ now })))
 /** A subagent no run journals and no message of the thread announces still settles within this. */
-const polls = Stream.tick('30 seconds').pipe(Stream.drop(1))
+const polls = PageVisibility.rereads('30 seconds')
 
 const groupWord = { failed: 'Failed', running: 'Running', waiting: 'Waiting', finished: 'Finished', redone: 'Redone' } as const
 const stateOrder = ['failed', 'running', 'waiting', 'finished', 'redone'] as const
@@ -297,6 +307,29 @@ const childKey = (row: TurnChild): string => (row.source === 'notrecode' ? (row.
 const movedOn = (drawn: ReadonlyArray<TurnChild>, thread: ReadonlyArray<TurnChild>): boolean => {
   const states = new Map(drawn.map(row => [childKey(row), shownOf(row)]))
   return thread.some(row => (row.state === 'running' || states.has(childKey(row))) && states.get(childKey(row)) !== shownOf(row))
+}
+
+/** The thread's one line about reads that fail for a while is the row above the composer's: a footer says nothing of it. */
+const troubles = Stream.unwrap(
+  Effect.gen(function* () {
+    const params = yield* IslandParams
+    if (params.threadId === undefined || !isDocked(params)) return Stream.empty
+    const trouble = yield* ThreadSubagentsSource.trouble(params.threadId)
+
+    return trouble.state.pipe(Stream.map(state => TurnSubagentsMessage.TroubleChanged({ state })))
+  }),
+)
+
+/** The line's Retry: every place that draws the thread's subagents reads now. */
+export class ReadSubagentsAgain extends Command.Service<ReadSubagentsAgain>()('turn-subagents/ReadAgain', { args: {}, success: TurnSubagentsMessage }) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const params = yield* IslandParams
+      const trouble = yield* ThreadSubagentsSource.trouble(params.threadId ?? '')
+
+      return () => Effect.as(trouble.retry, TurnSubagentsMessage.Missed())
+    }),
+  )
 }
 
 const isRunning = (rows: ReadonlyArray<TurnChild>) => rows.some(row => row.state === 'running')
@@ -327,14 +360,14 @@ const liveRows = Stream.unwrap(
     const turnRows = docked
       ? client.invoke(delegationRunning, { threads: [threadId] }).pipe(Effect.map(threads => threads.flatMap(thread => thread.children)))
       : turnRowsOf(client)({ group: threadId, id: runId }).pipe(Effect.map(rows => rows ?? []))
-    // A thread read that fails leaves the list what it drew last, never fewer subagents.
-    const threadRows: Effect.Effect<ReadonlyArray<TurnChild>> = docked
+    // A thread read this server refuses leaves the list what it drew last, never fewer subagents.
+    const threadRows = docked
       ? ThreadSubagentsSource.read(threadId).pipe(
           Effect.provideService(KernelClient, client),
           Effect.map(answer => answer.rows),
-          Effect.catch(() => Effect.sync(() => keptRows.get(key) ?? [])),
+          Effect.catch(error => (LiveTrouble.passes(error) ? Effect.fail(error) : Effect.sync(() => keptRows.get(key) ?? []))),
         )
-      : Effect.succeed([])
+      : Effect.succeed<ReadonlyArray<TurnChild>>([])
     const read = Effect.gen(function* () {
       const [turn, thread, now] = yield* Effect.all([turnRows, threadRows, Clock.currentTimeMillis], { concurrency: 'unbounded' })
       const rows = TurnSubagentRows.withRunning({ turn, thread })
@@ -360,7 +393,9 @@ const liveRows = Stream.unwrap(
     const rows = LiveRead.follow({
       changes: docked ? Stream.mergeAll([thread, woken, whileRunning(polls)], { concurrency: 'unbounded' }) : whileRunning(Stream.merge(thread, polls)),
       read,
-      failed: error => TurnSubagentsMessage.Failed({ message: `The subagents could not be read: ${describeError(error)}` }),
+      trouble: yield* ThreadSubagentsSource.trouble(threadId),
+      // The thread's messages open with where they stand: the row reads after that word, not before it and again for it.
+      opensWithWord: docked,
     })
 
     // A footer with nothing running is done: a tab that comes back reads no finished turn again.
@@ -481,6 +516,8 @@ const styles = {
     '& > [data-state="failed"]': { color: 'danger-ink' },
     '& > *::before': { content: '"·"', marginRight: 1, color: 'fg-subtle' },
   }),
+  // Its ring is drawn inside: the first group's heading, opaque, stands right under it.
+  dockedToggle: css.class({ _focusVisible: { outlineOffset: '-2px' } }),
   dockedCounts: css.class({ minWidth: 0, color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
   // The list's whole time on the header's right edge, on the rows' duration column.
   // A phone has no room beside the counts, and a status word is never cut for it: each row keeps its own time there.
@@ -494,15 +531,29 @@ const styles = {
   }),
   // Its rows lay out by the width it has, not the page's: a thread in a side panel is as narrow as a phone.
   list: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none', minWidth: 0, containerType: 'inline-size' }),
-  // A group's quiet heading (Claude Code's agents list): the state in words, over the rows in it.
+  // Under a turn an open list scrolls in its own box, so a long one never fills the thread. In Status the Status box is
+  // what scrolls (`status-place.ts`): a second box in it would be a scroll inside a scroll.
+  scroller: css.class({ maxHeight: 'min(40dvh, 400px)', overflowY: 'auto' }),
+  // Its headings stand over its own rows only: Status's title stays over them.
+  groups: css.class({ isolation: 'isolate' }),
+  // A group's quiet heading (Claude Code's agents list): the state in words, over the rows in it. It stays at the top of
+  // what scrolls while its rows pass under it (Linear's grouped view), so it is opaque and draws its own line below.
   groupHeading: css.class({
+    position: 'sticky',
+    top: 0,
+    zIndex: 1,
+    backgroundColor: 'bg',
     margin: 0,
     paddingInline: 1.5,
-    paddingTop: 1,
-    paddingBottom: 0.5,
+    paddingBlock: 0.5,
     borderTopWidth: '1px',
     borderTopStyle: 'solid',
     borderTopColor: 'border',
+    borderBottomWidth: '1px',
+    borderBottomStyle: 'solid',
+    borderBottomColor: 'border',
+    // A phone's Status is a raised sheet whose own 44 px title stays at its top.
+    '[data-phone] [data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': { top: '44px', backgroundColor: 'bg-raised' },
     color: 'fg-subtle',
     fontSize: 'xs',
     fontWeight: 'medium',
@@ -510,8 +561,12 @@ const styles = {
   }),
   // How many rows stand under the heading (Buildkite's build sidebar): beside the word, lighter than it.
   groupCount: css.class({ color: 'fg-muted', fontWeight: 'normal', fontVariantNumeric: 'tabular-nums' }),
-  // Under its heading, a group's first row needs no rule of its own.
-  groupRows: css.class({ '& > li:first-child > [data-part="line"]': { borderTopWidth: 0 } }),
+  // The heading's line stands for the first row's own, and a row reached from the keyboard stops under the heading.
+  groupRows: css.class({
+    '& > li:first-child > div:first-child': { borderTopWidth: 0 },
+    '& button': { scrollMarginTop: '30px' },
+    '[data-phone] [data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': { '& button': { scrollMarginTop: '74px' } },
+  }),
   // dshfiles' Live work row (subagent-preview-dock.tsx), one 32 px line per subagent: the row's press target, then its own ↗.
   line: css.class({
     display: 'flex',
@@ -572,7 +627,13 @@ const styles = {
     // A narrow list (a phone, a side panel) gives the name the first line, with how many subagents it started and the clock
     // at its right edge as in a wide one, and puts the model and the outcome on the second (dshfiles' narrow pane); the
     // chevron sits between both, level with the row's ↗.
+    // A live row says two times where there is room; the opened row says the first one where there is none.
+    '&[data-live]': { gridTemplateColumns: '14px minmax(0, 1fr) fit-content(14rem) 4.5rem 14px' },
+    '@container (inline-size >= 44rem)': {
+      '&[data-live]': { gridTemplateColumns: '14px minmax(0, 1fr) fit-content(14rem) 11.5rem 14px' },
+    },
     '@container (inline-size < 32rem)': {
+      '&[data-live]': { gridTemplateColumns: '14px auto minmax(0, 1fr) auto auto 14px' },
       gridTemplateColumns: '14px auto minmax(0, 1fr) auto auto 14px',
       gridTemplateAreas: '"glyph title title nested time chevron" ". model outcome outcome outcome chevron"',
       rowGap: 0.25,
@@ -636,7 +697,6 @@ const styles = {
     alignItems: 'center',
     gap: 2,
     minWidth: 0,
-    marginLeft: 'auto',
     color: 'fg-muted',
     fontSize: 'xs',
     // The row's tall line would push the model's letter out of its square.
@@ -781,6 +841,15 @@ const styles = {
     fontVariantNumeric: 'tabular-nums',
     whiteSpace: 'nowrap',
   }),
+  timeLead: css.class({ display: 'none', '@container (inline-size >= 44rem)': { display: 'inline' } }),
+  times: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 'inherit',
+    color: 'fg',
+    fontVariantNumeric: 'tabular-nums',
+    '@container (inline-size >= 44rem)': { display: 'none' },
+  }),
   // A Retry the run cannot take: why, in the muted words under it.
   reason: css.class({ flexBasis: '100%', margin: 0, color: 'fg-muted', fontSize: 'xs' }),
   // A CLI subagent's own steps (Claude Code's subagent transcript, folded under its Agent call): one quiet line each, its
@@ -822,6 +891,7 @@ const Model = Schema.Struct({
   rows: Schema.Array(TurnChild),
   now: Schema.Number,
   error: Schema.String,
+  trouble: Schema.Literals(['none', 'waits', 'reads']),
   threadId: Schema.String,
   /** The turn that started them: its card names it, so the composer's link can tell when the list is in view. */
   runId: Schema.String,
@@ -880,7 +950,7 @@ const glyphOf = Def.fragment((h, row: TurnChild) => {
  * stuck): a live turn works on its latest call (`Running · Run sleep 30`), a parked one names what it waits on.
  */
 const outcomeOf = (row: TurnChild): string => {
-  if (row.waitingOn !== undefined) return `Waiting · ${row.waitingOn}`
+  if (row.waitingOn !== undefined) return waitingWords({ on: row.waitingOn, detail: row.waitDetail })
   if (row.state === 'running') return ['Running', row.current].filter(part => part !== null).join(' · ')
   if (shownOf(row) === 'redone') return 'Redone'
   return row.result ?? (row.state === 'failed' ? 'Failed' : 'done')
@@ -890,7 +960,11 @@ const outcomeOf = (row: TurnChild): string => {
 const closingOf = (row: TurnChild): string =>
   row.detail ??
   row.result ??
-  (row.waitingOn !== undefined ? outcomeOf(row) : row.state === 'running' ? 'Its answer shows here once it reports.' : 'It ended without a closing message.')
+  (row.waitingOn !== undefined
+    ? [outcomeOf(row), row.waitDetail].filter(part => part !== undefined).join('\n\n')
+    : row.state === 'running'
+      ? 'Its answer shows here once it reports.'
+      : 'It ended without a closing message.')
 
 /**
  * A failed row's next step, only one that works (owner 2026-12-12: a disabled Retry with a note was a dead end): Retry
@@ -977,7 +1051,7 @@ const modelView = Def.fragment((h, row: TurnChild) =>
 /** How many running subagents a folded header names before "+N". */
 const previewed = 3
 
-/** A folded header's running subagents: model mark, model and time each, the rest counted. */
+/** A folded header's running subagents: model mark, model and the time since its last step each, the rest counted. */
 const runningPreview = Def.fragment((h, model: Model) => {
   const running = turnOwn(model.rows).filter(row => shownOf(row) === 'running')
   if (running.length === 0) return null
@@ -986,17 +1060,19 @@ const runningPreview = Def.fragment((h, model: Model) => {
     .class(classes(styles.preview, truncate))
     .attr('data-part', 'preview')
     .children(
-      ...running.slice(0, previewed).map(row =>
-        h.span
+      ...running.slice(0, previewed).map(row => {
+        const at = SubagentLabels.lastStep(row)
+        return h.span
           .key(row.id)
           .class(styles.previewItem)
           .attr('data-preview', row.id)
+          .attr('data-tip', SubagentLabels.liveTimes(row, model.now).whole)
           .children(
             row.model !== null && providerIcon(h, { agent: '', provider: '', model: row.model }),
             row.model !== null && h.span.class(styles.modelName).children(SubagentLabels.shortModel(row.model)),
-            h.span.class(styles.time).children(SubagentLabels.elapsed(row, model.now)),
-          ),
-      ),
+            at !== null && h.span.class(styles.time).children(TextKit.age({ now: model.now, at, style: 'row' })),
+          )
+      }),
       rest > 0 && h.span.attr('data-part', 'preview-more').children(`+${String(rest)}`),
     )
 })
@@ -1015,6 +1091,11 @@ const bodyView = Def.fragment((h, model: Model, row: TurnChild, childCount: numb
       // last), each under its own quiet label, so a failure reads in order without guessing.
       partLabel(h, 'Asked'),
       h.p.class(styles.task).attr('data-part', 'task').children(row.task),
+      row.finishedAt === null &&
+        h.div
+          .class(styles.times)
+          .attr('data-part', 'times')
+          .children(partLabel(h, 'Time'), h.span.children(SubagentLabels.liveTimes(row, model.now).whole)),
       // A CLI subagent has no thread to open: its steps read here, followed live while it runs.
       row.steps.length !== 0 && partLabel(h, `Steps · ${String(row.steps.length)}`),
       row.steps.length !== 0 && stepsView(h, row),
@@ -1070,9 +1151,10 @@ type RowItem = Html.Element<typeof TurnSubagentsMessage.Type, never, Html.Events
 
 const rowView = Def.fragment((h, model: Model, row: TurnChild, place: 'alone' | 'under-heading'): RowItem => {
   const outcome = outcomeOf(row)
-  // Its group's heading already says Waiting.
-  const words = place === 'under-heading' ? (row.waitingOn ?? outcome) : outcome
-  const duration = SubagentLabels.elapsed(row, model.now)
+  // Its group's heading already says Waiting; a watched command keeps its "Waiting for:", its note alone reads as done.
+  const words = place === 'under-heading' && row.waitDetail === undefined ? (row.waitingOn ?? outcome) : outcome
+  const live = row.finishedAt === null ? SubagentLabels.liveTimes(row, model.now) : null
+  const duration = live === null ? SubagentLabels.elapsed(row, model.now) : live.whole
   const key = childKey(row)
   const open = model.open.includes(key)
   const bodyId = `turn-subagent-body-${row.id}`
@@ -1091,6 +1173,7 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild, place: 'alone' | 
           .attr('data-turn-subagent', row.id)
           .attr('data-state', shownOf(row))
           .attr('data-source', row.source)
+          .attr('data-live', live === null ? undefined : '')
           .attr('data-depth', String(row.depth))
           .attr('aria-expanded', open ? 'true' : 'false')
           .attr('aria-controls', bodyId)
@@ -1113,7 +1196,10 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild, place: 'alone' | 
                   .children(words),
               ),
             modelView(h, row),
-            h.span.class(styles.time).attr('data-part', 'duration').children(duration),
+            h.span
+              .class(styles.time)
+              .attr('data-part', 'duration')
+              .children(...(live === null ? [duration] : [h.span.class(styles.timeLead).children(live.lead), live.last])),
             h.span
               .class(iconMasks.chevronDown)
               .attr('data-part', 'chevron')
@@ -1176,40 +1262,44 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild, place: 'alone' | 
 
 /** The thread's row above the composer: the fold, the word and the parts every row of the stack draws, on one line. */
 const dockedHead = Def.fragment((h, model: Model, listId: string) =>
-  h.div.class(stackRow.line).children(
-    h.button
-      .attr('type', 'button')
-      .class(stackRow.toggle)
-      .attr('data-part', 'summary')
-      .attr('aria-expanded', model.folded ? 'false' : 'true')
-      .attr('aria-controls', listId)
-      .attr('aria-label', TurnSubagentRows.summary(model.rows))
-      .on('click', TurnSubagentsMessage.Toggled())
-      .children(h.span.class(stackIcons.chevron).attr('data-part', 'chevron').attr('aria-hidden', 'true')),
-    h.span.class(stackRow.word).attr('data-banner-title', '').children('Subagents'),
-    h.span
-      .class(classes(styles.dockedCounts, truncate))
-      .attr('data-part', 'count')
-      .children(
-        countsOf(model.rows)
-          .map(count => count.text)
-          .join(' · '),
-      ),
-    model.folded && runningPreview(h, model),
-  ),
+  h.div
+    .class(stackRow.line)
+    .attr('data-row-fold', '')
+    .children(
+      h.button
+        .attr('type', 'button')
+        .class(classes(stackRow.toggle, styles.dockedToggle))
+        .attr('data-part', 'summary')
+        .attr('aria-expanded', model.folded ? 'false' : 'true')
+        .attr('aria-controls', listId)
+        .attr('aria-label', TurnSubagentRows.summary(model.rows))
+        .on('click', TurnSubagentsMessage.Toggled())
+        .children(h.span.class(stackIcons.chevron).attr('data-part', 'chevron').attr('aria-hidden', 'true')),
+      h.span.class(stackRow.word).attr('data-banner-title', '').children('Subagents'),
+      h.span
+        .class(classes(styles.dockedCounts, truncate))
+        .attr('data-part', 'count')
+        .children(
+          countsOf(model.rows)
+            .map(count => count.text)
+            .join(' · '),
+        ),
+      model.folded && runningPreview(h, model),
+    ),
 )
 
 /** One state is already named by the header's counts: the rows alone. Several: a heading over each group. */
 const listView = Def.fragment((h, model: Model, listId: string) => {
   const groups = groupsOf(model.rows)
+  const list = model.docked ? styles.list : classes(styles.list, styles.scroller)
   if (groups.length < 2)
     return h.ul
       .attr('id', listId)
-      .class(styles.list)
+      .class(list)
       .children(...turnOwn(model.rows).map(row => rowView(h, model, row, 'alone')))
   return h.ul
     .attr('id', listId)
-    .class(styles.list)
+    .class(classes(list, styles.groups))
     .children(
       ...groups.map(group =>
         h.li
@@ -1241,6 +1331,7 @@ export const TurnSubagentsNoDeps = Def.make({
       rows: [],
       now: 0,
       error: '',
+      trouble: 'none',
       threadId: '',
       runId: '',
       panel: '',
@@ -1258,13 +1349,15 @@ export const TurnSubagentsNoDeps = Def.make({
     Recalled: ($, { threadId, runId, rows, now, docked, panel }) =>
       $.model.threadId === '' ? $.set(placed($.model, { ...$.model, threadId, runId, rows, now, docked, panel })) : $,
     Missed: $ => $,
-    Failed: ($, { message }) => $.evolve({ error: message }),
+    TroubleChanged: ($, { state }) => (state === 'none' ? $.evolve({ trouble: state }) : $.evolve({ trouble: state, docked: true })),
+    AskedAgain: $ => ($.model.trouble === 'waits' ? $.run(ReadSubagentsAgain.make()) : $),
     Ticked: ($, { now }) => $.evolve({ now }),
     Toggled: $ => {
       const folded = !$.model.folded
       StripFold.press('subagents', placesOf($.model), !folded)
       return $.evolve({ folded })
     },
+    Opened: $ => ($.model.folded ? $.evolve({ folded: false }) : $),
     RowToggled: ($, { key }) => {
       const open = $.model.open.includes(key) ? $.model.open.filter(each => each !== key) : [...$.model.open, key]
       StripFold.keepRows('subagents', placesOf($.model), open)
@@ -1316,10 +1409,21 @@ export const TurnSubagentsNoDeps = Def.make({
   },
   subscriptions: ({ model }) => [
     Subscription.make('rows', [model.asked] as const, () => liveRows),
+    // Only the row above the composer tells a trouble; an instance that knows it is a footer stops listening.
+    model.threadId === '' || model.docked ? Subscription.make('trouble', troubles) : false,
+    model.docked && model.threadId !== ''
+      ? Subscription.make('asked', [model.panel, model.threadId] as const, () =>
+          StripFold.asked('subagents').pipe(
+            Stream.filter(place => place.panel === model.panel && place.thread === model.threadId),
+            Stream.map(() => TurnSubagentsMessage.Opened()),
+          ),
+        )
+      : false,
     isRunning(model.rows) ? Subscription.make('tick', ticks) : false,
   ],
   view: (h, model) => {
-    if (model.rows.length === 0 && model.error === '') return h.div.attr('data-turn-subagents', String(model.rows.length)).attr('hidden', '')
+    if (model.rows.length === 0 && model.error === '' && model.trouble === 'none')
+      return h.div.attr('data-turn-subagents', String(model.rows.length)).attr('hidden', '')
     const folded = model.folded
     const listId = `turn-subagents-${model.rows[0]?.id ?? 'none'}`
     return h.div
@@ -1347,7 +1451,7 @@ export const TurnSubagentsNoDeps = Def.make({
               h.span
                 .class(classes(styles.counts, truncate))
                 .children(...countsOf(model.rows).map(count => h.span.key(count.state).attr('data-state', count.state).children(count.text))),
-              // Folded, the running ones still read (owner 2026-12-13): the first few, each with its model and time, then +N.
+              // Folded, the running ones still read (owner 2026-12-13): the first few, each with its model and the time since its last step, then +N.
               folded && runningPreview(h, model),
               // One row shows its own time: the header says it only for several.
               !folded &&
@@ -1355,6 +1459,8 @@ export const TurnSubagentsNoDeps = Def.make({
                 h.span.class(styles.elapsed).attr('data-part', 'elapsed').children(TurnSubagentRows.total(model.rows, model.now)),
             ),
         folded ? h.ul.attr('id', listId).attr('hidden', '') : listView(h, model, listId),
+        model.trouble !== 'none' &&
+          h.div.class(stackBanner.row).children(staleLine(h, { what: 'Subagents', state: model.trouble, onRetry: TurnSubagentsMessage.AskedAgain() })),
         model.error !== '' && h.p.class(inlineError).attr('role', 'alert').children(model.error),
       )
   },
@@ -1367,6 +1473,7 @@ export const TurnSubagents = TurnSubagentsNoDeps.pipe(
       RecallTurnSubagents.layer,
       StopTurnSubagent.layer,
       RetryTurnSubagent.layer,
+      ReadSubagentsAgain.layer,
       CopyFailure.layer,
       AskStopTurnSubagent.layer.pipe(Layer.provide(PageDialog.layer)),
     ],

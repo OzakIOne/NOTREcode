@@ -3,7 +3,7 @@
 Everything it knows about the server comes from what the server publishes about itself: `operations.contracts` names
 each operation, its kind, its JSON Schemas (draft 2020-12) and its compatibility fingerprint. A caller written anywhere
 rebuilds that fingerprint from the served schemas — the first 16 hex characters of the SHA-256 of the canonical JSON of
-`{id, kind, input, output[, error]}`, the same hash `@notrecode/transport` computes — so it can tell whether the contract
+`{id, kind, input, output[, error][, repeats]}` without help texts, the same hash `@notrecode/transport` computes — so it can tell whether the contract
 it was written against still holds, and refuses to send a call when it does not. That refusal is the caller's job: the
 server decodes with the operation's own Schema and never learns which contract the caller remembers.
 
@@ -94,11 +94,38 @@ def validate(schema, value, root=None, path="$"):
     return errors
 
 
+def without_help(schema):
+    """A schema without its help texts. A field somebody called `description` stays: only the keyword goes."""
+    if isinstance(schema, list):
+        return [without_help(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    kept = {}
+    for key, value in schema.items():
+        if key in ("title", "description", "examples"):
+            continue
+        if key in ("enum", "const", "default", "required"):
+            kept[key] = value
+        elif key in ("properties", "patternProperties", "$defs"):
+            kept[key] = {name: without_help(inner) for name, inner in value.items()}
+        else:
+            kept[key] = without_help(value)
+    # The text of a reference is an `allOf` member of its own, which goes with it.
+    if "allOf" in kept:
+        members = [member for member in kept.pop("allOf") if member != {}]
+        if len(members) == 1 and not kept:
+            return members[0]
+        if members:
+            kept["allOf"] = members
+    return kept
+
+
 def fingerprint(contract):
     """The compatibility key, rebuilt from what the server served rather than trusted from its `fingerprint` field."""
-    parts = {"id": contract["id"], "kind": contract["kind"], "input": contract["input"], "output": contract["output"]}
-    if "error" in contract:
-        parts["error"] = contract["error"]
+    parts = {"id": contract["id"], "kind": contract["kind"]}
+    parts.update({key: without_help(contract[key]) for key in ("input", "output", "error") if key in contract})
+    if "repeats" in contract:
+        parts["repeats"] = contract["repeats"]
     # The server hashes the same canonical JSON (`JSON.stringify`): no spaces, and no ASCII escaping of non-ASCII text.
     text = json.dumps(parts, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]

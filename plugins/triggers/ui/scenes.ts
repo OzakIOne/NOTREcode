@@ -20,6 +20,19 @@ const justNow = 4_000_000_000_000
 
 const rateLimit = { max: 30, perSeconds: 3600 }
 
+/** The thread the reminders belong to, open again after it was archived. */
+const openThread = {
+  id: 't1',
+  title: 'Fix the settings form validation',
+  project: '/Users/me/dev/notrecode',
+  createdBy: { id: 'local', kind: 'human', installation: null },
+  createdAt: created,
+  updatedAt: created,
+  archivedAt: null,
+  forkedFrom: null,
+  importedFrom: null,
+}
+
 /** One trigger as `triggers.list` sends it: the source in its own words, and what it fired. */
 const trigger = (input: {
   readonly id: string
@@ -59,6 +72,7 @@ const trigger = (input: {
   title: input.title ?? input.message ?? input.name,
   nextAt: input.nextAt ?? null,
   nextText: input.nextText ?? null,
+  problem: null,
 })
 
 const listed = [
@@ -96,7 +110,7 @@ const chipTrigger = trigger({
   file: null,
 })
 
-/** What `triggers.list { threadId, enabled: true }` answers for one thread's automations above its composer. */
+/** What `triggers.list { threadId }` answers for one thread's automations above its composer. */
 const armed = [
   trigger({
     id: 'trg-remind',
@@ -126,6 +140,9 @@ const armed = [
     nextText: 'in 1h',
   }),
 ].map(armedTrigger => ({ ...armedTrigger, action: { ...armedTrigger.action, threadId: 't1' } }))
+
+/** The same automations after the thread was archived: off, until somebody turns them on again. */
+const offByArchive = armed.map(trigger => ({ ...trigger, enabled: false, offBy: 'archive', nextAt: null, nextText: null }))
 
 /** The terminal pairs itself on connect, so every scene answers that lease too, with a fixed id. */
 const lease = {
@@ -187,9 +204,10 @@ export default defineScenes({
     },
     {
       id: 'triggers-reminders-error',
-      label: "The thread's automations could not be read",
+      label: "The thread's automations could not be read: nothing is shown above the composer",
       state: 'error',
       viewport: 'desktop',
+      drawsNothing: 'with no automation read yet there is no row to call out of date',
       fixtures: [{ operation: 'triggers.list', reply: { ok: false, error: 'TriggersStorageFailure: database is locked — check the SQLite file' } }],
     },
     {
@@ -198,6 +216,26 @@ export default defineScenes({
       state: 'phone',
       viewport: 'phone',
       fixtures: [{ operation: 'triggers.list', reply: { ok: true, output: armed } }],
+    },
+    {
+      id: 'triggers-reminders-restored',
+      label: 'A restored thread offers back the automations that archiving turned off',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [
+        { operation: 'triggers.list', reply: { ok: true, output: offByArchive } },
+        { operation: 'threads.get', reply: { ok: true, output: openThread } },
+      ],
+    },
+    {
+      id: 'triggers-reminders-restored-phone',
+      label: 'A restored thread offers its automations back on a phone',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: [
+        { operation: 'triggers.list', reply: { ok: true, output: offByArchive } },
+        { operation: 'threads.get', reply: { ok: true, output: openThread } },
+      ],
     },
     {
       id: 'triggers-chip',

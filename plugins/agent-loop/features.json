@@ -6,7 +6,7 @@
       "title": "A turn is a durable run",
       "summary": "agent.run builds the prompt from the thread, the workspace instructions and the agent's system prompt, streams the model, runs each tool call as a kernel operation and repeats until the model stops. Every model call and every tool call is a journaled activity, so a crash or a restart resumes the turn without re-running what was committed, and a message that arrives as the turn closes opens the next one instead of being lost. A run retried or resumed from the CLI is driven by the home's serve, unless --local keeps it in the command's process.",
       "surfaces": ["web", "agent", "server"],
-      "operations": ["agent.run", "agent.interrupt", "agent.events"],
+      "operations": ["agent.run", "agent.interrupt", "agent.backgroundCommands", "agent.stopBackgroundCommand", "agent.events"],
       "settings": ["agent-loop.modelRoute", "agent-loop.agents", "agent-loop.maxSteps"],
       "proof": [
         {
@@ -200,6 +200,11 @@
           "kind": "screenshot",
           "desktop": "plugins/agent-loop/artifacts/context/desktop-03-approved.png",
           "phone": "plugins/agent-loop/artifacts/context/phone-03-approved.png"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/agent-loop/test/plan-row-phone.system.test.ts",
+          "test": "keeps the send and stop controls whole at 390 and 360 px, and folds the rest into the menu"
         }
       ]
     },
@@ -264,9 +269,49 @@
       ]
     },
     {
+      "id": "armed-commands",
+      "title": "A command an agent leaves running on a schedule asks once, before it starts",
+      "summary": "When an agent arms a wake or a trigger that runs a command, the thread's approval rules answer as for running that command: the approval shows the command and says that it runs again and again and how often. A yes arms it and it then runs without another question; a no arms nothing. A thread in full access does not ask, and a change that leaves the command alone does not ask again.",
+      "surfaces": ["agent"],
+      "operations": ["agent.run", "runs.approve", "runs.reject"],
+      "settings": [],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/armed-commands.test.ts",
+          "test": "asks in the mode that asks before commands, by wake.me, triggers.create and triggers.update, and says it repeats"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/armed-commands.test.ts",
+          "test": "a no arms nothing; a yes arms it, and it then runs and wakes the thread without another question"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/armed-commands.test.ts",
+          "test": "a mode that runs commands without asking arms one without asking, and a wake without a command never asks"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/armed-commands.test.ts",
+          "test": "\"Allow for this thread\" given for a command covers arming one there, and in no other thread"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/armed-commands.test.ts",
+          "test": "\"Allow for this thread\" given for arming a command covers arming another one there, and no command run"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/agent-loop/test/armed-command-card.system.test.ts",
+          "test": "the card and the inbox show a long command to its end"
+        }
+      ]
+    },
+    {
       "id": "ask-the-user",
       "title": "An agent asks a question and waits for the answer",
-      "summary": "questions.ask shows a question with choices (and an optional sandboxed HTML preview), becomes an inbox notification for the person behind the agent, and the waiting call resumes when a person answers: choices, typed words and attached files, or skip. A question stores where it was asked, so its card and a read by call never rescan the thread; a chat reply only proposes an answer the person confirms, and one reply answers one question; the agent can withdraw its own open question; an unanswered question expires after its timeout with a note the model can act on; the same call asked again by a resumed turn finds its question instead of asking twice; the CLI has notre questions list|get|answer|propose-answer|withdraw and a subagent's question is relayed to the top thread of its chain.",
+      "summary": "questions.ask shows a question with choices (and an optional sandboxed HTML preview), becomes an inbox notification for the person behind the agent, and the waiting call resumes when a person answers: choices, typed words and attached files, or skip. A question stores where it was asked, so its card and a read by call never rescan the thread; a chat reply only proposes an answer the person confirms, and one reply answers one question; the agent can withdraw its own open question; an unanswered question expires after its timeout with a note the model can act on; the same call asked again by a resumed turn finds its question instead of asking twice; the CLI has notre questions list|get|answer|propose-answer|withdraw and a subagent's question is relayed to the top thread of its chain. In the messages the call's row says what was asked and where it stands, and opens on each question with its answer.",
       "surfaces": ["cli", "agent", "mcp"],
       "operations": ["questions.ask", "questions.answer", "questions.proposeAnswer", "questions.withdraw", "questions.get", "questions.list"],
       "settings": ["agent-loop.questions"],
@@ -310,6 +355,46 @@
           "kind": "unit",
           "file": "plugins/agent-loop/test/questions-provenance.test.ts",
           "test": "the list reads open by default, any status with \"all\", and answers are part of the ledger"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/question-card.effect.test.ts",
+          "test": "closed, one question reads as its text and its state, never its short header"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/question-card.effect.test.ts",
+          "test": "closed, several questions read as how many, the first one, and where they stand"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/question-card.effect.test.ts",
+          "test": "opened, it draws each question whole with its choices and answer, follows them, and never shows JSON"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/question-card.effect.test.ts",
+          "test": "an old call nothing is stored for reads from the call itself, and says so when its answer is not known"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/agent-loop/artifacts/question-row/desktop-waiting.webp",
+          "phone": "plugins/agent-loop/artifacts/question-row/phone-waiting.webp"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/agent-loop/artifacts/question-row/desktop-waiting-opened.webp",
+          "phone": "plugins/agent-loop/artifacts/question-row/phone-waiting-opened.webp"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/agent-loop/artifacts/question-row/desktop-answered.webp",
+          "phone": "plugins/agent-loop/artifacts/question-row/phone-answered.webp"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/agent-loop/artifacts/question-row/desktop-answered-opened.webp",
+          "phone": "plugins/agent-loop/artifacts/question-row/phone-answered-opened.webp"
         },
         {
           "kind": "cli",
@@ -494,7 +579,7 @@
     {
       "id": "visual-review",
       "title": "Visual review: pictures wait until a person looked at them",
-      "summary": "questions.ask with `review` takes stored before and after pictures and opens as a window over the app: one change at a time, before and after switching in place, what differs outlined when both have one size, real size on a press, desktop and phone. Each change is answered on its own, Good or Change this with words that may be empty; every answer is saved as it is given, also from two windows, and can be changed until the person sends the review. A picture replaced afterwards asks again and says why. No timeout answers it, archiving its thread does not withdraw it, only a person answers, and nothing deletes its files while it is open. questions.reviewed says which stored files a person has looked at.",
+      "summary": "questions.ask with `review` takes stored before and after pictures and opens as a window over the app: one change at a time, before and after switching in place, what differs outlined when both have one size, real size on a press, desktop and phone. Each change is answered on its own, Good or Change this with words that may be empty; every answer is saved as it is given, also from two windows, and can be changed until the person sends the review. A picture replaced afterwards asks again and says why. No timeout answers it, archiving its thread does not withdraw it, only a person answers, and nothing deletes its files while it is open. questions.reviewed says which stored files a person has looked at and when, and the clean-up of stored files takes only those, after its waiting days.",
       "surfaces": ["agent", "mcp", "web"],
       "evidence": {
         "web": {
@@ -728,7 +813,7 @@
     {
       "id": "only-reads-notice",
       "title": "A thread that only reads says who can still change files",
-      "summary": "Setting a thread to only read refuses the next change of every agent there, but a Claude Code or Codex turn that already runs keeps the rights it started with. Until those ended, the thread and each thread below it say \"Only reads: pending\" with how many agents, which and since when, and a person can stop them with one press; then \"Only reads: on\". An agent that did not stop is named, with Try again. Commands an agent left running are listed as long as its session reports them. Agents and the CLI read the same list (`notre only-reads <thread>`) and stop nothing.",
+      "summary": "Setting a thread to only read refuses the next change of every agent there, but a Claude Code or Codex turn that already runs keeps the rights it started with. Until those ended, the thread and each thread below it say \"Only reads: pending\" with how many agents, which and since when, and a person can stop them with one press; then \"Only reads: agents here cannot change files\". An agent that did not stop is named, with Try again. Commands an agent left running are listed as long as its session reports them. Agents and the CLI read the same list (`notre only-reads <thread>`) and stop nothing.",
       "surfaces": ["web", "cli", "agent"],
       "evidence": {
         "web": {
@@ -736,7 +821,11 @@
           "screenshots": ["plugins/agent-loop/artifacts/only-reads/pending-desktop.webp", "plugins/agent-loop/artifacts/only-reads/pending-phone.webp"],
           "recordings": []
         },
-        "cli": { "scenes": [], "screenshots": [], "recordings": ["plugins/agent-loop/artifacts/only-reads.txt"] }
+        "cli": {
+          "scenes": [],
+          "screenshots": [],
+          "recordings": ["plugins/agent-loop/artifacts/only-reads.txt"]
+        }
       },
       "operations": ["agent.onlyReads"],
       "settings": ["approvals.onlyReads"],

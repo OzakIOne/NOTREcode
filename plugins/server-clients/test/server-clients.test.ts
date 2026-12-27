@@ -523,6 +523,7 @@ describe('server clients', () => {
 
 describe('clients.disconnect and clients.revoke', () => {
   const agent: Invocation = { participant: person('helper', 'agent'), scope: {}, correlationId: 'corr-helper' }
+  const relayed: Invocation = { participant: { ...person('bob'), onBehalfOf: person('root') }, scope: {}, correlationId: 'corr-relayed' }
 
   /** The relay plugin's revoke, as a recorder: which device it was asked to revoke. */
   const revoked: Array<string> = []
@@ -551,7 +552,9 @@ describe('clients.disconnect and clients.revoke', () => {
 
       const refused = yield* Effect.flip(kernel.invoke(clientsDisconnect, { session: 'c1' }).pipe(withInvocation(agent)))
       assert.deepInclude(refused, { _tag: 'ClientActionRefused', reason: 'not-a-person' })
-      assert.deepStrictEqual(ended, [], 'an agent ends nothing')
+      const byRelay = yield* Effect.flip(kernel.invoke(clientsDisconnect, { session: 'c1' }).pipe(withInvocation(relayed)))
+      assert.deepInclude(byRelay, { _tag: 'ClientActionRefused', reason: 'not-a-person' })
+      assert.deepStrictEqual(ended, [], 'an agent ends nothing, nor does someone acting for a person')
 
       assert.deepStrictEqual(yield* kernel.invoke(clientsDisconnect, { session: 'c1' }).pipe(withInvocation(as('root'))), { session: 'c1', disconnected: true })
       assert.deepStrictEqual(ended, ['c1'])
@@ -575,6 +578,9 @@ describe('clients.disconnect and clients.revoke', () => {
 
       const refused = yield* Effect.flip(kernel.invoke(clientsRevoke, { session: 'relay:did:mac:web', confirm: true }).pipe(withInvocation(agent)))
       assert.deepInclude(refused, { reason: 'not-a-person' })
+      const byRelay = yield* Effect.flip(kernel.invoke(clientsRevoke, { session: 'relay:did:mac:web', confirm: true }).pipe(withInvocation(relayed)))
+      assert.deepInclude(byRelay, { reason: 'not-a-person' })
+      assert.deepStrictEqual(revoked, [], 'neither revoked anything')
 
       const done = yield* kernel.invoke(clientsRevoke, { session: 'relay:did:mac:web', confirm: true }).pipe(withInvocation(as('root')))
       assert.deepStrictEqual(done, { session: 'relay:did:mac:web', kind: 'device', target: 'did:mac', revoked: true })

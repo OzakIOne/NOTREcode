@@ -5,7 +5,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { Composer, ComposerEvents, Editor, ComposerMessage, Mentions, receive, reported } from '@notrecode/threads/web/composer-component'
 import { ComposerScroll } from '@notrecode/threads/web/composer-scroll'
-import { ComposerTray, ComposerTrayEvents, ComposerTrayMessage, DrawFile } from '@notrecode/threads/web/composer-tray-component'
+import { AnswerTray, ComposerTray, ComposerTrayEvents, ComposerTrayMessage, DrawFile } from '@notrecode/threads/web/composer-tray-component'
 import { type ComposerFacts, composerChannels, drawComposerFacts } from '@notrecode/threads/web/composer-facts'
 import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
 import { runControlChannels } from '@notrecode/web-plugin/run-control'
@@ -28,6 +28,7 @@ const facts = (seed: Partial<ComposerFacts> = {}): ComposerFacts => ({
   taken: null,
   recalling: false,
   busy: false,
+  sideChat: false,
   subagentWorking: false,
   answerWait: false,
   runId: '',
@@ -332,6 +333,19 @@ describe('the composer reports what the person does', () => {
       // A file pasted by mistake goes at once, before it is read (visual council 2026-12-24, both seats).
       s.expect(Locator.attr('data-part', 'tray-remove')).toHaveCount(3)
       s.click(HtmlLocator.role('button', { name: 'Remove shot.png' })).emitted(ComposerTrayEvents.RemovedArriving({ file: shot }))
+    }),
+  )
+
+  it.effect('an answer hands the tray its files, and each press comes back to the answer', () =>
+    Effect.gen(function* () {
+      const chart = { name: 'chart.png', mediaType: 'image/png', size: 4096, dataUrl: 'data:image/png;base64,AA==' }
+      const log = new File(['x'.repeat(1024)], 'run.log', { type: 'text/plain' })
+      const s = yield* HtmlScene.make(AnswerTray, { scope: 'q-1', pending: [chart], arriving: [{ read: 0, file: log }], draft: '' })
+      s.expect(Locator.attr('id', 'attachment-tray--q-1')).toExist()
+      s.expect(Locator.attr('data-part', 'pending-file')).toHaveCount(2)
+      s.click(HtmlLocator.role('button', { name: 'Open Image 1, chart.png' })).emitted(ComposerTrayEvents.OpenedPending({ index: 0 }))
+      s.click(HtmlLocator.role('button', { name: 'Remove chart.png' })).emitted(ComposerTrayEvents.RemovedFile({ index: 0 }))
+      s.click(HtmlLocator.role('button', { name: 'Remove run.log' })).emitted(ComposerTrayEvents.RemovedArriving({ file: log }))
     }),
   )
 

@@ -120,7 +120,7 @@ describe('claude code stream-json', () => {
       {
         _tag: 'ToolResult',
         callId: 't1',
-        output: { text: 'Correction to the text above: this call was stopped while running, not refused before it ran.', status: 'interrupted' },
+        output: { text: 'Stopped. Claude did not keep what this command had printed.', status: 'interrupted' },
         isError: true,
       },
     ])
@@ -781,6 +781,64 @@ describe('claude code arguments', () => {
       assert.isTrue(notAsked !== undefined && Option.isNone(notAsked))
     })
 
+    describe('a form an MCP server asks for', () => {
+      /** Recorded, claude 2.1.354. */
+      const form = (request: Schema.JsonObject = {}) =>
+        Option.getOrThrow(
+          prompt?.request(
+            JSON.stringify({
+              type: 'control_request',
+              request_id: 'dfd82178-eb91-43f3-9e98-cb9a6bac5997',
+              request: {
+                subtype: 'elicitation',
+                mcp_server_name: 'fake',
+                message: 'Approve this call?',
+                mode: 'form',
+                requested_schema: { type: 'object', properties: { approve: { type: 'boolean' } }, required: ['approve'] },
+                property_order: ['approve'],
+                ...request,
+              },
+            }),
+          ) ?? Option.none(),
+        )
+      const replyOf = (line: string | undefined) => JSON.parse(line ?? 'null').response
+      const declined = { action: 'decline' }
+
+      it('is one question, and the answer goes back as the field of the form', () => {
+        const asked = form()
+        assert.deepStrictEqual(Option.getOrThrow(prompt?.question?.(asked) ?? Option.none()), {
+          questions: [{ question: 'fake asks: Approve this call?', options: [{ label: 'true' }, { label: 'false' }], allowCustom: false }],
+        })
+        assert.deepStrictEqual(replyOf(prompt?.answerQuestion?.(asked, [{ selected: ['true'], custom: null }])), {
+          subtype: 'success',
+          request_id: 'dfd82178-eb91-43f3-9e98-cb9a6bac5997',
+          response: { action: 'accept', content: { approve: true } },
+        })
+      })
+
+      it('is declined when the question was skipped or withdrawn', () => {
+        for (const answer of [
+          { selected: [], custom: null },
+          { selected: ['true'], custom: null, withdrawn: true },
+        ])
+          assert.deepStrictEqual(replyOf(prompt?.answerQuestion?.(form(), [answer])).response, declined)
+      })
+
+      it('is no question when it has several fields or opens a link', () => {
+        const several = form({ requested_schema: { type: 'object', properties: { name: { type: 'string' }, age: { type: 'integer' } } } })
+        const link = form({ mode: 'url', url: 'https://example.com' })
+        for (const asked of [several, link]) {
+          assert.isTrue(Option.isNone(prompt?.question?.(asked) ?? Option.none()))
+          assert.deepStrictEqual(replyOf(prompt?.answerQuestion?.(asked, [{ selected: ['true'], custom: null }])).response, declined)
+        }
+      })
+
+      it('is declined by a permission answer, an allow included: only a person\u2019s own answer fills it', () => {
+        assert.deepStrictEqual(replyOf(prompt?.answer(form(), { behavior: 'allow' })).response, declined)
+        assert.deepStrictEqual(replyOf(prompt?.answer(form(), { behavior: 'deny', message: 'no' })).response, declined)
+      })
+    })
+
     it('ends the turn on the result line, but not while a background subagent still runs', () => {
       const ended = prompt?.turnEnds() ?? (() => false)
       const result = JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: 's' })
@@ -970,7 +1028,7 @@ describe('the MCP gateway a CLI turn is handed', () => {
   describe('over HTTP (`mcpGatewayTransport: http`)', () => {
     const overHttp = McpGatewayServers.for({ home: '/h', host: { execPath: '/opt/notre/bin/notre', script: undefined }, overHttp: true })
     const served = '{"schema":1,"pid":7,"url":"http://0.0.0.0:7340","safe":false}'
-    const reached = McpGatewayServers.reach(overHttp, { served, project: '/repo', threadId: 't1' })
+    const reached = McpGatewayServers.reach(overHttp, { served, project: '/repo', threadId: 't1', agent: 'claude-code' })
 
     it('is chosen at setup', () => {
       assert.strictEqual(overHttp.overHttp, true)
@@ -982,9 +1040,9 @@ describe('the MCP gateway a CLI turn is handed', () => {
     })
 
     it('stays on stdio when no serve recorded an address it can read', () => {
-      assert.notProperty(McpGatewayServers.reach(overHttp, { served: undefined, project: '/repo', threadId: 't1' }), 'http')
-      assert.notProperty(McpGatewayServers.reach(overHttp, { served: 'not json', project: '/repo', threadId: 't1' }), 'http')
-      assert.notProperty(McpGatewayServers.reach(gateway, { served, project: '/repo', threadId: 't1' }), 'http')
+      assert.notProperty(McpGatewayServers.reach(overHttp, { served: undefined, project: '/repo', threadId: 't1', agent: 'claude-code' }), 'http')
+      assert.notProperty(McpGatewayServers.reach(overHttp, { served: 'not json', project: '/repo', threadId: 't1', agent: 'claude-code' }), 'http')
+      assert.notProperty(McpGatewayServers.reach(gateway, { served, project: '/repo', threadId: 't1', agent: 'claude-code' }), 'http')
     })
 
     it.effect('sends the password its keeper gave it, or else the running server’s, with the claim the stdio forwarder sends', () =>
@@ -1002,6 +1060,7 @@ describe('the MCP gateway a CLI turn is handed', () => {
           served,
           project: '/repo',
           threadId: 't1',
+          agent: 'claude-code',
         })
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
         const helper = (env: Record<string, string>) =>
@@ -1013,6 +1072,7 @@ describe('the MCP gateway a CLI turn is handed', () => {
         const core = gateway.args.flatMap((arg, index) => (gateway.args[index - 1] === '--core' ? [arg] : []))
         assert.deepStrictEqual(JSON.parse(decodeURIComponent(headers['x-notrecode-forwarded-caller'] ?? '')), {
           scope: { project: '/repo', thread: 't1' },
+          agent: 'agent:claude-code',
           include: ['mcp.*'],
           exclude: ['mcp.servers.*', 'mcp.approvals.*'],
           core,

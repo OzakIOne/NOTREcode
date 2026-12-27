@@ -11,11 +11,24 @@ const BriefBytes = Schema.Int.check(Schema.isBetween({ minimum: 1_024, maximum: 
 export const HandoffMode = Schema.Literals(['continue', 'summarize'])
 export type HandoffMode = typeof HandoffMode.Type
 
-/** Who takes over: an agent id (`agents.list`: a native agent, `claude-code`, `codex`, …), a model id, or both. */
+/** An account id, as `notre accounts list` prints it. */
+const AccountId = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/)).annotate({
+  description: 'The account id, as `notre accounts list` prints it.',
+})
+
+/**
+ * Who takes over: an agent id (`agents.list`: a native agent, `claude-code`, `codex`, …), a model id, an account id
+ * (the thread's current agent goes on as that account), or a combination.
+ */
 export const HandoffTarget = Schema.Struct({
   agent: Schema.optionalKey(Schema.NonEmptyString),
   model: Schema.optionalKey(Schema.NonEmptyString),
-}).check(Schema.makeFilter(target => target.agent !== undefined || target.model !== undefined || 'name an agent, a model or both'))
+  account: Schema.optionalKey(AccountId),
+}).check(
+  Schema.makeFilter(
+    target => target.agent !== undefined || target.model !== undefined || target.account !== undefined || 'name an agent, a model or an account',
+  ),
+)
 export type HandoffTarget = typeof HandoffTarget.Type
 
 /** An agent and model as a handoff records them; null where it was not named or not known. */

@@ -1,10 +1,14 @@
+import { artifactIdOf, artifactScheme, artifactsGet } from '@notrecode/artifacts/contracts'
 import { CallerGrant, CallerOwner, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { Kernel } from '@notrecode/kernel/kernel-service'
 import { makeResolver } from '@notrecode/tools-core/workspace'
-import { Effect, FileSystem, Path, Schema, type Types } from 'effect'
+import { Effect, FileSystem, Option, Path, Schema, type Types } from 'effect'
+import { Base64 } from 'effect/encoding'
 import { AnimationModel, type SamplingWindow, type ScanSize, type SourceInfo } from './animation-model.ts'
 import { type AnimationFrames, AnimationFramesFailed, type AnimationFramesInput, AnimationLimits, type AnimationProblem } from './contracts.ts'
 import { boundedInputArgs, type FfmpegFailed, ffmpegMissingHint, type RunFfmpeg } from './ffmpeg.ts'
 import { storeImages } from './images.ts'
+import { probeSource } from './probe.ts'
 
 /**
  * Timing and key frames of a local animation reference (video or GIF): probe the file, scan the window at low
@@ -56,6 +60,10 @@ const problems = {
     message: 'the key frames could not be stored',
     hint: 'Turn the artifacts plugin on with `notre plugins enable artifacts`, then retry.',
   }),
+  'artifact-unavailable': () => ({
+    message: 'the stored video could not be read',
+    hint: 'Pass the path of the video file instead, or check that the artifacts plugin is on, that you may read that file, and that its store still holds it.',
+  }),
 } satisfies { readonly [Reason in AnimationProblem]: (path: string) => ProblemText }
 
 const windowMessages = {
@@ -85,27 +93,67 @@ export const makeAnimationFrames = Effect.fn('animation frames make')(function* 
   const resolveInWorkspace = yield* makeResolver
 
   /**
+   * A stored video reaches ffmpeg through a folder scoped to this call: `artifacts.get` answers the bytes and holds the
+   * answer to who may read that file, as it does for every caller, so nothing is read around it into the workspace.
+   * Nothing is guessed either: a URI that is not an artifact reference is refused.
+   */
+  const readArtifact = Effect.fnUntraced(function* (uri: string) {
+    const id = artifactIdOf(uri)
+    if (id === undefined)
+      return yield* failure('artifact-unavailable', uri, {
+        message: `${uri} is not an artifact reference`,
+        hint: 'Pass an `artifact:sha256:…` URI that animations.save answered, or the path of a video file.',
+      })
+    const kernel = yield* Kernel
+    const read = yield* kernel
+      .invoke(artifactsGet, { id, include: 'base64' })
+      .pipe(Effect.mapError(cause => failure('artifact-unavailable', uri, { message: `the stored video could not be read: ${cause.message}` })))
+    // Refused before the bytes are decoded: a file over the limit is not one this call reads.
+    if (read.artifact.size > AnimationLimits.maxFileBytes) return yield* failure('too-large', uri)
+    const bytes = yield* Effect.fromResult(Base64.decode(read.base64 ?? '')).pipe(
+      Effect.mapError(() => failure('artifact-unavailable', uri, { message: `the stored video could not be read: ${uri} holds no bytes` })),
+    )
+    const directory = yield* fs
+      .makeTempDirectoryScoped({ prefix: 'notrecode-animation-read-' })
+      .pipe(Effect.mapError(() => failure('artifact-unavailable', uri, { message: 'could not prepare a folder for the stored video' })))
+    const file = path.join(directory, (read.artifact.name ?? 'video').replace(/[^\w.-]+/gu, '-'))
+    yield* fs
+      .writeFile(file, bytes)
+      .pipe(Effect.mapError(() => failure('artifact-unavailable', uri, { message: `the stored video could not be written to read it` })))
+
+    return file
+  })
+
+  /**
    * The person at this machine (a local process, or the owner over a transport) reads any file, relative to the
    * workspace when one is served; agents and restricted remote callers read inside the workspace only.
    */
-  const resolveSource = Effect.fnUntraced(function* (file: string) {
+  const resolveSource = Effect.fnUntraced(function* (given: string) {
+    if (given.startsWith(artifactScheme)) return { file: yield* readArtifact(given), shown: given }
     const caller = (yield* CurrentInvocation).participant
     const grant = yield* CallerGrant
     const owner = yield* CallerOwner
     const trusted = caller.kind !== 'agent' && (grant === undefined || owner)
-    const confined = resolveInWorkspace(file).pipe(Effect.map(resolved => resolved.absolute))
-    if (!trusted)
-      return yield* confined.pipe(
+    const confined = resolveInWorkspace(given).pipe(Effect.map(resolved => resolved.absolute))
+    if (!trusted) {
+      const absolute = yield* confined.pipe(
         Effect.mapError(error =>
           error._tag === 'PathOutsideWorkspace'
-            ? failure('outside-workspace', file)
-            : failure('not-found', file, {
+            ? failure('outside-workspace', given)
+            : failure('not-found', given, {
                 hint: 'The workspace could not be resolved: enable the tools-core plugin (it serves workspace.root), or ask the user to run this.',
               }),
         ),
       )
-    if (path.isAbsolute(file)) return path.normalize(file)
-    return yield* confined.pipe(Effect.orElseSucceed(() => path.resolve(file)))
+      return { file: absolute, shown: absolute }
+    }
+    if (path.isAbsolute(given)) {
+      const absolute = path.normalize(given)
+      return { file: absolute, shown: absolute }
+    }
+    const absolute = yield* confined.pipe(Effect.orElseSucceed(() => path.resolve(given)))
+
+    return { file: absolute, shown: absolute }
   })
 
   const samplingFailure = (reason: 'probe-failed' | 'scan-failed' | 'decode-failed', file: string) => (cause: FfmpegFailed) =>
@@ -118,21 +166,18 @@ export const makeAnimationFrames = Effect.fn('animation frames make')(function* 
   })
 
   const probe = (file: string): Effect.Effect<SourceInfo, AnimationFramesFailed> =>
-    runFfmpeg({
-      args: [...boundedInputArgs({ inputPath: file, startSeconds: 0, logLevel: 'info' }), '-map', '0:v:0', '-frames:v', '0', '-f', 'null', '-'],
-      maxOutputBytes: 1_000,
-    }).pipe(
+    probeSource(runFfmpeg, file).pipe(
       Effect.withSpan('ffmpeg probe', { kind: 'client', attributes: { 'process.executable.name': 'ffmpeg' } }),
       Effect.mapError(cause =>
         cause.reason === 'exit'
           ? failure(AnimationModel.lacksVideoStream(cause.stderr ?? '') ? 'no-video' : 'unreadable', file)
           : samplingFailure('probe-failed', file)(cause),
       ),
-      Effect.flatMap(result => {
-        const source = AnimationModel.parseProbe(result.stderr)
-        if (source !== undefined) return Effect.succeed(source)
-        return Effect.fail(failure(AnimationModel.lacksVideoStream(result.stderr) ? 'no-video' : 'unreadable', file))
-      }),
+      Effect.flatMap(read =>
+        Option.isSome(read.source)
+          ? Effect.succeed(read.source.value)
+          : Effect.fail(failure(AnimationModel.lacksVideoStream(read.stderr) ? 'no-video' : 'unreadable', file)),
+      ),
     )
 
   const scan = (input: { readonly file: string; readonly window: SamplingWindow; readonly size: ScanSize }) =>
@@ -200,7 +245,8 @@ export const makeAnimationFrames = Effect.fn('animation frames make')(function* 
   })
 
   return Effect.fn('animation frames sample')(function* (request: AnimationFramesInput) {
-    const file = yield* resolveSource(request.path)
+    const reference = yield* resolveSource(request.path)
+    const file = reference.file
     yield* checkFile(file)
     const source = yield* probe(file)
     const planned = AnimationModel.samplingWindow({ source, startSeconds: request.startSeconds, endSeconds: request.endSeconds })
@@ -247,7 +293,7 @@ export const makeAnimationFrames = Effect.fn('animation frames make')(function* 
     yield* Effect.annotateCurrentSpan({ 'tweet_context.frames': stored.length, 'tweet_context.motions': described.motions.length })
 
     const output: AnimationFrames = {
-      source: { path: file, ...source },
+      source: { path: reference.shown, ...source },
       window: { ...window, timingPrecisionSeconds: Math.round(1_000 / window.scanFps) / 1_000 },
       timeline: described.timeline,
       motions: described.motions,

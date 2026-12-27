@@ -132,6 +132,9 @@ export const runSource = triggerSource({
                       yield* Ref.update(state, current => ({ ...current, after: { ...current.after, [runId]: event.cursor } }))
                       if (event.event._tag !== 'Lifecycle' || !watched(event.event.state)) return Option.none<SourceEvent>()
                       const data = yield* runData(runId)
+                      // The journal is read from the run's start. A state it left before anyone waited is not what the wait is
+                      // for; one it still stands in, an ended run's included, answers at once.
+                      if (event.at < context.createdAt && data.state !== event.event.state) return Option.none<SourceEvent>()
                       if (!all)
                         return Option.some<SourceEvent>({
                           key: `run:${runId}:${event.event.state}`,

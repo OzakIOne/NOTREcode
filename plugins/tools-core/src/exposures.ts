@@ -109,6 +109,19 @@ export const entries: ReadonlyArray<Exposure> = [
 
   {
     _tag: 'Internal',
+    operation: 'shell.threadJobs',
+    reason: 'what agent.backgroundCommands and delegation.threadBackgroundJobs read of the own loop; people and agents ask those',
+  },
+
+  {
+    _tag: 'Internal',
+    operation: 'shell.endThreadJobs',
+    reason:
+      'the part of Force stop, and of Stop on one background command, that ends them; people press those (agent.interrupt with force, agent.stopBackgroundCommand)',
+  },
+
+  {
+    _tag: 'Internal',
     operation: 'shell.guard',
     reason:
       "hook seam: a launched Claude Code or Codex session's shell hook (`notre agent-runtimes shell-hook`) checks each command against shell.run's guards",

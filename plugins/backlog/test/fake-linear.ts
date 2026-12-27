@@ -1,7 +1,7 @@
 import { Effect, Layer, Schema } from 'effect'
 import { HttpClient, HttpClientResponse } from 'effect/http'
 
-const GraphqlRequest = Schema.Struct({ query: Schema.String, variables: Schema.Record(Schema.String, Schema.String) })
+const GraphqlRequest = Schema.Struct({ query: Schema.String, variables: Schema.Record(Schema.String, Schema.NullOr(Schema.String)) })
 const decodeRequest = Schema.decodeUnknownSync(Schema.fromJsonString(GraphqlRequest))
 
 interface FakeLinearIssue {
@@ -27,12 +27,18 @@ const defaultIssues: ReadonlyArray<FakeLinearIssue> = [
  * `issues` sets what the team holds (default: one `ENG-7` labeled `perf`); every issue starts in a started state, and
  * the first update mutation moves them all to completed, like a team with one workflow. `update: 'rejected'` is the
  * team that refuses the move: the mutation answers `success: false` and no state changes. An issue's `blockedBy` is
- * answered as the `inverseRelations` a `blocks` relation leaves on it, which is how Linear reports a blocker.
+ * answered as the `inverseRelations` a `blocks` relation leaves on it, which is how Linear reports a blocker. Issues come
+ * `pageSize` at a time (default 25) and the cursor is the place the next page starts at. `team.issues` can be replaced
+ * between two syncs, as the team changes it.
  */
-export const fakeLinear = (options: { readonly issues?: ReadonlyArray<FakeLinearIssue>; readonly update?: 'accepted' | 'rejected' } = {}) => {
-  const issues = options.issues ?? defaultIssues
+export const fakeLinear = (
+  options: { readonly issues?: ReadonlyArray<FakeLinearIssue>; readonly update?: 'accepted' | 'rejected'; readonly pageSize?: number } = {},
+) => {
+  const team = { issues: options.issues ?? defaultIssues }
+  const pageSize = options.pageSize ?? 25
   const rejects = options.update === 'rejected'
-  const received: Array<{ readonly authorization: string | undefined; readonly query: string; readonly variables: Readonly<Record<string, string>> }> = []
+  const received: Array<{ readonly authorization: string | undefined; readonly query: string; readonly variables: Readonly<Record<string, string | null>> }> =
+    []
   const state = { value: 'started' }
   const client = HttpClient.make(request =>
     Effect.sync(() => {
@@ -41,10 +47,13 @@ export const fakeLinear = (options: { readonly issues?: ReadonlyArray<FakeLinear
       received.push({ authorization: request.headers['authorization'], query: parsed.query, variables: parsed.variables })
       const answer = (data: typeof Schema.Json.Type) =>
         HttpClientResponse.fromWeb(request, new Response(JSON.stringify({ data }), { headers: { 'content-type': 'application/json' } }))
-      if (parsed.query.startsWith('query Issues'))
+      if (parsed.query.startsWith('query Issues')) {
+        const start = Number(parsed.variables['after'] ?? 0)
+        const end = start + pageSize
         return answer({
           issues: {
-            nodes: issues.map(issue => ({
+            pageInfo: { hasNextPage: end < team.issues.length, endCursor: String(end) },
+            nodes: team.issues.slice(start, end).map(issue => ({
               identifier: issue.identifier,
               url: `https://linear.app/acme/issue/${issue.identifier}`,
               title: issue.title,
@@ -66,6 +75,7 @@ export const fakeLinear = (options: { readonly issues?: ReadonlyArray<FakeLinear
             })),
           },
         })
+      }
       if (parsed.query.startsWith('query States'))
         return answer({
           issue: {
@@ -86,5 +96,5 @@ export const fakeLinear = (options: { readonly issues?: ReadonlyArray<FakeLinear
       return answer({ issueUpdate: { success: true } })
     }),
   )
-  return { received, layer: Layer.succeed(HttpClient.HttpClient, client) }
+  return { received, team, layer: Layer.succeed(HttpClient.HttpClient, client) }
 }

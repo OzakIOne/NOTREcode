@@ -87,17 +87,6 @@ const startServe = (options: { readonly home: string; readonly env: Readonly<Rec
     return { child, url: endpoints.url }
   })
 
-/** One shell command in this checkout's environment, for the machine facts the test needs (no `node:*` here). */
-const shell = (command: string) =>
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const child = yield* spawner.spawn(ChildProcess.make('sh', ['-c', command], { stdin: 'ignore', stdout: 'pipe', stderr: 'ignore' }))
-    const text = yield* child.stdout.pipe(Stream.decodeText, Stream.mkString)
-    yield* child.exitCode
-
-    return text.trim()
-  })
-
 /** The address this machine answers on, so the CLI's call reaches the server from a non-loopback one: the point. */
 const localAddress = Effect.gen(function* () {
   const host = yield* Host
@@ -294,7 +283,7 @@ describe('web: server clients', () => {
           const address = yield* localAddress
           if (address === '') return yield* Effect.die(new Error('this machine has no non-loopback address, so a remote session cannot be proven'))
           const remoteUrl = `http://${address}:${port}`
-          const host = yield* shell('uname -n')
+          const host = 'my-machine'
           const remoteEnv = { NOTRECODE_SECRET_REMOTE: remoteToken }
           // Chromium 159's local-network check refuses the page's own loopback WebSocket; this suite drives a real server
           // on this machine, so the check is off for the browser (the app itself is unchanged).

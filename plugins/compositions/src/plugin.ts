@@ -1,7 +1,7 @@
 import { arrangeContributions, type ArrangementSpec } from '@notrecode/kernel/arrangement'
 import { contribute, contributeEach, type EachContribution, type Contribution, Verdict } from '@notrecode/kernel/contribution'
 import { type PlanExplanation } from '@notrecode/kernel/explain'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { type AnyOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -496,11 +496,13 @@ export const compositionsPlugin = <R = never>(options: CompositionsPluginOptions
 
       const humanOnly = (what: string) => () =>
         Effect.map(Effect.service(CurrentInvocation), invocation =>
-          invocation.participant.kind === 'human' ? Verdict.allow : Verdict.deny(`only a person may ${what}; ask the user to run it (notre compositions …)`),
+          Participants.actsAsPerson(invocation.participant)
+            ? Verdict.allow
+            : Verdict.deny(`only a person may ${what}; ask the user to run it (notre compositions …)`),
         )
 
       const personFirst = (reason: string) =>
-        Effect.map(Effect.service(CurrentInvocation), invocation => (invocation.participant.kind === 'human' ? Verdict.allow : Verdict.ask(reason)))
+        Effect.map(Effect.service(CurrentInvocation), invocation => (Participants.actsAsPerson(invocation.participant) ? Verdict.allow : Verdict.ask(reason)))
 
       const resolveOutput = (resolved: ResolvedComposition, version: number | null) => ({
         version,

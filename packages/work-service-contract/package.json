@@ -1,0 +1,15 @@
+{
+  "name": "@notrecode/work-service-contract",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./client": "./src/client.ts",
+    "./contract": "./src/contract.ts"
+  },
+  "dependencies": {
+    "effect": "catalog:"
+  }
+}

@@ -47,6 +47,19 @@ describe('the preflight verdict', () => {
     expect(Preflight.judge([map, outcome('features', 1)]).failing).toEqual(['features'])
   })
 
+  it('is red on an operation the map repair leaves unwritten, and names the row to edit', () => {
+    const operation = 'broken lanterns/light: operation lanterns.light is in no feature-map row'
+    const finding = 'by-hand: `lanterns.light` is registered but in no row, and `map --fix` does not write it (rows with `lanterns.*`: lanterns, lamps)'
+    const map = { ...outcome('map', 1), stderr: `✗ ${finding}\n  → Add it to the \`lanterns\` row (line 7) by hand.\n` }
+    expect(Preflight.judge([map, features(operation)]).failing).toEqual(['map', 'features'])
+    expect(Preflight.report([map])).toEqual([
+      'red map 1.0 s',
+      `    ${finding}`,
+      '    → Add it to the `lanterns` row (line 7) by hand.',
+      'preflight: red map; fix them all, then run it again',
+    ])
+  })
+
   it('runs fewer steps at once where a host has less room, and never more than three', () => {
     expect([[], ['--at-once', '1'], ['--at-once', '6'], ['--at-once', 'x']].map(Preflight.atOnce)).toEqual([3, 1, 3, 3])
   })

@@ -41,6 +41,13 @@ it('a root project keeps a visible label', () => {
   expect(ThreadRow.projectGroups([{ ...threadBy('root', null), project: '/' }], [])[0]?.label).toBe('/')
 })
 
+it('orders Needs you first by newest activity, like recent, between the list’s groups', () => {
+  const old = { ...threadBy('old', null), updatedAt: 1, createdAt: 1 }
+  const fresh = { ...threadBy('fresh', null), updatedAt: 2, createdAt: 2 }
+  expect(ThreadRow.orderThreads([old, fresh], 'needs-you').map(thread => thread.id)).toEqual(['thread-fresh', 'thread-old'])
+  expect(ThreadRow.orderActive([old, fresh], 'needs-you').map(thread => thread.id)).toEqual(['thread-fresh', 'thread-old'])
+})
+
 describe('who started a row, for Started by (multiplayer M77)', () => {
   const started = (id: string, createdBy: Thread['createdBy'], updatedAt: number): Thread => ({
     ...threadBy(id, null),

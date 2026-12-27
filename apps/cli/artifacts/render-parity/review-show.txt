@@ -6,8 +6,11 @@ thread       <id>  agent default
 
 Added greeting.txt.
 
-changes (tool-calls): 1 file
-modified  greeting.txt  +0 -0
+changes (checkpoint): 1 file
+added  greeting.txt  +2 -0
+  @@ -0,0 +1,2 @@
+     1      +hello
+     2      +world
 
 next: notre review accept <id>-r1 [--integrate]
       notre review changes <id>-r1 --text …

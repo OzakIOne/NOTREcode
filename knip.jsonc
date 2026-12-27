@@ -216,8 +216,9 @@
     },
     "plugins/*/test": {
       // `node plugins/<id>/test/smoke.ts`: opt-in checks against a real provider CLI, spawned by verification/; a test
-      // package's `fixtures/*.{ts,mjs}` are processes its tests spawn by path (fake MCP servers).
-      "entry": ["smoke.ts", "fixtures/*.{ts,mjs}"],
+      // package's `fixtures/*.{ts,mjs}` are processes its tests spawn by path (fake MCP servers),
+      // and so are the ones in a folder of their own.
+      "entry": ["smoke.ts", "fixtures/*.{ts,mjs}", "fixtures/*/*.mjs"],
     },
     "plugins/integration-queue": {
       // `node plugins/integration-queue/src/landing-ledger-main.ts --dir <state> <command>` is landq.sh's intake and status
@@ -313,6 +314,10 @@
       // `node poc/<spike>/bench.ts` measures; a spike may keep more hand-run scripts under bench/.
       "entry": ["bench.ts", "bench/*.ts"],
     },
+    "poc/worker-plugin-host": {
+      // The system test bundles each of these by path and sends the result to workerd.
+      "entry": ["src/supervisor.ts", "src/bundles/**/*.ts", "test/fixtures/*.ts"],
+    },
   },
   // Workspace-to-workspace edges belong to tooling/workspace-cycles/unused.ts (`lint:cycles`), which knows the
   // test-package convention (a test package links its parent) and the acceptance suite's exemption.
@@ -339,11 +344,16 @@
     // A Worker entry's declarations are its API: `wrangler.cache.jsonc` bundles `src/cache-worker.ts` by path, so nothing
     // imports its handler or its binding types (knip's `includeEntryExports` reports every entry's own exports).
     "deploy/src/cache-worker.ts": ["exports", "types"],
+    // The same in the proof: its system test bundles these files by path, and workerd takes the handler and the object classes
+    // by name.
+    "poc/worker-plugin-host/{src/supervisor,src/bundles/**/*,test/fixtures/*}.ts": ["exports"],
     // Vitest loads a reporter by path and takes its default export (`--reporter=<path>`, `tooling/cache/run-unit.ts`).
     "tooling/cache/verdict-reporter.ts": ["exports"],
     // The Alchemy CLI imports the stack module's default export (`alchemy deploy alchemy.run.ts`); nothing else does.
     "apps/chat-bridge-worker/alchemy.run.ts": ["exports"],
     "apps/landing-store-worker/alchemy.run.ts": ["exports"],
+    // workerd finds the Durable Object by the class name the Worker's entry exports; no module imports it from there.
+    "apps/work-service/src/worker.ts": ["exports"],
     // Vitest imports a reporter's default export from the path `--reporter` names (tooling/test-remote/host.sh).
     "tooling/test-remote/detached-reporter.ts": ["exports"],
     // `tooling/land-queue/test/warm-lander.ts` imports the `program` of the command file a stub's gate named, by path.

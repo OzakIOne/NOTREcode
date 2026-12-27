@@ -633,7 +633,9 @@ const scratchFleet = () =>
             plans: { enabled: true },
             workspace: { enabled: true },
             reviews: { enabled: true },
-            'agent-runtimes': { enabled: true },
+            // The stand-in answers no `hooks/list`, so a launch that reads the guard hook's trust fails the turn: that
+            // trust is `codex-guard-hook.system.test.ts`'s claim, and this run is about the review and the landing.
+            'agent-runtimes': { enabled: true, config: { shellHook: false } },
             'integration-queue': { enabled: true, config: { remote: { name: 'origin', fetch: true, push: true } } },
           },
         },

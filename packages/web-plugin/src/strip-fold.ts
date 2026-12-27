@@ -1,4 +1,4 @@
-import { Schema } from 'effect'
+import { Effect, Queue, Schema, Stream } from 'effect'
 import { deviceStore } from './device-store.ts'
 
 /** The strips above the composer a person opens and closes. */
@@ -6,6 +6,8 @@ export type FoldedStrip = 'subagents' | 'working' | 'goal' | 'automations' | 'qu
 
 /** How a strip starts before anyone pressed it: one constant each, never read from what the strip shows. */
 const startsOpen = { subagents: false, working: false, goal: false, automations: false, queue: false } as const satisfies Record<FoldedStrip, boolean>
+
+const isFoldedStrip = (strip: string): strip is FoldedStrip => Object.hasOwn(startsOpen, strip)
 
 /**
  * The states this browser keeps across a reload, the oldest dropped first: a thread's own apart from its turns', so a
@@ -20,6 +22,8 @@ const drawn = new Map<string, boolean>()
 
 /** The rows a person opened inside a strip, by the same places: for the page's life, as what the page drew. */
 const opened = new Map<string, ReadonlyArray<string>>()
+/** The mounted strips listening for a press on their band in the jump row. */
+const askers = new Map<FoldedStrip, Set<(place: StripPlace) => void>>()
 
 /** Where a strip sits: the panel (tab) that draws it, its thread, and its turn for a list each turn draws its own copy of. */
 export interface StripPlace {
@@ -98,6 +102,37 @@ export class StripFold {
   static readonly keepRows = (strip: FoldedStrip, places: ReadonlyArray<StripPlace>, rows: ReadonlyArray<string>): void => {
     for (const place of places) keep(opened, keyOf(strip, place), rows)
   }
+
+  /**
+   * A press on a band in the thread's jump row asks its strip open: stored open for those places and told to every
+   * mounted strip there. Only the person's own later press can fold it again.
+   */
+  static readonly ask = (strip: string, places: ReadonlyArray<StripPlace>): void => {
+    if (!isFoldedStrip(strip)) return
+    StripFold.press(strip, places, true)
+    for (const place of places) for (const listener of askers.get(strip) ?? []) listener(place)
+  }
+
+  /** Each place a press asked this strip open, until the listener stops. */
+  static readonly asked = (strip: string): Stream.Stream<StripPlace> =>
+    Stream.callback<StripPlace>(queue =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          if (!isFoldedStrip(strip)) return () => {}
+          const listener = (place: StripPlace) => Queue.offerUnsafe(queue, place)
+          const set = askers.get(strip) ?? new Set<(place: StripPlace) => void>()
+          set.add(listener)
+          askers.set(strip, set)
+          return () => {
+            const now = askers.get(strip)
+            if (now === undefined) return
+            now.delete(listener)
+            if (now.size === 0) askers.delete(strip)
+          }
+        }),
+        release => Effect.sync(release),
+      ),
+    )
 
   /** What a reload forgets: the page's memory, never the person's presses. */
   static readonly forgetPage = (): void => {

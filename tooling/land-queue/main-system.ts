@@ -178,7 +178,7 @@ const program = Effect.gen(function* () {
     const earlier = yield* readReport
     let sha = mainSha
     if (Option.isSome(earlier) && earlier.value.sha !== mainSha && Nightly.unfinished(earlier.value).length > 0) {
-      const counted = yield* exec('git', [`--git-dir=${repo}`, 'rev-list', '--count', `${earlier.value.sha}..${mainSha}`], { cwd: fleetPath })
+      const counted = yield* exec('git', [`--git-dir=${repo}`, 'rev-list', '--first-parent', '--count', `${earlier.value.sha}..${mainSha}`], { cwd: fleetPath })
       const limit = Number(Option.getOrElse(yield* Config.String('MAIN_SYSTEM_RESUME_LINES').pipe(Config.option), () => '20'))
       if (counted.code === 0 && Number(counted.stdout.trim()) <= limit) sha = earlier.value.sha
     }

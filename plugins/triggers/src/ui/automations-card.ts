@@ -11,6 +11,7 @@ import { hoverCard } from '@notrecode/web-plugin/hover-card'
 import { HoverIntent, hoverIntent, LeftAt } from '@notrecode/web-plugin/hover-intent'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { TextKit } from '@notrecode/runtime-contracts/text'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Clock, Effect, Queue, Schema, Stream } from 'effect'
 import { Fire, ListedTrigger, triggersDisable, triggersFire, triggersHistory, triggersList } from '../contracts.ts'
 import { AutomationLines } from './automation-lines.ts'
@@ -121,7 +122,7 @@ export class ActOnAutomation extends Command.Service<ActOnAutomation>()('automat
   )
 }
 
-const polls = Stream.tick('30 seconds').pipe(Stream.map(() => AutomationsCardMessage.Refresh()))
+const polls = PageVisibility.poll('30 seconds').pipe(Stream.map(() => AutomationsCardMessage.Refresh()))
 
 /** Whether this device has a pointer that hovers, emitted at once and on change: a phone's press opens the panel instead. */
 const hoverCapable = Stream.callback<AutomationsCardMessage>(queue =>

@@ -1,6 +1,7 @@
 import type { EventBus } from '@notrecode/events-bus'
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import * as NodeServices from '@effect/platform-node/NodeServices'
+import type { KernelOptions as KernelBuildOptions } from '@notrecode/kernel/kernel-service'
 import { type Plugin } from '@notrecode/kernel/plugin'
 import { envSecrets, type Secrets } from '@notrecode/models'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
@@ -121,6 +122,8 @@ export interface KernelOptions {
   readonly plugins?: ReadonlyArray<Plugin<NodeServices.NodeServices | SqlClient.SqlClient | Secrets | HttpClient.HttpClient | EventBus>>
   /** The active user profile's declared accounts: what the runtime hands ai-accounts through `RuntimeProfile`. */
   readonly profile?: ReadonlyArray<DeclaredAccount>
+  /** How the kernel is built: an approval issuer, so a test can answer a card as a person does. */
+  readonly kernelBuild?: KernelBuildOptions
 }
 
 /** A test that hands no client must not dial out: any request is a defect naming the URL. */
@@ -143,16 +146,19 @@ export const accountsKernel = (options: KernelOptions = {}) =>
     const where = yield* scratch
     // Built in the test scope: the SQLite connection must outlive makeKernel, for every later call.
     const services = yield* Layer.build(Layer.mergeAll(NodeServices.layer, SqlitePlatform.node({ filename: where.database }), envSecrets))
-    const build = makeKernelWithBus([
-      aiAccountsPlugin({
-        profilesRoot: where.profilesRoot,
-        vibeAppServer: missingVibeAppServer,
-        ...options.accounts,
-        // A kind the test does not name stays missing: its default is the real CLI on PATH.
-        cli: { ...(options.onlyNamedCli === true ? {} : missingCli), ...options.accounts?.cli },
-      }),
-      ...(options.plugins ?? []),
-    ])
+    const build = makeKernelWithBus(
+      [
+        aiAccountsPlugin({
+          profilesRoot: where.profilesRoot,
+          vibeAppServer: missingVibeAppServer,
+          ...options.accounts,
+          // A kind the test does not name stays missing: its default is the real CLI on PATH.
+          cli: { ...(options.onlyNamedCli === true ? {} : missingCli), ...options.accounts?.cli },
+        }),
+        ...(options.plugins ?? []),
+      ],
+      options.kernelBuild,
+    )
     const resolved = options.profile === undefined ? build : build.pipe(Effect.provideService(RuntimeProfile, { accounts: options.profile }))
     const setup = resolved.pipe(Effect.provideService(HttpClient.HttpClient, options.httpClient ?? offlineClient))
     const kernel = yield* setup.pipe(Effect.provideContext(services))

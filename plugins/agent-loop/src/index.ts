@@ -2,6 +2,8 @@ export {
   agentCliFallback,
   AgentDelivery,
   AgentEvent,
+  agentBackgroundCommands,
+  agentStopBackgroundCommand,
   agentEvents,
   AgentInfo,
   agentInterrupt,
@@ -29,4 +31,5 @@ export { ThreadSettings } from './thread-settings.ts'
 export { postOnce } from './engine.ts'
 export { agentStopCheck, ToolFeedback } from './seams.ts'
 export { turnsSummary, turnsTiming } from './turn-summary-contracts.ts'
+export { AskedHavingRead } from './questions.ts'
 export { questionsAnswer, questionsAsk, questionsList } from './question-contracts.ts'

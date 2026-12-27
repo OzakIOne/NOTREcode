@@ -23,6 +23,36 @@ const identitiesOf = (parts: ReadonlyArray<MessagePart>) => parts.flatMap(part =
 /** Words a person may have edited since: only the last message has to say exactly what its line says. */
 const isWords = (identity: string) => identity.startsWith('text:') || identity.startsWith('reasoning:')
 
+/** A run's messages as its keys name them. */
+interface Keyed {
+  readonly runId: string
+  /** What the run's keys put before a line's number: a session resumed after its keeper died counts from 1 again. */
+  readonly prefix: string
+  readonly messages: ReadonlyArray<Message>
+}
+
+/** The messages the run stored for its session's lines, each with the line its key names. */
+const storedOf = ({ runId, prefix, messages }: Keyed) => {
+  const start = `${runId}:${prefix}`
+
+  return messages.flatMap(message => {
+    if (!message.correlationId.startsWith(start)) return []
+    const seq = /^(\d+)\.\d+\/\d+$/.exec(message.correlationId.slice(start.length))?.[1]
+
+    return seq === undefined ? [] : [{ seq: Number(seq), parts: message.parts, identities: identitiesOf(message.parts) }]
+  })
+}
+
+/**
+ * Whether a thread's newest messages hold all the run stored for its last line, so `lastStoredLine` needs none before them:
+ * a message of an earlier line is among them, and a run stores its lines in order.
+ */
+export const holdsLastLine = (input: Keyed): boolean => {
+  const seqs = storedOf(input).flatMap(each => (each.identities.length === 0 ? [] : [each.seq]))
+
+  return seqs.some(seq => seq !== seqs[0])
+}
+
 /** The last line of a session a run stored a message from, and which message of the run the line's first one was. */
 export interface LastStored {
   readonly seq: number
@@ -37,22 +67,14 @@ export interface LastStored {
  * a stored call is not on the line its message names (a file cut or replaced). Every line is then applied again, each
  * message still posted once.
  */
-export const lastStoredLine = (input: {
-  readonly runId: string
-  /** What the run's keys put before a line's number: a session resumed after its keeper died counts from 1 again. */
-  readonly prefix: string
-  readonly messages: ReadonlyArray<Message>
-  /** The session's lines since the turn started, each with the message parts it gives, as a turn posts them. */
-  readonly lines: ReadonlyArray<{ readonly seq: number; readonly parts: ReadonlyArray<MessagePart> }>
-}): Option.Option<LastStored> => {
-  const start = `${input.runId}:${input.prefix}`
+export const lastStoredLine = (
+  input: Keyed & {
+    /** The session's lines since the turn started, each with the message parts it gives, as a turn posts them. */
+    readonly lines: ReadonlyArray<{ readonly seq: number; readonly parts: ReadonlyArray<MessagePart> }>
+  },
+): Option.Option<LastStored> => {
   const said = new Map(input.lines.map(line => [line.seq, new Set(identitiesOf(line.parts))]))
-  const stored = input.messages.flatMap(message => {
-    if (!message.correlationId.startsWith(start)) return []
-    const seq = /^(\d+)\.\d+\/\d+$/.exec(message.correlationId.slice(start.length))?.[1]
-
-    return seq === undefined ? [] : [{ seq: Number(seq), parts: message.parts, identities: identitiesOf(message.parts) }]
-  })
+  const stored = storedOf(input)
   // A session marker names no words of its line: the last message that does is no later, so just as finished.
   const seqs = stored.flatMap(each => (each.identities.length === 0 ? [] : [each.seq]))
   if (seqs.length === 0) return Option.none()

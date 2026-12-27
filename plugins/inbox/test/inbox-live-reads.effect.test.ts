@@ -155,7 +155,8 @@ describe('the bell in a page', () => {
       yield* SubscriptionRef.set(page.status, 'reconnecting')
       yield* PageTime.pass(1_000)
       yield* SubscriptionRef.set(page.status, 'connected')
-      yield* PageTime.pass(15_000)
+      // The lost read is given up after 15 s and tried again 2 s later.
+      yield* PageTime.pass(18_000)
       assert.deepStrictEqual([page.seen.asked, page.pill()], [3, '7'])
     }).pipe(Effect.scoped),
   )

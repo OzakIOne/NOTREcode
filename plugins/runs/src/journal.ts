@@ -472,6 +472,8 @@ const SignalPayload = Schema.Struct({
   thread: Schema.optionalKey(StoppedBy.fields.thread),
   reason: Schema.optionalKey(Schema.String),
   data: Schema.optionalKey(Schema.Json),
+  /** An event a person delivered themselves (`WaitOutcome`). */
+  person: Schema.optionalKey(Schema.Literal(true)),
   /** An approve that reaches past its call (`runs.approve { remember }`). */
   remember: Schema.optionalKey(ApprovalRemember),
 })
@@ -1121,13 +1123,20 @@ export const makeJournal = Effect.fn('journal make')(function* (listeners: {
         ),
       ),
 
-    /** The thread ids runs recorded that start with `prefix`, for the short thread id a runs list prints. */
+    /** The thread ids runs recorded that start with `prefix` (that id alone when it is a whole one), for the short thread id a runs list prints. */
     matchingThreadIds: (prefix: string) =>
       query('matchingThreadIds')(
-        Effect.map(
-          Effect.flatMap(sql`SELECT DISTINCT thread_id AS run_id FROM runs WHERE thread_id >= ${prefix} AND thread_id < ${prefix + '\uffff'}`, decodeRunIds),
-          rows => rows.map(row => row.run_id),
-        ),
+        Effect.gen(function* () {
+          // Almost every caller has the full id: one seek, where the prefix walks all runs of that thread.
+          const exact = yield* sql`SELECT thread_id AS run_id FROM runs WHERE thread_id = ${prefix} LIMIT 1`
+          const rows =
+            exact.length > 0
+              ? exact
+              : yield* sql`SELECT DISTINCT thread_id AS run_id FROM runs WHERE thread_id >= ${prefix} AND thread_id < ${prefix + '\uffff'}`
+          const decoded = yield* decodeRunIds(rows)
+
+          return decoded.map(row => row.run_id)
+        }),
       ),
 
     listRuns: (filter: RunFilter) => query('listRuns')(Effect.flatMap(selectRuns(runColumns, filter), decodeRuns)),

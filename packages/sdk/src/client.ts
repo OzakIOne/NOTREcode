@@ -1,6 +1,6 @@
 import { type Participant } from '@notrecode/kernel/invocation'
 import { type AnyOperation, type OperationDef, type StreamKind, type UnaryKind } from '@notrecode/kernel/operation'
-import { isStreamingOperation, isUnaryOperation } from '@notrecode/kernel/operation-kind'
+import { isStreamingOperation } from '@notrecode/kernel/operation-kind'
 import { Cause, Effect, Exit, Record, type Schema, Stream } from 'effect'
 import { chatEffect, type ChatOptions, type ChatResult } from './chat.ts'
 import { type Connection, decodeJsonInput } from './connection.ts'
@@ -58,37 +58,26 @@ export const runPromise = <A, E>(effect: Effect.Effect<A, E>, options?: { readon
     throw Cause.squash(exit.cause)
   })
 
-const emptyInput = (input: ReadonlyArray<unknown>) => (input.length === 0 || input[0] === undefined ? {} : input[0])
+type SurfaceOperation = AnyOperation & ({ readonly kind: StreamKind } | { readonly kind: UnaryKind })
 
 /** Builds the Promise client over either channel; `connect` and `connectLocal` call it. */
 export const makeClient = (connection: Connection): NotrecodeClient => {
-  const callOperation = <I>(operation: AnyOperation, input: I) => {
-    if (isUnaryOperation(operation)) return runPromise(connection.invoke(operation, input))
-    if (isStreamingOperation(operation)) return Stream.toAsyncIterable(connection.stream(operation, input))
-    return Promise.reject(new TypeError(`${operation.id} has no known kind`))
-  }
-
-  const call = (target: string | OperationDef<unknown, unknown, unknown, UnaryKind>, ...input: ReadonlyArray<unknown>) =>
+  const call = (target: string | OperationDef<unknown, unknown, unknown, UnaryKind>, ...[input = {}]: ReadonlyArray<unknown>) =>
     typeof target === 'string'
-      ? runPromise(Effect.flatMap(decodeJsonInput(target, emptyInput(input)), json => connection.invokeEncoded(target, json)))
-      : runPromise(connection.invoke(target, emptyInput(input)))
+      ? runPromise(Effect.flatMap(decodeJsonInput(target, input), json => connection.invokeEncoded(target, json)))
+      : runPromise(connection.invoke(target, input))
 
-  const stream = (target: string | OperationDef<unknown, unknown, unknown, StreamKind>, ...input: ReadonlyArray<unknown>) =>
+  const stream = (target: string | OperationDef<unknown, unknown, unknown, StreamKind>, ...[input = {}]: ReadonlyArray<unknown>) =>
     typeof target === 'string'
-      ? Stream.toAsyncIterable(Stream.unwrap(Effect.map(decodeJsonInput(target, emptyInput(input)), json => connection.streamEncoded(target, json))))
-      : Stream.toAsyncIterable(connection.stream(target, emptyInput(input)))
+      ? Stream.toAsyncIterable(Stream.unwrap(Effect.map(decodeJsonInput(target, input), json => connection.streamEncoded(target, json))))
+      : Stream.toAsyncIterable(connection.stream(target, input))
 
   /**
    * The operation objects carry no output type once erased, so the methods build here with the erased output they
    * dispatch to: the `Bound` overloads in `Namespaces` are their typed view (see the SAFETY note at the return).
    */
-  const namespaces = Record.map(surfaces, (methods: Record.ReadonlyRecord<string, AnyOperation>) =>
-    Record.map(
-      methods,
-      (operation: AnyOperation) =>
-        (...input: ReadonlyArray<unknown>) =>
-          callOperation(operation, emptyInput(input)),
-    ),
+  const namespaces = Record.map(surfaces, (methods: Record.ReadonlyRecord<string, SurfaceOperation>) =>
+    Record.map(methods, operation => (isStreamingOperation(operation) ? stream.bind(null, operation) : call.bind(null, operation))),
   )
   const close = () => runPromise(connection.close)
 

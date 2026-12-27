@@ -4,10 +4,10 @@ import { Console, Effect, Schema } from 'effect'
 import { DevSession, notreCli, SessionLayer, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
- * The top of a long thread while its pages land. The grey rows above the first message are never more than half a pane,
- * however many messages are still to be read (owner, 2026-12-24: "if i scroll like a BIT too much then i get this crap
- * again"), so words stay in view and the thumb gives way as pages land. A thumb held at the top reads page after page up
- * to the thread's first message.
+ * The top of a long thread while its pages land. The reserve above the first message stands up to 8 panes tall so a
+ * glide can absorb the pages that land into it; at rest inside it, it cuts to half a pane so words stay in view (owner,
+ * 2026-12-24: "if i scroll like a BIT too much then i get this crap again"). A thumb held at the top reads page after
+ * page up to the thread's first message.
  *
  * Chromium draws overlay scrollbars on macOS (`offsetWidth === clientWidth`), so there is no thumb element to press: the
  * test writes the offset on every frame, like a drag that holds the thumb there.
@@ -331,10 +331,11 @@ describe('web: the top of a long thread while its pages land', () => {
             yield* seeVisible(page, `#messages [data-turn="agent"]:has-text("Answer ${turns}:")`, 15_000)
 
             yield* reserved(page)
-            // It is there with the first rows, half a pane at most, and measuring it moves nothing at the newest message.
+            // It is there with the first rows, up to 8 panes (the room a glide absorbs pages into), and measuring it moves
+            // nothing at the newest message.
             const space = yield* firstSpace(page)
             assert.isAbove(space.height, 0, 'the space above is there from the first draw')
-            assert.isAtMost(space.height, viewport.height / 2, 'and never more than half a screen')
+            assert.isAtMost(space.height, viewport.height * 8 + 1, 'and never more than 8 screens')
             assert.strictEqual(space.moved, '0', 'the space above is measured without moving the newest message')
             const middle = yield* middleOf(page)
             const held = yield* holdAtTop(page)

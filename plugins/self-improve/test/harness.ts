@@ -14,8 +14,8 @@ export const database = Layer.unwrap(
   ),
 ).pipe(Layer.provide(NodeServices.layer))
 
-export const inThread = (thread: string, kind: 'human' | 'agent' = 'agent'): Invocation => ({
-  participant: kind === 'agent' ? { id: 'coder', kind: 'agent', onBehalfOf: { id: 'alice', kind: 'human' } } : { id: 'alice', kind: 'human' },
+export const inThread = (thread: string, kind: 'human' | 'agent' | 'mcp' | 'automation' = 'agent'): Invocation => ({
+  participant: kind === 'human' ? { id: 'alice', kind } : { id: kind === 'agent' ? 'coder' : kind, kind, onBehalfOf: { id: 'alice', kind: 'human' } },
   scope: { thread },
   correlationId: `test-${thread}`,
 })

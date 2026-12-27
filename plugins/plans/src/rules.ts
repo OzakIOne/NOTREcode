@@ -1,4 +1,4 @@
-import type { Participant } from '@notrecode/kernel/invocation'
+import { type Participant, Participants } from '@notrecode/kernel/invocation'
 import { DagLayers } from '@notrecode/task-graph'
 import { Match } from 'effect'
 import {
@@ -318,7 +318,7 @@ const mayApprove = (input: {
   readonly workers: ReadonlyArray<string>
 }): PlansRefused | null => {
   const id = input.participant.id
-  if (input.participant.kind !== 'human')
+  if (!Participants.actsAsPerson(input.participant))
     return new PlansRefused({
       message: `only a person may decide a plan gate (${id} is ${input.participant.kind})`,
       hint: 'Tell the user what the step needs decided and let them approve it (`notre plans approve`).',

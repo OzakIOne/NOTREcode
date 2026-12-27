@@ -525,6 +525,12 @@ describe('shell actions: one list for the palette and WebMCP', () => {
         run({ layout: emptyLayout, recent: [] }, { thread: 't1', text: 'ls', folder: 'app' }),
         sent({ thread: 't1', text: 'ls', folder: 'app', open: [] }),
       )
+      // A code block sends `folder: ''`, the workspace root: an empty string is a value the operation receives, not a
+      // missing field the template drops.
+      assert.deepStrictEqual(
+        run({ layout: emptyLayout, recent: [] }, { thread: 't1', text: 'ls', folder: '' }),
+        sent({ thread: 't1', text: 'ls', folder: '', open: [] }),
+      )
 
       // After a reload `recent` is empty: the shown tab (c) leads the hidden ones (a, b) still in tab order.
       const three = opened(opened(opened(emptyLayout, { key: 'a', thread: 't1' }), { key: 'b', thread: 't1' }), { key: 'c', thread: 't1' })

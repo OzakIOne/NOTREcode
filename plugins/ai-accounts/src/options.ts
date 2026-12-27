@@ -16,6 +16,32 @@ const CliOverride = Schema.Struct({
    * `configured`, and a turn that names one is never kept off a profile whose read did not list it.
    */
   extraModels: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+  /**
+   * The only model ids this CLI's profiles may offer, and the only ones a turn may run: an allow-list, so a model the
+   * CLI lists later (an older release kept under "more", a new one) stays off until it is named here. Unset leaves every
+   * id the read answers. Also the ids written into a Claude Code profile's `availableModels`, so its own `/fast` cannot
+   * switch a session onto a model outside the list. Every account of the kind follows it, the ones added later too.
+   */
+  only: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+  /**
+   * Allow Claude Code's fast mode in the Claude profiles this installation writes (Claude only). Off by default: every
+   * one of them says `fastMode: false`, so no turn pays fast mode's price or has its model switched by it. On, our
+   * `fastMode: false` is given back and `/fast` works again in those profiles.
+   */
+  fastMode: Schema.optionalKey(Schema.Boolean),
+})
+
+/**
+ * The `cli` field whole: every kind's override, `only` included. It is one setting (`ai-accounts.cli`) because a
+ * plugin's settings stop one level deep, so a write states the whole field and only the entry it changes differs.
+ */
+const CliOverrides = Schema.Struct({
+  claude: Schema.optionalKey(CliOverride),
+  codex: Schema.optionalKey(CliOverride),
+  opencode: Schema.optionalKey(CliOverride),
+  copilot: Schema.optionalKey(CliOverride),
+  vibe: Schema.optionalKey(CliOverride),
+  antigravity: Schema.optionalKey(CliOverride),
 })
 const Millis = Schema.Int.check(Schema.isGreaterThan(0))
 const isZone = Schema.makeFilter<string>(zone =>
@@ -117,6 +143,24 @@ export const AiAccountsOptions = Schema.Struct({
     default: 'show',
   }),
   /**
+   * Show a small quota ring at the end of the thread list's toolbar: the account the next turn would use and the share
+   * of its window already used, from recorded readings only (no CLI start). A press opens the Quota panel.
+   */
+  quotaRing: Schema.optionalKey(Schema.Boolean).annotate({
+    description:
+      "Show a small quota ring at the end of the thread list's toolbar: the account the next turn would use and the share of its reading window already used, from recorded readings only (no CLI start). A press opens the Quota panel. Off by default: the toolbar is unchanged.",
+    default: false,
+  }),
+  /**
+   * Show the limit card above the composer when a message is held by a usage limit: which account has no quota left,
+   * when it resets, the other account with its room left, and one press to continue there or wait.
+   */
+  limitCard: Schema.optionalKey(Schema.Boolean).annotate({
+    description:
+      'Show a card above the composer when a message is held by a usage limit: which account has no quota left, when it resets, the other account with its room left, and one press to continue there or wait. Off by default: the queue keeps its one-line limit note.',
+    default: false,
+  }),
+  /**
    * How many points before a full plan window an account stops, when its provider would bill extra usage and the account
    * does not allow it: a full window no longer refuses a turn there, it bills it. Default 2.
    */
@@ -189,17 +233,9 @@ export const AiAccountsOptions = Schema.Struct({
     description: 'The time zone the days in a sign-in notice are written in, for example `Europe/Paris`. Default: the time zone of the machine that serves.',
   }),
   /** Override a CLI binary (and leading args) per kind. */
-  cli: Schema.optionalKey(
-    Schema.Struct({
-      claude: Schema.optionalKey(CliOverride),
-      codex: Schema.optionalKey(CliOverride),
-      opencode: Schema.optionalKey(CliOverride),
-      copilot: Schema.optionalKey(CliOverride),
-      vibe: Schema.optionalKey(CliOverride),
-      antigravity: Schema.optionalKey(CliOverride),
-    }),
-  ).annotate({
-    description: 'Override a CLI binary (and leading args) per kind; `models` replaces the model ids it offers, `extraModels` adds ids to the ones it lists.',
+  cli: Schema.optionalKey(CliOverrides).annotate({
+    description:
+      'Override a CLI binary (and leading args) per kind; `models` replaces the model ids it offers, `extraModels` adds ids to the ones it lists, `only` is the models that kind may run at all.',
   }),
   vibeAppServer: Schema.optionalKey(CliOverride).annotate({
     description: 'Override the vibe-app-server binary (and leading args) on the account host for status reads.',

@@ -7,13 +7,13 @@ import { contribute } from '@notrecode/kernel/contribution'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { statementPlans } from '@notrecode/storage/testing'
-import { Cause, Effect, Exit, Logger, Option, Schema } from 'effect'
+import { Cause, Effect, Exit, Logger, Option, Schema, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { messagesList, threadsDiff, threadsExport, threadsFork, threadsTurns } from '../src/contracts.ts'
+import { messagesList, presenceGet, threadsDiff, threadsExport, threadsFork, threadsImport, threadsRename, threadsTurns } from '../src/contracts.ts'
 import { makeThreadsPlugin } from '../src/index.ts'
 import { MessagePages } from '../src/message-pages.ts'
 import { makeStore } from '../src/store.ts'
-import { alice, createThread, database, send, seqs, watchMessages } from './harness.ts'
+import { alice, createThread, database, recordingTracer, send, seqs, watchMessages } from './harness.ts'
 
 /** A thread that already holds `count` messages, as another process would have left it: written by one statement. */
 const longThread = Effect.fn('test long thread')(function* (kernel: KernelShape, count: number) {
@@ -143,6 +143,49 @@ describe('reads of a long thread', () => {
     }).pipe(Effect.scoped, Effect.provide(database)),
   )
 
+  it.live('a page of an imported thread leaves the ids it was imported with unread, and an unknown thread is still refused', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([makeThreadsPlugin()])
+      const document = yield* kernel.invoke(threadsExport, { threadId: yield* longThread(kernel, 20) })
+      const thread = (yield* kernel.invoke(threadsImport, { document, asNew: true })).id
+      const sql = yield* SqlClient.SqlClient
+      // An import record without its fields: whatever reads it fails, so a page that answers has not read it.
+      yield* sql`UPDATE threads SET imported_from = '{}' WHERE id = ${thread}`
+      assert.lengthOf((yield* kernel.invoke(messagesList, { thread })).messages, 20)
+      assert.lengthOf((yield* kernel.invoke(threadsTurns, { thread })).turns, 2)
+      assert.deepStrictEqual(seqs((yield* watchMessages(kernel, { thread, tail: 5 })).first), range(16, 20))
+      yield* kernel.invoke(presenceGet, { thread })
+
+      const unknown = { thread: 'nope' }
+      assert.strictEqual((yield* Effect.flip(kernel.invoke(messagesList, unknown)))._tag, 'ThreadNotFound')
+      assert.strictEqual((yield* Effect.flip(kernel.invoke(threadsTurns, unknown)))._tag, 'ThreadNotFound')
+      assert.strictEqual((yield* Effect.flip(kernel.invoke(presenceGet, unknown)))._tag, 'ThreadNotFound')
+    }).pipe(withInvocation(alice), Effect.scoped, Effect.provide(database)),
+  )
+
+  it.live('an answer about an imported thread leaves out the ids its messages had, and its row keeps them', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([makeThreadsPlugin()])
+      const document = yield* kernel.invoke(threadsExport, { threadId: yield* longThread(kernel, 20) })
+      const imported = yield* kernel.invoke(threadsImport, { document, asNew: true })
+      const source = { threadId: document.thread.id, exportedAt: document.exportedAt }
+      const sql = yield* SqlClient.SqlClient
+      const stored = { ...source, messageIds: document.messages.map(message => message.id) }
+      const row = sql`SELECT imported_from FROM threads WHERE id = ${imported.id}`
+      assert.deepStrictEqual(yield* row, [{ imported_from: JSON.stringify(stored) }])
+
+      // As many ids as an import of 70,000 messages leaves, none of a kind the row may hold: an answer that loaded them would fail.
+      const unreadable = JSON.stringify({ ...source, messageIds: range(1, 70_000) })
+      yield* sql`UPDATE threads SET imported_from = ${unreadable} WHERE id = ${imported.id}`
+      yield* send(kernel, imported.id, 'one more')
+      const store = makeStore({ sql })
+      const listed = (yield* store.listThreads({})).find(thread => thread.id === imported.id)
+      const answers = [imported, yield* store.getThread(imported.id), listed, yield* kernel.invoke(threadsRename, { thread: imported.id, title: 'Renamed' })]
+      for (const answer of answers) assert.deepStrictEqual(answer?.importedFrom, source)
+      assert.deepStrictEqual(yield* row, [{ imported_from: unreadable }])
+    }).pipe(withInvocation(alice), Effect.scoped, Effect.provide(database)),
+  )
+
   it.live('a caller that walks a long thread by hand is named once; a declared read is not', () =>
     Effect.gen(function* () {
       const lines: Array<string> = []
@@ -166,6 +209,27 @@ describe('reads of a long thread', () => {
       assert.lengthOf(lines, 1)
       assert.include(lines[0], 'careless report')
       assert.include(lines[0], thread)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.live('a declared read leaves how many pages and messages it read, and whether it started partway', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([makeThreadsPlugin()])
+      const thread = yield* longThread(kernel, 1_200)
+      const { spans, tracer } = recordingTracer()
+      const input = { query: { thread }, why: 'a test' }
+      const read = (query: typeof messagesList.input.Type) => kernel.invoke(messagesList, query)
+      yield* Effect.all([
+        MessagePages.whole(read, input),
+        MessagePages.whole(read, { ...input, after: 1_100 }),
+        MessagePages.each(read, input).pipe(Stream.take(1), Stream.runDrain),
+      ]).pipe(withInvocation(alice), Effect.withTracer(tracer))
+      const left = spans.filter(span => span.name === 'messages read whole').map(span => Object.fromEntries(span.attributes))
+      assert.deepStrictEqual(left, [
+        { thread, why: 'a test', startsPartway: false, pages: 3, rows: 1_200 },
+        { thread, why: 'a test', startsPartway: true, pages: 1, rows: 100 },
+        { thread, why: 'a test', startsPartway: false, pages: 1, rows: 500 },
+      ])
     }).pipe(Effect.scoped, Effect.provide(database)),
   )
 

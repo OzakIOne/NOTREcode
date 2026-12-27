@@ -38,3 +38,14 @@ export const threadsArchiveMessages = defineOperation({
   output: ArchivedMessages,
   error: ThreadsStorageFailure,
 })
+
+/** Internal: a reader of many old threads asks first, because `messages.list` writes a thread's moved messages back. */
+export const threadsMessagesAway = defineOperation({
+  id: 'threads.messagesAway',
+  kind: 'query',
+  description:
+    'Which of the named threads have their older messages in a segment (`threads.archiveMessages`) instead of the database. Restores nothing, unlike reading their messages.',
+  input: Schema.Struct({ threads: Schema.Array(Schema.String).check(Schema.isMaxLength(200)) }),
+  output: Schema.Struct({ away: Schema.Array(Schema.String) }),
+  error: ThreadsStorageFailure,
+})

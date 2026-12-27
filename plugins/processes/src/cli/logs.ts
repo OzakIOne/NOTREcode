@@ -1,5 +1,6 @@
 import { type CliHostSlot, cliHost, defineCliCommand, failure, Output } from '@notrecode/cli-plugin'
-import { redactText, TextKit } from '@notrecode/runtime-contracts/text'
+import { redactText } from '@notrecode/runtime-contracts/redaction'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { Effect, FileSystem, Option, Ref, Schema } from 'effect'
 
 /**

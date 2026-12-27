@@ -3,7 +3,7 @@ import { EventBus, type EventBusShape, EventTopic } from '@notrecode/events-bus/
 import { DecisionCallers } from '@notrecode/runtime-contracts/decision-advice'
 import { contribute } from '@notrecode/kernel/contribution'
 import { minIdPrefix, resolveIdPrefix } from '@notrecode/kernel/id-prefix'
-import { type Invocation, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { CallerGrant, CallerSession, type Invocation, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { type KernelShape, Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -394,6 +394,21 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
         scope: { thread: entry.thread },
         correlationId: `integration:${entry.id}`,
       })
+
+      /**
+       * Each entry was admitted for its own person when it was queued. A batch then rewrites and lands several people's
+       * threads in one step, so the queue does that as itself, whoever's call happened to start the pump.
+       */
+      const asQueue =
+        (thread: string) =>
+        <A, E, R>(step: Effect.Effect<A, E, R>) =>
+          Effect.flatMap(CurrentInvocation, ({ correlationId }) =>
+            step.pipe(
+              withInvocation({ participant: { id: serviceId, kind: 'service' }, scope: { thread }, correlationId }),
+              Effect.provideService(CallerGrant, undefined),
+              Effect.provideService(CallerSession, undefined),
+            ),
+          )
 
       /** Settles an entry once and tells watchers; a replay or a second process settles nothing twice. */
       const settle = (
@@ -1670,9 +1685,9 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
                         const units = members.map(unitOf)
                         const called = yield* Effect.result(
                           // The first stack of a batch starts on what the remote has; a restack inside it stays local.
-                          depth === 0 && fetchBase
-                            ? kernel.invoke(workspacesStack, { bookmark, units, fetch: { remote: remoteName } })
-                            : kernel.invoke(workspacesStack, { bookmark, units }),
+                          kernel
+                            .invoke(workspacesStack, { bookmark, units, ...(depth === 0 && fetchBase ? { fetch: { remote: remoteName } } : {}) })
+                            .pipe(asQueue(units[0]?.thread ?? input.units[0]?.thread ?? '')),
                         )
 
                         if (called._tag === 'Failure')
@@ -1754,7 +1769,7 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
                         // One push: the base lands only if the commit the gate accepted reaches the remote unchanged. A remote
                         // that moved sends the entries back to the queue, which stacks and gates them again.
                         const landInput = pushBase ? { ...bounded, push: { remote: remoteName } } : bounded
-                        const called = yield* Effect.result(kernel.invoke(workspacesStackLand, landInput))
+                        const called = yield* Effect.result(kernel.invoke(workspacesStackLand, landInput).pipe(asQueue(tip.thread)))
 
                         if (called._tag === 'Failure')
                           return {
@@ -1805,7 +1820,9 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
                       Effect.gen(function* () {
                         const rebaseInput = { thread: unit.thread, land: false }
                         const called = yield* Effect.result(
-                          kernel.invoke(workspacesIntegrate, unit.description === undefined ? rebaseInput : { ...rebaseInput, description: unit.description }),
+                          kernel
+                            .invoke(workspacesIntegrate, unit.description === undefined ? rebaseInput : { ...rebaseInput, description: unit.description })
+                            .pipe(asQueue(unit.thread)),
                         )
 
                         if (called._tag === 'Failure')
@@ -1833,7 +1850,9 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
                       Effect.gen(function* () {
                         const landInput = { thread: unit.thread, expectedBaseCommits: baseCommits }
                         const called = yield* Effect.result(
-                          kernel.invoke(workspacesIntegrate, unit.description === undefined ? landInput : { ...landInput, description: unit.description }),
+                          kernel
+                            .invoke(workspacesIntegrate, unit.description === undefined ? landInput : { ...landInput, description: unit.description })
+                            .pipe(asQueue(unit.thread)),
                         )
 
                         if (called._tag === 'Failure')
@@ -2139,6 +2158,7 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
                         key('drop'),
                         () =>
                           kernel.invoke(workspacesStackDrop, { thread: head.thread, bookmark }).pipe(
+                            asQueue(head.thread),
                             Effect.map(dropped => dropped.dropped),
                             Effect.catchCause(() => Effect.succeed(false)),
                           ),

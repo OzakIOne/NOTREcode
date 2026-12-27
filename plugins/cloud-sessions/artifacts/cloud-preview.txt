@@ -1,0 +1,41 @@
+$ notre cloud preview
+<project> · main · 9016f2f686fd041a500c1eaa10d69d7b445cd706
+1 commit(s) not pushed · 1 file(s) not committed · nothing was started or uploaded
+  .env · new, not in git · looks like a key
+0 file(s) in git look like a key · 1 branch(es)
+
+codex 0.180.0 · cloud flags: yes · upload of the repository: no
+Codex has `exec --cloud` since 0.175.0.
+Works on: The repository of the Codex environment you name, or the one Codex finds for github.com/someone/app. It works on what is pushed there, not on this folder.
+No codex account is turned on for this machine: add one with `notre accounts add --kind codex`.
+leaves this machine (always): Your message, and the pictures you attach to it
+! 1 commit is on this machine only: a session that clones the repository starts without that work.
+! 1 changed file is not committed: a session that clones the repository starts without that work.
+! Threads created from the command line are reported as unable to change files (openai/codex#68605, open): treat them as read-only.
+? Whether a Codex environment exists for this repository, and its id: no Codex command that lists them was found.
+? Which branch the session starts on.
+? Whether your workspace settings allow cloud sessions.
+start (script): `codex exec --cloud --env <environment id> --json "<message>"`
+follow (script): The same command prints events until the turn ends. A turn that lost its connection cannot be followed again from a script.
+send (script): `codex exec resume <thread id> --cloud --json "<message>"`, refused while a turn runs.
+stop (script): Ctrl-C asks the provider to stop the turn. Ending the command any other way is not known to stop it.
+bring-back (person): Through the branch or pull request the session pushed; the command line has no command for its changes.
+
+claude 2.1.354 · cloud flags: yes · upload of the repository: maybe
+This version has `claude --cloud`.
+Works on: github.com/someone/app, main as it is on origin. With an upload: this folder’s last commit and its changes to tracked files.
+No claude account is turned on for this machine: add one with `notre accounts add --kind claude`.
+leaves this machine (always): Your message, and the pictures you attach to it
+leaves this machine (maybe): A copy of the repository with the history of all its branches (1)
+  main
+! A plain `claude --cloud` uploads a copy of this repository, with the history of all its branches, when the Claude GitHub App has no access to it. `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` before the command stops that.
+! 1 commit is on this machine only: a session that clones the repository starts without that work.
+! 1 changed file is not committed: a session that clones the repository starts without that work.
+? Whether the Claude GitHub App has access to this repository.
+? Whether older commits hold a key that was deleted since: only today’s files are checked, by name.
+? Which cloud environment the session would use.
+start (person): `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 claude --cloud "<message>"` in a terminal. Claude Code refuses it in a script.
+follow (person): On the session’s page; the command line has no event stream.
+send (script): `claude -p "<message>" --cloud <session id> --output-format json`: it queues the message and does not wait for an answer.
+stop (person): On the session’s page; no command was found.
+bring-back (person): `claude --teleport <session id>` in a clean checkout of the same repository, once the session pushed its branch.

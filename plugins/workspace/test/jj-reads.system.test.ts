@@ -267,6 +267,42 @@ describe('jj reads', () => {
   )
 
   it.live(
+    'vcs.log with recordedOnly lists nothing again until the repository moves',
+    () =>
+      Effect.gen(function* () {
+        const { root, jj } = yield* initRepo
+        const skipped: Array<boolean> = []
+        const kernel = yield* workspaceKernel().pipe(Effect.provide(loggingSpawner(skipped)))
+        const views = [
+          { root, recordedOnly: true },
+          { root, revset: 'bookmarks()', recordedOnly: true },
+        ]
+        const read = Effect.gen(function* () {
+          const from = skipped.length
+          const answers = yield* Effect.forEach(views, view => kernel.invoke(vcsLog, view))
+
+          return { answers, listings: skipped.length - from }
+        })
+        const first = yield* read
+        assert.isAbove(first.listings, 0)
+        assert.deepStrictEqual(yield* read, { answers: first.answers, listings: 0 }, 'both views answer from the last read')
+
+        // Another jj command, not this kernel's: the bookmark must be in the next answer of both.
+        yield* jj.text(['bookmark', 'create', 'moved', '-r', '@'], { cwd: root })
+        const moved = yield* read
+        const named = moved.answers.map(log => log.revisions.some(revision => revision.bookmarks.some(bookmark => bookmark.name === 'moved')))
+        assert.deepStrictEqual(named, [true, true])
+
+        const dated = { root, revset: 'committer_date(after:"2 days ago")', recordedOnly: true }
+        yield* kernel.invoke(vcsLog, dated)
+        const from = skipped.length
+        yield* kernel.invoke(vcsLog, dated)
+        assert.isAbove(skipped.length - from, 0, 'a date that moves on its own is always read')
+      }).pipe(Effect.provide(services)),
+    30_000,
+  )
+
+  it.live(
     'workspaces.status records a repository once for its three reads, and nothing when the working copy did not change',
     () =>
       Effect.gen(function* () {

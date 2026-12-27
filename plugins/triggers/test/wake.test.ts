@@ -558,7 +558,7 @@ describe('wake', () => {
             return { thread, woken }
           }),
         )
-        assert.strictEqual(created.woken.summary, `wake ${created.thread.id} on timer 30m: after 30 minutes (once) → wakes ${created.thread.id}`)
+        assert.strictEqual(created.woken.summary, `wake ${created.thread.id} on timer 30m: after 30 minutes (once) → wakes ${created.thread.id} (remind me)`)
 
         // A new process: the supervisor reads the trigger back and sleeps until createdAt + 30 minutes.
         const reply = yield* session(
@@ -586,6 +586,29 @@ describe('wake', () => {
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // Boots the local runtime twice on one SQLite home, with the config built-in: near 30 s at load 30.
     60_000,
+  )
+
+  it.effect('a short thread id is saved whole, for the thread it wakes and the one it watches, and one that names none is refused', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-wake-short-' })
+      yield* session(
+        home,
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const mine = yield* kernel.invoke(threadsCreate, { title: 'mine' })
+          const other = yield* kernel.invoke(threadsCreate, { title: 'other' })
+          const wake = { on: 'thread', message: 'Read it.', model: 'scripted/default' } as const
+          const { trigger, summary } = yield* kernel.invoke(wakeMe, { ...wake, threadId: mine.id.slice(0, 8), target: `thread:${other.id.slice(0, 8)}` })
+          assert.deepInclude(trigger.action, { _tag: 'Wake', threadId: mine.id })
+          assert.deepInclude(trigger.source.config, { threadId: other.id })
+          assert.include(summary, `wakes ${mine.id} (mine), on messages in ${other.id} (other)`)
+
+          const refused = yield* Effect.flip(kernel.invoke(wakeMe, { ...wake, threadId: mine.id, target: other.id.slice(0, 7) }))
+          assert.deepInclude(refused, { _tag: 'InvalidTrigger', message: `no thread ${other.id.slice(0, 7)} here, so this wake could never fire` })
+        }),
+      )
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
   // Owner 2026-12-23: a subagent whose turn ended with a wake armed read as finished, and left the list.

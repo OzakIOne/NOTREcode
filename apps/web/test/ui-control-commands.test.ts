@@ -2,6 +2,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { approveCommand, interruptCommand, rejectCommand } from '@notrecode/agent-loop/ui-metadata'
+import { Layouts } from '@notrecode/runtime-contracts/layout'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
 import { shellPageActions } from '../src/web/page-actions.ts'
 import { ThreadPanelPart } from '@notrecode/threads/web/thread-panel-part'
@@ -9,7 +10,7 @@ import { loadShellActions } from '../src/web/views/palette.ts'
 import { WebCommands } from '../src/web/ui-control/commands.ts'
 import { webPlaceOf, webUiSnapshot } from '../src/web/ui-control/snapshot.ts'
 import { pageRegistry } from '../src/web/shell/page-registry.ts'
-import { bootModel } from './fixtures/shell-root.ts'
+import { bootModel, shellUpdate } from './fixtures/shell-root.ts'
 
 /**
  * The page's commands, as data (golden rule 12): every action the palette lists, every generated island row and every key
@@ -143,6 +144,35 @@ describe('the web command catalog', () => {
     assert.deepEqual(byId.get(WebCommands.id('agentloop.approve'))?.affects, ['items.approvals'])
   })
 
+  it('pins a view to the top of the left rail and unpins it again, through the typed page command', () => {
+    const update = shellUpdate()
+    const action = commands.find(each => each.name === 'rail.pin')
+    assert.isDefined(action)
+    if (action === undefined) return
+    const run = (model: ReturnType<typeof bootModel>, input: { readonly kind: string; readonly pinned?: boolean }) => {
+      const sent = action.run({ m: ShellMessage, model, correlationId: '', input })
+      if (typeof sent === 'string') throw new Error(sent)
+      return sent.reduce((current, message) => update.update(current, message).model, model)
+    }
+    const leftOf = (model: ReturnType<typeof bootModel>) => Layouts.docksOf(model.panels.layout).left
+    const topKind = (model: ReturnType<typeof bootModel>) => {
+      const left = leftOf(model)
+      const group = left.group === null ? undefined : model.panels.layout.groups[left.group]
+      const first = group?.panels[0]
+      return first === undefined ? undefined : model.panels.layout.panels[first]?.kind
+    }
+    const start = update.init('').model
+    const pinned = run(start, { kind: 'settings', pinned: true })
+    assert.strictEqual(topKind(pinned), 'settings')
+    const settingsPanel = Object.values(pinned.panels.layout.panels).find(panel => panel.kind === 'settings')
+    assert.isDefined(settingsPanel)
+    const unpinned = run(pinned, { kind: 'settings', pinned: false })
+    assert.include(leftOf(unpinned).hidden ?? [], settingsPanel?.id ?? '')
+    const again = run(unpinned, { kind: 'settings' })
+    assert.notInclude(leftOf(again).hidden ?? [], settingsPanel?.id ?? '')
+    assert.strictEqual(topKind(again), 'settings')
+  })
+
   it('binds every row of the palette and every key the shell answers to a declared command', () => {
     for (const action of commands) {
       const bound = WebCommands.binding(action.name, {})
@@ -213,6 +243,8 @@ describe('the web command catalog', () => {
       // A row's actions (Mod+.): it opens the palette on them; each one's form still runs it.
       'palette.forobject',
       'palette.open',
+      'palette.pin',
+      'panel.focus',
       'panel.open',
       // Reset to default place (the places chevron's last row): a device-local presentation change, like the context column.
       'panel.place.reset',
@@ -237,6 +269,7 @@ describe('the web command catalog', () => {
       'rail.folder.rename',
       'rail.hide',
       'rail.organize',
+      'rail.pin',
       'rail.reorder',
       'rail.reset',
       'rail.section',
@@ -295,6 +328,15 @@ describe('the web command catalog', () => {
       'thread.previous',
       'thread.rename',
       'thread.replay',
+      // The side chat beside its thread: they open, show, size, name or put away a chat, and send nothing.
+      'thread.side.close',
+      'thread.side.discard',
+      'thread.side.focus',
+      'thread.side.history',
+      'thread.side.open',
+      'thread.side.rename',
+      'thread.side.toggle',
+      'thread.side.width',
       // Status: what runs, waits or is queued, shown over the messages; it decides nothing.
       'thread.status',
       'thread.turns.filter',
@@ -312,7 +354,6 @@ describe('the web command catalog', () => {
       'webmcp.hide',
       'webmcp.menu',
       'webmcp.show',
-      'zen.toggle',
       'layout.preset.apply',
       'layout.preset.save',
       'layout.preset.revert',

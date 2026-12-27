@@ -68,6 +68,7 @@ const scene = (scope: string | undefined, threads: ReadonlyArray<Thread> = [], v
     s.resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads, next: null, append: false, empty: [] }))
     s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
     s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+    s.subscription('list-display', ThreadListMessage.LoadedListDisplay({ display: {} }))
 
     return s
   })
@@ -222,11 +223,16 @@ describe('the thread list and the page’s project scope', () => {
             pinned: 0,
             done: 0,
             unread: 0,
+            needsYou: 0,
             working: 4,
+            inLine: 0,
             elsewhere: [],
             settleAfter: 86_400_000,
-            sections: { 'needs-you': 0, pinned: 0, active: 4, failed: 0, idle: 5, done: 0 },
+            waitingAfter: 2 * 60_000,
+            sections: { 'needs-you': 0, pinned: 0, active: 4, waiting: 0, failed: 0, idle: 5, done: 0 },
             activeSubagents: [{ thread: 'lead', ancestors: ['coord'] }],
+            runningThreads: [],
+            subagents: [],
           },
         }),
       )

@@ -40,6 +40,8 @@ overtake_seconds=${NOTRECODE_TEST_DETACHED_OVERTAKE_SECONDS:-900}
 patience_seconds=${NOTRECODE_TEST_DETACHED_PATIENCE_SECONDS:-2700}
 # A unit run of at most this many recorded seconds may start beside the long ones of a host with no room (`short_seat`).
 seat_seconds=${NOTRECODE_TEST_DETACHED_SEAT_SECONDS:-240}
+# Where `beside-gate` counts, only a run recorded at less than this starts beside a landing gate (`is_brief`).
+brief_seconds=300
 # So many commands of one owner may wait here; the next one is refused. A long queue of one workspace is runs it could have sent as one.
 waiting_limit=2
 # A lane is one checkout with its packages. Below the first, no further lane is made; below the second, nothing starts.
@@ -146,23 +148,24 @@ gate_fenced() {
   for pid in $(gate_shells); do grep -q "/$gate_slice/" "$proc/$pid/cgroup" 2>/dev/null || return 1; done
 }
 # The switch of a host that cannot fence a gate (a Mac): the file `beside-gate` names the MB, past the reserve, that must be free
-# for one unit or system run to start beside one. No file, no whole number from 1 in it, or a file older than `seat_fresh_seconds`:
+# for one brief unit or system run to start beside one. No file, no whole number from 1 in it, or a file older than `seat_fresh_seconds`:
 # off, so it ends with whoever keeps it fresh, also when that one is killed or the host restarts. Answers in `got`.
 seat_mb() { line_of "$root/beside-gate"; [[ $got =~ ^[1-9][0-9]*$ ]] && ! gate_fenced && seat_fresh; }
 seat_fresh() { perl -e 'my $t = (stat $ARGV[0])[9]; exit !(defined $t && time - $t <= $ARGV[1])' "$root/beside-gate" "$seat_fresh_seconds"; }
 takes_seat() { [[ $1 = unit || $1 = system ]]; } # PROJECT
 # Beside a gate nothing starts, with three exceptions, each while no other run is there: one run when the gate is fenced, one
-# unit or system run where `beside-gate` allows it, and one after each gate that ended while runs waited (`owed`), so gates back
-# to back do not hold a run for ever. Where `beside-gate` counts, a unit or system run needs its memory after a gate too.
-beside_gate() { # [PROJECT]
+# brief unit or system run where `beside-gate` allows it, and one after each gate that ended while runs waited (`owed`), so gates
+# back to back do not hold a run for ever. Where `beside-gate` counts, the third is off: a long run beside the next gate is what
+# it keeps out, and a typecheck has no recorded time.
+beside_gate() { # PROJECT BRIEF (yes or empty)
   local spare got
   [[ -z $(ids running) ]] || return 1
   spare=$(spare_mb)
-  if takes_seat "${1:-unit}" && seat_mb; then [[ $spare -ge $got ]]; return; fi
+  if seat_mb; then [[ -n $2 && $spare -ge $got ]] && takes_seat "$1"; return; fi
   if [[ -e $root/owed ]]; then [[ $spare -gt $worker_mb ]]; else gate_fenced && [[ $spare -ge $((beside_mb + gate_grows_mb)) ]]; fi
 }
-# Whether a run of this PROJECT waits for the one beside the gate, not for the gate: its end is the next start.
-after_neighbour() { local got; takes_seat "$1" && seat_mb && [[ -n $(ids running) ]]; } # PROJECT
+# Whether such a run waits for the one beside the gate, not for the gate: its end is the next start.
+after_neighbour() { local got; [[ -n $2 ]] && takes_seat "$1" && seat_mb && [[ -n $(ids running) ]]; } # PROJECT BRIEF
 # Whether a run that starts beside a gate gets a memory limit: only Linux has the slices for one.
 limits_memory() { [[ -n $run_slice && -d $proc/self ]]; }
 # Moves a process, and what it starts from then on, into a group of its own in the runs' slice. A `whole` group ends as one
@@ -279,12 +282,12 @@ within_limit() { # WORKERS; prints how many of them may start
   [[ $left -gt 0 ]] || left=0
   if [[ $left -lt $1 ]]; then echo "$left"; else echo "$1"; fi
 }
-# Closed since a restart (disk.sh)? Prints when that was.
-closed() { [[ -e $root/host-limits ]] && closed_since "$root" "$boot_file"; }
+# Closed by a restart, its hours or a short disk (disk.sh)? Prints which.
+closed() { [[ -e $root/host-limits ]] && closed_by "$root" "$boot_file"; }
 # Whole workers this host has room for now: measured idle CPU less the young runs and jobs, and spare memory.
-room() { local room_is spare_is; measure_room "${1:-unit}"; echo "$room_is"; } # [PROJECT]
+room() { local room_is spare_is; measure_room "$1" "$2"; echo "$room_is"; } # PROJECT BRIEF
 # The same for the process that serves the queue, without a subshell: answers in `room_is`, and the memory it read in `spare_is`.
-measure_room() { # PROJECT, which counts beside a gate only
+measure_room() { # PROJECT BRIEF, which count beside a gate only
   local idle young mem spare
   # Readings from the last time the queue ran say nothing about now.
   [[ -z $(find "$root/idle" -mmin +1 2>/dev/null) ]] || rm -f -- "$root/idle"
@@ -295,42 +298,52 @@ measure_room() { # PROJECT, which counts beside a gate only
   [[ $mem -lt $cpu ]] && cpu=$mem
   [[ $cpu -lt 0 ]] && cpu=0
   # A landing gate has the host.
-  if gate_runs; then if beside_gate "$1"; then cpu=1; else cpu=0; fi; fi
+  if gate_runs; then if beside_gate "$1" "$2"; then cpu=1; else cpu=0; fi; fi
   room_is=$cpu
   [[ ! -e $root/host-limits ]] || room_is=$(within_limit "$cpu")
   ! closed >/dev/null || room_is=0
 }
-# The runs in the states grep's words name, as `state order id`, oldest first (a submit writes `order` once). A host keeps
-# thousands of ended runs, so grep reads the states and the shell looks only at the runs asked for. xargs, because their
-# names may not fit one command line. A state that is being renamed right now is a run nobody lists.
-walk() { # GREP_WORDS…
-  local d s at
-  (cd "$runs" && printf '%s\0' */state | xargs -0 grep -H -x "$@" 2>/dev/null) | while IFS=: read -r d s; do
-    d=${d%/state}; [[ $s = queued ]] && s=waiting
-    at=; { read -r at <"$runs/$d/order"; } 2>/dev/null
-    printf '%s\t%s\t%s\n' "$s" "$at" "$d"
-  done | sort -t"$(printf '\t')" -k2,2n -k3,3
+# The runs that have not ended, as `state order id`, oldest first (a submit writes `order` once), and before them the newest
+# ENDED of the ended ones. A host keeps thousands of those, so one process reads the states: with grep, and the shell for each
+# `order`, one `ls` took 0.4 to 0.7 s for this alone (2026-12-26). A state that is being renamed right now is a run nobody lists.
+walk() { # [ENDED]
+  perl -e 'my ($runs, $ended) = @ARGV; chdir $runs or exit; opendir(my $all, ".") or exit; my (@open, @done);
+    sub line { open(my $f, "<", $_[0]) or return; my $line = <$f>; chomp $line if defined $line; $line }
+    while (defined(my $id = readdir $all)) { next if $id =~ /^\./; my $state = line("$id/state"); next if !defined $state;
+      next if $state eq "done" && !$ended; $state = "waiting" if $state eq "queued";
+      push @{$state eq "done" ? \@done : \@open}, [$state, line("$id/order") // "", $id] }
+    sub oldest { sort { ($a->[1] || 0) <=> ($b->[1] || 0) || $a->[2] cmp $b->[2] } @_ }
+    @done = oldest(@done); splice(@done, 0, @done - $ended) if @done > $ended;
+    print join("\t", @$_), "\n" for @done, oldest(@open)' "$runs" "${1:-0}"
 }
 # Run ids in a state, oldest first. `walked` holds the answer for whoever asks many times about one moment: `status`, `ls`, and
 # the process that serves the queue, which walks again for each look because its runs change while it works.
 ids() {
   local row rows
-  if [[ $1 = 'done' ]]; then rows=$(walk 'done'); elif [[ -n ${walked+set} ]]; then rows=$walked; else rows=$(walk -v 'done'); fi
+  if [[ -n ${walked+set} ]]; then rows=$walked; else rows=$(walk); fi
   # Read here, not by awk: one answer to a client asks ten times.
   while IFS= read -r row; do [[ $row = "$1"$'\t'* ]] && printf '%s\n' "${row##*$'\t'}"; done <<<"$rows"
   return 0
 }
-# What this host recorded for a run's files, in whole seconds, in `got`. Counted once: `durations.tsv` only grows.
+# What this host recorded for the test files a LIST names, in whole seconds, UNKNOWN for each it never saw, and on a second line
+# how many those are. No files (a typecheck) is one unknown.
+time_files() { # LIST UNKNOWN
+  touch "$root/durations.tsv"
+  # By name, not NR==FNR: a run with no files would read every recorded time as asked for.
+  awk -F'\t' -v unknown="$2" 'FILENAME==ARGV[1]{if($1!="")want[$1]=1;next} $1 in want{ms[$1]=$2} END{for(f in want){n++;if(f in ms)s+=ms[f]/1000;else{s+=unknown;u++}} print int(n?s:unknown); print n?u+0:1}' "$1" "$root/durations.tsv"
+}
+# The seconds of a run, in `got`. Counted once: `durations.tsv` only grows.
 seconds_of() {
   local dir=$runs/$1 unknown=300
   if [[ ! -s $dir/seconds ]]; then
     line_of "$dir/project"; case $got in unit) unknown=3;; system | acceptance) unknown=40;; esac
-    touch "$root/durations.tsv"
-    # By name, not NR==FNR: a run with no files (a typecheck) would read every recorded time as asked for.
-    awk -F'\t' -v unknown="$unknown" 'FILENAME==ARGV[1]{want[$1]=1;n++;next} $1 in want{ms[$1]=$2} END{for(f in want)s+=(f in ms)?ms[f]/1000:unknown; print int(n?s:unknown)}' "$dir/files" "$root/durations.tsv" >"$dir/seconds"
+    time_files "$dir/files" "$unknown" >"$dir/seconds"
   fi
   line_of "$dir/seconds" "$unknown"
 }
+# Whether each of a run's files has a recorded time and together they stay below `brief_seconds`: lines of `time_files` on fd 0.
+brief_time() { local seconds= unknown=; { read -r seconds; read -r unknown; }; [[ $unknown = 0 && $seconds -lt $brief_seconds ]]; }
+is_brief() { local got; seconds_of "$1"; brief_time 2>/dev/null <"$runs/$1/seconds"; }
 is_short() { local got; seconds_of "$1"; [[ $got -le ${2:-$short_seconds} ]]; }
 # A unit run of a few minutes may start beside the long ones of a host with no room, so nobody waits ten minutes for a one-minute
 # answer. One at a time, and only in memory that is free.
@@ -388,7 +401,7 @@ same_tree() { # ID PROJECT SHA
 # no room the running one that ends first. A run waits for every one of a higher rank and for none of a lower; among the
 # unranked a short one waits for short ones only. A run that is here already (ID) counts what came before it. One that
 # `next_run` passes over, because the host has as many of its kind as it takes, is before runs of its own kind only.
-ahead() { # short|any ROOM ID RANK (landing, urgent or -) PROJECT
+ahead() { # short|any ROOM ID RANK (landing, urgent or -) PROJECT BRIEF
   local id now order total=0 first= left own=2 mine kind seconds got over=" " places
   heavy_kind "${5:-unit}"; mine=$got
   for kind in typecheck tests; do [[ $kind != "$mine" ]] && heavy_full "$kind" && over="$over$kind "; done
@@ -420,7 +433,7 @@ ahead() { # short|any ROOM ID RANK (landing, urgent or -) PROJECT
     total=$((total + ${first:-20}))
   fi
   # A gate that keeps this host says nothing about its end; it is here five to ten minutes.
-  [[ $2 -lt 1 ]] && gate_runs && ! after_neighbour "${5:-unit}" && total=$((total + gate_seconds))
+  [[ $2 -lt 1 ]] && gate_runs && ! after_neighbour "${5:-unit}" "${6:-}" && total=$((total + gate_seconds))
   echo "$total"
 }
 # The next run: the oldest one that waited past `patience_seconds`, if no other unranked run is going on and no landing or
@@ -434,7 +447,7 @@ ahead() { # short|any ROOM ID RANK (landing, urgent or -) PROJECT
 # A heavy run that has to wait is passed over when waiting for this queue's own runs cannot help it, or while as many
 # heavy runs of its kind as the host takes are running; else it keeps its turn, so small runs do not take its memory for ever.
 next_run() {
-  local id project owner order busy r workers last seconds class now rank got overtake patient=yes spare= taken= pass=" " seat=yes others=yes
+  local id project owner order busy r workers last seconds class now rank got overtake patient=yes spare= taken= pass=" " seat=
   now=$(date +%s)
   line_of "$root/overtake-seconds"; overtake=$got; [[ $overtake =~ ^(0|[1-9][0-9]*)$ ]] || overtake=$overtake_seconds
   # Read once, not for each run that waits: this is asked every second, and a look goes through every run the host keeps.
@@ -444,17 +457,14 @@ next_run() {
   else for r in typecheck tests; do heavy_full "$r" && pass="$pass$r "; done; fi
   # Beside a gate a typecheck waits for all the memory its limit allows it, and the runs behind it go on.
   limits_memory && gate_runs && [[ $(spare_mb) -lt $((beside_typecheck_mb + gate_grows_mb)) ]] && pass="$pass typecheck "
-  # Where `beside-gate` counts, a run that may not start now is passed over for one that may. When none may, the first keeps its turn.
-  if [[ -n ${gate:-} ]] && seat_mb; then
-    beside_gate unit || seat=; beside_gate typecheck || others=
-    [[ -n $seat$others ]] || seat=yes others=yes
-  fi
+  # Where `beside-gate` counts, a run that may never start beside a gate is passed over for one that may.
+  [[ -z ${gate:-} ]] || ! seat_mb || seat=yes
   ids waiting | while read -r id; do
     # Its client may take it back this moment.
     { read -r project <"$runs/$id/project" && read -r owner <"$runs/$id/owner" && read -r order <"$runs/$id/order"; } 2>/dev/null || continue
     # Under the same limit it would end the same way.
     [[ -n ${gate:-} && -e $runs/$id/alone ]] && continue
-    if takes_seat "$project"; then [[ -n $seat ]] || continue; else [[ -n $others ]] || continue; fi
+    [[ -z $seat ]] || { takes_seat "$project" && is_brief "$id"; } || continue
     heavy_kind "$project"; [[ $pass = *" $got "* ]] && continue
     busy=0; set -- $taken; while [[ $# -gt 0 ]]; do [[ $1 = "$owner" ]] && busy=$((busy + $2)); shift 2; done
     last=$order; { read -r last <"$root/served/$owner"; } 2>/dev/null
@@ -689,7 +699,7 @@ drain() {
   trap stop_sampling EXIT
   # Asked to end, it ends between two looks at the queue, never between a run's start and the note of its pid.
   local ending=; trap 'ending=yes' TERM
-  local id lane l r used free want waited oldest disk gate last_gate='' holder got held room_is spare_is noted noted_at clock cores_is note_lines
+  local id lane l r used free want waited brief oldest disk gate last_gate='' holder got held room_is spare_is noted noted_at clock cores_is note_lines
   prune; lanes_after_restart 8>&- 9>&- >>"$root/drain.log" 2>&1; let_lanes_go 8>&- 9>&- >>"$root/drain.log" 2>&1
   # Only this process takes runs, so one that is taken and has no state was left by a queue killed in between. An empty state
   # is the same: a machine that went down with the write not on its disk (emi, 2026-12-24).
@@ -699,7 +709,7 @@ drain() {
   while :; do
     [[ -z $ending ]] || exit 0
     # A run that ends, or is taken back, during a look is seen by the next one, a second later at most: `take` still decides.
-    walked=$(walk -v 'done')
+    walked=$(walk)
     # A run whose process died with the host (a reboot) or that ended for lack of memory (`lost`) goes back to the queue once.
     for id in $(ids running); do
       if ! alive "$(cat "$runs/$id/pid" 2>/dev/null)" && [[ $(state_of "$id") = running ]]; then
@@ -707,7 +717,7 @@ drain() {
         if [[ -e $runs/$id/stop ]]; then echo 143 >"$runs/$id/rc"; set_state "$id" done; wake
         elif [[ -f $runs/$id/requeued ]]; then line_of "$runs/$id/lost" 72; echo "$got" >"$runs/$id/rc"; set_state "$id" done
         else line_of "$runs/$id/lost" 72; echo "$got" >"$runs/$id/requeued"; rm -f -- "$runs/$id/taken"; set_state "$id" waiting; fi
-        walked=$(walk -v 'done')
+        walked=$(walk)
       fi
     done
     gate=; if gate_runs; then holder=$(gate_holder); gate=${holder:-shards}; for r in $(ids running); do : >"$runs/$r/gate"; done; fi
@@ -733,7 +743,7 @@ drain() {
       [[ $disk -lt $min_disk_mb ]] && lane=
       # Its client may take it back at any moment, and a sum with nothing in it would end this queue.
       line_of "$runs/$id/order" ''; [[ -n $got ]] || continue
-      oldest=$((got / 1000)); line_of "$runs/$id/project"; measure_room "$got"; free=$room_is
+      oldest=$((got / 1000)); line_of "$runs/$id/project"; brief=; ! is_brief "$id" || brief=yes; measure_room "$got" "$brief"; free=$room_is
       want=$(cat "$runs/$id/want")
       waited=$(( $(date +%s) - oldest ))
       # A machine that is always busy still serves: one worker at low priority, memory permitting.
@@ -865,7 +875,7 @@ report() { # ID
   [[ -e $dir/requeued ]] && echo "repeated $(cat "$dir/requeued")"
   if [[ $(state_of "$id") = waiting ]] && gate_runs; then
     if { read -r since <"$dir/alone"; } 2>/dev/null; then since=$((since + alone_seconds - $(date +%s))); echo "ends-in $((since > 0 ? since : 0))"
-    elif ! beside_gate "$(cat "$dir/project")"; then echo "behind-gate $(behind_gate "$id")"; fi
+    elif ! beside_gate "$(cat "$dir/project")" "$(is_brief "$id" && echo yes)"; then echo "behind-gate $(behind_gate "$id")"; fi
   fi
   [[ $(state_of "$id") = waiting ]] && since=$(closed) && echo "closed $since"
   sed 's/^/event /' "$dir/events"
@@ -905,27 +915,30 @@ case $verb in
   # Main's newest script answers the older checkouts of main too (go_on_in_newest): in `status`, `started`, `wait`, `log` and
   # `ls` an argument or a line may be added at the end, never removed or moved.
   status)
-    walked=$(walk -v 'done')
-    space=$(room "${5:-unit}"); landing=${7:--}; heavy_waits "${5:-unit}" && space=0
-    echo "cores $(cores)"; echo "room $space"; echo "ahead-short $(ahead short "$space" "${1:-}" "$landing" "${5:-unit}")"; echo "ahead-any $(ahead any "$space" "${1:-}" "$landing" "${5:-unit}")"; echo "free-disk-mb $(disk_mb)"; echo "min-disk-mb $min_disk_mb"; echo "free-mb $(free_mb)"; echo "queued $(ids waiting | wc -l | tr -d ' ')"
+    walked=$(walk)
+    # The requested files arrive on fd 0.
+    wanted=$(cat); brief=; ! time_files <(printf '%s\n' "$wanted") 0 | brief_time || brief=yes
+    space=$(room "${5:-unit}" "$brief"); landing=${7:--}; heavy_waits "${5:-unit}" && space=0
+    echo "cores $(cores)"; echo "room $space"; echo "ahead-short $(ahead short "$space" "${1:-}" "$landing" "${5:-unit}" "$brief")"; echo "ahead-any $(ahead any "$space" "${1:-}" "$landing" "${5:-unit}" "$brief")"; echo "free-disk-mb $(disk_mb)"; echo "min-disk-mb $min_disk_mb"; echo "free-mb $(free_mb)"; echo "queued $(ids waiting | wc -l | tr -d ' ')"
     echo "running-workers $(for r in $(ids running); do cat "$runs/$r/workers"; done | awk '{s+=$1} END{print s+0}')"
     command -v flock >/dev/null || echo "lacks flock"
     if [[ -f $runs/${1:-none}/state ]]; then
       echo "known $(state_of "$1")"; echo "known-attempt $(cat "$runs/$1/attempt")"; echo "known-files $(wc -l <"$runs/$1/files" | tr -d ' ')"
       joinable "$1" && echo "joinable yes"
-      [[ $(state_of "$1") = waiting ]] && gate_runs && [[ $space -lt 1 ]] && ! after_neighbour "${5:-unit}" && echo "behind-gate $(behind_gate "$1")"
+      [[ $(state_of "$1") = waiting ]] && gate_runs && [[ $space -lt 1 ]] && ! after_neighbour "${5:-unit}" "$brief" && echo "behind-gate $(behind_gate "$1")"
     fi
     [[ -d $root/repo.git ]] && echo "tip $(git -C "$root/repo.git" rev-parse -q --verify refs/heads/main 2>/dev/null)"
     [[ -n ${2:-} ]] && git -C "$root/repo.git" cat-file -e "$2^{commit}" 2>/dev/null && echo "has-base yes"
-    gate_runs && ! beside_gate "${5:-unit}" && echo "gate yes"
+    gate_runs && ! beside_gate "${5:-unit}" "$brief" && echo "gate yes"
     echo "waiting-limit $waiting_limit"
     space=$(closed) && echo "closed $space"
     waiting_of "${3:-}" "${4:-}" | sed 's/^/mine /'
-    # The requested files arrive on fd 0; the times this host recorded for them go back.
-    wanted=$(cat); touch "$root/durations.tsv"
+    # The times this host recorded for them go back.
     printf '%s\n' "$wanted" | older_of "${1:-}" "${3:-}" "${5:-}" "${6:--}" "${4:-}"
     printf '%s\n' "$wanted" | same_tree "${1:-}" "${5:-}" "${8:--}"
     printf '%s\n' "$wanted" | awk -F'\t' 'NR==FNR{want[$1]=1;next} $1 in want{ms[$1]=$2} END{for(f in ms)print "ms " ms[f] " " f}' - "$root/durations.tsv"
+    # The client sends no test that runs jj to a host with another version of it than its own (tools.ts).
+    space=$(jj --no-pager --color=never --version 2>/dev/null); [[ $space =~ [0-9]+\.[0-9]+\.[0-9]+ ]]; echo "tool jj ${BASH_REMATCH[0]:-none}"
     exit 0;;
   submit)
     # ID SHA BASE OWNER PROJECT WANT FILES_BYTES WHOLE (the files of every host's part together) ATTEMPT NOTE (base64url, or -) RECORDING (NAME=value,… or -)
@@ -1032,13 +1045,13 @@ case $verb in
     [[ $(state_of "$1") = done ]] && rm -rf -- "${runs:?}/$1"
     state_of "$1";;
   ls)
-    walked=$(walk -v 'done')
+    walked=$(walk 10)
     read -r count size < <(packs); echo "repo.git: $size MB in $count packs; $(disk_mb) MB of disk free$(gate_runs && echo '; a landing gate runs here')"
-    echo "machine: load$(uptime | sed 's/.*average[s]*://'), $(cores) cores, $(free_mb) MB of memory free, room for $(room) workers"
-    since=$(closed) && echo "closed: this machine restarted at $since and nobody has opened its queue since, so nothing starts here"
+    echo "machine: load$(uptime | sed 's/.*average[s]*://'), $(cores) cores, $(free_mb) MB of memory free, room for $(room unit yes) workers"
+    since=$(closed) && echo "closed ($since): nothing starts here"
     disk_short
     # Not a pipe: with no ended run `ids` answers 1, and the client takes that for a host that did not answer.
-    summaries < <(ids running; ids waiting; ids 'done' | tail -n 10);;
+    summaries < <(ids running; ids waiting; ids 'done');;
   disk) start_drain; disk_short;; # a queue start is what lets idle lanes go
   drain) drain;;
   _run) run_one "$@";;

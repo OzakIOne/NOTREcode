@@ -170,6 +170,93 @@ export const accountsModelSettingsUpdate = defineOperation({
   error: AccountsError,
 })
 
+/** One model of a provider as its Allowed models row draws it. */
+export const ProviderModelRow = Schema.Struct({
+  /** As that provider's CLI names it (`claude-opus-5-6`, `opencode-go/kimi-k3`). */
+  id: Schema.String,
+  /** The provider's list names it, so a turn may run it: every model when nobody set a list. */
+  allowed: Schema.Boolean,
+  /** That provider's CLI lists it now; without a read, the ids this build keeps for it. */
+  offered: Schema.Boolean,
+  /** An alias row (`opus`): the exact id it resolves to in this catalog; `null` for an exact id. */
+  aliasOf: Schema.NullOr(Schema.String),
+})
+export type ProviderModelRow = typeof ProviderModelRow.Type
+
+export const ProviderModels = Schema.Struct({
+  kind: AccountKind,
+  /** The accounts of this provider that follow the list, whatever they were added before or after it. */
+  accounts: Schema.Array(AccountId),
+  /** `null`: nobody set a list, so every model this provider offers is allowed, including the ones it ships later. */
+  list: Schema.NullOr(Schema.Array(Schema.String)),
+  models: Schema.Array(ProviderModelRow),
+  counts: Schema.Struct({
+    allowed: Count,
+    offered: Count,
+    /** What that provider's CLI offers and the list leaves out: the models a person may still turn on. */
+    notAllowed: Count,
+    accounts: Count,
+  }),
+  /** Where the list bites beyond this app: Claude Code's own profile file, or this app alone. */
+  enforcedBy: Schema.Literals(['claude-profile', 'app']),
+  /** Enabled accounts of this provider whose CLI profile does not carry the list yet. */
+  outOfSync: Count,
+  /**
+   * Accounts whose CLI profile keeps settings this installation cannot prove it wrote: stopping the list cannot lift
+   * them from here, and a hand has to, so a person is told rather than promised the limit is gone.
+   */
+  leftInPlace: Schema.Struct({ accounts: Schema.Array(AccountId), keys: Schema.Array(Schema.String) }),
+  /** One sentence about what the last change left behind, for the panel to show; `null` when nothing was left. */
+  note: Schema.NullOr(Schema.String),
+})
+export type ProviderModels = typeof ProviderModels.Type
+
+export const ProviderRef = Schema.Struct({
+  kind: AccountKind.annotate({ description: 'The provider: `claude`, `codex`, `opencode`, `copilot`, `vibe` or `antigravity`.' }),
+})
+
+export const accountsModelsAllowed = defineOperation({
+  id: 'accounts.models.allowed',
+  kind: 'query',
+  exposure: ['ui'],
+  description:
+    "One provider's allowed models: the ids a person set (`ai-accounts.cli.<kind>.only`, which every account of that provider follows, the ones added later too), the ids that provider's CLI offers, which of those the list leaves out, the accounts it covers, where it bites beyond this app, and how many accounts still lack it. `list` null means nobody set one, so every model is allowed. Reads the recorded catalog only: no CLI starts. Read-only.",
+  input: ProviderRef,
+  output: ProviderModels,
+  error: AccountsError,
+})
+
+/** The whole list one change states, the ids it adds or takes out, or `every` on its own to take the list away. */
+const ProviderModelsChange = Schema.Struct({
+  kind: AccountKind.annotate({ description: 'The provider whose list changes: `claude`, `codex`, `opencode`, `copilot`, `vibe` or `antigravity`.' }),
+  only: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)).annotate({
+    description:
+      'The whole list, replacing the one that stands, in this order: what “Only selected” saves. With no list set it states one from nothing. Not with `allow`, `disallow` or `every`.',
+  }),
+  allow: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)).annotate({
+    description:
+      'Model ids to add to this provider’s list, in this order, as that CLI names them (an alias such as `opus` becomes the model it names). With no list set every model is already allowed, so it changes nothing.',
+  }),
+  disallow: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)).annotate({
+    description: 'Model ids to take out of this provider’s list. With no list set it starts from the models that provider’s CLI offers now.',
+  }),
+  every: Schema.optionalKey(Schema.Boolean).annotate({
+    description:
+      '`true`: take the list away, so every model this provider offers is allowed again, including the ones it ships later. Not with `only`, `allow` or `disallow`.',
+  }),
+})
+export const accountsModelsAllow = defineOperation({
+  id: 'accounts.models.allow',
+  kind: 'mutation',
+  idempotent: true,
+  exposure: ['admin'],
+  description:
+    "Changes which models one provider allows: states the whole list (`only`), adds ids, takes ids out, or takes the list away so every model is allowed again, including the ones a provider ships later. Every account of that provider follows the new list, the ones added later too. A change is a person's answer: an agent asks, and nothing is written until that answer, each call, and the card names every model it adds and takes away; a change that cannot be applied — two intents, a name no model resolves to, a list that would leave the provider allowing nothing — is refused before anyone is asked, with the way out. Answers the provider as accounts.models.allowed does. Runs only when the user asked.",
+  input: ProviderModelsChange,
+  output: ProviderModels,
+  error: AccountsError,
+})
+
 export const RecoveryEntry = Schema.Struct({
   account: AccountId,
   displayName: Schema.String,
@@ -210,6 +297,8 @@ export const accountPanelOperations = [
   accountsMove,
   accountsModelSettings,
   accountsModelSettingsUpdate,
+  accountsModelsAllowed,
+  accountsModelsAllow,
   accountsRecovery,
   accountsClearRefusal,
 ] as const

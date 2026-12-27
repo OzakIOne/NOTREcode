@@ -32,6 +32,8 @@ import {
   heldBy,
   type HostStatus,
   joins,
+  lacksVersion,
+  type Need,
   newestParts,
   ownRuns,
   type PartReport,
@@ -47,6 +49,7 @@ import {
 } from './detached.ts'
 import { Nightly } from './nightly.ts'
 import { isDenied } from './snapshot.ts'
+import { Tools } from './tools.ts'
 import { type RemoteWorker, withoutHeld } from './worker.ts'
 
 /**
@@ -296,6 +299,8 @@ const Sent = Schema.Struct({
   status: Schema.Array(Schema.String),
   /** When it was first sent, by this machine's clock: a move keeps its place in the queue. */
   sentAt: Schema.Number,
+  /** The files that may only go to a host with this machine's version of a tool, on a later move too. */
+  needs: Schema.Array(Schema.Struct({ tool: Schema.String, version: Schema.String, files: Schema.Array(Schema.String) })),
   parts: Schema.Array(Schema.Struct({ workerId: Schema.String, files: Schema.Array(Schema.String), workers: Schema.Number, expectedSeconds: Schema.Number })),
 })
 type Sent = typeof Sent.Type
@@ -310,6 +315,7 @@ interface Moves {
   /** `status` for this request: what the host has, seen by its owner. */
   readonly status: ReadonlyArray<string>
   readonly landing: boolean
+  readonly needs: ReadonlyArray<Need>
   /** The snapshot it tests. */
   readonly sha: string
   readonly put: (
@@ -538,7 +544,7 @@ export const detached = Effect.fn('detached tests')(function* (asked: ReadonlyAr
           )
         if (part.closed !== undefined)
           yield* Console.error(
-            `[${part.workerId}] this run waits: the machine restarted at ${part.closed}, and its queue stays closed until somebody opens it (tooling/test-remote/README.md, "closed after a restart"). ${
+            `[${part.workerId}] this run waits: the queue there is closed (${part.closed}), and nothing starts until it opens (tooling/test-remote/README.md, "A closed host"). ${
               pauses.kept.length > 1 ? '`wait` sends the run to an open host that has room for it.' : 'It stays: that is the only host it may use.'
             }`,
           )
@@ -745,6 +751,27 @@ export const detached = Effect.fn('detached tests')(function* (asked: ReadonlyAr
 
     return yield* run.pipe(Effect.ensuring(release))
   })
+  /**
+   * Which of these files run a tool that some host may have in another version. Nothing is read when every host answered with
+   * this machine's version, and a machine without the tool has none to compare with.
+   */
+  const needsOf = Effect.fn('detached needs')(function* (project: string, files: ReadonlyArray<string>, hosts: ReadonlyArray<HostStatus>) {
+    const needs = yield* Effect.forEach(Tools.compared, tool =>
+      Effect.gen(function* () {
+        const version = Tools.versionIn(yield* execText({ binary: tool, args: ['--version'] }).pipe(Effect.orElseSucceed(() => '')))
+        if (version === undefined || (hosts.length === parsed.workers.length && hosts.every(host => host.tools.get(tool) === version))) return []
+        // These two pick their unit files on the host.
+        if (wholeTree.has(project)) return project === 'preflight' || project === 'precheck' ? [{ tool, version, files }] : []
+        const read = (file: string) => fs.readFileString(path.resolve(file)).pipe(Effect.orElseSucceed(() => ''))
+        const running = yield* Tools.filesNaming({ tool, files, read })
+
+        // A run that records stays on one host, whole.
+        return running.length === 0 ? [] : [{ tool, version, files: recording === '' ? running : files }]
+      }),
+    )
+
+    return needs.flat()
+  })
   /** The runs this command sent or joined: a later part of it never takes them for an older version. */
   const own = new Set<string>()
   const sendAlone = Effect.fn('detached submit')(function* (snapshot: Snapshot, words: ReadonlyArray<string>, note = '', owner = env.owner) {
@@ -847,14 +874,11 @@ export const detached = Effect.fn('detached tests')(function* (asked: ReadonlyAr
       // Newer than any part a host nobody asked still holds (paused, or not answering): the verdict reads the newest only.
       // In milliseconds: a run sent again within the second of the one it replaces is another attempt.
       const attempt = Math.max(asked, ...held.map(part => part.attempt + 1))
-      if (held.length > 0)
-        yield* Console.error(`[remote] replacing the earlier run of these files: ${fresh ? 'asked with --fresh' : 'it can give no whole answer'}`)
       const drop = (of: (workerId: string) => number | undefined) =>
         everyWorker(pauses.kept, worker => {
           const old = of(worker.workerId)
           return old === undefined ? Effect.void : call(worker, ['drop', id, String(old)])
         })
-      yield* drop(workerId => held.find(part => part.workerId === workerId)?.attempt)
       const withDisk = free.filter(host => !host.diskFull)
       const open = withDisk.filter(host => host.closed === undefined)
       // With no open host it waits on a closed one, as behind a gate.
@@ -875,16 +899,48 @@ export const detached = Effect.fn('detached tests')(function* (asked: ReadonlyAr
           tried: full,
         })
       }
+      const needs = yield* needsOf(project, files, hosts)
+      const refuses = (host: HostStatus, file: string) => lacksVersion(host, needs, file)
+      const has = (host: HostStatus, tool: string) => {
+        const version = host.tools.get(tool) ?? 'none'
+        return `${host.workerId} has ${version === 'none' ? `no ${tool}` : `${tool} ${version}`}`
+      }
+      // What no open host may take waits on a closed one that may.
+      const stranded = files.filter(file => usable.every(host => refuses(host, file)))
+      const later = withDisk.filter(host => !usable.includes(host) && stranded.some(file => !refuses(host, file)))
+      const nowhere = stranded.filter(file => later.every(host => refuses(host, file)))
+      if (nowhere.length > 0) {
+        const wanted = needs.filter(need => need.files.includes(nowhere[0] ?? ''))
+        return yield* new NoHostTakesIt({
+          message: `nothing was sent: ${wanted.map(need => `${need.tool} is run by ${String(need.files.length)} of these files, this machine has ${need.version}, and no host with a place left has that version (${hosts.map(host => has(host, need.tool)).join(', ')})`).join('; ')}`,
+          hint: `Send it again when a host with that version has a place (\`node --run test:remote -- ls\`), or send the other files alone. The first that has to wait: ${nowhere[0] ?? ''}`,
+          tried: hosts.map(host => host.workerId),
+        })
+      }
+      // Only now: a refusal above leaves the earlier run where it is.
+      if (held.length > 0)
+        yield* Console.error(`[remote] replacing the earlier run of these files: ${fresh ? 'asked with --fresh' : 'it can give no whole answer'}`)
+      yield* drop(workerId => held.find(part => part.workerId === workerId)?.attempt)
+      for (const need of needs)
+        for (const host of usable.filter(candidate => need.files.some(file => refuses(candidate, file))))
+          yield* Console.error(
+            `[remote] ${has(host, need.tool)} and this machine ${need.version}: ${need.files.length === 1 ? '1 file that runs it goes' : `${String(need.files.length)} files that run it go`} to another host`,
+          )
       for (const host of withDisk)
         if (host.closed !== undefined)
           yield* Console.error(
-            `[remote] the queue of ${host.workerId} is closed since the machine restarted at ${host.closed}: ${open.length > 0 ? 'it gets no part of this run' : 'this run waits there until somebody opens it'}`,
+            `[remote] the queue of ${host.workerId} is closed (${host.closed}): ${later.includes(host) ? 'the files that only it may take wait there until it opens' : open.length > 0 ? 'it gets no part of this run' : 'this run waits there until it opens'}`,
           )
       for (const workerId of full)
         yield* Console.error(`[remote] ${workerId} takes nothing new: its disk is nearly full. \`node --run test:remote -- ls\` says who holds the space`)
       // Two hosts that record would each send their own version of a file both rewrite (the command budgets).
-      const roomiest = [...usable].sort((left, right) => right.room - left.room || left.queued - right.queued).slice(0, 1)
-      const parts = planParts({ files, hosts: recording === '' ? usable : roomiest }).map(part => {
+      const candidates = [...usable, ...later]
+      const mayTake = (host: HostStatus, file: string) => !refuses(host, file) && (usable.includes(host) || stranded.includes(file))
+      const roomiest = candidates
+        .filter(host => files.every(file => mayTake(host, file)))
+        .sort((left, right) => right.room - left.room || left.queued - right.queued)
+        .slice(0, 1)
+      const parts = planParts({ files, hosts: recording === '' ? candidates : roomiest, refuses: (host, file) => !mayTake(host, file) }).map(part => {
         if (wholeTree.has(project)) return { ...part, workers: wholeTreeWorkers }
         return project === 'unit' ? part : { ...part, workers: Math.min(heavyWorkers, part.workers) }
       })
@@ -903,6 +959,7 @@ export const detached = Effect.fn('detached tests')(function* (asked: ReadonlyAr
         rank,
         status,
         sentAt: yield* Clock.currentTimeMillis,
+        needs,
         parts,
       }
       const put = putter(sent, replaced)
@@ -921,7 +978,7 @@ export const detached = Effect.fn('detached tests')(function* (asked: ReadonlyAr
         if (answers.some(answer => answer._tag === 'Success' && answer.success.trim() === 'replaced'))
           yield* Console.error(`[remote] ${old} was an older version of this change and had not started: this run replaces it (--keep-older keeps both)`)
       }
-      moves = { id, attempt, status, landing, sha: snapshot.sha, parts, put }
+      moves = { id, attempt, status, landing, needs, sha: snapshot.sha, parts, put }
     }
     own.add(answering)
     yield* Console.error(
@@ -967,7 +1024,7 @@ export const detached = Effect.fn('detached tests')(function* (asked: ReadonlyAr
         const hosts = (yield* everyWorker(pauses.kept, candidate =>
           call(candidate, moves.status, list).pipe(Effect.map(answer => parseStatus(candidate.workerId, answer))),
         )).flatMap(outcome => (outcome._tag === 'Success' ? [outcome.success] : []))
-        const freer = freerHost({ from: part.workerId, files: part.files, hosts, landing: moves.landing })
+        const freer = freerHost({ from: part.workerId, files: part.files, hosts, landing: moves.landing, needs: moves.needs })
         const here = hosts.find(host => host.workerId === part.workerId)
         if (freer === undefined || here === undefined) continue
         const move = Effect.gen(function* () {
@@ -975,7 +1032,7 @@ export const detached = Effect.fn('detached tests')(function* (asked: ReadonlyAr
           if (released !== 'released') return undefined
           yield* Console.error(
             here.closed !== undefined
-              ? `[remote] the queue of ${part.workerId} is closed since the machine restarted at ${here.closed}: this run goes to ${freer.workerId}`
+              ? `[remote] the queue of ${part.workerId} is closed (${here.closed}): this run goes to ${freer.workerId}`
               : here.behindGate >= behindGateSeconds
                 ? `[remote] a landing gate has kept this run waiting on ${part.workerId} for ${String(Math.round(here.behindGate / 60))} minutes: it goes to ${freer.workerId}`
                 : `[remote] ${part.workerId} is still busy: this run goes to ${freer.workerId}`,
@@ -1010,7 +1067,16 @@ export const detached = Effect.fn('detached tests')(function* (asked: ReadonlyAr
       : undefined
     if (sent !== undefined && pauses.kept.length > 1)
       yield* settle(
-        { id, attempt: sent.attempt, status: sent.status, landing: sent.rank === 'landing', sha: sent.sha, parts: sent.parts, put: putter(sent, []) },
+        {
+          id,
+          attempt: sent.attempt,
+          status: sent.status,
+          landing: sent.rank === 'landing',
+          needs: sent.needs,
+          sha: sent.sha,
+          parts: sent.parts,
+          put: putter(sent, []),
+        },
         until,
         false,
       )

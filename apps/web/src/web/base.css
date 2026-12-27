@@ -171,13 +171,6 @@
 #app:empty,
 #thread-view > section:empty {
   flex: 1 1 0px;
-  min-height: 55vh;
-  /* The same 8 px edge on both sides as the arrangement has: an auto-width block in a plain container would add its
-     margins to the full width and run the last block off the right edge, with no corner. */
-  width: auto;
-  max-width: calc(100% - 16px);
-  margin: 8px;
-  border-radius: var(--notre-radius-lg);
   background-image: linear-gradient(
     to right,
     color-mix(in srgb, var(--notre-color-bg-muted) 60%, transparent) 0 var(--notre-drawn-rail-width),
@@ -189,6 +182,30 @@
     color-mix(in srgb, var(--notre-color-bg-muted) 45%, transparent) calc(var(--notre-drawn-rail-width) + 16px + var(--notre-drawn-dock-width)) 100%
   );
   background-repeat: no-repeat;
+}
+/* A panel's skeleton is a card inside the panel, at the same 8 px edge as the arrangement: an auto-width block in a plain
+   container would add its margins to the full width and run the last block off the right edge, with no corner. */
+#thread-view > section:empty {
+  min-height: 55vh;
+  width: auto;
+  max-width: calc(100% - 16px);
+  margin: 8px;
+  border-radius: var(--notre-radius-lg);
+}
+/* The page's skeleton is the shell's box, not a card inside it: 8 px in and 55vh tall, it moved 0.0063 when the shell
+   took its place (`load-steady.system`: 8,8 1264×440 -> 0,0 1280×800, the largest shift left on every reload), and its
+   margin escaped the body, which laid the page out 8 px taller than the window (808 over 800). So its box is the shell's
+   own — the shell's height (`chrome.ts`), the 8 px as padding — and only its drawing changes when the shell arrives. */
+#app:empty {
+  box-sizing: border-box;
+  min-height: var(--app-height, 100dvh);
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 8px;
+  border-radius: 0;
+  /* The bands fill the 8 px padding: they then run from the window's edge, where the shell draws its rail (60 px) and its
+     list (a 320 px column), instead of starting 8 px in as they did when the 8 px was a margin (pictures: start-cut). */
 }
 /* A phone draws one column, never the desktop's three: the rail folds into the bottom bar there. */
 @media (max-width: 767px) {

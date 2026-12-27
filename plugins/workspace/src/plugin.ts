@@ -27,6 +27,7 @@ import { makeJj } from './jj.ts'
 import { gitLockLeftovers } from './git-lock-leftovers.ts'
 import { jjFetchGuard } from './jj-fetch-guard.ts'
 import { jjWorkspaceLeftovers } from './jj-leftovers.ts'
+import { makePoolStore } from './pool-store.ts'
 import { WorkspaceLeftovers } from './leftover-actions.ts'
 import { entries as catalogRows } from './exposures.ts'
 import { shellTrailerContributions } from './shell-trailers.ts'
@@ -35,9 +36,14 @@ import { makeRecipeStore, makeStore, migrationLedger, migrations } from './store
 import { startContributions } from './start.ts'
 import {
   changesCard,
+  historyTab,
   landCommand,
   missingWorkspaceNotice,
   pullRequestPanel,
+  pullRequestsPanel,
+  pullRequestsPhonePlace,
+  pullRequestsTab,
+  repositoryPullRequestPanel,
   revisionChip,
   revisionCodeChip,
   revisionCommitChip,
@@ -52,6 +58,9 @@ import {
 const LandingCompletion = Schema.Struct({ id: Schema.String, status: Schema.String })
 const decodeLandingCompletion = Schema.decodeUnknownOption(LandingCompletion)
 
+import type { ForgeSetting } from './pull-requests.ts'
+import { repositoryPullRequestContributions, repositoryPullRequestExposures } from './repository-pull-requests.ts'
+import { pullRequestLedger } from './pull-request-fetch.ts'
 import { vcsHistoryContributions } from './vcs-history.ts'
 import { type AutoWorkspace, workspaceContributions } from './workspaces.ts'
 
@@ -114,13 +123,13 @@ export interface WorkspaceOptions {
   readonly cloneTimeoutMs?: number
   /**
    * `thread.pullRequest.open` and `thread.pullRequest.list`. Absent keeps publishing off: the operations refuse with the
-   * one config command that turns them on. `secret` is a `secret:ALIAS` reference resolved server-side, never a token.
+   * one config command that turns them on. Each forge has its own `secret:ALIAS` reference, resolved server-side and
+   * sent to that forge only, never a token, and its own API origin.
    */
   readonly pullRequests?:
     | {
-        readonly secret: string
-        /** Default `https://api.github.com`; tests replay a recorded fixture through their own transport. */
-        readonly apiBase?: string | undefined
+        readonly github?: ForgeSetting | undefined
+        readonly gitlab?: ForgeSetting | undefined
         /** The transport; the fetch client by default. */
         readonly http?: HttpClient.HttpClient | undefined
       }
@@ -196,8 +205,7 @@ export const workspacePlugin = (options: WorkspaceOptions = {}) =>
         options.pullRequests === undefined
           ? undefined
           : {
-              secret: options.pullRequests.secret,
-              apiBase: options.pullRequests.apiBase,
+              forges: { github: options.pullRequests.github, gitlab: options.pullRequests.gitlab },
               http: options.pullRequests.http ?? Context.get(yield* Layer.build(FetchHttpClient.layer), HttpClient.HttpClient),
             }
 
@@ -251,6 +259,7 @@ export const workspacePlugin = (options: WorkspaceOptions = {}) =>
         // The harness catalog's workspace, vcs and project rows, next to the plugin that owns them (composition wave 6c):
         // `defaults: true` keeps their `harnessDefault` mark, so `mcp.defaultExposures: false` still drops them.
         whenLoaded(exposeTools({ name: 'workspace-catalog', defaults: true, entries: catalogRows })),
+        whenLoaded(exposeTools({ name: 'workspace-repository-pull-requests', defaults: true, entries: repositoryPullRequestExposures })),
         ...workspaceContributions({
           store,
           recipes: makeRecipeStore(sql),
@@ -266,6 +275,14 @@ export const workspacePlugin = (options: WorkspaceOptions = {}) =>
           setupTimeoutMs: options.setupTimeoutMs ?? 10 * 60_000,
           landedVerdicts,
           pullRequests,
+        }),
+        ...repositoryPullRequestContributions({
+          jj,
+          git,
+          fs,
+          path,
+          forges: pullRequests?.forges ?? {},
+          http: pullRequests?.http,
         }),
         // The landing board: every project's workspaces, what each needs to land, and a project's Land all.
         ...landingContributions({ store, jj, git, fs, announceAutoLanding }),
@@ -288,7 +305,7 @@ export const workspacePlugin = (options: WorkspaceOptions = {}) =>
         // An agent's message carries the revision it was written against, so a file it names opens as it read then.
         ...messageAnchors.map(whenLoaded),
         // Its leftover kinds: contributed only when the leftovers plugin is in the generation too.
-        ...jjWorkspaceLeftovers({ jj, fs, path, spawner, home: options.home }),
+        ...jjWorkspaceLeftovers({ jj, fs, path, spawner, home: options.home, pool: makePoolStore(sql) }),
         ...gitLockLeftovers({ jj, fs, path, spawner }),
         // `notre doctor` warns when a fetch in a known repository would drop commits agents still hold.
         jjFetchGuard({ jj, fs }),
@@ -296,14 +313,29 @@ export const workspacePlugin = (options: WorkspaceOptions = {}) =>
         ...WorkspaceLeftovers.land({ jj }),
         ...WorkspaceLeftovers.abandon({ jj }),
         // The VCS graph: one repository's history and its writes, through git, or jj when the repository is jj's.
-        ...vcsHistoryContributions({ jj, git, fs, path, jjBackend: options.vcsJj ?? true, snapshotDirectory: options.snapshotDirectory, landedVerdicts }),
+        ...vcsHistoryContributions({
+          jj,
+          git,
+          fs,
+          path,
+          jjBackend: options.vcsJj ?? true,
+          snapshotDirectory: options.snapshotDirectory,
+          landedVerdicts,
+          pullRequests,
+          pullRequestLedgerFile: yield* pullRequestLedger,
+        }),
         // Its panels, chips and card, added by id: workspace never depends on the layout package.
         contributeUi({
           plugin: 'workspace',
           entries: [
             pullRequestPanel,
+            pullRequestsPanel,
+            pullRequestsPhonePlace,
+            repositoryPullRequestPanel,
             vcsHistoryPanel,
             workspacesPanel,
+            pullRequestsTab,
+            historyTab,
             workspaceChip,
             turnLand,
             revisionChip,
@@ -321,8 +353,8 @@ export const workspacePlugin = (options: WorkspaceOptions = {}) =>
 
 /** The VCS graph's own entries: its panel and the timeline's revision chips, every one when no slot is asked. */
 const vcsSlotEntries = (input: { readonly entries: ReadonlyArray<unknown>; readonly slot: string | undefined }): ReadonlyArray<unknown> => {
-  if (input.slot === undefined) return [...input.entries, vcsHistoryPanel, revisionChip, revisionCodeChip]
-  return [...input.entries, ...[revisionChip, revisionCodeChip].filter(item => item.slot === input.slot)]
+  if (input.slot === undefined) return [...input.entries, pullRequestsPanel, pullRequestsPhonePlace, vcsHistoryPanel, revisionChip, revisionCodeChip]
+  return [...input.entries, ...[revisionChip, revisionCodeChip, pullRequestsPhonePlace].filter(item => item.slot === input.slot)]
 }
 
 /**
@@ -351,7 +383,15 @@ export const vcsGraphPlugin = (
         // The harness catalog's workspace, vcs and project rows, next to the plugin that owns them (composition wave 6c):
         // `defaults: true` keeps their `harnessDefault` mark, so `mcp.defaultExposures: false` still drops them.
         whenLoaded(exposeTools({ name: 'workspace-catalog', defaults: true, entries: catalogRows })),
-        ...vcsHistoryContributions({ jj, git, fs, path, jjBackend: options.vcsJj ?? true, snapshotDirectory: options.snapshotDirectory }),
+        ...vcsHistoryContributions({
+          jj,
+          git,
+          fs,
+          path,
+          jjBackend: options.vcsJj ?? true,
+          snapshotDirectory: options.snapshotDirectory,
+          pullRequestLedgerFile: yield* pullRequestLedger,
+        }),
         ...cloneContributions(cloneDependencies({ spawner, fs, path, options })),
         contributeEach({
           select: operation => operation.id === 'ui.contributions',

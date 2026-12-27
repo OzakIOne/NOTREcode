@@ -40,13 +40,13 @@ A proposal carries `proof: { before, after }` and `evidence` (the friction event
 
 ## Collectors
 
-| Collector     | Signal key                                                                      | Mechanism                                                                                                             |
-| ------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `failures`    | `failure:<operation>:<error tag>`                                               | `contributeEach` `around` (band `outermost`) on every mutation (queries with `collectors.queries`) except `improve.*` |
-| `slow`        | `slow:<operation>`                                                              | the same wrapper; a success slower than `slowMs` (default 30 s, kernel `Clock`, so `TestClock` drives it)             |
-| `runs`        | `approval-rejected:runs.reject:<run kind>`, `run-retried:runs.retry:<run kind>` | `around` on `runs.reject` / `runs.retry`, only when the runs plugin is loaded                                         |
-| `corrections` | `correction:messages.send:<theme>`                                              | `around` on `messages.send`: a human message right after an agent's, lexical themes on its first 400 chars            |
-| (no switch)   | `failure:shell:<kind>`                                                          | `agent-runtimes` reports the shell calls of a CLI turn: the kind only, never the command or its output                |
+| Collector     | Signal key                                                                      | Mechanism                                                                                                                                        |
+| ------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `failures`    | `failure:<operation>:<error tag>`                                               | `contributeEach` `around` (band `outermost`) on every mutation (queries with `collectors.queries`) except `improve.*`                            |
+| `slow`        | `slow:<operation>`                                                              | the same wrapper; a success slower than `slowMs` (default 30 s, kernel `Clock`, so `TestClock` drives it)                                        |
+| `runs`        | `approval-rejected:runs.reject:<run kind>`, `run-retried:runs.retry:<run kind>` | `around` on `runs.reject` / `runs.retry`, only when the runs plugin is loaded                                                                    |
+| `corrections` | `correction:messages.send:<theme>`                                              | `around` on `messages.send`: a human message after an agent's (mails and wakes between them do not count), lexical themes on its first 400 chars |
+| (no switch)   | `failure:shell:<kind>`                                                          | `agent-runtimes` reports the shell calls of a CLI turn: the kind only, never the command or its output                                           |
 
 A shell kind is one of `no-matches-found`, `command-not-found`, `no-such-column`, `unknown-option`, `parse-error` and `no-such-file` (`plugins/agent-runtimes/src/shell-failures.ts`). The first is counted even when the CLI reports success, because a later command of the same line hides it. The calls of a CLI's own subagents are not counted. Switching this plugin off stops the counting.
 
@@ -81,6 +81,18 @@ The model half of a review spends money, so it is charged to the plugin's own pa
 ## Cost
 
 Loaded, every mutation gains one `around` wrapper (two clock reads); queries stay on the direct path unless `collectors.queries`. Nothing is written unless a call fails or is slow. Not loaded, nothing.
+
+Measured on 2026-12-26 (emi, Node 24.22.3, Linux x64; the median of the time per call, the plugin on and off in turn):
+
+| Call                             | Off     | On     |
+| -------------------------------- | ------- | ------ |
+| a mutation that succeeds         | 3.6 µs  | 6.9 µs |
+| a query                          | 8.0 µs  | 8.0 µs |
+| a mutation that fails (recorded) | 11.8 µs | 198 µs |
+
+With the ledger full (5,000 events) a recorded failure takes about 256 µs.
+
+A person's message that follows an agent's is also compared with the complaint words. That check alone, on made-up messages (same machine and day): 2 µs for 20 characters, 12 µs for 400, 81 µs for 10,000, 0.75 ms for 100,000 and 9 ms for a million. Only the first 400 characters are compared; the rest of the time goes into joining the white space of the whole text first. A hit is then recorded, which costs what a recorded failure does, plus 1.2 ms for the excerpt of a text of 100,000 characters.
 
 ## Provenance
 

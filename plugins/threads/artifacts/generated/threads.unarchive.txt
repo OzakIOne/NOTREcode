@@ -2,7 +2,7 @@
 
 $ notre threads unarchive --help
 DESCRIPTION
-  Restore an archived thread. Runs only when the user asked.
+  Restore an archived thread. `also` names what stayed off since it was archived (automations). Runs only when the user asked.
 
 Calls threads.unarchive (changes state).
 

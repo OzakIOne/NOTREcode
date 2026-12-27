@@ -1,6 +1,6 @@
 import { captureProcess } from '@notrecode/kernel/bounded-output'
 import { ContentHash } from '@notrecode/kernel/hash'
-import { redactText } from '@notrecode/runtime-contracts/text'
+import { redactText } from '@notrecode/runtime-contracts/redaction'
 import { Effect, Result, Schema } from 'effect'
 import type { CommandRead } from './contracts.ts'
 

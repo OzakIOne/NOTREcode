@@ -4,6 +4,7 @@ import type { Pending } from './attachments.ts'
 import { agentReads, type QueuedAttachment } from '@notrecode/web-plugin/agent-reads'
 import { describeError } from '@notrecode/web-plugin/errors'
 import type { KernelClient } from '@notrecode/web-plugin/client'
+import { viewer } from '@notrecode/web-plugin/viewer'
 import type { QueueChange } from './queue-change.ts'
 import { restoredFiles } from './paste-restore.ts'
 
@@ -94,8 +95,9 @@ const runQueueChange = (
             })),
       ),
     Retry: () => send,
-    // The person asked to stop it: a turn that hung never reaches the boundary a plain stop waits for, so it is forced.
-    StopAndSend: change => Effect.andThen(agentReads.of().interrupt(client, { runId: change.runId, force: true }), send),
+    // The person asked to stop it: a turn that hung never reaches the boundary a plain stop waits for, so it is forced. A
+    // guest may not force a stop, so theirs is a plain one.
+    StopAndSend: change => Effect.andThen(agentReads.of().interrupt(client, { runId: change.runId, force: !viewer.guest() }), send),
     Transfer: change => Effect.as(agentReads.of().queue.transfer(client, { ...target, toThreadId: change.toThreadId }), done),
     SendAgain: () =>
       dialogs

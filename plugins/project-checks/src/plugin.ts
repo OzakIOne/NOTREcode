@@ -2,7 +2,7 @@ import { agentStopCheck } from '@notrecode/agent-loop/seams'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
 import { minIdPrefix, resolveIdPrefix } from '@notrecode/kernel/id-prefix'
-import { CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, type Invocation, Participants, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -466,7 +466,7 @@ export const projectChecksPlugin = (options: ProjectChecksOptions = {}) =>
                     Effect.gen(function* () {
                       const invocation = yield* CurrentInvocation
                       // A person decides for themselves; the gate holds agents and automations to the receipt.
-                      if (invocation.participant.kind === 'human') return Verdict.allow
+                      if (Participants.actsAsPerson(invocation.participant)) return Verdict.allow
                       const field = Option.getOrUndefined(decodeThreadField(input))
                       const threadId = field?.threadId ?? field?.thread ?? invocation.scope.thread
                       if (threadId === undefined) return Verdict.allow

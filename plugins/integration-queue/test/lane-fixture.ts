@@ -6,7 +6,6 @@ import { makeLandingLane } from '../src/landing-lane.ts'
 import { heldIn, makeLandingLedger } from '../src/landing-ledger.ts'
 import { makeLandingPush } from '../src/landing-push.ts'
 import { makeLandingVerdicts } from '../src/landing-verdicts.ts'
-import { makeNextPush, type NextPush } from '../src/next-push.ts'
 import { type ProgramGate, programGates } from './program-gates.ts'
 import { readyFolder, withoutMaintenance } from './ready-folder.ts'
 import { gitRunner, makeRepositories } from './ready-repositories.ts'
@@ -71,6 +70,12 @@ export const fixture = Effect.gen(function* () {
   const ledger = yield* makeLandingLedger({ directory: queue })
   const sent: Array<string> = []
   const answers: Array<string> = []
+  const runToEnd = (argv: ReadonlyArray<string>) =>
+    spawner.spawn(ChildProcess.make('bash', [...argv], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })).pipe(
+      Effect.flatMap(handle => handle.exitCode),
+      Effect.scoped,
+      Effect.ignore,
+    )
   const lane = (
     options: {
       readonly deleteLanded?: {
@@ -81,18 +86,21 @@ export const fixture = Effect.gen(function* () {
         readonly jjRepo: string
         readonly replaced: string
         readonly localNames: string
+        readonly untouched: ReadonlyArray<string>
       }
+      /** The delete-landed hook is started as in the queue, and the lane does not wait for it. */
+      readonly hookBeside?: boolean
       /** The lander never answers a script that holds this text. */
       readonly unanswered?: string
       readonly spareFailed?: (why: string) => Effect.Effect<void>
       /** Runs where the lane copies its gate's records to the fleet: after its push, before the row that records it. */
       readonly records?: Effect.Effect<void>
       /** Its number and what it shares with the other lane; alone on lane 1 without it. */
-      readonly beside?: { readonly lane: number; readonly nextPush: NextPush; readonly stack?: { readonly candidates: LaneCandidates; readonly lines: number } }
+      readonly beside?: { readonly lane: number; readonly stack?: { readonly candidates: LaneCandidates; readonly lines: number } }
     } = {},
   ) =>
     Effect.gen(function* () {
-      const { lane, nextPush, stack } = options.beside ?? { lane: 1, nextPush: yield* makeNextPush(), stack: undefined }
+      const { lane, stack } = options.beside ?? { lane: 1, stack: undefined }
       const pusher = yield* makeLandingPush({
         directory: queue,
         repo: path.join(queue, 'git'),
@@ -107,7 +115,6 @@ export const fixture = Effect.gen(function* () {
         directory: queue,
         ledger,
         pusher,
-        nextPush,
         stack,
         verdicts: makeLandingVerdicts({ ledger, guard: Option.none(), main: '', spare: options.spareFailed !== undefined }),
         lane,
@@ -134,6 +141,8 @@ export const fixture = Effect.gen(function* () {
         logFile: path.join(root, 'land-queue.log'),
         spareFailed: Option.fromNullishOr(options.spareFailed),
         deleteLanded: Option.fromNullishOr(options.deleteLanded),
+        // To its end, so a test reads what the hook did once the lane is done.
+        background: options.hookBeside === true ? undefined : ({ argv }) => runToEnd(argv),
       })
     })
   const events = (seq: number) => Effect.map(ledger.rows, rows => Array.filter(rows, row => row.seq === seq).map(row => `${row.state} ${row.detail}`))
@@ -182,6 +191,8 @@ export const fixture = Effect.gen(function* () {
     lander,
     detached,
     lane,
+    /** Runs `bash` with `argv` and waits for its end, whatever its exit. */
+    runToEnd,
     events,
     sent,
     /** What the lander's scripts answered the lane, oldest first. */

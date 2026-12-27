@@ -20,8 +20,8 @@ import { buildWeb, platform, runNotre, startOwnedServe } from '@notrecode/web-te
  */
 
 const cliEntry = `${import.meta.dirname}/../../cli/src/main.ts`
-/** The `localOnly` field where a contract declares it: the key, then its schema, then the start of its description. */
-const watchedField = /\blocalOnly(?=:[^{}]{0,200}\{\s*description:\s*["'`]Only this installation\\?'s own threads)/gu
+/** The `localOnly` field of the `threads.watch` input, where its contract is declared: the id, the kind, then the fields. */
+const watchedField = /(["'`]threads\.watch["'`],\s*kind:[\s\S]{0,400}?)\blocalOnly(?=:)/gu
 
 const Manifest = Schema.fromJsonString(
   Schema.Struct({ build: Schema.String, shell: Schema.String, stylesheet: Schema.NullOr(Schema.String), views: Schema.Record(Schema.String, Schema.String) }),
@@ -52,7 +52,7 @@ const olderBuild = (options: { readonly from: string; readonly to: string }) =>
     let edited = 0
     for (const chunk of chunks) {
       const code = yield* fs.readFileString(chunk)
-      const renamed = code.replace(watchedField, 'ownOnly')
+      const renamed = code.replace(watchedField, '$1ownOnly')
       if (renamed === code) continue
       yield* fs.writeFileString(chunk, renamed)
       edited += 1

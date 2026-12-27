@@ -1,6 +1,7 @@
 import { Secrets } from '@notrecode/runtime-contracts/secrets'
 import { Effect, Option, Schema } from 'effect'
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http'
+import { forgeGitAccess, type ForgePullRequest } from './pull-request-fetch.ts'
 import { pullRequestAlias, PullRequestRefused, type PullRequestSummary } from './pull-request-contracts.ts'
 
 const GitHubPullRequest = Schema.Struct({
@@ -28,6 +29,42 @@ const convert = (pr: GitHubPullRequest): PullRequestSummary => ({
 /** A bounded, single-line slice of a response body: enough to say why, never a wholesale payload. */
 const detail = (body: string) => body.replace(/\s+/gu, ' ').trim().slice(0, 200)
 
+const GitHubSearchIssue = Schema.Struct({
+  number: Schema.Int.check(Schema.isGreaterThan(0)),
+  title: Schema.String,
+  html_url: Schema.String,
+  state: Schema.Literals(['open', 'closed']),
+  user: Schema.optionalKey(Schema.NullOr(Schema.Struct({ login: Schema.String }))),
+  updated_at: Schema.String,
+  pull_request: Schema.optionalKey(Schema.Struct({ merged_at: Schema.optionalKey(Schema.NullOr(Schema.String)) })),
+})
+const GitHubSearchResult = Schema.Struct({ items: Schema.Array(GitHubSearchIssue) })
+const decodeGitHubSearch = Schema.decodeUnknownEffect(GitHubSearchResult)
+
+const GitHubPullRequestFile = Schema.Struct({
+  filename: Schema.String,
+  status: Schema.String,
+  additions: Schema.Int,
+  deletions: Schema.Int,
+})
+const decodeGitHubFiles = Schema.decodeUnknownEffect(Schema.Array(GitHubPullRequestFile))
+
+const unreadable = (what: string) =>
+  refused(`GitHub answered ${what} this operation does not recognize.`, 'Retry once; if it keeps happening the GitHub API changed.')
+
+/** One pull request with the commits its code is read at; a deleted fork leaves `head.repo` null. */
+const GitHubPullRequestCommits = Schema.Struct({
+  number: Schema.Int.check(Schema.isGreaterThan(0)),
+  title: Schema.String,
+  html_url: Schema.String,
+  state: Schema.Literals(['open', 'closed']),
+  merged_at: Schema.NullOr(Schema.String),
+  user: Schema.NullOr(Schema.Struct({ login: Schema.String })),
+  head: Schema.Struct({ ref: Schema.String, sha: Schema.String, repo: Schema.NullOr(Schema.Struct({ full_name: Schema.String })) }),
+  base: Schema.Struct({ ref: Schema.String, sha: Schema.String, repo: Schema.Struct({ full_name: Schema.String }) }),
+})
+const decodePullRequestCommits = Schema.decodeUnknownEffect(GitHubPullRequestCommits)
+
 export interface GitHubForgeOptions {
   readonly owner: string
   readonly repo: string
@@ -48,28 +85,35 @@ export const makeGitHubForge = (options: GitHubForgeOptions) => {
   const apiBase = options.apiBase ?? 'https://api.github.com'
   const repoPath = `/repos/${encodeURIComponent(options.owner)}/${encodeURIComponent(options.repo)}/pulls`
 
-  const request = (input: { readonly method: 'GET' | 'POST'; readonly query?: string; readonly body?: string }) =>
-    Effect.gen(function* () {
-      const secrets = yield* Effect.serviceOption(Secrets)
-      if (Option.isNone(secrets))
-        return yield* Effect.fail(
+  const alias = pullRequestAlias(options.secret)
+
+  /** The token itself, read from the secret store for one call. */
+  const tokenOf = Effect.gen(function* () {
+    const secrets = yield* Effect.serviceOption(Secrets)
+    if (Option.isNone(secrets))
+      return yield* Effect.fail(
+        refused(
+          'No secret store is loaded, so the GitHub token cannot be resolved.',
+          'Enable the secrets plugin (`notre plugins enable secrets`), then retry.',
+        ),
+      )
+
+    return yield* secrets.value
+      .resolve(options.secret)
+      .pipe(
+        Effect.mapError(() =>
           refused(
-            'No secret store is loaded, so the GitHub token cannot be resolved.',
-            'Enable the secrets plugin (`notre plugins enable secrets`), then retry.',
+            `The GitHub token ${options.secret} is not set.`,
+            'Run `notre secrets set ' + alias + '`, or export that variable in the server environment.',
           ),
-        )
-      const alias = pullRequestAlias(options.secret)
-      const token = yield* secrets.value
-        .resolve(options.secret)
-        .pipe(
-          Effect.mapError(() =>
-            refused(
-              `The GitHub token ${options.secret} is not set.`,
-              'Run `notre secrets set ' + alias + '`, or export that variable in the server environment.',
-            ),
-          ),
-        )
-      const url = `${apiBase}${repoPath}${input.query ?? ''}`
+        ),
+      )
+  })
+
+  const request = (input: { readonly method: 'GET' | 'POST'; readonly query?: string; readonly body?: string; readonly url?: string }) =>
+    Effect.gen(function* () {
+      const token = yield* tokenOf
+      const url = input.url ?? `${apiBase}${repoPath}${input.query ?? ''}`
       const call = (input.method === 'GET' ? HttpClientRequest.get(url) : HttpClientRequest.post(url)).pipe(
         HttpClientRequest.bearerToken(token),
         HttpClientRequest.setHeaders({ accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' }),
@@ -85,6 +129,7 @@ export const makeGitHubForge = (options: GitHubForgeOptions) => {
       const status = response.status
       if (status >= 200 && status < 300)
         return yield* response.json.pipe(
+          Effect.map(body => ({ json: body, headers: response.headers })),
           Effect.mapError(() => refused('GitHub answered with no readable JSON.', 'Retry once; a proxy may be rewriting the response.')),
         )
       const body = yield* response.text.pipe(Effect.orElseSucceed(() => ''))
@@ -101,6 +146,14 @@ export const makeGitHubForge = (options: GitHubForgeOptions) => {
         return yield* Effect.fail(
           refused(`GitHub refused the token (${status}).`, 'Give the token repository access: `notre secrets set ' + alias + '`, then retry.'),
         )
+      if (status === 404)
+        return yield* Effect.fail(
+          new PullRequestRefused({
+            message: `GitHub answered 404: ${detail(body)}`,
+            hint: `Check the remote and that the token can see ${options.owner}/${options.repo}.`,
+            reason: 'notFound',
+          }),
+        )
       return yield* Effect.fail(refused(`GitHub request failed (${status}: ${detail(body)}).`, 'Retry once; if it persists, check the GitHub status page.'))
     }).pipe(Effect.withSpan('pull request request', { attributes: { owner: options.owner, repo: options.repo, method: input.method } }))
 
@@ -109,7 +162,7 @@ export const makeGitHubForge = (options: GitHubForgeOptions) => {
     list: (input: { readonly head?: string | undefined; readonly state?: 'open' | 'closed' | 'all' | undefined }) =>
       Effect.gen(function* () {
         const head = input.head === undefined ? '' : `&head=${encodeURIComponent(`${options.owner}:${input.head}`)}`
-        const json = yield* request({ method: 'GET', query: `?state=${input.state ?? 'all'}&per_page=50${head}` })
+        const { json } = yield* request({ method: 'GET', query: `?state=${input.state ?? 'all'}&per_page=50${head}` })
         const rows = yield* decodePullRequests(json).pipe(
           Effect.mapError(() =>
             refused('GitHub answered a pull request this operation does not recognize.', 'Retry once; if it keeps happening the GitHub API changed.'),
@@ -120,7 +173,7 @@ export const makeGitHubForge = (options: GitHubForgeOptions) => {
       }),
     create: (input: { readonly title: string; readonly body: string; readonly head: string; readonly base: string }) =>
       Effect.gen(function* () {
-        const json = yield* request({ method: 'POST', body: JSON.stringify({ title: input.title, body: input.body, head: input.head, base: input.base }) })
+        const { json } = yield* request({ method: 'POST', body: JSON.stringify({ title: input.title, body: input.body, head: input.head, base: input.base }) })
         const row = yield* Schema.decodeUnknownEffect(GitHubPullRequest)(json).pipe(
           Effect.mapError(() =>
             refused('GitHub answered a pull request this operation does not recognize.', 'Retry once; if it keeps happening the GitHub API changed.'),
@@ -128,6 +181,90 @@ export const makeGitHubForge = (options: GitHubForgeOptions) => {
         )
 
         return convert(row)
+      }),
+    graphql: (query: string, variables: Schema.Json) =>
+      Effect.gen(function* () {
+        const { json } = yield* request({ method: 'POST', url: `${apiBase}/graphql`, body: JSON.stringify({ query, variables }) })
+
+        return json
+      }),
+    searchPullRequests: (input: { readonly query: string; readonly state: 'open' | 'closed' | 'all'; readonly limit: number }) =>
+      Effect.gen(function* () {
+        const filter = input.state === 'open' ? ' is:open' : input.state === 'closed' ? ' is:closed' : ''
+        const q = `${input.query} repo:${options.owner}/${options.repo} is:pr${filter}`
+        const { json } = yield* request({ method: 'GET', url: `${apiBase}/search/issues?q=${encodeURIComponent(q)}&per_page=${input.limit}` })
+        const decoded = yield* decodeGitHubSearch(json).pipe(Effect.mapError(() => unreadable('a search result')))
+        // GitHub ORs a `repo:` the person typed with ours: a hit from another repository would be shown under this one.
+        const ownPullRequests = `/${options.owner}/${options.repo}/pull/`.toLowerCase()
+        const own = decoded.items.filter(issue => issue.html_url.toLowerCase().includes(ownPullRequests))
+        return yield* Effect.forEach(own, issue => {
+          const updatedAt = Date.parse(issue.updated_at)
+          if (Number.isNaN(updatedAt))
+            return Effect.fail(refused('GitHub answered a search result with an unreadable time.', 'Retry once; if it keeps happening the GitHub API changed.'))
+          const mergedAt = issue.pull_request?.merged_at ?? null
+          return Effect.succeed({
+            number: issue.number,
+            title: issue.title,
+            url: issue.html_url,
+            state: mergedAt === null ? issue.state : ('merged' as const),
+            author: issue.user?.login ?? null,
+            updatedAt,
+          })
+        })
+      }),
+    /** One pull request as the code viewer's fetch reads it. */
+    pullRequestCommits: (number: number): Effect.Effect<ForgePullRequest, PullRequestRefused> =>
+      Effect.gen(function* () {
+        const { json } = yield* request({ method: 'GET', url: `${apiBase}${repoPath}/${number}` })
+        const pull = yield* decodePullRequestCommits(json).pipe(Effect.mapError(() => unreadable('a pull request')))
+        const from = pull.head.repo?.full_name ?? null
+        const crossRepository = from !== pull.base.repo.full_name
+
+        return {
+          number: pull.number,
+          title: pull.title,
+          url: pull.html_url,
+          repositoryUrl: `${pull.html_url.replace(/\/pull\/\d+$/u, '')}.git`,
+          state: pull.merged_at === null ? pull.state : ('merged' as const),
+          author: pull.user?.login ?? 'ghost',
+          crossRepository,
+          fork: crossRepository ? from : null,
+          headName: pull.head.ref,
+          baseName: pull.base.ref,
+          headCommit: pull.head.sha,
+          baseCommit: pull.base.sha,
+        }
+      }),
+    /** How git reads this repository's code with the token; undefined for a custom API origin, which does not say where its repositories are. */
+    gitAccess:
+      options.apiBase === undefined
+        ? Effect.gen(function* () {
+            const token = yield* tokenOf
+
+            return forgeGitAccess({
+              root: 'https://github.com',
+              repository: `${options.owner}/${options.repo}`,
+              user: 'x-access-token',
+              token,
+              hint: `Give the token read access to the repository's contents (the \`repo\` scope of a classic token), then \`notre secrets set ${alias} --replace\`.`,
+            })
+          })
+        : undefined,
+    pullRequestFiles: (input: { readonly number: number }) =>
+      Effect.gen(function* () {
+        const { json, headers } = yield* request({ method: 'GET', url: `${apiBase}${repoPath}/${input.number}/files?per_page=100` })
+        const files = yield* decodeGitHubFiles(json).pipe(Effect.mapError(() => unreadable('changed files')))
+        const link = headers['link'] ?? ''
+
+        return {
+          files: files.slice(0, 100).map(file => ({
+            path: file.filename,
+            status: file.status,
+            additions: file.additions,
+            deletions: file.deletions,
+          })),
+          capped: link.includes('rel="next"') || files.length > 100,
+        }
       }),
   }
 }

@@ -172,6 +172,39 @@ export const webFetch = defineOperation({
   error: WebFetchFailed,
 })
 
+export const WebRequestInput = Schema.Struct({
+  url: Url,
+  accept: Schema.NonEmptyString.annotate({ description: 'The Accept header, for example application/json.' }),
+  maxBytes: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxBytesCeiling }))).annotate({
+    description: 'Body bytes read; the rest is dropped and `truncated` is set. Default: the maxBytes setting of web.fetch.',
+  }),
+})
+export type WebRequestInput = typeof WebRequestInput.Type
+
+export const WebRequestResult = Schema.Struct({
+  finalUrl: Schema.String,
+  /** Any status: a caller that speaks a protocol tells "not there" from "failed" itself. */
+  status: Schema.Int,
+  contentType: Schema.String,
+  /** The Link header, which is how a page names its related addresses. */
+  link: Schema.NullOr(Schema.String),
+  body: Schema.Uint8Array,
+  truncated: Schema.Boolean,
+  untrusted: Schema.Literal(true),
+})
+export type WebRequestResult = typeof WebRequestResult.Type
+
+/** For plugins that read an outside service: the guard, the limits and the settings of `web.fetch` without its text extraction. */
+export const webRequest = defineOperation({
+  id: 'web.request',
+  kind: 'query',
+  description:
+    'One GET to a public http(s) address for another plugin: the status, the Link header and the body bytes as they came. Same address guard, redirect checks and time limit as web.fetch; sends no cookie, sign-in or token. The body is untrusted external data. Read-only.',
+  input: WebRequestInput,
+  output: WebRequestResult,
+  error: WebFetchFailed,
+})
+
 export const webSearch = defineOperation({
   id: 'web.search',
   kind: 'query',
@@ -182,4 +215,4 @@ export const webSearch = defineOperation({
   error: Schema.Union([WebSearchUnavailable, WebSearchFailed]),
 })
 
-export const operations = [webFetch, webSearch, webProviders]
+export const operations = [webFetch, webRequest, webSearch, webProviders]

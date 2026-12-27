@@ -66,7 +66,8 @@ export const request = {
 /**
  * Protocol versions. 1: the original frames. 2: credit-based stream flow control (`Stream.credit`, `Credit`, `Lagged`)
  * and operation contract fingerprints in `Welcome` / `Generation`. 3: a client may send several calls in one `Joined`,
- * answered with `Taken`. 4: the server says when a stream follows (`Following`). A peer that sends no range speaks 1 only.
+ * answered with `Taken`. 4: the server says when a stream follows (`Following`). 5: the fingerprints leave out the help texts.
+ * A peer that sends no range speaks 1 only.
  *
  * A range is ordered (`min <= max`): an inverted one names no version at all, so it is a malformed frame and decodes as
  * nothing, instead of reaching `negotiate` empty and being answered with a compatibility hint about a range the peer
@@ -78,7 +79,7 @@ export const ProtocolRange = Schema.Struct({
 }).check(Schema.makeFilter(range => range.min <= range.max, { message: 'a protocol range whose min is at most its max' }))
 export type ProtocolRange = typeof ProtocolRange.Type
 
-export const supportedProtocol: ProtocolRange = { min: 1, max: 4 }
+export const supportedProtocol: ProtocolRange = { min: 1, max: 5 }
 
 /** The version a peer speaks when its frames carry no range: the frames before negotiation existed. */
 export const legacyProtocol: ProtocolRange = { min: 1, max: 1 }
@@ -91,6 +92,13 @@ export const joinedCallsVersion = 3
 
 /** The first version whose server says when a stream follows (`Following`). */
 export const followingVersion = 4
+
+/**
+ * The first version whose contract fingerprints leave out the help texts. Both sides hash the texts below it: a page that
+ * stayed open over the upgrade would otherwise find nearly every operation changed and ask for each contract (38 questions
+ * within seconds, measured 2026-12-27). Goes when `supportedProtocol.min` passes 4.
+ */
+export const plainFingerprintVersion = 5
 
 /** What `{"_tag":"Joined",…}` adds around its calls, at most: a call that must fit a frame leaves this much free. */
 export const joinedEnvelope = 64

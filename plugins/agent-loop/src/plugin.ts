@@ -5,6 +5,7 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { makeApprovalGrants } from '@notrecode/runs'
 import { runKind } from '@notrecode/runs/authoring'
+import { agentTurnAdmits } from '@notrecode/runtime-contracts/turn-admission'
 import { Cause, Effect, Option, Schema, Semaphore } from 'effect'
 import { makeCacheWarmer } from './cache-warm.ts'
 import { agentContext } from './context-contracts.ts'
@@ -23,6 +24,7 @@ import { resolveSettings } from './settings.ts'
 import { makeSteering } from './steering.ts'
 import { turnOperations } from './turn-summary-contracts.ts'
 import { hasPending, turnBody } from './turn.ts'
+import { CompactingFor } from './turn-messages.ts'
 import { agentsDetailDomain } from './contributions/agents-detail.ts'
 import { agentsDomain } from './contributions/agents.ts'
 import { compactionDomain } from './contributions/compaction.ts'
@@ -32,6 +34,7 @@ import { contextReportDomain } from './contributions/context-report.ts'
 import { eventsDomain } from './contributions/events.ts'
 import { exposureDomain } from './contributions/exposure.ts'
 import { onlyReadsDomain } from './contributions/only-reads.ts'
+import { ownTurnDomain } from './contributions/own-turn.ts'
 import { questionsDomain } from './contributions/questions.ts'
 import { queueDomain } from './contributions/queue.ts'
 import { seamsDomain } from './contributions/seams.ts'
@@ -84,6 +87,7 @@ export const agentLoopContributionDomains: ReadonlyArray<ContributionDomain> = [
   exposureDomain,
   eventsDomain,
   onlyReadsDomain,
+  ownTurnDomain,
 ]
 
 /**
@@ -103,6 +107,7 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
       agentPlanApprove,
       agentPrompt,
       agentStopCheck,
+      agentTurnAdmits,
       agentWriters,
       ...turnOperations,
       ...(options.questions?.enabled === false ? [] : questionOperations),
@@ -133,7 +138,7 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
         closeTurn: input =>
           lockFor(input.threadId).withPermit(
             Effect.gen(function* () {
-              const pending = yield* hasPending({ threadId: input.threadId, seenThrough: input.seenThrough, selfId: input.selfId })
+              const pending = yield* hasPending({ threadId: input.threadId, seenThrough: input.seenThrough, selfId: input.selfId, reader: input.reader })
 
               if (!pending) ended.add(input.runId)
               return pending
@@ -155,7 +160,7 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
                   force: true,
                   idempotencyKey: `${input.as.correlationId}/pre-expiry-compact`,
                 })
-              }).pipe(withInvocation(input.as)),
+              }).pipe(withInvocation(input.as), Effect.provideService(CompactingFor, input.reader)),
             )
           : undefined,
         settings,

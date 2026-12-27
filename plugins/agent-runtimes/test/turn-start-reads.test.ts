@@ -75,6 +75,13 @@ const threads: ReadonlyArray<{ readonly name: string; readonly lines: ReadonlyAr
   { name: 'a message the long turn did not read', lines: [person, ...answers(10, 1), person, ...answers(60, 1)], waiting: [12] },
   { name: 'one a later turn did read', lines: [person, ...answers(5, 1), person, ...answers(5, 7), ...answers(60, 1)], waiting: [] },
   { name: 'one an unstamped answer followed', lines: [person, ...answers(5, 1), person, ...answers(1), ...answers(60, 1)], waiting: [] },
+  {
+    name: 'one sent while a question written before this rule was open',
+    lines: [person, ...answers(5, 1), person, ...answers(2), ...answers(5, 1)],
+    waiting: [],
+  },
+  { name: 'one sent while a question was open', lines: [person, ...answers(5, 1), person, ...answers(1, 1), ...answers(1, 0), ...answers(5, 1)], waiting: [7] },
+  { name: 'a prompt whose turn was stopped on its question', lines: [person, ...answers(1, 1)], waiting: [] },
   { name: 'one steered into the turn', lines: [person, ...answers(5, 1), { by: alice, steered: true }, ...answers(60, 1)], waiting: [] },
   { name: "another agent's message", lines: [person, ...answers(5, 1), { by: codex }, ...answers(60, 1), person], waiting: [7, 68] },
   { name: 'an agent that never answered', lines: [person, { by: codex }], waiting: [1, 2] },

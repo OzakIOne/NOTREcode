@@ -37,6 +37,12 @@ const CodeArgs = {
   spot: Schema.optionalKey(Schema.Struct({ side: Side, line: Schema.Int, col: Schema.Int })),
   /** Files over this many bytes stay plain text: the code viewer's `highlightMaxBytes` setting. */
   highlightMax: Schema.Int,
+  /** The caller measured the panel's own frame; when given the mount uses it and emits no `Narrow` event. */
+  narrow: Schema.optionalKey(Schema.Boolean),
+  /** The phone head's row height in px: code and diff rows read at this height, with the quieter phone diff chrome. */
+  rowHeight: Schema.optionalKey(Schema.Int),
+  /** One plain file, not a diff (the viewer's `File` source): the phone density keeps it scrolling sideways. */
+  plain: Schema.optionalKey(Schema.Boolean),
 }
 
 /** `highlightMaxBytes` when nobody set it: what the page's thread could colour before the worker, kept. */
@@ -75,32 +81,36 @@ export type CodeEvent =
 
 type Args = Schema.Struct<typeof CodeArgs>['Type']
 
+const layoutOf = (args: Args, measuredNarrow: boolean) => ((args.narrow ?? measuredNarrow) ? 'unified' : args.layout)
+
 const sameDoc = (a: Args, b: Args, narrowA: boolean, narrowB: boolean) =>
   a.path === b.path &&
   a.base === b.base &&
   a.head === b.head &&
   a.collapse === b.collapse &&
   a.highlightMax === b.highlightMax &&
-  (narrowA ? 'unified' : a.layout) === (narrowB ? 'unified' : b.layout)
+  a.rowHeight === b.rowHeight &&
+  a.plain === b.plain &&
+  layoutOf(a, narrowA) === layoutOf(b, narrowB)
 
 const sameMarks = (a: Args['marks'], b: Args['marks']) =>
   a.length === b.length && a.every((mark, index) => mark.side === b[index]?.side && mark.line === b[index]?.line)
 
 const sameSpot = (a: Args['spot'], b: Args['spot']) => a?.side === b?.side && a?.line === b?.line && a?.col === b?.col
 
+/** Whether a panel `width` px wide reads as narrow (under 700 px); 0 is a frame not drawn yet. */
+export const isNarrowWidth = (width: number) => width > 0 && width < narrowWidth
+
 /** The element whose width decides narrow: the panel's frame when it marks one, else the code area itself. */
 const frameOf = (host: HTMLElement): HTMLElement => host.closest<HTMLElement>('[data-code-view-frame]') ?? host
-const isNarrow = (host: HTMLElement) => {
-  const width = frameOf(host).clientWidth
-  return width > 0 && width < narrowWidth
-}
+const isNarrow = (host: HTMLElement) => isNarrowWidth(frameOf(host).clientWidth)
 
 export const CodeView = Mount.makeStream('CodeView', { args: CodeArgs }, (host: HTMLElement, initial, changes) =>
   Stream.callback<CodeEvent>(queue =>
     Effect.gen(function* () {
       const cm = yield* pageCode(() => import('./code-view-cm.ts'))
       let args = initial
-      let narrow = isNarrow(host)
+      let narrow = initial.narrow ?? isNarrow(host)
       let handle: CodeHandle | null = null
       const highlight = yield* FiberHandle.makeRuntime<never, never, void>()
       const draw = () => {
@@ -112,9 +122,11 @@ export const CodeView = Mount.makeStream('CodeView', { args: CodeArgs }, (host: 
             path: args.path,
             base: args.base,
             head: args.head,
-            layout: narrow ? 'unified' : args.layout,
+            layout: layoutOf(args, narrow),
             collapse: args.collapse,
             highlightMax: args.highlightMax,
+            ...(args.rowHeight === undefined ? {} : { rowHeight: args.rowHeight }),
+            ...(args.plain === undefined ? {} : { plain: args.plain }),
           },
           {
             onPlace: place => Queue.offerUnsafe(queue, { _tag: 'Placed', ...place }),
@@ -127,8 +139,8 @@ export const CodeView = Mount.makeStream('CodeView', { args: CodeArgs }, (host: 
         highlight(handle.tone)
       }
       yield* Effect.acquireRelease(Effect.sync(draw), () => Effect.sync(() => handle?.destroy()))
-      Queue.offerUnsafe(queue, { _tag: 'Narrow', narrow })
-      if (typeof ResizeObserver !== 'undefined') {
+      if (initial.narrow === undefined) Queue.offerUnsafe(queue, { _tag: 'Narrow', narrow })
+      if (typeof ResizeObserver !== 'undefined' && initial.narrow === undefined) {
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             const observer = new ResizeObserver(() => {

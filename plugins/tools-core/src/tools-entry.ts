@@ -17,6 +17,7 @@ import {
   approvalOperations,
   shellGuardOperations,
   shellMutations,
+  shellThreadOperations,
   toolOperations,
 } from './contracts.ts'
 import { entries as catalogRows } from './exposures.ts'
@@ -82,7 +83,7 @@ export const toolsPlugins = (config: ToolsConfig) => {
   const tools = definePlugin({
     id: 'tools-core',
     version: '1.0.0',
-    operations: [...toolOperations, ...anyPathOperations, ...downloadOperations, ...shellGuardOperations],
+    operations: [...toolOperations, ...anyPathOperations, ...downloadOperations, ...shellGuardOperations, ...shellThreadOperations],
     setup: Effect.gen(function* () {
       const project = Option.getOrNull(yield* Effect.serviceOption(RuntimeLocations))?.project ?? null
       const participant = Option.getOrNull(yield* Effect.serviceOption(RuntimeDefaults))?.participant

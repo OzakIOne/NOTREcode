@@ -1,10 +1,11 @@
 import { assert, describe, it } from '@effect/vitest'
-import { withInvocation } from '@notrecode/kernel/invocation'
+import { type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { type Plugin } from '@notrecode/kernel/plugin'
 import { human } from '@notrecode/kernel-test/invocation'
+import { ownCleanup } from '@notrecode/runtime-contracts/force-stop'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
-import { Deferred, Effect, Fiber, Layer } from 'effect'
+import { Deferred, Effect, Exit, Fiber, Layer } from 'effect'
 import { makeJournal } from '../src/journal.ts'
 import { runsCancel, runsFence, runsGet, runsLease, runsPlugin, runsStart } from '../src/index.ts'
 import { crashPoints, linesPlugin, platform, scratch, type Services } from './fixtures.ts'
@@ -54,6 +55,41 @@ describe('a force stop', () => {
       const commit = yield* Effect.flip(journal.commitActivity({ runId: 'hung', epoch: held.epoch, name: 'line:B', idempotencyKey: 'k', result: '{}' }))
       assert.strictEqual(commit._tag, 'StaleEpoch')
       assert.strictEqual((yield* kernel.invoke(runsGet, { runId: 'hung' })).state, 'cancelled')
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  )
+
+  it.effect('is refused to an agent and to a guest, whatever thread they call from, and the run goes on', () =>
+    Effect.gen(function* () {
+      const { db, file } = yield* scratch
+      const { kernel, paused } = yield* server(db)
+      const input = { path: file, lines: ['A', 'B'] }
+      const drive = yield* Effect.forkChild(kernel.invoke(runsStart, { kind: 'fixture.lines', input, runId: 'hung', threadId: 'its-own' }))
+      yield* paused
+      const agent = { id: 'agent:default', kind: 'agent' } as const
+      const guest = { id: 'guest:inv_s:1', kind: 'human' } as const
+      const callers = {
+        'an agent in another thread': { ...agent, onBehalfOf: { id: 'alice', kind: 'human' } },
+        'an agent CLI': { id: 'mcp:claude-code', kind: 'mcp', onBehalfOf: { id: 'alice', kind: 'human' } },
+        'an agent that acts for a guest': { ...agent, onBehalfOf: guest },
+        'an agent of another server': { ...agent, installation: 'did:key:other' },
+        'a person someone else acts for': { id: 'bob', kind: 'human', onBehalfOf: agent },
+        'a guest': guest,
+      } satisfies Record<string, Participant>
+      for (const [who, participant] of Object.entries(callers)) {
+        const as = withInvocation({ participant, scope: { thread: 'another' }, correlationId: who })
+        const asked = yield* Effect.exit(kernel.invoke(runsCancel, { runId: 'hung', force: true }).pipe(as))
+        assert.strictEqual((yield* kernel.invoke(runsGet, { runId: 'hung' })).state, 'running', `${who} ended a run of a thread it is not in`)
+        assert.isTrue(Exit.isFailure(asked), who)
+        assert.include(JSON.stringify(asked), 'without `force`', `${who} is told what to do instead`)
+      }
+
+      // A plain cancel stays open to them: it records the wish, and the run applies it at its next boundary.
+      const plain = withInvocation({ participant: callers['an agent in another thread'], scope: { thread: 'another' }, correlationId: 'plain' })
+      assert.isTrue((yield* kernel.invoke(runsCancel, { runId: 'hung', force: false }).pipe(plain)).recorded)
+
+      // What a plugin started itself and undoes may be forced, whoever it works for.
+      assert.strictEqual((yield* kernel.invoke(runsCancel, { runId: 'hung', force: true }).pipe(plain, ownCleanup)).run.state, 'cancelled')
+      yield* Fiber.join(drive)
     }).pipe(Effect.scoped, Effect.provide(platform)),
   )
 

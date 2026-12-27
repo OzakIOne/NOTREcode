@@ -2,6 +2,7 @@ import { presentation, type StatusRole } from '@notrecode/cli-plugin/presentatio
 import { type ScreenRow, type ScreenSpec, ScreenSpecs } from '@notrecode/cli-plugin/tui'
 import { Option, Schema } from 'effect'
 import { TextKit } from '@notrecode/runtime-contracts/text'
+import { stepWords } from '../step-words.ts'
 
 /**
  * The first-run checklist as a TUI screen: `onboarding.status` as a list of the steps this installation still owes, each
@@ -30,6 +31,7 @@ const Step = Schema.Struct({
   status: Schema.Literals(['done', 'todo', 'unavailable', 'skipped']),
   optional: Schema.Boolean,
   hint: Schema.String,
+  note: Schema.optionalKey(Schema.String),
   command: Schema.NullOr(Schema.String),
   observed: Schema.optionalKey(Schema.Struct({ operation: Schema.String, path: Schema.NullOr(Schema.String), value: Schema.Json })),
   action: Schema.NullOr(StepAction),
@@ -84,7 +86,7 @@ const runInput = (row: ScreenRow) => {
 
 const lines = (step: Step): ReadonlyArray<string> => [
   `${stateOf(step)} ${step.title}`,
-  `  ${step.hint}`,
+  `  ${stepWords(step)}`,
   ...(step.command === null && step.action === null ? [] : [`  next: ${nextOf(step)}`]),
 ]
 

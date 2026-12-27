@@ -1,6 +1,6 @@
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
-import { threadsAncestry } from '@notrecode/threads/ancestry'
+import { lockedThreads } from '@notrecode/threads/ancestry'
 import { Clock, Duration, Effect, FileSystem, Option, Path, Scope } from 'effect'
 import { ShellFailure, type ShellRunResult } from './contracts.ts'
 import { installationHome } from './installation-home.ts'
@@ -16,24 +16,28 @@ import { quoteShell } from './shell-words.ts'
  * Reading commands that write on the side, told not to: Git refreshes its index, jj snapshots the working copy, and many
  * tools keep a cache.
  */
+const jjReads = 'jj() { command jj --ignore-working-copy "$@"; }\n'
+
 const prelude = (temporary: string) =>
-  [
-    `export TMPDIR=${quoteShell(temporary)} XDG_CACHE_HOME=${quoteShell(`${temporary}/cache`)} GIT_OPTIONAL_LOCKS=0`,
-    'jj() { command jj --ignore-working-copy "$@"; }',
-    '',
-  ].join('\n')
+  `export TMPDIR=${quoteShell(temporary)} XDG_CACHE_HOME=${quoteShell(`${temporary}/cache`)} GIT_OPTIONAL_LOCKS=0\n${jjReads}`
+
+/** The command behind the prelude, or `undefined` when none stands in front of it. */
+const withoutPrelude = (command: string) => {
+  const at = command.startsWith('export TMPDIR=') ? command.indexOf(` GIT_OPTIONAL_LOCKS=0\n${jjReads}`) : -1
+  return at === -1 ? undefined : command.slice(command.indexOf(jjReads, at) + jjReads.length)
+}
 
 const unavailable = (command: string, reason: string) =>
   new ShellFailure({
     command,
-    message: `this thread only reads, and a command is kept from writing by the OS sandbox, which cannot run here (${reason}); the command did not run.`,
+    message: `this thread only reads (its setting, or plan mode), and a command is kept from writing by the OS sandbox, which cannot run here (${reason}); the command did not run.`,
     hint: 'Read with the file tools (read, search, list) instead. Commands work in such a thread on macOS, and on Linux x86-64 with bubblewrap installed; only a person can let the thread write.',
   })
 
 const refusedWrite = /Operation not permitted|Read-only file system|EROFS|EPERM|Permission denied/iu
 
 const writeHint =
-  'only-reads: this thread only reads. Its commands can write in $TMPDIR and nowhere else, and reach no network and no local service. Say what you would change; only a person can let this thread write.'
+  'only-reads: this thread only reads (its setting, or plan mode). Its commands can write in $TMPDIR and nowhere else, and reach no network and no local service. Say what you would change; only a person can let this thread write.'
 
 /** A refused write names the rule, once. Nothing else about the output changes. */
 const report = (output: ShellRunResult): ShellRunResult =>
@@ -109,9 +113,9 @@ const folders = Effect.fn('reading folders')(function* () {
  */
 const heldThread = Effect.gen(function* () {
   const { participant, scope } = yield* CurrentInvocation
-  if (participant.kind === 'human' || scope.thread === undefined) return undefined
+  if (Participants.actsAsPerson(participant) || scope.thread === undefined) return undefined
 
-  return (yield* OnlyReads.stateOf(scope.thread, threadsAncestry)) === 'free' ? undefined : scope.thread
+  return (yield* OnlyReads.stateOf(scope.thread, lockedThreads)) === 'free' ? undefined : scope.thread
 })
 
-export const ReadingShell = { folders, heldThread, prelude, report, unavailable } as const
+export const ReadingShell = { folders, heldThread, prelude, report, unavailable, withoutPrelude } as const

@@ -49,9 +49,12 @@ instead:
 No checkpoint at or before the reference is refused (`CheckpointSinceUnavailable`, with the recovery: run a turn, or pass
 a checkpoint id); an unknown reference is refused the same way. The result carries the baseline it resolved
 (`checkpointId`, `messageSeq`), the files with `additions`/`deletions` (null when the patch has no section for that file:
-a blob checkpoint, a binary file, an untracked file of a git member, or a patch cut before it), the unified `--git` patch,
-and `patchTruncated`. The patch is bounded by `maxBytes` (default 60 000, cut at a file boundary); the jj/git runner
-itself keeps at most 64 KiB of output. A blob checkpoint has no patch: its file list is all it can answer.
+a binary file, a file too large to line-diff, an untracked file of a git member, or a patch cut before it), the unified
+`--git` patch, and `patchTruncated`. The patch is bounded by `maxBytes` (default 60 000, cut at a file boundary); the
+jj/git runner itself keeps at most 64 KiB of output. A blob checkpoint diffs the blobs it recorded against the files
+now: added, modified and removed files with no-final-newline markers, binary files flagged with null counts and no text
+hunks, reading only the stored blobs of changed files, and leaving a file too large to line-diff (over 20 000 lines or
+a middle diff over 1 000 000 cells) out with `patchTruncated`.
 
 The CLI is generated from the contract: `notre checkpoints diff <thread> --since-message <message>`, or
 `--since-turn <run>`, adds `--max-bytes` and `--json`. The recorded session is
@@ -162,9 +165,12 @@ the thread's oldest checkpoints, their file lists and the blobs no other checkpo
   total byte limits mark the capture truncated.
 - `test/checkpoints.test.ts` — kernel with `runs`, `threads`, `tools-core`, a real `agent.turn` run kind and the plugin
   (blob fallback): a checkpoint per turn start at the newest message seq, manual `checkpoints.create`, `checkpoints.list`
-  ordering and limit, `checkpoints.diff` files and message counts (a blob checkpoint has no patch), rewind requires
+  ordering and limit, `checkpoints.diff` files, patch and message counts, rewind requires
   confirm, nothing-to-rewind, unknown id, restore of the turn-start content, dedupe on a resumed turn,
   `CheckpointForkUnavailable`, and the truncated-checkpoint refusal.
+- `test/blob-diff.test.ts` — `checkpoints.diff` of a blob checkpoint: added, modified and removed files with their
+  unified patch and line counts, a file with no final newline, binary files with null counts and no text hunks, a
+  `maxBytes` cut at a file boundary, and a very large file left out with `patchTruncated`.
 - `test/checkpoints.system.test.ts` — a **real JJ repository and workspace** (`workspace` auto-provisioned): turn 1
   edits `work.txt`, turn 2 edits it again, `checkpoints.diff` reports it modified, rewind restores the turn-start content,
   the first checkpoint's rewind removes the file, and `conversation: true` creates a real fork through `threads.fork`

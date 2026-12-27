@@ -7,6 +7,8 @@
   "exports": {
     "./accounts": "./src/accounts.ts",
     "./cli": "./src/cli.ts",
+    "./codex-failure": "./src/codex-failure.ts",
+    "./codex-lines": "./src/codex-lines.ts",
     "./codex-state-store": "./src/codex-state-store.ts",
     "./events": "./src/events.ts",
     "./guard-hook-caller": "./src/guard-hook-caller.ts",
@@ -15,7 +17,9 @@
     "./notifications": "./src/notifications.ts",
     "./profile-accounts": "./src/profile-accounts.ts",
     "./protocol": "./src/protocol.ts",
+    "./protocol-lines": "./src/protocol-lines.ts",
     "./runtime-options": "./src/runtime-options.ts",
+    "./spend": "./src/spend.ts",
     "./testing": "./src/testing.ts",
     "./turn": "./src/turn.ts",
     "./version-targets": "./src/version-targets.ts"

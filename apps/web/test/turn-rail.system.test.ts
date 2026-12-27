@@ -148,10 +148,46 @@ describe('web: the turn rail (minimap)', () => {
           yield* Effect.promise(() => page.mouse.move(10, 10))
           yield* paths.shoot(page, 'turn-rail/desktop-02-jumped.png')
 
-          // Make room for a wider conversation: with Context open, the panel can already be at its available width.
+          // The edge follows the pointer from the width it was pressed at: 1 px moves it 2 px at most a side, 60 px in takes
+          // 120 px off, and the same way back restores it. Read once the page stands still, so the press meets the handle.
+          const messagesWidth = () => Effect.promise(() => page.locator('#messages').evaluate(node => node.getBoundingClientRect().width))
+          const settled = (slot: 'open' | 'folded') =>
+            Effect.promise(async () => {
+              await page.waitForFunction(folded => (document.querySelector('[data-context-slot="folded"]') !== null) === folded, slot === 'folded', {
+                timeout: 5_000,
+              })
+              await page.evaluate(() => Promise.allSettled(document.getAnimations().map(animation => animation.finished)))
+            })
+          const dragEdge = (by: number) =>
+            Effect.promise(async () => {
+              const box = await page.locator('[id^="column-handle"]').boundingBox()
+              if (box === null) throw new Error('the column handle is not drawn')
+              const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+              await page.mouse.move(start.x, start.y)
+              await page.mouse.down()
+              await page.mouse.move(start.x + by, start.y, { steps: 6 })
+              await page.mouse.up()
+              await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+            })
+          const edgeFollows = (where: string) =>
+            Effect.gen(function* () {
+              const from = yield* messagesWidth()
+              yield* dragEdge(1)
+              assert.approximately(yield* messagesWidth(), from - 2, 2, `${where}: 1 px of the pointer is not a jump`)
+              yield* dragEdge(59)
+              assert.approximately(yield* messagesWidth(), from - 120, 4, `${where}: 60 px inwards takes 120 px off`)
+              yield* dragEdge(-60)
+              assert.approximately(yield* messagesWidth(), from, 4, `${where}: the same way back restores the width`)
+            })
+          // A wide window with Context open: the conversation's middle is not the panel's.
+          yield* Effect.promise(() => page.setViewportSize({ width: 1720, height: 800 }))
+          yield* settled('open')
+          yield* edgeFollows('Context open')
+          yield* Effect.promise(() => page.setViewportSize({ width: 1280, height: 800 }))
           yield* Effect.promise(() => page.getByRole('button', { name: 'Fold the context column' }).click())
+          yield* settled('folded')
           // The column edge sits left of the conversation (owner round 4) and shows only near it: not on a thread hover,
-          // only with the pointer on the handle; dragging it outwards widens the column.
+          // only with the pointer on the handle.
           const lineOf = () =>
             Effect.promise(() =>
               page.evaluate(() => {
@@ -178,17 +214,7 @@ describe('web: the turn rail (minimap)', () => {
             ),
           )
           yield* paths.shoot(page, 'turn-rail/desktop-03-column-grip.png')
-          const before = column?.width ?? 0
-          const start = { x: (handleBox?.x ?? 0) + (handleBox?.width ?? 0) / 2, y: (handleBox?.y ?? 0) + (handleBox?.height ?? 0) / 2 }
-          yield* Effect.promise(async () => {
-            await page.mouse.move(start.x, start.y)
-            await page.mouse.down()
-            await page.mouse.move(start.x - 60, start.y, { steps: 6 })
-            await page.mouse.up()
-          })
-          yield* Effect.promise(() =>
-            page.waitForFunction(width => (document.querySelector('#messages')?.getBoundingClientRect().width ?? 0) > width + 40, before, { timeout: 5_000 }),
-          )
+          yield* edgeFollows('Context folded')
           assert.deepStrictEqual(pageErrors, [])
         }).pipe(Effect.scoped),
       // Justified: one dev process and Chromium, four scripted turns.

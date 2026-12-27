@@ -180,6 +180,28 @@ Owner: "with --hot on, why does memory grow ~200 MB and never go back down; is t
 
 **Options weighed.** (a) A disposable context per hot generation (a worker thread, or `vm.SourceTextModule` in its own context) frees the generation's code with the context, but each context would boot a whole second kernel and runtime (hundreds of MB and a boot per save) and break in-process plugin contracts (one kernel, shared Effect, `instanceof` on contracts): not worth it against ~0.2 MB of code kept per reload. (b) The bound takeover reuses the S5 path, costs one boot per ~150 MB of growth, and keeps the page: chosen. Heap flags (`--max-semi-space-size`) only if measured: they tune young-generation GC, and the snapshots show code space, not semi-space, as the retainer, so none is set. `global.gc` is never product code.
 
+## One helper file, several local plugins (2026-12-26, fleet host emi, 12 cores, load 4 to 5)
+
+`node verification/bench/hmr/shared-helper.ts 15`, under `plugins.imports: 'closure'`: from the write to the generation that
+serves it, 15 saves per case, one run before and one after the history kept helper files. Median (min to max).
+
+| Plugins       | Save of    | Before                 | After                  | Generations per save | Files in the history after 18 versions, before → after |
+| ------------- | ---------- | ---------------------- | ---------------------- | -------------------- | ------------------------------------------------------ |
+| 1, no helper  | the plugin | 2074 (1978 to 2312) ms | 2144 (1899 to 2635) ms | 1                    | 18 → 18                                                |
+| 10, no helper | one plugin | 2653 (2016 to 3811) ms | 2305 (2192 to 2687) ms | 1                    | 27 → 27                                                |
+| 1             | the helper | 2061 (1990 to 2270) ms | 2320 (2168 to 2880) ms | 1                    | 1 → 37                                                 |
+| 2             | the helper | 2199 (2088 to 2389) ms | 2177 (2104 to 2990) ms | 1                    | 2 → 56                                                 |
+| 10            | the helper | 2648 (2301 to 3401) ms | 2369 (2092 to 2836) ms | 1                    | 10 → 208                                               |
+
+The ranges overlap in every case, in both directions, so no difference in time is shown. A version with a helper adds the
+helper once and one short list of hashes per plugin; a plugin without helpers adds nothing.
+
+**The 2 seconds are the bench's own.** Its plugin files import `effect` and the kernel by file URL, so Vite reads both as
+the plugin's source: 265 modules per save, 262 of them from `node_modules`. A plugin that imports them by package name, as
+the guide says, gets the running copies. Measured that way the same day on the same host, median of a save: `closure`
+42.8 ms with 1 plugin and 54.8 ms with 10; `file` 38.6 ms and 40.5 ms. So the table compares before with after; it does
+not say what a save costs.
+
 ## A reload says what it replaced (2026-12-23)
 
 | State                              | Decision                                                                                                                                                                                                                                                                                                                                                            | Guard                                                                                                                    |

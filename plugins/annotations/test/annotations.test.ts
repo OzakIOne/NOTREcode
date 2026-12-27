@@ -8,6 +8,7 @@ import {
   annotationsRemove,
   annotationsReveal,
   annotationsSend,
+  annotationsSent,
   annotationsUpdate,
   annotationsWatch,
   type AnnotationEvent,
@@ -21,7 +22,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import type { ModelRequest } from '@notrecode/models/contracts'
 import { Message, messagesList, messagesSend, messagesWatch, Quotes, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
 import { describeError } from '@notrecode/web-plugin/errors'
-import { Deferred, Effect, Fiber, Queue, Schema, Stream } from 'effect'
+import { Deferred, Effect, Fiber, FileSystem, Path, Queue, Schema, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { scratch, session } from './harness.ts'
 
@@ -382,6 +383,159 @@ describe('annotations', () => {
           )
           assert.deepStrictEqual(yield* drafts(), ['Ship on Friday'], 'only the listed draft is settled')
           assert.lengthOf(both.annotations, 2)
+        }),
+      )
+    }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+  )
+
+  it.live('sent lists the caller’s own sent annotations with their two quotes and the agent reply that answered them', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* session(
+        { home: dirs.home, turns: [{ text: ['Fair point, and Friday works.'] }] },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'Sent' })
+          // Another person's quote message is in the thread, before the caller's, and is never listed for the caller.
+          yield* kernel
+            .invoke(messagesSend, {
+              thread: thread.id,
+              parts: [
+                { _tag: 'Text', text: 'bob' },
+                { _tag: 'Extension', kind: 'quote', data: { text: 'bob quoted', comment: '', messageId: 'm0' } },
+              ],
+            })
+            .pipe(as('bob'))
+          yield* kernel
+            .invoke(annotationsAdd, { threadId: thread.id, text: 'We retry three times.', comment: 'Make it configurable', messageId: 'm7' })
+            .pipe(as('alice'))
+          const drafts = (yield* kernel.invoke(annotationsList, { threadId: thread.id }).pipe(as('alice'))).annotations
+          yield* kernel.invoke(annotationsAdd, { threadId: thread.id, text: 'Ship on Friday' }).pipe(as('alice'))
+          const both = (yield* kernel.invoke(annotationsList, { threadId: thread.id }).pipe(as('alice'))).annotations
+          assert.lengthOf(drafts, 1)
+          assert.lengthOf(both, 2)
+          const sent = yield* kernel
+            .invoke(messagesSend, {
+              thread: thread.id,
+              parts: [{ _tag: 'Text', text: 'See my notes' }],
+              annotations: both.map(draft => draft.id),
+            })
+            .pipe(as('alice'))
+          yield* kernel.invoke(agentRun, { threadId: thread.id, wait: true })
+          const messages = (yield* kernel.invoke(messagesList, { thread: thread.id })).messages
+          const reply = messages.find(message => message.author.kind === 'agent' && message.seq > sent.seq)
+          assert(reply !== undefined, 'the agent answered')
+
+          const answer = yield* kernel.invoke(annotationsSent, { threadId: thread.id }).pipe(as('alice'))
+          assert.lengthOf(answer.items, 1, 'only alice’s sending message; bob’s quote message is not hers')
+          const [item] = answer.items
+          assert.strictEqual(item?.messageId, sent.id)
+          assert.strictEqual(item?.seq, sent.seq)
+          assert.strictEqual(item?.at, sent.at)
+          assert.deepStrictEqual(item?.quotes, Quotes.of(sent.parts), 'both quotes survive in order')
+          assert.lengthOf(item?.quotes ?? [], 2)
+          assert.strictEqual(item?.reply?.messageId, reply?.id)
+          assert.include(item?.reply?.excerpt ?? '', 'Fair point')
+        }),
+      )
+    }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+  )
+
+  it.live('sent returns no reply when another person’s message came between, rather than linking the wrong answer', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* session(
+        { home: dirs.home, turns: [{ text: ['Bob asked too.'] }] },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'Between' })
+          yield* kernel.invoke(annotationsAdd, { threadId: thread.id, text: 'We retry three times.', comment: 'How many?' }).pipe(as('alice'))
+          const drafts = (yield* kernel.invoke(annotationsList, { threadId: thread.id }).pipe(as('alice'))).annotations
+          const sent = yield* kernel
+            .invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'See this' }], annotations: drafts.map(draft => draft.id) })
+            .pipe(as('alice'))
+          yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'my question' }] }).pipe(as('bob'))
+          yield* kernel.invoke(agentRun, { threadId: thread.id, wait: true })
+          const messages = (yield* kernel.invoke(messagesList, { thread: thread.id })).messages
+          assert(
+            messages.some(message => message.author.kind === 'agent' && message.seq > sent.seq),
+            'an agent message follows',
+          )
+          const answer = yield* kernel.invoke(annotationsSent, { threadId: thread.id }).pipe(as('alice'))
+          assert.lengthOf(answer.items, 1)
+          assert.isNull(answer.items[0]?.reply ?? null, 'another person’s message stood between, so no link is claimed')
+        }),
+      )
+    }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+  )
+
+  it.live('sent returns no reply while the sending message’s turn had not read it (its step stamp is behind), and links a later one', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* session(
+        { home: dirs.home, turns: [] },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'Queued' })
+          yield* kernel.invoke(annotationsAdd, { threadId: thread.id, text: 'We retry three times.', comment: 'How many?' }).pipe(as('alice'))
+          const drafts = (yield* kernel.invoke(annotationsList, { threadId: thread.id }).pipe(as('alice'))).annotations
+          const sent = yield* kernel
+            .invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'See this' }], annotations: drafts.map(draft => draft.id) })
+            .pipe(as('alice'))
+          const asAgent = withInvocation({ participant: { id: 'agent:default', kind: 'agent' }, scope: {}, correlationId: 'test:agent' })
+          // The running turn answered from a prompt that stopped before alice's message existed: its reply is not hers.
+          yield* kernel
+            .invoke(messagesSend, {
+              thread: thread.id,
+              parts: [
+                { _tag: 'Extension', kind: 'agent.step', data: { runId: 'run-1', step: 1, promptThrough: sent.seq - 1 } },
+                { _tag: 'Text', text: 'Answered an earlier message.' },
+              ],
+            })
+            .pipe(asAgent)
+          const early = yield* kernel.invoke(annotationsSent, { threadId: thread.id }).pipe(as('alice'))
+          assert.lengthOf(early.items, 1)
+          assert.isNull(early.items[0]?.reply ?? null, 'a step that stopped before the message did not answer it')
+
+          // A message sent after that, answered by a step that read through it, gets its reply.
+          yield* kernel.invoke(annotationsAdd, { threadId: thread.id, text: 'Ship on Friday', comment: 'Still?' }).pipe(as('alice'))
+          const next = (yield* kernel.invoke(annotationsList, { threadId: thread.id }).pipe(as('alice'))).annotations[0]
+          const second = yield* kernel
+            .invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'And Friday?' }], annotations: [next?.id ?? ''] })
+            .pipe(as('alice'))
+          yield* kernel
+            .invoke(messagesSend, {
+              thread: thread.id,
+              parts: [
+                { _tag: 'Extension', kind: 'agent.step', data: { runId: 'run-2', step: 1, promptThrough: second.seq } },
+                { _tag: 'Text', text: 'Three times, from the config.' },
+              ],
+            })
+            .pipe(asAgent)
+          const late = yield* kernel.invoke(annotationsSent, { threadId: thread.id }).pipe(as('alice'))
+          assert.lengthOf(late.items, 2)
+          assert.include(late.items[1]?.reply?.excerpt ?? '', 'Three times')
+          assert.include(late.items[0]?.reply?.excerpt ?? '', 'Three times', 'the first step that read it, not the one that had not')
+        }),
+      )
+    }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+  )
+
+  it.live('sent refuses a guest without access to the thread', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      yield* fs.makeDirectory(dirs.home, { recursive: true })
+      // Sharing on loads the members plugin, so the thread's access rules decide the guest's read.
+      yield* fs.writeFileString(path.join(dirs.home, 'config.json'), JSON.stringify({ sharing: true }))
+      yield* session(
+        { home: dirs.home, turns: [] },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'Private' })
+          const refused = yield* Effect.flip(kernel.invoke(annotationsSent, { threadId: thread.id }).pipe(as('guest:inv_x:1')))
+          assert.strictEqual(refused._tag, 'OperationDenied')
         }),
       )
     }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),

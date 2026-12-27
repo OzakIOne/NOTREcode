@@ -6,7 +6,7 @@ import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { human } from '@notrecode/kernel-test/invocation'
-import { RunStates, runKind, runsGet, runsStart, runsWatch } from '@notrecode/runs'
+import { RunStates, runKind, runsList, runsStart, runsWatch } from '@notrecode/runs'
 import { local } from '@notrecode/runtime'
 import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { ConfigProvider, Effect, FileSystem, Layer, Ref, Schema, Stream } from 'effect'
@@ -29,8 +29,8 @@ const fixture = (reads: Ref.Ref<ReadonlyArray<'run' | 'messages'>>) =>
         startOperation: agentRun.id,
         run: () => Effect.succeed({}),
       }),
-      contribute(runsGet).around({
-        name: 'record-runs-get',
+      contribute(runsList).around({
+        name: 'record-runs-list',
         wrap: next => input =>
           Effect.andThen(
             Ref.update(reads, all => [...all, 'run' as const]),
@@ -72,13 +72,18 @@ describe("a page of turns' subagents on a long thread", () => {
               thread: thread.id,
               parts: [{ _tag: 'Extension', kind: 'agent.step', data: { runId, step } }, ...parts],
             })
+          const settledRun = Effect.gen(function* () {
+            const { runId } = yield* kernel.invoke(runsStart, { kind: turnKind, threadId: thread.id, input: {} })
+            yield* kernel.stream(runsWatch, { runId }).pipe(
+              Stream.filter(event => event.event._tag === 'Lifecycle' && RunStates.isTerminal(event.event.state)),
+              Stream.runHead,
+            )
+
+            return runId
+          })
           const turn = (index: number) =>
             Effect.gen(function* () {
-              const { runId } = yield* kernel.invoke(runsStart, { kind: turnKind, threadId: thread.id, input: {} })
-              yield* kernel.stream(runsWatch, { runId }).pipe(
-                Stream.filter(event => event.event._tag === 'Lifecycle' && RunStates.isTerminal(event.event.state)),
-                Stream.runHead,
-              )
+              const runId = yield* settledRun
               const callId = `call-${index}`
               yield* post(runId, 0, [
                 { _tag: 'ToolCall', callId, tool: 'Agent', input: { description: `Part ${index}` } },
@@ -123,9 +128,32 @@ describe("a page of turns' subagents on a long thread", () => {
           // A run read after the messages could settle in between, and its subagent would read as one that never answered.
           assert.isBelow(page.reads.lastIndexOf('run'), page.reads.indexOf('messages'), 'every run is read before the messages')
 
+          assert.strictEqual(page.reads.filter(read => read === 'run').length, 1, 'one list holds every turn of the page')
+
           assert.deepStrictEqual(yield* kernel.invoke(delegationPageTurnChildren, { threadId: thread.id, runIds: [] }), [])
           const withGone = yield* kernel.invoke(delegationPageTurnChildren, { threadId: thread.id, runIds: ['no-such-run', ...runIds] })
           assert.deepStrictEqual(withGone, page.answer, 'a run the journal no longer holds adds no row and hides none')
+
+          // 2026-12-26: a coordinator whose last CLI subagent was 73,000 messages back read its newest turns' messages on every look.
+          const plain = (count: number) =>
+            Effect.forEach(Array.from({ length: count }), () =>
+              Effect.gen(function* () {
+                const runId = yield* settledRun
+                yield* post(runId, 0, [{ _tag: 'Text', text: 'no subagent here' }])
+
+                return runId
+              }),
+            )
+          const later = yield* plain(3)
+          const newest = yield* readsOf(kernel.invoke(delegationPageTurnChildren, { threadId: thread.id, runIds: later }))
+          assert.deepStrictEqual(newest, { answer: [], reads: ['run'] }, 'turns after the last CLI subagent read no messages')
+          const again = yield* turn(turnsOnThread)
+          const started = yield* kernel.invoke(delegationPageTurnChildren, { threadId: thread.id, runIds: [...later, again] })
+          assert.deepStrictEqual(
+            started.map(child => [child.turnRunId, child.name]),
+            [[again, `Part ${turnsOnThread}`]],
+            'a CLI subagent started since is found',
+          )
         }).pipe(Effect.provideService(CurrentInvocation, human('alice', { correlationId: 'test' })), Effect.provide(runtime.pipe(Layer.provide(environment))))
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // Boots the local runtime and posts about 190 messages.

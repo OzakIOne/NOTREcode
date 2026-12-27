@@ -2,13 +2,25 @@ import { Schema } from 'effect'
 import { HandbackAdvice } from './handback-advice.ts'
 
 const DelegationConfig = Schema.Struct({
+  /** Draw the turn footer's subagent list and the results notice among the messages. Off: Status and the Subagents card keep every child. */
+  inMessages: Schema.optionalKey(Schema.Boolean).annotate({
+    description:
+      'Draw a turn’s subagent list under it and the subagent results notice among the messages. Off: neither is drawn among the messages, while Status and the Subagents context card keep every child, failed ones included. Stored messages do not change. Default true.',
+    default: true,
+  }),
   /** How deep delegation may nest: a coordinator's children are depth 1, their children depth 2. Default 2. */
   maxDepth: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5 }))).annotate({
     description: "How deep delegation may nest: a coordinator's children are depth 1, their children depth 2. Default 2.",
   }),
-  /** Children one thread may have unreported at once. Default 8. */
+  /** Children one thread may have working or queued at once. Default 8. */
   maxChildren: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 32 }))).annotate({
-    description: 'Children one thread may have unreported at once. Default 8.',
+    description:
+      'Children one thread may have working or queued at once, its subagents started in the same call included. Default 8. A child that waits for a person, a timer or a landing takes no place, and neither does one that ended with its result still unread.',
+  }),
+  /** Children of one thread that ended and whose result it never collected. Default 32. */
+  maxUncollected: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))).annotate({
+    description:
+      'How many results of ended children one thread may leave uncollected at once. Default 32. Their report posts them in the thread once their batch ends, and a child whose turn still works is no uncollected result: this bounds a pile of results, not the concurrency (maxChildren does that).',
   }),
   /** Refuse `agent.delegate` while the host 1-minute load average is at or above this. Unset (default) is off. */
   loadBelow: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))).annotate({
@@ -34,13 +46,12 @@ const DelegationConfig = Schema.Struct({
     }),
   ).annotate({ description: 'How the children of one agent.delegate call are spaced: each starts once the previous one answered. On by default.' }),
   /**
-   * What delegation does with a child answer a fixed rule reads as a hand-back: `decide` puts an unclear answer to the
-   * `decide.ask` seam and resumes the child once. On by default: a child that hands its task back costs a coordinator
-   * a whole turn, more than one judge call per completed child the rule cannot name.
+   * When delegation starts a finished child again. `stopped` by default (owner, 2026-12-26): `decide` had restarted 99
+   * children in six days, and 2 of the 92 checked needed it.
    */
   handbackAdvice: Schema.optionalKey(Schema.Literals(HandbackAdvice.modes)).annotate({
     description:
-      'What delegation does with a child answer a fixed rule reads as a hand-back: `decide` puts an unclear answer to the `decide.ask` seam and resumes the child once, or `off`. On by default (`decide`): it spends one judge call per completed child the rule cannot name, plus the resumed turn; `off` saves those tokens.',
+      'When a finished subagent is started again, once. On by default (`stopped`): only when its turn ended on a tool call, with no answer and nothing to wake it; it asks no model and spends only the tokens of the resumed turn. `decide` reads the last answer and restarts a subagent that seems to hand its task back, for one judge call per finished subagent the fixed rule cannot name, plus the resumed turn. `off` never restarts one.',
   }),
   /** Whether every settled child reaches its coordinator as a `child-settled` context entry. Off by default. */
   injectSettled: Schema.optionalKey(Schema.Boolean).annotate({
@@ -61,7 +72,7 @@ const DelegationConfig = Schema.Struct({
 type DelegationConfig = typeof DelegationConfig.Type
 
 /** Read in each call, so a change restarts no open stream (`BuiltinPlugin.liveSettings`). */
-const liveSettings = ['maxChildren'] as const
+const liveSettings = ['maxChildren', 'maxUncollected'] as const
 
 /** Coordinator and subagents (`agent.delegate`). On by default: nothing runs until an agent delegates. */
 export const delegationBuiltin = {

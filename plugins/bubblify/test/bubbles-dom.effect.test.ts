@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { Component } from '@effect/ui'
 import { BrowserHost } from '@effect/ui/html'
-import { assert, describe, it } from '@effect/vitest'
+import { assert, beforeEach, describe, it } from '@effect/vitest'
 import { IslandParams } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { layoutProjectScopeAttribute, layoutProjectsAttribute } from '@notrecode/web-plugin/page-focus'
+import { pageOperations } from '@notrecode/web-plugin/page-sources'
 import { Effect, Layer, Stream } from 'effect'
-import { LoadProjects, ProjectBubblesMessage, ProjectBubblesNoDeps, ReadImage, ResolveThread } from '../src/ui/bubbles.ts'
+import { LoadProjects, ProjectBubblesMessage, ProjectBubblesNoDeps, ResolveThread } from '../src/ui/bubbles.ts'
 
 /**
  * The bubbles on the page's own renderer (BrowserHost in happy-dom), for what the scene's test host does not show: which
@@ -14,6 +15,11 @@ import { LoadProjects, ProjectBubblesMessage, ProjectBubblesNoDeps, ReadImage, R
  */
 
 const projects = ['alpha', 'beta', 'gamma'].map(name => ({ path: `/home/me/${name}`, name, position: null }))
+
+beforeEach(() => {
+  // The page serves the threads plugin's picture operations, so a bubble's menu offers Change image….
+  pageOperations.provide(new Set(['projects.list', 'projects.setImage', 'projects.detectedImage']))
+})
 
 // happy-dom has no Popover API, which the kit's menu shows its top layer with: keep the element's own open state only.
 if (!('showPopover' in HTMLElement.prototype)) {
@@ -41,7 +47,6 @@ const Bubbles = ProjectBubblesNoDeps.pipe(
   Component.provide([
     LoadProjects.toLayer(Effect.succeed(() => Effect.succeed(ProjectBubblesMessage.LoadedProjects({ projects })))),
     ResolveThread.toLayer(Effect.succeed(({ threadId }: { readonly threadId: string }) => Effect.succeed(ProjectBubblesMessage.ResolveFailed({ threadId })))),
-    ReadImage.toLayer(Effect.succeed(({ path }: { readonly path: string }) => Effect.succeed(ProjectBubblesMessage.ImageRefused({ path, message: '' })))),
     Layer.succeed(IslandParams, IslandParams.of({ compact: 'true' })),
   ]),
 )
@@ -100,6 +105,24 @@ const bubble = (element: Element, path: string) => {
 const order = (element: Element) => [...element.querySelectorAll('[data-project-bubble]')].map(node => node.getAttribute('data-project-bubble'))
 
 describe('the project bubbles on the page', () => {
+  // The bubble's Change image… opens the threads plugin's shared picture sheet (`ProjectImageSheet`, T11): a child
+  // component, whose view the page's own renderer draws.
+  it.live('Change image… opens the shared picture sheet on the page, and its × closes it', () =>
+    Effect.gen(function* () {
+      const element = yield* mounted
+      bubble(element, '/home/me/beta').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 30, clientY: 80 }))
+      yield* settled(element, () => element.querySelector('[data-project-action="bubblify:change-image"]') !== null)
+      const change = element.querySelector('[data-project-action="bubblify:change-image"]')
+      assert.instanceOf(change, HTMLElement)
+      change.click()
+      yield* settled(element, () => element.querySelector('[data-project-image-sheet="/home/me/beta"]') !== null)
+      const close = element.querySelector('[data-project-image-close]')
+      assert.instanceOf(close, HTMLElement)
+      close.click()
+      yield* settled(element, () => element.querySelector('[data-project-image-sheet]') === null)
+    }).pipe(Effect.scoped),
+  )
+
   // The menu's popover followed the bubbles unkeyed: a bubble gone made the renderer draw it on another element, and the
   // closed menu stayed on screen as an empty box at the window's corner, its exit never ending.
   it.live('Remove from bubbles closes the menu on the element it opened on', () =>

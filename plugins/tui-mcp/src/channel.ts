@@ -1,4 +1,4 @@
-import { CallerSession, type CallerSessionShape, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CallerSession, type CallerSessionShape, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { makeRelay, type Relay } from '@notrecode/ui-control/relay'
 import { Clock, Effect, Schema, Stream } from 'effect'
@@ -68,9 +68,9 @@ interface Terminal {
 const caller = Effect.fn('tui-mcp caller')(function* (operation: string): Effect.fn.Return<Caller, TuiUnavailable> {
   const session = yield* CallerSession
   const invocation = yield* CurrentInvocation
-  const person = invocation.participant.kind === 'human' && invocation.participant.onBehalfOf === undefined
   if (session === undefined) {
-    if (!person) return yield* unavailable('Only a person’s own terminal pairs: an agent cannot open one, or keep it open.')
+    if (!Participants.actsAsPerson(invocation.participant))
+      return yield* unavailable('Only a person’s own terminal pairs: an agent cannot open one, or keep it open.')
     return { session: undefined, authority: { participant: invocation.participant, scope: invocation.scope, owner: true, grant: undefined } }
   }
   const authority = yield* session
@@ -84,7 +84,7 @@ const caller = Effect.fn('tui-mcp caller')(function* (operation: string): Effect
 
 /** The person's own terminal: a human principal, never an agent speaking for one. */
 const openable = (who: Caller) =>
-  who.authority.participant.kind === 'human' && who.authority.participant.onBehalfOf === undefined
+  Participants.actsAsPerson(who.authority.participant)
     ? Effect.void
     : Effect.fail(unavailable('Only a person’s own terminal pairs: an agent cannot open one, or keep it open.'))
 

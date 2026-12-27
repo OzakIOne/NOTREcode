@@ -29,7 +29,7 @@ import {
   type QuestionsOptions,
 } from '../src/question-contracts.ts'
 import { questionNotificationKinds } from '../src/notification.ts'
-import { questionContributions } from '../src/questions.ts'
+import { AskedHavingRead, questionContributions } from '../src/questions.ts'
 
 /**
  * One `questions.ask` call that asks several questions: each question is its own record under one batch, the call waits
@@ -209,7 +209,7 @@ describe('questions.ask with several questions', () => {
               { question: 'Which runtime?', options: [{ label: 'Node' }] },
             ],
           })
-          .pipe(withInvocation(agentIn(thread.id, 'run-row')), Effect.forkScoped)
+          .pipe(Effect.provideService(AskedHavingRead, 7), withInvocation(agentIn(thread.id, 'run-row')), Effect.forkScoped)
         const pending = yield* pendingBatch(kernel, 2)
         const batchId = pending[0]?.batch?.id ?? ''
         const callId = `question:${batchId}`
@@ -233,6 +233,11 @@ describe('questions.ask with several questions', () => {
         const after = (yield* kernel.invoke(messagesList, { thread: thread.id, limit: 50 }).pipe(withInvocation(alice))).messages
         const result = after.flatMap(message => message.parts).find(part => part._tag === 'ToolResult' && part.callId === callId)
         assert.include(result ?? {}, { isError: false })
+        assert.deepStrictEqual(
+          after.flatMap(message => message.parts).filter(part => part._tag === 'Extension' && part.kind === 'agent.step'),
+          [7, 0].map(promptThrough => ({ _tag: 'Extension' as const, kind: 'agent.step', data: { promptThrough } })),
+          'the call answers what its turn had read, the answer nothing',
+        )
       }),
     ),
   )
@@ -289,7 +294,7 @@ describe('questions.ask with several questions', () => {
         yield* ask
         assert.deepStrictEqual(
           (yield* parts).map(part => part._tag),
-          ['ToolCall', 'ToolResult'],
+          ['Extension', 'ToolCall', 'Extension', 'ToolResult'],
         )
       }),
     ),
@@ -316,7 +321,7 @@ describe('questions.ask with several questions', () => {
         const parts = messages.flatMap(message => message.parts)
         assert.deepStrictEqual(
           parts.map(part => part._tag),
-          ['ToolCall', 'ToolResult'],
+          ['Extension', 'ToolCall', 'Extension', 'ToolResult'],
         )
         const closed = parts.flatMap(part => (part._tag === 'ToolResult' ? [part.output] : []))
         assert.deepInclude(closed[0] ?? {}, { status, selected: status === 'answered' ? ['Yes'] : [] })

@@ -113,6 +113,10 @@
       "spawns": 0,
       "bytes": 0
     },
+    "agent background-commands": {
+      "spawns": 0,
+      "bytes": 0
+    },
     "agent children": {
       "spawns": 0,
       "bytes": 0
@@ -234,6 +238,10 @@
       "bytes": 0
     },
     "docklayout presets list": {
+      "spawns": 0,
+      "bytes": 0
+    },
+    "drafts kept": {
       "spawns": 0,
       "bytes": 0
     },
@@ -921,6 +929,10 @@
       "spawns": 0,
       "bytes": 0
     },
+    "approvals allowed": {
+      "spawns": 0,
+      "bytes": 0
+    },
     "approvals get-mode": {
       "spawns": 0,
       "bytes": 0
@@ -948,6 +960,14 @@
     "vcs log": {
       "spawns": 5,
       "bytes": 5760
+    },
+    "vcs pull-request list": {
+      "spawns": 0,
+      "bytes": 0
+    },
+    "vcs pull-request overview": {
+      "spawns": 0,
+      "bytes": 0
     },
     "vcs show": {
       "spawns": 4,
@@ -994,6 +1014,34 @@
       "bytes": 4393
     },
     "workspaces status": {
+      "spawns": 0,
+      "bytes": 0
+    },
+    "annotations sent": {
+      "spawns": 0,
+      "bytes": 0
+    },
+    "presets active": {
+      "spawns": 0,
+      "bytes": 0
+    },
+    "projects detected-image": {
+      "spawns": 0,
+      "bytes": 0
+    },
+    "vcs last-fetch": {
+      "spawns": 2,
+      "bytes": 28524
+    },
+    "vcs pull-request list": {
+      "spawns": 0,
+      "bytes": 0
+    },
+    "vcs pull-request overview": {
+      "spawns": 0,
+      "bytes": 0
+    },
+    "vcs pull-request search": {
       "spawns": 0,
       "bytes": 0
     }
@@ -1176,6 +1224,7 @@
     "tools surface": "the fixture cannot answer channel",
     "triggers show": "the fixture cannot answer id",
     "tui tools": "the fixture cannot answer pairing",
+    "usage check": "the fixture cannot answer days",
     "usage dashboard": "the fixture cannot answer from, to",
     "usage quota-rises": "the fixture cannot answer account, from, to",
     "vision look": "the fixture cannot answer image",
@@ -1191,6 +1240,7 @@
     "workstream recap": "the fixture cannot answer from",
     "accounts model-settings": "the fixture cannot answer the accounts.modelSettings operation (not registered in this boot)",
     "accounts recovery": "the fixture cannot answer the accounts.recovery operation (not registered in this boot)",
+    "accounts models allowed": "the fixture cannot answer the accounts.models.allowed operation (not registered in this boot)",
     "accounts thread": "the fixture cannot answer the accounts.thread operation (not registered in this boot)",
     "accounts working": "the fixture cannot answer the accounts.working operation (not registered in this boot)",
     "harness install-plan": "the fixture cannot answer the harness.installPlan operation (not registered in this boot)",
@@ -1206,7 +1256,9 @@
     "skills diff": "the fixture cannot answer name, commit",
     "agent-runtimes shell-hook": "cannot tell: shell.guard is not in the shipped exposure snapshot",
     "headless": "cannot tell: agent.run, agent.events, runs.watch, delegation.settled is not in the shipped exposure snapshot",
-    "landing entry": "the fixture cannot answer n"
+    "landing entry": "the fixture cannot answer n",
+    "projects summary": "the fixture cannot answer part, projects",
+    "vcs pull-request get": "the fixture cannot answer number"
   },
   "tolerant": {
     "installation updates": {

@@ -33,11 +33,21 @@ const each = <M, E, R>(
   read: ReadPage<M, E, R>,
   input: { readonly query: Query; readonly why: string; readonly after?: number | undefined },
 ): Stream.Stream<Page<M>, E, R> =>
-  Stream.paginate(input.after, cursor =>
-    read({ limit: fullPage, ...input.query, ...(cursor === undefined ? {} : { cursor }) }).pipe(
-      Effect.map(page => [[page], page.next === null ? Option.none<number>() : Option.some(page.next)] as const),
-    ),
-  ).pipe(Stream.provideService(DeclaredRead, true), Stream.withSpan('messages read whole', { attributes: { thread: input.query.thread, why: input.why } }))
+  Stream.paginate({ cursor: input.after, pages: 1, rows: 0 }, ({ cursor, pages, rows: before }) =>
+    Effect.gen(function* () {
+      const page = yield* read({ limit: fullPage, ...input.query, ...(cursor === undefined ? {} : { cursor }) })
+      const rows = before + page.messages.length
+      // After each page, so a reader that stops early leaves what it read.
+      yield* Effect.annotateCurrentSpan({ pages, rows })
+
+      return [[page], page.next === null ? Option.none() : Option.some({ cursor: page.next, pages: pages + 1, rows })] as const
+    }),
+  ).pipe(
+    Stream.provideService(DeclaredRead, true),
+    Stream.withSpan('messages read whole', {
+      attributes: { thread: input.query.thread, why: input.why, startsPartway: input.after !== undefined },
+    }),
+  )
 
 /** Every message of a thread held at once: `each` for a reader that cannot work page by page. */
 const whole = <M, E, R>(

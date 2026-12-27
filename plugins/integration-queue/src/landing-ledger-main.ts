@@ -431,7 +431,7 @@ export const program = Effect.gen(function* () {
         yield* cleanup()
         const added = yield* git(['worktree', 'add', '--detach', worktree, revertInput.tip])
         if (!added.ok) return { ok: false as const, reason: `git worktree add failed: ${added.output}` }
-        const reverted = yield* capture('git', ['-C', worktree, 'revert', '--no-edit', revertInput.culprit])
+        const reverted = yield* capture('git', ['-C', worktree, 'revert', '--no-edit', '-m', '1', revertInput.culprit])
         if (!reverted.ok) {
           yield* cleanup()
           return { ok: false as const, reason: `git revert could not apply cleanly: ${reverted.output.slice(-200)}` }
@@ -483,8 +483,10 @@ export const program = Effect.gen(function* () {
           return yield* output('git', [`--git-dir=${config.repo}`, 'rev-parse', 'FETCH_HEAD'])
         }),
       ),
-      commits: ({ from, to }) => local(Effect.map(git(['rev-list', '--reverse', `${from}..${to}`]), answer => split(answer.output))),
-      changedFiles: sha => local(Effect.map(git(['diff-tree', '--no-commit-id', '--name-only', '-r', sha]), answer => split(answer.output))),
+      // Only first parents have main-check results. Compare and undo the same delta, including merge resolutions.
+      commits: ({ from, to }) => local(Effect.map(git(['rev-list', '--first-parent', '--reverse', `${from}..${to}`]), answer => split(answer.output))),
+      changedFiles: sha =>
+        local(Effect.map(git(['diff-tree', '--diff-merges=first-parent', '--no-commit-id', '--name-only', '-r', sha]), answer => split(answer.output))),
       commitTime: sha =>
         local(
           Effect.map(output('git', [`--git-dir=${config.repo}`, 'show', '-s', '--format=%ct', sha]), text => {

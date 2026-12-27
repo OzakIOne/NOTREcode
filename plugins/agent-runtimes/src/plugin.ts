@@ -11,6 +11,7 @@ import {
 } from '@notrecode/agent-loop'
 import { liveGoalRounds, nothingToRunHint, ThreadModelRoute } from '@notrecode/agent-loop/contracts'
 import { agentQueueAdd } from '@notrecode/agent-loop/queue'
+import { TurnMessages } from '@notrecode/agent-loop/turn-messages'
 import { EventBus } from '@notrecode/events-bus'
 import { Host, LaunchPriority } from '@notrecode/host'
 import { claimApprovalIssuer } from '@notrecode/kernel/approval-claim'
@@ -34,10 +35,11 @@ import {
   runsWatch,
   type RunSummary,
 } from '@notrecode/runs'
-import { type MessagePart, messagesList, messagesSend, type Thread, ThreadArchived, threadsGet, threadsList } from '@notrecode/threads/contracts'
+import { type Message, type MessagePart, messagesList, messagesSend, type Thread, ThreadArchived, threadsGet, threadsList } from '@notrecode/threads/contracts'
 import { ChildProcessSpawner } from 'effect/process'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
 import { QuotaWait } from '@notrecode/runtime-contracts/quota-wait'
+import { freeDiskBytes } from '@notrecode/storage/free-disk'
 import { resolveSetting } from '@notrecode/runtime-contracts/config-resolve'
 import {
   Cause,
@@ -68,6 +70,7 @@ import { type ExternalProtocol, protocolRegistry, UnknownProtocol } from '@notre
 import {
   claudeBackgroundPinDefaultMs,
   claudeWakeCheckDefaultMs,
+  OutputNotice,
   type ExternalAgentDefinition,
   ExternalAgentDefinition as ExternalAgentDefinitionSchema,
 } from '@notrecode/agent-runtime-contracts/runtime-options'
@@ -82,6 +85,7 @@ import { PiCommandLimit, piDefaultCommandLimitMs } from './pi-command-limit.ts'
 import { ClaudeCliPolicy, cliModel, codexAppServerProtocol, Protocols } from './protocols.ts'
 import { McpGateway, PlainChatRoot } from './mcp-gateway.ts'
 import { codexGuardHook } from './codex-hook-trust.ts'
+import type { StartedCli } from './process.ts'
 import { artifactScheme, decodeArtifactBytes, externalTurnBody, type TurnDeps } from './turn.ts'
 import { ExternalReceipt, warmStep } from './external-receipt.ts'
 import { cliInstalled } from './cli-installed.ts'
@@ -102,6 +106,8 @@ import { inventoryDomain } from './contributions/inventory.ts'
 import { activeStates, runErrorTags, runsFailure } from './contributions/run-common.ts'
 import { backgroundStepFailed } from './background-step-failed.ts'
 import { EarlierHelper, type LostJobs } from './earlier-helper.ts'
+import { OutputGuard } from './output-guard.ts'
+import { SessionLines } from './session-lines.ts'
 import { profileOf } from './profile-accounts.ts'
 import { threadRoute } from './thread-route.ts'
 import { unreadNotResumed, unreadRefusal } from './unread-not-resumed.ts'
@@ -174,7 +180,14 @@ const decodePendingWake = Schema.decodeUnknownOption(Schema.fromJsonString(Pendi
 const decodeLateLine = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Union([
-      Schema.Struct({ type: Schema.Literal('system'), subtype: Schema.Literal('task_notification'), task_id: Schema.optionalKey(Schema.String) }),
+      Schema.Struct({
+        type: Schema.Literal('system'),
+        subtype: Schema.Literal('task_notification'),
+        task_id: Schema.optionalKey(Schema.String),
+        tool_use_id: Schema.optionalKey(Schema.String),
+        status: Schema.optionalKey(Schema.String),
+        summary: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      }),
       Schema.Struct({ type: Schema.Literal('result'), user_message_uuids: Schema.optionalKey(Schema.Array(Schema.String)) }),
     ]),
   ),
@@ -191,6 +204,17 @@ const answersMessage = (text: string) =>
  */
 const wakesOn = (taskIds: ReadonlyArray<string>) => (text: string) =>
   !answersMessage(text) && Option.exists(decodeLateLine(text), line => line.type === 'result' || line.task_id === undefined || taskIds.includes(line.task_id))
+
+/**
+ * The end of a task a person stopped between turns: the CLI starts no turn for it and tells its model with the next
+ * message (`stop-one-task-2.1.354.ndjson`), so a wake on it would wait for an answer that never comes.
+ */
+const stoppedTask = (taskIds: ReadonlyArray<string>) => (text: string) =>
+  Option.flatMap(decodeLateLine(text), line =>
+    line.type === 'system' && line.status === 'stopped' && line.task_id !== undefined && taskIds.includes(line.task_id)
+      ? Option.some({ taskId: line.task_id, callId: line.tool_use_id, summary: line.summary ?? null })
+      : Option.none(),
+  )
 
 /**
  * The homes whose runs this process recovers. Kept outside the plugin's setup: a settings change sets it up again without
@@ -224,6 +248,11 @@ interface JoinedTurn {
   readonly runId: string
   readonly state: RunSummary['state']
   readonly execution: TurnExecution
+}
+
+interface HeldClaim {
+  threadId: string | undefined
+  runId: string | undefined
 }
 
 /** After this agent claimed or started a run for the thread, a later call joins it instead of spawning a second CLI. */
@@ -479,6 +508,9 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
             : []
           const text = ExternalThreadHistory.steerLine(read ?? message, handed && protocol.images === true)
           const line = ClaudeSessions.takenInput({ text, images, uuid: message.id })
+          const posted = { runId: input.runId, messageSeq: message.seq, messageId: message.id, mode: input.mode, delivered: 'next-step' as const }
+          // A person stopped the turn meanwhile: the message is on its way to the queue and must not reach the CLI too.
+          if (input.warm.stopping()) return Option.some(posted)
           yield* input.warm.keepLine(message.id, line)
           yield* input.warm.write(
             ClaudeSessions.steerInput({
@@ -516,7 +548,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
             Effect.forkIn(forkScope),
           )
 
-          return Option.some({ runId: input.runId, messageSeq: message.seq, messageId: message.id, mode: input.mode, delivered: 'next-step' as const })
+          return Option.some(posted)
         })
       /** Where a pending wake waits on disk, so a server that restarts while the task runs follows it again. */
       const wakeFile = (wake: { readonly keeperId: string; readonly after: number }) =>
@@ -602,6 +634,23 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
       })
       const followFailed = (cause: Cause.Cause<unknown>) =>
         Effect.logWarning('a background task of a warm Claude Code session was not followed to its end', { cause })
+      /** Writes the end of a task stopped between turns on the call that started it, once, with no turn. */
+      const postStopped = Effect.fn('stopped background command post')(
+        function* (input: { readonly wake: PendingWake; readonly taskId: string; readonly callId: string | undefined; readonly summary: string | null }) {
+          if (input.callId === undefined) return
+          const kernel = yield* Kernel
+          const { threadId: thread, agent, user } = input.wake.turn
+          const key = `background-command-stopped:${input.wake.keeperId}:${input.taskId}`
+          yield* kernel
+            .invoke(messagesSend, {
+              thread,
+              once: key,
+              parts: [{ _tag: 'ToolResult', callId: input.callId, output: { status: 'stopped', summary: input.summary }, isError: true }],
+            })
+            .pipe(withInvocation({ participant: { id: `agent:${agent}`, kind: 'agent', onBehalfOf: user }, scope: { thread }, correlationId: key }))
+        },
+        Effect.catchCause(cause => Effect.logWarning('a stopped background command could not be written on its thread', { cause })),
+      )
       const watchBackground = (wake: PendingWake, armedBy?: string): Effect.Effect<void, never, Kernel> => {
         const file = wakeFile(wake)
         // Re-armed at the start and at the end of every recovery pass: a wake this process already follows is not followed twice.
@@ -626,6 +675,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           const written: PendingWake = { ...wake, ...(groups === undefined ? {} : { groups }), armedPid: host.pid }
           yield* fileSystem.writeFileString(file, encodePendingWake(written), { mode: 0o600 })
           if (!quiet && !earlier) working.set(file, written)
+          for (const [index, taskId] of wake.taskIds.entries()) outputs?.follow(wake.turn, { taskId, name: wake.names?.[index], file: wake.outputs?.[taskId] })
           const kernel = yield* Kernel
           // Shown while the work runs; a re-armed wake finds its run already started (its id is fixed by the session line).
           // Started before the turn settles, so a delegation report of that turn sees the work still running.
@@ -686,6 +736,18 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
             Effect.catchTag('OperationDenied', denied => Effect.as(leftPending(denied), 'denied' as const)),
             Effect.tapCause(() => settled),
           )
+          const unstopped = new Set(wake.taskIds)
+          /** Whether a person stopped every task of this wake. A watch that knows no task by its id waits for any late line. */
+          const allStopped = () => !quiet && unstopped.size === 0
+          /** Whether a line ends this watch for a wake. A stopped task is written on its call instead, unless a live turn does so. */
+          const wakes = Effect.fnUntraced(function* (text: string) {
+            const stop = stoppedTask(wake.taskIds)(text)
+            if (Option.isNone(stop)) return wakesOn(wake.taskIds)(text)
+            unstopped.delete(stop.value.taskId)
+            if (!ClaudeSessions.liveBusy(wake.keeperId, armedBy)) yield* postStopped({ wake, ...stop.value }).pipe(Effect.provideService(Kernel, kernel))
+
+            return false
+          })
           /**
            * The session's keeper is gone: whether its file still holds something for a wake, a task's end or text no turn
            * stored. With neither the file is removed here, unless another turn still settles from it.
@@ -699,7 +761,8 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
             if (Option.exists(yield* KeeperClient.find({ home: keeperHome, runId: wake.keeperId }), next => EarlierHelper.isFor(wake, Option.some(next), [])))
               return false
             if (WarmSpool.recoveredOf(spool.value).length > 0) return true
-            if (!quiet && spool.value.lines.some(line => line.seq > wake.after && wakesOn(wake.taskIds)(line.text))) return true
+            const ends = yield* Effect.forEach(quiet ? [] : spool.value.lines.filter(line => line.seq > wake.after), line => wakes(line.text))
+            if (ends.includes(true)) return true
             yield* SessionSpool.release({ home: keeperHome, keeperId: wake.keeperId, runId: WarmSpool.wakeRunIdOf(wake), threadId: wake.turn.threadId, kind })
 
             return false
@@ -737,7 +800,13 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               state,
             })
             if (state !== 'reported')
-              yield* tellLost(wake, { cli: wake.cli, taskIds: wake.taskIds, names: wake.names, outputs: wake.outputs, ended: state === 'gone' })
+              yield* tellLost(wake, {
+                cli: wake.cli,
+                taskIds: wake.taskIds.filter(taskId => unstopped.has(taskId)),
+                names: wake.names?.filter((_, index) => unstopped.has(wake.taskIds[index] ?? '')),
+                outputs: wake.outputs,
+                ended: state === 'gone',
+              })
 
             return true
           }).pipe(Effect.catch(error => Effect.as(followFailed(Cause.fail(error)), false)))
@@ -762,7 +831,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
             }
             const record = yield* KeeperClient.find({ home: keeperHome, runId: wake.keeperId })
             let answeredHere = false
-            let wakes = false
+            let heard = false
             let gone = Option.isNone(record)
             const attached = Option.isNone(record)
               ? Option.none()
@@ -776,19 +845,23 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                   watch: quiet ? 'quiet' : 'working',
                   onAttached: () => Effect.void,
                   // The thread hears it from its next turn, which starts at the mark; whoever runs the server hears it now.
-                  onLine: line =>
-                    Option.match(LogNotice.read(line.text), {
+                  onLine: line => {
+                    if (outputs !== undefined) Option.map(SessionLines.decode(line.text), said => outputs.read(wake.turn, said))
+
+                    return Option.match(LogNotice.read(line.text), {
                       onNone: () => Effect.void,
                       onSome: text => (line.replay ? Effect.void : Effect.logWarning(text, { threadId: wake.turn.threadId, keeperId: wake.keeperId })),
-                    }),
+                    })
+                  },
                   // The answer to a message ends the watch only while its turn runs here: that turn arms a watch of its own
                   // for the work still running. Answered by another server's turn, or by one that was cut, it changes nothing.
                   until: text =>
-                    Effect.sync(() => {
+                    Effect.gen(function* () {
                       answeredHere = answersMessage(text) && ClaudeSessions.liveBusy(wake.keeperId, armedBy)
-                      wakes = !answeredHere && wakesOn(wake.taskIds)(text)
+                      if (answeredHere) return true
+                      heard = yield* wakes(text)
 
-                      return answeredHere || wakes
+                      return heard || allStopped()
                     }),
                 }).pipe(
                   Effect.scoped,
@@ -802,14 +875,14 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                   Effect.map(Option.flatten),
                 )
             // Its CLI ended: the file is read once the keeper has left, which removes it when a turn stored every line.
-            if (Option.isSome(attached) && !wakes && !answeredHere && Option.isSome(record)) {
+            if (Option.isSome(attached) && !heard && !answeredHere && !allStopped() && Option.isSome(record)) {
               yield* KeeperClient.waitLeft(record.value)
               gone = true
             }
-            const reported = gone ? yield* leftBehind : wakes
-            if (gone && !reported && !quiet && !(yield* jobsLeft)) return
+            const reported = gone ? yield* leftBehind : heard
+            if (gone && !reported && !quiet && !allStopped() && !(yield* jobsLeft)) return
             const taken = reported ? yield* takeSession(gone) : 'folded'
-            unheard = !quiet && !gone && Option.isNone(attached)
+            unheard = !quiet && !gone && (Option.isNone(attached) || (allStopped() && !reported))
             // The wake turn starts before the background run ends, so the thread never looks idle between the two.
             const leftOnDisk = yield* Effect.gen(function* () {
               if (taken !== 'taken') return taken === 'denied'
@@ -823,7 +896,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           }).pipe(
             Effect.catchCause(followFailed),
             Effect.ensuring(release),
-            // Its tasks said nothing for as long as they may take: the session itself is still followed.
+            // Its tasks said nothing for as long as they may take, or a person stopped them all: the session itself is still followed.
             Effect.andThen(Effect.suspend(() => (unheard ? watchBackground({ ...wake, taskIds: [], names: [] }, armedBy) : Effect.void))),
             Effect.forkIn(forkScope),
           )
@@ -1020,9 +1093,9 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         )
       }).pipe(Effect.catchCause(notRearmed))
       /** How to stop each CLI this process started, by run. */
-      const kills = new Map<string, Effect.Effect<void>>()
-      /** Runs cancelled before their CLI registered a way to stop it: that CLI is stopped as soon as it registers. */
-      const stopOnRegister = new Set<string>()
+      const kills = new Map<string, Pick<StartedCli, 'kill' | 'interrupt' | 'background'>>()
+      /** Runs cancelled before their CLI registered a way to stop it, and whether by force: stopped as soon as it registers. */
+      const stopOnRegister = new Map<string, boolean>()
       const runStop = yield* FiberSet.makeRuntime()
       /** Each CLI this process runs on this machine, by run: `harness.processes` names its thread to the host dashboard. */
       const cliProcesses = new Map<string, (typeof harnessProcesses.output.Type)[number]>()
@@ -1042,6 +1115,14 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
       /** Drops a thread's claim only when it is still that claim's run: the journal owns it once the row exists. */
       const releaseClaim = (threadId: string, runId: string) => {
         if (claims.get(threadId)?.runId === runId) claims.delete(threadId)
+      }
+      const giveBack = (held: HeldClaim) => {
+        if (held.threadId !== undefined && held.runId !== undefined) {
+          releaseClaim(held.threadId, held.runId)
+          stopOnRegister.delete(held.runId)
+        }
+        held.threadId = undefined
+        held.runId = undefined
       }
       const info = infoOf(definition)
       /**
@@ -1107,6 +1188,9 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         return written.runId === runId ? Option.none<string>() : Option.some(written.runId)
       })
       const keeperHome = (yield* CliLedger).home
+      /** The output files of this runtime's background commands; none is followed with the notice off. */
+      const outputs =
+        keeperHome === null || protocol.id !== claudeCodeProtocolId || definition.backgroundOutputNotice === false ? undefined : OutputGuard.of(keeperHome)
       /**
        * The boot sweep, once `runs.recover` re-drove the runs this home left running (each settles from its keeper or its
        * spool): a spool whose run of this runtime has settled, or no longer exists, is the leftover of a crash between the
@@ -1231,6 +1315,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         /** Ten by default on macOS and Linux (`agent-runtimes.processPriority`): the CLI and every command it starts. */
         launchPriority: LaunchPriority.chosen(definition.launchPriority),
         queueAdd: agentQueueAdd,
+        onTaskLine: (turn, line) => outputs?.read(turn, line),
         onBackground: wake =>
           watchBackground(
             {
@@ -1269,6 +1354,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         globalInstructions: definition.globalInstructions ?? true,
         waitForSignIn: definition.waitForSignIn === true,
         goOn: followQuota,
+        followsLimits: resumeQuotaIn,
         mcpGateway: yield* McpGateway,
         plainChatRoot: yield* PlainChatRoot,
         publish: event => publishAgentEvent(bus, event),
@@ -1276,8 +1362,11 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         fileSystem,
         path,
         register: run => {
-          kills.set(run.runId, run.started.kill)
-          if (stopOnRegister.delete(run.runId)) runStop(run.started.kill)
+          const { kill, interrupt } = run.started
+          kills.set(run.runId, run.started)
+          const forced = stopOnRegister.get(run.runId)
+          stopOnRegister.delete(run.runId)
+          if (forced !== undefined) runStop(forced ? kill : (interrupt ?? kill))
           if (run.started.pid === null) return
           cliProcesses.set(run.runId, { pid: run.started.pid, agent: definition.id, thread: run.thread, runId: run.runId })
           // A keeper's CLI outlives this server on purpose: the next boot re-attaches to it, never stops it.
@@ -1322,6 +1411,29 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         )
 
       /**
+       * Starts the turn that reads `unread`: for whoever asks when every writer may join their turn, else for the writer who
+       * may do least. When nobody's rights hold them all, the messages stay on the thread for the next turn a person starts.
+       */
+      const startReading = Effect.fn('runtime start turn for unread')(function* (unread: ReadonlyArray<Message>, input: typeof agentRun.input.Type) {
+        const kernel = yield* Kernel
+        const current = yield* CurrentInvocation
+        const starter = yield* TurnMessages.starterOf(unread, {
+          threadId: input.threadId,
+          caller: current.participant,
+          selfId: ExternalThreadHistory.participantIdOf(definition.id),
+        })
+        if (Option.isSome(starter)) {
+          const { value: participant } = starter
+          // Someone who speaks for the writers picks what their turn runs on; the settled turn's agent was another's choice.
+          const turn = participant === current.participant || TurnMessages.wrote(unread, participant) ? input : { threadId: input.threadId }
+
+          return yield* kernel.invoke(agentRun, turn).pipe(withInvocation({ ...current, participant }))
+        }
+        yield* Effect.logInfo('no one writer may start a turn for all the unread messages, so none was started', { threadId: input.threadId })
+
+        return { started: false }
+      })
+      /**
        * Once a turn of `threadId` settled, a person's message it never read starts the next one: a message that arrived
        * while that turn was finishing joined it after its prompt was read, and a wake run reads no new input (owner
        * 2026-12-11: such a message waited, unanswered, until the next message). Only input past the settled turn's prompt
@@ -1329,10 +1441,9 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
        * `resumeLatest`, which tells the thread why and keeps the input for the next try. An isolated turn is one turn:
        * nothing follows it, since what followed would run with the profile and the tools it was kept from.
        */
-      const followUp = (settled: { readonly turn: ExternalTurnInput; readonly state: string; readonly at: number }) =>
+      const followUp = (settled: { readonly turn: ExternalTurnInput; readonly state: string; readonly at: number; readonly stopped: boolean }) =>
         Effect.gen(function* () {
           if (settled.turn.isolation !== undefined) return
-          const kernel = yield* Kernel
           const { turn } = settled
           const messages = yield* liveGoalRounds(
             yield* ExternalThreadHistory.toFrontier({ threadId: turn.threadId, agent: definition.id, below: turn.through }),
@@ -1340,16 +1451,17 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           const frontier = ExternalThreadHistory.lastOwnSeq(messages, definition.id)
           const pending = ExternalThreadHistory.pendingThrough(messages, { after: frontier, agent: definition.id })
           // Whoever sends while the run is open joins it, up to the moment it settles, also after its last answer; a message
-          // posted later belongs to its sender, who starts the next turn. A turn that failed or was stopped is followed only
-          // on what arrived before its last answer: a stop must not start the next turn.
+          // posted later belongs to its sender, who starts the next turn. One somebody stopped is followed on what arrived
+          // before the stop: the note about it lands on the thread at any time after, so it cannot mark that moment. A turn
+          // that failed is followed only on what arrived before its last answer.
           const last =
-            settled.state === 'completed'
+            settled.state === 'completed' || settled.stopped
               ? messages.findLast(message => message.at <= settled.at)
               : messages.findLast(message => message.author.id === `agent:${definition.id}`)
           const unread = ExternalThreadHistory.pending(messages, { after: turn.through, through: last?.seq ?? 0, agent: definition.id })
           if (pending === null || unread.length === 0) return
           if (settled.state === 'cancelled' && (yield* waitsForRoom(turn.threadId))) return
-          yield* kernel.invoke(agentRun, { threadId: turn.threadId, agent: definition.id, ...profileOf(Option.some(turn)) })
+          yield* startReading(unread, { threadId: turn.threadId, agent: definition.id, ...profileOf(Option.some(turn)) })
         }).pipe(Effect.catchCause(() => resumeLatest(settled.turn.threadId)))
       const threadModel = (threadId: string) =>
         Effect.map(
@@ -1431,7 +1543,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
             // An agent's mail does not wait for a person: the turn that reads it runs on the thread's own model, as for a
             // mail that meets an idle thread (2026-12-25: a moved thread left four mails unread).
             if (unread.some(UnreadMail.isMail) && !old && !UnreadMail.startsByName(model, mailSkips)) {
-              const moved = yield* Effect.exit(kernel.invoke(agentRun, { threadId: latest.threadId }))
+              const moved = yield* Effect.exit(startReading(unread, { threadId: latest.threadId }))
               if (Exit.isSuccess(moved)) {
                 yield* settled
                 return moved.value.started
@@ -1448,7 +1560,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           }
           if (mailOnly && UnreadMail.startsByName(definition.id, mailSkips)) return yield* settled
           if (latest.state === 'cancelled' && (yield* waitsForRoom(latest.threadId))) return false
-          const run = yield* kernel.invoke(agentRun, { threadId: latest.threadId, agent: definition.id, ...profileOf(turn) })
+          const run = yield* startReading(unread, { threadId: latest.threadId, agent: definition.id, ...profileOf(turn) })
           yield* settled
 
           return run.started
@@ -1489,7 +1601,12 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           const settled = yield* kernel.stream(runsWatch, { runId }).pipe(
             Stream.filterMap(entry =>
               entry.event._tag === 'Lifecycle' && RunStates.isTerminal(entry.event.state)
-                ? Result.succeed({ turn, state: entry.event.state, at: entry.at })
+                ? Result.succeed({
+                    turn,
+                    state: entry.event.state,
+                    at: entry.at,
+                    stopped: entry.event.state === 'cancelled' && entry.event.stoppedBy !== undefined,
+                  })
                 : Result.failVoid,
             ),
             Stream.runHead,
@@ -1517,6 +1634,20 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
       if (keeperHome !== null && protocol.id === claudeCodeProtocolId)
         yield* Effect.flatMap(kernelHandle.ready, kernel => Effect.andThen(noteGroups, Effect.provideService(followEnded, Kernel, kernel))).pipe(
           repeatWhileCurrent(kernelHandle, definition.claudeWakeCheckMs ?? claudeWakeCheckDefaultMs, { waitFirst: true }),
+          Effect.forkIn(forkScope),
+        )
+      if (outputs !== undefined)
+        yield* Effect.flatMap(kernelHandle.ready, kernel =>
+          outputs
+            .check({
+              limits: OutputNotice.limitsOf(definition),
+              quietMs: definition.claudeBackgroundPinMs ?? claudeBackgroundPinDefaultMs,
+              freeBytes: freeDiskBytes,
+              tell: OutputGuard.tell,
+            })
+            .pipe(Effect.provideService(Kernel, kernel), Effect.provideService(FileSystem.FileSystem, fileSystem), Effect.provideService(Path.Path, path)),
+        ).pipe(
+          repeatWhileCurrent(kernelHandle, definition.backgroundOutputCheckMs ?? OutputNotice.checkDefaultMs, { waitFirst: true }),
           Effect.forkIn(forkScope),
         )
       /**
@@ -1552,6 +1683,12 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         })
       }).pipe(Effect.catchCause(cause => Effect.logWarning('the input turns left unread across a handover were not resumed', { cause })))
       const start = (input: typeof agentRun.input.Type) =>
+        Effect.suspend(() => {
+          const heldClaim: HeldClaim = { threadId: undefined, runId: undefined }
+          return startHolding(input, heldClaim).pipe(Effect.onExit(() => Effect.sync(() => giveBack(heldClaim))))
+        })
+
+      const startHolding = (input: typeof agentRun.input.Type, heldClaim: HeldClaim) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           if (input.agent !== definition.id)
@@ -1718,6 +1855,8 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               // The claim is recorded before the lock is released, with the binding it runs as, so the next caller joins
               // this run id and this executor rather than the empty journal.
               claims.set(thread.id, { runId, execution: input.execution })
+              heldClaim.threadId = thread.id
+              heldClaim.runId = runId
 
               return {
                 _tag: 'Claimed' as const,
@@ -1810,24 +1949,17 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               deferDrive: true,
               ...parent,
             })
-            .pipe(
-              Effect.catchTag(runErrorTags, error => Effect.fail(runsFailure(error))),
-              Effect.onExit(exit =>
-                exit._tag === 'Success' && exit.value.runId === claimed.runId
-                  ? Effect.void
-                  : Effect.sync(() => {
-                      releaseClaim(thread.id, claimed.runId)
-                      stopOnRegister.delete(claimed.runId)
-                    }),
-              ),
-            )
+            .pipe(Effect.catchTag(runErrorTags, error => Effect.fail(runsFailure(error))))
           if (journaled.runId !== claimed.runId) {
+            giveBack(heldClaim)
             if (input.execution !== undefined) {
               const recorded = yield* recordedExecution(journaled.runId)
               if (!sameExecution(input.execution, recorded)) return yield* joinRefusal(journaled.runId, input.execution, recorded)
             }
             return { runId: journaled.runId, started: false, state: journaled.state, ...claimed.posted }
           }
+          heldClaim.threadId = undefined
+          heldClaim.runId = undefined
           const startRun = kernel.invoke(runsStart, { kind, input: turn, threadId: thread.id, runId: claimed.runId, ...parent }).pipe(
             // The claim lives until the journal owns the turn: recorded, this run needs no claim (activeRun finds it), and a
             // refusal or an interrupt before that clears it so the next caller claims a new turn instead of joining nothing.
@@ -1879,8 +2011,8 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         commandsMakeWay: (options.protocol === claudeCodeProtocolId && definition.claudeDetachAfterMs !== 0) || protocol.steerServer !== undefined,
         resuming,
         kills,
-        stopOnRegister: runId => {
-          stopOnRegister.add(runId)
+        stopOnRegister: (runId, forced) => {
+          stopOnRegister.set(runId, forced)
         },
         keeperHome,
         fileSystem,

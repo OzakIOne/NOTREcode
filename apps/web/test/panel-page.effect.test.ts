@@ -147,7 +147,8 @@ describe('web: a panel’s page comes from the shell', () => {
       assert.notStrictEqual(left.querySelector(handle)?.id, right.querySelector(handle)?.id, 'each panel keys its own handle')
       const dragged = left.querySelector(handle)
       assert.instanceOf(dragged, HTMLElement)
-      dragged.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 0, button: 0 }))
+      // A panel with no layout has its centre at 0: the 1200 px page's edge is at 600, and 520 asks for 1040.
+      dragged.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 600, button: 0 }))
       window.dispatchEvent(new PointerEvent('pointermove', { clientX: 520 }))
       window.dispatchEvent(new PointerEvent('pointerup', { clientX: 520 }))
       yield* appeared(left, `${handle}[aria-valuenow="1040"]`)

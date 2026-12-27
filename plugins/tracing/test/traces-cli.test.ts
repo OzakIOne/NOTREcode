@@ -4,7 +4,6 @@ import { assert, describe, it } from '@effect/vitest'
 import { Clock, Effect, FileSystem, Path } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { runCliIn } from '@notrecode/cli-testing'
-import type { StopSeen } from '../src/stops-contracts.ts'
 import { recordOutput } from '@notrecode/cli-testing/recording'
 import { scratch, withScript } from '@notrecode/cli-testing/scratch'
 
@@ -140,29 +139,20 @@ describe('traces, run inspector and health on the CLI', () => {
 
         const now = yield* Clock.currentTimeMillis
         const did = (cpuMs: number, waits: number) => JSON.stringify({ cpuMs, systemMs: 20, collectMs: 0, waits, takenOff: 4, diskReads: 0, pageFaults: 0 })
-        const saw = (lateMs: number, skipped: StopSeen['skipped'], sample: StopSeen['sample']) => JSON.stringify({ lateMs, skipped, sample })
         const stop = (
           at: number,
           ms: number,
           load: number,
           used: string | null,
           work: ReadonlyArray<{ name: string; caller: string | null; ms: number; times: number; longestMs: number }>,
-          seen: string | null = null,
           programs: string | null = null,
         ) =>
           Effect.gen(function* () {
             const sql = yield* SqlClient.SqlClient
-            yield* sql`INSERT INTO server_stops (at_ms, ms, load, pid, server, work, used, seen, programs) VALUES (${at}, ${ms}, ${load}, ${1}, ${1}, ${JSON.stringify(work)}, ${used}, ${seen}, ${programs})`
+            yield* sql`INSERT INTO server_stops (at_ms, ms, load, pid, server, work, used, programs) VALUES (${at}, ${ms}, ${load}, ${1}, ${1}, ${JSON.stringify(work)}, ${used}, ${programs})`
           })
         yield* Effect.all([
-          stop(
-            now - 120_000,
-            400,
-            6.5,
-            did(12, 1),
-            [],
-            saw(0, null, { afterMs: 390, tookMs: 45, lateMs: 0, inside: ['kevent (libsystem_kernel.dylib)'], others: [] }),
-          ),
+          stop(now - 120_000, 400, 6.5, did(12, 1), []),
           stop(
             now - 60_000,
             2_600,
@@ -172,13 +162,6 @@ describe('traces, run inspector and health on the CLI', () => {
               { name: 'SELECT body FROM messages WHERE thread = ?', caller: 'op threads.turns', ms: 2_300, times: 23, longestMs: 180 },
               { name: 'op ui.contributions', caller: null, ms: 200, times: 1, longestMs: 200 },
             ],
-            saw(12, null, {
-              afterMs: 310,
-              tookMs: 45,
-              lateMs: 0,
-              inside: ['pread (libsystem_kernel.dylib)', 'unixRead (libsqlite3.dylib)', 'sqlite3_step (libsqlite3.dylib)'],
-              others: ['pwrite < walCheckpoint'],
-            }),
             JSON.stringify({
               overMs: 30_100,
               top: [
@@ -188,7 +171,7 @@ describe('traces, run inspector and health on the CLI', () => {
               restPercent: 12,
             }),
           ),
-          stop(now - 90_000, 300, 6.5, did(10, 900), [], saw(0, 'known', null)),
+          stop(now - 90_000, 300, 6.5, did(10, 900), []),
           SqlClient.SqlClient.use(sql => sql`INSERT INTO server_stops (at_ms, ms, work) VALUES (${now - 30_000}, 700, 'cut o')`),
           SqlClient.SqlClient.use(sql => sql`INSERT INTO server_stops (at_ms, ms, server, work) VALUES (${now - 20_000}, 5100, 0, '[]')`),
         ]).pipe(Effect.provide(SqliteClient.layer({ filename: path.join(dirs.home, 'data', 'notrecode.sqlite') })))
@@ -204,11 +187,6 @@ describe('traces, run inspector and health on the CLI', () => {
         assert.include(listed.stdout, '400 ms  1 stop(s)  waiting: no core given or blocked')
 
         assert.match(listed.stdout, /2600 ms · the rest 12%\n +41\.5% {2}node\n +6\.0% {2}git\n/u)
-        assert.match(listed.stdout, /2600 ms, it was late itself for 12 ms · picture after 310 ms\n +in pread \(libsystem_kernel\.dylib\) < unixRead/u)
-        assert.include(listed.stdout, 'other threads: pwrite < walCheckpoint')
-        assert.include(listed.stdout, 'picture after 390 ms (too late: not the cause)')
-
-        assert.include(listed.stdout, '300 ms, it was late itself for 0 ms · no picture: the cause is known without one')
 
         yield* recordOutput({
           directory: 'plugins/tracing/artifacts',

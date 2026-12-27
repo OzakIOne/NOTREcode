@@ -2,7 +2,7 @@ import { agentRun } from '@notrecode/agent-loop/contracts'
 import { backlogClaim, backlogComment, backlogDone, backlogGet, backlogList, backlogMove, backlogReady, backlogRelease } from '@notrecode/backlog/contracts'
 import { KeyIdentities, loadInstallationIdentity } from '@notrecode/federation'
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, type Invocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, type Invocation, type Participant, Participants, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -35,6 +35,7 @@ import {
 import { makeStore, type ReceiptRow } from './store.ts'
 import { tasksPanel } from './ui-metadata.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
+import { callerDecides } from '@notrecode/runtime-contracts/person-only'
 
 export interface TaskCollabOptions {
   /** A contributor's claim length when tasks.claim names none. Default 120 minutes. */
@@ -66,9 +67,6 @@ const textOf = (message: Message) =>
     .flatMap(part => (part._tag === 'Text' ? [part.text] : []))
     .join('\n')
     .trim()
-
-const nonPersonKinds: ReadonlySet<string> = new Set(['agent', 'automation', 'bot', 'webhook', 'worker', 'service'])
-const isPerson = (participant: { readonly kind: string }) => !nonPersonKinds.has(participant.kind)
 
 const verdictPasses = (answer: string) => /\bVERDICT:\s*PASS\b/iu.test(answer)
 
@@ -169,11 +167,11 @@ export const taskCollabPlugin = (options: TaskCollabOptions = {}) =>
               message: `b:${id} is already a ${existing.value.state} task`,
               hint: 'Read it with tasks.get.',
             })
-          if (input.doneWhen === 'verified' && !isPerson(invocation.participant))
+          if (input.doneWhen === 'verified' && !(yield* callerDecides))
             return yield* new TaskRefused({
               reason: 'notAPerson',
               message: `${invocation.participant.id} cannot let a verification mark b:${id} done`,
-              hint: 'Publish with doneWhen: review (a person marks it done after the review), or ask a person to publish it with doneWhen: verified.',
+              hint: 'Publish with doneWhen: review (a person marks it done after the review), or ask a person with a question to publish it with doneWhen: verified.',
             })
           const detail = yield* kernel
             .invoke(backlogGet, { id })
@@ -236,7 +234,7 @@ export const taskCollabPlugin = (options: TaskCollabOptions = {}) =>
           const task = yield* loadNow(input.task)
           yield* requireOpen(task)
           const agent = participant.kind === 'agent' && participant.id.startsWith('agent:') ? participant.id.slice('agent:'.length) : undefined
-          if (task.pool.length > 0 && participant.kind !== 'human' && (agent === undefined || !task.pool.includes(agent)))
+          if (task.pool.length > 0 && !Participants.actsAsPerson(participant) && (agent === undefined || !task.pool.includes(agent)))
             return yield* new TaskRefused({
               reason: 'notInPool',
               message: `${participant.id} is not in the pool of b:${task.id} (${task.pool.join(', ')})`,

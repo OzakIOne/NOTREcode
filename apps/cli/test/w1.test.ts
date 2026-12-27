@@ -89,6 +89,7 @@ describe.concurrent('W1 wiring', () => {
           'annotations',
           'cli-repl',
           'keep-awake',
+          'projects',
           'side-chat',
           'leftovers',
           'activity',

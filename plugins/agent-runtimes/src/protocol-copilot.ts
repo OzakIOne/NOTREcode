@@ -2,7 +2,7 @@ import { Option, Schema } from 'effect'
 import type { ExternalEvent } from '@notrecode/agent-runtime-contracts/events'
 import { copilotProtocolId } from '@notrecode/agent-runtime-contracts/ids'
 import type { ExternalProtocol, ExternalProtocolArgs } from '@notrecode/agent-runtime-contracts/protocol'
-import { jsonOf, short } from './protocol-lines.ts'
+import { jsonOf, short } from '@notrecode/agent-runtime-contracts/protocol-lines'
 
 /**
  * `copilot -p --output-format json` writes one JSON line per session event: `{ type, data, id, timestamp, parentId? }`.
@@ -98,8 +98,7 @@ const copilotEvents = (line: string): Option.Option<ReadonlyArray<ExternalEvent>
 }
 
 const copilotArgs = (input: ExternalProtocolArgs) => [
-  '-p',
-  input.prompt,
+  ...(input.prompt.startsWith('-') ? [`--prompt=${input.prompt}`] : ['-p', input.prompt]),
   '--output-format',
   'json',
   ...(input.model == null ? [] : ['--model', input.model]),

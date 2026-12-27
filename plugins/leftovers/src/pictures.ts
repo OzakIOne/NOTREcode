@@ -3,9 +3,10 @@ import { TextKit } from '@notrecode/runtime-contracts/text'
 import { Effect, type FileSystem, Option, type Path } from 'effect'
 
 /**
- * No clean-up deletes a picture, a page, a report, a patch or a data file (a measurement, a log): nothing records whether a
- * person has looked at one yet, so every one counts as not reviewed (owner, 2026-12-24 for pictures, 2026-12-25 for pages;
- * the orchestrator for the owner, 2026-12-25, for the others). Only a person or a call that names that one file deletes
+ * No clean-up deletes a picture, a page, a report, a patch or a data file (a measurement, a log) a person has not
+ * reviewed (owner, 2026-12-24 for pictures, 2026-12-25 for pages; the orchestrator for the owner, 2026-12-25, for the
+ * others). The one record of a review is a visual review they sent, and only the clean-up list of stored files asks for
+ * it: anywhere else every such file counts as not reviewed, and only a person or a call that names that one file deletes
  * it. A screen recording is the same kind of evidence as a picture and is kept the same way.
  */
 
@@ -138,7 +139,7 @@ const list = (deps: Deps, root: string, limit: number = maxEntries) => listWhere
 const filesIn = (deps: Deps, root: string) => listWhere(deps, root, { limit: maxEntries, matches: () => true, filesOnly: true })
 
 /** The rule every refused removal quotes. */
-const keptRule = 'No clean-up deletes pictures, pages, reports, patches or data files'
+const keptRule = 'No clean-up deletes pictures, pages, reports, patches or data files you have not reviewed'
 
 const countsOf = (names: ReadonlyArray<string>, isData: (name: string) => boolean) =>
   [

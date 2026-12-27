@@ -5,10 +5,16 @@ import { IslandEvents, IslandParams, type IslandModule } from '@notrecode/web-pl
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { inlineError } from '@notrecode/web-plugin/design'
 import { Intent, KernelClient } from '@notrecode/web-plugin/client'
+import { compactAge } from '@notrecode/web-plugin/compact-age'
+import { changeSignals } from '@notrecode/web-plugin/change-signals'
 import { DraftAnnotations } from '@notrecode/web-plugin/draft-annotations'
 import { describeError } from '@notrecode/web-plugin/errors'
+import { watchOf } from '@notrecode/web-plugin/followed-watch'
 import { HoverIntent, hoverIntent, LeftAt } from '@notrecode/web-plugin/hover-intent'
+import { pageSettings } from '@notrecode/web-plugin/page-settings'
 import { Effect, Match, Schema, Stream } from 'effect'
+import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
+import { annotationsSent, annotationsWatch, SentAnnotation } from '../contracts.ts'
 import { annotationList, commentField, FocusField } from './annotation-list.ts'
 import { annotationIcons } from './icons.ts'
 import { LocalDrafts, ShownAnnotation, ShownEvent } from './local-drafts.ts'
@@ -58,6 +64,16 @@ export const LayerMessage = UiSchema.TaggedEnum({
   Retried: { id: Schema.String },
   Answered: {},
   Failed: { message: Schema.String },
+  /** The thread's `annotations.showSent` setting and the caller's sent annotations were read. */
+  SentLoaded: { showSent: Schema.Boolean, items: Schema.Array(SentAnnotation) },
+  /** The caller's sent annotations were read again, for the answer of the one just opened. */
+  SentRead: { items: Schema.Array(SentAnnotation) },
+  /** A sent annotation was opened from its focusable mark (keyboard or press). */
+  OpenedSent: { messageId: Schema.String, index: Schema.Int },
+  /** The sent sheet's "Show the answer" button. */
+  ShowAnswer: { messageId: Schema.String },
+  /** The sent sheet's "Annotate again" button: a new draft on the same passage. */
+  AnnotateAgain: { text: Schema.String, messageId: Schema.String },
 })
 type LayerMessage = typeof LayerMessage.Type
 
@@ -102,6 +118,26 @@ export class WriteDraft extends Command.Service<WriteDraft>()('annotations/Write
   )
 }
 
+/** Reads the sent annotations again when one without an answer is opened: the answer may have come since. */
+export class ReadSent extends Command.Service<ReadSent>()('annotations/ReadSent', {
+  args: { threadId: Schema.String },
+  success: LayerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ threadId }) =>
+        client.invoke(annotationsSent, { threadId }).pipe(
+          Effect.match({
+            onSuccess: ({ items }) => LayerMessage.SentRead({ items }),
+            onFailure: error => LayerMessage.Failed({ message: describeError(error) }),
+          }),
+        )
+    }),
+  )
+}
+
 const watched = Stream.unwrap(
   Effect.gen(function* () {
     const client = yield* KernelClient
@@ -115,6 +151,54 @@ const watched = Stream.unwrap(
         Stream.map(feed => (feed._tag === 'Event' ? LayerMessage.Watched({ threadId, event: feed.event }) : LayerMessage.Refused())),
       ),
     )
+  }),
+)
+
+/** The thread setting that shows the caller's sent annotations in the timeline. */
+const showSentKey = 'annotations.showSent'
+
+/** The caller's sent annotations, each flattened to the mark its quote draws and the sending item it belongs to. */
+const sentEntries = (items: ReadonlyArray<SentAnnotation>) => {
+  let index = 0
+  return items.flatMap(item =>
+    item.quotes.flatMap(quote => {
+      index += 1
+      return quote.text.trim() === '' ? [] : [{ mark: { messageId: quote.messageId, index, text: quote.text }, item, quote }]
+    }),
+  )
+}
+
+/** Reads `annotations.showSent` for this thread (off by default), then `annotations.sent` when on, and again when the setting or the drafts change (a sent draft leaves them). */
+const sentFeed = Stream.unwrap(
+  Effect.gen(function* () {
+    const threadId = (yield* IslandParams)['threadId'] ?? ''
+    if (threadId === '') return Stream.empty
+    const client = yield* KernelClient
+    const read = Effect.gen(function* () {
+      const value = yield* pageSettings
+        .of()
+        .thread({ thread: threadId, key: showSentKey })
+        .pipe(
+          Effect.provideService(KernelClient, client),
+          Effect.orElseSucceed(() => undefined),
+        )
+      if (value !== true) return LayerMessage.SentLoaded({ showSent: false, items: [] })
+      const loaded = yield* client.invoke(annotationsSent, { threadId }).pipe(
+        Effect.map(answer => LayerMessage.SentLoaded({ showSent: true, items: answer.items })),
+        Effect.catch(error =>
+          Effect.as(Effect.logWarning('the sent annotations could not be read', error), LayerMessage.SentLoaded({ showSent: false, items: [] })),
+        ),
+      )
+
+      return loaded
+    })
+    const changes = changeSignals({
+      watch: [watchOf(annotationsWatch, { input: { threadId }, about: event => event._tag === 'Drafts', late: true })],
+      settings: key => key === showSentKey,
+      reloads: true,
+    })
+
+    return Stream.concat(Stream.fromEffect(read), changes.pipe(Stream.mapEffect(() => read)))
   }),
 )
 
@@ -141,8 +225,18 @@ const LayerModel = Schema.Struct({
   error: Schema.String,
   /** The drafts watch was refused: this person may not annotate here (a viewer, a guest), so no Annotate. */
   closed: Schema.Boolean,
+  /** Whether this thread shows the caller's already-sent annotations (`annotations.showSent`). */
+  showSent: Schema.Boolean,
+  /** The caller's sent annotations, as `annotations.sent` answered them. */
+  sent: Schema.Array(SentAnnotation),
+  /** The sent annotation whose sheet is open. */
+  sentOpen: Schema.NullOr(Schema.Struct({ messageId: Schema.String, index: Schema.Int })),
 })
 type LayerModel = typeof LayerModel.Type
+
+/** The sent annotation a mark stands for, or undefined when the thread does not show them or it left the list. */
+const sentEntry = (model: LayerModel, mark: { readonly messageId: string; readonly index: number }) =>
+  model.showSent ? sentEntries(model.sent).find(entry => entry.mark.messageId === mark.messageId && entry.mark.index === mark.index) : undefined
 
 const px = (value: number) => `${String(Math.round(value))}px`
 
@@ -236,6 +330,47 @@ const styles = {
     boxShadow: 'popover',
     overflowY: 'auto',
   }),
+  // The sent marks' focusable buttons: reached by Tab and read out, drawn only while the keyboard is on one.
+  sentMarks: css.class({
+    position: 'absolute',
+    width: '1px',
+    height: '1px',
+    padding: 0,
+    margin: 0,
+    overflow: 'hidden',
+    clipPath: 'inset(50%)',
+    whiteSpace: 'nowrap',
+    border: 0,
+    _focusVisible: {
+      position: 'fixed',
+      zIndex: '30',
+      top: '16px',
+      right: '16px',
+      width: 'auto',
+      height: 'auto',
+      maxWidth: 'min(320px, calc(100vw - 32px))',
+      paddingInline: 1.5,
+      paddingBlock: 1,
+      clipPath: 'none',
+      textOverflow: 'ellipsis',
+      backgroundColor: 'bg-raised',
+      color: 'fg',
+      borderRadius: 'sm',
+      outlineWidth: '2px',
+      outlineStyle: 'solid',
+      outlineColor: 'focus',
+    },
+  }),
+  sentQuote: css.class({
+    margin: 0,
+    paddingInline: 1,
+    borderLeftWidth: '2px',
+    borderLeftStyle: 'solid',
+    borderLeftColor: 'accent',
+    color: 'fg-muted',
+    whiteSpace: 'pre-wrap',
+  }),
+  sentMeta: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
 }
 
 /** Above the passage when there is room under the pane's top, else under its last line. */
@@ -313,9 +448,13 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
       reveal: null,
       error: '',
       closed: false,
+      showSent: false,
+      sent: [],
+      sentOpen: null,
     }),
   subscriptions: ({ model }) => [
     Subscription.make('drafts', watched),
+    Subscription.make('sent', sentFeed),
     ...hoverIntent.subscriptions({
       key: 'pin',
       state: hoverOf(model),
@@ -348,7 +487,13 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
         Unselected: () => ($.model.composing ? $.evolve({}) : $.evolve({ selection: null })),
         Placed: report => $.evolve({ pins: report.pins, active: followPin($.model.active, report) }),
         PressedMark: report => $.evolve({ active: { ids: report.ids, anchor: report.line, pinned: true, editing: null }, selection: null }),
-        Dismissed: () => $.evolve({ active: null }),
+        PressedSent: ({ messageId, index }) => {
+          const entry = sentEntry($.model, { messageId, index })
+          if (entry === undefined) return $.evolve({})
+          const next = $.evolve({ sentOpen: { messageId, index }, active: null, selection: null })
+          return entry.item.reply === null ? next.run(ReadSent.make({ threadId: $.model.threadId })) : next
+        },
+        Dismissed: () => $.evolve({ active: null, sentOpen: null }),
       })
     },
     Annotated: $ =>
@@ -380,7 +525,7 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
       if ($.model.active?.pinned === true && pinOf([pin], $.model.active.ids[0]) !== undefined) return $.evolve({ active: null })
       return $.evolve({ active: { ids: pin.ids, anchor: anchorOf(pin), pinned: true, editing: null } })
     },
-    Dismissed: $ => $.evolve({ active: null }),
+    Dismissed: $ => $.evolve({ active: null, sentOpen: null }),
     Edited: ($, { id }) => {
       const active = $.model.active
       const annotation = annotationOf($.model.annotations, id)
@@ -415,6 +560,19 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
       ),
     Answered: $ => $.evolve({ error: '' }),
     Failed: ($, { message }) => $.evolve({ error: message }),
+    SentLoaded: ($, { showSent, items }) => $.evolve({ showSent, sent: showSent ? items : [], sentOpen: showSent ? $.model.sentOpen : null }),
+    OpenedSent: ($, { messageId, index }) => {
+      const entry = sentEntry($.model, { messageId, index })
+      if (entry === undefined) return $.evolve({})
+      const next = $.evolve({ sentOpen: { messageId, index }, active: null, selection: null })
+      return entry.item.reply === null ? next.run(ReadSent.make({ threadId: $.model.threadId })) : next
+    },
+    SentRead: ($, { items }) => ($.model.showSent ? $.evolve({ sent: items }) : $.evolve({})),
+    ShowAnswer: ($, { messageId }) => $.evolve({ sentOpen: null }).emit(IslandEvents.RunCommand({ command: 'timeline.message.reveal', input: { messageId } })),
+    AnnotateAgain: ($, { text, messageId }) =>
+      $.model.threadId === ''
+        ? $.evolve({ sentOpen: null })
+        : $.evolve({ sentOpen: null }).run(WriteDraft.make({ threadId: $.model.threadId, write: { _tag: 'Add', text, comment: '', messageId } })),
   },
   view: (h, model) => {
     const annotate = () => {
@@ -535,6 +693,63 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
       )
     })
 
+    const sent = model.showSent ? sentEntries(model.sent) : []
+    const sentButtons = sent.map(entry =>
+      h.button
+        .key(`sent:${String(entry.mark.index)}`)
+        .attr('type', 'button')
+        .attr('data-annotations', 'sent-mark')
+        .attr('data-sent-message', entry.mark.messageId)
+        .attr('data-sent-index', String(entry.mark.index))
+        .attr('aria-label', `Your annotation: ${entry.quote.text}`)
+        .class(styles.sentMarks)
+        .on('click', LayerMessage.OpenedSent({ messageId: entry.mark.messageId, index: entry.mark.index }))
+        .on(
+          'keydown',
+          ({ key }) => (key === 'Enter' || key === ' ' ? LayerMessage.OpenedSent({ messageId: entry.mark.messageId, index: entry.mark.index }) : undefined),
+          { preventDefault: true },
+        )
+        .children(`Your annotation: ${entry.quote.text}`),
+    )
+
+    const sentSheet = () => {
+      if (model.sentOpen === null) return null
+      const entry = sentEntry(model, model.sentOpen)
+      if (entry === undefined) return null
+      const reply = entry.item.reply
+      return h.div
+        .key('sent-sheet')
+        .attr(layerUi, 'sent-sheet')
+        .attr('data-annotations', 'sent-sheet')
+        .attr('role', 'dialog')
+        .attr('aria-label', 'Your annotation')
+        .class(styles.popover)
+        .style({ left: 'auto', right: '16px', top: '16px', maxHeight: 'calc(100vh - 32px)' })
+        .children(
+          h.p.class(styles.sentMeta).children(`Your annotation · Sent ${compactAge(entry.item.at, WallClock.currentTimeMillis())}`),
+          h.blockquote.class(styles.sentQuote).children(entry.quote.text),
+          entry.quote.comment !== '' && h.p.class(styles.sentMeta).children(entry.quote.comment),
+          reply === null
+            ? h.p.class(styles.sentMeta).children('No answer linked to this annotation.')
+            : h.div.children(h.p.class(styles.sentMeta).children('Answered by the agent'), h.blockquote.class(styles.sentQuote).children(reply.excerpt)),
+          h.div.class(styles.actions).children(
+            reply !== null &&
+              h.button
+                .attr('type', 'button')
+                .class(buttonClasses.secondarySm)
+                .attr('data-annotations', 'show-answer')
+                .on('click', LayerMessage.ShowAnswer({ messageId: reply.messageId }))
+                .children('Show the answer'),
+            h.button
+              .attr('type', 'button')
+              .class(buttonClasses.secondarySm)
+              .attr('data-annotations', 'annotate-again')
+              .on('click', LayerMessage.AnnotateAgain({ text: entry.quote.text, messageId: entry.quote.messageId }))
+              .children('Annotate again'),
+          ),
+        )
+    }
+
     return h.div
       .class(styles.host)
       .attr('data-annotations', 'layer')
@@ -544,12 +759,13 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
           active: model.active?.ids ?? [],
           reveal: model.reveal,
           pending: model.composing && model.selection !== null ? { text: model.selection.text, messageId: model.selection.messageId } : null,
+          ...(sent.length === 0 ? {} : { sent: sent.map(entry => entry.mark) }),
         }).pipe(Mount.map(report => LayerMessage.Reported({ report }))),
       )
-      .children(...pins, annotate(), card(), popover())
+      .children(...pins, annotate(), card(), popover(), sentSheet(), ...sentButtons)
   },
 })
 
-export const AnnotationsLayer = AnnotationsLayerNoDeps.pipe(Component.provide([WriteDraft.layer]))
+export const AnnotationsLayer = AnnotationsLayerNoDeps.pipe(Component.provide([WriteDraft.layer, ReadSent.layer]))
 
 export default { component: AnnotationsLayer, events: IslandEvents } satisfies IslandModule

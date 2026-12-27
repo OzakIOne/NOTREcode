@@ -4,7 +4,7 @@ import { contribute } from '@notrecode/kernel/contribution'
 import { CallerGrant, CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { type Message, messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
-import { workspaceReadRoots, workspaceRoot } from '@notrecode/tools-core/contracts'
+import { workspaceReadRoots, WorkspaceRootMissing, workspaceRoot } from '@notrecode/tools-core/contracts'
 import { Effect, Exit, FileSystem, Schema } from 'effect'
 import { artifactsCopyNamed, artifactsGet, artifactsMedia } from '../src/contracts.ts'
 import { unshownKind } from '../src/message-media.ts'
@@ -22,6 +22,20 @@ const workspaceAt = (root: string) =>
     operations: [workspaceRoot],
     setup: Effect.succeed([contribute(workspaceRoot).impl({ name: 'test', strength: 'default', run: () => Effect.succeed({ root }) })]),
   })
+
+/** `workspace.root` dying as tools-core's does for a thread with no folder: it has no error channel to say so. */
+const noFolderRoot = definePlugin({
+  id: 'test-no-folder-root',
+  version: '0.0.0',
+  operations: [workspaceRoot],
+  setup: Effect.succeed([
+    contribute(workspaceRoot).impl({
+      name: 'test',
+      strength: 'default',
+      run: () => Effect.die(new WorkspaceRootMissing({ message: 'Thread t1 has no folder.' })),
+    }),
+  ]),
+})
 
 /** The read roots of a repository whose jj never answers, as when other agents hold its lock. */
 const readRootsNeverAnswer = definePlugin({
@@ -135,6 +149,23 @@ describe('pictures an agent names are copied as the message is posted', () => {
           'This file does not exist on the server.',
         ],
       )
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('a thread with no folder refuses a named picture in words instead of failing the message', () =>
+    Effect.gen(function* () {
+      const dir = yield* scratch
+      yield* (yield* FileSystem.FileSystem).makeDirectory(dir.join('ws'), { recursive: true })
+      const kernel = yield* artifactsKernel({ scratch: dir, providers: [noFolderRoot] })
+      const thread = yield* kernel.invoke(threadsCreate, { title: 'no folder' }).pipe(withInvocation(alice))
+      const text = 'Before ![](shots/b.png) after.'
+      const posted = yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text }] }).pipe(withInvocation(agent))
+      assert.deepStrictEqual(copies(posted), [])
+      assert.deepStrictEqual(
+        unshown(posted).map(each => [each.path, each.reason]),
+        [['shots/b.png', 'This thread has no folder to find this file in.']],
+      )
+      assert.deepStrictEqual(posted.parts[0], { _tag: 'Text', text })
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

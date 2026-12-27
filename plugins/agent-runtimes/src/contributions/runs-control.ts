@@ -1,4 +1,13 @@
-import { AgentLoopFailure, agentInterrupt, agentRun, agentsGet, deliveryUncertain } from '@notrecode/agent-loop/contracts'
+import { BackgroundCommands } from '@notrecode/agent-loop/background-commands'
+import {
+  AgentLoopFailure,
+  agentBackgroundCommands,
+  agentInterrupt,
+  agentRun,
+  agentsGet,
+  agentStopBackgroundCommand,
+  deliveryUncertain,
+} from '@notrecode/agent-loop/contracts'
 import { agentTurnEnding, agentTurnRoom, QueueFailure } from '@notrecode/agent-loop/queue'
 import { ThreadSettings } from '@notrecode/agent-loop/thread-settings'
 import { agentExternalRoom } from '@notrecode/agent-runtime-contracts/accounts'
@@ -6,6 +15,7 @@ import { accountsOfProfile } from '@notrecode/agent-runtime-contracts/profile-ac
 import { Host } from '@notrecode/host'
 import { contribute, type Contribution, type EachContribution } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { callingAgent } from '@notrecode/runtime-contracts/calling-agent'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import {
   type RunDetail,
@@ -28,6 +38,8 @@ import { ExternalThreadHistory } from '../history.ts'
 import { cliModel } from '../protocols.ts'
 import { profileUnlessDeleted } from '../profile-accounts.ts'
 import { threadRoute } from '../thread-route.ts'
+import { StopTask } from '../stop-task.ts'
+import { UnreadNotice } from '../unread-notice.ts'
 import { runErrorTags, runsFailure } from './run-common.ts'
 import type { ContributionDomain, RuntimeSources } from './sources.ts'
 
@@ -363,20 +375,29 @@ const runsControl = (sources: RuntimeSources): ReadonlyArray<Contribution | Each
   /**
    * `runs.cancel` journals a signal the drive reads at its next boundary, which a CLI turn reaches only when its CLI
    * ends: so the CLI of a cancelled turn is stopped here, through the connection this server follows it on, or through
-   * its keeper when no drive here follows it (a run cancelled after a restart).
+   * its keeper when no drive here follows it (a run cancelled after a restart). A CLI that reads an interrupt ends its
+   * turn and stays, with its background commands; `force` ends the CLI and all of them, and the thread names them.
    */
-  contribute(runsCancel).finalize({
+  contribute(runsCancel).around({
     name: sources.definition.id,
-    map: output =>
+    band: 'policy',
+    wrap: next => input =>
       Effect.gen(function* () {
+        const forced = input.force === true
+        // Read first: a forced cancel takes the run from its drive, which ends the CLI as it leaves.
+        const ended = forced ? (sources.kills.get(input.runId)?.background?.() ?? []) : []
+        const output = yield* next(input)
         if (output.run.kind !== sources.kind) return output
-        const kill = sources.kills.get(output.run.runId)
-        if (kill !== undefined) {
-          yield* kill
-          return output
-        }
-        // Cancelled between its first step and its CLI's start: the CLI that starts next is stopped as it registers.
-        if (!RunStates.isTerminal(output.run.state)) sources.stopOnRegister(output.run.runId)
+        const cli = sources.kills.get(input.runId)
+        if (cli !== undefined) yield* forced ? cli.kill : (cli.interrupt ?? cli.kill)
+        if (ended.length > 0 && output.run.threadId !== null)
+          yield* UnreadNotice.forceStopEnded({ threadId: output.run.threadId, agent: sources.definition.id, runId: input.runId, ended }).pipe(
+            Effect.catchCause(cause => Effect.logWarning('the background commands a Force stop ended could not be named on the thread', { cause })),
+          )
+        // A CLI this run starts after the press (its first, or one more after a lost session or a refused account) is
+        // stopped as it registers.
+        if (!RunStates.isTerminal(output.run.state)) sources.stopOnRegister(input.runId, forced)
+        if (cli !== undefined) return output
         if (sources.keeperHome === null) return output
         const kept = yield* KeeperClient.find({ home: sources.keeperHome, runId: output.run.runId })
         if (Option.isSome(kept)) yield* KeeperClient.stop(kept.value).pipe(Effect.timeout('15 seconds'), Effect.ignore)
@@ -426,16 +447,47 @@ const runsControl = (sources: RuntimeSources): ReadonlyArray<Contribution | Each
           .pipe(Effect.catchTag(runErrorTags, error => (error._tag === 'RunNotFound' ? Effect.succeed(null) : Effect.fail(runsFailure(error)))))
         // Only this agent's runs: another external runtime (or the native loop) handles its own.
         if (detail === null || detail.kind !== sources.kind) return yield* next(input)
-        // Record the cancel first: a CLI killed before the signal is journaled could reach the settle boundary and
-        // complete the run before the cancel is seen.
+        // `runs.cancel` records the cancel, then stops the CLI: one stopped before the signal is journaled could reach the
+        // settle boundary and complete the run before the cancel is seen.
         const cancel = { runId: input.runId, force: input.force === true }
         const cancelled = yield* kernel
           .invoke(runsCancel, input.reason === undefined ? cancel : { ...cancel, reason: input.reason })
           .pipe(Effect.catchTag(runErrorTags, error => Effect.fail(runsFailure(error))))
-        const kill = sources.kills.get(input.runId)
-        if (kill !== undefined) yield* kill
 
         return { runId: input.runId, state: cancelled.run.state }
+      }),
+  }),
+  contribute(agentBackgroundCommands).around({
+    name: sources.definition.id,
+    band: 'policy',
+    wrap: next => input =>
+      Effect.gen(function* () {
+        const kernel = yield* Kernel
+        const detail = yield* kernel
+          .invoke(runsGet, { runId: input.runId })
+          .pipe(Effect.catchTag(runErrorTags, error => (error._tag === 'RunNotFound' ? Effect.succeed(null) : Effect.fail(runsFailure(error)))))
+        if (detail === null || detail.kind !== sources.kind) return yield* next(input)
+        // Only a CLI this server follows, and that reports its background work, can name it.
+        const tasks = sources.kills.get(input.runId)?.background?.()
+        const found = { ends: tasks ?? [], leaves: [], known: tasks !== undefined || RunStates.isTerminal(detail.state) }
+
+        return { ...found, text: BackgroundCommands.beforePress(found) }
+      }),
+  }),
+  /** A command Claude Code runs is stopped through the thread's session, in a turn or between turns; any other id is not its own. */
+  contribute(agentStopBackgroundCommand).around({
+    name: sources.definition.id,
+    band: 'policy',
+    wrap: next => input =>
+      Effect.gen(function* () {
+        const home = sources.keeperHome
+        if (home === null || !sources.isClaudeCode) return yield* next(input)
+        const outcome = yield* StopTask.stop({ home, threadId: input.threadId, callId: input.id, agent: yield* callingAgent }).pipe(
+          Effect.provideService(FileSystem.FileSystem, sources.fileSystem),
+          Effect.provideService(Path.Path, sources.path),
+        )
+
+        return yield* Option.isSome(outcome) ? StopTask.said(outcome.value) : next(input)
       }),
   }),
 ]

@@ -68,7 +68,7 @@ describe('kit.catalog', () => {
       const dialogs = yield* kernel.invoke(kitCatalog, { query: 'DIALOG' })
       assert.deepStrictEqual(
         dialogs.components.map(component => component.id),
-        ['alert-dialog', 'dialog', 'dialog-chrome'],
+        ['alert-dialog', 'dialog', 'dialog-chrome', 'thread-picker'],
       )
     }),
   )

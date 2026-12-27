@@ -1,6 +1,15 @@
 import { pageCode } from '@notrecode/web-plugin/page-part'
 import { accountsList } from '@notrecode/ai-accounts/contracts'
-import { agentEvents, agentInterrupt, agentRun, agentSteer, agentSteerDeliver, agentsList, agentsOfThread } from '@notrecode/agent-loop/contracts'
+import {
+  agentBackgroundCommands,
+  agentEvents,
+  agentInterrupt,
+  agentRun,
+  agentSteer,
+  agentSteerDeliver,
+  agentsList,
+  agentsOfThread,
+} from '@notrecode/agent-loop/contracts'
 import { agentPrompt, PromptParts } from '@notrecode/agent-loop/prompt'
 import type { MessagePart } from '@notrecode/threads/follow-contracts'
 import { agentReading, type AgentReads, type QueuedAttachment, type QueuedRow } from '@notrecode/web-plugin/agent-reads'
@@ -69,10 +78,12 @@ const views: AgentReads = {
       ),
     ),
   interrupt: (client, input) => client.invoke(agentInterrupt, input),
+  backgroundCommands: (client, input) => client.invoke(agentBackgroundCommands, input),
   deliver: (client, input) => client.invoke(agentSteerDeliver, input),
-  // The offset is where this reader begins, not another read: the thread's other readers share its request.
+  // The offset is where this reader begins, not another read: the thread's other readers share its request, and a reader
+  // without one wants what happens from now on, which the request in flight brings.
   events: (client, { after, ...input }, options) =>
-    client.stream(agentEvents, input, { ...options, follow: after === undefined ? {} : { after: String(after) } }).pipe(
+    client.stream(agentEvents, input, { ...options, follow: after === undefined ? { late: true } : { after: String(after) } }).pipe(
       Stream.map(agentReading),
       Stream.filter(reading => reading !== undefined),
     ),

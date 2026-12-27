@@ -86,6 +86,12 @@ export const migrations: ReadonlyArray<Migration> = [
     id: '006-goal-disputes',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => Effect.asVoid(sql`ALTER TABLE goals ADD COLUMN disputes INTEGER NOT NULL DEFAULT 0`)),
   },
+  {
+    // A budget on a trigger finds its goal, and with it the thread, by that trigger.
+    // migration-guard-allow: one row per goal; a busy installation keeps 4 of them (2026-12-27), once
+    id: '007-goals-by-trigger',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => Effect.asVoid(sql`CREATE INDEX goals_by_trigger ON goals (trigger_id)`)),
+  },
 ]
 
 const Row = Schema.Struct({
@@ -242,6 +248,10 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
       rows.map(row => row.goal.id),
     )
 
+  /** The thread of the goal a trigger runs, or `null` when it runs none. */
+  const threadOfTrigger = (triggerId: string) =>
+    Effect.map(read(sql`SELECT * FROM goals WHERE trigger_id = ${triggerId}`), rows => rows[0]?.goal.threadId ?? null)
+
   /** The newest goal of a thread, open or not: what the thread header shows. */
   const latest = (threadId: string) =>
     Effect.map(read(sql`SELECT * FROM goals WHERE thread_id = ${threadId} ORDER BY created_at DESC, rowid DESC LIMIT 1`), rows =>
@@ -327,7 +337,7 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
       Effect.mapError(storageFailure),
     )
 
-  return { byId, latest, list, matching, open, lastRound, save, events }
+  return { byId, latest, list, matching, threadOfTrigger, open, lastRound, save, events }
 }
 
 export type Store = ReturnType<typeof makeStore>

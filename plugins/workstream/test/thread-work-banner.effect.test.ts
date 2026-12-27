@@ -12,6 +12,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { human } from '@notrecode/kernel-test/invocation'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { threadStarts } from '@notrecode/web-plugin/thread-starts'
 import { Deferred, Effect, Ref, Schedule, Stream } from 'effect'
 import { TestClock } from 'effect/testing'
 import { WorkstreamBoard } from '../src/board.ts'
@@ -94,6 +95,24 @@ const refreshesAfter = (events: ReadonlyArray<AgentEvent>, every: '0 seconds' | 
     yield* Deferred.await(sent)
     return yield* Ref.get(refreshes)
   }).pipe(Effect.scoped)
+
+describe('the thread work banner’s changes', () => {
+  // A streamed turn sent each of its events twice (2026-12-26): the banner opened an `agent.events` of its own beside the page's.
+  it.effect('come from the one event stream the thread’s page follows', () =>
+    Effect.gen(function* () {
+      const asked: Array<unknown> = []
+      const client = KernelClient.of({
+        ...clientOf(yield* makeKernel([])),
+        stream: (operation, input, options) => {
+          asked.push({ operation: operation.id, input, options })
+          return Stream.empty
+        },
+      })
+      yield* threadWorkChanges('t1').pipe(Stream.runDrain, Effect.provideService(KernelClient, client))
+      assert.deepStrictEqual(asked, [{ operation: 'agent.events', input: { threadId: 't1' }, options: yield* threadStarts.reading('t1') }])
+    }),
+  )
+})
 
 describe('the thread work dock item', () => {
   it.effect('sits in the composer dock after the automations, and the threadWork setting picks the line, the card, both or neither', () =>

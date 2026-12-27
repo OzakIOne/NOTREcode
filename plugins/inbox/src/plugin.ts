@@ -216,6 +216,8 @@ const decodeAskedQuestion = Schema.decodeUnknownOption(
     status: Schema.String,
     multiSelect: Schema.Boolean,
     options: Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.optionalKey(Schema.String) })),
+    /** A visual review: the row's Open shows it over its thread instead of a form (`page.agentloop.review.open`). */
+    review: Schema.optionalKey(Schema.Unknown),
   }),
 )
 
@@ -1004,17 +1006,29 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
       /**
        * An ask's row answers in place: its choice chips are the answer, so the main declared answer (the card's own
        * "Answer") goes; a question no chip answers (its own words, several picks) reads "Open" and opens its thread, where
-       * the card takes them. The quiet ones (Skip) stay.
+       * the card takes them. A visual review opens over its own thread instead of in a form, so its Open shows the review
+       * there — closing it, sending it or its last screen leave the person on that thread. The quiet ones (Skip) stay.
        */
       const askAnswers = (options: {
         readonly answers: ReadonlyArray<InboxAnswer>
         readonly choices: ReadonlyArray<InboxAnswer>
         readonly threadId: string | null
+        /** The question's id when it is a visual review: its Open shows that review over its thread. */
+        readonly review: string | undefined
       }): Pick<InboxItem, 'answers' | 'choices'> => {
         const quiet = options.answers.filter(answer => !answer.primary)
         if (options.choices.length > 0) return { answers: quiet, choices: options.choices }
         if (options.threadId === null) return { answers: options.answers }
-        const open: InboxAnswer = { label: 'Open', command: 'page.thread.open', input: { threadId: options.threadId }, primary: true, quiet: false }
+        const open: InboxAnswer =
+          options.review === undefined
+            ? { label: 'Open', command: 'page.thread.open', input: { threadId: options.threadId }, primary: true, quiet: false }
+            : {
+                label: 'Open',
+                command: 'page.agentloop.review.open',
+                input: { threadId: options.threadId, questionId: options.review },
+                primary: true,
+                quiet: false,
+              }
         return { answers: [open, ...quiet] }
       }
 
@@ -1128,7 +1142,10 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
             const ask = askById.get(item.id)
             if (ask === undefined) return named
             const titled: InboxItem = ask.threadTitle === undefined ? named : { ...named, threadTitle: ask.threadTitle }
-            return { ...titled, ...askAnswers({ answers: titled.answers ?? [], choices: ask.choices, threadId: item.thread }) }
+            return {
+              ...titled,
+              ...askAnswers({ answers: titled.answers ?? [], choices: ask.choices, threadId: item.thread, review: ask.review }),
+            }
           })
         })
 
@@ -1167,8 +1184,10 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
                     return option.description === undefined || option.description.trim() === '' ? chip : { ...chip, hint: option.description }
                   }),
           })
-          return { threadTitle, choices, question: text }
-        }).pipe(Effect.orElseSucceed(() => ({ threadTitle: undefined, choices: [], question: undefined })))
+          // A visual review is shown over its thread rather than answered in place (`page.agentloop.review.open`).
+          const review = Option.getOrUndefined(Option.map(question, found => (found.review === undefined ? undefined : found.id)))
+          return { threadTitle, choices, question: text, review }
+        }).pipe(Effect.orElseSucceed(() => ({ threadTitle: undefined, choices: [], question: undefined, review: undefined })))
 
       const filterFor = (input: typeof inboxWatch.input.Type | typeof inboxList.input.Type) =>
         Effect.gen(function* () {

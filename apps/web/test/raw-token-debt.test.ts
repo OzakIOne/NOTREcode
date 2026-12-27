@@ -415,6 +415,14 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   { file: '../../packages/web-plugin/src/button-classes.ts', recipe: 'squareSm', property: 'fontSize', value: '0', count: 1 },
   // Safari selects by the prefixed property only: a linked file's name is part of the sentence, so a quote or a copy holds it.
   { file: '../../plugins/threads/src/ui/timeline-component.ts', recipe: 'styles.pathOpen', property: 'WebkitUserSelect', value: 'text', count: 1 },
+  // The New page's heading is 26 px semibold (approved mockup 50-new): one step over the scale's 22 px `xl`.
+  {
+    file: '../../plugins/threads/src/ui/thread-panel-part.ts',
+    recipe: 'styles.newPageHeadline',
+    property: 'fontSize',
+    value: '26px',
+    count: 1,
+  },
   // A long message's fold: the mask fades its last lines into the bubble, and no token spells a mask.
   {
     file: '../../plugins/threads/src/ui/timeline-component.ts',
@@ -458,7 +466,15 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   { file: 'src/web/shell/settings-dialog.ts', recipe: 'styles.sheet.phone', property: 'paddingTop', value: 'max(16px, env(safe-area-inset-top))', count: 1 },
   // The phone's bottom bar and its More sheet sit on the home bar (research/mobile-nav-2026-12-15.md): no token
   // reads the device's inset.
-  { file: 'src/web/shell/phone-nav.ts', recipe: 'styles.bar.phone', property: 'paddingBottom', value: 'env(safe-area-inset-bottom, 0px)', count: 1 },
+  // The bar reaches the screen's bottom edge and keeps its row just over the home indicator.
+  { file: 'src/web/shell/phone-nav.ts', recipe: 'styles.bar.phone', property: 'marginBottom', value: 'calc(-1 * env(safe-area-inset-bottom, 0px))', count: 1 },
+  {
+    file: 'src/web/shell/phone-nav.ts',
+    recipe: 'styles.bar.phone',
+    property: 'paddingBottom',
+    value: 'max(0px, calc(env(safe-area-inset-bottom, 0px) - 18px))',
+    count: 1,
+  },
   { file: 'src/web/shell/chrome.ts', recipe: 'shellStyles.sidebar.phone', property: 'paddingBottom', value: 'env(safe-area-inset-bottom, 0px)', count: 1 },
   // The picker's phone sheet sits on the home bar: its last row keeps clear of it (no token spells an env() inset).
   {
@@ -716,6 +732,8 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   { file: '../../plugins/threads/src/ui/thread-list.ts', recipe: 'styles.sectionHeader.phone', property: 'paddingTop', value: '0', count: 1 },
   { file: '../../plugins/threads/src/ui/thread-list.ts', recipe: 'styles.sectionHeader.phone', property: 'paddingBottom', value: '0', count: 1 },
   { file: '../../plugins/threads/src/ui/thread-list.ts', recipe: 'styles.menuEntry.phone', property: 'fontSize', value: '15px', count: 1 },
+  // The quiet thread head's page title is 20 px, between the 18 px and 22 px type steps.
+  { file: '../../plugins/threads/src/ui/thread-list.ts', recipe: 'styles.quietTitle', property: 'fontSize', value: '20px', count: 1 },
   // A subagent's tree elbow turns into its row with a 6 px corner.
   { file: '../../plugins/threads/src/ui/thread-list.ts', recipe: 'styles.elbow.&::before', property: 'borderBottomLeftRadius', value: '6px', count: 1 },
   // The filters sheet on a phone clears the home indicator, which no token spells.

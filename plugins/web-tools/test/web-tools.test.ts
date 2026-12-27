@@ -6,7 +6,7 @@ import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { Effect, Exit, Layer, Redacted, type Scope } from 'effect'
 import { Dns } from 'effect/net'
 import { allowListOf, checkUrl } from '../src/address-guard.ts'
-import { defineSearchProvider, registerSearchProvider, WebSearchFailed, webFetch, webProviders, webSearch } from '../src/contracts.ts'
+import { defineSearchProvider, registerSearchProvider, WebSearchFailed, webFetch, webProviders, webRequest, webSearch } from '../src/contracts.ts'
 import { htmlToMarkdown } from '../src/html-markdown.ts'
 import type { WebToolsConfig } from '../src/config.ts'
 import { webToolsPlugin, type WebToolsOptions } from '../src/plugin.ts'
@@ -53,6 +53,37 @@ describe('html → markdown', () => {
     assert.include(plain.content, 'Every value has one owner. See borrowing and lifetimes.')
     assert.notInclude(plain.content, '**')
     assert.notInclude(plain.content, '](')
+  })
+
+  it('keeps the structure of a page whose main part sits in elements of its own', () => {
+    const html = [
+      '<main><turbo-frame id="repo"><react-app><div><article>',
+      '<div class="heading"><h1>Lantern</h1><a href="#lantern"></a></div>',
+      '<p>A small lamp <relative-time>two days ago</relative-time> for <b>boats</b>.</p>',
+      '<ul><li>Bright</li><li>Dry</li></ul>',
+      '<div class="snippet"><pre>lantern on\nlantern off</pre></div>',
+      '<table><tr><th>Lamp</th><th>Hours</th></tr><tr><td>small</td><td>9</td></tr></table>',
+      '</article></div></react-app></turbo-frame></main>',
+    ].join('')
+    assert.strictEqual(
+      htmlToMarkdown({ html }).content,
+      [
+        '# Lantern',
+        'A small lamp two days ago for **boats**.',
+        '- Bright\n- Dry',
+        '```\nlantern on\nlantern off\n```',
+        '| Lamp | Hours |\n| --- | --- |\n| small | 9 |',
+      ].join('\n\n'),
+    )
+  })
+
+  it('leaves an unknown element without structure in its sentence', () => {
+    assert.strictEqual(
+      htmlToMarkdown({
+        html: '<main>Seen <relative-time>two days ago</relative-time> by <user-card>Ada<ul hidden><li>menu</li></ul></user-card> at sea.</main>',
+      }).content,
+      'Seen two days ago by Ada at sea.',
+    )
   })
 
   it('survives malformed and deeply nested HTML', () => {
@@ -127,6 +158,19 @@ describe('web.fetch against a local server', () => {
       const looping = failureOf(yield* Effect.exit(kernel.invoke(webFetch, { url: `${server.baseUrl}/loop` })))
       assert.strictEqual(looping._tag === 'WebFetchFailed' ? looping.reason : looping._tag, 'too-many-redirects')
       assert.lengthOf(server.hits('/loop'), 4, 'the first request and three hops, then it stops')
+    }),
+  )
+
+  live('sends no id of our own traces, on the first request or after a redirect', () =>
+    Effect.gen(function* () {
+      const server = yield* site
+      const kernel = yield* kernelWith({ config: local() })
+      yield* kernel.invoke(webFetch, { url: `${server.baseUrl}/redirect` })
+      const sent = ['/redirect', '/article'].flatMap(path =>
+        server.hits(path).flatMap(({ headers }) => ['b3', 'traceparent'].filter(name => name in headers).map(name => `${path} ${name}`)),
+      )
+      assert.lengthOf(server.hits('/article'), 1)
+      assert.deepStrictEqual(sent, [])
     }),
   )
 
@@ -212,6 +256,39 @@ describe('web.fetch against a local server', () => {
       assert(slow._tag === 'WebFetchFailed')
       assert.strictEqual(slow.reason, 'timeout')
       yield* server.release
+    }),
+  )
+})
+
+describe('web.request, for other plugins', () => {
+  live('answers status, address and bytes as they came, and sends only what it accepts and who asks', () =>
+    Effect.gen(function* () {
+      const server = yield* site
+      const kernel = yield* kernelWith({ config: local() })
+      const moved = yield* kernel.invoke(webRequest, { url: `${server.baseUrl}/redirect`, accept: 'text/html' })
+      assert.strictEqual(moved.finalUrl, `${server.baseUrl}/article`)
+      assert.strictEqual(new TextDecoder().decode(moved.body), articleHtml)
+      const headers = server.hits('/article').at(-1)?.headers ?? {}
+      assert.strictEqual(headers['accept'], 'text/html')
+      for (const name of ['authorization', 'cookie', 'referer', 'origin', 'traceparent', 'b3']) assert.isUndefined(headers[name], name)
+      const missing = yield* kernel.invoke(webRequest, { url: `${server.baseUrl}/missing`, accept: '*/*' })
+      assert.strictEqual(missing.status, 404, 'a refusal is an answer, not a failure')
+      const big = yield* kernel.invoke(webRequest, { url: `${server.baseUrl}/big`, accept: '*/*', maxBytes: 10 })
+      assert.strictEqual(big.body.byteLength, 10)
+      assert.isTrue(big.truncated)
+    }),
+  )
+
+  live('passes the same address guard, redirects included', () =>
+    Effect.gen(function* () {
+      const server = yield* site
+      const closed = yield* kernelWith({})
+      const refused = failureOf(yield* Effect.exit(closed.invoke(webRequest, { url: `${server.baseUrl}/article`, accept: '*/*' })))
+      assert.strictEqual(refused._tag === 'WebFetchFailed' ? refused.reason : refused._tag, 'blocked')
+      assert.lengthOf(server.requests, 0, 'nothing reached the server')
+      const open = yield* kernelWith({ config: local() })
+      const hop = failureOf(yield* Effect.exit(open.invoke(webRequest, { url: `${server.baseUrl}/to-metadata`, accept: '*/*' })))
+      assert.strictEqual(hop._tag === 'WebFetchFailed' ? hop.reason : hop._tag, 'blocked')
     }),
   )
 })

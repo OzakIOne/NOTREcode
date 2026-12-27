@@ -133,7 +133,23 @@ export class VcsUnsupported extends Schema.TaggedError<VcsUnsupported>()('VcsUns
   hint: Schema.String,
 }) {}
 
+/**
+ * The thread's workspace folder was removed, so a write would land in the project's checkout instead: reads answer from
+ * the project, writes refuse and name the way back.
+ */
+export class VcsWorkspaceRemoved extends Schema.TaggedError<VcsWorkspaceRemoved>()('VcsWorkspaceRemoved', {
+  path: Schema.String,
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+
 const VcsError = Schema.Union([VcsRepositoryNotFound, VcsUnsupported, JjCommandFailed, GitCommandFailed])
+
+/**
+ * The errors of the graph's writes: a removed workspace folder refuses them, since the project's checkout stands in for
+ * reads alone. A read fails no such way, so it keeps `VcsError`.
+ */
+const VcsWriteError = Schema.Union([...VcsError.members, VcsWorkspaceRemoved])
 
 const Located = { root: Schema.String, vcs: VcsKind }
 
@@ -182,6 +198,11 @@ export const vcsLog = defineOperation({
     }),
     landmarks: Schema.Array(VcsLandmark),
     checkout: VcsCheckout,
+    /**
+     * The thread's workspace folder when it was gone and this read its project instead; null whenever the graph read the
+     * workspace, the root or the thread it was asked for.
+     */
+    workspaceRemoved: Schema.NullOr(Schema.String),
   }),
   error: VcsError,
 })
@@ -248,7 +269,7 @@ export const vcsFetch = defineOperation({
     }),
   }),
   output: WriteOutput,
-  error: VcsError,
+  error: VcsWriteError,
 })
 
 export const vcsPush = defineOperation({
@@ -265,7 +286,7 @@ export const vcsPush = defineOperation({
     confirm: Schema.Literal(true).annotate({ description: 'Must be true: everyone with access to the remote sees what is pushed.' }),
   }),
   output: WriteOutput,
-  error: VcsError,
+  error: VcsWriteError,
 })
 
 export const vcsUndo = defineOperation({
@@ -275,7 +296,7 @@ export const vcsUndo = defineOperation({
   description: `Undoes the last jj operation (\`jj undo\`); \`jj redo\` or the operation log brings it back. Git has no operation log, so a git repository refuses. ${mutates}`,
   input: Schema.Struct({ root: Root, thread: Thread }),
   output: WriteOutput,
-  error: VcsError,
+  error: VcsWriteError,
 })
 
 /** DSH's lazy patch: one revision's unified diff, or one file's, read when a person opens it. */
@@ -371,7 +392,7 @@ export const vcsDescribe = defineOperation({
     message: Schema.String.check(Schema.isMaxLength(20_000)).annotate({ description: 'The whole new description; an empty one clears it.' }),
   }),
   output: WriteOutput,
-  error: VcsError,
+  error: VcsWriteError,
 })
 
 /** DSH's Edit this change: the working copy moves onto the revision itself. */
@@ -382,7 +403,7 @@ export const vcsEdit = defineOperation({
   description: `Makes one jj revision the working copy, so file edits amend it (\`jj edit\`); \`vcs.undo\` moves back. ${mutates}`,
   input: OneRevision,
   output: WriteOutput,
-  error: VcsError,
+  error: VcsWriteError,
 })
 
 /** DSH's New change here: an empty child the working copy moves to. */
@@ -393,7 +414,7 @@ export const vcsNew = defineOperation({
   description: `Starts an empty jj revision on top of one revision and moves the working copy to it (\`jj new\`). ${mutates}`,
   input: OneRevision,
   output: WriteOutput,
-  error: VcsError,
+  error: VcsWriteError,
 })
 
 /** DSH's Duplicate: a copy of the revision beside it, on the same parents. */
@@ -404,7 +425,7 @@ export const vcsDuplicate = defineOperation({
   description: `Copies one jj revision onto the same parents (\`jj duplicate\`); the original stays. ${mutates}`,
   input: OneRevision,
   output: WriteOutput,
-  error: VcsError,
+  error: VcsWriteError,
 })
 
 /** DSH's Revert onto @: a new revision that undoes this one's changes, on top of the working copy. */
@@ -415,7 +436,7 @@ export const vcsRevert = defineOperation({
   description: `Adds a revision that undoes one revision's changes, on top of the working copy (\`jj revert -o @\`; git: \`git revert --no-edit\`, a commit on HEAD). ${mutates}`,
   input: OneRevision,
   output: WriteOutput,
-  error: VcsError,
+  error: VcsWriteError,
 })
 
 /** DSH's Rebase branch onto… and a dropped revision: what moves is the revision, it with its descendants, or its whole branch. */
@@ -432,7 +453,7 @@ export const vcsRebase = defineOperation({
     what: Schema.optionalKey(Schema.Literals(['revision', 'source', 'branch'])).annotate({ description: 'What moves; default `source`.' }),
   }),
   output: WriteOutput,
-  error: VcsError,
+  error: VcsWriteError,
 })
 
 /** DSH's Set bookmark… and a dropped bookmark: creates the bookmark or moves it, backwards and sideways too. */
@@ -443,7 +464,7 @@ export const vcsBookmarkSet = defineOperation({
   description: `Creates a bookmark (jj) or branch (git) on one revision or moves it there, also backwards or sideways (\`jj bookmark set --allow-backwards\`, \`git branch --force\`). ${mutates}`,
   input: Schema.Struct({ root: Root, thread: Thread, name: RefName, revision: RevisionRef }),
   output: WriteOutput,
-  error: VcsError,
+  error: VcsWriteError,
 })
 
 /** A dropped tag: creates the tag or moves it (`jj tag set --allow-move`). */
@@ -454,7 +475,7 @@ export const vcsTagSet = defineOperation({
   description: `Creates a tag on one revision or moves it there (\`jj tag set --allow-move\`, \`git tag --force\`). ${mutates}`,
   input: Schema.Struct({ root: Root, thread: Thread, name: RefName, revision: RevisionRef }),
   output: WriteOutput,
-  error: VcsError,
+  error: VcsWriteError,
 })
 
 /** DSH's Abandon…: the revision leaves the history, its children move onto its parent. */
@@ -470,7 +491,7 @@ export const vcsAbandon = defineOperation({
     confirm: Schema.Literal(true).annotate({ description: 'Required: abandoning rewrites the history.' }),
   }),
   output: WriteOutput,
-  error: VcsError,
+  error: VcsWriteError,
 })
 
 export const vcsOperations = [

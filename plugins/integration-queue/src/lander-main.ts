@@ -439,7 +439,7 @@ const carryChangeIds = Effect.fn('lander change ids carry')(function* (input: {
   const ids = new Map(
     originals.flatMap((original): ReadonlyArray<readonly [string, string]> => (original.id === undefined ? [] : [[original.key, original.id]])).toReversed(),
   )
-  const replayed = lines(yield* LanderGit.gitOrFail({ work: input.work, args: ['rev-list', '--reverse', `${input.base}..HEAD`] }))
+  const replayed = lines(yield* LanderGit.gitOrFail({ work: input.work, args: ['rev-list', '--first-parent', '--reverse', `${input.base}..HEAD`] }))
 
   return yield* Effect.reduce(
     replayed,
@@ -468,7 +468,7 @@ const mapAgeNote = Effect.fn('lander map age note')(function* (input: { readonly
   if (recorded === undefined || recorded === '') return LanderMapAge.note({ recorded, inClone: false, behind: undefined, stale: input.stale, date: '' })
   const inClone = Option.isSome(yield* LanderGit.git(input.work, ['cat-file', '-e', `${recorded}^{commit}`]))
   if (!inClone) return LanderMapAge.note({ recorded, inClone, behind: undefined, stale: input.stale, date: '' })
-  const behind = Option.map(yield* LanderGit.git(input.work, ['rev-list', '--count', `${recorded}..${main.value}`]), Number)
+  const behind = Option.map(yield* LanderGit.git(input.work, ['rev-list', '--first-parent', '--count', `${recorded}..${main.value}`]), Number)
   const date = Option.getOrElse(yield* LanderGit.git(input.work, ['log', '-1', '--format=%cs', recorded]), () => '')
 
   return LanderMapAge.note({ recorded, inClone, behind: Option.getOrUndefined(behind), stale: input.stale, date })

@@ -13,7 +13,7 @@ ever shared automatically.
 1. **Text only.** A message contributes its `Text` parts. `include: 'text-and-tool-names'` (off by default) adds one
    `used tool <name>` line per tool call. Tool **input**, tool **output**, `AttachmentRef` and `Extension` parts are
    dropped before the page is built, not redacted afterwards.
-2. **Best effort redaction** of what text does reach the page: `redactText` from `@notrecode/runtime-contracts/text` (9 credential
+2. **Best effort redaction** of what text does reach the page: `redactText` from `@notrecode/runtime-contracts/redaction` (9 credential
    shapes, `Bearer …`, `key=value` assignments, tokenized URLs) and then `/Users/<name>` and `/home/<name>` become `~`.
    **Review a thread before sharing it**: redaction misses paraphrased secrets, internal hostnames and anything a model
    wrote down from memory.

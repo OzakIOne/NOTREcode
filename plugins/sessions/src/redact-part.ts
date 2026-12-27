@@ -1,4 +1,4 @@
-import { redactText } from '@notrecode/runtime-contracts/text'
+import { redactText } from '@notrecode/runtime-contracts/redaction'
 import type { MessagePart } from '@notrecode/threads/contracts'
 import { Option, Schema } from 'effect'
 

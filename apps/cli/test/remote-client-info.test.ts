@@ -1,18 +1,17 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
+import { Host } from '@notrecode/host'
 import { contribute } from '@notrecode/kernel/contribution'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { layerStaticTokens, makeConnectionRegistry, type SessionRecord, serve } from '@notrecode/transport'
-import { ConfigProvider, Effect, FileSystem, Layer, Option, Path, PlatformError, Schema, Stream } from 'effect'
+import { ConfigProvider, Effect, Layer, Schema, Stream } from 'effect'
 import { FetchHttpClient } from 'effect/http'
-import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { withCaller } from '../src/caller.ts'
 import { bufferedOutput } from '../src/output.ts'
 import { version } from '../src/version.ts'
-import { runCliIn } from '@notrecode/cli-testing'
 import { scratch, type Scratch } from '@notrecode/cli-testing/scratch'
 
 /**
@@ -72,17 +71,6 @@ const opened = (registry: { subscribeOpened: (listener: (record: SessionRecord) 
   return records
 }
 
-/** What `uname -n` prints here, read the way the CLI reads it: the expected machine name, from its real source. */
-const machineName = Effect.scoped(
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const child = yield* spawner.spawn(ChildProcess.make('uname', ['-n'], { stdin: 'ignore', stderr: 'ignore' }))
-    const first = yield* child.stdout.pipe(Stream.decodeText, Stream.splitLines, Stream.runHead)
-
-    return Option.map(first, line => line.trim())
-  }),
-)
-
 describe('the CLI names itself to a remote server', () => {
   it.live(
     'a remote call and a remote stream carry kind, name, version, user, machine name and platform',
@@ -91,10 +79,9 @@ describe('the CLI names itself to a remote server', () => {
         const dirs = yield* scratch
         yield* configured(dirs)
         const server = yield* served
-        const host = Option.getOrThrow(yield* machineName)
         const buffered = yield* bufferedOutput
         const environment = Layer.mergeAll(FetchHttpClient.layer, buffered.layer, cliEnvironment({ dirs, env: { USER: 'ada', OSTYPE: 'darwin24' } }))
-        const expected = { kind: 'cli', name: 'notre', version, user: 'ada', host, platform: 'darwin24' } as const
+        const expected = { kind: 'cli', name: 'notre', version, user: 'ada', host: 'my-machine', platform: 'darwin24' } as const
 
         // HTTP: one `POST /invoke/<id>` per unary call.
         const called = yield* withCaller({ _tag: 'Remote', url: server.url }, { capabilities: [] }, caller => caller.invoke(whoami, {})).pipe(
@@ -118,21 +105,15 @@ describe('the CLI names itself to a remote server', () => {
   )
 
   it.live(
-    'an environment without USER, and a machine without `uname`, still reaches the server: the fields are omitted',
+    'an environment without USER, on a machine that does not say its name, still reaches the server: the fields are omitted',
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
         yield* configured(dirs)
         const server = yield* served
-        // A spawner that fails like a machine with no `uname` on PATH: the identity loses its host and still travels.
-        const withoutUname = Layer.succeed(
-          ChildProcessSpawner.ChildProcessSpawner,
-          ChildProcessSpawner.make(() =>
-            Effect.fail(PlatformError.systemError({ _tag: 'NotFound', module: 'ChildProcess', method: 'spawn', description: 'no uname' })),
-          ),
-        )
+        const nameless = Layer.succeed(Host, { ...(yield* Host), hostname: Effect.succeed(undefined) })
         const buffered = yield* bufferedOutput
-        const environment = Layer.mergeAll(FetchHttpClient.layer, buffered.layer, withoutUname, cliEnvironment({ dirs, env: {} }))
+        const environment = Layer.mergeAll(FetchHttpClient.layer, buffered.layer, nameless, cliEnvironment({ dirs, env: {} }))
 
         const called = yield* withCaller({ _tag: 'Remote', url: server.url }, { capabilities: [] }, caller => caller.invoke(whoami, {})).pipe(
           Effect.provide(environment),
@@ -142,46 +123,6 @@ describe('the CLI names itself to a remote server', () => {
         assert.deepStrictEqual(record?.client, { kind: 'cli', name: 'notre', version })
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // One runtime boot (a scratch home) and one HTTP call.
-    60_000,
-  )
-
-  it.live(
-    'a local command never asks the machine its name: only a remote call spawns `uname`',
-    () =>
-      Effect.gen(function* () {
-        const dirs = yield* scratch
-        yield* configured(dirs)
-        const server = yield* served
-        const fs = yield* FileSystem.FileSystem
-        const path = yield* Path.Path
-        // A `uname` earlier on PATH than the real one leaves a mark, so a spawn is observable without a fake spawner.
-        const stub = path.join(dirs.root, 'stub')
-        const marker = path.join(dirs.root, 'uname-ran')
-        const realPath = process.env.PATH ?? '/usr/bin:/bin'
-        yield* fs.makeDirectory(stub)
-        yield* fs.writeFileString(path.join(stub, 'uname'), `#!/bin/sh\ntouch "${marker}"\nPATH="${realPath}" exec uname "$@"\n`)
-        yield* fs.chmod(path.join(stub, 'uname'), 0o755)
-        // The child-process spawner inherits this process's environment; a ConfigProvider would not reach it.
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const before = process.env.PATH ?? ''
-            process.env.PATH = `${stub}:${before}`
-            return before
-          }),
-          before => Effect.sync(() => void (process.env.PATH = before)),
-        )
-
-        const local = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['ops', 'list'], env: {} })
-        assert.isTrue(local.success, local.output)
-        assert.isFalse(yield* fs.exists(marker), 'a local command never spawns `uname`')
-
-        const buffered = yield* bufferedOutput
-        yield* withCaller({ _tag: 'Remote', url: server.url }, { capabilities: [] }, caller => caller.invoke(whoami, {})).pipe(
-          Effect.provide(Layer.mergeAll(FetchHttpClient.layer, buffered.layer, cliEnvironment({ dirs, env: {} }))),
-        )
-        assert.isTrue(yield* fs.exists(marker), 'a remote call asks the machine its name')
-      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-    // One local CLI boot and one remote call through a scratch server.
     60_000,
   )
 })

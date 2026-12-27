@@ -1,5 +1,7 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { contribute } from '@notrecode/kernel/contribution'
+import { definePlugin } from '@notrecode/kernel/plugin'
 
 import { Effect } from 'effect'
 import { SqlClient } from 'effect/sql'
@@ -8,7 +10,9 @@ import {
   messagesList,
   messagesSend,
   threadsArchive,
+  threadsFork,
   threadsGet,
+  threadsKeepForForks,
   threadsLink,
   threadsPurge,
   threadsPurgeable,
@@ -69,7 +73,7 @@ describe('threads.purgeable and threads.purge', () => {
     }).pipe(Effect.provide(database)),
   )
 
-  it.effect('a thread unarchived since the preview is skipped, and a purge without confirm never runs', () =>
+  it.effect('a thread unarchived since the preview is skipped, and a purge without confirm only previews', () =>
     Effect.gen(function* () {
       const kernel = yield* makeKernelWithBus([threadsPlugin])
       const thread = yield* createThread(kernel)
@@ -86,9 +90,44 @@ describe('threads.purgeable and threads.purge', () => {
       assert.deepStrictEqual(skipped.purged, [])
       assert.deepStrictEqual(skipped.skipped, [{ thread: thread.id, reason: 'not-archived' }])
 
-      const missingConfirm = yield* Effect.flip(kernel.invokeEncoded('threads.purge', { threads: [thread.id] }))
-      assert.strictEqual(missingConfirm._tag, 'InvalidInput')
+      yield* kernel.invoke(threadsArchive, { thread: thread.id })
+      assert.deepStrictEqual(yield* kernel.invoke(threadsPurge, { threads: [thread.id, 'nope'] }), {
+        purged: [],
+        skipped: [{ thread: 'nope', reason: 'not-found' }],
+        preview: [{ thread: thread.id, title: thread.title, messages: 0, forkCount: 0, forks: [] }],
+      })
+      assert.strictEqual((yield* kernel.invoke(threadsGet, { thread: thread.id })).id, thread.id, 'still there')
     }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('says what the forks that stay lose while no loaded plugin keeps the texts of mentioned files', () =>
+    Effect.gen(function* () {
+      const kept = definePlugin({
+        id: 'keeps',
+        version: '0.0.0',
+        setup: Effect.succeed([
+          contribute(threadsKeepForForks).finalize({ name: 'keeps', map: output => Effect.succeed({ ...output, by: [...output.by, 'keeps'] }) }),
+        ]),
+      })
+      const warnings = (plugins: Parameters<typeof makeKernelWithBus>[0], forks: number) =>
+        Effect.gen(function* () {
+          const kernel = yield* makeKernelWithBus([threadsPlugin, ...plugins])
+          const thread = (yield* createThread(kernel)).id
+          yield* send(kernel, thread, 'read @notes.md')
+          if (forks > 0) yield* kernel.invoke(threadsFork, { threadId: thread })
+          yield* kernel.invoke(threadsArchive, { thread })
+          const listed = yield* kernel.invoke(threadsPurgeable, { olderThanDays: 0 })
+          const preview = yield* kernel.invoke(threadsPurge, { threads: [thread] })
+          const done = yield* kernel.invoke(threadsPurge, { threads: [thread], confirm: true })
+          assert.deepStrictEqual(done.purged, [thread])
+
+          return [listed, preview, done].map(answer => answer.warning ?? '')
+        }).pipe(Effect.scoped, Effect.provide(database))
+
+      for (const warning of yield* warnings([], 1)) assert.include(warning, 'texts of files the messages mention')
+      assert.deepStrictEqual(yield* warnings([], 0), ['', '', ''], 'nothing to lose without a fork')
+      assert.deepStrictEqual(yield* warnings([kept], 1), ['', '', ''], 'nothing lost with a plugin that keeps them')
+    }),
   )
 
   it.effect('more says a page holds fewer purgeable threads than the limit allows', () =>

@@ -133,6 +133,9 @@ describe('peer drops and the outbox', () => {
 
           // The sender audited the delivery under its own owner, next to the send itself.
           const audit = yield* a.kernel.invoke(dropAudit, { drop: sent.drop.id }).pipe(withInvocation(as('local')))
+          const relayed: Invocation = { ...as('local'), participant: { ...as('local').participant, onBehalfOf: root.participant } }
+          const refused = yield* Effect.flip(a.kernel.invoke(dropAudit, { drop: sent.drop.id }).pipe(withInvocation(relayed)))
+          assert.deepInclude(refused, { reason: 'forbidden' }, 'someone acting for the owner is not the owner')
           assert.deepStrictEqual(
             audit.events.map(event => event.event),
             ['delivered', 'sent'],

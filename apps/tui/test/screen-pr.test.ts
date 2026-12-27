@@ -203,8 +203,8 @@ describe('the pull requests screen', () => {
           // The token is a reference the server resolves; this installation reads it from the environment.
           env: { NOTRECODE_SECRET_GITHUB: 'fixture-token-never-printed' },
           // The real workspace plugin, with the forge's transport stubbed instead of reaching GitHub, and the tools its
-          // `workspace.root` contribution scopes: what an installation that configured `workspace.pullRequests.secret` runs.
-          plugins: [toolsOn(root), workspacePlugin({ environment: jjIdentity, pullRequests: { secret: 'secret:GITHUB', http: forge.client } })],
+          // `workspace.root` contribution scopes: what an installation that configured `workspace.pullRequests.github.secret` runs.
+          plugins: [toolsOn(root), workspacePlugin({ environment: jjIdentity, pullRequests: { github: { secret: 'secret:GITHUB' }, http: forge.client } })],
         })
         yield* Effect.addFinalizer(() => connection.close)
 
@@ -300,12 +300,12 @@ describe('the pull requests screen', () => {
         yield* startedThread(term, frames)
 
         const refused = yield* opened(term, frames, 'the pull request refusal')
-        assert.include(refused.text, 'workspace.pullRequests.secret', 'the screen names the setting that turns publishing on')
+        assert.include(refused.text, 'workspace.pullRequests.github.secret', 'the screen names the setting that turns publishing on')
         // The hint wraps over its footer, so the frame draws the setting whole (never cut mid-command) and the whole
         // command is what the refusal carries, which the frame wraps between words.
         assert.include(
           refused.model.overlay._tag === 'Screen' ? refused.model.overlay.error : '',
-          'notre config set workspace.pullRequests.secret',
+          'notre config set workspace.pullRequests.github.secret',
           'and the command that sets it',
         )
         yield* snapshot('pr-refused', refused)

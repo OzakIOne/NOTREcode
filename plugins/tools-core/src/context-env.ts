@@ -4,8 +4,9 @@ import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { isLoaded, Kernel } from '@notrecode/kernel/kernel-service'
 import { threadsGet } from '@notrecode/threads/contracts'
 import { Context, Effect, Option, Record } from 'effect'
-import { shellRun, workspaceRoot } from './contracts.ts'
+import { orNoFolder, shellRun, workspaceRoot } from './contracts.ts'
 import { installationHome } from './installation-home.ts'
+import { contextVariables, WrittenCommand } from './written-command.ts'
 
 /** A server token can carry the server project. When threads are installed, only the record can name a thread's project. */
 export const invocationProject = Effect.fn('invocation project')(function* (scope: {
@@ -19,11 +20,6 @@ export const invocationProject = Effect.fn('invocation project')(function* (scop
 
   return Option.isSome(found) ? (found.value.project ?? undefined) : undefined
 })
-
-/** The variables a turn's shell commands see, so a nested `notre` call targets the same thread, run and project by default. */
-export const contextVariables = ['NOTRE_THREAD_ID', 'NOTRE_AGENT_ID', 'NOTRE_RUN_ID', 'NOTRE_PROJECT', 'NOTRE_WORKSPACE', 'NOTRE_HOME', 'NOTRE_CLI'] as const
-
-const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
 
 const reserved = new Set<string>(contextVariables)
 
@@ -67,9 +63,13 @@ export const contextEnv = Effect.fn('context env')(function* (options: { readonl
         const kernel = yield* Kernel
         const invocation = yield* CurrentInvocation
         const run = yield* Effect.serviceOption(RunScope)
-        const root = yield* kernel.invoke(workspaceRoot, {}).pipe(Effect.option)
+        // A thread with no folder exports no `NOTRE_WORKSPACE` rather than failing the command that does the refusing.
+        const root = yield* kernel.invoke(workspaceRoot, {}).pipe(
+          Effect.option,
+          orNoFolder(() => Effect.succeed(Option.none<{ readonly root: string }>())),
+        )
         const project = (yield* invocationProject(invocation.scope)) ?? (invocation.scope.thread === undefined ? options.project : undefined)
-        const values: ReadonlyArray<readonly [string, string | undefined]> = [
+        const values: ReadonlyArray<readonly [(typeof contextVariables)[number], string | undefined]> = [
           ['NOTRE_THREAD_ID', invocation.scope.thread],
           // The agent whose turn runs the command, so a nested `notre` call acts as that agent rather than as the person.
           ['NOTRE_AGENT_ID', invocation.participant.kind === 'agent' ? invocation.participant.id : undefined],
@@ -79,14 +79,7 @@ export const contextEnv = Effect.fn('context env')(function* (options: { readonl
           ['NOTRE_HOME', Option.getOrUndefined(yield* home)],
           ['NOTRE_CLI', cli],
         ]
-        const exports = values.flatMap(([name, value]) => (value === undefined ? [] : [`export ${name}=${quote(value)};`]))
-        const prefix = [`unset ${contextVariables.join(' ')};`, ...exports].join(' ')
-        return yield* next({
-          command: `${prefix} ${input.command}`,
-          ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
-          ...(input.timeoutMs === undefined ? {} : { timeoutMs: input.timeoutMs }),
-          ...(input.background === undefined ? {} : { background: input.background }),
-        })
+        return yield* next({ ...input, command: WrittenCommand.withContext(values, input.command) })
       }),
   })
 })

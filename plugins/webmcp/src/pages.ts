@@ -1,4 +1,4 @@
-import { CallerGrant, CallerOwner, CallerSession, type CallerSessionShape, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CallerGrant, CallerOwner, CallerSession, type CallerSessionShape, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { toolsList } from '@notrecode/runtime-contracts/exposure'
 import { makeRelay, type Relay } from '@notrecode/ui-control/relay'
@@ -185,7 +185,7 @@ export const makePageChannel = () => {
   const browserSession = (operation: string) =>
     Effect.gen(function* () {
       const caller = yield* currentSession(operation)
-      if (caller.session.connection === undefined || caller.authority.participant.kind !== 'human' || caller.authority.participant.onBehalfOf !== undefined)
+      if (caller.session.connection === undefined || !Participants.actsAsPerson(caller.authority.participant))
         return yield* unavailable('Only the browser’s authenticated human connection can manage its pairing.')
 
       return caller

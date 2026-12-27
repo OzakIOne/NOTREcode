@@ -1,5 +1,6 @@
 import { fileInput } from '@notrecode/threads/web/answer-files'
-import { Subscription } from '@effect/ui'
+import { Component, Subscription } from '@effect/ui'
+import { HtmlCommand } from '@effect/ui/html'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { Checkbox, CheckboxEvents, RadioGroup, RadioGroupEvents } from '@effect/ui-kit'
@@ -8,18 +9,32 @@ import { IslandEvents } from '@notrecode/web-plugin'
 import { composerEditorTag, PluginComposer } from '@notrecode/web-plugin/composer'
 import { SandboxedPage } from '@notrecode/web-plugin/sandboxed-page'
 import { Effect } from 'effect'
-import type { Question } from '../src/question-contracts.ts'
-import { questionTimelineCard } from '../src/ui-metadata.ts'
+import type { Question, ReviewChange } from '../src/question-contracts.ts'
+import { askToolView, askUserQuestionView, questionTimelineCard } from '../src/ui-metadata.ts'
+import { QuestionCall } from '../src/ui/question-call.ts'
 import { QuestionAnswer } from '../src/ui/question-answer.ts'
-import questionCardIsland, { AnswerQuestion, AnswerQuestions, QuestionCard, QuestionCardMessage, QuestionCardNoDeps } from '../src/ui/question-card.ts'
+import questionCardIsland, {
+  AnswerQuestion,
+  AnswerQuestions,
+  FocusMessageBox,
+  nextReview,
+  QuestionCard,
+  QuestionCardMessage,
+  QuestionCardNoDeps,
+  reviewUrl,
+} from '../src/ui/question-card.ts'
+import { VisualReview, VisualReviewEvents } from '../src/ui/visual-review.ts'
 
 /**
  * The card under a `questions.ask` tool row (`timeline.card:questions.ask`): it reads its question by call id and answers
- * it with the composer the Questions panel draws (`QuestionAnswer.form`), so the timeline and the panel answer alike.
+ * it with the composer the Questions panel draws (`QuestionAnswer.form`), so the timeline and the panel answer alike. A
+ * visual review it draws itself, over the whole page, and closing it comes back to the card and its thread.
  */
 
-/** The card's own live read, as a scene feeds it. */
-const reading = Subscription.keyOf('questions', [])
+/** The card's own live read, as a scene feeds it: the count of reviews that asked for it again starts at none. */
+const reading = Subscription.keyOf('questions', [0])
+/** The address bar under the card, read again: Back closes the review it opened, and a review asked for elsewhere opens. */
+const reviews = Subscription.keyOf('review', [])
 
 const question = (over: Partial<Question> = {}): Question => ({
   id: 'q-1',
@@ -71,6 +86,11 @@ const loaded = (value: Question) =>
 
 const loadedMany = (values: ReadonlyArray<Question>) =>
   Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), s => composing(s.subscription(reading, QuestionCardMessage.Read({ questions: [...values] })), values))
+
+const row = Locator.attr('data-question-call')
+const told = Locator.attr('data-part', 'asked-question')
+const state = Locator.attr('data-part', 'asked-state')
+const stateAt = (nth: number) => Locator.inside(Locator.attr('data-asked', `q-${String(nth)}`), state)
 
 describe('the question card', () => {
   it.effect('a file alone answers only a free question and sending waits for upload or retry', () =>
@@ -293,11 +313,15 @@ describe('the question card', () => {
         .expect(Locator.attr('data-question-answer'))
         .toBeAbsent()
         .expect(Locator.attr('data-answer'))
-        .toExist()
-        .expect(Locator.attr('data-question-settled', 'q-1'))
-        .toHaveText('Database — Answered: SQLite')
-        .expect(Locator.attr('data-question-settled', 'q-2'))
-        .toHaveText('Runtime — Answered: Node, Bun')
+        .toHaveText('Answered')
+        .click(row)
+        // The marked choices are the whole answer: no line says them again.
+        .expect(stateAt(1))
+        .toBeAbsent()
+        .expect(stateAt(2))
+        .toBeAbsent()
+        .expect(Locator.attr('data-chosen', 'true'))
+        .toHaveCount(3)
     }),
   )
 
@@ -341,10 +365,13 @@ describe('the question card', () => {
             ],
           }),
         )
-        .expect(Locator.attr('data-question-settled', 'q-1'))
-        .toHaveText('Ship today? — Skipped')
-        .expect(Locator.attr('data-question-settled', 'q-2'))
-        .toHaveText('Tag the release? — Answered: “next week”')
+        .expect(Locator.attr('data-answer'))
+        .toHaveText('1 skipped, 1 answered')
+        .click(row)
+        .expect(stateAt(1))
+        .toHaveText('Skipped')
+        .expect(stateAt(2))
+        .toHaveText('Answered: “next week”')
     }),
   )
 
@@ -358,6 +385,211 @@ describe('the question card', () => {
       assert.strictEqual(QuestionAnswer.wordsOf({ selected: ['No'], custom: 'after the review' }), 'No, “after the review”')
     }),
   )
+})
+
+/** The row of a call in a thread's messages, as the slot hands the call over. */
+const rowOf = (call: { readonly input: unknown; readonly output?: unknown; readonly isError?: boolean }) =>
+  Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), s =>
+    s.subscription(
+      reading,
+      QuestionCardMessage.Called({
+        call: QuestionCall.of({
+          input: JSON.stringify(call.input),
+          output: call.output === undefined ? '' : JSON.stringify(call.output),
+          isError: call.isError === true ? 'true' : 'false',
+        }),
+      }),
+    ),
+  )
+
+// The owner's pictures of 2026-12-26: the row said "Where / Who / What — Waiting", and raw JSON when opened.
+describe('the row of a question in the messages', () => {
+  const input = {
+    questions: [
+      {
+        question: 'Where should they see the planned work?',
+        header: 'Where',
+        options: [{ label: 'A new workspace', description: 'it is free' }, { label: 'This one' }],
+      },
+      { question: 'Who is invited first?', header: 'Who', options: [{ label: 'All four' }] },
+      { question: 'What may they see?', header: 'What', options: [{ label: 'Only approved items' }] },
+    ],
+  }
+  const asked = input.questions.map((each, index) => question({ ...each, id: `q-${String(index + 1)}`, batch: { id: 'q-1', index, total: 3 } }))
+  const settledAs = (index: number, over: Partial<Question>) => question({ ...asked[index], ...over })
+  const answeredWith = (label: string): Partial<Question> => ({
+    status: 'answered',
+    answer: { selected: [label], custom: null, by: 'person:alice', at: 1_796_490_060_000 },
+  })
+
+  it.effect('closed, one question reads as its text and its state, never its short header', () =>
+    Effect.gen(function* () {
+      const s = yield* rowOf({ input: { questions: [input.questions[0]] } })
+      for (const [stored, words] of [
+        [asked[0], 'Waiting for you'],
+        [settledAs(0, { heldBy: { threadId: 't-parent', until: 1_796_490_300_000 } }), 'With the parent agent'],
+        [settledAs(0, answeredWith('This one')), 'Answered: This one'],
+        [settledAs(0, { status: 'skipped' }), 'Skipped'],
+        [settledAs(0, { status: 'expired' }), 'Timed out without an answer'],
+        [settledAs(0, { status: 'withdrawn' }), 'Withdrawn without an answer'],
+      ] satisfies ReadonlyArray<readonly [Question | undefined, string]>) {
+        const fresh = yield* rowOf({ input: { questions: [input.questions[0]] } })
+        fresh
+          .subscription(reading, QuestionCardMessage.Read({ questions: stored === undefined ? [] : [stored], thread: 't-1' }))
+          .expect(row)
+          .toHaveText(`Where should they see the planned work?${words}`)
+          .expect(row)
+          .toHaveAttribute('aria-expanded', 'false')
+          .expect(told)
+          .toBeAbsent()
+      }
+      // A call still being written, or one nothing is known of yet, draws nothing.
+      s.expect(row).toBeAbsent()
+    }),
+  )
+
+  it.effect('closed, several questions read as how many, the first one, and where they stand', () =>
+    Effect.gen(function* () {
+      const s = yield* rowOf({ input })
+      s.subscription(reading, QuestionCardMessage.Read({ questions: asked, thread: 't-1' }))
+        .expect(row)
+        .toHaveText('3 questionsWhere should they see the planned work?Waiting for you')
+        .subscription(reading, QuestionCardMessage.Read({ questions: [settledAs(0, answeredWith('This one')), ...asked.slice(1)], thread: 't-1' }))
+        .expect(row)
+        .toHaveText('3 questionsWhere should they see the planned work?1 answered, 2 waiting for you')
+    }),
+  )
+
+  it.effect('opened, it draws each question whole with its choices and answer, follows them, and never shows JSON', () =>
+    Effect.gen(function* () {
+      const s = yield* rowOf({ input })
+      s.subscription(reading, QuestionCardMessage.Read({ questions: asked, thread: 't-1' }))
+        .click(row)
+        .expect(row)
+        .toHaveAttribute('aria-expanded', 'true')
+        .expect(told)
+        .toHaveCount(3)
+        .expect(Locator.text('it is free'))
+        .toExist()
+        .expect(stateAt(1))
+        .toHaveText('Waiting for you')
+        .expect(row)
+        .toHaveText(/^3 questionsAnswer in the form below$/u)
+        // It only tells: the one place to answer is the form at the end of the thread.
+        .expect(Locator.tag('button'))
+        .toHaveCount(1)
+        .subscription(
+          reading,
+          QuestionCardMessage.Read({
+            questions: [settledAs(0, answeredWith('This one')), settledAs(1, { status: 'skipped' }), settledAs(2, { status: 'expired' })],
+            thread: 't-1',
+          }),
+        )
+        .expect(stateAt(1))
+        .toBeAbsent()
+        .expect(Locator.attr('data-chosen', 'true'))
+        .toHaveText(/^This one/u)
+        .expect(stateAt(2))
+        .toHaveText('Skipped')
+        .expect(stateAt(3))
+        .toHaveText('Timed out without an answer')
+        // Opened, the head still says how it ended.
+        .expect(row)
+        .toHaveText('3 questions1 answered, 1 skipped, 1 timed out')
+        .expect(Locator.attr('data-question', 'settled'))
+        .toHaveText(/^[^{}[\]]*$/u)
+        .click(row)
+        .expect(told)
+        .toBeAbsent()
+    }),
+  )
+
+  it.effect('words sent with a marked choice are told without saying the choice again', () =>
+    Effect.gen(function* () {
+      const s = yield* rowOf({ input: { questions: [input.questions[0]] } })
+      const both = settledAs(0, { status: 'answered', answer: { selected: ['This one'], custom: 'for now', by: 'person:alice', at: 1_796_490_060_000 } })
+      s.subscription(reading, QuestionCardMessage.Read({ questions: [both], thread: 't-1' }))
+        .expect(row)
+        .toHaveText('Where should they see the planned work?Answered: This one, “for now”')
+        .click(row)
+        .expect(Locator.attr('data-chosen', 'true'))
+        .toHaveText(/^This one/u)
+        .expect(stateAt(1))
+        .toHaveText('Also: “for now”')
+    }),
+  )
+
+  it.effect('an old call nothing is stored for reads from the call itself, and says so when its answer is not known', () =>
+    Effect.gen(function* () {
+      const one = { questions: [input.questions[0]] }
+      const outcome = {
+        questionId: 'q-1',
+        status: 'answered',
+        selected: ['This one'],
+        custom: null,
+        note: 'go on',
+        answers: [{ questionId: 'q-1', question: 'Where should they see the planned work?', status: 'answered', selected: ['This one'], custom: null }],
+      }
+      const answeredCall = yield* rowOf({ input: one, output: outcome })
+      answeredCall
+        .expect(row)
+        .toHaveText('Where should they see the planned work?Answered: This one')
+        .subscription(reading, QuestionCardMessage.ReadFailed({ error: 'no question for call c-1', missing: true }))
+        .expect(row)
+        .toHaveText('Where should they see the planned work?Answered: This one')
+        .expect(Locator.attr('role', 'alert'))
+        .toBeAbsent()
+      const words = yield* rowOf({ input: one, output: 'User has answered your questions: This one' })
+      words.expect(row).toHaveText('Where should they see the planned work?User has answered your questions: This one')
+      const unknown = yield* rowOf({ input: one, output: { content: [] } })
+      unknown.expect(row).toHaveText('Where should they see the planned work?What came of it is not recorded')
+      const open = yield* rowOf({ input: one, output: { ...outcome, status: 'open', answers: [{ ...outcome.answers[0], status: 'open', selected: [] }] } })
+      open
+        .subscription(reading, QuestionCardMessage.ReadFailed({ error: 'no question for call c-1', missing: true }))
+        .expect(row)
+        .toHaveText('Where should they see the planned work?What came of it is not recorded')
+    }),
+  )
+
+  it.effect('a call that was refused says so, with the reason once opened', () =>
+    Effect.gen(function* () {
+      const s = yield* rowOf({ input: { questions: [input.questions[0]] }, output: { message: 'a question needs a thread' }, isError: true })
+      s.expect(row)
+        .toHaveText('Where should they see the planned work?Could not be asked')
+        .click(row)
+        .expect(state)
+        .toHaveText('Could not be asked: a question needs a thread')
+      const unreadable = yield* rowOf({ input: { question: 7 }, output: 'invalid input', isError: true })
+      unreadable.expect(row).toHaveText('A questionCould not be asked')
+    }),
+  )
+
+  it.effect('a call still being asked says nothing of a question the server does not hold yet; another failed read says why', () =>
+    Effect.gen(function* () {
+      const s = yield* rowOf({ input })
+      s.subscription(reading, QuestionCardMessage.ReadFailed({ error: 'no question for call c-1', missing: true }))
+        .expect(Locator.attr('data-question', 'pending'))
+        .toHaveAttribute('hidden', '')
+        .subscription(reading, QuestionCardMessage.ReadFailed({ error: 'The server did not answer.', missing: false }))
+        .expect(Locator.attr('role', 'alert'))
+        .toHaveText('The server did not answer.')
+    }),
+  )
+
+  it.effect('two rows of the same call open on their own', () =>
+    Effect.gen(function* () {
+      const read = QuestionCardMessage.Read({ questions: asked, thread: 't-1' })
+      const first = (yield* rowOf({ input })).subscription(reading, read)
+      const second = (yield* rowOf({ input })).subscription(reading, read)
+      first.click(row).expect(told).toHaveCount(3)
+      second.expect(told).toBeAbsent()
+    }),
+  )
+
+  it('both ask tools leave their row to the card', () => {
+    assert.strictEqual(askToolView.row, 'hidden')
+    assert.strictEqual(askUserQuestionView.row, 'hidden')
+  })
 })
 
 describe('a question rendered rich, recommended and gathered', () => {
@@ -433,12 +665,12 @@ describe('a question rendered rich, recommended and gathered', () => {
       waiting
         .expect(Locator.attr('data-question', 'waiting'))
         .toExist()
-        .expect(Locator.attr('data-question-waiting', 'q-own'))
-        .toHaveText('Database — Waiting')
+        .expect(row)
+        .toHaveText('Which database?Waiting for you')
         .expect(Locator.attr('data-question-answer'))
         .toBeAbsent()
       const held = yield* loaded(question({ id: 'q-held', header: 'Tone', heldBy: { threadId: 't-parent', until: 1_796_490_300_000 } }))
-      held.expect(Locator.attr('data-question-waiting', 'q-held')).toHaveText('Tone — With the parent agent')
+      held.expect(row).toHaveText(/With the parent agent$/u)
     }),
   )
 
@@ -448,11 +680,7 @@ describe('a question rendered rich, recommended and gathered', () => {
       const card = yield* Effect.map(HtmlScene.make(QuestionCardNoDeps, {}), scene =>
         scene.subscription(reading, QuestionCardMessage.Read({ questions: [parked], thread: 't-1' })),
       )
-      card
-        .expect(Locator.attr('data-question-waiting', 'q-run'))
-        .toHaveText('Layout — Waiting')
-        .expect(Locator.attr('data-question-choice', 'Yes'))
-        .toBeAbsent()
+      card.expect(row).toHaveText('Which layout?Waiting for you').expect(Locator.attr('data-question-choice', 'Yes')).toBeAbsent()
       const first = question({
         id: 'q-b1',
         header: 'Database',
@@ -525,19 +753,199 @@ describe('a question rendered rich, recommended and gathered', () => {
 })
 
 describe('a visual review on the question card', () => {
-  const review = question({ id: 'q-9', question: 'Is the new header good?', options: [{ label: 'Good' }], review: { pictures: [], changes: [] } })
-  const look = { kind: 'questions.questions', params: { thread: 't-1', item: 'q:q-9', review: 'q:q-9' } }
+  const change: ReviewChange = { title: 'The header', note: '', after: 'after-9', before: 'before-9', mark: null, replaced: null }
+  const review = question({ id: 'q-9', question: 'Is the new header good?', review: { pictures: ['after-9', 'before-9'], changes: [change] } })
+  const later = question({ id: 'q-10', question: 'And the footer?', review: { pictures: [], changes: [] } })
+  const elsewhere = question({ id: 'q-11', question: 'Another thread’s screen', threadId: 't-2', review: { pictures: [], changes: [] } })
 
-  it.effect('scene: is one line whose "Look" opens it in the Questions panel, never a form', () =>
+  it.effect('scene: is one line whose "Look" draws the review over the thread itself, and opens no panel', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
-      s.subscription(reading, QuestionCardMessage.Read({ questions: [review] }))
+      s.subscription(reading, QuestionCardMessage.Read({ questions: [review], thread: 't-1' }))
         .expect(Locator.attr('data-question-review', 'q-9'))
         .toHaveText(/^Visual review Is the new header good\?Look$/u)
         .expect(Locator.attr('data-question-answer'))
         .toBeAbsent()
         .click(Locator.attr('data-question-look', 'q-9'))
-        .emitted(IslandEvents.OpenPanel(look))
+        // The window the Questions panel draws, opened from the question the card already holds.
+        .childEmit(VisualReview, 'visual-review:q-9', VisualReviewEvents.Changed())
+        .expect(Locator.attr('data-question-look', 'q-9'))
+        .toExist()
+      assert.deepStrictEqual(s.current.emitted, [], 'Look opens no panel')
+      assert.deepStrictEqual(s.pending, [], 'and needs no round trip to open it')
+    }),
+  )
+
+  it.effect('scene: closing the review puts the person back on its Look, in the thread it was opened from', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
+      s.subscription(reading, QuestionCardMessage.Read({ questions: [review], thread: 't-1' }))
+        .click(Locator.attr('data-question-look', 'q-9'))
+        .childEmit(VisualReview, 'visual-review:q-9', VisualReviewEvents.Closed())
+        // A review that closed halfway: the question still waits, so its card and its Look are there to come back to.
+        .expectHas(HtmlCommand.Focus)
+        .resolve(HtmlCommand.Focus, { found: true })
+        .expect(Locator.attr('data-question', 'waiting'))
+        .toHaveText(/Look$/u)
+        .expectNone()
+      assert.deepStrictEqual(s.current.emitted, [], 'closing opens no panel either')
+    }),
+  )
+
+  it.effect('scene: finishing the review leaves the person on the thread, on the message box the card leaves behind', () =>
+    Effect.gen(function* () {
+      const answeredReview = question({
+        ...review,
+        status: 'answered',
+        answer: { selected: ['Good'], custom: null, by: 'person:alice', at: 1_796_490_060_000 },
+      })
+      const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
+      s.subscription(reading, QuestionCardMessage.Read({ questions: [review], thread: 't-1' }))
+        .click(Locator.attr('data-question-look', 'q-9'))
+        // Sent: the card's own read comes back with the question answered, and its Look line goes with it.
+        .subscription(reading, QuestionCardMessage.Read({ questions: [answeredReview], thread: 't-1' }))
+        .expect(Locator.attr('data-question-look'))
+        .toBeAbsent()
+        .childEmit(VisualReview, 'visual-review:q-9', VisualReviewEvents.Closed())
+        .expectHas(FocusMessageBox.make({}))
+        .resolve(FocusMessageBox, Component.noop)
+        .expectNone()
+    }),
+  )
+
+  it.effect('scene: a phone takes no caret once the review is answered, and stays on the thread', () => {
+    // The page's phone condition (`docklayout`'s `phoneQuery`), the one the shell reads to keep a phone's keyboard shut.
+    Reflect.set(globalThis, 'matchMedia', (query: string) => ({ matches: query === '(max-width: 767px)', media: query }))
+    const answeredReview = question({ ...review, status: 'answered', answer: { selected: ['Good'], custom: null, by: 'person:alice', at: 1_796_490_060_000 } })
+    return Effect.gen(function* () {
+      const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
+      s.subscription(reading, QuestionCardMessage.Read({ questions: [review], thread: 't-1' }))
+        .click(Locator.attr('data-question-look', 'q-9'))
+        .subscription(reading, QuestionCardMessage.Read({ questions: [answeredReview], thread: 't-1' }))
+        .childEmit(VisualReview, 'visual-review:q-9', VisualReviewEvents.Closed())
+        // Nothing takes the focus: the thread is left as it stands, and the keyboard waits for the person.
+        .expectNone()
+        .expect(Locator.attr('data-question-look'))
+        .toBeAbsent()
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          Reflect.deleteProperty(globalThis, 'matchMedia')
+        }),
+      ),
+    )
+  })
+
+  it.effect('scene: the next review waiting in this thread opens in the same window, and Back closes it', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
+      s.subscription(reading, QuestionCardMessage.Read({ questions: [review, later], thread: 't-1' }))
+        .click(Locator.attr('data-question-look', 'q-9'))
+        .childEmit(VisualReview, 'visual-review:q-9', VisualReviewEvents.Next({ id: 'q-10' }))
+        .childEmit(VisualReview, 'visual-review:q-10', VisualReviewEvents.Closed())
+        .expectHas(HtmlCommand.Focus)
+        .resolve(HtmlCommand.Focus, { found: true })
+        .expectNone()
+    }),
+  )
+
+  it.effect('scene: Back on the thread closes the review it opened, and gives the focus back to its card', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
+      s.subscription(reading, QuestionCardMessage.Read({ questions: [review], thread: 't-1' }))
+        .click(Locator.attr('data-question-look', 'q-9'))
+        .childEmit(VisualReview, 'visual-review:q-9', VisualReviewEvents.Changed())
+        // The address no longer names the review: the review closes, the card stays.
+        .subscription(reviews, QuestionCardMessage.ReviewUrl({ review: '', restored: false }))
+        .expectHas(HtmlCommand.Focus)
+        .resolve(HtmlCommand.Focus, { found: true })
+        .expectNone()
+    }),
+  )
+
+  it.effect('scene: another view putting its own parameters back is no press of Back, so the review stays open', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
+      s.subscription(reading, QuestionCardMessage.Read({ questions: [review], thread: 't-1' }))
+        .click(Locator.attr('data-question-look', 'q-9'))
+        .childEmit(VisualReview, 'visual-review:q-9', VisualReviewEvents.Changed())
+        // A panel closing writes the address it stashed before the review opened, and the page says so: the name is gone
+        // from what it put back. Only Back closes a review, so no focus moves and nothing closes — the window keeps what
+        // was typed or marked on it (a review drawn by the card outlives the message: it is drawn from `looking`).
+        .subscription(reviews, QuestionCardMessage.ReviewUrl({ review: '', restored: true }))
+        .expectNone()
+      assert.deepStrictEqual(s.current.emitted, [], 'the review is not closed, and nothing opens elsewhere')
+    }),
+  )
+
+  it.effect('scene: a review asked for from an inbox row opens over its own thread, in no panel', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
+      s.subscription(reading, QuestionCardMessage.Read({ questions: [review], thread: 't-1' }))
+        // The row's Open runs `page.agentloop.review.open`: the page's opener names the review there and tells its views to
+        // read the address again, and this card draws it, the same window its Look opens.
+        .subscription(reviews, QuestionCardMessage.ReviewUrl({ review: 'q-9', restored: false }))
+        .childEmit(VisualReview, 'visual-review:q-9', VisualReviewEvents.Changed())
+        .expect(Locator.attr('data-question-look', 'q-9'))
+        .toExist()
+      assert.deepStrictEqual(s.current.emitted, [], 'the review opens over the thread, in no panel')
+      assert.deepStrictEqual(s.current.pending, [], 'and needs no round trip to open it')
+    }),
+  )
+
+  it.effect('scene: a review the address bar names closes onto its card, as Back does', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
+      s.subscription(reading, QuestionCardMessage.Read({ questions: [review], thread: 't-1' }))
+        .subscription(reviews, QuestionCardMessage.ReviewUrl({ review: 'q-9', restored: false }))
+        .childEmit(VisualReview, 'visual-review:q-9', VisualReviewEvents.Closed())
+        .expectHas(HtmlCommand.Focus)
+        .resolve(HtmlCommand.Focus, { found: true })
+        .expect(Locator.attr('data-question', 'waiting'))
+        .toHaveText(/Look$/u)
+        .expectNone()
+      assert.deepStrictEqual(s.current.emitted, [], 'closing opens no panel either')
+    }),
+  )
+
+  it.effect("scene: another thread's review named in the address opens nothing, and leaves the card on its own", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
+      s.subscription(reading, QuestionCardMessage.Read({ questions: [review], thread: 't-1' }))
+        .subscription(reviews, QuestionCardMessage.ReviewUrl({ review: 'q-11', restored: false }))
+        .expect(Locator.attr('data-question-look', 'q-9'))
+        .toExist()
+        // Nothing is taken from the review this card does draw: its own ask still opens it.
+        .subscription(reviews, QuestionCardMessage.ReviewUrl({ review: 'q-9', restored: false }))
+        .childEmit(VisualReview, 'visual-review:q-9', VisualReviewEvents.Changed())
+      assert.deepStrictEqual(s.current.emitted, [], 'nothing opens a review of another thread by itself')
+    }),
+  )
+
+  it.effect('scene: a review already answered opens nothing, and its thread is what is left', () =>
+    Effect.gen(function* () {
+      const answeredReview = question({
+        ...review,
+        status: 'answered',
+        answer: { selected: ['Good'], custom: null, by: 'person:alice', at: 1_796_490_060_000 },
+      })
+      const s = yield* HtmlScene.make(QuestionCardNoDeps, {})
+      s.subscription(reading, QuestionCardMessage.Read({ questions: [answeredReview], thread: 't-1' }))
+        .subscription(reviews, QuestionCardMessage.ReviewUrl({ review: 'q-9', restored: false }))
+        .expect(Locator.attr('data-question-look'))
+        .toBeAbsent()
+      assert.deepStrictEqual(s.current.emitted, [], 'an answered review opens nothing')
+      assert.deepStrictEqual(s.current.pending, [], 'and asks the page for nothing')
+    }),
+  )
+
+  it.effect('the last screen offers the next review of this thread, never one of another thread', () =>
+    Effect.sync(() => {
+      assert.strictEqual(nextReview([review, later, elsewhere], review), 'q-10')
+      assert.strictEqual(nextReview([review, elsewhere], review), '', "another thread's review is not opened from here")
+      assert.strictEqual(nextReview([review, { ...later, status: 'answered' }], review), '', 'only one that still waits')
+      // The review open is one per page, under the card's own name: Back and a reload read it back.
+      assert.strictEqual(reviewUrl.nameOf({ instance: '', name: 'review' }), 'p.agent-loop.review')
     }),
   )
 

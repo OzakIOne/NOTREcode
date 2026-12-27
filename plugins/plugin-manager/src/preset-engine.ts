@@ -4,6 +4,8 @@ import * as Digest from 'effect/crypto/Digest'
 import type {
   AnyPack,
   ConfigScope,
+  FileChange,
+  GenerationChange,
   LockEntry,
   PackApplyResult,
   PackPlan,
@@ -11,9 +13,11 @@ import type {
   PlanItem,
   PresetChoice,
   PresetInstall,
+  PresetLeaveResult,
   PresetPlan,
   PresetSource,
   PresetSummary,
+  RevertedItem,
 } from './contracts.ts'
 import { PresetDocument, Presets, presetOfUser, type Preset } from './preset-document.ts'
 import { Store } from './store.ts'
@@ -23,14 +27,32 @@ const failed = Store.failed
 /** What the preset engine needs from the pack engine: the same pack, applied, undone, previewed and listed. */
 export interface PresetDeps<E, R> {
   readonly preview: (input: { readonly name: string; readonly scope?: ConfigScope | undefined }) => Effect.Effect<PackPlan, E, R>
-  /** The pack a preset's document is: `packs.preview` resolves a preset by its name without one. */
-  readonly previewDocument: (input: { readonly pack: AnyPack; readonly scope?: ConfigScope | undefined }) => Effect.Effect<PackPlan, E, R>
-  readonly install: (input: { readonly pack: AnyPack; readonly scope?: ConfigScope | undefined }) => Effect.Effect<PackApplyResult, E, R>
+  /**
+   * The pack a preset's document is: `packs.preview` resolves a preset by its name without one. `merge` sets the preset's
+   * config keys over what each plugin has, so applying one never drops an account, a secret name or a theme.
+   */
+  readonly previewDocument: (input: { readonly pack: AnyPack; readonly merge: true; readonly scope?: ConfigScope | undefined }) => Effect.Effect<PackPlan, E, R>
+  readonly install: (input: { readonly pack: AnyPack; readonly merge: true; readonly scope?: ConfigScope | undefined }) => Effect.Effect<PackApplyResult, E, R>
   readonly remove: (input: {
     readonly name: string
-    readonly restore: 'patched' | 'restored'
+    readonly restore: 'patched' | 'restored' | 'unedited'
     readonly choices?: ReadonlyArray<PresetChoice> | undefined
-  }) => Effect.Effect<unknown, E, R>
+  }) => Effect.Effect<
+    {
+      readonly pack: string
+      readonly items: ReadonlyArray<RevertedItem>
+      readonly files: ReadonlyArray<FileChange>
+      readonly generation: GenerationChange | null
+    },
+    E,
+    R
+  >
+  /** What leaving would do, read without writing a file or a record. */
+  readonly previewRemove: (input: {
+    readonly name: string
+    readonly restore: 'patched' | 'restored' | 'unedited'
+    readonly choices?: ReadonlyArray<PresetChoice> | undefined
+  }) => Effect.Effect<{ readonly pack: string; readonly items: ReadonlyArray<RevertedItem> }, E, R>
   /** The plugins this installation has, with the lock entry a restart reinstalls (a built-in has none). */
   readonly installed: () => Effect.Effect<ReadonlyArray<{ readonly id: string; readonly lock: LockEntry | undefined }>, E, R>
   /** `applied`: the pack engine's own answer for this pack name (a record, or every plugin enabled with its config). */
@@ -166,7 +188,7 @@ export const makePresets = <E, R>(deps: PresetDeps<E, R>) => {
    * state the plan was read on comes back with it: the token an apply answers to is made from both.
    */
   const planAndState = (preset: Preset, scope: ConfigScope | undefined) =>
-    Effect.map(deps.previewDocument({ pack: preset.pack, scope }), plan => ({
+    Effect.map(deps.previewDocument({ pack: preset.pack, merge: true, scope }), plan => ({
       plan: withUnchanged(preset, plan),
       scope: scope ?? plan.scope ?? 'installation',
       fingerprint: plan.fingerprint,
@@ -197,12 +219,7 @@ export const makePresets = <E, R>(deps: PresetDeps<E, R>) => {
   const preview = (input: { readonly name: string; readonly scope?: ConfigScope | undefined }) =>
     Effect.flatMap(presetOrFail(input.name), preset => planOf(preset, input.scope))
 
-  const apply = (input: {
-    readonly name: string
-    readonly scope?: ConfigScope | undefined
-    readonly choices?: ReadonlyArray<PresetChoice> | undefined
-    readonly token?: string | undefined
-  }) =>
+  const apply = (input: { readonly name: string; readonly scope?: ConfigScope | undefined; readonly token?: string | undefined }) =>
     Effect.gen(function* () {
       const preset = yield* presetOrFail(input.name)
       // An apply that says which preview it answers to writes nothing when the state moved since: the plan is read
@@ -217,11 +234,9 @@ export const makePresets = <E, R>(deps: PresetDeps<E, R>) => {
             'Nothing was written. Preview it again and apply the token that plan returned: `notre presets catalog` then `notre presets preview <name>`; another caller previews with presets.installPreview.',
           )
       }
-      // A preset's undo is `packs.remove <preset>` with the patched strategy: it puts back the switch the preset
-      // changed and removes only what the preset added. The earlier installation goes first (when there is one), so a
-      // switch the user made since is applied again instead of a stale value being reported as the current one.
-      yield* Effect.option(deps.remove({ name: preset.name, restore: 'patched', choices: input.choices }))
-      return yield* deps.install({ pack: preset.pack, scope: input.scope })
+      // Applied again over its own installation, the record keeps the values from before the first time: leaving still
+      // puts back a plugin the preset switched on, and a switch the user made since is applied again.
+      return yield* deps.install({ pack: preset.pack, merge: true, scope: input.scope })
     })
 
   const installPreview = (input: { readonly name: string; readonly scope?: ConfigScope | undefined; readonly apply?: boolean | undefined }) =>
@@ -263,9 +278,30 @@ export const makePresets = <E, R>(deps: PresetDeps<E, R>) => {
             'A preset install carries the locked content of the plugins it switches: install them first (notre plugins install), then retry; notre presets catalog prints the plugins each preset names.',
           )
         const document = { ...preset.pack, plugins }
-        return yield* deps.install({ pack: document, scope: input.scope })
+        return yield* deps.install({ pack: document, merge: true, scope: input.scope })
       }),
     )
 
-  return { list, preview, apply, installPreview, install }
+  /** The presets that are on: what the page checks for whether to draw its leave control. */
+  const active = (input: { readonly name?: string | undefined }) =>
+    Effect.map(list, listed => listed.filter(preset => preset.applied && (input.name === undefined || preset.name === input.name)).map(preset => preset.name))
+
+  /**
+   * Leaving is `packs.remove <name>` with `unedited` by default, keeping values changed since: without `confirm` the same
+   * read answers the preview and writes nothing (golden rule 17), with `confirm: true` the removal writes and returns
+   * the files and generation.
+   */
+  const leave = (input: { readonly name: string; readonly restore?: 'patched' | 'restored' | 'unedited' | undefined; readonly confirm?: true | undefined }) =>
+    Effect.gen(function* () {
+      const restore = input.restore ?? 'unedited'
+      if (input.confirm !== true) {
+        const previewed = yield* deps.previewRemove({ name: input.name, restore })
+        return { pack: previewed.pack, items: previewed.items, files: [], generation: null } satisfies PresetLeaveResult
+      }
+      const left = yield* deps.remove({ name: input.name, restore })
+
+      return { pack: left.pack, items: left.items, files: left.files, generation: left.generation } satisfies PresetLeaveResult
+    })
+
+  return { list, preview, apply, leave, active, installPreview, install }
 }

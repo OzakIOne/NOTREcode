@@ -279,7 +279,7 @@
     {
       "id": "pull-requests",
       "title": "Publish a thread workspace branch as a pull request, opt-in",
-      "summary": "thread.pullRequest.open publishes the workspace branch on GitHub after confirm: true, thread.pullRequest.list shows the repository pull requests, and workspaces.forgeInspection reports the origin, the branch and whether the working copy is clean. Off until the installation sets workspace.pullRequests.secret to a secret:ALIAS: without it both operations refuse with that config command. The token is resolved server-side, never returned, and no test reaches the network.",
+      "summary": "thread.pullRequest.open publishes the workspace branch on GitHub after confirm: true, thread.pullRequest.list shows the repository pull requests, and workspaces.forgeInspection reports the origin, the branch and whether the working copy is clean. Each forge has its own token: off until the installation sets workspace.pullRequests.github.secret or workspace.pullRequests.gitlab.secret to a secret:ALIAS, without which both operations refuse with that config command, and a token is never sent to the other forge. The token is resolved server-side, never returned, and no test reaches the network.",
       "surfaces": ["agent"],
       "operations": ["thread.pullRequest.open", "thread.pullRequest.list", "workspaces.forgeInspection"],
       "settings": ["workspace.pullRequests"],
@@ -303,6 +303,56 @@
           "kind": "unit",
           "file": "plugins/workspace/test/pull-requests.system.test.ts",
           "test": "refuses a missing token before any request and names the secrets command"
+        }
+      ]
+    },
+    {
+      "id": "pull-requests-page",
+      "title": "A page of the repository's pull requests, one tap away on a phone",
+      "summary": "PRs in a phone's bottom bar, or Pull requests in the views, lists the repository's open or closed pull requests with their author, review and age. A row opens the pull request on GitHub; its draft button starts a new thread's message with the number and the link and sends nothing. It reads through this machine's `gh` login while the page is looked at, for the owner's own page only. With the GitHub plugin off, or `gh` missing or signed out, the page names the one next step.",
+      "surfaces": ["web"],
+      "evidence": {
+        "web": {
+          "scenes": [
+            "workspace-pull-requests-populated",
+            "workspace-pull-requests-phone",
+            "workspace-pull-requests-empty",
+            "workspace-pull-requests-loading",
+            "workspace-pull-requests-error"
+          ],
+          "screenshots": [
+            "plugins/workspace/artifacts/pull-requests/desktop-light.webp",
+            "plugins/workspace/artifacts/pull-requests/desktop-dark.webp",
+            "plugins/workspace/artifacts/pull-requests/phone-light.webp",
+            "plugins/workspace/artifacts/pull-requests/phone-dark.webp",
+            "plugins/workspace/artifacts/pull-requests/phone-light-plugin-off.webp",
+            "plugins/workspace/artifacts/pull-requests/phone-light-signed-out.webp",
+            "plugins/workspace/artifacts/pull-requests/phone-light-draft.webp"
+          ],
+          "recordings": []
+        }
+      },
+      "operations": ["vcs.pullRequest.list"],
+      "proof": [
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/workspace/artifacts/pull-requests/desktop-light.webp",
+          "phone": "plugins/workspace/artifacts/pull-requests/phone-light.webp"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/workspace/test/pull-requests.effect.test.ts",
+          "test": "a row links to its pull request; its button starts a draft that names the number and the link, never the title"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/workspace/test/pull-requests.effect.test.ts",
+          "test": "two pages keep their own list: one on Closed leaves the other on Open"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/workspace/test/pull-requests-page.system.test.ts",
+          "test": "PRs in the bar opens the list; a missing plugin and a missing sign-in name one step; a row starts a draft and sends nothing"
         }
       ]
     },
@@ -425,7 +475,7 @@
     {
       "id": "sources",
       "title": "Code sources: a change set, a revision, a range, a pull request or a file pinned to commits, with read-only snapshots",
-      "summary": "The code viewer and language servers read a source pinned to commits: a thread's change set from the fork point with its base, one revision against its parent, a range from the fork point of its two ends, a pull request through the forge plugin, or one file at a revision. `vcs.snapshot` hands a language server a read-only folder of one side: the live checkout when it is that commit with nothing uncommitted, else an export under notrecode's cache with `node_modules` and `target` linked from the checkout (partial when a lockfile differs), owned until its owners are gone. Try `notre vcs resolveSource` or `notre vcs snapshot`.",
+      "summary": "The code viewer and language servers read a source pinned to commits: a thread's change set from the fork point with its base, one revision against its parent, a range from the fork point of its two ends, a GitHub or GitLab pull request read with the token, or one file at a revision. `vcs.snapshot` hands a language server a read-only folder of one side: the live checkout when it is that commit with nothing uncommitted, else an export under notrecode's cache with `node_modules` and `target` linked from the checkout (partial when a lockfile differs), owned until its owners are gone. Try `notre vcs resolveSource` or `notre vcs snapshot`.",
       "surfaces": ["agent"],
       "operations": ["vcs.resolveSource", "vcs.snapshot", "vcs.snapshot.release", "vcs.source.trust", "vcs.pullRequest.refs"],
       "proof": [
@@ -440,9 +490,9 @@
           "test": "keeps trusted heads and owners under the cache folder, and nowhere else"
         },
         {
-          "kind": "unit",
-          "file": "plugins/workspace/test/vcs-source.test.ts",
-          "test": "without a forge plugin, a pull request names the plugin to enable"
+          "kind": "system",
+          "file": "plugins/workspace/test/pull-request-fetch.system.test.ts",
+          "test": "without a token reference, names the setting and asks the forge nothing"
         },
         {
           "kind": "system",
@@ -473,6 +523,35 @@
           "kind": "system",
           "file": "plugins/workspace/test/vcs-source.system.test.ts",
           "test": "jj: the working copy's commit is the live checkout; its parent is an export equal to jj file show; a file source has no base side"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/workspace/test/pull-request-fetch.system.test.ts",
+          "test": "is fetched with the token when this machine has no git access, and the token is written nowhere"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/workspace/test/pull-request-fetch.system.test.ts",
+          "test": "names the missing scope when the token may list pull requests but not read the code"
+        }
+      ]
+    },
+    {
+      "id": "pull-request-ref-sweep",
+      "title": "A closed pull request's refs are a leftover",
+      "summary": "Every fetch is recorded under the installation's home; `leftovers.list` lists the refs of a closed or merged pull request, or one nobody read for the grace period, under the `pull-request-ref` kind, and removing it deletes the two refs with `git update-ref -d`.",
+      "surfaces": ["agent"],
+      "operations": ["leftovers.scan", "leftovers.reap"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/workspace/test/pull-request-fetch.test.ts",
+          "test": "lists refs as leftovers once their pull request closed or nobody fetched them for the grace period"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/workspace/test/pull-request-fetch.system.test.ts",
+          "test": "lists a closed pull request's refs as a leftover and deletes them on reap"
         }
       ]
     },

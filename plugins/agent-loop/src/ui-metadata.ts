@@ -9,8 +9,8 @@ import { SubagentQuestions } from './subagent-question.ts'
  * person's across threads, with the asks the workstream contributes, grouped Open / Answered / History. It is its own
  * panel kind, not a lens inside Work, because the list must work with the workstream off; the Work card and Work rows
  * link into it instead of copying it. `multiple: true`: two Questions panels are two views with their own filters in
- * the URL (writing plugins, rule 7). `thread` and `item` are what the thread's Questions card opens it with, `review`
- * the visual review it opens over the window.
+ * the URL (writing plugins, rule 7). `thread` and `item` are what a card or a link opens it with, `review` the visual
+ * review it opens over the whole window (a thread's own card draws that review itself, `ui/question-card.ts`).
  */
 export const questionsPanel = {
   _tag: 'PanelKind',
@@ -41,7 +41,8 @@ export const questionsCard = {
   title: 'Questions',
   icon: 'chat',
   rank: 340,
-  query: { operation: 'questions.board', input: { threadId: '{threadId}' } },
+  // Without its watch, an answer given on another page or in a subagent's thread showed here up to 30 s late.
+  query: { operation: 'questions.board', input: { threadId: '{threadId}' }, watch: 'questions.watch', watchSnapshot: false },
   has: { field: 'rows' },
   // "Questions · 3 waiting · 1 new": one line that never wraps; the anchor of "new" rides in the tip and a quiet line.
   needs: { field: 'counts.needsYou', reason: ['{counts.needsYou} waiting'] },
@@ -102,16 +103,14 @@ export const questionsCard = {
   ],
 } satisfies UiContribution
 
-/**
- * The question's timeline row is a bare "Ask": the card under it carries the question, so the row does not say it twice
- * (flat-UI council, round 1).
- */
+/** A question's row is its card's own: what was asked and where it stands, never the call's name and raw input. */
 export const askToolView = {
   _tag: 'ToolView',
   plugin: 'agent-loop',
   id: 'agent-loop.view.questions.ask',
   tool: 'questions.ask',
   label: 'Ask',
+  row: 'hidden',
 } satisfies UiContribution
 
 /** A compaction while it runs, as the Working card names it: "Waiting for · Shortening this thread · 1m 12s". */
@@ -216,6 +215,7 @@ export const askUserQuestionView = {
   id: 'agent-loop.view.ask-user-question',
   tool: 'AskUserQuestion',
   label: 'Ask',
+  row: 'hidden',
 } satisfies UiContribution
 
 export const askUserQuestionTimelineCard = {
@@ -461,4 +461,49 @@ export const interruptCommand = {
   when: 'running',
   run: { _tag: 'Operation', operation: 'agent.interrupt', input: { runId: '{run.id}' } },
   palette: [{ label: 'Interrupt turn', icon: 'stop', keywords: 'stop cancel', input: {} }],
+} satisfies UiContribution
+
+/**
+ * The page event `page.agentloop.review.open` sends, as a `PageEvent` run: the page's own opener shows the review in this
+ * page and never in another page or device an agent's call might reach (`ui/review-opener.ts`).
+ */
+export const reviewOpenEvent = 'notre:agentloop.review.open'
+
+/** What `page.agentloop.review.open` takes: the thread whose card draws the review, and the question it is about. */
+export const ReviewOpenInput = Schema.Struct({
+  threadId: Schema.String.annotate({ description: 'The thread the question was asked in: its card draws the review over it.' }),
+  questionId: Schema.String.annotate({ description: 'The question to show the review of (`questions.get` answers it in full).' }),
+})
+
+/**
+ * The visual review opened from outside the card that asks it: an inbox row's Open, a notification, the palette. It shows
+ * the thread the question belongs to with the review over it, so Back, Close and its last screen leave the person there,
+ * and a question answered meanwhile opens the thread and says nothing is left to look at. `PageEvent`: the page's own
+ * opener (`ui/review-opener.ts`) shows it in this page, never in another page or device.
+ */
+export const reviewOpenCommand = {
+  _tag: 'PageCommand',
+  plugin: 'agent-loop',
+  id: 'page.agentloop.review.open',
+  title: 'Open a visual review over its thread',
+  description:
+    'Shows a visual review over the thread its question belongs to, at its first change not answered yet, as its own Look does: Back, Close and its last screen come back to that thread, and answers are saved one change at a time (`questions.mark`). A question already answered opens its thread and says so. Runs only when the user asked.',
+  input: PageCommands.input(ReviewOpenInput),
+  authority: 'any',
+  run: { _tag: 'PageEvent', event: reviewOpenEvent, input: { threadId: '{input.threadId}', questionId: '{input.questionId}' } },
+} satisfies UiContribution
+
+/**
+ * The page's own opener for a review asked for from elsewhere (`ui/review-opener.ts`, `shell.overlays`): it hears
+ * `page.agentloop.review.open`, names the review in the address bar and brings its thread into view. It draws nothing and
+ * loads only when the page draws the overlays, so the review's own code stays out of the first page load.
+ */
+export const reviewOpenerItem = {
+  _tag: 'SlotItem',
+  plugin: 'agent-loop',
+  slot: 'shell.overlays',
+  id: 'agent-loop.review-opener',
+  title: 'Visual review opener',
+  rank: 900,
+  source: { _tag: 'Island', module: '@notrecode/agent-loop/ui/review-opener' },
 } satisfies UiContribution

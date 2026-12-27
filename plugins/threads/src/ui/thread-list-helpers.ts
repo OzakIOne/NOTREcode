@@ -1,7 +1,9 @@
 import { TextKit } from '@notrecode/runtime-contracts/text'
+import { waitingWords } from '@notrecode/web-plugin/hovered-row'
 import type { Thread } from '../contracts.ts'
 import { Option } from 'effect'
-import { type CreatorRef, ListScope, type ThreadFilter, type ThreadSort } from './list-url.ts'
+import { type CreatorRef, ListScope, type ThreadFilter } from './list-url.ts'
+import type { ThreadSort } from '../thread-sort.ts'
 import { projectName, projectNames } from './project-names.ts'
 
 /** A project group's key: the project path, or `''` for threads that carry none. */
@@ -139,6 +141,8 @@ const threadOrders = (naming: CreatorNaming) =>
     title: byTitle,
     'title-desc': byTitleDesc,
     creator: byCreator(naming, newestUpdated),
+    // Needs you first puts the rows waiting on the person or failed ahead of the rest in the list's own order, newest first.
+    'needs-you': newestUpdated,
   }) satisfies Record<ThreadSort, ThreadOrder>
 const orderThreads = (threads: ReadonlyArray<Thread>, sort: ThreadSort, naming: CreatorNaming = unnamed): ReadonlyArray<Thread> =>
   [...threads].sort(threadOrders(naming)[sort])
@@ -156,6 +160,7 @@ const activeOrders = (naming: CreatorNaming) =>
     title: byTitle,
     'title-desc': byTitleDesc,
     creator: byCreator(naming, newestStarted),
+    'needs-you': newestStarted,
   }) satisfies Record<ThreadSort, ThreadOrder>
 const orderActive = (threads: ReadonlyArray<Thread>, sort: ThreadSort, naming: CreatorNaming = unnamed): ReadonlyArray<Thread> =>
   [...threads].sort(activeOrders(naming)[sort])
@@ -288,8 +293,8 @@ const creatorGroups = (
     }))
 }
 
-/** The toast an archive shows: one line, the thread's own title, and Undo is the toast's action. */
-const archiveToast = (title: string): string => `Archived “${title}”`
+/** The toast an archive shows: the thread's own title, then what else archiving it changed. Undo is the toast's action. */
+const archiveToast = (title: string, also: ReadonlyArray<string> = []): string => [`Archived “${title}”`, ...also].join(' · ')
 
 /** What a typed rename sends: the trimmed title, or `null` when the field is blank and the rename cancels. */
 const renameTitle = (title: string): string | null => {
@@ -318,8 +323,8 @@ const backgroundWords = (wait: { readonly backgroundJobs: number; readonly waitR
   `Waiting · ${wait.waitReason || TextKit.plural({ count: wait.backgroundJobs, one: 'background job' })}`
 
 /** A row whose thread sleeps until an armed wake: when a timer rings, else what it waits for. */
-const wakeWords = (wake: { readonly on: string; readonly at: number | null }, now: number): string =>
-  `Waiting · ${wake.at === null ? wake.on : `wakes ${TextKit.until({ now, at: wake.at })}`}`
+const wakeWords = (wake: { readonly on: string; readonly at: number | null; readonly detail?: string | undefined }, now: number): string =>
+  wake.at === null ? waitingWords(wake) : `Waiting · wakes ${TextKit.until({ now, at: wake.at })}`
 
 /** A row whose run only a person can go on with, in its own project (`waitingOn: 'held'`): its settings are not applied here. */
 const heldWords = 'Waits for you: run it in its project'

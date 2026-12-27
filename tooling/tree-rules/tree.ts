@@ -3,7 +3,7 @@ import { Tree } from '../composition/tree.ts'
 import type { TreeFile, TreeRule } from './rule.ts'
 import { diskFloor, watchTail } from './rules/calls.ts'
 import { clickable } from './rules/clickable.ts'
-import { appLiterals, commentBlocks, coreExposure, frameSources, operationIds, packageLiterals, systemBoots } from './rules/composition.ts'
+import { appLiterals, commentBlocks, coreExposure, directPictures, frameSources, operationIds, packageLiterals, systemBoots } from './rules/composition.ts'
 import { copy } from './rules/copy.ts'
 import { followedWatches } from './rules/followed-watches.ts'
 import { glyphs, maskNames } from './rules/glyphs.ts'
@@ -19,6 +19,7 @@ import { oldProductName } from './rules/old-product-name.ts'
 import { ownerNames } from './rules/owner-names.ts'
 import { conflictMarkers, jjSpawns, shellPolls } from './rules/scripts.ts'
 import { scrollWrites } from './rules/scroll-writes.ts'
+import { pagePolls } from './rules/page-polls.ts'
 import { serveOwner } from './rules/serve-owner.ts'
 import { askingGuards } from './rules/asking-guards.ts'
 import { setupLoops } from './rules/setup-loops.ts'
@@ -33,6 +34,7 @@ const rules: ReadonlyArray<TreeRule> = [
   appLiterals,
   commentBlocks,
   coreExposure,
+  directPictures,
   frameSources,
   operationIds,
   packageLiterals,
@@ -54,6 +56,7 @@ const rules: ReadonlyArray<TreeRule> = [
   notices,
   oldProductName,
   ownerNames,
+  pagePolls,
   paneRecipes,
   readMarks,
   scrollWrites,

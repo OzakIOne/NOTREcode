@@ -203,7 +203,7 @@ export const makeCatalog = (sql: SqlClient.SqlClient) => ({
           Effect.mapError(storageFailure),
         ),
 
-  /** What `prune` deletes. Never a picture, a page, a report, a patch or a data file (`Pictures.isKept`): nothing records whether a person has looked at it yet. */
+  /** What `prune` deletes. Never a picture, a page, a report, a patch or a data file (`Pictures.isKept`), reviewed or not: only the clean-up list asks for reviews. */
   expired: (now: number) =>
     sql
       .unsafe(

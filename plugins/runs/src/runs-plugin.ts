@@ -3,7 +3,7 @@ import { type InvokeError, OperationDenied, type PlanDrift, type WireError } fro
 import type { PlanExplanation } from '@notrecode/kernel/explain'
 import { minIdPrefix, resolveIdPrefix } from '@notrecode/kernel/id-prefix'
 import { following } from '@notrecode/kernel/following'
-import { CallerGrant, callerRootedAtOwner, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { CallerGrant, callerIsPerson, callerRootedAtOwner, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle, type KernelShape, type Pin, type PinRef, PlanObserver } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { Host } from '@notrecode/host'
@@ -13,7 +13,6 @@ import { migrate } from '@notrecode/storage'
 import { Cause, Clock, Deferred, Duration, Effect, Fiber, Match, Option, PubSub, Schedule, Schema, type Scope, Semaphore, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { ApprovalDecision, type ApprovalRemember } from './approval.ts'
-import { approvalRequestOf } from './approval-digest.ts'
 import {
   type BatchDecision,
   ApprovalChanged,
@@ -77,6 +76,7 @@ import {
 import { type EventTail, makeEventTail } from './event-tail.ts'
 import { runsChangedSince } from './changed-since.ts'
 import { runsCountByKind } from './count-by-kind.ts'
+import { planPool, runsPool } from './pool.ts'
 import { RunHandoverFailed, runsHandedOver, runsHandover, runsTakeOver } from '@notrecode/runtime-contracts/run-handover'
 import { runsRested } from './rested.ts'
 import { runActivity } from './activity.ts'
@@ -88,6 +88,7 @@ import { Housekeeping, type RunsRetention, type RunsStorageWarning } from './hou
 import { makeDatabaseVacuum, makeVacuumOperations } from './database-vacuum.ts'
 import { makeRunArchive, type RunArchive } from './run-archive.ts'
 import { RunSlots, type SlotLine } from './run-slots.ts'
+import { forceStopGuard } from '@notrecode/runtime-contracts/force-stop'
 import { runsHostHeld, runsTakeHeld } from '@notrecode/runtime-contracts/held-runs'
 import { SlotWords } from './slot-place.ts'
 import { ensureRecentBackup } from '@notrecode/runtime-contracts/recent-backup'
@@ -97,12 +98,13 @@ import { journalOrder, replayRun } from './replay.ts'
 import { type Journal, makeJournal, migrations, type ProjectScope, type RunRow, type RunSummaryRow, type SignalRow } from './journal.ts'
 import { type LifecycleView, type MachineEvent, RunLifecycle, viewOf } from './run-machine.ts'
 import { parkedStates } from './run-schemas.ts'
-import { type ChildStatus, CurrentRunScope, type RunScopeShape } from './run-scope.ts'
+import { type ChildStatus, CurrentRunScope, type RunScopeShape, type SagaAttempt } from './run-scope.ts'
 import { runsSimulate, simulateRuns } from './simulate.ts'
 import { statusLines } from './status-lines.ts'
 import { keepLists, listStorage } from './shared-values.ts'
 import { type ListForm, runsArchiveSteps, runsCompactDatabase, runsReclaimSpace, runsStoreLists } from './storage-contracts.ts'
-import { elsewherePanel, elsewhereStatusItem, runChip, runRowKind, runsPanel, runsStatusItem } from './ui-metadata.ts'
+import { elsewherePanel, elsewhereStatusItem, rightsPanel, runChip, runRowKind, runsPanel, runsStatusItem } from './ui-metadata.ts'
+import { WaitRequests } from './wait-requests.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { DrivingSettings, HostLifetime } from '@notrecode/runtime-contracts/services'
 
@@ -384,7 +386,7 @@ type EngineError = RunNotFound | RunStateConflict | JournalError | StaleEpoch | 
 interface Compensation {
   readonly name: string
   readonly repeatable: boolean
-  readonly undo: (context: { readonly cutOff: boolean }) => Effect.Effect<void, unknown>
+  readonly undo: (context: SagaAttempt) => Effect.Effect<void, unknown>
 }
 
 const startedEvent = (options: { readonly name: string; readonly idempotencyKey: string; readonly attempt: number; readonly repeatable: boolean }) => ({
@@ -1082,7 +1084,13 @@ const makeEngine = (options: {
             const at = yield* Clock.currentTimeMillis
             const outcome: WaitOutcome =
               signal.payload.reason === 'event'
-                ? { _tag: 'Received', at, by: signal.payload.by, data: signal.payload.data ?? null }
+                ? {
+                    _tag: 'Received',
+                    at,
+                    by: signal.payload.by,
+                    data: signal.payload.data ?? null,
+                    ...(signal.payload.person === undefined ? {} : { person: signal.payload.person }),
+                  }
                 : waiting.kind === 'event'
                   ? { _tag: 'TimedOut', at }
                   : { _tag: 'Fired', at }
@@ -1152,7 +1160,8 @@ const makeEngine = (options: {
                     .pipe(
                       Effect.catch(error => Effect.logWarning(`run ${runId} could not read pending signals; waiting for a wake`, error).pipe(Effect.as([]))),
                     )
-                  if (signals.some(signal => signal.kind === 'cancel')) return
+                  const cancel = signals.find(signal => signal.kind === 'cancel')
+                  if (cancel !== undefined) return stopperOf(cancel.payload)
 
                   yield* Effect.raceFirst(PubSub.take(subscription), Effect.sleep(pollInterval))
                 }
@@ -1251,9 +1260,9 @@ const makeEngine = (options: {
             yield* transition({
               type: 'approvalRequested',
               key,
-              reason,
+              reason: WaitRequests.sentence(reason, request),
               onReject: onReject === 'return' ? 'return' : null,
-              request: request === undefined ? null : approvalRequestOf(request),
+              request: request === undefined ? null : WaitRequests.requestOf(request, yield* Clock.currentTimeMillis),
               live: null,
             })
             // An approval delivered before the wait was persisted is applied here instead of being lost.
@@ -1273,9 +1282,9 @@ const makeEngine = (options: {
             yield* transition({
               type: 'approvalRequested',
               key,
-              reason,
+              reason: WaitRequests.sentence(reason, request),
               onReject: 'return',
-              request: approvalRequestOf(request),
+              request: WaitRequests.requestOf(request, yield* Clock.currentTimeMillis),
               live: true,
             })
             yield* tellAsked
@@ -1307,6 +1316,15 @@ const makeEngine = (options: {
               yield* drain
               const decided = yield* decisionOf(key)
               if (Option.isNone(decided) && view().state === 'waitingApproval') {
+                if (WaitRequests.hasLapsed(view().pendingApproval, yield* Clock.currentTimeMillis)) {
+                  yield* journal.recordSignal({
+                    runId,
+                    signalId: `answer:${key}:${view().approvalRequests}`,
+                    kind: 'reject',
+                    payload: { key, ...WaitRequests.lapsed },
+                  })
+                  continue
+                }
                 yield* Effect.raceFirst(PubSub.take(answered), Effect.sleep(pollInterval))
                 continue
               }
@@ -1417,7 +1435,15 @@ const makeEngine = (options: {
       const row = yield* load(input.runId)
       const cursor = makeCursor(row, input.epoch, kernel)
       if (input.mode === 'compensate') return yield* runCompensations(row, input.epoch, cursor)
-      const fail = (reason: string) => Effect.as(cursor.transition({ type: 'fail', reason }), Option.none<typeof Schema.Json.Type>())
+      // A stop recorded before the body failed is how the run ended: `failed` would let whoever retries a failure undo it.
+      const fail = (reason: string) =>
+        Effect.gen(function* () {
+          const stopped = (yield* journal.pendingSignals(row.run_id)).some(signal => signal.kind === 'cancel')
+          if (stopped) yield* cursor.drain
+          if (!stopped || cursor.view().state === 'running') yield* cursor.transition({ type: 'fail', reason })
+
+          return Option.none<typeof Schema.Json.Type>()
+        })
       const dependencies = trackDependencies(row)
       const scope = cursor.scope()
       const tracked: RunScopeShape =
@@ -1477,6 +1503,14 @@ const makeEngine = (options: {
       return {}
     }).pipe(Effect.withSpan('run drive', { attributes: { runId: input.runId, epoch: input.epoch, mode: input.mode ?? 'forward' } }))
 
+  const lastFailure = (events: ReadonlyArray<{ readonly body: RunEventBody }>, idempotencyKey: string): string | null => {
+    const body = events.findLast(
+      entry => entry.body._tag === 'Activity' && entry.body.idempotencyKey === idempotencyKey && entry.body.status === 'failed',
+    )?.body
+
+    return body?._tag === 'Activity' ? (body.error ?? null) : null
+  }
+
   /**
    * The saga: replays the body in compensate mode (committed activities register their undo, the first step that never
    * committed ends the replay), then runs the undos newest first. Each is journaled as `compensate:<name>`, so a repeat
@@ -1513,7 +1547,8 @@ const makeEngine = (options: {
         const earlier = yield* journal.activityStarts({ runId, idempotencyKey, repeatable: step.repeatable })
         const attempt = earlier.starts + 1
         yield* journal.appendEvent(runId, startedEvent({ name, idempotencyKey, attempt, repeatable: step.repeatable }))
-        const undone = step.undo({ cutOff: earlier.cutOff })
+        const failure = earlier.starts === 0 ? null : lastFailure(yield* journal.runEvents(runId), idempotencyKey)
+        const undone = step.undo({ cutOff: earlier.cutOff, failure })
         const exit = yield* Effect.exit(undone.pipe(Effect.withSpan('run compensate', { attributes: { runId, name: step.name } })))
         if (exit._tag === 'Failure') {
           const error = `${name}: ${describe(Cause.squash(exit.cause))}`
@@ -2098,8 +2133,6 @@ const makeEngine = (options: {
       })
     })
 
-  const callerIsPerson = Effect.map(Effect.service(CurrentInvocation), invocation => invocation.participant.kind === 'human')
-
   /**
    * A queued run is driven, an agent turn once it has a slot. A kick on a turn already waiting, or one with a cancel
    * recorded, applies its signals without driving it, and a turn that settled so leaves the line.
@@ -2474,16 +2507,22 @@ const makeEngine = (options: {
           hint: 'Start the server with those plugins (`notre serve`, from a shell with the environment and plugin files the run was started with) and answer again, answer it in the terminal that started it (its /approve), or cancel it there with `notre runs cancel <id>`; nothing was changed here.',
         })
       if (pinned._tag === 'Failure') return yield* pinned.failure
-      const by = yield* caller
-      const answered = input.reason === undefined ? { key, by } : { key, by, reason: input.reason }
-      const payload = input.remember === undefined ? answered : { ...answered, remember: input.remember }
+      // Answered after its end, whatever the answer was: the agent learns that it lapsed, and the caller that nothing was approved.
+      const lapsed = WaitRequests.hasLapsed(view.pendingApproval, yield* Clock.currentTimeMillis)
+      const by = lapsed ? WaitRequests.lapsed.by : yield* caller
+      const kind = lapsed ? 'reject' : input.kind
+      const reason = lapsed ? WaitRequests.lapsed.reason : input.reason
+      const answered = reason === undefined ? { key, by } : { key, by, reason }
+      // A yes to a described change is for that change alone, however it was sent.
+      const remember = view.pendingApproval?.request?.change === undefined && !lapsed ? input.remember : undefined
+      const payload = remember === undefined ? answered : { ...answered, remember }
       const recorded = yield* journal.recordSignal({
         runId: input.runId,
         signalId: `answer:${key}:${view.approvalRequests}`,
-        kind: input.kind,
+        kind,
         payload,
       })
-      if (recorded) return { recorded, run: yield* kick(input.runId), decision: { kind: input.kind, by, at: yield* Clock.currentTimeMillis } }
+      if (recorded) return { recorded, run: yield* kick(input.runId), decision: { kind, by, at: yield* Clock.currentTimeMillis } }
       const decision = yield* answerDecision(input.runId, key, view.approvalRequests)
 
       return { recorded, run: yield* kick(input.runId), decision }
@@ -3047,17 +3086,14 @@ const makeEngine = (options: {
   /** One `wake` signal per wait: the first of the deadline and the event wins, a redelivery records nothing. */
   const wakeWait = (
     wait: { readonly runId: string; readonly key: string },
-    payload: { readonly by: string; readonly reason: 'timer' | 'event' | 'child'; readonly data?: typeof Schema.Json.Type },
+    payload: { readonly by: string; readonly reason: 'timer' | 'event' | 'child'; readonly data?: typeof Schema.Json.Type; readonly person?: true },
   ) =>
     Effect.gen(function* () {
       const recorded = yield* journal.recordSignal({
         runId: wait.runId,
         signalId: `wake:${wait.key}`,
         kind: 'wake',
-        payload:
-          payload.data === undefined
-            ? { key: wait.key, by: payload.by, reason: payload.reason }
-            : { key: wait.key, by: payload.by, reason: payload.reason, data: payload.data },
+        payload: { key: wait.key, ...payload },
       })
       const run = yield* kick(wait.runId)
       yield* announceRested(wait.runId)
@@ -3094,9 +3130,13 @@ const makeEngine = (options: {
   const signal = (input: typeof runsSignal.input.Type) =>
     Effect.gen(function* () {
       const by = yield* caller
+      const person = (yield* callerIsPerson) ? { person: true as const } : {}
       const waits = yield* journal.waitingFor({ event: input.event, runId: input.runId })
       const delivered = yield* Effect.forEach(waits, wait =>
-        wakeWait({ runId: wait.run_id, key: wait.key }, input.data === undefined ? { by, reason: 'event' } : { by, reason: 'event', data: input.data }),
+        wakeWait(
+          { runId: wait.run_id, key: wait.key },
+          input.data === undefined ? { by, reason: 'event', ...person } : { by, reason: 'event', data: input.data, ...person },
+        ),
       )
       if (delivered.length > 0 || input.runId === undefined) return { delivered }
 
@@ -3872,6 +3912,7 @@ export const runsPlugin = (options: RunsOptions = {}) => {
       runsTakeHeld,
       runsHandover,
       runsCountByKind,
+      runsPool,
       runsChangedSince,
       runsRested,
       runsHandedOver,
@@ -4244,6 +4285,7 @@ export const runsPlugin = (options: RunsOptions = {}) => {
               }),
             ),
         }),
+        contribute(runsCancel).admit({ name: 'person-forces', guard: forceStopGuard('approvals.getMode') }),
         contribute(runsCancel).impl({
           name: 'journal',
           run: input =>
@@ -4364,6 +4406,8 @@ export const runsPlugin = (options: RunsOptions = {}) => {
         contribute(runsAsked).impl({ name: 'journal', run: () => Effect.succeed({}) }),
         contribute(runsHandover).impl({ name: 'journal', run: engine.handover }),
         contribute(runsRested).impl({ name: 'journal', run: () => Effect.succeed({}) }),
+        // The pool's decision is pure: the caller reads the counts, the load and the queue, and starts what it answers.
+        contribute(runsPool).impl({ name: 'pool', run: input => Effect.succeed(planPool(input)) }),
         contribute(runsHandedOver).impl({ name: 'journal', run: engine.handedOver }),
         contribute(runsTakeOver).impl({ name: 'journal', run: engine.takeOver }),
         contribute(runsSignal).impl({ name: 'journal', run: engine.signal }),
@@ -4414,7 +4458,7 @@ export const runsPlugin = (options: RunsOptions = {}) => {
             map: (entries: ReadonlyArray<unknown>, input: { readonly slot?: string | undefined }) =>
               Effect.succeed(
                 input.slot === undefined
-                  ? [...entries, runsPanel, elsewherePanel, runRowKind, runsStatusItem, elsewhereStatusItem, runChip]
+                  ? [...entries, runsPanel, elsewherePanel, rightsPanel, runRowKind, runsStatusItem, elsewhereStatusItem, runChip]
                   : input.slot === runChip.slot
                     ? [...entries, runChip]
                     : entries,

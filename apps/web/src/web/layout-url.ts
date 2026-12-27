@@ -1,6 +1,6 @@
 import type { Layout, LayoutDocument, Panel } from '@notrecode/docklayout'
 import { Layouts } from '@notrecode/runtime-contracts/layout'
-import type { PageUrlState } from './url-state.ts'
+import type { PageUrlState, UrlPatch } from './url-state.ts'
 
 type Group = Layout['groups'][string]
 
@@ -79,7 +79,7 @@ export const applyThreadUrl = (
   document: LayoutDocument,
   url: Pick<PageUrlState, 'thread' | 'panel' | 'view'>,
   /** `reuseBlank`: the thread takes a blank New thread tab instead of opening beside it (a guest page, which cannot start one). */
-  options: { readonly reuseBlank?: boolean } = {},
+  options: { readonly reuseBlank?: boolean; readonly drawn?: LayoutDocument | null } = {},
 ): LayoutDocument => {
   const threadId = url.thread
   const panelId = url.panel
@@ -103,7 +103,13 @@ export const applyThreadUrl = (
     if (document.layout.root === null) return openAlone(document, { kind: 'thread', params: { threadId } })
     const group = threadGroup(document.layout, panelId)
     if (group === undefined) return document
-    const opened = openTab(document, { group, kind: 'thread', params: { threadId } })
+    // The browser copy may be a tab ahead of the store. A link opened on both must keep the id already
+    // on screen or the keyed panel loses its DOM, including focus and any open composer menu.
+    const drawn = options.drawn && Layouts.activePanel(options.drawn.layout)
+    const seq = drawn?.kind === 'thread' && threadOf(drawn) === threadId ? Number(drawn.id.slice(1)) : 0
+    const base =
+      Number.isSafeInteger(seq) && seq > document.layout.seq && drawn?.id === `p${seq}` ? { ...document, layout: { ...document.layout, seq } } : document
+    const opened = openTab(base, { group, kind: 'thread', params: { threadId } })
     return focusPanel(opened.document, opened.panel)
   }
   const named = document.layout.panels[panelId]
@@ -120,4 +126,26 @@ export const applyThreadUrl = (
   if (group === undefined) return document
   const opened = openTab(document, { group, kind: view, params: {} })
   return focusPanel(opened.document, opened.panel)
+}
+
+/**
+ * The address-bar patch that hands a link's panel settings (`p.<plugin>.<panel id>.<name>`) to the panel the link landed
+ * on. The id is the sender's: here it may be another panel's, which would keep the panel meant from ever reading them
+ * (`PanelUrl.open` takes over only what no panel here is named by). What the link carries under the landed id is the
+ * sender's other panel's, so it goes. Empty when the ids agree, or when the link landed on another kind than it names.
+ */
+export const landedSettings = (landed: LayoutDocument, url: Pick<PageUrlState, 'panel' | 'view'>, search: string): UrlPatch => {
+  const { active, groups, panels } = landed.layout
+  const to = panels[(active === null ? undefined : groups[active]?.active) ?? '']
+  if (to === undefined || url.panel === '' || to.id === url.panel || to.kind !== (url.view === '' ? 'thread' : url.view)) return {}
+  const carried = [...new URLSearchParams(search)].flatMap(([name, value]) => {
+    const [prefix, plugin, id, ...field] = name.split('.')
+    return prefix === 'p' && plugin !== undefined && field.length > 0 ? [{ name, value, plugin, id, field: field.join('.') }] : []
+  })
+  const sent = carried.filter(({ id }) => id === url.panel)
+  if (sent.length === 0) return {}
+  return Object.fromEntries([
+    ...[...sent, ...carried.filter(({ id }) => id === to.id)].map(({ name }) => [name, null] as const),
+    ...sent.map(({ plugin, field, value }) => [`p.${plugin}.${to.id}.${field}`, value] as const),
+  ])
 }

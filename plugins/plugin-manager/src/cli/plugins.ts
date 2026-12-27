@@ -30,6 +30,7 @@ import {
   pluginsUpdate,
   type Requirement,
 } from '../contracts.ts'
+import { stepWords } from '../step-words.ts'
 import { runSteps } from './setup-walk.ts'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 
@@ -188,7 +189,7 @@ const describeRequirement = (requirement: Requirement) =>
     : `${requirement.id}: wants ${requirement.wanted}, found ${requirement.found ?? 'unknown'} → ${requirement.fix}`
 
 const stepLine = (step: OnboardingStepStatus) =>
-  `${step.status === 'done' ? '✓' : step.status === 'unavailable' ? '–' : '◻'} ${step.title}${step.optional ? ' (optional)' : ''}${step.status === 'done' ? '' : ` — ${step.hint}`}`
+  `${step.status === 'done' ? '✓' : step.status === 'unavailable' ? '–' : '◻'} ${step.title}${step.optional ? ' (optional)' : ''}${step.status === 'done' ? '' : ` — ${stepWords(step)}`}`
 
 /**
  * One plugin. The clash-policy lines (`notre <path> dropped: …`) come from this CLI's own manifest, so they stay local:

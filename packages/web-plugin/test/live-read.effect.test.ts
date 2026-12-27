@@ -3,6 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Clock, type Duration, Effect, PubSub, Stream } from 'effect'
 import { TestClock } from 'effect/testing'
 import { LiveRead } from '../src/live-read.ts'
+import { LiveTrouble, type TroubleState } from '../src/live-trouble.ts'
 
 /**
  * A view that restarted its read on each change never got an answer while changes came faster than the read, and kept a
@@ -13,6 +14,9 @@ import { LiveRead } from '../src/live-read.ts'
 const followed = (options: {
   readonly takes: (read: number) => number
   readonly fails?: (read: number) => boolean
+  /** The server broke: a failure that passes by itself, unlike `fails`. */
+  readonly breaks?: (read: number) => boolean
+  readonly trouble?: LiveTrouble
   readonly opensWithWord?: boolean
   readonly alreadyRead?: boolean
   readonly rest?: { readonly atLeast: Duration.Input; readonly since: number | null }
@@ -29,6 +33,7 @@ const followed = (options: {
       const nth = state.starts.push(yield* Clock.currentTimeMillis)
       const value = state.value
       state.ends.push(yield* Effect.delay(Clock.currentTimeMillis, options.takes(nth)))
+      if (options.breaks?.(nth) === true) return yield* Effect.fail({ _tag: 'InternalError' })
       if (options.fails?.(nth) === true) return yield* Effect.fail('the read broke')
 
       return `${value}`
@@ -40,6 +45,7 @@ const followed = (options: {
       read,
       ...(options.rest === undefined ? {} : { rest: options.rest }),
       ...(options.answersWithin === undefined ? {} : { answersWithin: options.answersWithin }),
+      ...(options.trouble === undefined ? {} : { trouble: options.trouble }),
       failed: error => `failed: ${typeof error === 'string' ? error : error._tag}`,
     }).pipe(
       Stream.runForEach(message => Effect.sync(() => shown.push(message))),
@@ -106,7 +112,7 @@ describe('LiveRead.follow', () => {
     }),
   )
 
-  it.effect('a read that fails or never answers counts as failed, and the change made meanwhile is still shown', () =>
+  it.effect('a refused read is told at once, one that never answers is asked again, and the change made meanwhile is still shown', () =>
     Effect.gen(function* () {
       const broken = yield* followed({ takes: () => 1000, fails: read => read === 1 })
       yield* TestClock.adjust('500 millis')
@@ -119,8 +125,21 @@ describe('LiveRead.follow', () => {
       yield* silent.change
       yield* TestClock.adjust('13 seconds')
       assert.deepStrictEqual(silent.state.shown, [])
-      yield* TestClock.adjust('2 seconds')
-      assert.deepStrictEqual(silent.state.shown, ['failed: ReadTimedOut', '1'])
+      yield* TestClock.adjust('10 seconds')
+      assert.deepStrictEqual(silent.state.shown, ['1'], 'asked again by itself, once for the change too, and nothing said')
+      yield* silent.change
+      yield* TestClock.adjust('3 seconds')
+      assert.deepStrictEqual(silent.state.shown, ['1', '2'], 'a change after it is read as ever')
+    }),
+  )
+
+  it.effect('a change made while the next try runs is read after it', () =>
+    Effect.gen(function* () {
+      const { state, change } = yield* followed({ takes: read => (read === 1 ? 3_600_000 : 1_000) })
+      yield* TestClock.adjust('17500 millis')
+      yield* change
+      yield* TestClock.adjust('5 seconds')
+      assert.deepStrictEqual(state.shown, ['0', '1'])
     }),
   )
 
@@ -241,7 +260,78 @@ describe('LiveRead.follow', () => {
       assert.deepStrictEqual(slow.state.shown, ['0'])
       const lost = yield* followed({ takes: () => 90_000, answersWithin: '1 minute' })
       yield* TestClock.adjust('61 seconds')
+      assert.deepStrictEqual(lost.state.shown, [], 'one failed try is not told')
+      yield* TestClock.adjust('62 seconds')
       assert.deepStrictEqual(lost.state.shown, ['failed: ReadTimedOut'])
+    }),
+  )
+
+  // Owner 2026-12-26: a server slow for three minutes said the same error many times.
+  it.effect('a trouble that lasts is told once, tried again after growing pauses however often things change, and ends by itself', () =>
+    Effect.gen(function* () {
+      const { state, change } = yield* followed({ takes: () => 0, breaks: read => read <= 7 })
+      yield* busy(change, 29)
+      assert.deepStrictEqual([state.starts, state.shown], [[0, 2_000, 6_000, 14_000], []], 'a short trouble says nothing')
+      yield* busy(change, 100)
+      assert.deepStrictEqual(state.starts, [0, 2_000, 6_000, 14_000, 30_000, 62_000, 122_000])
+      assert.deepStrictEqual(state.shown, ['failed: InternalError'])
+      yield* TestClock.adjust('1 minute')
+      assert.strictEqual(state.shown.at(-1), '1290')
+      assert.strictEqual(state.shown.filter(each => each.startsWith('failed')).length, 1)
+    }),
+  )
+
+  it.effect('a read slower than its time gets twice as long at the next try, so it answers in the end', () =>
+    Effect.gen(function* () {
+      const { state } = yield* followed({ takes: () => 20_000 })
+      yield* TestClock.adjust('38 seconds')
+      assert.deepStrictEqual([state.starts, state.shown], [[0, 17_000], ['0']])
+    }),
+  )
+
+  it.effect('views that share a trouble tell it together: one state while any of them fails, and one Retry for all', () =>
+    Effect.gen(function* () {
+      const trouble = yield* LiveTrouble.make
+      const states: Array<TroubleState> = []
+      yield* trouble.state.pipe(
+        Stream.runForEach(state => Effect.sync(() => states.push(state))),
+        Effect.forkScoped,
+      )
+      const refuses = { on: true }
+      const views = yield* Effect.forEach([1, 2, 3], () => followed({ takes: () => 0, fails: () => refuses.on, trouble }))
+      yield* TestClock.adjust('31 seconds')
+      assert.deepStrictEqual(
+        views.map(view => [view.state.starts.length, view.state.shown.length]),
+        [
+          [5, 0],
+          [5, 0],
+          [5, 0],
+        ],
+        'no view says it itself',
+      )
+      assert.deepStrictEqual(states, ['none', 'waits'])
+      refuses.on = false
+      yield* trouble.retry
+      yield* TestClock.adjust(0)
+      assert.deepStrictEqual(
+        views.map(view => view.state.shown),
+        [['0'], ['0'], ['0']],
+      )
+      assert.strictEqual(states.at(-1), 'none')
+    }),
+  )
+
+  it.effect('a try a person asks for may join the lost read, so the change made meanwhile is still read after it', () =>
+    Effect.gen(function* () {
+      const trouble = yield* LiveTrouble.make
+      const { state, change } = yield* followed({ takes: () => 0, breaks: read => read === 1, trouble })
+      yield* TestClock.adjust('1 second')
+      yield* change
+      yield* trouble.retry
+      yield* TestClock.adjust(0)
+      assert.deepStrictEqual(state.starts, [0, 1_000])
+      yield* TestClock.adjust('3 seconds')
+      assert.strictEqual(state.starts.length, 3)
     }),
   )
 })

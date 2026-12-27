@@ -237,6 +237,7 @@ export const runWorker = Effect.fn('fleet worker serve')(function* (options: Wor
     spawner: hostSpawner,
     fs,
     platform: host.platform,
+    hostname: host.hostname,
     selfPid: host.pid,
     home: Effect.succeed(null),
     diskPath: options.homeDirectory,

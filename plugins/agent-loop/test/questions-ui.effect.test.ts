@@ -311,7 +311,12 @@ describe('Questions panel', () => {
       assert.deepStrictEqual(questionsPanel.source, { _tag: 'Island', module: '@notrecode/agent-loop/ui/questions' })
       assert.strictEqual(questionsPanel.multiple, true)
       assert.deepStrictEqual(questionsPanel.params, ['thread', 'item', 'review'])
-      assert.deepStrictEqual(questionsCard.query, { operation: 'questions.board', input: { threadId: '{threadId}' } })
+      assert.deepStrictEqual(questionsCard.query, {
+        operation: 'questions.board',
+        input: { threadId: '{threadId}' },
+        watch: 'questions.watch',
+        watchSnapshot: false,
+      })
       assert.deepStrictEqual(questionsCard.rows?.list, 'card')
       assert.deepStrictEqual(questionsCard.rows?.open?.input, {
         kind: 'questions.questions',

@@ -2,6 +2,7 @@
 import { Component } from '@effect/ui'
 import { BrowserHost } from '@effect/ui/html'
 import { assert, describe, it } from '@effect/vitest'
+import { messagesWatch } from '@notrecode/threads/contracts'
 import { IslandParams } from '@notrecode/web-plugin'
 import { PageTime } from '@notrecode/kernel-test/page-time'
 import { Connection, KernelClient } from '@notrecode/web-plugin/client'
@@ -109,6 +110,67 @@ describe("a page of turns' subagents", () => {
   )
 })
 
+describe('a server that answers no read of the subagents for a while', () => {
+  // Owner 2026-12-26: "horrible style and that error happend a LOT of times": the same red box stood under every turn.
+  it.effect('three reads without an answer keep every row and draw one quiet line for the thread, gone with the next answer', () =>
+    Effect.gen(function* () {
+      const none = { rows: [], count: 0, running: 0, waiting: 0, finished: 0, runningText: '', finishedText: '' }
+      const runs = ['late-1', 'late-2', 'late-3', 'late-4']
+      const working = (runId: string): TurnChild => ({ ...child(runId), state: 'running', finishedAt: null, result: null })
+      const server = { answers: true, pages: 0 }
+      const client = KernelClient.of({
+        ...recording([]),
+        invoke: (operation, input) =>
+          Effect.suspend(() => {
+            if (operation.id === 'delegation.pageTurnChildren') server.pages += 1
+            if (!server.answers) return Effect.never
+            if (operation.id === 'delegation.running') {
+              return Schema.decodeUnknownEffect(operation.output)([{ threadId: 'late', runId: 'r', children: [working('late-1')] }]).pipe(Effect.orDie)
+            }
+            if (operation.id === 'delegation.threadSubagents') return Schema.decodeUnknownEffect(operation.output)(none).pipe(Effect.orDie)
+            const asked = Schema.decodeUnknownSync(Asked)(input)
+            return Schema.decodeUnknownEffect(operation.output)((asked.runIds ?? []).map(working)).pipe(Effect.orDie)
+          }),
+        invokeById: () => Effect.never,
+        stream: () => Stream.never,
+      })
+      const element = yield* Effect.acquireRelease(
+        Effect.sync(() => document.body.appendChild(document.createElement('div'))),
+        created => Effect.sync(() => created.remove()),
+      )
+      const places = [...runs.map(runId => ({ threadId: 'late', runId })), { threadId: 'late', panel: 'p1' }]
+      yield* Effect.forEach(
+        places,
+        params => {
+          const host = element.appendChild(document.createElement('div'))
+          const list = TurnSubagents.pipe(Component.provide([Layer.succeed(IslandParams, IslandParams.of(params))]))
+          const own = Connection.derived({ base: client, derived: { ...client } })
+          return BrowserHost.mountEffect(list, {}, host, { head: false }).pipe(Effect.provideService(KernelClient, own))
+        },
+        { discard: true },
+      ).pipe(PageTime.mounted)
+      // The watch of this server says no word, so the panel's list waits 2 s for one before it reads.
+      yield* PageTime.pass(3_000)
+      const rows = () => [...element.querySelectorAll('[data-turn-subagents]')].map(list => list.getAttribute('data-turn-subagents'))
+      const lines = () => [...element.querySelectorAll('[data-stale-line], [role="alert"]')].map(line => line.textContent)
+      assert.deepStrictEqual([rows(), lines()], [['1', '1', '1', '1', '1'], []])
+
+      server.answers = false
+      // The slow poll of a running subagent reads into the silence: 15 s, then 30 s, then 60 s without an answer.
+      yield* PageTime.pass(30_000, 250)
+      assert.deepStrictEqual([rows(), lines()], [['1', '1', '1', '1', '1'], []], 'a short trouble says nothing')
+      yield* PageTime.pass(120_000, 250)
+      assert.deepStrictEqual(rows(), ['1', '1', '1', '1', '1'], 'the last rows stay')
+      assert.deepStrictEqual(lines(), ['Subagents may be out of date. Trying again.Retry'])
+      assert.isAtMost(server.pages, 6, 'late answers bring no more calls')
+
+      server.answers = true
+      yield* PageTime.pass(130_000, 250)
+      assert.deepStrictEqual([rows(), lines()], [['1', '1', '1', '1', '1'], []])
+    }).pipe(Effect.scoped),
+  )
+})
+
 describe('the subagents above the composer', () => {
   // A message or a wake starts a subagent's new turn on its own thread: the coordinator's messages and runs never tell.
   it.effect('are read again, once, when the shared source names one the list does not draw working, and not for one it does', () =>
@@ -128,7 +190,16 @@ describe('the subagents above the composer', () => {
             return Effect.never
           }),
         invokeById: () => Effect.never,
-        stream: () => Stream.never,
+        // The thread's messages open with where they stand, a moment after the list asks: that word is no change to read again for.
+        stream: operation =>
+          operation.id === messagesWatch.id
+            ? Stream.fromEffect(
+                Schema.decodeUnknownEffect(operation.output)({ _tag: 'Snapshot', thread: 'woken', messages: [], cursor: 0 }).pipe(
+                  Effect.orDie,
+                  Effect.delay('50 millis'),
+                ),
+              ).pipe(Stream.concat(Stream.never))
+            : Stream.never,
       })
       const element = yield* Effect.acquireRelease(
         Effect.sync(() => document.body.appendChild(document.createElement('div'))),

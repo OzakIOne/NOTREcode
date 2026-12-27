@@ -836,6 +836,12 @@ export const UiContribution = Schema.Union([
      */
     placement: Schema.optionalKey(Schema.Literals(['bar', 'menu'])),
     /**
+     * Claims its slot without drawing anything: a `timeline.part:<kind>` item keeps the kind out of the message's
+     * text (so a stored report never falls back to raw prose) while its own box, row and gap stay out of the view. A
+     * plugin whose setting turns the rendering off contributes this in place of its renderer.
+     */
+    silent: Schema.optionalKey(Schema.Boolean),
+    /**
      * Draws once for a run of consecutive same-kind `timeline.part:<kind>` parts instead of once per part: its
      * `parts` param carries each part's `{ messageId, at, data }` (data as its JSON text), the first part's `data` and
      * `at` staying as before. A kind that groups merges reports that arrived one message at a time into one row.
@@ -1028,6 +1034,11 @@ export const UiContribution = Schema.Union([
     ]),
     /** The operation a terminal runs where `run` is a page command (`/rewind` opens a panel on the page). */
     terminal: Schema.optionalKey(Schema.TaggedStruct('Operation', { operation: Schema.NonEmptyString, input: Schema.Record(Schema.String, Schema.Json) })),
+    /**
+     * The field of a page command's input that takes the words typed after the name: `/<slash> <words>` sent from the
+     * message box runs the command with them, and no message is posted. Left out, the menu's pick is the only way to run it there.
+     */
+    words: Schema.optionalKey(Schema.NonEmptyString),
     /** The answer's dotted field holding the thread a terminal moves to once the operation answered (`id`, `handoff.threadId`). */
     opens: Schema.optionalKey(FieldPath),
     /** `true`: offered only once the thread exists (an operation on it); a new thread's menu leaves it out. */

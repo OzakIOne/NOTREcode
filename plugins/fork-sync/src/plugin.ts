@@ -1,5 +1,5 @@
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
@@ -14,7 +14,7 @@ import { forkChip, forkSettingsSection } from './ui-metadata.ts'
 /** Syncing rewrites the checkout the server runs from: a person decides it, never an agent (golden rule 12). */
 const peopleOnly = Effect.gen(function* () {
   const invocation = yield* CurrentInvocation
-  if (invocation.participant.kind === 'human') return
+  if (Participants.actsAsPerson(invocation.participant)) return
   return yield* new ForkSyncFailed({
     message: `only a person can sync the NOTREcode fork; ${invocation.participant.id} is a ${invocation.participant.kind}`,
     hint: 'Ask the user to run `notre fork sync --yes` or press Sync in Settings › Fork.',

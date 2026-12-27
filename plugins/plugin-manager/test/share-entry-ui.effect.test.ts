@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
-import { HtmlScene } from '@effect/ui/html/testing'
-import { Locator } from '@effect/ui/testing'
+import { Component } from '@effect/ui'
+import { HtmlPlay, HtmlScene } from '@effect/ui/html/testing'
+import { Locator, TestHost } from '@effect/ui/testing'
 import { Popover, PopoverEvents } from '@effect/ui-kit'
-import { describe, it } from '@effect/vitest'
-import { Effect } from 'effect'
+import { assert, describe, it } from '@effect/vitest'
+import { IslandParams } from '@notrecode/web-plugin'
+import { KernelClient } from '@notrecode/web-plugin/client'
+import { Effect, Layer, Schema, Stream } from 'effect'
 import type { SharingStatus } from '../src/contracts.ts'
-import { CheckSharing, ShareEntryMessage, shareEntryComponent, StartSharing } from '../src/ui/share-entry.ts'
+import shareEntry, { CheckSharing, ShareEntryMessage, shareEntryComponent, StartSharing } from '../src/ui/share-entry.ts'
 
 /**
  * Share on a solo home (multiplayer M34): the thread header's Share while the people plugins are off. A press says what
@@ -84,5 +87,32 @@ describe('Share on a solo home', () => {
       s.expect(part('sheet')).toExist().expect(part('start')).toHaveText('Turn on sharing')
       s.click(part('start')).resolve(StartSharing, ShareEntryMessage.Started()).expect(part('open')).toBeAbsent()
     }),
+  )
+
+  // The header is drawn anew with every thread: five threads opened in a row asked the server the same thing five times.
+  it.effect('takes the answer another thread had within the last minute', () =>
+    Effect.gen(function* () {
+      const accepted: Array<number | undefined> = []
+      const client = KernelClient.of({
+        participant: { id: 'local', kind: 'human' },
+        invoke: (operation, _input, request) =>
+          Effect.suspend(() => {
+            accepted.push(request?.maxAge)
+            return Schema.decodeUnknownEffect(operation.output)(solo).pipe(Effect.orDie)
+          }),
+        invokeById: () => Effect.never,
+        stream: () => Stream.never,
+        generations: Stream.empty,
+        status: Stream.empty,
+        nextAttempt: Stream.empty,
+        retryNow: Effect.void,
+        protocol: Effect.succeed(0),
+        backlog: Effect.succeed({ streams: 0, queued: 0 }),
+      })
+      const entry = shareEntry.component.pipe(Component.provide([Layer.succeed(IslandParams, IslandParams.of({ threadId: 't1' }))]))
+      const play = yield* HtmlPlay.make(entry, {}).pipe(Effect.provide(TestHost.layer()), Effect.provideService(KernelClient, client))
+      yield* play.expect(part('open')).toHaveText('Share')
+      assert.deepStrictEqual(accepted, [60_000])
+    }).pipe(Effect.scoped),
   )
 })

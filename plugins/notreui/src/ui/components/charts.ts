@@ -1,6 +1,7 @@
 import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
+import { chartSvg as svgOf } from '@notrecode/web-plugin/charts'
 import { srOnly } from '@notrecode/web-plugin/design'
 import { Coerce } from '../../lang/coerce.ts'
 import { type Pair, type Series, type SeriesData, Shapes, type Tone } from '../../lang/shapes.ts'
@@ -238,7 +239,6 @@ const styles = {
   xCell: css.class({ flex: '1 1 0', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }),
   xEdge: css.class({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   figures: css.class({ fontFamily: 'mono', fontVariantNumeric: 'tabular-nums' }),
-  svg: css.class({ display: 'block', width: '100%', height: 'auto', overflow: 'visible' }),
   grid: css.class({ color: 'border' }),
   track: css.class({ color: 'bg-muted' }),
   legend: css.class({ display: 'flex', flexWrap: 'wrap', columnGap: 1.75, rowGap: 0.5, margin: 0, padding: 0, listStyle: 'none' }),
@@ -309,20 +309,6 @@ const strokeAttrs = (width: number) => ({
   'stroke-linecap': 'round',
   'stroke-linejoin': 'round',
 })
-
-const svgOf = <M>(
-  h: Html.H<M>,
-  size: { readonly w: number; readonly h: number },
-  label: string,
-  children: ReadonlyArray<Node<M> | null>,
-  cls: string = styles.svg,
-) =>
-  h
-    .el('svg')
-    .attr('viewBox', `0 0 ${size.w} ${size.h}`)
-    .attr('role', 'img')
-    .attr('class', cls)
-    .children(h.el('title').children(label), ...children)
 
 /** Horizontal gridlines at each `y`, in the border ink. */
 const gridLines = <M>(h: Html.H<M>, width: number, ys: ReadonlyArray<number>) =>

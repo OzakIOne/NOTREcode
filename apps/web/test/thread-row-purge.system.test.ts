@@ -9,7 +9,9 @@ import { openLiveSession } from './fixtures/live-app.ts'
  * Purging from the Archived view on the real app (VISION §16.33's web half): an archived row's own menu offers Purge,
  * the confirmation names that row, says what goes with it and that there is no Undo, and `threads.purge` runs once for
  * that one id. Cancel leaves the list exactly as it was, a confirm removes exactly the chosen row, and a row restored
- * from another client between the two answers comes back skipped instead of taking a live thread with it. Evidence
+ * from another client between the two answers comes back skipped instead of taking a live thread with it.
+ * A row other threads were forked from is asked about with both ways: keep the forks, which go on showing every message, or
+ * delete them with it. Evidence
  * lands as `artifacts/g2-thread-purge-desktop-*.png` and `artifacts/g2-thread-purge-phone-*.png` with
  * `NOTRECODE_SCREENSHOTS=1`.
  */
@@ -184,6 +186,107 @@ describe('purge from an archived row', () => {
           yield* seeText(page, '#threads [data-thread]', 'Kept thread')
           yield* paths.shoot(page, 'g2-thread-purge-phone-04-skipped.png')
 
+          assert.deepStrictEqual(pageErrors, [], 'no page errors')
+        }),
+      liveTimeout,
+    )
+
+    it.effect(
+      'names the forks of the row, and keeps them or takes them along, as the person chooses',
+      () =>
+        Effect.gen(function* () {
+          const { paths, home, open, pageErrors } = yield* openLiveSession(JSON.stringify([{ text: ['The first answer.'] }]))
+          const invoke = (operation: string, input: Readonly<Record<string, string>>) => notreCli(home, ['ops', 'run', operation, JSON.stringify(input)])
+          const idOf = (page: Page, title: string) =>
+            Effect.gen(function* () {
+              const row = page.locator('#threads [data-thread]').filter({ has: page.getByText(title, { exact: true }) })
+              const id = yield* Effect.promise(() => row.first().getAttribute('data-thread'))
+              assert.isNotNull(id, `the row "${title}" names its thread`)
+
+              return id
+            })
+          const page = yield* open(desktop)
+          yield* ready(page)
+          yield* thread(page, 'Plan the move', 'The first answer.')
+          const source = yield* idOf(page, 'Plan the move')
+          yield* invoke('threads.fork', { threadId: source })
+          yield* seeText(page, '#threads [data-thread]', 'Plan the move (fork)')
+          const fork = yield* idOf(page, 'Plan the move (fork)')
+          yield* invoke('threads.rename', { thread: fork, title: 'Ask about the boxes' })
+          yield* seeText(page, '#threads [data-thread]', 'Ask about the boxes')
+          yield* invoke('threads.fork', { threadId: fork, linkKind: 'side-chat', title: 'Ask about the boxes (fork)' })
+          // The source leaves from behind the fork's tab: archived in front, its tab takes the caret along and shuts an open menu.
+          yield* Effect.promise(() => page.locator(`#threads [data-thread="${fork}"] button`).first().click())
+          yield* seeText(page, '[data-wb-center] [data-wb-tab][aria-selected="true"]', 'Ask about the boxes')
+          yield* invoke('threads.archive', { thread: source })
+          yield* gone(page, 'Plan the move')
+          yield* Effect.promise(() => page.locator('[data-wb-tab]').filter({ hasText: 'Plan the move' }).waitFor({ state: 'detached', timeout: 5_000 }))
+          yield* filterTo(page, 'archived')
+          yield* seeText(page, '#threads [data-thread]', 'Plan the move')
+
+          yield* openMenuOf(page, 'Plan the move')
+          yield* Effect.promise(() => menuItem(page, 'Purge…').click())
+          yield* seeVisible(page, '#page-dialog')
+          const asked = yield* Effect.promise(() => page.locator('#page-dialog').innerText())
+          assert.match(asked, /2 threads were forked from it: “Ask about the boxes”, “Ask about the boxes \(fork\)” \(side chat\)/u)
+          assert.strictEqual(yield* focusOnCancel(page), 'page-dialog-cancel', 'the caret starts on Cancel')
+          yield* paths.shoot(page, 'g2-thread-purge-desktop-05-forks.png')
+          yield* Effect.promise(() => page.locator('#page-dialog-confirm').click())
+          yield* gone(page, 'Plan the move')
+          yield* filterTo(page, 'all')
+          yield* seeText(page, '#threads [data-thread]', 'Ask about the boxes')
+          assert.strictEqual(yield* count(page, '#threads [data-thread]'), 1, 'a side chat has no row of its own')
+          yield* Effect.promise(() => page.locator(`#threads [data-thread="${fork}"] button`).first().click())
+          yield* seeText(page, '#messages', 'The first answer.')
+
+          // Its own fork goes with it this time, on the phone.
+          yield* invoke('threads.archive', { thread: fork })
+          const small = yield* open(phone)
+          yield* openThreads(small, phone)
+          yield* ready(small)
+          yield* seeVisible(small, '#thread-filters')
+          yield* filterTo(small, 'archived')
+          yield* seeText(small, '#threads [data-thread]', 'Ask about the boxes')
+          yield* openMenuOf(small, 'Ask about the boxes')
+          yield* Effect.promise(() => menuItem(small, 'Purge…').click())
+          yield* seeVisible(small, '#page-dialog')
+          yield* seeText(small, '#page-dialog-with-forks', 'Purge with 1 fork')
+          yield* paths.shoot(small, 'g2-thread-purge-phone-05-forks.png')
+          yield* Effect.promise(() => small.locator('#page-dialog-with-forks').click())
+          yield* seeText(small, '#toast', 'and 1 fork for good')
+          yield* filterTo(small, 'all')
+          yield* Effect.promise(() => rowOf(small, 'Ask about the boxes').waitFor({ state: 'detached', timeout: 5_000 }))
+          assert.deepStrictEqual(pageErrors, [], 'no page errors')
+        }),
+      liveTimeout,
+    )
+
+    it.effect(
+      'says what the forks would lose while the agent loop is off',
+      () =>
+        Effect.gen(function* () {
+          const { paths, invoke, open, pageErrors } = yield* openLiveSession(JSON.stringify([{ text: ['The first answer.'] }]))
+          const page = yield* open(desktop)
+          yield* ready(page)
+          yield* thread(page, 'Plan the move', 'The first answer.')
+          const source = yield* Effect.promise(() => rowOf(page, 'Plan the move').getAttribute('data-thread'))
+          yield* invoke('threads.fork', { threadId: source })
+          yield* seeText(page, '#threads [data-thread]', 'Plan the move (fork)')
+          yield* invoke('threads.archive', { thread: source })
+          yield* invoke('plugins.disable', { id: 'agent-loop', withDependents: true })
+          yield* filterTo(page, 'archived')
+          yield* seeText(page, '#threads [data-thread]', 'Plan the move')
+
+          yield* openMenuOf(page, 'Plan the move')
+          yield* Effect.promise(() => menuItem(page, 'Purge…').click())
+          yield* seeVisible(page, '#page-dialog')
+          const asked = yield* Effect.promise(() => page.locator('#page-dialog').innerText())
+          assert.match(asked, /Not copied to the forks that stay: the texts of files the messages mention/u)
+          // The text itself: `innerText` depends on the styles, which the page drawn without a browser does not have.
+          const body = yield* Effect.promise(() => page.locator('#page-dialog p').textContent())
+          assert.include(body ?? '', '\n\nNot copied', 'the warning is a paragraph of its own')
+          assert.match(asked, /run “notre plugins enable agent-loop” before you delete/u, 'it says how to keep them')
+          yield* paths.shoot(page, 'g2-thread-purge-desktop-06-warning.png')
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
         }),
       liveTimeout,

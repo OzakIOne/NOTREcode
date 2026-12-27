@@ -1,0 +1,25 @@
+{
+  "name": "@notrecode/browser-use-test",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/ui": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@notrecode/browser-use": "workspace:*",
+    "@notrecode/events-bus": "workspace:*",
+    "@notrecode/inbox": "workspace:*",
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/kernel-test": "workspace:*",
+    "@notrecode/plans": "workspace:*",
+    "@notrecode/runs": "workspace:*",
+    "@notrecode/runtime": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/threads": "workspace:*",
+    "@notrecode/web-testing": "workspace:*",
+    "@playwright/test": "catalog:",
+    "effect": "catalog:"
+  }
+}

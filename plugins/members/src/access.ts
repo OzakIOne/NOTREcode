@@ -1,11 +1,13 @@
 import { contribute, contributeEach, type EachContribution, Verdict } from '@notrecode/kernel/contribution'
 import { OperationDenied } from '@notrecode/kernel/errors'
-import { CurrentInvocation, type Invocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
+import { callerRootedAtOwner, CurrentInvocation, type Invocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { invoke, Kernel } from '@notrecode/kernel/kernel-service'
+import type { AnyOperation } from '@notrecode/kernel/operation'
 import { isStreamingOperation } from '@notrecode/kernel/operation-kind'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { type EventBusShape, EventTopic } from '@notrecode/events-bus'
 import { type RunTimeline, runsGet, runsList, runsTimeline } from '@notrecode/runs/contracts'
+import { type AllowedChange, approvalsAllowed, approvalsTakeBack, type StandingAnswer } from '@notrecode/runs/rights-contracts'
 import {
   type messagesList,
   PromptRead,
@@ -18,28 +20,42 @@ import {
   threadsGet,
   threadsList,
   threadsMany,
+  threadsLink,
   threadsPurge,
   threadsSearch,
   threadsTitles,
   threadsWatch,
 } from '@notrecode/threads/contracts'
+import { threadsAncestry } from '@notrecode/threads/ancestry'
+import { type PlacementFacts, threadsCountsChanges, threadsFacts, threadsPersonWaits, threadsPlacementFacts, threadsReadable } from '@notrecode/threads/facts'
 import { PresenceKey } from '@notrecode/runtime-contracts/presence-key'
+import { runRecorder } from '@notrecode/runtime-contracts/run-recorder'
 import { workspaceChangeIds } from '@notrecode/tools-core/contracts'
 import { MessagePages } from '@notrecode/threads/message-pages'
-import { Clock, Effect, Option, Ref, Schema, Stream } from 'effect'
+import { Array, Clock, Effect, Option, Queue, Ref, Schema, Stream } from 'effect'
 
 /** The fields of a `participants.resolve` answer the approval reason reads: a person's display name. */
 const decodeProfiles = Schema.decodeUnknownOption(Schema.Struct({ profiles: Schema.Array(Schema.Struct({ participant: Schema.String, name: Schema.String })) }))
 
 /** What a guarded workspace change does, as the end of a sentence ("… agent changes files"). */
-const changeWords = (operation: string): string => {
-  if (operation.startsWith('fs.')) return 'changes files'
-  if (operation.startsWith('processes.')) return 'starts or stops a process'
+const changeWords = (operation: AnyOperation): string => {
+  if (operation.changesFiles !== undefined || operation.id.startsWith('fs.')) return 'changes files'
+  if (operation.id.startsWith('processes.')) return 'starts or stops a process'
   return 'runs a command'
 }
 import { type ApprovalPolicy, MembersFailure, type Right, type Visibility } from './contracts.ts'
 import { type Decision, Policy, type Snapshot, type ThreadFacts } from './policy.ts'
 import type { MembersStore } from './store.ts'
+import { makeThreadChanges } from './thread-changes.ts'
+import { makeAskReads } from './ask-reads.ts'
+import { makeJobNames } from './job-names.ts'
+import { makeReviewReads } from './review-reads.ts'
+import { makeThreadContent } from './thread-content.ts'
+import { makeThreadLists } from './thread-lists.ts'
+import { makeThreadWork } from './thread-work.ts'
+import { hiddenRun, makeThreadWrites } from './thread-writes.ts'
+import { makeTriggerReads } from './trigger-reads.ts'
+import { WatchResumes, watchResumesOf } from './watch-resume.ts'
 
 /** Published after every membership or sharing change, so guards in every process re-read and live subscriptions re-check. */
 const changesTopic = EventTopic.make({ name: 'members.changes', schema: Schema.Struct({ at: Schema.Number }) })
@@ -54,6 +70,14 @@ const asLookup = withInvocation({ participant: lookup, scope: {}, correlationId:
 
 const factsLimit = 10_000
 
+/** Whether two states of the access rules differ in no more than the threads' own settings. */
+const sameBesideThreads = (left: Snapshot, right: Snapshot) => {
+  const { threads: _left, ...before } = left
+  const { threads: _right, ...after } = right
+
+  return JSON.stringify(before) === JSON.stringify(after)
+}
+
 /** Feeds and lists that span many threads: without a thread in the input they are filtered per element instead of refused. */
 const filteredWhenUnscoped = new Set(['runs.list', 'runs.watch', 'agent.events'])
 
@@ -63,11 +87,186 @@ const filteredWhenUnscoped = new Set(['runs.list', 'runs.watch', 'agent.events']
  * thread input would refuse a guest's gateway ticket or a paired device's channel before the portal could answer. The
  * thread-naming portal operations (`open`, `list`, `audit`) stay guarded normally.
  */
-const resolvesOwnThread = new Set(['portals.close', 'portals.extend', 'portals.ticket', 'portals.link', 'portals.connect'])
+const portalOperations = ['portals.close', 'portals.extend', 'portals.ticket', 'portals.link', 'portals.connect']
+
+/** Changes whose input names no thread of its own, or may leave out the calling one: `makeThreadWrites` and `makeThreadWork` find it and decide. */
+const lookedUpWrites = [
+  'todos.write',
+  'triggers.create',
+  'triggers.update',
+  'triggers.enable',
+  'triggers.disable',
+  'triggers.remove',
+  'triggers.fire',
+  'wake.me',
+  'workspaces.stack',
+  'integrations.cancel',
+  'integrations.retry',
+  'workstream.link',
+  'workstream.start',
+  'workstream.unlink',
+  'workstream.asks.capture',
+  'workstream.asks.merge',
+  'workstream.asks.close',
+  'workstream.asks.built',
+  'workstream.asks.subject',
+  'workstream.asks.export',
+  'reviews.accept',
+  'reviews.reject',
+  'reviews.requestChanges',
+  'reviews.comment',
+  'questions.ask',
+  'questions.escalate',
+  'questions.link',
+  'questions.unlink',
+  'projectScripts.run',
+  'bestof.start',
+  'swarm.start',
+  'goals.create',
+  'goals.block',
+  'goals.complete',
+  'goals.extend',
+  'goals.pause',
+  'goals.resume',
+  'goals.update',
+  'plans.start',
+  'plans.cancel',
+  'plans.extend',
+  'plans.pause',
+  'plans.resume',
+  'plans.approve',
+  'plans.reject',
+  'artifacts.put',
+  'artifacts.deliver',
+  'whiteboard.create',
+  'envelopes.create',
+  'prSteward.check',
+  'prSteward.stop',
+  'prSteward.merge',
+  'delegation.resolve',
+  'models.route.set',
+  'threads.mute',
+  'threads.subscribe',
+  'threads.purge',
+  'runs.prune',
+  'landing.drop',
+  'landing.requeue',
+  'chatBridge.pause',
+  'chatBridge.resume',
+  'vcs.abandon',
+  'vcs.bookmark.set',
+  'vcs.describe',
+  'vcs.duplicate',
+  'vcs.edit',
+  'vcs.fetch',
+  'vcs.new',
+  'vcs.push',
+  'vcs.rebase',
+  'vcs.revert',
+  'vcs.tag.set',
+  'vcs.undo',
+  'vcs.pullRequest.refs',
+  'vcs.snapshot.release',
+]
+const resolvesOwnThread = new Set([...portalOperations, ...lookedUpWrites])
+
+/**
+ * What outlives the thread it names, so a thread that is gone refuses it to everyone but the owner. A server job works
+ * on it for the installation itself (a landing, a sweep, a swarm check): one that acts for nobody is not narrowed.
+ */
+const outlivesThread = new Set([
+  ...lookedUpWrites,
+  'workspaces.create',
+  'workspaces.snapshot',
+  'workspaces.repairBase',
+  'workspaces.stackDrop',
+  'workspaces.startThread',
+  'workspaces.integrate',
+  'workspaces.landReady',
+  'workspaces.landAll',
+  'workspaces.stackLand',
+  'workspaces.remove',
+  'landing.enqueue',
+  'integrations.enqueue',
+  'integrations.dismiss',
+  'reviews.markViewed',
+  'threads.turns',
+  'browser.console',
+  'browser.network',
+  'browser.screenshot',
+  'browser.snapshot',
+  'catchUp.recap',
+  'checkpoints.list',
+  'delegation.callSubagents',
+  'delegation.pageTurnChildren',
+  'delegation.turnChildren',
+  'delegation.threadBackgroundJobs',
+  'delegation.threadSubagents',
+  'goals.watch',
+  'plans.watch',
+  'handoff.brief',
+  'notreui.closed.watch',
+  'notreui.state.get',
+  'thread.pullRequest.list',
+  'turns.summary',
+  'ui.contextCards',
+  'ui.threadBands',
+  'runs.replay',
+  'shareLinks.preview',
+  'todos.get',
+  'workstream.thread',
+  'reviews.waiting',
+  'reviews.changes',
+  'reviews.threadDiff',
+  'workspaces.diff',
+  'workspaces.paths',
+  'workspaces.status',
+  'agent.threadRoute',
+  'agent.external.sessions.wake',
+  'accounts.useForThread',
+  'context.compact',
+  'checkpoints.create',
+  'checks.run',
+  'prSteward.watch',
+  'runs.fork',
+  'runs.skip',
+  'runs.compensate',
+  'references.attach',
+  'references.detach',
+  'browser.navigate',
+  'browser.click',
+  'browser.fill',
+  'chatBridge.catchUp',
+  'chatBridge.unbind',
+  'chatBridge.route',
+  'chatBridge.bind',
+  'chatBridge.move',
+  'hosting.export',
+  'backlog.start',
+  'backlog.startSelection',
+  'thread.pullRequest.open',
+  'swarm.land',
+  'artifacts.copyNamed',
+  'drafts.create',
+  'drafts.append',
+  'notreui.state.put',
+  'notreui.saved.save',
+  'threads.side.open',
+  'threads.side.ask',
+  'threads.side.promote',
+  'viewer.open',
+  'threads.setProject',
+])
+/** What names a run by its id alone: an unknown run and one of a thread the caller cannot read get the same answer. */
+const namesRun = new Set(['runs.fork', 'runs.skip', 'runs.compensate', 'runs.replay'])
+/** What ends with its thread: a server job does it for nobody, and once the thread is gone there is nothing left to guard. */
+const endsWithThread = new Set(['browser.close'])
 
 export interface CachedSnapshot {
   readonly snapshot: Snapshot
   readonly at: number
+  /** Whether any thread is private (`Policy.keepsPrivate`): counted once for a snapshot, not for every row of a list. */
+  readonly keepsPrivate: boolean
 }
 
 /** What a shared draft or a space names: the thread and project its rights are decided on (both null when it names none). */
@@ -76,11 +275,23 @@ export interface TargetFacts {
   readonly project: string | null
 }
 
+/** What a thread's row says that never changes, as the guards keep it. */
+type FactsRow = Pick<Thread, 'id' | 'project' | 'createdBy' | 'forkedFrom'>
+interface Lineage extends Required<Pick<ThreadFacts, 'above' | 'worksFor'>> {
+  /** Whether the way up was read to its end. */
+  readonly complete: boolean
+  readonly at: number
+}
+
+const noLineage: Lineage = { above: [], worksFor: [], complete: true, at: 0 }
+
 /** The state guards share across generations of one database: the cached snapshot and what they learned about threads, runs, drafts and spaces. */
 export interface AccessState {
   readonly bus: EventBusShape
   readonly cache: Ref.Ref<CachedSnapshot | undefined>
-  readonly threads: Map<string, ThreadFacts>
+  readonly threads: Map<string, FactsRow>
+  /** What each thread was made from, trusted for `cacheMillis` and dropped when a link is made. */
+  readonly lineages: Map<string, Lineage>
   readonly runs: Map<string, string | null>
   /** Draft id → the thread and project it belongs to (`null`s: linked to none), learned through `drafts.get`. */
   readonly drafts: Map<string, TargetFacts>
@@ -307,18 +518,24 @@ export interface AccessOptions {
 /** The guards, filters and revocation watches that enforce membership on thread, message, agent and run operations. */
 export const makeAccess = (options: AccessOptions) => {
   const state = options.state
+  const resumes = watchResumesOf(state)
 
-  const current: Effect.Effect<Snapshot, MembersFailure> = Effect.gen(function* () {
+  const cached: Effect.Effect<CachedSnapshot, MembersFailure> = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis
-    const cached = yield* Ref.get(state.cache)
-    if (cached !== undefined && now - cached.at < options.cacheMillis) return cached.snapshot
+    const kept = yield* Ref.get(state.cache)
+    if (kept !== undefined && now - kept.at < options.cacheMillis) return kept
     const snapshot = yield* options.store.snapshot
-    yield* Ref.set(state.cache, { snapshot, at: now })
+    const read = { snapshot, at: now, keepsPrivate: Policy.keepsPrivate({ snapshot, defaultVisibility: options.defaultVisibility }) }
+    yield* Ref.set(state.cache, read)
 
-    return snapshot
+    return read
   })
+  const current = Effect.map(cached, read => read.snapshot)
 
-  const invalidate = Ref.set(state.cache, undefined)
+  const invalidate = Effect.andThen(
+    Ref.set(state.cache, undefined),
+    Effect.sync(() => state.lineages.clear()),
+  )
 
   /** After a write: this process decides on fresh state at once, other processes on the next bus delivery. */
   const changed = Effect.gen(function* () {
@@ -326,8 +543,72 @@ export const makeAccess = (options: AccessOptions) => {
     yield* state.bus.publish(changesTopic, { at: yield* Clock.currentTimeMillis })
   })
 
-  const factsOfThread = (thread: Pick<Thread, 'id' | 'project' | 'createdBy'>): ThreadFacts =>
-    remember(state.threads, thread.id, { id: thread.id, project: thread.project, createdBy: thread.createdBy.id })
+  /** One thread as it is stored, or `undefined` when no such thread exists here. */
+  const storedThread = (thread: string) =>
+    invoke(threadsGet, { thread }).pipe(
+      asLookup,
+      Effect.catch(error =>
+        error._tag === 'ThreadNotFound' || error._tag === 'ResolutionError' ? Effect.succeed(undefined) : Effect.fail(unavailable(`read thread ${thread}`)),
+      ),
+    )
+
+  /** Of the threads above one an agent made, nearest first: those it works for, up to and with the first a person made. A deleted one ends the way up. */
+  const threadsServed = (above: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      const served: globalThis.Array<Pick<ThreadFacts, 'id' | 'createdBy'>> = []
+      // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- each thread read decides whether the next one is
+      for (const id of above) {
+        const thread = yield* storedThread(id)
+        if (thread === undefined) break
+        served.push({ id, createdBy: thread.createdBy.id })
+        if (thread.createdBy.kind !== 'agent') break
+      }
+
+      return served
+    })
+
+  /**
+   * The threads one was made from, nearest first, also past one deleted since, and those of them it works for. A link can
+   * be made or changed later, here or by another process, so it is trusted as long as the membership snapshot.
+   */
+  const lineageOf = (thread: Pick<Thread, 'id' | 'createdBy' | 'forkedFrom'>): Effect.Effect<Lineage, MembersFailure, Kernel> =>
+    Effect.gen(function* () {
+      // Only a private thread makes the ones above count: where none is, a long list reads nothing more.
+      if (!(yield* cached).keepsPrivate) return noLineage
+      const now = yield* Clock.currentTimeMillis
+      const known = state.lineages.get(thread.id)
+      if (known !== undefined && now - known.at < options.cacheMillis) return known
+      const read = yield* invoke(threadsAncestry, { threadId: thread.id }).pipe(
+        asLookup,
+        Effect.catch(error =>
+          error._tag === 'ThreadNotFound' ? Effect.succeed(undefined) : Effect.fail(unavailable(`read what thread ${thread.id} was made from`)),
+        ),
+      )
+      // Deleted since: what was known of it still holds for the last events that name it.
+      if (read === undefined && known !== undefined) return known
+      const above = [
+        ...new Set([...(thread.forkedFrom === null ? [] : [thread.forkedFrom.threadId]), ...(read?.ancestors ?? []).map(ancestor => ancestor.threadId)]),
+      ]
+      const worksFor = thread.createdBy.kind === 'agent' ? yield* threadsServed(above) : []
+
+      return remember(state.lineages, thread.id, { above, worksFor, complete: read?.complete === true, at: now })
+    })
+
+  const factsOfThread = (thread: FactsRow): Effect.Effect<ThreadFacts, MembersFailure, Kernel> =>
+    Effect.gen(function* () {
+      const { id, project, createdBy, forkedFrom } = thread
+      remember(state.threads, id, { id, project, createdBy, forkedFrom })
+      const { above, worksFor, complete } = yield* lineageOf(thread)
+
+      return {
+        id,
+        project,
+        createdBy: createdBy.id,
+        ...(above.length === 0 ? {} : { above }),
+        ...(complete ? {} : { aboveUnknown: true }),
+        ...(worksFor.length === 0 ? {} : { worksFor }),
+      }
+    })
 
   /**
    * `undefined` when no such thread exists here (a guest is then refused, and for anyone else the operation fails with its own not-found error). A
@@ -337,14 +618,8 @@ export const makeAccess = (options: AccessOptions) => {
   const factsOf = (named: string): Effect.Effect<ThreadFacts | undefined, MembersFailure, Kernel> => {
     const thread = localThreadOf(named)
     const known = state.threads.get(thread)
-    if (known !== undefined) return Effect.succeed(known)
-    return invoke(threadsGet, { thread }).pipe(
-      asLookup,
-      Effect.map(factsOfThread),
-      Effect.catch(error =>
-        error._tag === 'ThreadNotFound' || error._tag === 'ResolutionError' ? Effect.succeed(undefined) : Effect.fail(unavailable(`read thread ${thread}`)),
-      ),
-    )
+    if (known !== undefined) return factsOfThread(known)
+    return storedThread(thread).pipe(Effect.flatMap(found => (found === undefined ? Effect.succeed(undefined) : factsOfThread(found))))
   }
 
   /** What the guest artifact guard learned: an artifact's id → its URI and the thread it was stored for (content-addressed, so fixed). */
@@ -509,20 +784,25 @@ export const makeAccess = (options: AccessOptions) => {
     })
 
   /**
-   * Whether the call skips every check: the guard's own lookups, or — for anyone but a guest — no organization yet or
-   * the caller owns the installation. A guest is never exempt: its invitation grant is the only thing it has.
+   * Whether the call skips every check: the guard's own lookups, a run keeping its own record (both recognized by
+   * identity), or — for anyone but a guest — no organization yet or the caller owns the installation. A guest is never
+   * exempt: its invitation grant is the only thing it has.
    */
   const exempt = (snapshot: Snapshot, invocation: Invocation) => {
-    if (invocation.participant === lookup) return true
+    if (invocation.participant === lookup || invocation.participant === runRecorder) return true
     const subject = subjectOf(invocation)
     if (Policy.isGuest(subject)) return false
     return !Policy.enforced(snapshot) || options.installationOwners.has(subject)
   }
 
+  /** Whether the thread list is filtered for this caller: an installation owner reads every thread under any policy. */
+  const filteredCaller = (invocation: Invocation) => invocation.participant !== lookup && !options.installationOwners.has(subjectOf(invocation))
+
   /**
    * The thread and project a call names: directly, through its run, through its shared draft, through the scope a new
    * space names, or through the scope `spaces.scopeOf` resolves for a page or a space. `missing` when a named thread does
-   * not exist (a guest is refused as on any thread not its own, anyone else gets the operation's own not-found);
+   * not exist (a guest is refused as on any thread not its own, and so is a member on what outlives a thread, `outlivesThread`;
+   * for the rest anyone else gets the operation's own not-found);
    * `unresolved` when a named page or space could not be resolved at all, which a guard refuses rather than guess.
    */
   const targetOf = (decoded: Target | undefined, invocation: Invocation) =>
@@ -588,12 +868,25 @@ export const makeAccess = (options: AccessOptions) => {
       const invocation = yield* CurrentInvocation
       if (invocation.participant === lookup) return Verdict.allow
       const snapshot = yield* current
-      if (exempt(snapshot, invocation)) return Verdict.allow
+      if (exempt(snapshot, invocation) || ((outlivesThread.has(operation) || endsWithThread.has(operation)) && (yield* actsForNobody(invocation))))
+        return Verdict.allow
       const target = yield* targetOf(decoded, invocation)
       const subject = subjectOf(invocation)
       const guest = Policy.isGuest(subject)
 
-      if (target.missing) return guest ? Verdict.deny(Policy.guestRefused({ subject, right }).reason) : Verdict.allow
+      const mayAct = (needs: { readonly operation: string; readonly right: Right }) =>
+        decide({ snapshot, invocation, ...needs, thread: target.thread, project: target.project }).allowed
+      if (
+        namesRun.has(operation) &&
+        decoded?.runId !== undefined &&
+        (target.missing || (!mayAct({ operation, right }) && !mayAct({ operation: threadsGet.id, right: 'read' })))
+      )
+        return hiddenRun(decoded.runId)
+      if (target.missing && guest) return Verdict.deny(Policy.guestRefused({ subject, right }).reason)
+      // What a thread planned and changed outlives its row, and nobody can say any more who may read it.
+      if (target.missing && outlivesThread.has(operation))
+        return Verdict.deny(`there is no such thread any more; what is left of it for ${operation} is the owner’s`)
+      if (target.missing) return Verdict.allow
       if (target.unresolved)
         return Verdict.deny(
           `${operation} names a page or a space whose scope could not be resolved, so its access could not be checked; nothing was changed. Read the tree with \`notre spaces list\` (or enable spaces with \`notre plugins enable spaces\`), then retry.`,
@@ -601,6 +894,21 @@ export const makeAccess = (options: AccessOptions) => {
       if (target.thread === undefined && (resolvesOwnThread.has(operation) || filteredWhenUnscoped.has(operation))) return Verdict.allow
       const decision = decide({ snapshot, invocation, operation, right, thread: target.thread, project: target.project })
       if (!decision.allowed) return Verdict.deny(decision.reason)
+      // Decided before anything is copied: a fork its maker could not open would stay behind with nobody to use it.
+      if (operation === 'threads.fork' && target.thread !== undefined) {
+        const { id, project, createdBy, above = [], aboveUnknown, worksFor = [] } = target.thread
+        const fork: ThreadFacts = {
+          id: `a fork of ${id}`,
+          project,
+          createdBy: invocation.participant.id,
+          above: [id, ...above],
+          ...(aboveUnknown === undefined ? {} : { aboveUnknown }),
+          ...(invocation.participant.kind === 'agent' ? { worksFor: [{ id, createdBy }, ...worksFor] } : {}),
+        }
+        const opened = decide({ snapshot, invocation, operation: 'threads.get', right: 'read', thread: fork, project })
+        if (!opened.allowed)
+          return Verdict.deny(`${subject} could not open the fork of ${id} it asks for, so none was made; ask the person who shared that thread to fork it`)
+      }
       if (destinationId !== undefined) {
         const to = yield* factsOf(destinationId)
         if (to === undefined && guest) return Verdict.deny(Policy.guestRefused({ subject, right }).reason)
@@ -691,7 +999,7 @@ export const makeAccess = (options: AccessOptions) => {
         setting: { readonly grants: ReadonlyArray<{ readonly participant: string; readonly rights: ReadonlyArray<Right> }> },
         id: string,
       ) => setting.grants.some(grant => grant.rights.includes('read') && Policy.grantHolds(snapshot, grant.participant, id))
-      const readable: Array<string> = []
+      const readable: globalThis.Array<string> = []
       // One thread after the other, in the snapshot's order: once every id is found, the threads left are not read.
       yield* Effect.forEach(
         snapshot.threads,
@@ -945,12 +1253,92 @@ export const makeAccess = (options: AccessOptions) => {
       project: options_.facts.project,
     }).allowed
 
+  /** What a listed thread says of itself. A row that does not say what it was forked from (a search hit) is looked up. */
+  type ReadableRow = Pick<Thread, 'id' | 'project' | 'createdBy'> & Partial<Pick<Thread, 'forkedFrom'>>
+
   const readableThread = (options_: {
-    readonly thread: Pick<Thread, 'id' | 'project' | 'createdBy'>
+    readonly thread: ReadableRow
     readonly snapshot: Snapshot
     readonly invocation: Invocation
     readonly operation: string
-  }) => readableFacts({ facts: factsOfThread(options_.thread), snapshot: options_.snapshot, invocation: options_.invocation, operation: options_.operation })
+  }) =>
+    exempt(options_.snapshot, options_.invocation)
+      ? Effect.succeed(true)
+      : Effect.gen(function* () {
+          const { forkedFrom, ...row } = options_.thread
+          const facts = yield* forkedFrom === undefined ? factsOf(row.id) : factsOfThread({ ...row, forkedFrom })
+          if (facts === undefined) return false
+
+          return readableFacts({ facts, snapshot: options_.snapshot, invocation: options_.invocation, operation: options_.operation })
+        })
+
+  /** Of these threads, the ones the caller reads; none when it cannot be decided. */
+  const readableThreads = <Row extends ReadableRow>(threads: ReadonlyArray<Row>) =>
+    Effect.gen(function* () {
+      const invocation = yield* CurrentInvocation
+      const snapshot = yield* current
+
+      return yield* Effect.filter(threads, thread => readableThread({ thread, snapshot, invocation, operation: threadsGet.id }))
+    }).pipe(Effect.orElseSucceed((): globalThis.Array<Row> => []))
+
+  /**
+   * A server job that acts for nobody (a sweep, a clean-up): this process started it, no credential did, and no person's
+   * rights apply. A job that acts for somebody names them in `onBehalfOf` and reads what they read.
+   */
+  const actsForNobody = (invocation: Invocation) =>
+    (invocation.participant.kind === 'automation' || invocation.participant.kind === 'service') && invocation.participant.onBehalfOf === undefined
+      ? callerRootedAtOwner
+      : Effect.succeed(false)
+
+  /** Whether no read is narrowed for this caller; one that cannot be decided is narrowed. */
+  const readsAll = (invocation: Invocation) =>
+    Effect.gen(function* () {
+      return exempt(yield* current, invocation) || (yield* actsForNobody(invocation))
+    }).pipe(Effect.orElseSucceed(() => false))
+
+  /** One element each time a right is given or taken, decided on fresh state from then on. */
+  const rightsChanged = Stream.unwrap(state.bus.subscribe(changesTopic)).pipe(Stream.mapEffect(() => invalidate))
+
+  /** Of these thread ids, the ones the caller reads, decided as `readableThreads` decides a row; none when it cannot be decided. */
+  const readableIds = (threads: ReadonlyArray<string>): Effect.Effect<ReadonlySet<string>, never, Kernel> =>
+    Effect.gen(function* () {
+      const invocation = yield* CurrentInvocation
+      const snapshot = yield* current
+      if (exempt(snapshot, invocation) || (yield* actsForNobody(invocation))) return new Set(threads)
+      const guest = Policy.isGuest(subjectOf(invocation))
+      const wanted = [...new Set(threads.map(localThreadOf))]
+      const kept = wanted.flatMap(thread => state.threads.get(thread) ?? [])
+      const unknown = wanted.filter(thread => !state.threads.has(thread))
+      const read = yield* Effect.forEach(Array.chunksOf(unknown, 100), chunk => invoke(threadsMany, { threads: chunk }).pipe(asLookup))
+      // Decided on what each thread was made from as well, which a link can change since its row was kept.
+      const learned = yield* Effect.forEach([...kept, ...read.flatMap(found => found.threads)], factsOfThread)
+      const facts = new Map(learned.map(each => [each.id, each]))
+
+      return new Set(
+        threads.filter(named => {
+          const thread = localThreadOf(named)
+          const known = facts.get(thread)
+          // A thread another installation holds is decided there, and its rows come from there.
+          if (known === undefined) return named !== thread && !guest
+
+          return readableFacts({ facts: known, snapshot, invocation, operation: threadsGet.id })
+        }),
+      )
+    }).pipe(Effect.orElseSucceed(() => new Set<string>()))
+
+  type ParentFacts = Pick<PlacementFacts, 'parent' | 'parentElsewhere'>
+
+  /** The rows of the threads the caller reads. A row names its parent only to a reader of the parent. */
+  const readableRows = <Row extends ParentFacts & Pick<PlacementFacts, 'thread'>>(rows: ReadonlyArray<Row>) =>
+    Effect.map(readableIds(rows.flatMap(row => (row.parent === null ? [row.thread] : [row.thread, row.parent]))), readable =>
+      rows.flatMap((row): ReadonlyArray<Omit<Row, keyof ParentFacts> & ParentFacts> => {
+        if (!readable.has(row.thread)) return []
+        if (row.parent === null || readable.has(row.parent)) return [row]
+        const { parent: _parent, parentElsewhere: _elsewhere, ...rest } = row
+
+        return [{ ...rest, parent: null }]
+      }),
+    )
 
   /**
    * Whether the caller may read one space, decided on the scope the row names: a thread space by its thread (private,
@@ -1002,6 +1390,69 @@ export const makeAccess = (options: AccessOptions) => {
       }).allowed
     }).pipe(Effect.orElseSucceed(() => false))
 
+  /** Whether the caller runs the organization that holds what belongs to no thread. */
+  const administers = ({ snapshot, invocation }: { readonly snapshot: Snapshot; readonly invocation: Invocation }) => {
+    const org = Policy.orgOf(snapshot, null)
+    return org !== undefined && Policy.isAdminRole(Policy.membershipOf(snapshot, { org: org.id, subject: subjectOf(invocation), project: null })?.role)
+  }
+
+  /**
+   * Whether the caller may see one thing a person allowed: by every thread it names, and only an admin sees one that
+   * names none or whose thread is gone. A guest sees none; a lookup that fails hides the row.
+   */
+  const readableAllowed = (options_: {
+    readonly row: AllowedChange | StandingAnswer
+    readonly snapshot: Snapshot
+    readonly invocation: Invocation
+  }): Effect.Effect<boolean, never, Kernel> => {
+    const { row, snapshot, invocation } = options_
+    if (exempt(snapshot, invocation)) return Effect.succeed(true)
+    if (Policy.isGuest(subjectOf(invocation))) return Effect.succeed(false)
+    const named = [row.thread?.id, 'onlyThread' in row ? row.onlyThread : undefined].filter(id => typeof id === 'string')
+    if (named.length === 0) return Effect.succeed(administers(options_))
+
+    return Effect.forEach(named, id =>
+      Effect.map(factsOf(id), facts =>
+        facts === undefined ? administers(options_) : readableFacts({ facts, snapshot, invocation, operation: threadsGet.id }),
+      ),
+    ).pipe(
+      Effect.map(each => each.every(Boolean)),
+      Effect.orElseSucceed(() => false),
+    )
+  }
+
+  /**
+   * Taking something back is making that change: an answer needs `approve` on its thread, a change in one thread needs
+   * `steer` there, and anything that holds beyond one thread needs an admin. What the caller may not see is answered like
+   * an id nobody has.
+   */
+  const takesBack = ({ id }: typeof approvalsTakeBack.input.Type) =>
+    Effect.gen(function* () {
+      const invocation = yield* CurrentInvocation
+      const snapshot = yield* current
+      if (exempt(snapshot, invocation)) return Verdict.allow
+      const who = { snapshot, invocation }
+      const unknown = Verdict.deny(`nothing you may take back has the id ${id}; read \`approvals.allowed\` for what is allowed now`)
+      if (Policy.isGuest(subjectOf(invocation))) return unknown
+      const { changes, standing } = yield* invoke(approvalsAllowed, {}).pipe(asLookup)
+      const answer = standing.find(row => row.id === id)
+      const change = changes.find(row => row.id === id)
+      const row = answer ?? change
+      // The list holds the newest ones only, so an admin's older id goes on to the operation, which knows it or says so.
+      if (row === undefined) return administers(who) ? Verdict.allow : unknown
+      if (!(yield* readableAllowed({ row, ...who }))) return unknown
+      const thread = answer === undefined ? change?.onlyThread : answer.thread?.id
+      const facts = typeof thread === 'string' ? yield* factsOf(thread) : undefined
+      if (facts === undefined)
+        return administers(who) ? Verdict.allow : Verdict.deny('this holds beyond one thread, so only an owner or admin of the organization takes it back')
+      const needs = answer === undefined ? { operation: 'agent.mode', right: 'steer' as const } : { operation: 'runs.approve', right: 'approve' as const }
+      const decision = decide({ ...who, ...needs, thread: facts, project: facts.project })
+
+      return decision.allowed ? Verdict.allow : Verdict.deny(decision.reason)
+    }).pipe(
+      Effect.catch(error => Effect.succeed(Verdict.deny(`what was allowed could not be checked, so nothing was taken back: ${error.message}. Try again.`))),
+    )
+
   /**
    * A live subscription to one thread: it ends with `OperationDenied` as soon as a membership or sharing change takes
    * the caller's right away. The change feed is opened before the inner stream, so no change between the admit check
@@ -1022,13 +1473,15 @@ export const makeAccess = (options: AccessOptions) => {
         const snapshot = yield* current
 
         if (exempt(snapshot, options_.invocation)) return { allowed: true } satisfies Decision
+        const thread = (yield* factsOf(options_.thread.id)) ?? options_.thread
+
         return decide({
           snapshot,
           invocation: options_.invocation,
           operation: options_.operation,
           right: options_.right,
-          thread: options_.thread,
-          project: options_.thread.project,
+          thread,
+          project: thread.project,
         })
       }).pipe(Effect.mapError(error => denied(options_.operation, error.message)))
       const cut = changes.pipe(
@@ -1073,7 +1526,7 @@ export const makeAccess = (options: AccessOptions) => {
    * thread's approval policy. A person calling the tool directly, a call outside a thread, or the sharer's own turn is
    * not this guard's business. A decision that cannot be made asks rather than lets the change run.
    */
-  const agentChange = (operation: string) =>
+  const agentChange = (operation: AnyOperation) =>
     Effect.gen(function* () {
       const invocation = yield* CurrentInvocation
       const threadId = invocation.scope.thread
@@ -1115,6 +1568,31 @@ export const makeAccess = (options: AccessOptions) => {
 
   const isGuarded = (operation: string) => Object.hasOwn(options.operationRights, operation)
   const rightOf = (operation: string): Right => options.operationRights[operation] ?? 'read'
+
+  const threadReads = {
+    readsAll,
+    isGuest: (invocation: Invocation) => Policy.isGuest(subjectOf(invocation)),
+    readableIds,
+    threadOfRun,
+    rightsChanged,
+    asLookup,
+    subjectOf,
+    readsProject: (project: string | null) =>
+      Effect.gen(function* () {
+        const invocation = yield* CurrentInvocation
+        const snapshot = yield* current
+
+        return decide({ snapshot, invocation, operation: threadsGet.id, right: 'read', thread: undefined, project }).allowed
+      }).pipe(Effect.orElseSucceed(() => false)),
+    organized: current.pipe(
+      Effect.map(snapshot => Policy.enforced(snapshot)),
+      Effect.orElseSucceed(() => true),
+    ),
+    approvesIn: (threadId: string) => approves({ target: { threadId }, element: undefined }),
+    administers: Effect.gen(function* () {
+      return administers({ snapshot: yield* current, invocation: yield* CurrentInvocation })
+    }).pipe(Effect.orElseSucceed(() => false)),
+  }
 
   const contributions: ReadonlyArray<EachContribution> = [
     // Multiplayer D24: a caller without `approve` on the thread reads every tool call's arguments and results as the
@@ -1181,8 +1659,8 @@ export const makeAccess = (options: AccessOptions) => {
       build: operation => ({ phase: 'prepare', name: `guest-${operation.id}`, band: 'policy', map: guestWatched }),
     }),
     contributeEach({
-      select: operation => agentChanges.has(operation.id),
-      build: operation => ({ phase: 'admit', name: `agent-change-${operation.id}`, guard: () => agentChange(operation.id) }),
+      select: operation => operation.changesFiles !== undefined || agentChanges.has(operation.id),
+      build: operation => ({ phase: 'admit', name: `agent-change-${operation.id}`, guard: () => agentChange(operation) }),
     }),
     contributeEach({
       select: operation => isGuarded(operation.id) && isStreamingOperation(operation),
@@ -1194,7 +1672,25 @@ export const makeAccess = (options: AccessOptions) => {
         name: 'forget-purged-threads',
         map: output =>
           Effect.sync(() => {
-            for (const thread of output.purged) state.threads.delete(thread)
+            for (const thread of output.purged) {
+              state.threads.delete(thread)
+              state.lineages.delete(thread)
+            }
+            return output
+          }),
+      }),
+    ),
+    whenLoaded(
+      // A thread linked under another is as private as that one from now on, and so are those below it: an open watch is checked again.
+      contribute(threadsLink).finalize({
+        name: 'follow-linked-threads',
+        map: output =>
+          Effect.gen(function* () {
+            // Where no thread is private a link closes none, and every place read before stands.
+            const read = Option.getOrUndefined(yield* Effect.option(cached))
+            if (read?.keepsPrivate !== false) resumes.relinked()
+            yield* Effect.ignore(changed)
+
             return output
           }),
       }),
@@ -1206,39 +1702,62 @@ export const makeAccess = (options: AccessOptions) => {
         map: output =>
           Effect.gen(function* () {
             const invocation = yield* CurrentInvocation
-            const snapshot = yield* current
+            const threads = yield* readableThreads(output.threads)
+            // A page's rows are followed by a watch that sends no snapshot of them (`limit: 0`): what it takes back starts here.
+            if (filteredCaller(invocation)) {
+              const sent = resumes.sentTo(subjectOf(invocation))
+              for (const thread of threads) sent.give(thread.id)
+            }
 
-            return { ...output, threads: output.threads.filter(thread => readableThread({ thread, snapshot, invocation, operation: threadsGet.id })) }
-          }).pipe(Effect.orElseSucceed(() => ({ ...output, threads: [] }))),
+            return { ...output, threads }
+          }),
       }),
     ),
     whenLoaded(
       contribute(threadsTitles).finalize({
         name: 'filter-threads-titles',
         band: 'policy',
-        map: output =>
-          Effect.gen(function* () {
-            const invocation = yield* CurrentInvocation
-            const snapshot = yield* current
-
-            return { threads: output.threads.filter(thread => readableThread({ thread, snapshot, invocation, operation: threadsGet.id })) }
-          }).pipe(Effect.orElseSucceed(() => ({ threads: [] }))),
+        map: output => Effect.map(readableThreads(output.threads), threads => ({ threads })),
       }),
     ),
     whenLoaded(
       contribute(threadsMany).finalize({
         name: 'filter-threads-many',
         band: 'policy',
-        map: output =>
-          Effect.gen(function* () {
-            const invocation = yield* CurrentInvocation
-            const snapshot = yield* current
-
-            return {
-              ...output,
-              threads: output.threads.filter(thread => readableThread({ thread, snapshot, invocation, operation: threadsGet.id })),
-            }
-          }).pipe(Effect.orElseSucceed(() => ({ ...output, threads: [] }))),
+        map: output => Effect.map(readableThreads(output.threads), threads => ({ ...output, threads })),
+      }),
+    ),
+    whenLoaded(
+      contribute(threadsFacts).finalize({
+        name: 'filter-threads-facts',
+        band: 'policy',
+        map: output => Effect.map(readableRows(output.facts), facts => ({ facts })),
+      }),
+    ),
+    whenLoaded(
+      contribute(threadsPlacementFacts).finalize({
+        name: 'filter-threads-placement-facts',
+        band: 'policy',
+        map: output => Effect.map(readableRows(output.facts), facts => ({ facts })),
+      }),
+    ),
+    whenLoaded(
+      contribute(threadsReadable).finalize({
+        name: 'filter-threads-readable',
+        band: 'policy',
+        map: output => Effect.map(readableIds(output.threads), readable => ({ threads: output.threads.filter(thread => readable.has(thread)) })),
+      }),
+    ),
+    // A right given or taken changes what the caller's counts count, so `threads.countsWatch` counts again.
+    whenLoaded(
+      contribute(threadsCountsChanges).around({
+        name: 'members-changes',
+        wrap: next => input =>
+          Stream.merge(
+            next(input),
+            Stream.map(rightsChanged, () => ({})),
+            { haltStrategy: 'left' },
+          ),
       }),
     ),
     whenLoaded(
@@ -1249,7 +1768,7 @@ export const makeAccess = (options: AccessOptions) => {
           Effect.gen(function* () {
             const invocation = yield* CurrentInvocation
             const snapshot = yield* current
-            const hits = output.hits.filter(hit => readableThread({ thread: hit.thread, snapshot, invocation, operation: threadsGet.id }))
+            const hits = yield* Effect.filter(output.hits, hit => readableThread({ thread: hit.thread, snapshot, invocation, operation: threadsGet.id }))
             if (input.thread === undefined || (yield* approves({ target: { thread: input.thread }, element: undefined }))) return { ...output, hits }
 
             // That a tool's words match says what they are, so a caller without `approve` (D24) learns neither; the answer
@@ -1319,6 +1838,41 @@ export const makeAccess = (options: AccessOptions) => {
           }),
       }),
     ),
+    // Each element names a thread, the ones already waiting when it opens too: a caller hears of those it may read, as in `threads.list`.
+    whenLoaded(
+      contribute(threadsPersonWaits).around({
+        name: 'filter-threads-person-waits',
+        band: 'policy',
+        wrap: next => input =>
+          Stream.unwrap(Effect.map(CurrentInvocation, invocation => filteredFeed({ next: next(input), invocation, operation: threadsGet.id }))),
+      }),
+    ),
+    whenLoaded(
+      contribute(approvalsAllowed).finalize({
+        name: 'filter-approvals-allowed',
+        band: 'policy',
+        map: output =>
+          Effect.gen(function* () {
+            const invocation = yield* CurrentInvocation
+            const snapshot = yield* current
+
+            return {
+              changes: yield* Effect.filter(output.changes, row => readableAllowed({ row, snapshot, invocation })),
+              standing: yield* Effect.filter(output.standing, row => readableAllowed({ row, snapshot, invocation })),
+            }
+          }).pipe(Effect.orElseSucceed(() => ({ changes: [], standing: [] }))),
+      }),
+    ),
+    whenLoaded(contribute(approvalsTakeBack).admit({ name: 'admit-approvals-take-back', guard: takesBack })),
+    ...makeThreadChanges({ current, exempt, administers, actsForNobody, decide, factsOf, threadOfRun, subjectOf, asLookup }),
+    ...makeThreadWrites({ current, exempt, administers, actsForNobody, decide, factsOf, threadOfRun, asLookup }),
+    ...makeThreadWork({ current, exempt, administers, actsForNobody, decide, factsOf, threadOfRun, asLookup }),
+    ...makeJobNames(threadReads),
+    ...makeTriggerReads(threadReads),
+    ...makeReviewReads(threadReads),
+    ...makeAskReads(threadReads),
+    ...makeThreadLists(threadReads),
+    ...makeThreadContent({ current, exempt, administers, actsForNobody, decide, factsOf, threadOfRun, asLookup }),
     whenLoaded(
       contribute(threadsWatch).around({
         name: 'filter-threads-watch',
@@ -1327,58 +1881,137 @@ export const makeAccess = (options: AccessOptions) => {
           Stream.unwrap(
             Effect.gen(function* () {
               const invocation = yield* CurrentInvocation
-              if (invocation.participant === lookup) return next(input)
-              // An installation owner reads every thread under any policy: nothing to filter, so its watch resumes as is.
-              if (options.installationOwners.has(subjectOf(invocation))) return next(input)
+              // Nothing to filter, so the watch resumes as is.
+              if (!filteredCaller(invocation)) return next(input)
+              const subject = subjectOf(invocation)
               const changes = yield* state.bus.subscribe(changesTopic)
+              // Read fresh, and after the change feed opened: the access every event of this stream is stamped with is
+              // never newer than what filters it, so a change from here on makes the next reconnect list again.
+              yield* invalidate
+              let rules = Option.getOrUndefined(yield* Effect.option(current))
+              const access = rules === undefined ? undefined : resumes.accessOf(rules)
 
-              const delivered = new Set<string>()
+              // What this caller was sent, by any of its lists and watches: kept while this stream is open.
+              const sent = yield* resumes.watchedBy(subject)
+              const { since, ...fresh } = input
+              const place = since === undefined ? undefined : Option.getOrUndefined(WatchResumes.decode(since))
+              // The history carries what changed in the threads, not who may read them: under another access, or when what
+              // this caller holds is not known here, only a snapshot is right.
+              const resumed = place !== undefined && place.access === access && place.held === sent.id ? { ...fresh, since: place.at } : fresh
+              const stamped = <Event extends Exclude<ThreadsEvent, { readonly _tag: 'Gone' }>>(event: Event): Event => {
+                const at = event.resumeCursor ?? event.cursor
+                return access === undefined || at === undefined ? event : { ...event, resumeCursor: WatchResumes.encode({ access, held: sent.id, at }) }
+              }
+
+              // What this stream took back, by the giving it took back: a thread given again since is held again.
+              const taken = new Map<string, number | undefined>()
+              const take = (thread: string) => taken.set(thread, sent.lastGiven(thread))
+              const holds = (thread: string) => {
+                const given = sent.lastGiven(thread)
+                return given !== undefined && taken.get(thread) !== given
+              }
+              // A whole snapshot replaces what the caller held; a bounded one leaves it the pages it read.
+              const whole = input.limit === undefined && input.project === undefined
+              if (whole && resumed === fresh) for (const [id, given] of sent.all()) taken.set(id, given)
+              const give = (thread: string) => {
+                sent.give(thread)
+                taken.delete(thread)
+              }
               const readable = (thread: Thread) =>
-                Effect.map(current, snapshot => readableThread({ thread, snapshot, invocation, operation: threadsGet.id })).pipe(
+                Effect.flatMap(current, snapshot => readableThread({ thread, snapshot, invocation, operation: threadsGet.id })).pipe(
                   Effect.orElseSucceed(() => false),
                 )
-              // What this caller was sent lives in this stream only, so a resume starts over from a snapshot it can filter.
-              const { since: _resumed, ...fresh } = input
-              const filtered = next(fresh).pipe(
-                Stream.mapEffect((event): Effect.Effect<ReadonlyArray<ThreadsEvent>> =>
-                  Effect.gen(function* () {
-                    if (event._tag === 'Snapshot') {
-                      const threads = yield* Effect.filter(event.threads, readable)
-                      delivered.clear()
-                      for (const thread of threads) delivered.add(thread.id)
-                      return [{ ...event, threads }]
-                    }
-                    if (event._tag === 'Gone' || event._tag === 'Bookmark') return [event]
-                    if (event._tag === 'Removed') {
-                      delivered.delete(event.thread)
-                      return [event]
-                    }
-                    if (yield* readable(event.thread)) {
-                      delivered.add(event.thread.id)
-                      return [event]
-                    }
+              const relists = yield* Queue.sliding<void>(1)
+              const mayRead = (id: string, snapshot: Snapshot) =>
+                Effect.map(factsOf(id), facts => facts !== undefined && readableFacts({ facts, snapshot, invocation, operation: threadsGet.id }))
+              /**
+               * Whether this caller may be told that a thread left. One they were sent, yes; so too one they may read, as a page
+               * read before it left may still be on its way. Any other id stays unsaid. A thread that is gone from the store
+               * leaves nobody to ask about: a list that could hold it is read again instead.
+               */
+              const mayName = (id: string) =>
+                Effect.gen(function* () {
+                  if (sent.lastGiven(id) !== undefined) return true
+                  const facts = yield* factsOf(id)
+                  if (facts === undefined && input.includeArchived === true) yield* Queue.offer(relists, undefined)
 
-                    if (!delivered.delete(event.thread.id)) return []
-                    return [{ _tag: 'Removed' as const, thread: event.thread.id, ...(event.cursor === undefined ? {} : { cursor: event.cursor }) }]
-                  }),
-                ),
-                Stream.flatMap(events => Stream.fromIterable(events)),
-              )
+                  return facts !== undefined && (yield* mayRead(id, yield* current))
+                }).pipe(Effect.orElseSucceed(() => false))
+              const follow = (from: typeof input) =>
+                next(from).pipe(
+                  Stream.mapEffect((event): Effect.Effect<ReadonlyArray<ThreadsEvent>, never, Kernel> =>
+                    Effect.gen(function* () {
+                      if (event._tag === 'Snapshot') {
+                        const threads = yield* Effect.filter(event.threads, readable)
+                        taken.clear()
+                        if (whole) for (const [id, given] of sent.all()) taken.set(id, given)
+                        for (const thread of threads) give(thread.id)
+                        return [stamped({ ...event, threads })]
+                      }
+                      if (event._tag === 'Gone') return [event]
+                      if (event._tag === 'Bookmark') return [stamped(event)]
+                      if (event._tag === 'Removed') {
+                        if (!(yield* mayName(event.thread))) return []
+                        take(event.thread)
+                        return [stamped(event)]
+                      }
+                      if (yield* readable(event.thread)) {
+                        give(event.thread.id)
+                        return [stamped(event)]
+                      }
+
+                      // Never sent: its id stays unsaid, and the place moves on with the next event this caller may see.
+                      if (!holds(event.thread.id)) return []
+                      take(event.thread.id)
+                      const { thread, _tag: _upserted, ...position } = event
+                      return [stamped({ _tag: 'Removed' as const, thread: thread.id, ...position })]
+                    }),
+                  ),
+                  Stream.flatMap(events => Stream.fromIterable(events)),
+                )
+              /**
+               * Whether the change may let this caller read a thread it could not. A thread's own setting is checked on that
+               * thread; a role, a membership or a rule can open any thread, and a thread opened to all the ones below it, so
+               * those count as a gain without a look at them all.
+               */
+              const gains = (before: Snapshot | undefined, after: Snapshot) =>
+                Effect.gen(function* () {
+                  if (before === undefined || !sameBesideThreads(before, after)) return true
+                  const changed = [...new Set([...before.threads.keys(), ...after.threads.keys()])].filter(
+                    id => JSON.stringify(before.threads.get(id)) !== JSON.stringify(after.threads.get(id)),
+                  )
+                  if (changed.some(thread => Policy.opensBelow({ before, after, thread }))) return true
+                  const gained = yield* Effect.filter(changed, id => Effect.zipWith(mayRead(id, before), mayRead(id, after), (could, can) => !could && can))
+
+                  return gained.length > 0
+                })
               // A change that takes a thread away removes it from this list at once, without waiting for the thread to change.
               const revoked = changes.pipe(
                 Stream.mapEffect(() =>
                   Effect.gen(function* () {
                     yield* invalidate
                     const snapshot = yield* current
-                    const lost = yield* Effect.filter([...delivered], id =>
+                    // The feed tells what changed in a thread, never who may read it: only a new snapshot has one just opened.
+                    if (yield* gains(rules, snapshot)) yield* Queue.offer(relists, undefined)
+                    rules = snapshot
+                    const held = sent.all().filter(([id]) => holds(id))
+                    const lost = yield* Effect.filter(held, ([id]) =>
                       Effect.map(factsOf(id), facts => facts !== undefined && !readableFacts({ facts, snapshot, invocation, operation: threadsGet.id })),
                     )
 
-                    for (const id of lost) delivered.delete(id)
-                    return lost.map(thread => ({ _tag: 'Removed' as const, thread }))
+                    // By the giving read above: a page that gave it again meanwhile leaves it held.
+                    for (const [id, given] of lost) taken.set(id, given)
+                    return lost.map(([thread]) => ({ _tag: 'Removed' as const, thread }))
                   }).pipe(Effect.orElseSucceed(() => [])),
                 ),
                 Stream.flatMap(removed => Stream.fromIterable(removed)),
+              )
+              const relisted = Stream.fromIterable<ThreadsEvent>([{ _tag: 'Gone' }]).pipe(Stream.concat(follow(fresh)))
+              // A relist replaces the feed it interrupts, so nothing older follows its snapshot; the watch ends with its feed.
+              const filtered = Stream.merge(Stream.succeed(follow(resumed)), Stream.fromQueue(relists).pipe(Stream.as(relisted))).pipe(
+                Stream.switchMap(feed => Stream.concat(Stream.map(feed, Option.some), Stream.succeed(Option.none<ThreadsEvent>()))),
+                Stream.takeWhile(Option.isSome),
+                Stream.map(event => event.value),
               )
               return Stream.merge(filtered, revoked, { haltStrategy: 'left' })
             }),

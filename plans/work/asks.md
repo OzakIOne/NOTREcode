@@ -85,6 +85,8 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] CLI harness threads versus t3code and dshfiles, and Discover grid sizes and list images ^ask00036 state:landed seen:#46935 rev:08a1cbc241 owner:agent
 - [ ] Build ask00012: each panel kind remembers its last place per device, with a reset in the chevron ^ask00037 state:landed rev:13f8aad2c5 owner:agent
 - [ ] A Copy / Run split button for CLI commands: run in the integrated terminal in the right folder, or in Ghostty, or copy ^ekhmzxqr state:open seen:#1797457002000
+- [ ] Split the buttons of a CLI code block once Open in Ghostty exists: Copy leads, its chevron holds Run in terminal and Open in Ghostty, joined by one shared 1 px divider, a real chevron icon in the label's colour, the quiet fill and a 44 px target at 390 px; left from ask ekhmzxqr, after `gsty2v7x`, and it owes one clean replicate-best round on real pictures of the built bar ^sbtn7k2m
+- [ ] Open in Ghostty: a terminal emulator started at the thread's folder by an operation that only the person may run and that no page served from another machine draws; left from ask ekhmzxqr, before the split button ^gsty2v7x
 - [ ] Remove the result cache plugin, since it barely pays off ^f5t7tjn4 state:open seen:#1797466895000
 - [ ] Move test:remote and the land queue onto the server fleet (SSH compute) if that is better long term ^y7d9an7r state:open seen:#1797466895000
 - [ ] Prompt cache hit at least as good as dshfiles per model, benchmarked, root cause fixed ^t13bqr5w state:open seen:#1797467405000
@@ -101,13 +103,13 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] Run serve --hot on the remote hosts too ^5qktndj4 state:open seen:#1797470769000 reason:"built: a server run from a source checkout is hot by default, --profile included; what is left is running the hosts from a checkout, which the owner decides"
 - [ ] Right floating cards for the workstream and the questions, and decide which other plugins should contribute one ^va68gz7d state:open seen:#1797508163000
 - [ ] Make sure the serve OOM and CPU churn from whole-tree reads can never happen again ^rsp719ch state:open seen:#1797528030000
-- [ ] Export the notre package types, in a dedicated package or from package.json, with isolated declarations, without publishing ^eg4c8fz9 state:open seen:#1797529578000
+- [ ] Export the notre package types, in a dedicated package or from package.json, with isolated declarations, without publishing ^eg4c8fz9 state:built seen:#1797529578000
 - [ ] The branch map parks everything even while threads and subagents are active ^vfhqzw67 state:open seen:#1797529578000
 - [ ] Opening the subagent of a subthread does not work ^qqr0hvsg state:open seen:#1797529578000
 - [ ] Branch map: explain the unclear display option, and show where main and main@origin sit ^2q31sjn6 state:open seen:#1797529578000
-- [ ] Branch map: with the details drawer open, the map can still be dragged and zoomed behind it ^5rnmcjta state:open seen:#1797529578000
+- [ ] Branch map: with the details drawer open, the map can still be dragged and zoomed behind it ^5rnmcjta state:built seen:#1797529578000
 - [ ] Branch map: Fit with the parked branches hidden gives a useless view ^p3qsmrr8 state:open seen:#1797529578000
-- [ ] Branch map: the drag bounds hide the full text of workspaces and bookmarks ^czgw8m72 state:open seen:#1797529578000
+- [ ] Branch map: the drag bounds hide the full text of workspaces and bookmarks ^czgw8m72 state:built seen:#1797529578000
 - [ ] Land or drop every branch older than two days ^ss5t731y state:open seen:#1797529578000
 - [ ] Turn the last seven days of session learnings into actionable changes: AGENTS.md, skills, scripts or plugins ^f1rqamse state:open seen:#1797529578000
 - [ ] List every owner question of the last seven days with its answer, deduplicated ^fvw57mhj state:open seen:#1797529578000
@@ -138,7 +140,8 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] Goal ref in chat: a thread running under a goal shows the goal reference (id/title, link to the goal) in the chat view (owner, 2026-12-21).
 - [ ] Hot env leak: the live --hot successor sets NOTRECODE_HOT_SINCE and never clears it, so every agent session inherits it and any `notre serve --hot` an agent starts hands over at boot. Fix: delete it from process.env once the successor has read it (packages/runtime/src/hot-plugins.ts:608), or scrub it from the agent spawn env (thread b6b03aff, 2026-12-21). ^henv7ekz state:open
 - [ ] vibe lostDispatch auto-retry: a vibe run whose dispatch was lost is not retried automatically (thread b6b03aff, 2026-12-21).
-- [ ] Fast mode toggle inside the model picker ^ask00038 state:open owner:agent
+- [ ] Claude Code's fast mode can never be on in a thread NOTREcode runs: every Claude profile this installation writes says `fastMode: false`, and `cli.claude.fastMode` is the one setting that allows it ^a4es76nh state:built owner:agent reason:"i dont want to use the fast mode tho"
+- [ ] Fast mode toggle inside the model picker ^ask00038 state:declined owner:person reason:"i dont want to use the fast mode tho"
 - [ ] Smart backlog resolution when a linked thread finishes ^ask00039 state:open owner:agent
 - [ ] Cmd+W closes the PWA window instead of the current tab ^ask00040 state:open owner:agent
 - [ ] Closing the whole window ends its list of closed tabs, while a closed New thread tab's unsent draft stays on the device with no way back to it (left from ask00040, "Cmd+W closes the PWA window instead of the current tab"); waits because the reviewer asked to record it, not build it; starts again when the owner or the lead picks how such a draft is found again ^tabwnd40
@@ -149,7 +152,7 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] Integrate work onto a branch other than main (for a long-lived branch), and recognize workspaces integrated into other bookmarks ^ask00044 state:open owner:agent
 - [ ] Super easy way to add a project on a remote host (t3code-style setup) ^ask00045 state:open owner:agent
 - [ ] Make jj workspace deletion async with a task trail so the person does not wait on it ^ask00046 state:open owner:agent
-- [ ] Link the version number to our version and latest, with pretty release timestamps for both ^ask00047 state:open owner:agent
+- [ ] Link the version number to our version and latest, with pretty release timestamps for both ^ask00047 state:built owner:agent
 - [ ] Backlog always keeps the composer at the bottom to add more quickly ^ask00048 state:open owner:agent
 - [ ] Right-click permanent delete on multi-selected backlog items does nothing and the dialog closes too quickly ^ask00049 state:open owner:agent
 - [ ] When a thread workspace was removed, open the jj graph on the project instead of the removed workspace folder ^ask00050 state:open owner:agent
@@ -169,12 +172,12 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] Bound browser memory: cap resident per-session state in the browser tab ^ask00064 state:open owner:agent
 - [ ] Diffmap-style design reviews for agent changes ^ask00065 state:open owner:agent
 - [ ] Let agents send documents to an inbox for async review ^ask00066 state:open owner:agent
-- [ ] Measure the cost of a parent thread that waits on subagents ^ask00067 state:open owner:agent
+- [x] Measure the cost of a parent thread that waits on subagents ^ask00067 state:built owner:agent
 - [ ] Show what the agent understood before the prompt is sent ^ask00068 state:open owner:agent
 - [ ] Make the Jujutsu source control view easier to read ^ask00069 state:open owner:agent
 - [ ] Graph view of agent memory ^ask00070 state:open owner:agent
 - [ ] Meeting-notes layout for thread summaries ^ask00071 state:open owner:agent
-- [ ] A More actions list for the selected palette result ^ask00072 state:open owner:agent
+- [ ] A More actions list for the selected palette result ^ask00072 state:landed rev:a13a1feb028c owner:agent
 - [ ] Background compaction weaker than t3code and opencode: compact in bounded-concurrency chunks and compare model-driven in-place compaction with context compaction ^ask00073 state:open owner:agent
 - [ ] Test important skills in fresh sessions ^ask00074 state:open owner:agent
 - [ ] Contributor avatars on the revision graph ^ask00075 state:open owner:agent
@@ -192,7 +195,7 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] Evals for agent tool descriptions, and cut their context cost ^ask00087 state:open owner:agent
 - [ ] Step-by-step walkthrough for toolbars and new features ^ask00088 state:open owner:agent
 - [ ] Show the call path of a change as a tree in code review ^ask00089 state:open owner:agent
-- [ ] Reasoning effort, provider and workspace in the persona prompt (optional) ^ask00090 state:open owner:agent
+- [ ] Reasoning effort, provider and workspace in the persona prompt (optional) ^ask00090 state:built owner:agent
 - [ ] Tab switcher that shows tab previews ^ask00091 state:open owner:agent
 - [ ] Audit log flow with charts in the activity timeline ^ask00092 state:open owner:agent
 - [ ] Run parallel browser test agents on a project ^ask00093 state:open owner:agent
@@ -223,21 +226,21 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] btw we used to have the tok/s like dsh/dshfiles where did that go? i liked it @Image4 ^hn3zs4c5 state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; tokens per second; see picture 4 of the message"
 - [ ] i think im so used to images not working that im just not trying anymore.. thats also why i asked u to open it in tabs @Image3 i cant see shit ^dp4jxa49 state:built seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; see picture 3 of the message"
 - [ ] if not followed then ensure this is fixed (maybe u have already idk) ^1q5mfp75 state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about agents saving the work they put off, and a reminder at the end of a turn"
-- [ ] fix the issues & then yes apply it ^z730ayyy state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about one shared ssh connection per host, set in nixfiles"
+- [ ] fix the issues & then yes apply it ^z730ayyy state:open seen:#74949 reason:"Context: one shared ssh connection per host, set in nixfiles"
 - [ ] ok i guess, w/e works ^mjv8tcc9 state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; yes to retiring the old TypeScript secret once the check tests the Swift version"
-- [ ] yes ofc dont ask me again for these ^28djbjc7 state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; yes to pushing the fix for the red check on nixfiles; no question for such fixes again"
+- [ ] yes ofc dont ask me again for these ^28djbjc7 state:open seen:#74949 reason:"Context: pushing the fix for the red check on nixfiles"
 - [ ] yes ofc. if better rewritten in Blood then go ahead ^p0zsp7ny state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about making secret work on Linux"
 - [ ] this is fixed? cause it is very important we are not single threaded i think right? ^w8ct7gqv state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about the server doing everything, database included, on one thread"
 - [ ] sounds good maybe this can be enforced as a golden rule & maybe a subagent could search every place we should refactor & then fix them ^q73edvad state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; never block a page or the server; the rule itself is with thread 61948715"
 - [ ] im glad you found out early; this should always be the pattern to fix a bug etc: always start from minimal reproducible examples; this should be written somewhere ^0n9kc57z state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; the smallest example first, before a fix"
 - [ ] i need to see it; open a html file showing before after etc again; btw lets make this a default pattern i think its easier to review no? or have it as artifacts or somth? idk but i dont want to miss stuff to review and we have to be careful so we dont delete screenshots before i have reviewed them (when needed) ^eg0xffkh state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about the clean-up card; before/after pages as the default way to review, unreviewed pictures kept"
-- [ ] is this fixed now? ^980atp1z state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about runs waiting for hours on the test machines"
-- [ ] ok we got a better alternative for that? ^5pccsxve state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about session files copied at each account change, 5.3 GB of old copies"
+- [ ] is this fixed now? ^980atp1z state:open seen:#74949 reason:"Context: runs waiting for hours on the test machines"
+- [ ] ok we got a better alternative for that? ^5pccsxve state:open seen:#74949 reason:"Context: session files copied at each account change, 5.3 GB of old copies"
 - [ ] should we summarize stuff or give the 1st line of each message or have key moments or nudge the agent to search the history or w/e? megacook this ^bs548vza state:built seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; how an agent or a person finds back what was said earlier in a long thread"
-- [ ] this is fixed? ^9j9t5wv3 state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about slow landing checks on m1 and the 15 checks that run again in every landing"
+- [ ] this is fixed? ^9j9t5wv3 state:open seen:#74949 reason:"Context: slow landing checks on m1 and the 15 checks that run again in every landing"
 - [ ] yes idc ^93p1f4yv state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; yes to deleting five old caches in ~/.cache, 3.35 GB"
 - [ ] good. ensure this pattern of stuff being ultra fast is replicated wherver we can using a subagent; there are probably similar opportunities/low hanging fruits ^zva2em0r state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about Send now reaching an agent in 0.4 s instead of 12 s"
-- [ ] good, this is done? ^mq4yhv76 state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about the memory protection of cachyos"
+- [ ] good, this is done? ^mq4yhv76 state:open seen:#74949 reason:"Context: the memory protection of cachyos"
 - [ ] this is fixed? then again we need to search for similar issues using the same blocking pattern when not needed etc ^1fqvtenb state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about the slow thread list, which waited for every test machine"
 - [ ] yeah idc about the raycast stuff; i'd like to keep the mic filter working when im using it tho; maybe we can do somth like auto detect when not used or have a quick way to start it & know if its started ^xr40zbcg state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about the Nearfield sound filter on m1"
 - [ ] j'aimerais mettre en place un outil pour le chat pour que les gens puissent me mettre à disposition des fichiers téléchargeable. ^30mcfkkc state:built seen:#1 reason:"2026-12-24, the thread that built files handed over as a card"

@@ -3,6 +3,7 @@ import { HistoryEntry } from '@notrecode/plugin-host/contracts'
 import { ChangeResult, PluginStatus, PluginSummary as FullSummary } from '@notrecode/runtime/plugin-switch-contracts'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { Result, Schema, Struct } from 'effect'
+import { stepWords } from '../step-words.ts'
 
 /** As much of `PluginSummary` as a row reads; `core` and `hosts` may be left out by a host that predates them. */
 const PluginSummary = Schema.Struct({
@@ -30,7 +31,7 @@ const PluginDetail = Schema.Struct({
   config: Schema.NullOr(Schema.Json),
   requires: Schema.Array(Schema.String),
   settings: Schema.Struct({ installation: ScopeSettings, project: Schema.NullOr(ScopeSettings) }),
-  steps: Schema.Array(Schema.Struct({ title: Schema.String, status: Schema.String, hint: Schema.String })),
+  steps: Schema.Array(Schema.Struct({ title: Schema.String, status: Schema.String, hint: Schema.String, note: Schema.optionalKey(Schema.String) })),
 })
 
 /** One `plugins.history` entry: an attempt to serve a set of plugin files, and what it holds. */
@@ -125,7 +126,7 @@ const infoText = (output: Schema.Json): string => {
     `settings: installation ${scopeText(detail.settings.installation)}${
       detail.settings.project === null ? '' : ` · project ${scopeText(detail.settings.project)}`
     }`,
-    ...(detail.steps.length === 0 ? [] : ['onboarding:', ...detail.steps.map(step => ` ${step.status} ${step.title} — ${step.hint}`)]),
+    ...(detail.steps.length === 0 ? [] : ['onboarding:', ...detail.steps.map(step => ` ${step.status} ${step.title} — ${stepWords(step)}`)]),
     ...detail.diagnostics,
   ].join('\n')
 }

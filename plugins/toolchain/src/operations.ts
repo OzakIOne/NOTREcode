@@ -1,4 +1,4 @@
-import { CallerGrant, callerRootedAtOwner, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CallerGrant, callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Effect, Option } from 'effect'
 import type { ChildProcessSpawner } from 'effect/process'
 import { type ToolchainPlan, type ToolchainUpgrade, ToolchainUpgradeRefused, toolchainUpgrade } from './contracts.ts'
@@ -40,7 +40,7 @@ const personOnly = Effect.gen(function* () {
     `only a person at this installation may upgrade its tools (${participant.kind} ${participant.id} asked)`,
     'Run `notre toolchain upgrade <tool>` yourself; `notre toolchain plan` shows what it would run.',
   )
-  if (participant.kind !== 'human') return yield* refusal
+  if (!Participants.actsAsPerson(participant)) return yield* refusal
   if (yield* callerRootedAtOwner) return
   if ((yield* CallerGrant)?.has(toolchainUpgrade.id) === true) return
   return yield* refusal

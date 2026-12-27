@@ -80,7 +80,8 @@ ran (a one-shot `notre goals create`, a crash) still continues the goal in the n
 (`run:<id>:<state>`) and `goals.continue`'s own bookkeeping make each turn count once.
 
 **Budgets.** `maxCostMicros` creates a `trigger`-scoped budget `goal-<id8>` on the goal's trigger (window `total`), so
-every round (started by the trigger) counts against it; only a person can create one (budgets' rule). Any guard that
+every round (started by the trigger) counts against it; only a person can create one (budgets' rule), and with members
+whoever may steer the goal's thread: `budgets.threadOf` names that thread for the trigger. Any guard that
 refuses a round, at `triggers.admit` (observed here), at `agent.run` or inside the turn, pauses the goal with its reason
 instead of letting it silently stop. `maxRounds` is the goal's own round budget.
 

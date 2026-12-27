@@ -342,3 +342,27 @@ describe('one working signal while a call waits for approval (dogfood 2026-12-04
     assert.deepStrictEqual(ThreadPanelPart.update(fresh, lifecycle('running')).model.threadView.toolStatus, { c1: 'approval' }, 'only the answer moves it')
   })
 })
+
+describe('a run parked until an event arrives is not at work', () => {
+  const waitingRun = (pendingWait: { key: string; kind: 'event' | 'child'; until: null; event: string | null }) => {
+    const panel = ThreadPanelPart.init().model
+    const running = {
+      ...panel,
+      runControl: { ...RunControlPart.init('run-1'), state: 'running' },
+      threadView: { ...panel.threadView, threadId: 't1', runId: 'run-1', busy: true },
+    }
+    const event = { _tag: 'Lifecycle' as const, state: 'waiting' as const, reason: null, pendingApproval: null, pendingWait }
+    return ThreadPanelPart.update(
+      running,
+      ThreadPanelMessage.GotRunControlMessage({ message: RunControlMessage.ReceivedRunEvent({ event: { cursor: 1, runId: 'run-1', at: 1, event } }) }),
+    ).model.threadView
+  }
+
+  it('the timeline draws no Working clock while a review waits for its decision', () => {
+    assert.isTrue(waitingRun({ key: 'wait:1', kind: 'event', until: null, event: 'review:run-1-r1' }).waitingOut)
+  })
+
+  it('a wait for a child run keeps it: the child works', () => {
+    assert.isFalse(waitingRun({ key: 'wait:2', kind: 'child', until: null, event: null }).waitingOut)
+  })
+})

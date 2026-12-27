@@ -42,6 +42,15 @@ describe('feature map', () => {
     expect(findings[1]?.fix).toContain('Add it to the `threads` row (line 7)')
   })
 
+  it('says which operation the fix leaves unwritten: two rows list operations of its group', () => {
+    const shared = map.replace('`usage.report` |', '`usage.report` `threads.side` |')
+    const operations = ['threads.create', 'threads.list', 'threads.pin', 'threads.side', 'usage.report', 'lanterns.light']
+    const findings = FeatureMap.compare({ rows: FeatureMap.parse(shared).rows, operations, written: FeatureMap.written({ text: shared, operations }) })
+    expect(findings.map(finding => finding.kind)).toEqual(['unmapped', 'by-hand'])
+    expect(findings[1]?.message).toBe('`threads.pin` is registered but in no row, and `map --fix` does not write it (rows with `threads.*`: threads, usage)')
+    expect(findings[1]?.fix).toContain('Add it to the `threads` row (line 7) by hand')
+  })
+
   it('groups the unmapped operations of one namespace into one finding', () => {
     const rows = FeatureMap.parse(map).rows
     const findings = FeatureMap.compare({ rows, operations: ['threads.create', 'threads.list', 'usage.report', 'goals.create', 'goals.list'] })

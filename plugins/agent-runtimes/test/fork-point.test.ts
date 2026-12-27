@@ -35,7 +35,13 @@ describe('where a copy of a session is cut', () => {
 })
 
 describe('whose session a marker names', () => {
-  const thread = (over: Partial<Pick<Thread, 'forkedFrom' | 'importedFrom'>>) => ({ id: 't1', forkedFrom: null, importedFrom: null, ...over })
+  const thread = (over: Partial<Pick<Thread, 'createdAt' | 'forkedFrom' | 'importedFrom'>>) => ({
+    id: 't1',
+    createdAt: 1,
+    forkedFrom: null,
+    importedFrom: null,
+    ...over,
+  })
   const marker = (thread: string | null, seq = 2, at = 5) => ({ thread, seq, at })
 
   it('reads the thread the marker names', () => {
@@ -47,9 +53,14 @@ describe('whose session a marker names', () => {
     const forked = thread({ forkedFrom: { threadId: 'parent', seq: 3 } })
     assert.isTrue(ExternalThreadHistory.isInherited(marker(null, 3), forked))
     assert.isFalse(ExternalThreadHistory.isInherited(marker(null, 4), forked))
-    const imported = thread({ importedFrom: { threadId: 'parent', exportedAt: 10, messageIds: [] } })
+    const imported = thread({ importedFrom: { threadId: 'parent', exportedAt: 10 } })
     assert.isTrue(ExternalThreadHistory.isInherited(marker(null, 2, 10), imported))
     assert.isFalse(ExternalThreadHistory.isInherited(marker(null, 2, 11), imported))
     assert.isFalse(ExternalThreadHistory.isInherited(marker(null), thread({})))
+  })
+
+  it('takes a marker older than the thread itself for a copied one, also when nothing says any more where the thread came from', () => {
+    assert.isTrue(ExternalThreadHistory.isInherited(marker(null, 2, 5), thread({ createdAt: 6 })))
+    assert.isFalse(ExternalThreadHistory.isInherited(marker(null, 2, 6), thread({ createdAt: 6 })))
   })
 })

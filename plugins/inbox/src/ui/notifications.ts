@@ -52,7 +52,7 @@ export const InboxMessage = UiSchema.TaggedEnum({
   Answered: { item: Schema.String, index: Schema.Int },
   /** One choice of a question one choice answers (`choices`), answered in place. */
   ChoseAnswer: { item: Schema.String, index: Schema.Int },
-  /** The row's title: opens the thread it waits in (`page.thread.open`, the command Open runs). */
+  /** The row's title: opens the thread it waits in (`page.thread.open`, the command Open runs; a visual review opens over that thread, `page.agentloop.review.open`). */
   OpenedThread: { item: Schema.String, intent: Schema.optionalKey(Schema.Literals(['current', 'newTab', 'split'])) },
   OpenedRun: { runId: Schema.String },
   /** A long body drawn whole, or clamped again. */

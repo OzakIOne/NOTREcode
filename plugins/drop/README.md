@@ -72,8 +72,8 @@ envelope it cannot read.
   `secrets.set`, answer only `{ reference: 'secret:<ALIAS>', store, location }`, and clear the envelope. It fails closed
   with `no-secret-store` (nothing decrypted, nothing lost) when no secret store is loaded.
 
-Agents are refused on `drop.open` and `drop.accept` of a secret by an `admit` guard (`agent-refused`), unless
-`agentSecrets: true`; a text or file drop stays readable to them. The recipient always comes from `CurrentInvocation`,
+Only a person opens or accepts a secret: an `admit` guard refuses `drop.open` and `drop.accept` to every other caller
+(`agent-refused`), unless `agentSecrets: true`; a text or file drop stays readable to them. The recipient always comes from `CurrentInvocation`,
 never from input.
 
 ## Configuration (`drop` plugin options)

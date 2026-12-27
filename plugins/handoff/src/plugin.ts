@@ -341,6 +341,40 @@ export const handoffPlugin = (options: HandoffOptions = {}) =>
 
       const storedRoute = (thread: string) => resolveSetting({ key: routeSetting, threadId: thread, schema: Schema.Json, threadOnly: true })
 
+      /** The agent of the thread's latest turn, for an account-only handoff that keeps the same agent. */
+      const latestAgentOf = (thread: string) =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          if (Option.isNone(yield* Effect.option(kernel.operation(runsList.id)))) return undefined
+          const runs = yield* kernel
+            .invoke(runsList, { threadId: thread, limit: 1 })
+            .pipe(Effect.mapError(failure('runs.list', 'Check the thread id with threads.get.')))
+
+          return runs[0]?.agent?.id
+        })
+
+      /** Pins an account on a thread through `accounts.useForThread`, naming what to do next when it is refused. */
+      const pinAccount = (thread: string, account: string) =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          if (Option.isNone(yield* Effect.option(kernel.operation('accounts.useForThread'))))
+            return yield* new HandoffFailure({
+              message: 'accounts.useForThread failed: no accounts plugin is loaded',
+              hint: 'Turn on the ai-accounts plugin, or hand off without `to.account`.',
+            })
+          yield* kernel
+            .invokeEncoded('accounts.useForThread', { thread, account })
+            .pipe(
+              Effect.asVoid,
+              Effect.mapError(
+                describe(
+                  'pinning the account',
+                  'Pick an account `notre accounts list` prints, turn on the ai-accounts plugin, or hand off without `to.account`.',
+                ),
+              ),
+            )
+        })
+
       /**
        * The model the thread is set to moves with its new owner. A model left from the owner before refuses each turn
        * the new one starts, and its messages stay unread (2026-12-25: six threads moved from Codex to Claude Code).
@@ -394,9 +428,10 @@ export const handoffPlugin = (options: HandoffOptions = {}) =>
           if (first === null) return null
           const run = !first.started && parked.includes(first.runId) ? yield* startRun(thread, to, thread, { retry: true }) : first
           const kernel = yield* Kernel
+          const started = run !== null && run.started ? run : null
           const reason = `the thread went on with ${to.agent ?? to.model ?? 'another agent'}`
           yield* Effect.forEach(
-            run === null ? [] : parked.filter(runId => runId !== run.runId),
+            started === null ? [] : parked.filter(runId => runId !== started.runId),
             runId =>
               kernel
                 .invoke(runsCancel, { runId, reason })
@@ -510,10 +545,16 @@ export const handoffPlugin = (options: HandoffOptions = {}) =>
               hint: `Unarchive it (\`notre threads unarchive ${source.id}\`), or hand off with mode "summarize" to continue in a new thread.`,
             })
           if (input.mode === 'continue') yield* refuseElsewhere(source.id)
-          yield* checkAgent(input.to.agent)
           const messages = yield* messagesOf(source.id)
           const from = yield* fromOf(source.id, messages)
-          const to: AgentRef = { agent: input.to.agent ?? null, model: input.to.model ?? null }
+          const targetAgent = input.to.agent ?? (input.to.account === undefined ? undefined : (from?.agent ?? (yield* latestAgentOf(source.id)) ?? undefined))
+          if (input.to.account !== undefined && targetAgent === undefined)
+            return yield* new HandoffRefused({
+              message: `no agent is known for thread ${source.id}, so account ${input.to.account} has no agent to run`,
+              hint: 'Name the agent with to.agent, or run a turn on the thread first.',
+            })
+          yield* checkAgent(targetAgent)
+          const to: AgentRef = { agent: targetAgent ?? null, model: input.to.model ?? null }
           const at = yield* Clock.currentTimeMillis
           const throughSeq = messages.at(-1)?.seq ?? 0
           const id = WallClock.randomId()
@@ -525,6 +566,7 @@ export const handoffPlugin = (options: HandoffOptions = {}) =>
 
           if (input.mode === 'continue') {
             yield* refuseActiveTurn(source.id)
+            if (input.to.account !== undefined) yield* pinAccount(source.id, input.to.account)
             const handoff: Handoff = {
               id,
               mode: 'continue',
@@ -581,6 +623,7 @@ export const handoffPlugin = (options: HandoffOptions = {}) =>
                 )(error),
               ),
             )
+          if (input.to.account !== undefined) yield* pinAccount(target.id, input.to.account)
           yield* kernel
             .invoke(threadsLink, { threadId: target.id, parentId: source.id, kind: 'handoff', seq: throughSeq })
             .pipe(Effect.mapError(failure('threads.link', 'Load a threads plugin with threads.link (0.3.0 or later).')))

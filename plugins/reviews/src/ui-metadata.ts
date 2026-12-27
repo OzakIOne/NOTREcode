@@ -75,6 +75,17 @@ export const reviewCardItem = {
   source: { _tag: 'Island', module: '@notrecode/reviews/ui/review-card' },
 } satisfies UiContribution
 
+/** The review waiting for a decision, in the viewer's review sheet (`viewer.review`): progress, tests and the decisions. */
+export const reviewDecideItem = {
+  _tag: 'SlotItem',
+  plugin: 'reviews',
+  slot: 'viewer.review',
+  id: 'reviews.decide',
+  title: 'Review',
+  rank: 100,
+  source: { _tag: 'Island', module: '@notrecode/reviews/ui/review-decide' },
+} satisfies UiContribution
+
 const ReviewIdInput = Schema.Struct({ reviewId: Schema.NonEmptyString })
 
 /** The focused thread's reviews waiting for a decision, one palette row each (`reviews.list` with the thread). */

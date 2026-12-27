@@ -1,0 +1,30 @@
+{
+  "name": "@notrecode/browser-use",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./builtin": "./src/builtin.ts",
+    "./contracts": "./src/contracts.ts",
+    "./ui-metadata": "./src/ui-metadata.ts",
+    "./ui/session-card": "./src/ui/session-card.ts"
+  },
+  "dependencies": {
+    "@effect/ui": "catalog:",
+    "@notrecode/design": "workspace:*",
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/runs": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/threads": "workspace:*",
+    "@notrecode/web-plugin": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@notrecode/ui-scenes": "workspace:*"
+  },
+  "notrecode": {
+    "id": "browser-use"
+  }
+}

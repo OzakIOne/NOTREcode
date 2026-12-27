@@ -37,3 +37,28 @@ describe('the phone bar’s Inbox', () => {
     }).pipe(Effect.scoped),
   )
 })
+
+describe('a phone bar that holds New', () => {
+  it.effect('marks New on a new page, where the bar stays under the caret, and Threads on the list', () =>
+    Effect.gen(function* () {
+      const { element, root } = yield* bootPhone('local')
+      const zen = { places: ['threads', 'new', 'projects', 'search'], current: { threads: ['thread'] } }
+      root.send(ShellMessage.ReceivedPhoneBar({ phoneBar: Option.some(zen), search: 'screen' }))
+      root.send(ShellMessage.GotPanelsMessage({ message: LayoutMessage.OpenedPanel({ kind: 'thread', params: { threadId: '' } }) }))
+      yield* appeared(element, '#phone-nav[data-new-page] #phone-nav-new[aria-current="page"]')
+      assert.isNull(element.querySelector('#phone-nav-threads[aria-current]'), 'one place is marked')
+      root.send(ShellMessage.GotPanelsMessage({ message: LayoutMessage.OpenedPanel({ kind: 'threads', params: {} }) }))
+      yield* appeared(element, '#phone-nav:not([data-new-page]) #phone-nav-threads[aria-current="page"]')
+      assert.isNull(element.querySelector('#phone-nav-new[aria-current]'), 'New is not marked on the list')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('leaves today’s bar as it is on a new page', () =>
+    Effect.gen(function* () {
+      const { element, root } = yield* bootPhone('local')
+      root.send(ShellMessage.GotPanelsMessage({ message: LayoutMessage.OpenedPanel({ kind: 'thread', params: { threadId: '' } }) }))
+      yield* appeared(element, '#thread-view')
+      assert.isNull(element.querySelector('#phone-nav[data-new-page]'), 'the bar still steps aside for the keyboard')
+    }).pipe(Effect.scoped),
+  )
+})

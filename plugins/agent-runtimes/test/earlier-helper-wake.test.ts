@@ -11,7 +11,8 @@ import { runsList, runsRecover, RunStates } from '@notrecode/runs/contracts'
 import type { Runtime } from '@notrecode/runtime'
 import { usageRecord } from '@notrecode/runtime-contracts/usage'
 import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
-import { Effect, FileSystem, Option, Path, Schedule, type Scope, Stream } from 'effect'
+import { usageCheck } from '@notrecode/usage/contracts'
+import { Clock, Effect, FileSystem, Option, Path, Schedule, type Scope, Stream } from 'effect'
 import { ChildProcess } from 'effect/process'
 import { KeeperClient } from '../src/keeper/client.ts'
 import { decodeClientFrame, encodeKeeperEnd, encodeKeeperFrame, encodeKeeperRecord, encodeSpoolEntry, type KeeperEnd, socketLines } from '../src/keeper/wire.ts'
@@ -558,8 +559,8 @@ describe('a wake of the present helper', () => {
   )
 })
 
-/** What the CLI prints when it answers a job's end by itself: `spent` is what its process has counted so far. */
-const ownAnswer = (spent: { readonly ms: number; readonly outputTokens: number; readonly row: number }) => {
+/** What the CLI prints when it answers a job's end by itself: `spent` is what its process has counted so far, `row` what this answer alone took. */
+const ownAnswer = (spent: { readonly ms: number; readonly outputTokens: number; readonly row?: number }) => {
   const counted = (outputTokens: number) => ({ 'claude-opus-5-5': { inputTokens: 5, outputTokens } })
 
   return [
@@ -573,7 +574,7 @@ const ownAnswer = (spent: { readonly ms: number; readonly outputTokens: number; 
       session_id: 'cli-session',
       duration_api_ms: spent.ms,
       modelUsage: counted(spent.outputTokens),
-      model_usage_since_last_result: counted(spent.row),
+      ...(spent.row === undefined ? {} : { model_usage_since_last_result: counted(spent.row) }),
       origin: { kind: 'task-notification' },
     },
   ].map(line => JSON.stringify(line))
@@ -621,6 +622,34 @@ describe('a turn the session starts by itself', () => {
         }),
       )
       assert.deepStrictEqual(rows, [{ outputTokens: 40, outputMs: 500 }])
+    }),
+  )
+
+  // The check of 2026-12-27 found 3 of about 80 wrong calls: its own test data named both by one id, which no turn does.
+  live('stores a total and a call that the search for twice-counted calls finds together', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const wrong = yield* during(
+        optionsOf(dirs),
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const threadId = yield* newThread
+          const dayNow = Effect.map(Clock.currentTimeMillis, at => new Date(at).toISOString().slice(0, 10))
+          const from = yield* dayNow
+          // The first answer says what it took; the second only repeats what the process counted, as a resumed one did.
+          yield* present(dirs, [...ownAnswer({ ms: 500, outputTokens: 40, row: 40 }), ...ownAnswer({ ms: 1_500, outputTokens: 900 })])
+          yield* leaveWake(dirs, { threadId, cli: process.pid, after: 0 })
+          yield* recover
+          const check = Effect.flatMap(dayNow, to => Effect.forEach(new Set([from, to]), days => kernel.invoke(usageCheck, { days })))
+          const checks = yield* eventually(check, answers => answers.reduce((sum, { checked }) => sum + checked, 0) === 2)
+
+          return checks.flatMap(answer => answer.wrong)
+        }),
+      )
+      assert.deepStrictEqual(
+        wrong.map(({ fault, certainty, recorded }) => ({ fault, certainty, outputTokens: recorded.outputTokens })),
+        [{ fault: 'resumed-total', certainty: 'proven', outputTokens: 900 }],
+      )
     }),
   )
 })

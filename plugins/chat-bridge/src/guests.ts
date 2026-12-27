@@ -1,3 +1,4 @@
+import { type Participant, Participants } from '@notrecode/kernel/invocation'
 import { flow, Option, Schema } from 'effect'
 import { Base64 } from 'effect/encoding'
 import type { ChatGuestRights } from './contracts.ts'
@@ -52,6 +53,10 @@ export class ChatGuests {
    */
   static readonly subject = (platform: string, user: string): string | undefined =>
     platformSegment.test(platform) && userSegment.test(user) ? `bridge:${platform}:${user}` : undefined
+
+  /** Whether a participant is a chat person this installation's bridge brought in, speaking for themselves. */
+  static readonly isGuest = (participant: Participant) =>
+    Participants.actsAsPerson(participant) && participant.installation === undefined && participant.id.startsWith('bridge:')
 
   /** The participants operation that stores a guest's display name, so no screen shows the raw platform id (M50). */
   static readonly nameOperation = 'participants.setFor'

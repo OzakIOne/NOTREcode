@@ -15,7 +15,8 @@
   },
   "scripts": {
     "gen": "node src/bin/sdk-gen.ts",
-    "build": "node build.ts"
+    "build": "node build.ts",
+    "pack": "node pack.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",

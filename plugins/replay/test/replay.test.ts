@@ -235,10 +235,10 @@ const recordInterruption = Effect.gen(function* () {
   // A gated tool holds the turn open, so the run is in flight when Ctrl+C asks it to stop.
   yield* frames.until(seen => seen.model.run?.state === 'running' && seen.text.includes('demo.wait'))
   yield* term.bytes('\u0003')
-  yield* frames.until(seen => seen.model.notice === 'interrupting')
+  yield* frames.until(seen => seen.model.notice === 'stopping')
   // The answer is still held: this boundary is recorded after the Ctrl+C and before it.
   yield* term.resize(90, 30)
-  yield* frames.until(seen => seen.model.width === 90 && seen.model.notice === 'interrupting')
+  yield* frames.until(seen => seen.model.width === 90 && seen.model.notice === 'stopping')
   yield* Deferred.succeed(release, undefined)
   yield* frames.until(seen => seen.model.notice === 'interrupted')
   // A running tool finishes before its turn ends (`agent.interrupt`), so the gate opens once the answer is on screen.
@@ -296,11 +296,11 @@ describe('replay', () => {
           const replay = yield* tuiReplay({ loop: tuiLoop, archive, operations: tuiOperations })
           const run = yield* replay.run()
           assert.strictEqual(framesText(run), declared, 'the replay reached every declared cell frame')
-          // 80x24 first, 120x40 after the resize, and the click landed on the thread the frame drew: opening the thread
-          // reloads its context, which is the second `ContextLoaded` the fold produces.
+          // 80x24 first, 120x40 after the resize, and the click landed on the thread the frame drew. The context loads
+          // when the message creates the thread, again when its turn ends, and a third time because the click opens it.
           assert.isTrue(run.frames.some(frame => frame.width === 80 && frame.height === 24))
           assert.isTrue(run.frames.some(frame => frame.width === 120 && frame.height === 40))
-          assert.strictEqual(run.produced.filter(tag => tag === 'ContextLoaded').length, 2, 'the click reopened the thread')
+          assert.strictEqual(run.produced.filter(tag => tag === 'ContextLoaded').length, 3, 'the click reopened the thread')
           assert.isTrue(run.transcript.includes('CreateThread'), 'the typed message created the thread')
           // The paste is one recorded input, injected as a paste rather than re-decoded from bytes the replay never saw.
           assert.deepStrictEqual(
@@ -386,7 +386,7 @@ describe('replay', () => {
           // The fold draws one frame per recorded input: this is the one it drew before the boundary input.
           const beforeBoundary = full.frames[replay.records.filter(record => record.kind === 'ui-input' && record.seq < boundary.seq).length]
           assert.isDefined(beforeBoundary, 'the fold drew the boundary frame')
-          assert.include(beforeBoundary?.text ?? '', 'interrupting', 'the pre-reply frame survives the fold')
+          assert.include(beforeBoundary?.text ?? '', 'stopping', 'the pre-reply frame survives the fold')
           assert.strictEqual(full.produced.filter(tag => tag === 'Notice').length, 1, 'the interrupted notice lands exactly once')
           assert.isTrue(Option.isNone(full.endedAt), 'the whole run ended at a boundary, not on a missing answer')
 
@@ -398,7 +398,7 @@ describe('replay', () => {
             full.frames.slice(0, seeked.frames.length).map(frame => frame.bytes),
             'a seek across the boundary equals the frames the full run drew',
           )
-          assert.include(seeked.frames.at(-1)?.text ?? '', 'interrupting', 'the prefix ends on the pre-reply frame')
+          assert.include(seeked.frames.at(-1)?.text ?? '', 'stopping', 'the prefix ends on the pre-reply frame')
           assert.strictEqual(seeked.produced.filter(tag => tag === 'Notice').length, 0, 'the prefix borrows no future notice')
           assert.isTrue(Option.isNone(seeked.endedAt), 'the prefix ends where it was cut, not on a call whose answer sits past it')
         }),

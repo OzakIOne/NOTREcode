@@ -14,6 +14,7 @@ quote and a comment.
 | `annotations.watch`   | The drafts, then every change, and each passage `annotations.reveal` asks to show.                                             |
 | `annotations.reveal`  | Every view of the thread the caller has open scrolls to the passage and washes it for a moment.                                |
 | `annotations.send`    | Posts every draft as one message to the thread, another one (`to`) or a new one (`to: "new"`), and starts the turn there.      |
+| `annotations.sent`    | The caller's sent annotations of a thread, with the agent reply that answered each when one can be told for sure.              |
 | `annotations.discuss` | Sends every draft to the thread's people, never the agent: each becomes a discussion (comments) on its `path:line` or message. |
 
 A draft quotes a passage of the thread, or lines of a workspace file (`path`, `startLine`, `endLine`): the Files panel's

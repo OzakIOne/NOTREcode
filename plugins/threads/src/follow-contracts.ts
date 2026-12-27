@@ -104,11 +104,10 @@ export const Millis = Schema.Int
 export const ThreadFork = Schema.Struct({ threadId: Schema.String, seq: Seq })
 export type ThreadFork = typeof ThreadFork.Type
 
-/** Where an imported thread came from, kept as metadata: the source thread, its messages and the export time. */
+/** Where an imported thread came from, kept as metadata: the source thread and the export time. */
 export const ThreadImport = Schema.Struct({
   threadId: Schema.String,
   exportedAt: Millis,
-  messageIds: Schema.Array(Schema.String),
 })
 export type ThreadImport = typeof ThreadImport.Type
 
@@ -150,9 +149,14 @@ const droppedBytes = Schema.optionalKey(
 export const MessagePart = Schema.Union([
   /**
    * `audience: 'agent'` is text the agent reads but the timeline does not draw: context a plugin adds to a person's
-   * message (a card's unsent values), which would only clutter their own bubble.
+   * message (a card's unsent values), which would only clutter their own bubble. `redacted` is what a reader who may not
+   * approve the thread's tool calls gets in place of `text`, for a text that names what those calls ran.
    */
-  Schema.TaggedStruct('Text', { text: Schema.String, audience: Schema.optionalKey(Schema.Literal('agent')) }),
+  Schema.TaggedStruct('Text', {
+    text: Schema.String,
+    audience: Schema.optionalKey(Schema.Literal('agent')),
+    redacted: Schema.optionalKey(Schema.String),
+  }),
   Schema.TaggedStruct('ToolCall', { callId: Schema.String, tool: Schema.String, input: Schema.Json, dropped: droppedBytes }),
   Schema.TaggedStruct('ToolResult', { callId: Schema.String, output: Schema.Json, isError: Schema.Boolean, dropped: droppedBytes }),
   Schema.TaggedStruct('AttachmentRef', {
@@ -297,9 +301,12 @@ const resumeCursor = Schema.optionalKey(Schema.String)
 export const ThreadsEvent = Schema.Union([
   Schema.TaggedStruct('Snapshot', { threads: Schema.Array(Thread), cursor: revisionCursor, resumeCursor }),
   Schema.TaggedStruct('Upserted', { thread: Thread, cursor: revisionCursor, resumeCursor }),
-  /** The thread left the watched set (archived while `includeArchived` is false). */
+  /** The thread left the watched set: archived while `includeArchived` is false, given a folder while `project` is `''`, or purged. */
   Schema.TaggedStruct('Removed', { thread: Schema.String, cursor: revisionCursor, resumeCursor }),
-  /** `since` is older than the history the server keeps: what the client holds is stale, and a fresh `Snapshot` follows. */
+  /**
+   * What the client holds is stale, and a fresh `Snapshot` follows: `since` is older than the history the server keeps, or
+   * the caller may now read threads the changes never told them about.
+   */
   Schema.TaggedStruct('Gone', {}),
   /** Changes outside the watched set moved the history on: the cursor to resume from, so a quiet scope never falls out of it. */
   Schema.TaggedStruct('Bookmark', { cursor: Schema.String, resumeCursor }),
@@ -417,6 +424,9 @@ export const messagesList = defineOperation({
     correlationId: Schema.optionalKey(Schema.String).annotate({
       description: 'Only the messages posted under this correlation id (an idempotency key).',
     }),
+    runIds: Schema.optionalKey(Schema.Array(Schema.String.check(Schema.isNonEmpty())).check(Schema.isMaxLength(100))).annotate({
+      description: 'Only the messages these runs posted, under the run id itself or a key that starts with it (`<run id>/…`, `<run id>:…`).',
+    }),
     extension: Schema.optionalKey(Schema.String).annotate({
       description: 'Only messages with an extension part of this kind.',
     }),
@@ -449,9 +459,12 @@ export const messagesList = defineOperation({
 
 export const MessagesEvent = Schema.Union([
   /**
-   * The thread's newest page, or the first page after the input cursor when the watch resumes; what is left of a long
-   * absence follows as deltas. `cursor` is the seq to resume from. `earlier` is the seq to page backwards from
-   * (`messages.list` with `order: "desc"` and this cursor); null at the thread's first message, absent on a resume.
+   * The thread's newest page, or what came after the input cursor when the watch resumes. `cursor` is the seq to resume
+   * from. A resume without `tail` gets the first page it missed, and the rest follows as deltas: nothing is left out. A
+   * resume with `tail` gets the newest page of what it missed. `earlier` is the seq to page backwards from
+   * (`messages.list` with `order: "desc"` and this cursor); null at the thread's first message; absent when the
+   * snapshot joins what the reader holds, and then it says nothing of what is older. An `earlier` past the input cursor
+   * means messages between the two were left out: drop what is held, or read them.
    */
   Schema.TaggedStruct('Snapshot', { thread: Schema.String, messages: Schema.Array(Message), cursor: Seq, earlier: Schema.optionalKey(Schema.NullOr(Seq)) }),
   Schema.TaggedStruct('Delta', { message: Message, cursor: Seq }),
@@ -463,14 +476,14 @@ export const messagesWatch = defineOperation({
   kind: 'subscription',
   exposure: ['default', 'guest'],
   description:
-    'Live view of a thread: a snapshot of its newest messages, then one delta per new message. Reconnect with the last `cursor` received to resume without gaps or duplicates; a long absence arrives page by page.',
+    'Live view of a thread: a snapshot of its newest messages, then one delta per new message. Reconnect with the last `cursor` received to resume without gaps or duplicates; a long absence arrives page by page, or as its newest page alone with `tail`. Fails with ThreadNotFound when the thread is purged.',
   input: Schema.Struct({
     thread: Schema.String,
     cursor: Schema.optionalKey(Seq),
     tail: Schema.optionalKey(
       Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 5000 })).annotate({
         description:
-          'Open on the newest N messages (default 50 without `cursor`). The snapshot then carries `earlier`, the seq to page backwards from with `messages.list`.',
+          'Open on the newest N messages (default 50 without `cursor`). The snapshot then carries `earlier`, the seq to page backwards from with `messages.list`; with a `cursor`, only when more than N came after it.',
       }),
     ),
     view: Schema.optionalKey(Schema.Literals(['full', 'page', 'outline'])).annotate({

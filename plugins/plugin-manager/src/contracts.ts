@@ -114,6 +114,8 @@ export const OnboardingStepStatus = Schema.Struct({
   unattended: Schema.Literals(['run', 'leave']),
   hint: Schema.String,
   command: Schema.NullOr(Schema.String),
+  /** What to know about the command, said after it while the step is left to do. */
+  note: Schema.optionalKey(Schema.String),
   /**
    * What the check's operation answered at the path it reads, when the step is not done: setup reports the value it saw
    * when its action ran and the check still fails, so the user sees the state instead of guessing at it.
@@ -792,6 +794,7 @@ export const installationUpdates = defineOperation({
 export const installationWatch = defineOperation({
   id: 'installation.watch',
   kind: 'subscription',
+  onGenerationChange: 'restart',
   exposure: ['ui'],
   description:
     'Each time what `installation.updates` answers may have moved, with when it was seen: a fetch, an update or local changes set aside or dropped here, or a ref of the checkout moved by anyone (a `git fetch` in another workspace of the same repository, a commit). What a live view follows to read `installation.updates` again. Changes nothing.',
@@ -1146,10 +1149,12 @@ export const RevertedItem = Schema.Struct({
   /**
    * `removed`: the pack added it; `restored`: the pack changed it and the previous value is back; `patched`: the switch
    * the pack changed is back and every other value of it keeps what changed since; `kept`: it was left as it is (a preset
-   * never disables a plugin), or it failed (see `reason`).
+   * never disables a plugin, or every value it set was changed since), or it failed (see `reason`).
    */
   outcome: Schema.Literals(['removed', 'restored', 'patched', 'kept']),
   reason: Schema.NullOr(Schema.String),
+  /** Config keys (and `enabled` for the switch) changed since a preset applied them; names only, never values. */
+  edited: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 export type RevertedItem = typeof RevertedItem.Type
 
@@ -1176,7 +1181,12 @@ export const packsRemove = defineOperation({
     "Undo an installed pack: remove each item it added and restore each item it changed (plugins, config, agents, skills, MCP servers, triggers, prompts), newest first, then delete its installation record. `restore` says what puts an option back: `restored` writes the value from the installation record as it was before the pack (default, the whole option is the pack's); `patched` puts back only the option the pack changed and keeps what changed since, and a switch the pack turned on that the record shows was off is left as it is (`kept`: a preset never disables a plugin) unless `choices` names it as `restored`. Destructive: requires confirm: true. Runs only when the user asked.",
   input: Schema.Struct({
     name: Schema.String,
-    restore: Schema.optionalKey(Schema.Literals(['patched', 'restored'])),
+    restore: Schema.optionalKey(
+      Schema.Literals(['patched', 'restored']).annotate({
+        description:
+          '`restored` (default) writes the recorded value from before the pack back, edited ones too; `patched` puts back only the option the pack changed and keeps what changed since.',
+      }),
+    ),
     /** Per option, which strategy undoes it; defaults to `restore`. */
     choices: Schema.optionalKey(Schema.Array(PresetChoice)),
     confirm: Schema.Literal(true),
@@ -1252,6 +1262,7 @@ export type PresetSummary = typeof PresetSummary.Type
 export const presetsList = defineOperation({
   id: 'presets.list',
   kind: 'query',
+  exposure: ['admin'],
   description:
     'The named presets (essentials, daily, team) and the built-in packs they apply: one sentence each, their version, the plugins they switch and whether each one is applied. Changes nothing.',
   input: Schema.Struct({}),
@@ -1275,6 +1286,7 @@ export type PresetPlan = typeof PresetPlan.Type
 export const presetsPreview = defineOperation({
   id: 'presets.preview',
   kind: 'query',
+  exposure: ['admin'],
   description:
     'What applying a preset would add, change, leave unchanged or skip, item by item; the unchanged switches are listed too, so the exact set is the answer. `token` is the one previews.apply and previews.install take. Changes nothing: no plugin is disabled and no switch is removed.',
   input: Schema.Struct({ name: Schema.String, ...Scope }),
@@ -1285,17 +1297,60 @@ export const presetsPreview = defineOperation({
 export const presetsApply = defineOperation({
   id: 'presets.apply',
   kind: 'mutation',
+  exposure: ['admin'],
   description:
-    "Apply a named preset (a pack: plugins, switches and config in one reload) after previewing it with presets.preview: `choices` answers who applies a write it would need to undo (`patched`: edit the live config in place, so the preset's other values survive; `restored`: remove the preset installation and restore the values it changed, whatever changed since). Default `patched`; a preset never disables a plugin. Refuses when what it previewed changed since (`token`): preview again. Idempotent: an unchanged preset applies nothing. Requires confirm: true. Runs only when the user asked.",
+    'Apply a named preset (a pack: plugins, switches and config in one reload) after previewing it with presets.preview. A preset sets only the config keys it names: every other key a plugin has stays, and presets.leave puts back those keys alone. Refuses when what it previewed changed since (`token`): preview again. Idempotent: an unchanged preset applies nothing. Requires confirm: true. Runs only when the user asked.',
   input: Schema.Struct({
     name: Schema.String,
     ...Scope,
-    choices: Schema.optionalKey(Schema.Array(PresetChoice)),
     /** The `token` presets.preview returned for this preset: applying refuses when what it saw changed since. */
     token: Schema.optionalKey(Schema.String),
     confirm: Schema.Literal(true),
   }),
   output: PackApplyResult,
+  error: PluginManagerError,
+})
+
+/** What leaving a preset answers: the preview (no confirm) or the undo `packs.remove` wrote. */
+export const PresetLeaveResult = Schema.Struct({
+  pack: Schema.String,
+  /** Every item going back, with its outcome under the strategy the call used. */
+  items: Schema.Array(RevertedItem),
+  /** Files written; empty for a preview. */
+  files: Schema.Array(FileChange),
+  /** The reload a write built; null for a preview or when nothing changed. */
+  generation: Schema.NullOr(GenerationChange),
+})
+export type PresetLeaveResult = typeof PresetLeaveResult.Type
+
+export const presetsActive = defineOperation({
+  id: 'presets.active',
+  kind: 'query',
+  exposure: ['ui'],
+  description:
+    'The names of the presets that are on: every preset whose switches and config this installation holds now, built-in and declared ones alike. `name` asks about that one alone. Changes nothing.',
+  input: Schema.Struct({ name: Schema.optionalKey(Schema.String.annotate({ description: 'Ask about this preset alone (`zen`).' })) }),
+  output: Schema.Array(Schema.String),
+  error: PluginManagerError,
+})
+
+export const presetsLeave = defineOperation({
+  id: 'presets.leave',
+  kind: 'mutation',
+  exposure: ['admin'],
+  description:
+    "Leave a preset by putting back what it changed: without `confirm` it answers the preview (every item, with what leaving does to it and any keys changed since in `edited`) and writes nothing; with `confirm: true` it removes the preset's installation record and undoes it as `packs.remove` does. `restore` defaults to `unedited`: each config key the preset set goes back to what was there before only while it still holds the value the preset applied, and a switch the preset set goes back only while it still holds that switch, so changes made since stay; `restored` puts every value and switch the preset changed back, edited ones too; `patched` keeps later edits to other keys and leaves a plugin the preset switched on. Runs only when the user asked.",
+  input: Schema.Struct({
+    name: Schema.String.annotate({ description: 'The preset to leave (`zen`); `notre presets active` names the ones that are on.' }),
+    restore: Schema.optionalKey(
+      Schema.Literals(['unedited', 'restored', 'patched']).annotate({
+        description:
+          '`unedited` (default) puts back only what still holds the value the preset set, so edits made since stay; `restored` puts back every value the preset changed, edited ones too; `patched` keeps later edits to other keys and leaves a switch the preset turned on.',
+      }),
+    ),
+    confirm: Schema.optionalKey(Schema.Literal(true)),
+  }),
+  output: PresetLeaveResult,
   error: PluginManagerError,
 })
 
@@ -1344,6 +1399,9 @@ export const onboardingStatus = defineOperation({
     plugin: Schema.optionalKey(Schema.String.annotate({ description: 'Only this plugin’s onboarding steps.' })),
     required: Schema.optionalKey(
       Schema.Boolean.annotate({ description: 'Leave out the optional steps, whose checks may scan the catalog or run each official CLI.' }),
+    ),
+    own: Schema.optionalKey(
+      Schema.Boolean.annotate({ description: 'For every plugin at once: also the steps a plugin keeps out of the first run, as its own page shows them.' }),
     ),
   }),
   output: OnboardingReport,
@@ -1861,6 +1919,8 @@ export const operations = [
   presetsList,
   presetsPreview,
   presetsApply,
+  presetsLeave,
+  presetsActive,
   presetsInstallPreview,
   presetsInstall,
   onboardingStatus,

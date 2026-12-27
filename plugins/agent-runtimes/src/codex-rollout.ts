@@ -1,7 +1,7 @@
 import type { ExternalEvent } from '@notrecode/agent-runtime-contracts/events'
 import { codexProtocolId } from '@notrecode/agent-runtime-contracts/ids'
-import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
-import { Spend } from './spend.ts'
+import { Duration, Effect, FileSystem, Option, Path, Schedule, Schema, Stream } from 'effect'
+import { Spend } from '@notrecode/agent-runtime-contracts/spend'
 
 const TokenCount = Schema.Struct({
   type: Schema.Literal('event_msg'),
@@ -15,6 +15,9 @@ const TokenCount = Schema.Struct({
         cache_write_input_tokens: Schema.optionalKey(Schema.Number),
         output_tokens: Schema.Number,
       }),
+      /** The latest request alone; its input is the whole prompt, cached reads included. */
+      last_token_usage: Schema.optionalKey(Schema.NullOr(Schema.Struct({ input_tokens: Schema.Number }))),
+      model_context_window: Schema.optionalKey(Schema.NullOr(Schema.Number)),
     }),
   }),
 })
@@ -29,7 +32,21 @@ const TurnEdge = Schema.Struct({
 })
 const decodeTurnEdge = Schema.decodeUnknownOption(Schema.fromJsonString(TurnEdge))
 
-/** The end of a rollout read for its last turn: a long session's file has hundreds of megabytes. */
+/** What the agent said; `phase` tells its answer from what it says along the way. */
+const AgentMessage = Schema.Struct({
+  type: Schema.Literal('event_msg'),
+  payload: Schema.Struct({
+    type: Schema.Literal('item_completed'),
+    item: Schema.Struct({
+      type: Schema.Literal('AgentMessage'),
+      phase: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      content: Schema.Array(Schema.Struct({ text: Schema.String })),
+    }),
+  }),
+})
+const decodeAgentMessage = Schema.decodeUnknownOption(Schema.fromJsonString(AgentMessage))
+
+/** The end of a rollout, read before anything else of it: a long session's file has hundreds of megabytes. */
 const tailBytes = 256 * 1024
 
 const newestFirst = (names: ReadonlyArray<string>) => names.toSorted().toReversed()
@@ -56,37 +73,56 @@ const rolloutOf = Effect.fn('codex rollout file')(function* (input: { readonly c
   return Option.none<string>()
 })
 
+/** The text of a rollout from `offset` on. */
+const textFrom = Effect.fnUntraced(function* (file: string, offset: number) {
+  const fs = yield* FileSystem.FileSystem
+
+  return yield* fs.stream(file, { offset }).pipe(Stream.decodeText(), Stream.mkString)
+})
+
+/** The newest running total in a piece of a rollout. */
+const newestTotal = (text: string) => {
+  const lines = text.split('\n')
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const decoded = Option.getOrUndefined(decodeTokenCount(lines[index] ?? ''))
+    if (decoded !== undefined) return decoded.payload.info.total_token_usage
+  }
+
+  return null
+}
+
 /**
  * The session's running total as its rollout last recorded it. `codex exec --json` reports usage only on
  * `turn.completed`: a turn that fails (a usage limit, a dropped stream) or is killed spent tokens its stream never names
  * (recorded, codex-cli 0.179: 23.8M input tokens of a failed turn, absent from usage). Same session ledger as
  * `turn.completed`, so only what grew since the last reading is new.
+ *
+ * Codex writes a total after every model response, so the end of the file has it; the whole file is read only when a
+ * single answer longer than that end came after the last total.
  */
 const sessionSpent = Effect.fn('codex rollout spend')(function* (input: { readonly codexHome: string; readonly sessionId: string }) {
   const fs = yield* FileSystem.FileSystem
   const file = yield* rolloutOf(input)
   if (Option.isNone(file)) return Option.none<ExternalEvent>()
-  const text = yield* fs.readFileString(file.value).pipe(Effect.option)
-  if (Option.isNone(text)) return Option.none<ExternalEvent>()
-  const lines = text.value.split('\n')
-  for (let index = lines.length - 1; index >= 0; index -= 1) {
-    const decoded = decodeTokenCount(lines[index] ?? '')
-    if (Option.isNone(decoded)) continue
-    const total = decoded.value.payload.info.total_token_usage
-    return Option.some<ExternalEvent>({
-      _tag: 'Usage',
-      provider: codexProtocolId,
-      model: null,
-      inputTokens: Math.trunc(total.input_tokens),
-      outputTokens: Math.trunc(total.output_tokens),
-      cachedTokens: Math.trunc(total.cached_input_tokens),
-      ...Spend.cacheWrites(total.cache_write_input_tokens),
-      costMicros: 0,
-      ledger: 'session',
-    })
-  }
+  const total = yield* Effect.gen(function* () {
+    const offset = Math.max(0, Number((yield* fs.stat(file.value)).size) - tailBytes)
+    const recent = newestTotal(yield* textFrom(file.value, offset))
 
-  return Option.none<ExternalEvent>()
+    return recent === null && offset > 0 ? newestTotal(yield* textFrom(file.value, 0)) : recent
+  }).pipe(Effect.orElseSucceed(() => null))
+  if (total === null) return Option.none<ExternalEvent>()
+
+  return Option.some<ExternalEvent>({
+    _tag: 'Usage',
+    provider: codexProtocolId,
+    model: null,
+    inputTokens: Math.trunc(total.input_tokens),
+    outputTokens: Math.trunc(total.output_tokens),
+    cachedTokens: Math.trunc(total.cached_input_tokens),
+    ...Spend.cacheWrites(total.cache_write_input_tokens),
+    costMicros: 0,
+    ledger: 'session',
+  })
 })
 
 /**
@@ -99,7 +135,7 @@ const lastTurn = Effect.fn('codex rollout last turn')(function* (input: { readon
   const file = yield* rolloutOf(input)
   if (Option.isNone(file)) return null
   const size = Number((yield* fs.stat(file.value)).size)
-  const text = yield* fs.stream(file.value, { offset: Math.max(0, size - tailBytes) }).pipe(Stream.decodeText(), Stream.mkString)
+  const text = yield* textFrom(file.value, Math.max(0, size - tailBytes))
   let turnId: string | null = null
   for (const line of text.split('\n').toReversed()) {
     if (turnId === null) {
@@ -126,4 +162,68 @@ const lastTurn = Effect.fn('codex rollout last turn')(function* (input: { readon
   return null
 })
 
-export const CodexRollout = { sessionSpent, lastTurn }
+/** How long an answer waits for its own size: Codex writes it 1 to 23 ms after the answer (12 sessions, 2026-12-26). */
+const answerWait = Duration.millis(500)
+
+/**
+ * Reads the size of a session's latest request as its rollout grows: `codex exec --json` never reports one. Each call
+ * reads only what was written since the last, never more than the end of the file. `answer` is the text about to be
+ * posted: when it is the turn's final answer the call waits for the size Codex writes just after it, `answerWait` at most.
+ * An attempt whose size never came does not wait again.
+ */
+const sizes = (codexHome: string) => {
+  let open: { readonly sessionId: string; readonly file: string; offset: number } | null = null
+  let size: { readonly tokens: number; readonly window?: number } | null = null
+  let said: { readonly text: string; readonly final: boolean; readonly sized: boolean } | null = null
+  let waits = true
+
+  const note = (line: string) => {
+    const info = Option.getOrUndefined(decodeTokenCount(line))?.payload.info
+    if (info?.last_token_usage != null) {
+      size = {
+        tokens: Math.trunc(info.last_token_usage.input_tokens),
+        ...(info.model_context_window == null ? {} : { window: Math.trunc(info.model_context_window) }),
+      }
+      if (said !== null) said = { ...said, sized: true }
+      return
+    }
+    const item = Option.getOrUndefined(decodeAgentMessage(line))?.payload.item
+    if (item !== undefined) said = { text: item.content.map(part => part.text).join(''), final: item.phase === 'final_answer', sized: false }
+  }
+
+  const readOn = Effect.fnUntraced(function* (sessionId: string) {
+    const fs = yield* FileSystem.FileSystem
+    if (open?.sessionId !== sessionId) {
+      const file = yield* rolloutOf({ codexHome, sessionId })
+      if (Option.isNone(file)) return false
+      open = { sessionId, file: file.value, offset: 0 }
+      size = null
+      said = null
+    }
+    const from = Math.max(open.offset, Number((yield* fs.stat(open.file)).size) - tailBytes)
+    const bytes = yield* Stream.mkUint8Array(fs.stream(open.file, { offset: from }))
+    // Up to the last whole line: Codex may be halfway through the next one.
+    const end = bytes.lastIndexOf(10) + 1
+    open.offset = from + end
+    for (const line of new TextDecoder().decode(bytes.subarray(0, end)).split('\n')) note(line)
+
+    return true
+  })
+
+  const settled = (answer: string) => said?.text === answer && (!said.final || said.sized)
+
+  return Effect.fn('codex rollout size')(function* (input: { readonly sessionId: string; readonly answer: string | null }) {
+    const { sessionId, answer } = input
+    const found = yield* readOn(sessionId)
+    if (found && answer !== null && waits && !settled(answer))
+      waits = yield* readOn(sessionId).pipe(
+        Effect.repeat({ schedule: Schedule.spaced('20 millis'), until: () => settled(answer) }),
+        Effect.timeoutOption(answerWait),
+        Effect.map(Option.isSome),
+      )
+
+    return size
+  })
+}
+
+export const CodexRollout = { sessionSpent, lastTurn, sizes }

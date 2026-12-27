@@ -8,6 +8,7 @@ import type { ToolDescriptor } from '@notrecode/runtime-contracts/exposure'
 import { type FieldSpec, fieldsOf } from '@notrecode/runtime-contracts/schema-fields'
 import type { Message, Thread, ThreadsEvent } from '@notrecode/threads/contracts'
 import { ThreadTitles } from '@notrecode/threads/contracts'
+import { ThreadFeed, type ThreadFeedState } from '@notrecode/runtime-contracts/thread-feed'
 import { Match, type Schema } from 'effect'
 import type { InputEvent, KeyPress } from '../input/keys.ts'
 import { ApprovalAnswers } from './approval-answers.ts'
@@ -86,6 +87,16 @@ const applyThreads = (threads: ReadonlyArray<Thread>, event: ThreadsEvent): Read
     Gone: () => threads,
     Bookmark: () => threads,
   })
+}
+
+/** The feed's own record after `event`; a change the last snapshot already holds still says where its thread went. */
+const applyFeed = (feed: ThreadFeedState, event: ThreadsEvent): ThreadFeedState => {
+  if (event._tag === 'Gone' || event._tag === 'Bookmark') return feed
+  if (event._tag === 'Snapshot') return ThreadFeed.relisted(feed, event.cursor)
+  const removed = event._tag === 'Removed'
+  const change = { thread: removed ? event.thread : event.thread.id, cursor: event.cursor, removed }
+
+  return ThreadFeed.accept(feed, change) ?? ThreadFeed.overtaken(feed, change) ?? feed
 }
 
 const upsertMessage = (messages: ReadonlyArray<Message>, message: Message): ReadonlyArray<Message> =>
@@ -311,7 +322,7 @@ const pendingOf = (runId: string, approval: PendingApproval): NonNullable<Model[
 }
 
 const interrupt = (model: Model): Next =>
-  model.run === null ? stay(model) : run({ ...model, notice: 'interrupting' }, { _tag: 'Interrupt', runId: model.run.runId })
+  model.run === null ? stay(model) : run({ ...model, notice: 'stopping' }, { _tag: 'Interrupt', runId: model.run.runId })
 
 /** The feature whose lease the shell opens and follows, from its declared row: none when no plugin declares one. */
 const leaseFeature = (): string | undefined => FeatureRegistry.ofKind('lease')[0]?.feature
@@ -657,7 +668,9 @@ const runSlash = (model: Model, row: SlashRow, argument: string): Next => {
       const searching = startSearch(model)
       if (argument === '') return stay(searching)
       const next: Model = { ...searching, sidebar: { ...searching.sidebar, query: { text: argument, caret: argument.length } } }
-      return argument.length >= 2 && !model.unavailable.includes('search') ? run(next, { _tag: 'SearchThreads', query: argument }) : stay(next)
+      return argument.length >= 2 && !model.unavailable.includes('search')
+        ? run(next, { _tag: 'SearchThreads', query: argument, asked: model.feed.removals })
+        : stay(next)
     }
     case 'model':
     case 'agent': {
@@ -1149,7 +1162,7 @@ const updateSidebar = (model: Model, key: KeyPress): Next => {
       return stay({
         ...model,
         sidebar: { ...sidebar, purging: row.id },
-        notice: `press P again to delete ${row.title === '' ? row.id : row.title} for good; any other key keeps it`,
+        notice: `press P again to delete ${row.title === '' ? row.id : row.title} for good, its forks keep what they show; any other key keeps it`,
       })
     const tool = toolNamed(model, 'threads.purge')
     const cleared: Model = { ...model, sidebar: { ...sidebar, purging: null } }
@@ -1178,7 +1191,9 @@ const updateSidebar = (model: Model, key: KeyPress): Next => {
     const query = FieldEditor.key(sidebar.query, key, { multiline: false })
     if (query === undefined) return stay(model)
     const next: Model = { ...model, notice: '', sidebar: { ...sidebar, query, index: 0 } }
-    return query.text.trim().length >= 2 && !model.unavailable.includes('search') ? run(next, { _tag: 'SearchThreads', query: query.text.trim() }) : stay(next)
+    return query.text.trim().length >= 2 && !model.unavailable.includes('search')
+      ? run(next, { _tag: 'SearchThreads', query: query.text.trim(), asked: model.feed.removals })
+      : stay(next)
   }
   if (key.id === 'char' && key.text === '/') return stay(startSearch(model))
   // The keys a row answers: rename asks for the title, archive and restore act on the row, `v` swaps the rows listed.
@@ -1753,36 +1768,51 @@ const update = (model: Model, msg: Msg): Next => {
       return run(next, ...commands)
     },
     Threads: (msg): Next => {
-      const threads = applyThreads(model.threads, msg.event)
-      const index = Math.min(model.sidebar.index, Math.max(0, threads.length - 1))
-      return stay({ ...model, threads, sidebar: { ...model.sidebar, index } })
+      const gone = msg.event._tag === 'Removed' ? msg.event.thread : null
+      const hits = gone === null ? model.sidebar.hits : model.sidebar.hits.filter(hit => hit.thread.id !== gone)
+      const next: Model = {
+        ...model,
+        threads: applyThreads(model.threads, msg.event),
+        feed: applyFeed(model.feed, msg.event),
+        sidebar: { ...model.sidebar, hits },
+      }
+      // The rows drawn, which a search or the archived filter makes others than the listed threads.
+      const index = Math.min(model.sidebar.index, Math.max(0, Lists.sidebarThreads(next).length - 1))
+      return stay({ ...next, sidebar: { ...next.sidebar, index } })
     },
-    SearchHits: (msg): Next =>
-      msg.query === model.sidebar.query.text.trim()
-        ? stay({
-            ...model,
-            sidebar: { ...model.sidebar, hits: msg.hits },
-            notice: [
-              ...((msg.notSearched ?? []).length === 0 ? [] : [`not searched: ${(msg.notSearched ?? []).join(', ')}`]),
-              ...((msg.note ?? '') === '' ? [] : [msg.note]),
-            ].join(' · '),
-          })
-        : stay(model),
+    SearchHits: (msg): Next => {
+      if (msg.query !== model.sidebar.query.text.trim()) return stay(model)
+      // The search may have been answered before a removal the feed told since.
+      const hits = msg.hits.filter(hit => ThreadFeed.withoutRemoved(model.feed, [hit.thread], msg.asked).length > 0)
+      return stay({
+        ...model,
+        sidebar: { ...model.sidebar, hits },
+        notice: [
+          ...((msg.notSearched ?? []).length === 0 ? [] : [`not searched: ${(msg.notSearched ?? []).join(', ')}`]),
+          ...((msg.note ?? '') === '' ? [] : [msg.note]),
+        ].join(' · '),
+      })
+    },
     Messages: (msg): Next => {
       if (msg.thread !== model.selected) return stay(model)
       // `messages.watch` restarts on a generation change and resumes from the last seq it delivered, so the snapshot a
       // switch (a profile, a setting) produces carries only what came after it: merging keeps the transcript, and a
       // freshly opened thread starts from the empty list `openThread` set.
-      if (msg.event._tag === 'Snapshot')
+      if (msg.event._tag === 'Snapshot') {
+        // More arrived while the connection was away than one page holds: the rows held end before this page starts, and
+        // drawing them above it hides that messages are missing between the two. Paging back from the page reads them all.
+        const start = msg.event.earlier ?? null
+        const joins = start === null || model.messages.some(held => held.seq >= start - 1)
         return stay({
           ...model,
-          messages: upsertMessages(model.messages, msg.event.messages),
+          messages: upsertMessages(joins ? model.messages : [], msg.event.messages),
           // A bounded snapshot is the thread's newest page: its `earlier` is where the pages before it start. An
           // unbounded one (a resume after a generation change, an older server) says nothing about them, so it keeps
           // the cursor the transcript already has.
           earlier: msg.event.earlier === undefined ? model.earlier : msg.event.earlier,
           earlierLoading: false,
         })
+      }
       const next: Model = { ...model, messages: upsertMessage(model.messages, msg.event.message) }
       const questions = questionSources(next)
       return asksQuestion(msg.event.message) && questions.length > 0

@@ -188,6 +188,9 @@ export const inUseBy = (input: {
   readonly routed: ReadonlyArray<{ readonly account: string }>
 }) => input.account.enabled && input.routed.some(entry => entry.account === input.account.id)
 
+/** The accounts the focused thread's turns were last routed to. */
+type Routed = typeof accountsThread.output.Type & { readonly thread: string }
+
 /**
  * The chips from one read of the accounts: `accounts.list` (the recorded readings, nothing spent) or `accounts.refresh`
  * (the same views once every stale account was re-read through its CLI; no tokens spent), with the working counts, the
@@ -197,19 +200,30 @@ const readChips = Effect.fn('account chips read')(function* (refresh: boolean, e
   const client = yield* KernelClient
   const given = (yield* IslandParams).threadId
   const focused = yield* FocusedThread
-  const thread = given ?? focused.current()
+  const threadNow = () => given ?? focused.current()
+  // Read last, and again when the focus moved meanwhile: a refresh takes up to a minute, and its answer must not mark the
+  // account of the thread that was focused when it started.
+  const routedNow: Effect.Effect<Routed> = Effect.suspend(() => {
+    const thread = threadNow()
+    const read = thread === '' ? Effect.succeed({ accounts: [] }) : client.invoke(accountsThread, { thread })
+
+    return read.pipe(
+      Effect.orElseSucceed(() => ({ accounts: [] })),
+      Effect.flatMap(({ accounts }) => (thread === threadNow() ? Effect.succeed({ thread, accounts }) : routedNow)),
+    )
+  })
   return yield* Effect.all([
     refresh ? client.invoke(accountsRefresh, {}) : client.invoke(accountsList, {}),
     // The count and the thread's account are niceties: a server that cannot say leaves them out, not the quota.
     client.invoke(accountsWorking, {}).pipe(Effect.orElseSucceed(() => [])),
-    thread === '' ? Effect.succeed({ accounts: [] }) : client.invoke(accountsThread, { thread }).pipe(Effect.orElseSucceed(() => ({ accounts: [] }))),
     // Every setting in one read: `keys` answers one setting per key, in this order.
     client
       .invokeById('config.get', { keys: [prefsKey, barKey, offKey] }, { readOnly: true })
       .pipe(Effect.flatMap(Schema.decodeUnknownEffect(Configured)), Effect.option),
+    routedNow,
     Clock.currentTimeMillis,
   ]).pipe(
-    Effect.map(([views, working, routed, settings, now]) => {
+    Effect.map(([views, working, settings, routed, now]) => {
       const valueOf = (index: number) => Option.flatMap(settings, found => Option.fromNullishOr(found.settings[index]?.value))
       const prefs = Option.getOrElse(Option.flatMap(valueOf(0), Schema.decodeUnknownOption(Prefs)), () => defaultPrefs)
       const bar = Option.getOrElse(Option.flatMap(valueOf(1), Schema.decodeUnknownOption(BarMode)), () => defaultBar)
@@ -218,7 +232,7 @@ const readChips = Effect.fn('account chips read')(function* (refresh: boolean, e
       return Message.Loaded({
         now,
         dueAt: due.length === 0 ? null : Math.min(...due),
-        thread,
+        thread: routed.thread,
         prefs,
         bar,
         off,
@@ -282,6 +296,7 @@ const liveChips = (edits: number) =>
       LiveRead.follow({
         changes: changeEvents({
           watch: [accountWatch(change => change !== 'checked' && change !== 'working')],
+          reloads: true,
           settings: key => key === prefsKey || key === barKey || key === offKey,
         }),
         read: read({ edits }),
@@ -307,7 +322,7 @@ export class RefreshAccounts extends Command.Service<RefreshAccounts>()('ai-acco
 /** Only the working counts, read again when a run started or ended for a thread an account serves; the first ones come with the chips. */
 const workingRead = LiveRead.follow({
   alreadyRead: true,
-  changes: changeEvents({ watch: [accountWatch(change => change === 'working')] }),
+  changes: changeEvents({ watch: [accountWatch(change => change === 'working')], reloads: true }),
   read: KernelClient.use(client => client.invoke(accountsWorking, {})).pipe(
     Effect.map(working => Message.LoadedWorking({ working: working.map(entry => ({ account: entry.account, count: entry.threads.length })) })),
   ),
@@ -626,8 +641,8 @@ const shortNamesOf = (chips: ReadonlyArray<{ readonly id: string; readonly name:
   return names
 }
 
-/** "2 threads at work": what the chip's count stands for, in the words of the bar's own "N at work". */
-const workingWords = (count: number) => `${TextKit.plural({ count: count, one: 'thread' })} at work`
+/** "2 threads running": what the chip's count stands for, in the words of the bar's own "N running". */
+const workingWords = (count: number) => `${TextKit.plural({ count: count, one: 'thread' })} running`
 
 /** Why an account shows no numbers: signed out, or the reason its quota read left. */
 const unreadWords = (chip: Chip) => {

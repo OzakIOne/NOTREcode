@@ -233,8 +233,7 @@ export const fitCap = 1
 /**
  * The margins Fit and the pan limits keep: room for the widest branch name on every side a name runs to, and the day
  * ruler's band. Landscape names run along their ray, right and up or down; portrait names run level, left of a live tip
- * and right of a parked one. For Fit one side never takes more than a third of the viewport; the pan limits take the
- * whole name (`share: 1`), so a narrow panel too can be dragged until the outermost name shows.
+ * and right of a parked one. For Fit one side never takes more than a third of the viewport; `panMargins` sizes a drag.
  */
 export const mapMargins = (input: {
   readonly orientation: Orientation
@@ -247,6 +246,80 @@ export const mapMargins = (input: {
   if (input.orientation === 'portrait') return { left: Math.max(across, rulerBand.portrait + 16), right: Math.max(pad, across), top: 60, bottom: pad }
   const rise = Math.max(pad, Math.min(input.labelRoom * k45, input.viewport.height * share))
   return { left: pad, right: Math.max(pad, across), top: Math.max(rise, rulerBand.landscape + 16), bottom: rise }
+}
+
+/** A tip at the edge of one side, and the width its whole name draws there: what a drag has to bring into view. */
+export interface NameExtent {
+  /** Its world position on that side's axis: y for a side of main, x for the newest end of main. */
+  readonly at: number
+  /** The screen width the whole name draws, its age included, from the same estimate the labels are placed with. */
+  readonly width: number
+}
+
+/** The tips of each side of main and of its newest end, with the names drawn there: what a drag is sized by. */
+export interface NameSides {
+  readonly live: ReadonlyArray<NameExtent>
+  readonly parked: ReadonlyArray<NameExtent>
+  readonly right: ReadonlyArray<NameExtent>
+}
+
+/** The gap a name leaves past its tip, which a level name keeps as it starts, and the plate's half height around it. */
+const nameGap = 12
+const plate = 8.5
+/** A name keeps this far from the screen's edge, as it does while it fits itself there. */
+const edgeGap = 4
+
+/**
+ * The room a person's own drag keeps. Fit's margins take a share of the viewport; a drag takes whatever the outermost
+ * name of each side needs past its tip, so dragging to the edge of the map shows a long workspace or bookmark name
+ * whole, at any zoom. A side whose names already showed with `mapMargins` keeps exactly that room, so short names drag
+ * as far as they always did, and no name is left half past the screen it runs from.
+ */
+export const panMargins = (input: {
+  readonly orientation: Orientation
+  readonly viewport: Viewport
+  readonly labelRoom: number
+  /** The zoom the drag happens at: the tips sit that much further inside the map's bounds as it grows. */
+  readonly k: number
+  readonly bounds: Bounds
+  /** The outermost tips of each side and the names drawn there; an empty side keeps `mapMargins`' room. */
+  readonly names: NameSides
+}): Margins => {
+  const { orientation, viewport, bounds, names, k } = input
+  const base = mapMargins({ orientation, viewport, labelRoom: input.labelRoom, share: 1 })
+  /**
+   * One side's room: what its own name needs past the tip, never less than the band it always keeps, and never past the
+   * screen the name runs from. `inside` is how far the tip sits in from the map's bound, in screen pixels.
+   */
+  const room = (kept: number, least: number, picks: ReadonlyArray<{ readonly need: number; readonly cap: number }>) => {
+    const pick = picks.reduce((most, each) => (each.need > most.need ? each : most), { need: 0, cap: Number.POSITIVE_INFINITY })
+    return Math.max(least, Math.max(pick.need, Math.min(kept, pick.cap)))
+  }
+  /** A level name runs toward its own side: the room it needs, and the cap before its own tip leaves the far edge. */
+  const level = (side: ReadonlyArray<NameExtent>, bound: number, inward: 1 | -1, space: number) =>
+    side.map(each => {
+      const inside = Math.max(0, inward * (each.at - bound) * k)
+      return { need: nameGap + each.width + edgeGap - inside, cap: space - edgeGap + nameGap - inside }
+    })
+  if (orientation === 'portrait')
+    return {
+      left: room(base.left, rulerBand.portrait + 16, level(names.live, bounds.top, 1, viewport.width)),
+      right: room(base.right, pad, level(names.parked, bounds.bottom, -1, viewport.width)),
+      top: base.top,
+      bottom: base.bottom,
+    }
+  // A landscape name runs along its ray, right and up or down: its plate takes the same room on either axis.
+  const along = (side: ReadonlyArray<NameExtent>, bound: number, inward: 1 | -1, space: number) =>
+    side.map(each => {
+      const inside = Math.max(0, inward * (each.at - bound) * k)
+      return { need: (nameGap + each.width) * k45 + plate + edgeGap - inside, cap: space - plate - edgeGap - inside }
+    })
+  return {
+    left: base.left,
+    right: room(base.right, pad, along(names.right, bounds.right, -1, viewport.width)),
+    top: room(base.top, rulerBand.landscape + 16, along(names.live, bounds.top, 1, viewport.height)),
+    bottom: room(base.bottom, pad, along(names.parked, bounds.bottom, -1, viewport.height)),
+  }
 }
 
 const marginsOf = (orientation: Orientation, viewport: Viewport) => mapMargins({ orientation, viewport, labelRoom: 220 })

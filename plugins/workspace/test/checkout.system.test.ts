@@ -1,5 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
+import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { addWorkspace } from '../src/checkout.ts'
 import { workspacesCreate, workspacesList } from '../src/contracts.ts'
 import { makeJj } from '../src/jj.ts'
@@ -156,6 +157,53 @@ esac
       assert.isEmpty(yield* kernel.invoke(workspacesList, { project: root }))
       const retry = yield* workspaceKernel()
       assert.strictEqual((yield* retry.invoke(workspacesCreate, input)).name, 'thread-partial')
+    }).pipe(Effect.provide(services)),
+  )
+
+  it.live('after a creation killed while git registers the folder, the next one names the command that clears its record and removes nothing itself', () =>
+    Effect.gen(function* () {
+      const { root } = yield* initRepo
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const folder = yield* fs.makeTempDirectoryScoped()
+      const wrapper = path.join(folder, 'jj-with-killed-git')
+      const entry = path.join(root, '.git/worktrees/thread-killed')
+      const lock = path.join(entry, 'locked')
+      // Git holds this lock while it makes a worktree and removes it last: the state of a kill just before that.
+      yield* fs.writeFileString(
+        path.join(folder, 'git'),
+        `#!/bin/sh
+case " $* " in
+  *" worktree add "*) ;;
+  *) exec "${yield* executable('git')}" "$@" ;;
+esac
+"${yield* executable('git')}" "$@" || exit $?
+printf initializing > "${lock}"
+kill -9 $PPID
+`,
+      )
+      yield* fs.writeFileString(wrapper, `#!/bin/sh\nPATH="${folder}:$PATH" exec "${yield* executable('jj')}" "$@"\n`)
+      yield* fs.chmod(path.join(folder, 'git'), 0o755)
+      yield* fs.chmod(wrapper, 0o755)
+      const input = { thread: 'killed', project: root }
+      yield* Effect.flip((yield* workspaceKernel({ command: wrapper })).invoke(workspacesCreate, input))
+      assert.isFalse(yield* fs.exists(`${root}-threads/thread-killed`))
+      assert.strictEqual(yield* fs.readFileString(lock), 'initializing')
+
+      const kernel = yield* workspaceKernel()
+      const refused = yield* Effect.flip(kernel.invoke(workspacesCreate, input))
+      assert.strictEqual(refused._tag, 'JjCommandFailed')
+      if (refused._tag !== 'JjCommandFailed') return
+      assert.include(refused.message, `${root}-threads/thread-killed`)
+      assert.include(refused.hint, 'initializing')
+      assert.strictEqual(yield* fs.readFileString(lock), 'initializing', 'nothing removes the lock but the person who runs the command')
+
+      const clear = /`(git [^`]* worktree remove [^`]*)`/u.exec(refused.hint)?.[1] ?? ''
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+      assert.strictEqual(Number(yield* spawner.exitCode(ChildProcess.make('/bin/sh', ['-c', clear], { stdin: 'ignore' }))), 0, refused.hint)
+      const created = yield* kernel.invoke(workspacesCreate, input)
+      assert.strictEqual(yield* fs.readFileString(`${created.path}/README.md`), 'base\n')
+      assert.isFalse(yield* fs.exists(lock))
     }).pipe(Effect.provide(services)),
   )
 

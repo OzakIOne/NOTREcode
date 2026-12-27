@@ -67,8 +67,11 @@ const text = (answers: ReadonlyArray<GivenAnswer>) => {
   return lines.length === 1 ? (lines[0] ?? '') : [`${String(lines.length)} answers, sent together:`, ...lines].join('\n\n')
 }
 
-/** Starts every answer message stored before answers had a part of their own (`SlotItem.fromText`). */
-const oldText = String.raw`^\[(?:late )?answer\] Question \S+ \(“`
+/**
+ * Starts every answer message stored before answers had a part of their own (`SlotItem.fromText`). The quote is written as
+ * its escape: a raw template keeps its characters, and one outside ASCII makes the whole CLI chunk cost two bytes each.
+ */
+const oldText = String.raw`^\[(?:late )?answer\] Question \S+ \(\u201c`
 
 const oldLine =
   /^\[(?<late>late )?answer\] Question (?<id>\S+) \(“(?<question>[\s\S]*?)”\)(?<how>: |, asked in a turn that ended before the answer: | expired before the user answered: | timed out without an answer, so its recommended option applies: )(?<said>[\s\S]*)\.$/u
@@ -92,6 +95,15 @@ const fromText = (message: string): Option.Option<GivenAnswer> => {
     custom: words?.['custom'] ?? null,
     how: howSaid(found['how'] ?? '', found['late'] !== undefined),
   })
+}
+
+/** Every answer such a message's text says, one or several; none for a text that is no answers message. */
+const allFromText = (message: string): Option.Option<ReadonlyArray<GivenAnswer>> => {
+  const lines = message
+    .trim()
+    .replace(/^\d+ answers, sent together:\s*/u, '')
+    .split(/\n\n(?=\[(?:late )?answer\] Question \S+ \(“)/u)
+  return Option.all(lines.map(fromText))
 }
 
 /** The most a question's asking sentence may take before its short name stands for it. */
@@ -141,6 +153,7 @@ export class QuestionAnswers {
   static readonly Given = GivenAnswer
   static readonly oldText = oldText
   static readonly fromText = fromText
+  static readonly allFromText = allFromText
   static readonly shortQuestion = shortQuestion
   static readonly linesFor = linesFor
 }

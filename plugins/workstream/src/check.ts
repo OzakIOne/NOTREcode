@@ -8,6 +8,7 @@ import { WorkstreamTrailers } from './trailers.ts'
 
 type CheckRule =
   | 'malformed'
+  | 'ids-without-header'
   | 'duplicate-id'
   | 'dangling-workstream'
   | 'dangling-phase'
@@ -91,6 +92,15 @@ const run = (input: {
   const files: Array<WorkFile> = []
   for (const each of input.files) {
     const read = WorkstreamMarkdown.read(each)
+    const [unread, ...more] = WorkstreamMarkdown.unreadIds(each)
+    if (unread !== undefined)
+      issues.push({
+        rule: 'ids-without-header',
+        severity: 'error',
+        path: each.path,
+        line: unread.line,
+        message: `^${unread.id}${more.length === 0 ? '' : ` and ${String(more.length)} more`} cannot be linked: open the file with the front matter of a work file (\`work:\`, \`id:\`, \`workstream:\`)`,
+      })
     if (read._tag === 'Work') files.push(read.file)
     if (read._tag === 'Malformed')
       for (const issue of read.issues) issues.push({ rule: 'malformed', severity: 'error', path: read.path, line: issue.line, message: issue.message })

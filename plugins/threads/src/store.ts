@@ -22,7 +22,7 @@ import {
 import { type SearchWord, ThreadSearch } from './search.ts'
 import { makeSearchReads } from './search-reads.ts'
 import { briefText } from './message-view.ts'
-import { type SeqRange, sharing, type Stretch, threadPurgingMigration, threadSharedMigration } from './thread-shared.ts'
+import { type SeqRange, sharing, type Stretch, threadParentsKeptMigration, threadPurgingMigration, threadSharedMigration } from './thread-shared.ts'
 import { makeThreadTurns, threadTurnsMigration, threadTurnWorkMigration, threadTurnSpansMigration, turnAuthorsMigration } from './thread-turns.ts'
 
 /** The title of a thread lives in its own search entry, so renaming updates one row and the fork keeps the title. */
@@ -329,6 +329,19 @@ export const migrations: ReadonlyArray<Migration> = [
   },
   threadSharedMigration,
   threadPurgingMigration,
+  {
+    // Where each deleted thread itself came from, ids only: its forks still follow the chain to the thread they all began in.
+    // Null for one deleted before this, and for an import, whose chain ends there.
+    id: '033-thread-purges-origin',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.gen(function* () {
+        yield* sql`ALTER TABLE thread_purges ADD COLUMN forked_from TEXT`
+        // migration-guard-allow: one short row per deleted thread, and the index starts empty: the column was added a line above.
+        yield* sql`CREATE INDEX thread_purges_by_fork_source ON thread_purges (json_extract(forked_from, '$.threadId')) WHERE forked_from IS NOT NULL`
+      }),
+    ),
+  },
+  threadParentsKeptMigration,
 ]
 
 /**
@@ -337,12 +350,26 @@ export const migrations: ReadonlyArray<Migration> = [
  */
 const plainKind = /^[a-z][a-z0-9.-]*$/
 
-const decodePurges = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ purged_at: Schema.Number })))
 const ParticipantJson = Schema.fromJsonString(ParticipantRefSchema)
 const ChainJson = Schema.fromJsonString(Schema.Array(ParticipantRefSchema))
 const PartsJson = Schema.fromJsonString(Schema.Array(MessagePart))
 const ForkJson = Schema.fromJsonString(ThreadFork)
 const ImportJson = Schema.fromJsonString(ThreadImport)
+/** What an import writes: the ids its messages had at the source stay in the row, and `threadColumns` leaves them there. */
+const StoredImportJson = Schema.fromJsonString(Schema.Struct({ ...ThreadImport.fields, messageIds: Schema.Array(Schema.String) }))
+const decodePurges = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ purged_at: Schema.Number, forked_from: Schema.NullOr(ForkJson) })))
+const decodeStepsUp = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      project: Schema.NullOr(Schema.String),
+      parent: Schema.NullOr(Schema.String),
+      kind: Schema.NullOr(Schema.String),
+      imported: Schema.NullOr(Schema.String),
+      forked: Schema.NullOr(Schema.String),
+    }),
+  ),
+)
+const decodeForkEnds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.String, upto: Schema.Number })))
 
 const ThreadRow = Schema.Struct({
   id: Schema.String,
@@ -383,6 +410,9 @@ const CountRow = Schema.Struct({ thread_id: Schema.String, first_seq: Schema.Nul
 
 const decodeThreads = Schema.decodeUnknownEffect(Schema.Array(ThreadRow))
 const decodeThreadIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.String })))
+const decodeLinkKinds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ thread_id: Schema.String, kind: Schema.String })))
+const UnlistedForkRow = Schema.Struct({ thread_id: Schema.String, parent_thread: Schema.String, updated_at: Schema.Number })
+const decodeUnlistedForks = Schema.decodeUnknownEffect(Schema.Array(UnlistedForkRow))
 const decodeSeqAhead = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ seq: Schema.NullOr(Schema.Number) })))
 const decodeMessages = Schema.decodeUnknownEffect(Schema.Array(MessageRow))
 const decodeFoundMessages = Schema.decodeUnknownEffect(Schema.Array(FoundMessageRow))
@@ -400,7 +430,8 @@ const encodeParticipant = (participant: ParticipantRef) => Effect.mapError(Schem
 const encodeChain = (chain: ReadonlyArray<ParticipantRef>) => Effect.mapError(Schema.encodeEffect(ChainJson)(chain), storageFailure)
 const encodeParts = (parts: ReadonlyArray<MessagePart>) => Effect.mapError(Schema.encodeEffect(PartsJson)(parts), storageFailure)
 const encodeFork = (fork: ThreadFork) => Effect.mapError(Schema.encodeEffect(ForkJson)(fork), storageFailure)
-const encodeImport = (imported: ThreadImport) => Effect.mapError(Schema.encodeEffect(ImportJson)(imported), storageFailure)
+const encodeImport = (imported: ThreadImport, messageIds: ReadonlyArray<string>) =>
+  Effect.mapError(Schema.encodeEffect(StoredImportJson)({ ...imported, messageIds }), storageFailure)
 
 const toThread = (row: typeof ThreadRow.Type): Thread => {
   const thread: Types.Mutable<Thread> = {
@@ -451,7 +482,18 @@ const invalidCursor = (cursor: string) =>
     hint: 'pass `--cursor` the `next` value a previous `notre threads list` printed, unchanged, or omit it to start over',
   })
 
-const threadColumns = 'id, title, project, created_by, created_at, updated_at, archived_at, forked_from, imported_from, folder'
+/**
+ * A thread's columns. The ids an imported thread's messages had are cut off inside the statement: at 70,000 messages they
+ * are 0.6 MB, and copying and decoding them took most of every read of the thread. Written out, not built by a function:
+ * `tooling/sql-plans` reads the statements from the source.
+ */
+const threadColumns = `id, title, project, created_by, created_at, updated_at, archived_at, forked_from, folder,
+  CASE WHEN imported_from IS NOT NULL THEN json_object('threadId', json_extract(imported_from, '$.threadId'),
+    'exportedAt', json_extract(imported_from, '$.exportedAt')) END AS imported_from`
+/** `threadColumns` for a statement that joins `threads` with another table. */
+const qualifiedThreadColumns = `threads.id, threads.title, threads.project, threads.created_by, threads.created_at, threads.updated_at, threads.archived_at, threads.forked_from, threads.folder,
+  CASE WHEN threads.imported_from IS NOT NULL THEN json_object('threadId', json_extract(threads.imported_from, '$.threadId'),
+    'exportedAt', json_extract(threads.imported_from, '$.exportedAt')) END AS imported_from`
 /**
  * A page of messages is read in steps, and everything else gets its turn between two. SQLite asks the disk for one piece at
  * a time and the server waits for each: 101 messages took 157 to 405 calls and held it 116 to 130 ms in the middle, cold
@@ -479,10 +521,14 @@ const briefParts = `(SELECT json_group_array(json(piece)) FROM (
         'data', json(CASE WHEN json_type(part.value, '$.data.runId') = 'text' THEN json_object('runId', json_extract(part.value, '$.data.runId')) END))
       END AS piece
     FROM json_each(messages.parts) part ORDER BY part.key) WHERE piece IS NOT NULL) AS parts`
-const qualifiedThreadColumns = threadColumns
-  .split(', ')
-  .map(column => `threads.${column}`)
-  .join(', ')
+
+/** Where a thread hangs and why: its recorded parent (`threads.link`). */
+export interface ThreadLink {
+  readonly parent: string
+  readonly kind: string
+  readonly seq: number | null
+  readonly at: number
+}
 
 interface NewMessage {
   readonly id: string
@@ -554,19 +600,42 @@ const makeOwnStore = (options: StoreOptions) => {
   // The kinds `message_marks` keeps are read from their marks instead (`markOf`), in the page's order, so they need no sort.
   const walksThread = (input: {
     readonly correlationId?: string | undefined
+    readonly runIds?: ReadonlyArray<string> | undefined
     readonly extension?: string | undefined
     readonly comment?: string | undefined
-  }) => input.correlationId === undefined && !isMarked(input.extension) && input.extension !== modelChangePartKind && input.comment !== cardComment
+  }) =>
+    input.correlationId === undefined &&
+    input.runIds === undefined &&
+    !isMarked(input.extension) &&
+    input.extension !== modelChangePartKind &&
+    input.comment !== cardComment
   /** The mark a page is read from: SQLite goes over the marks in order and stops at the page's limit, however many the thread has. */
   const markOf = (input: Parameters<typeof walksThread>[0]) => {
-    if (input.correlationId !== undefined) return undefined
+    if (input.correlationId !== undefined || input.runIds !== undefined) return undefined
     if (isMarked(input.extension)) return input.extension
 
     return input.comment === cardComment ? cardMark : undefined
   }
   // `messages_model_changes` holds the model changes of a thread by `seq` already: no sort, so a page stops at its limit.
   const seqKey = (input: Parameters<typeof walksThread>[0]) =>
-    sql.literal(walksThread(input) || (input.correlationId === undefined && input.extension === modelChangePartKind) ? 'seq' : '+seq')
+    sql.literal(
+      walksThread(input) || (input.correlationId === undefined && input.runIds === undefined && input.extension === modelChangePartKind) ? 'seq' : '+seq',
+    )
+  /**
+   * What the named runs posted, by three spans of `messages_by_correlation` each: the run id alone, `<run id>/…` and
+   * `<run id>:…`. A plain prefix would also take the run whose id is this one with a letter more.
+   */
+  const runKey = (runIds: ReadonlyArray<string> | undefined, thread: string) =>
+    runIds === undefined
+      ? sql.literal('')
+      : sql`AND seq IN (SELECT posted.seq FROM json_each(${JSON.stringify(
+          runIds.flatMap(id => [
+            [id, `${id}\u0001`],
+            [`${id}/`, `${id}0`],
+            [`${id}:`, `${id};`],
+          ]),
+        )}) AS span CROSS JOIN messages AS posted WHERE posted.thread_id = ${thread}
+          AND posted.correlation_id >= json_extract(span.value, '$[0]') AND posted.correlation_id < json_extract(span.value, '$[1]'))`
   // The LIKE skips parsing the JSON of every message without the kind's name in it; the EXISTS is the exact check.
   const extensionKey = (kind: string | undefined, thread: string) =>
     kind === undefined
@@ -770,7 +839,43 @@ const makeOwnStore = (options: StoreOptions) => {
     })
   const updateThread = (thread: string, query: Effect.Effect<ReadonlyArray<unknown>, SqlError>) => Effect.flatMap(threads(query), oneThread(thread))
 
+  /**
+   * The project of a thread and what it hangs under: its link, the one kept when the thread above was deleted, or the thread
+   * it was imported or forked from. Undefined for a thread nothing is known of; a source nothing is known of is no parent.
+   */
+  const stepUp = Effect.fnUntraced(function* (thread: string) {
+    const [row] = yield* sql`SELECT COALESCE(t.project, k.project) AS project, COALESCE(l.parent_thread, k.parent_thread) AS parent,
+          CASE WHEN l.thread_id IS NULL THEN k.kind ELSE l.kind END AS kind,
+          json_extract(t.imported_from, '$.threadId') AS imported, json_extract(t.forked_from, '$.threadId') AS forked
+        FROM (SELECT ${thread} AS id) a LEFT JOIN threads t ON t.id = a.id LEFT JOIN thread_links l ON l.thread_id = a.id
+          LEFT JOIN thread_parents_kept k ON k.thread_id = a.id
+        WHERE t.id IS NOT NULL OR k.thread_id IS NOT NULL`.pipe(Effect.flatMap(decodeStepsUp))
+    if (row === undefined) return undefined
+    const { project } = row
+    if (row.parent !== null && row.kind !== null) return { project, parent: { thread: row.parent, kind: row.kind } }
+    for (const { source, kind } of [
+      { source: row.imported, kind: 'import' },
+      { source: row.forked, kind: 'fork' },
+    ]) {
+      if (source === null) continue
+      const known = yield* sql`SELECT id FROM threads WHERE id = ${source} UNION ALL SELECT thread_id FROM thread_parents_kept WHERE thread_id = ${source}`
+      if (known.length > 0) return { project, parent: { thread: source, kind } }
+    }
+
+    return { project, parent: null }
+  }, Effect.mapError(storageFailure))
+
   const getThread = (thread: string) => Effect.flatMap(threads(sql`SELECT ${threadFields} FROM threads WHERE id = ${thread}`), oneThread(thread))
+
+  /**
+   * Refuses a thread that does not exist, as `getThread` does, without reading its row: an imported thread's row holds the
+   * id of every message it came with, megabytes for a long one, and a page read needs none of them.
+   */
+  const requireThread = (thread: string) =>
+    sql`SELECT id FROM threads WHERE id = ${thread}`.pipe(
+      Effect.mapError(storageFailure),
+      Effect.flatMap(rows => (rows.length === 0 ? Effect.fail(threadNotFound(thread)) : Effect.void)),
+    )
 
   /** The ids starting with `prefix`, for resolving the short id a list prints (`resolveIdPrefix`). */
   const threadIdsStartingWith = (prefix: string) =>
@@ -811,11 +916,22 @@ const makeOwnStore = (options: StoreOptions) => {
       ),
     )
 
+  /** Leaves out the forks linked with a kind that gets no row (`threads.unlistedKinds`); nothing while no plugin names one. */
+  const unlistedClause = (kinds: ReadonlyArray<string> | undefined, thread: 'threads.id' | 't.id') =>
+    kinds === undefined || kinds.length === 0
+      ? []
+      : [
+          sql`(${sql.literal(thread.replace('.id', '.forked_from'))} IS NULL OR NOT EXISTS (SELECT 1 FROM thread_links kinds WHERE kinds.thread_id = ${sql.literal(thread)} AND kinds.kind IN ${sql.in(kinds)}))`,
+        ]
+  const listedT = (kinds: ReadonlyArray<string> | undefined) => sql.and(unlistedClause(kinds, 't.id'))
+
   const filter = (input: {
     readonly project?: string | undefined
     readonly projects?: ReadonlyArray<string> | undefined
     readonly includeArchived?: boolean | undefined
     readonly parent?: string | undefined
+    readonly linkKind?: string | undefined
+    readonly unlisted?: ReadonlyArray<string> | undefined
     readonly roots?: boolean | undefined
     readonly rootsPerProject?: boolean | undefined
     readonly startedBy?: ReadonlyArray<StartedByRef> | undefined
@@ -826,6 +942,9 @@ const makeOwnStore = (options: StoreOptions) => {
       // In the query, not after it: a page holds `limit` kept rows and its cursor follows them (multiplayer M77).
       ...(input.startedBy === undefined ? [] : [startedByClause(input.startedBy)]),
       ...(input.parent === undefined ? [] : [sql`threads.id IN (SELECT thread_id FROM thread_links WHERE parent_thread = ${input.parent})`]),
+      ...(input.linkKind === undefined
+        ? unlistedClause(input.unlisted, 'threads.id')
+        : [sql`EXISTS (SELECT 1 FROM thread_links kinds WHERE kinds.thread_id = threads.id AND kinds.kind = ${input.linkKind})`]),
       // A child of an archived or missing parent stays a root: no opened row would ever read it. A list about projects
       // also draws a child whose parent is another project's (or none) as a row of its own: `IS` is null-safe both ways.
       ...(input.roots === true
@@ -842,21 +961,22 @@ const makeOwnStore = (options: StoreOptions) => {
 
   /**
    * The rows one of `startedBy` started: the same id and installation (`null` or absent: this one), as `StartedBy.keeps`
-   * reads them. A creator written before `installation` existed has none, so it reads as this installation's. `table` is
-   * the threads row's name in the query; the `threads_by_creator` index covers both expressions.
+   * reads them. A creator written before `installation` existed has none, so it reads as this installation's. `column` is
+   * the creator under the threads row's name in the query; the `threads_by_creator` index covers both expressions.
    */
-  const startedByClause = (startedBy: ReadonlyArray<StartedByRef>, table: 'threads' | 't' = 'threads') =>
+  const startedByClause = (startedBy: ReadonlyArray<StartedByRef>, column: 'threads.created_by' | 't.created_by' = 'threads.created_by') =>
     startedBy.length === 0
       ? sql`0 = 1`
       : sql.or(
           startedBy.map(
             ref =>
-              sql`(json_extract(${sql(table)}.created_by, '$.id') = ${ref.id} AND json_extract(${sql(table)}.created_by, '$.installation') IS ${ref.installation ?? null})`,
+              sql`(json_extract(${sql.literal(column)}, '$.id') = ${ref.id} AND json_extract(${sql.literal(column)}, '$.installation') IS ${ref.installation ?? null})`,
           ),
         )
 
   /** The counts' and placements' creator filter over the `t` alias: every row when `startedBy` is absent. */
-  const startedByOfT = (startedBy: ReadonlyArray<StartedByRef> | undefined) => (startedBy === undefined ? sql`1 = 1` : startedByClause(startedBy, 't'))
+  const startedByOfT = (startedBy: ReadonlyArray<StartedByRef> | undefined) =>
+    startedBy === undefined ? sql`1 = 1` : startedByClause(startedBy, 't.created_by')
 
   /** Whether somebody else wrote in a thread after a place in it, in the messages it refers to included. */
   const othersWrote = (input: {
@@ -872,6 +992,11 @@ const makeOwnStore = (options: StoreOptions) => {
         WHERE h.thread_id = ${thread} AND h.upto_seq > ${after} AND json_extract(m.author, '$.id') != ${input.participant}))`
   }
 
+  const writeLink = (input: ThreadLink & { readonly thread: string }) =>
+    sql`INSERT INTO thread_links (thread_id, parent_thread, kind, seq, created_at)
+      VALUES (${input.thread}, ${input.parent}, ${input.kind}, ${input.seq}, ${input.at})
+      ON CONFLICT (thread_id) DO UPDATE SET parent_thread = excluded.parent_thread, kind = excluded.kind, seq = excluded.seq, created_at = excluded.created_at`
+
   /** The entry's words follow through a trigger (`searchMigrations`). */
   const indexEntry = (entry: SearchEntry) =>
     Effect.gen(function* () {
@@ -886,11 +1011,11 @@ const makeOwnStore = (options: StoreOptions) => {
     return text.length === 0 ? [] : [{ id: message.id, thread: message.thread, kind: 'message', text, inserted: message.author.kind === 'service' }]
   }
 
-  const insertThreadRow = (thread: Thread) =>
+  const insertThreadRow = (thread: Thread, sourceMessageIds: ReadonlyArray<string> = []) =>
     Effect.gen(function* () {
       const createdBy = yield* encodeParticipant(thread.createdBy)
       const forkedFrom = thread.forkedFrom === null ? null : yield* encodeFork(thread.forkedFrom)
-      const importedFrom = thread.importedFrom === null ? null : yield* encodeImport(thread.importedFrom)
+      const importedFrom = thread.importedFrom === null ? null : yield* encodeImport(thread.importedFrom, sourceMessageIds)
       yield* sql`INSERT INTO threads (id, title, project, created_by, created_at, updated_at, archived_at, forked_from, imported_from, folder)
         VALUES (${thread.id}, ${thread.title}, ${thread.project}, ${createdBy}, ${thread.createdAt}, ${thread.updatedAt}, ${thread.archivedAt}, ${forkedFrom}, ${importedFrom}, ${thread.folder ?? null})`
     })
@@ -909,6 +1034,7 @@ const makeOwnStore = (options: StoreOptions) => {
 
   return {
     getThread,
+    requireThread,
 
     /** The threads whose exact id is one of `ids`, in one read; an id no row has is absent. */
     threadsOf: (ids: ReadonlyArray<string>) =>
@@ -965,27 +1091,44 @@ const makeOwnStore = (options: StoreOptions) => {
         Effect.mapError(storageFailure),
       ),
 
-    /** How many unarchived threads were made from `thread` (`threads.link`): the row's chevron count when no plugin knows more. */
-    childCountOf: (thread: string) =>
-      sql<{ readonly count: number }>`SELECT COUNT(*) AS count FROM thread_links l JOIN threads t ON t.id = l.thread_id
-        WHERE l.parent_thread = ${thread} AND t.archived_at IS NULL`.pipe(
-        Effect.map(rows => rows[0]?.count ?? 0),
+    /** The unarchived threads made from each of `threads` (`threads.link`): how many a row's chevron counts when no plugin knows more. */
+    childrenOf: (input: { readonly threads: ReadonlyArray<string>; readonly unlisted?: ReadonlyArray<string> | undefined }) =>
+      sql<{ readonly thread: string; readonly parent: string }>`SELECT t.id AS thread, l.parent_thread AS parent
+        FROM thread_links l JOIN threads t ON t.id = l.thread_id
+        WHERE ${sql.in('l.parent_thread', input.threads)} AND t.archived_at IS NULL AND ${listedT(input.unlisted)}`.pipe(Effect.mapError(storageFailure)),
+
+    /** The ids `counts` counts, archived ones included. */
+    countedIds: (input: {
+      readonly project: string | null
+      readonly startedBy?: ReadonlyArray<StartedByRef> | undefined
+      readonly unlisted?: ReadonlyArray<string> | undefined
+    }) =>
+      sql<{ readonly id: string }>`SELECT t.id AS id FROM threads t
+        WHERE (${input.project} IS NULL OR t.project = ${input.project} OR (${input.project} = '' AND t.project IS NULL))
+          AND ${startedByOfT(input.startedBy)} AND ${listedT(input.unlisted)}`.pipe(
+        Effect.map(rows => rows.map(row => row.id)),
         Effect.mapError(storageFailure),
       ),
 
     /**
      * The thread list's counts for `participant`, over every thread (or `project`'s). Done counts the threads marked done
      * and the settled ones (no write at or after `settledBefore`); pinned wins over both. `answered` is the unread ones
-     * that are not `moving` (still working or waiting).
+     * that are not `moving` (still working or waiting). `hidden` are the ones the participant may not read: counted nowhere.
      */
     counts: (input: {
       readonly participant: string
       readonly project: string | null
       readonly settledBefore: number
       readonly moving: ReadonlyArray<string>
+      readonly hidden: ReadonlyArray<string>
       readonly startedBy?: ReadonlyArray<StartedByRef> | undefined
+      readonly unlisted?: ReadonlyArray<string> | undefined
     }) => {
-      const creators = startedByOfT(input.startedBy)
+      const creators = sql.and([
+        startedByOfT(input.startedBy),
+        ...unlistedClause(input.unlisted, 't.id'),
+        ...(input.hidden.length === 0 ? [] : [sql`t.id NOT IN (SELECT value FROM json_each(${JSON.stringify(input.hidden)}))`]),
+      ])
       const unread = sql`SELECT count(*) FROM thread_seen s JOIN threads t ON t.id = s.thread_id
             WHERE s.participant = ${input.participant} AND s.seq > 0 AND t.archived_at IS NULL AND (${input.project} IS NULL OR t.project = ${input.project} OR (${input.project} = '' AND t.project IS NULL)) AND ${creators}
               AND t.newest_seq > s.seq
@@ -1033,6 +1176,7 @@ const makeOwnStore = (options: StoreOptions) => {
       readonly now: number
       readonly startedBy?: ReadonlyArray<StartedByRef> | undefined
       readonly threads?: ReadonlyArray<string> | undefined
+      readonly unlisted?: ReadonlyArray<string> | undefined
     }) =>
       sql<{
         readonly id: string
@@ -1057,7 +1201,7 @@ const makeOwnStore = (options: StoreOptions) => {
         LEFT JOIN thread_marks k ON k.thread_id = t.id AND k.participant = ${input.participant}
         WHERE t.archived_at IS NULL AND (${input.project} IS NULL OR t.project = ${input.project} OR (${input.project} = '' AND t.project IS NULL))
           AND ${startedByOfT(input.startedBy)}
-          AND ${input.threads === undefined ? sql`1 = 1` : sql.in('t.id', input.threads)}`.pipe(
+          AND ${input.threads === undefined ? listedT(input.unlisted) : sql.in('t.id', input.threads)}`.pipe(
         Effect.map(rows =>
           rows.map(row => ({
             thread: row.id,
@@ -1113,12 +1257,17 @@ const makeOwnStore = (options: StoreOptions) => {
         ON CONFLICT (thread_id, participant) DO UPDATE SET seq = excluded.seq, seen_at = excluded.seen_at`.pipe(Effect.asVoid, Effect.mapError(storageFailure)),
 
     /** Moves `participant`'s place to the newest message of every unarchived thread they have unread (or `project`'s): how many moved. */
-    seeAllUnread: (input: { readonly participant: string; readonly project: string | null; readonly at: number }) =>
+    seeAllUnread: (input: {
+      readonly participant: string
+      readonly project: string | null
+      readonly at: number
+      readonly unlisted?: ReadonlyArray<string> | undefined
+    }) =>
       sql<{ readonly thread_id: string }>`UPDATE thread_seen AS s
         SET seq = (SELECT t.newest_seq FROM threads t WHERE t.id = s.thread_id), seen_at = ${input.at}
         WHERE s.participant = ${input.participant} AND s.seq > 0
           AND EXISTS (SELECT 1 FROM threads t WHERE t.id = s.thread_id AND t.archived_at IS NULL
-            AND (${input.project} IS NULL OR t.project = ${input.project} OR (${input.project} = '' AND t.project IS NULL)))
+            AND (${input.project} IS NULL OR t.project = ${input.project} OR (${input.project} = '' AND t.project IS NULL)) AND ${listedT(input.unlisted)})
           AND ${othersWrote({ thread: 's.thread_id', after: 's.seq', participant: input.participant })}
         RETURNING thread_id`.pipe(
         Effect.map(rows => rows.length),
@@ -1142,9 +1291,17 @@ const makeOwnStore = (options: StoreOptions) => {
       }).pipe(sql.withTransaction, Effect.catchTag('SqlError', failStorage)),
 
     /** Creates a thread and its messages with the ids and seqs given (import and fork), in one transaction. */
-    createThreadWithMessages: (input: { readonly thread: Thread; readonly messages: ReadonlyArray<NewMessage & { readonly seq: number }> }) =>
+    createThreadWithMessages: (input: {
+      readonly thread: Thread
+      readonly messages: ReadonlyArray<NewMessage & { readonly seq: number }>
+      /** The link recorded with it: no list ever sees the thread without it. */
+      readonly link?: ThreadLink | undefined
+      /** The ids the messages of an imported thread had where they came from; kept in its row, in no answer. */
+      readonly sourceMessageIds?: ReadonlyArray<string>
+    }) =>
       Effect.gen(function* () {
-        yield* insertThreadRow(input.thread)
+        yield* insertThreadRow(input.thread, input.sourceMessageIds)
+        if (input.link !== undefined) yield* writeLink({ thread: input.thread.id, ...input.link })
         yield* indexEntry({ id: titleEntryId(input.thread.id), thread: input.thread.id, kind: 'title', text: input.thread.title })
         for (const message of input.messages) {
           yield* insertMessageRow(message)
@@ -1155,7 +1312,12 @@ const makeOwnStore = (options: StoreOptions) => {
       }).pipe(sql.withTransaction, Effect.catchTag('SqlError', failStorage)),
 
     /** The threads of a set, most recently updated first, every one or the newest `limit`; the watch snapshot uses it. */
-    listThreads: (input: { readonly project?: string; readonly includeArchived?: boolean; readonly limit?: number }) =>
+    listThreads: (input: {
+      readonly project?: string
+      readonly includeArchived?: boolean
+      readonly limit?: number
+      readonly unlisted?: ReadonlyArray<string>
+    }) =>
       input.limit === undefined
         ? threads(sql`SELECT ${threadFields} FROM threads WHERE ${filter(input)} ORDER BY threads.updated_at DESC, threads.id DESC`)
         : threads(sql`SELECT ${threadFields} FROM threads WHERE ${filter(input)} ORDER BY threads.updated_at DESC, threads.id DESC LIMIT ${input.limit}`),
@@ -1166,6 +1328,8 @@ const makeOwnStore = (options: StoreOptions) => {
       readonly projects?: ReadonlyArray<string> | undefined
       readonly includeArchived?: boolean | undefined
       readonly parent?: string | undefined
+      readonly linkKind?: string | undefined
+      readonly unlisted?: ReadonlyArray<string> | undefined
       readonly roots?: boolean | undefined
       readonly rootsPerProject?: boolean | undefined
       readonly startedBy?: ReadonlyArray<StartedByRef> | undefined
@@ -1345,14 +1509,25 @@ const makeOwnStore = (options: StoreOptions) => {
       }).pipe(sql.withTransaction, Effect.catchTag('SqlError', failStorage)),
 
     /** Records (or replaces) the parent of a thread. */
-    link: (input: { readonly thread: string; readonly parent: string; readonly kind: string; readonly seq: number | null; readonly at: number }) =>
+    link: (input: ThreadLink & { readonly thread: string }) =>
       Effect.gen(function* () {
         yield* getThread(input.thread)
         yield* getThread(input.parent)
-        yield* sql`INSERT INTO thread_links (thread_id, parent_thread, kind, seq, created_at)
-          VALUES (${input.thread}, ${input.parent}, ${input.kind}, ${input.seq}, ${input.at})
-          ON CONFLICT (thread_id) DO UPDATE SET parent_thread = excluded.parent_thread, kind = excluded.kind, seq = excluded.seq, created_at = excluded.created_at`
+        yield* writeLink(input)
       }).pipe(Effect.catchTag('SqlError', failStorage)),
+
+    /** A thread's project and the thread above it, also when either is deleted; undefined when nothing is known of it. */
+    stepUp,
+
+    /** Which of `threads` are linked with one of `kinds`. */
+    linkedAs: (input: { readonly threads: ReadonlyArray<string>; readonly kinds: ReadonlyArray<string> }) =>
+      input.threads.length === 0 || input.kinds.length === 0
+        ? Effect.succeed<ReadonlySet<string>>(new Set())
+        : sql<{ readonly thread_id: string }>`SELECT thread_id FROM thread_links
+            WHERE ${sql.in('thread_id', input.threads)} AND ${sql.in('kind', input.kinds)}`.pipe(
+            Effect.map((rows): ReadonlySet<string> => new Set(rows.map(row => row.thread_id))),
+            Effect.mapError(storageFailure),
+          ),
 
     /** One thread with its recorded link, or undefined when it does not exist. */
     linkedThread: (thread: string) =>
@@ -1418,6 +1593,44 @@ const makeOwnStore = (options: StoreOptions) => {
             Effect.map((rows): ReadonlySet<string> => new Set(rows.map(row => row.id))),
           ),
 
+    /** The threads forked from `thread`, directly or through another fork, oldest first. A `+` before an id lets the index answer: it drops the column's type, which the indexed expression lacks. */
+    forksOf: (thread: string) =>
+      threads(
+        sql`WITH RECURSIVE forks(id) AS (
+              SELECT id FROM threads WHERE json_extract(forked_from, '$.threadId') = ${thread}
+              UNION SELECT id FROM thread_purges WHERE forked_from IS NOT NULL AND json_extract(forked_from, '$.threadId') = ${thread}
+              UNION SELECT threads.id FROM forks JOIN threads ON json_extract(threads.forked_from, '$.threadId') = +forks.id
+              UNION SELECT g.id FROM forks JOIN thread_purges g ON json_extract(g.forked_from, '$.threadId') = +forks.id WHERE g.forked_from IS NOT NULL)
+            SELECT ${threadFields} FROM threads WHERE id IN (SELECT id FROM forks) ORDER BY created_at ASC, id ASC`,
+      ),
+
+    /** The kind of link each of these threads was recorded with; a thread without a link is left out. */
+    linkKindsOf: (threads: ReadonlyArray<string>) =>
+      threads.length === 0
+        ? Effect.succeed<ReadonlyMap<string, string>>(new Map())
+        : sql`SELECT thread_id, kind FROM thread_links WHERE ${sql.in('thread_id', threads)}`.pipe(
+            Effect.flatMap(decodeLinkKinds),
+            Effect.mapError(storageFailure),
+            Effect.map((rows): ReadonlyMap<string, string> => new Map(rows.map(row => [row.thread_id, row.kind]))),
+          ),
+
+    /**
+     * The open forks lists leave out (`unlisted`) that belong to an open thread, where the fork or its thread is one of
+     * `threads`. Such a fork has no row of its own, so what is decided about its thread holds for it as well.
+     */
+    unlistedForksOf: (input: { readonly threads: ReadonlyArray<string>; readonly unlisted: ReadonlyArray<string> }) =>
+      input.threads.length === 0 || input.unlisted.length === 0
+        ? Effect.succeed<ReadonlyArray<typeof UnlistedForkRow.Type>>([])
+        : sql`SELECT l.thread_id, l.parent_thread, t.updated_at
+              FROM thread_links l JOIN threads t ON t.id = l.thread_id JOIN threads p ON p.id = l.parent_thread
+              WHERE (l.thread_id IN (SELECT value FROM json_each(${JSON.stringify(input.threads)}))
+                  OR l.parent_thread IN (SELECT value FROM json_each(${JSON.stringify(input.threads)})))
+                AND ${sql.in('l.kind', input.unlisted)}
+                AND t.forked_from IS NOT NULL AND t.archived_at IS NULL AND p.archived_at IS NULL`.pipe(
+            Effect.flatMap(decodeUnlistedForks),
+            Effect.mapError(storageFailure),
+          ),
+
     /** Archived threads archived at or before `before`, oldest archive first; `limit + 1` reads tell whether more exist. */
     archivedBefore: (input: { readonly before: number; readonly project?: string | undefined; readonly limit: number }) =>
       threads(
@@ -1465,8 +1678,8 @@ const makeOwnStore = (options: StoreOptions) => {
 
     /**
      * Deletes an archived thread and everything only it still holds, in one transaction (the last step of `sharing`'s purge): its messages, its queue rows, its search
-     * entries (FTS included) and its lineage links (as a child and as a parent). `purged: false` means it was unknown or
-     * no longer archived: a purge never resurrects or deletes a live thread. Only the purge time stays (`purgedAt`).
+     * entries (FTS included) and its lineage links (as a child and as a parent); a fork still says where it came from. `purged: false` means it was unknown or
+     * no longer archived: a purge never resurrects or deletes a live thread. Only the purge time and where it came from stay (`purgeOf`).
      */
     purge: (thread: string, at: number) =>
       Effect.gen(function* () {
@@ -1474,27 +1687,48 @@ const makeOwnStore = (options: StoreOptions) => {
         const archived = known.length > 0 && (yield* sql`SELECT id FROM threads WHERE id = ${thread} AND archived_at IS NOT NULL`).length > 0
         if (!archived) return { purged: false, known: known.length > 0 }
         yield* sql`DELETE FROM thread_search_entries WHERE thread_id = ${thread}`
+        const own = yield* stepUp(thread)
+        yield* sql`INSERT OR REPLACE INTO thread_parents_kept (thread_id, parent_thread, kind, project)
+          VALUES (${thread}, ${own?.parent?.thread ?? null}, ${own?.parent?.kind ?? null}, ${own?.project ?? null})`
+        yield* sql`INSERT OR REPLACE INTO thread_parents_kept (thread_id, parent_thread, kind)
+          SELECT thread_id, parent_thread, kind FROM thread_links WHERE parent_thread = ${thread}`
         yield* sql`DELETE FROM thread_links WHERE thread_id = ${thread} OR parent_thread = ${thread}`
         yield* sql`DELETE FROM messages WHERE thread_id = ${thread}`
         yield* sql`DELETE FROM message_once WHERE thread_id = ${thread}`
         yield* sql`DELETE FROM thread_turns WHERE thread_id = ${thread}`
         yield* sql`DELETE FROM thread_turn_reads WHERE thread_id = ${thread}`
         yield* sql`DELETE FROM thread_turn_spans WHERE thread_id = ${thread}`
-        yield* sql`UPDATE threads SET forked_from = NULL WHERE json_extract(forked_from, '$.threadId') = ${thread}`
-        yield* sql`UPDATE threads SET imported_from = NULL WHERE json_extract(imported_from, '$.threadId') = ${thread}`
+        // What another thread says of where it came from stays: its agent reads its prompt and its session by that.
+        yield* sql`INSERT OR REPLACE INTO thread_purges (id, purged_at, forked_from)
+          SELECT id, ${at}, CASE WHEN imported_from IS NULL THEN forked_from END FROM threads WHERE id = ${thread}`
         yield* sql`DELETE FROM threads WHERE id = ${thread}`
-        yield* sql`INSERT OR REPLACE INTO thread_purges (id, purged_at) VALUES (${thread}, ${at})`
 
         return { purged: true, known: true }
       }).pipe(sql.withTransaction, Effect.catchTag('SqlError', failStorage)),
 
-    /** When a thread was purged, or null when it never was (or was purged before purges were recorded). */
-    purgedAt: (thread: string) =>
-      sql`SELECT purged_at FROM thread_purges WHERE id = ${thread}`.pipe(
+    /** What stays of a purged thread, or null when it never was one (or went before purges were recorded). */
+    purgeOf: (thread: string) =>
+      sql`SELECT purged_at, forked_from FROM thread_purges WHERE id = ${thread}`.pipe(
         Effect.flatMap(decodePurges),
-        Effect.map(rows => rows[0]?.purged_at ?? null),
+        Effect.map(([row]) => (row === undefined ? null : { purgedAt: row.purged_at, forkedFrom: row.forked_from })),
         Effect.mapError(storageFailure),
       ),
+
+    /**
+     * The nearest forks of a thread that stay, each with the last seq it has from it. One that is deleted, or being deleted,
+     * is passed through: its own forks no longer find anything by way of it.
+     */
+    nearestForks: (thread: string) =>
+      sql`WITH RECURSIVE below(id, upto, stays) AS (
+            SELECT id, json_extract(forked_from, '$.seq'), NOT EXISTS (SELECT 1 FROM thread_purging p WHERE p.thread_id = threads.id)
+              FROM threads WHERE json_extract(forked_from, '$.threadId') = ${thread}
+            UNION SELECT id, json_extract(forked_from, '$.seq'), 0 FROM thread_purges
+              WHERE forked_from IS NOT NULL AND json_extract(forked_from, '$.threadId') = ${thread}
+            UNION SELECT t.id, MIN(below.upto, json_extract(t.forked_from, '$.seq')), NOT EXISTS (SELECT 1 FROM thread_purging p WHERE p.thread_id = t.id)
+              FROM below JOIN threads t ON json_extract(t.forked_from, '$.threadId') = +below.id WHERE below.stays = 0
+            UNION SELECT g.id, MIN(below.upto, json_extract(g.forked_from, '$.seq')), 0
+              FROM below JOIN thread_purges g ON json_extract(g.forked_from, '$.threadId') = +below.id WHERE g.forked_from IS NOT NULL AND below.stays = 0)
+          SELECT id, upto FROM below WHERE stays = 1 ORDER BY id`.pipe(Effect.flatMap(decodeForkEnds), Effect.mapError(storageFailure)),
 
     /**
      * The newest `limit` messages after `after`, newest first: what a bounded `messages.watch` open reads. `listMessages`'
@@ -1529,6 +1763,7 @@ const makeOwnStore = (options: StoreOptions) => {
       readonly limit: number
       /** Set only by a page that asks for one idempotency key (`messages.list`); every other read takes the thread. */
       readonly correlationId?: string | undefined
+      readonly runIds?: ReadonlyArray<string> | undefined
       readonly extension?: string | undefined
       readonly comment?: string | undefined
       readonly author?: string | undefined
@@ -1545,7 +1780,7 @@ const makeOwnStore = (options: StoreOptions) => {
     }) => {
       if (input.limit < 1) return Effect.die(new Error(`a page of messages takes a limit of 1 or more, not ${input.limit}`))
       const fields = input.only === undefined ? messageFields : input.only === 'brief' ? briefFields : authorFields
-      const others = [input.correlationId, input.extension, input.comment, input.notBy, input.within]
+      const others = [input.correlationId, input.runIds, input.extension, input.comment, input.notBy, input.within]
       const filtered = others.some(filter => filter !== undefined)
       if (input.author === 'human' && !filtered) return writtenByPeople({ ...input, fields })
       if (input.author === undefined && !filtered)
@@ -1560,7 +1795,7 @@ const makeOwnStore = (options: StoreOptions) => {
 
       const mark = markOf(input)
       const seq = mark === undefined ? seqKey(input) : sql.literal('mark')
-      const kept = sql`${correlationKey(input.correlationId)} ${mark === undefined || mark === cardMark ? extensionKey(input.extension, input.thread) : sql.literal('')} ${mark === cardMark ? sql.literal('') : commentKey(input.comment, input.thread)} ${authorKey(input.author)} ${notByKey(input.notBy)} ${withinKey(input, mark === undefined ? sql.literal('seq') : seq)}`
+      const kept = sql`${correlationKey(input.correlationId)} ${runKey(input.runIds, input.thread)} ${mark === undefined || mark === cardMark ? extensionKey(input.extension, input.thread) : sql.literal('')} ${mark === cardMark ? sql.literal('') : commentKey(input.comment, input.thread)} ${authorKey(input.author)} ${notByKey(input.notBy)} ${withinKey(input, mark === undefined ? sql.literal('seq') : seq)}`
       // CROSS JOIN keeps SQLite from starting at the messages: the marks lead, and each one finds its message by its place.
       const source =
         mark === undefined

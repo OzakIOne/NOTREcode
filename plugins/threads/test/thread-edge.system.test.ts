@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import { Effect, FileSystem, Path, Schema } from 'effect'
@@ -6,7 +6,7 @@ import { fill, openSession, platform, press, seeGone, seeText, seeVisible, type 
 
 /**
  * The buttons on the composer's top edge (plans/work/web-thread-ux.md RM-6) in a real browser: a reader back in the
- * messages reads how many are new and what needs them, over the message box and never over it, and the way back ends at the
+ * messages reads how many are below and what needs them, over the message box and never over it, and the way back ends at the
  * newest message, which the buttons cover no word of. They float: the messages run on behind them, and between two of them
  * a press and the wheel are the messages'.
  *
@@ -119,10 +119,42 @@ const clearance = (page: Page) =>
     }),
   )
 
+/** What the button says is below, and what is: the messages whose first drawn row starts under the messages' bottom edge. */
+const belowNow = (page: Page) =>
+  page.evaluate(() => {
+    const label = document.querySelector('[data-part="thread-edge"] button[aria-label$="back to the newest message"]')?.getAttribute('aria-label')
+    const scroller = document.querySelector('[id^="thread-scroll"]')
+    if (scroller === null) throw new Error('the messages are missing')
+    const end = scroller.getBoundingClientRect().bottom
+    const tops = new Map<string | null, number>()
+    for (const row of scroller.querySelectorAll('[data-message-id]')) {
+      const id = row.getAttribute('data-message-id')
+      if (!tops.has(id)) tops.set(id, row.getBoundingClientRect().top)
+    }
+    return { said: Number(/(\d+) messages? below/u.exec(label ?? '')?.[1] ?? 0), drawn: [...tops.values()].filter(top => top >= end - 1).length }
+  })
+
+/** The count once it says what is drawn: the browser reports a row that crossed the edge a frame later. */
+const settledBelow = (page: Page) =>
+  Effect.promise(() =>
+    expect
+      .poll(
+        async () => {
+          const { said, drawn } = await belowNow(page)
+          return said - drawn
+        },
+        { timeout: 5_000 },
+      )
+      .toBe(0),
+  ).pipe(
+    Effect.andThen(Effect.promise(() => belowNow(page))),
+    Effect.map(({ said }) => said),
+  )
+
 describe("web: the composer's edge", () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect.each(viewports)(
-      '$name: back in the messages, one button counts what is new and one names what needs the person',
+      '$name: back in the messages, one button counts what is below and one names what needs the person',
       viewport =>
         Effect.gen(function* () {
           const { open, pageErrors, paths } = yield* openSession(script, { artifacts: `${import.meta.dirname}/../artifacts` })
@@ -162,7 +194,8 @@ describe("web: the composer's edge", () => {
           yield* call('messages.send', { thread, parts: [{ _tag: 'Text', text: 'Run the check again' }] })
           yield* call('agent.run', { threadId: thread, wait: true })
           const back = page.locator(`${edge} button[aria-label$="back to the newest message"]`)
-          yield* Effect.promise(() => back.filter({ hasText: '2 new' }).waitFor({ timeout: 20_000 }))
+          yield* Effect.promise(() => back.and(page.locator('[aria-label*="2 new since"]')).waitFor({ timeout: 20_000 }))
+          assert.match((yield* Effect.promise(() => back.getAttribute('aria-label'))) ?? '', /^Newest, [1-9]\d* messages? below, 2 new since/u)
           const [drawn, card] = yield* Effect.promise(() =>
             Promise.all([page.locator(edge).boundingBox(), page.locator('[data-part="composer-card"]').boundingBox()]),
           )
@@ -227,7 +260,8 @@ describe("web: the composer's edge", () => {
           assert.deepStrictEqual(five.wrong, [], 'five buttons, each whole')
           assert.deepStrictEqual(
             five.buttons.map(({ word }) => word.replace(/ · \d+$/u, '')),
-            phone ? ['Needs you', 'Go back', 'Sent', 'Last sent', '2 new'] : ['Sent', 'Go back', 'Needs you', 'Last sent', '2 new'],
+            phone ? ['Needs you', 'Go back', 'Last sent', 'Newest', 'Sent'] : ['Go back', 'Needs you', 'Last sent', 'Newest', 'Sent'],
+            'Sent ends the row',
           )
           assert.deepStrictEqual(
             five.buttons.map(({ count }) => count).filter(count => count !== ''),
@@ -264,6 +298,18 @@ describe("web: the composer's edge", () => {
           yield* call('questions.answer', { id: asked.id, selected: ['Yes'] })
           yield* waits('9 questions to answer')
           assert.strictEqual(yield* Effect.promise(() => number.textContent()), '9')
+
+          // The count is of what is drawn below, and goes down as the reader comes back.
+          const far = yield* settledBelow(page)
+          yield* Effect.promise(() =>
+            scroller.evaluate(element => {
+              const ids = [...new Set([...element.querySelectorAll('[data-message-id]')].map(row => row.getAttribute('data-message-id') ?? ''))]
+              element.querySelector(`[data-message-id="${CSS.escape(ids[2] ?? '')}"]`)?.scrollIntoView({ block: 'end' })
+            }),
+          )
+          const nearer = yield* settledBelow(page)
+          assert.isAtLeast(nearer, 1, 'messages are still below')
+          assert.isBelow(nearer, far, 'fewer than from the top')
 
           yield* Effect.promise(() => back.click())
           // The edge itself: it holds two buttons until it goes, and a step waits on one element.

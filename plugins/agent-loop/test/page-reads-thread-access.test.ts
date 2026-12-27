@@ -101,8 +101,8 @@ describe('the page reads of a thread refuse a person who cannot read it', () => 
             kernel.invokeEncoded('artifacts.copyNamed', { thread: thread.id, seq: posted.seq, named: shot }).pipe(as(caller), Effect.exit)
           const strangers = yield* copy(stranger)
           assert.isTrue(Exit.isFailure(strangers), `artifacts.copyNamed copied for a stranger: ${JSON.stringify(strangers)}`)
-          // messages.list runs as the caller, so the members guard refuses the read the copy starts from.
-          assert.include(JSON.stringify(strangers), `message ${posted.seq} could not be read: you are not a reader of thread ${thread.id}`)
+          // The copy itself needs the right to read the thread, so nothing is read for a stranger.
+          assert.include(JSON.stringify(strangers), 'members/admit-artifacts.copyNamed refused this call')
           assert.isTrue(Exit.isSuccess(yield* copy(person)), 'the thread’s reader gets the copy')
         }).pipe(Effect.provide(NodeServices.layer)),
       ),

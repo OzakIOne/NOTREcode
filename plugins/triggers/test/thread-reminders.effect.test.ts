@@ -10,11 +10,13 @@ import { Effect } from 'effect'
 import { threadRemindersItem } from '../src/ui-metadata.ts'
 import threadRemindersIsland, {
   CancelReminder,
+  ReadRemindersAgain,
   SetReminder,
   StartThreadReminders,
   ThreadReminders,
   ThreadRemindersMessage,
   ThreadRemindersNoDeps,
+  TurnRemindersOn,
 } from '../src/ui/thread-reminders.ts'
 
 /**
@@ -26,11 +28,12 @@ import threadRemindersIsland, {
 const part = Locator.attr('data-part', 'reminders')
 
 type Scene = Effect.Success<ReturnType<typeof started>>
-type Armed = Parameters<typeof ThreadRemindersMessage.Loaded>[0]
+type Loaded = Parameters<typeof ThreadRemindersMessage.Loaded>[0]
+type Armed = Pick<Loaded, 'reminders'> & Partial<Loaded>
 
 /** The list as the thread's read answers it, after `asked` actions of the person. */
 const answered = (s: Scene, threadId: string, list: Armed, asked = 0) =>
-  s.subscription(Subscription.keyOf('triggers', [threadId, asked]), ThreadRemindersMessage.Loaded(list))
+  s.subscription(Subscription.keyOf('triggers', [threadId, asked]), ThreadRemindersMessage.Loaded({ off: [], archived: false, ...list }))
 
 const started = (threadId: string, panel = 'p1') =>
   Effect.gen(function* () {
@@ -121,7 +124,7 @@ describe('the thread automations dock item', () => {
         Locator.all(s.root, Locator.attr('data-reminder')).map(node => node.attrs?.['data-reminder']),
         ['w1', 'w2', 'w3'],
       )
-      s.expect(Locator.attr('data-reminder', 'w2')).toHaveText('Weekday triagein 2hfired 3×Run nowCancel')
+      s.expect(Locator.attr('data-reminder', 'w2')).toHaveText('Weekday triagein 2hfired 3×Run now')
       s.expect(Locator.attr('data-reminder', 'w2')).toHaveAttribute('class', stackBanner.row)
       s.expect(Locator.attr('data-reminder-when', 'w3')).toHaveText('PR astahmer/notrecode#12')
       // Run now fires it once and keeps it armed; Cancel disarms it; both read the list again.
@@ -149,7 +152,7 @@ describe('the thread automations dock item', () => {
         2,
       )
       s.expect(Locator.attr('data-reminder', 'w1')).toBeAbsent()
-      // + Remind offers three delays; a pick arms `wake.me` and reads the list again.
+      // Remind offers three delays; a pick arms `wake.me` and reads the list again.
       s.click(Locator.attr('data-reminders-action', 'remind')).click(Locator.attr('data-remind-after', '2h'))
       s.expectHas(SetReminder.make({ threadId: 't1', after: '2h' })).resolve(
         SetReminder,
@@ -163,16 +166,86 @@ describe('the thread automations dock item', () => {
     }),
   )
 
-  it.effect('a list that could not be read keeps the rows, and the next one takes the reason away', () =>
+  describe('what archiving the thread turned off', () => {
+    const off = (id: string, title: string) => ({ id, title, nextAt: null, nextText: null, summary: 'after 30 minutes', fires: 0 })
+    const line = Locator.attr('data-reminders-action', 'toggle')
+    const allOn = Locator.attr('data-reminders-action', 'all-on')
+
+    it.effect('is offered back once the thread is restored: all at once, one by one, or dismissed', () =>
+      Effect.gen(function* () {
+        const s = yield* started('t1')
+        const both = [off('w1', 'Check the deploy'), off('w2', 'Weekday triage')]
+        answered(s, 't1', { reminders: [], off: both })
+        s.expect(line).toHaveText('Automations2 off since archived')
+        s.expect(allOn).toHaveText('Turn on all')
+        s.click(allOn)
+        s.expectHas(TurnRemindersOn.make({ ids: ['w1', 'w2'] })).resolve(
+          TurnRemindersOn,
+          ThreadRemindersMessage.Failed({ message: 'Could not turn it on: the connection dropped' }),
+        )
+        s.expect(Locator.attr('role', 'alert')).toHaveText(/Could not turn it on/u)
+
+        s.click(line)
+        s.expect(line).toHaveText('Automations')
+        s.expect(allOn).toHaveText('Turn on all')
+        s.expect(Locator.attr('data-reminder-off', 'w1')).toHaveText('Check the deployoff · after 30 minutesTurn on')
+        s.click(Locator.attr('aria-label', 'Turn on: Check the deploy'))
+        s.expectHas(TurnRemindersOn.make({ ids: ['w1'] })).resolve(TurnRemindersOn, ThreadRemindersMessage.Acted())
+        answered(s, 't1', { reminders: [{ ...off('w1', 'Check the deploy'), nextAt: 1_800_000, nextText: 'in 30m' }], off: [off('w2', 'Weekday triage')] }, 1)
+        // One left, open: its own row turns it on, and the line counts both.
+        s.expect(line).toHaveText('Automations1 on · 1 off')
+        // Run now would stand where Turn on was just pressed, so a second click would fire it: it comes once the line was folded.
+        const runNow = Locator.attr('aria-label', 'Run now: Check the deploy')
+        s.expect(runNow).toBeAbsent()
+        s.expect(allOn).toBeAbsent()
+        s.click(line)
+        s.expect(line).toHaveText(/^Automations1 on · 1 off/u)
+        s.expect(allOn).toHaveText('Turn on')
+        s.click(line)
+        s.expect(runNow).toExist()
+        s.click(Locator.attr('aria-label', 'Dismiss: Weekday triage'))
+        s.expectHas(CancelReminder.make({ id: 'w2' })).resolve(CancelReminder, ThreadRemindersMessage.Acted())
+        answered(s, 't1', { reminders: [] }, 2)
+        s.expect(part).toHaveAttribute('hidden')
+      }),
+    )
+
+    it.effect('is only told while the thread is archived, because nothing can be turned on yet', () =>
+      Effect.gen(function* () {
+        const s = yield* started('t1')
+        answered(s, 't1', { reminders: [], off: [off('w1', 'Check the deploy')], archived: true })
+        s.expect(line).toHaveText('Automations1 off while archived')
+        s.expect(allOn).toBeAbsent()
+        s.click(line)
+        s.expect(Locator.attr('data-reminder-off', 'w1')).toHaveText('Check the deployoff · after 30 minutes')
+      }),
+    )
+  })
+
+  it.effect('a list whose reads fail for a while keeps its rows under one quiet line, which goes when an answer comes', () =>
     Effect.gen(function* () {
       const armed = { reminders: [{ id: 'w1', title: 'Check in', nextAt: 1_800_000, nextText: 'in 30m', summary: 'after 30 minutes', fires: 0 }] }
       const s = yield* started('t1')
       answered(s, 't1', armed)
-      s.subscription(Subscription.keyOf('triggers', ['t1', 0]), ThreadRemindersMessage.Failed({ message: 'Could not read the automations: gone', list: true }))
-      s.expect(Locator.attr('role', 'alert')).toHaveText('Could not read the automations: gone')
-      s.expect(Locator.attr('data-part', 'reminders-count')).toHaveText('1')
-      answered(s, 't1', armed)
+      const told = (state: 'none' | 'waits') => s.subscription(Subscription.keyOf('trouble', 't1'), ThreadRemindersMessage.TroubleChanged({ state }))
+      const line = Locator.attr('data-stale-line', 'waits')
+      told('waits')
+      s.expect(line).toHaveText('Automations may be out of date. Trying again.Retry')
       s.expect(Locator.attr('role', 'alert')).toBeAbsent()
+      s.expect(Locator.attr('data-part', 'reminders-count')).toHaveText('1')
+      s.click(Locator.attr('aria-label', 'Retry: Automations')).expectHas(ReadRemindersAgain.make({ threadId: 't1' }))
+      s.resolve(ReadRemindersAgain, ThreadRemindersMessage.Asked())
+      told('none')
+      s.expect(line).toBeAbsent()
+    }),
+  )
+
+  it.effect('a thread with nothing armed says nothing when its reads fail', () =>
+    Effect.gen(function* () {
+      const s = yield* started('t1')
+      answered(s, 't1', { reminders: [] })
+      s.subscription(Subscription.keyOf('trouble', 't1'), ThreadRemindersMessage.TroubleChanged({ state: 'waits' }))
+      s.expect(Locator.attr('data-stale-line', 'waits')).toBeAbsent()
     }),
   )
 

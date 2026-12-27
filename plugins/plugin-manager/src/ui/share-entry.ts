@@ -12,7 +12,7 @@ import { headerChip } from '@notrecode/web-plugin/header-chip'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { pageOperations } from '@notrecode/web-plugin/page-sources'
 import { ShareIntent } from '@notrecode/web-plugin/share-intent'
-import { Effect, Schema } from 'effect'
+import { Duration, Effect, Schema } from 'effect'
 import { sharingStart, sharingStatus, SharingStatus } from '../contracts.ts'
 
 /**
@@ -39,6 +39,12 @@ export const ShareEntryMessage = UiSchema.TaggedEnum({
   Failed: { message: Schema.String },
 })
 
+/**
+ * The header is drawn anew with each thread and the answer is the installation's, so one answer serves the threads opened
+ * within a minute. Sharing turned on needs no newer one: the invitations plugin then serves, and this Share steps aside.
+ */
+const statusMaxAge = Duration.toMillis(Duration.minutes(1))
+
 /** Whether to draw at all: no read where the invitations plugin's Share is already drawn. */
 export class CheckSharing extends Command.Service<CheckSharing>()('share-entry/Check', { args: {}, success: ShareEntryMessage, mode: 'switch' }) {
   static readonly layer = this.toLayer(
@@ -49,7 +55,7 @@ export class CheckSharing extends Command.Service<CheckSharing>()('share-entry/C
       return () =>
         pageOperations.serves(['invites.create'])
           ? Effect.succeed(ShareEntryMessage.Hidden())
-          : client.invoke(sharingStatus, {}).pipe(
+          : client.invoke(sharingStatus, {}, { maxAge: statusMaxAge }).pipe(
               Effect.match({
                 onSuccess: status => (status.on ? ShareEntryMessage.Hidden() : ShareEntryMessage.Solo({ status, threadId })),
                 onFailure: () => ShareEntryMessage.Hidden(),
@@ -84,6 +90,8 @@ const styles = {
   description: css.class({ fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
   note: css.class({ margin: 0, fontSize: 'xs', color: 'fg-muted' }),
   error: css.class({ margin: 0, fontSize: 'xs', color: 'danger-ink' }),
+  /** Under a phone's project header Share is quiet at rest: no border, no fill, still its 44 px target. */
+  share: css.class({ '[data-phone-header="project"] &': { borderColor: 'transparent' } }),
 }
 
 const Model = Schema.Struct({
@@ -139,7 +147,7 @@ export const shareEntryComponent = Html.component({ name: 'ShareEntry', model: M
             element: h.button
               .attr('type', 'button')
               .attr('id', triggerId)
-              .class(headerChip.outlined)
+              .class(classes(headerChip.outlined, styles.share))
               .attr('data-share-entry', 'open')
               .attr('aria-label', 'Share')
               .attr('data-tip', 'Private: only you use this installation')

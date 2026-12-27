@@ -85,6 +85,17 @@ describe('the composer agent menu', () => {
     }),
   )
 
+  it.effect('marks the default profile’s chip as the folded one, and not another profile’s', () =>
+    Effect.gen(function* () {
+      const plain = yield* HtmlScene.make(ThreadToolsNoDeps, {})
+      plain.expectExact(Load.make()).resolve(Load, Message.Loaded({ thread: 't-1', agents, current: 'default' }))
+      plain.expect(Locator.attr('id', 'thread-tools-t-1')).toHaveAttribute('data-agent-default', '')
+      const chosen = yield* HtmlScene.make(ThreadToolsNoDeps, {})
+      chosen.expectExact(Load.make()).resolve(Load, Message.Loaded({ thread: 't-1', agents, current: 'designer' }))
+      chosen.expect(Locator.attr('data-agent-default', '')).toBeAbsent()
+    }),
+  )
+
   it.effect('a new thread starts on the page’s pick and drops an older tools draft', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(ThreadToolsNoDeps, {})

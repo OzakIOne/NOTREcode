@@ -78,6 +78,13 @@ export const systemBoots = counted({
   count: text => [...text.matchAll(/\b(?:openSession|startServe)\(|\bchromium\.launch\(/gu)].length,
 })
 
+/** G17 */
+export const directPictures = counted({
+  id: 'direct-pictures',
+  reads: path => /^(?:apps|packages|plugins)\/[^/]+\/test\//u.test(path) && isSource(path),
+  count: text => [...text.matchAll(/\.screenshot\(/gu)].length,
+})
+
 /** G10: the comment-only line runs of one file longer than `limit`, as their first line numbers. */
 const longCommentBlocks = (options: { readonly text: string; readonly limit: number }): ReadonlyArray<number> => {
   const found: Array<number> = []

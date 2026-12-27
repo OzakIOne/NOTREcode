@@ -86,8 +86,21 @@ export const elsewherePanel = {
   source: { _tag: 'Island', module: '@notrecode/runs/ui/elsewhere' },
 } satisfies RunsPanelKind
 
+/** The "Rights and changes" panel: what agents may do because a person said yes, each with Take back. */
+export const rightsPanel = {
+  _tag: 'PanelKind',
+  plugin: 'runs',
+  id: 'rights',
+  title: 'Rights and changes',
+  category: 'work',
+  description: 'What you allowed agents to change or run, with a way back.',
+  icon: 'sliders',
+  multiple: true,
+  source: { _tag: 'Island', module: '@notrecode/runs/ui/rights' },
+} satisfies RunsPanelKind
+
 /**
- * What runs on this machine, as a status item: the bar's count of threads at work and in line for a slot (or, with none, of those parked), and the rows `notre status` prints
+ * What runs on this machine, as a status item: the bar's count of threads running and in line for a slot (or, with none, of those parked), and the rows `notre status` prints
  * under Activity (`runs.statusLines`). On the bar without a setting (owner, 2026-12-25); it draws nothing while nothing runs.
  */
 export const runsStatusItem = {
@@ -97,8 +110,10 @@ export const runsStatusItem = {
   title: 'Running here',
   // Re-read when a run starts, parks or settles, never on a timer: the rows are runs' states.
   query: { operation: 'runs.statusLines', field: 'lines', watch: 'runs.watchLifecycle', watchSnapshot: false },
-  label: ['{working} at work · {inLine} in line', '{working} at work', '{inLine} in line', '{count} waiting'],
+  label: ['{working} running · {inLine} in line', '{working} running', '{inLine} in line', '{count} waiting'],
   lines: 'lines',
+  // Named threads, not ids (owner, 2026-12-26). Without the threads plugin the list says it could not be read and keeps its footer.
+  rows: { operation: 'threads.atWork', more: 'All runs' },
   command: { command: 'page.panel.open', input: { kind: 'runs' } },
 } satisfies UiContribution
 

@@ -17,14 +17,6 @@ averages over about 30 s, not of the stop alone; brief programs are in the rest
   <time>  2600 ms · the rest 12%
      41.5%  node
       6.0%  git
-
-seen by the second thread
-  <time>  2600 ms, it was late itself for 12 ms · picture after 310 ms
-    in pread (libsystem_kernel.dylib) < unixRead (libsqlite3.dylib) < sqlite3_step (libsqlite3.dylib)
-    other threads: pwrite < walCheckpoint
-  <time>  400 ms, it was late itself for 0 ms · picture after 390 ms (too late: not the cause)
-    in kevent (libsystem_kernel.dylib)
-  <time>  300 ms, it was late itself for 0 ms · no picture: the cause is known without one
 3 stop(s), 3300 ms together, longest 2600 ms, 55 ms of each minute; 800 ms without a name
 1 stop(s) of other notre programs, such as commands, 5100 ms together, longest 5100 ms: not counted above
 1 more left out: this version cannot read how it was written

@@ -75,15 +75,21 @@ export const threadRemindersItem = {
   source: { _tag: 'Island', module: '@notrecode/triggers/ui/thread-reminders' },
 } satisfies UiContribution
 
-/** What the automations say while they are folded into the thread's one line: how many are armed. */
+/**
+ * What the automations say while they are folded into the thread's one line: how many are armed, or, with none armed, how
+ * many archiving the thread turned off, so a restored thread shows there is something to turn on again.
+ */
 export const threadAutomationsBand = {
   _tag: 'ThreadBand',
   plugin: 'triggers',
   id: 'automations',
   title: 'Automations',
   rank: 200,
-  query: { operation: 'triggers.list', input: { threadId: '{threadId}', enabled: true }, watch: 'triggers.watch' },
-  counts: [{ text: ['{count|plural:automation|automations}'] }],
+  query: { operation: 'triggers.list', input: { threadId: '{threadId}', spentLimit: 0 }, watch: 'triggers.watch' },
+  counts: [
+    { where: { field: 'enabled', equals: true }, text: ['{count|plural:automation|automations}'] },
+    { where: { field: 'offBy', equals: 'archive' }, text: ['{count|plural:automation|automations} off'] },
+  ],
 } satisfies UiContribution
 
 /**
@@ -102,7 +108,7 @@ export const threadAutomationsCard = {
   summary: ['{count}'],
   rows: {
     label: ['{title}'],
-    detail: ['{nextText}', '{summary}'],
+    detail: ['{nextText}', '{summary}', '{problem}'],
     actions: [
       { id: 'run', title: 'Run now', icon: 'play', command: 'page.triggers.run', input: { triggerId: '{id}' } },
       { id: 'cancel', title: 'Cancel', icon: 'close', command: 'page.triggers.cancel', input: { triggerId: '{id}' } },

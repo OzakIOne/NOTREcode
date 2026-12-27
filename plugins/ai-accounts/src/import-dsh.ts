@@ -1,4 +1,4 @@
-import { CallerGrant, callerRootedAtOwner, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CallerGrant, callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { InstallationDirectories } from '@notrecode/runtime-contracts/installation-directories'
 import { Config, Effect, FileSystem, Option, Path, Schema } from 'effect'
@@ -518,7 +518,7 @@ const place = Effect.fn('ai-accounts place')(function* (input: {
  */
 const personOnly = Effect.gen(function* () {
   const participant = (yield* CurrentInvocation).participant
-  if (participant.kind !== 'human') return yield* refusedCaller(participant)
+  if (!Participants.actsAsPerson(participant)) return yield* refusedCaller(participant)
   // The person at this machine (in process, or the owner's own session), or a person's credential the server granted
   // this owner-only operation by name: never a grant that only covers other operations.
   if (yield* callerRootedAtOwner) return

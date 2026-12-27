@@ -4,9 +4,9 @@ import { Effect } from 'effect'
 import { fill, openSession, platform, press, seeAttached, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
- * Owner round 12 (r12-img1, img2, img3): a sent message draws its parts in one bubble with a tidy row of thumbnails; a
- * right click on any image opens Copy image / Download / Show in Finder, also over the gallery; a thread whose turn runs
- * rings its tab's icon.
+ * Owner round 12 (r12-img1, img2, img3): a sent message draws its parts in one bubble, each pasted picture where its name
+ * (`@Image1`, `@Image2`) stands in the words, a tidy row of tiles for the files no name covers; a right click on any image
+ * opens Copy image / Download / Show in Finder, also over the gallery; a thread whose turn runs rings its tab's icon.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -64,14 +64,32 @@ describe('web: message parts, the image menu and the busy tab', () => {
             yield* seeAttached(page, '#message-draft')
             yield* pasteImages(page)
             yield* Effect.promise(() => page.locator('#attachment-tray [data-part="pending-file"] img').nth(1).waitFor({ state: 'attached', timeout: 10_000 }))
-            yield* fill(page, '#message-draft', 'Compare these two charts')
+            // Each picture's name is in the draft before the words: typing over a name takes its picture out.
+            yield* Effect.promise(() =>
+              page.waitForFunction(
+                () => {
+                  const field = document.querySelector('#message-draft')
+                  return field !== null && 'value' in field && String(field.value).includes('@Image2')
+                },
+                undefined,
+                { timeout: 10_000 },
+              ),
+            )
+            yield* press(page, '#message-draft', 'End')
+            yield* Effect.promise(() => page.locator('#message-draft').pressSequentially('Compare these two charts'))
             yield* press(page, '#message-draft', 'Enter')
             yield* seeText(page, '#messages', 'Two charts received.')
-            const thumbs = page.locator('#messages [data-part="message-bubble"] [data-part="file-image"]')
+            // A pasted picture is named in the draft (`@Image1`) and drawn where its name stands: both are in the one
+            // bubble, in the order they were pasted, each with the name of its file.
+            const thumbs = page.locator(
+              '#messages [data-part="message-bubble"] [data-part="file-image"], #messages [data-part="message-bubble"] [data-part="inline-image"]',
+            )
             yield* Effect.promise(() => thumbs.nth(1).waitFor({ state: 'attached', timeout: 10_000 }))
-            // The row's tiles are one height, whatever each picture's shape.
-            const heights = yield* Effect.promise(() => thumbs.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().height)))
-            assert.strictEqual(new Set(heights).size, 1, `one tile height: ${heights.join(', ')}`)
+            assert.deepStrictEqual(
+              yield* Effect.promise(() => thumbs.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))),
+              ['Open Image1 · first.png', 'Open Image2 · second.png'],
+              'both pasted pictures are in the bubble, in the order they were pasted',
+            )
             yield* paths.shoot(page, `messages-chrome/parts-${viewport.name}-01-bubble.png`)
 
             // A right click on a thumbnail: DSH's three entries, the reveal one because this page is served by this machine.
@@ -100,6 +118,38 @@ describe('web: message parts, the image menu and the busy tab', () => {
               ),
             )
             assert.strictEqual(download.suggestedFilename(), 'first.png')
+
+            // Opened large, the picture is read whole and the thread then holds the server's address of it. Saving it
+            // hands that address to the browser, which follows an address of another origin instead of saving it: this
+            // page's server is on another origin than the page, so the thread must stay and the file arrive named.
+            const where = page.url()
+            // The menu of the assertion above is still open over the bubble: away from it first, as a person would.
+            yield* Effect.promise(() => page.keyboard.press('Escape'))
+            yield* Effect.promise(() => page.locator('[data-image-menu]').waitFor({ state: 'detached', timeout: 5_000 }))
+            yield* Effect.promise(() => thumbs.first().click())
+            yield* seeVisible(page, '[data-gallery-image]')
+            yield* Effect.promise(() =>
+              page.waitForFunction(
+                () => {
+                  // The gallery's image is the marked element itself, and what it holds is the whole file once the
+                  // thread read it: an address here, a preview before that.
+                  const src = document.querySelector('[data-gallery-image]')?.getAttribute('src') ?? ''
+                  return src !== '' && !src.startsWith('data:')
+                },
+                undefined,
+                { timeout: 15_000 },
+              ),
+            )
+            yield* Effect.promise(() => page.keyboard.press('Escape'))
+            yield* Effect.promise(() => page.locator('[data-gallery-image]').waitFor({ state: 'detached', timeout: 5_000 }))
+            yield* Effect.promise(() => thumbs.first().click({ button: 'right' }))
+            const whole = yield* Effect.promise(() =>
+              Promise.all([page.waitForEvent('download', { timeout: 15_000 }), page.locator('[data-image-action="download"]').click()]).then(
+                ([event]) => event,
+              ),
+            )
+            assert.strictEqual(whole.suggestedFilename(), 'first.png')
+            assert.strictEqual(page.url(), where, 'the thread stays where it is when a picture it read whole is saved')
 
             // The gallery's own image has the same menu, drawn over the gallery.
             yield* Effect.promise(() => thumbs.nth(1).click())

@@ -2,7 +2,14 @@ import type { TransportClient } from '@notrecode/transport/client'
 import { Deferred, Effect } from 'effect'
 import { Connection } from './client.ts'
 
-type Batch<Item, E> = { readonly ids: Set<string>; readonly answer: Deferred.Deferred<ReadonlyMap<string, Item>, E> }
+interface Batch<Item, E> {
+  readonly ids: Set<string>
+  readonly answer: Deferred.Deferred<ReadonlyMap<string, Item>, E>
+  /** Done once its read is under way and the last row that waited for it is gone. */
+  readonly left: Deferred.Deferred<void>
+  /** The rows that wait for it. */
+  rows: number
+}
 
 /**
  * One read per page instead of one per row: every row of a drawn page that asks for its own item of `group` (a turn's
@@ -11,8 +18,9 @@ type Batch<Item, E> = { readonly ids: Set<string>; readonly answer: Deferred.Def
  *
  * A group has one read under way at a time: rows a scroll draws meanwhile gather into the next one, so a slow server gets
  * one larger read, not one per step. A row that asks during a read is never answered by it, because its item may have
- * changed since that read began. `settled` names the items that no longer change: the last `most` of them are remembered
- * and never read again.
+ * changed since that read began. A read whose rows all stopped waiting (they gave it up, or left the page) is given up
+ * too, so a lost answer never holds back a Retry. `settled` names the items that no longer change: the last `most` of
+ * them are remembered and never read again.
  */
 export const pageBatch = <Item, E>(options: {
   readonly read: (request: { readonly group: string; readonly ids: ReadonlyArray<string> }) => Effect.Effect<ReadonlyMap<string, Item>, E>
@@ -39,8 +47,9 @@ export const pageBatch = <Item, E>(options: {
     Effect.suspend(() => {
       const batch = waiting.get(group)?.shift()
       if (batch === undefined) return Effect.sync(() => waiting.delete(group))
+      if (batch.rows === 0) return drain(group)
       const read = options.read({ group, ids: [...batch.ids].sort() }).pipe(Effect.tap(answer => Effect.sync(() => remember(group, answer))))
-      return Deferred.into(read, batch.answer).pipe(Effect.andThen(drain(group)))
+      return Deferred.into(read, batch.answer).pipe(Effect.raceFirst(Deferred.await(batch.left)), Effect.andThen(drain(group)))
     })
 
   return (request: { readonly group: string; readonly id: string }): Effect.Effect<Item | undefined, E> =>
@@ -50,14 +59,20 @@ export const pageBatch = <Item, E>(options: {
       const batches = waiting.get(request.group)
       const last = batches?.at(-1)
       const open = last !== undefined && (last.ids.size < options.max || last.ids.has(request.id)) ? last : undefined
-      const batch = open ?? { ids: new Set<string>(), answer: Deferred.makeUnsafe<ReadonlyMap<string, Item>, E>() }
+      const batch = open ?? { ids: new Set<string>(), answer: Deferred.makeUnsafe<ReadonlyMap<string, Item>, E>(), left: Deferred.makeUnsafe<void>(), rows: 0 }
       batch.ids.add(request.id)
       if (open === undefined) batches?.push(batch)
       if (batches === undefined) {
         waiting.set(request.group, [batch])
         yield* Effect.forkDetach(Effect.sleep(options.windowMs ?? 16).pipe(Effect.andThen(drain(request.group))))
       }
-      const answer = yield* Deferred.await(batch.answer)
+      batch.rows++
+      const leave = Effect.suspend(() => {
+        batch.rows--
+        const waits = waiting.get(request.group)?.includes(batch) === true
+        return batch.rows > 0 || waits ? Effect.void : Deferred.succeed(batch.left, undefined)
+      })
+      const answer = yield* Deferred.await(batch.answer).pipe(Effect.ensuring(leave))
 
       return answer.get(request.id)
     })

@@ -536,6 +536,14 @@ describe('checks operations', () => {
         const refused = yield* Effect.flip(kernel.invoke(finishTask, { threadId: 't4' }).pipe(withInvocation(agent('t4'))))
         assert.deepInclude(refused, { _tag: 'OperationDenied' })
         assert.include(JSON.stringify(refused), 'needs passing project checks')
+        const relayed = yield* Effect.flip(
+          kernel
+            .invoke(finishTask, { threadId: 't4' })
+            .pipe(
+              withInvocation({ participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } }, scope: {}, correlationId: 'relayed' }),
+            ),
+        )
+        assert.include(JSON.stringify(relayed), 'needs passing project checks')
         assert.isTrue((yield* kernel.invoke(finishTask, { threadId: 't4' })).finished, 'a person decides for themselves')
 
         yield* fs.writeFileString(`${root}/done`, '')

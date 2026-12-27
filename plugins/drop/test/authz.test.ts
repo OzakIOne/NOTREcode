@@ -1,5 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { DropCryptoLayer, DropFailure, dropAccept, dropAudit, dropDecline, dropKeysRegister, dropOpen, dropRevoke, dropSend, seal } from '@notrecode/drop'
+import { callersBesides } from '@notrecode/kernel-test/invocation'
 import { CallerGrant, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { Effect } from 'effect'
@@ -185,6 +186,32 @@ describe('drop authorization', () => {
       )
       assert.strictEqual(secret.reason, 'forbidden')
       assert.include(secret.hint, 'approveSecret')
+    }).pipe(Effect.provide(dropServices())),
+  )
+
+  it.effect('nobody opens a secret or sends a stored one for a person without the word of the person', () =>
+    Effect.gen(function* () {
+      const kernel = yield* dropKernel()
+      yield* TestClock.setTime(1_000)
+      const thread = yield* sharedThread(kernel, 'bob', ['read'])
+      const pair = yield* keyPair
+      yield* registerKey(kernel, bob, yield* publicKeyOf(pair))
+      const envelope = yield* sealedFor({ recipientKey: yield* publicKeyOf(pair), recipient: 'bob', expiresAt: 61_000, plaintext: 'for bob' })
+      const target = { kind: 'participant', thread, participant: 'bob' } as const
+      const secret = yield* send(kernel, root, { target, payload: { kind: 'secret', envelope }, id: 'drp_0123456789abcdef', expiresAt: 61_000 })
+      // A guest may open what was sent to them, and is refused a stored secret by a rule of its own.
+      for (const participant of callersBesides('bob').filter(each => each.kind !== 'human')) {
+        const caller = { participant, scope: {}, correlationId: 'not-a-person' }
+        assert.include(yield* deniedBy(open(kernel, caller, secret.drop.id)), 'agent-refused', participant.id)
+        assert.include(yield* deniedBy(kernel.invoke(dropAccept, { id: secret.drop.id, confirm: true }).pipe(withInvocation(caller))), 'agent-refused')
+      }
+      for (const participant of callersBesides('root').filter(each => each.kind !== 'human' && each.onBehalfOf !== undefined)) {
+        yield* shareThread(kernel, root, thread, participant.id, ['read', 'queue'])
+        const caller = { participant, scope: {}, correlationId: 'not-a-person' }
+        const refused = yield* typedFailure(send(kernel, caller, { target, payload: { kind: 'secret', ref: 'secret:BUILD_KEY' } }))
+        assert.include(refused.hint, 'approveSecret', participant.id)
+      }
+      assert.strictEqual((yield* open(kernel, bob, secret.drop.id)).payload.kind, 'secret')
     }).pipe(Effect.provide(dropServices())),
   )
 

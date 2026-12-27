@@ -574,6 +574,45 @@ export const accountsSelect = defineOperation({
   error: AccountsError,
 })
 
+/** One account as `accounts.next` previews it: the account a turn would use, with what its recorded quota reading says. */
+export const NextPick = Schema.Struct({
+  account: AccountId,
+  name: Schema.String,
+  kind: AccountKind,
+  /** What the binding window has used, 0 to 100; null when no reading names a window, never 0. */
+  usedPercent: Schema.NullOr(Percent),
+  resetsAt: Schema.NullOr(Millis),
+  /** The label of the window `usedPercent` belongs to (`Session`, `Weekly`); null when no reading names one. */
+  window: Schema.NullOr(Schema.String),
+})
+export type NextPick = typeof NextPick.Type
+
+/** An account whose quota is spent right now, and when it comes back; `resetsAt` is null when no reset is known. */
+export const SpentAccount = Schema.Struct({
+  account: AccountId,
+  name: Schema.String,
+  kind: AccountKind,
+  resetsAt: Schema.NullOr(Millis),
+})
+export type SpentAccount = typeof SpentAccount.Type
+
+const NextAnswer = Schema.Struct({
+  next: Schema.NullOr(NextPick),
+  others: Schema.Array(NextPick),
+  spent: Schema.Array(SpentAccount),
+})
+
+export const accountsNext = defineOperation({
+  id: 'accounts.next',
+  kind: 'query',
+  exposure: ['ui'],
+  description:
+    "Which account the next turn would use, from recorded readings only: the account pinned for the thread first, then the routing strategy's ranking, with the spent accounts and when they reset. Never touches, sticks or probes an account and starts no CLI; an unread quota is null, never 0. Served to a UI client; a guest or a caller whose grant does not name accounts.next is refused.",
+  input: Schema.Struct({ thread: Schema.optionalKey(Schema.String), kind: Schema.optionalKey(AccountKind) }),
+  output: NextAnswer,
+  error: AccountsError,
+})
+
 export const DetectedLogin = Schema.Struct({
   kind: Schema.Literals(['claude', 'codex', 'opencode', 'copilot', 'vibe', 'antigravity']),
   /** The CLI's default profile directory (or what was found instead of it). */
@@ -703,7 +742,7 @@ export const accountsWorking = defineOperation({
   kind: 'query',
   exposure: ['ui'],
   description:
-    'The threads at work on each account now: the ones the thread list shows as working (a parked or waiting thread is not), each under the account its going turn was routed to. Read-only; spends nothing.',
+    'The threads running on each account now: the ones the thread list shows as running (a parked or waiting thread is not), each under the account its going turn was routed to. Read-only; spends nothing.',
   input: Schema.Struct({}),
   output: Schema.Array(Schema.Struct({ account: AccountId, threads: Schema.Array(Schema.String) })),
   error: AccountsError,
@@ -762,6 +801,7 @@ export type AccountChange = typeof AccountChange.Type
 export const accountsWatch = defineOperation({
   id: 'accounts.watch',
   kind: 'subscription',
+  onGenerationChange: 'restart',
   exposure: ['ui'],
   description:
     'Every change to an account, as it happens (added, renamed, enabled or disabled, reordered, removed, a new auth or quota reading, a reading that only moved its time, the threads it works for): what a live view follows to read `accounts.list` or `accounts.working` again. A write that changes nothing is not sent. Read-only.',
@@ -793,4 +833,5 @@ export const accountsOperations = [
   accountsRefresh,
   accountsRank,
   accountsSelect,
+  accountsNext,
 ] as const

@@ -3,19 +3,22 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { processState } from '@notrecode/kernel/process-state'
 import { followable, instructionsResolve } from '@notrecode/instructions/contracts'
 import type { ModelMessage } from '@notrecode/models/contracts'
-import { type Message, messagesList, PromptRead, threadsSearch } from '@notrecode/threads/contracts'
+import { runsList } from '@notrecode/runs/contracts'
+import type { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
+import { type Message, messagesList, PromptRead, threadsGet, threadsSearch } from '@notrecode/threads/contracts'
 import { historyHint } from '@notrecode/threads/history-hint'
 import { MessagePages } from '@notrecode/threads/message-pages'
 import { withoutRepeats } from '@notrecode/threads/message-repeats'
-import { workspaceRoot } from '@notrecode/tools-core/contracts'
+import { orNoFolder, workspaceRoot } from '@notrecode/tools-core/contracts'
 import { Effect, Option } from 'effect'
 import type { AgentContext } from './context-contracts.ts'
-import type { AgentMode } from './contracts.ts'
+import { type AgentMode, turnRunKind } from './contracts.ts'
 import { DeferredTools } from './deferred.ts'
 import { type ForkOrigin, ForkOrigins } from './fork-origin.ts'
 import { toolNameOf } from './tool-name.ts'
 import { Conversation, type ThreadHistory } from './history.ts'
 import { liveGoalRounds } from './goal-rounds.ts'
+import { TurnMessages, type TurnReader } from './turn-messages.ts'
 import { activeGoalTools } from './goal-tools.ts'
 import { memoryForPrompt } from './memory.ts'
 import { type FrozenPrefixes, PromptPrefix } from './prompt-prefix.ts'
@@ -126,21 +129,47 @@ export const newestOfCliThread = Effect.fn('newest of cli thread')(function* (th
 })
 
 /**
+ * Where to look for the tools this thread loaded (`tools.search`, or a catalog tool called by name): only this loop's own
+ * turns load any. A thread a CLI answers can hold tens of thousands of messages, and when no turn of this loop ever ran
+ * on it, its newest ones answer. A fork or an import brings another thread's messages without its runs: read whole.
+ */
+export const messagesThatLoadTools = Effect.fn('messages that load tools')(function* (threadId: string) {
+  const newest = yield* newestOfCliThread(threadId)
+  if (newest === undefined || !(yield* registered(runsList.id))) return yield* threadMessages(threadId)
+  const kernel = yield* Kernel
+  const thread = yield* kernel.invoke(threadsGet, { thread: threadId })
+  if (thread.forkedFrom !== null || thread.importedFrom !== null) return yield* threadMessages(threadId)
+  // Runs that cannot be read say nothing about the thread, so it is read whole then.
+  const own = yield* kernel.invoke(runsList, { kind: turnRunKind, threadId, limit: 1 }).pipe(Effect.option)
+
+  return Option.isSome(own) && own.value.length === 0 ? newest : yield* threadMessages(threadId)
+})
+
+/**
  * The instruction files for the thread's workspace. Both operations are optional: without a workspace or instructions
  * plugin the agent runs on its own system prompt. The root is asked for in the thread's scope: a turn assembles its
  * prompt under the run's caller (often scoped to the project only), and `agent.context` under whoever asks, yet both
- * must read the AGENTS.md the thread's tools see.
+ * must read the AGENTS.md the thread's tools see. The model and effort ride along for a plugin that tells the agent what
+ * it runs on (`environment` in the instructions plugin).
  */
-const instructionsFor = Effect.fn('instructions for')(function* (threadId: string, model: string) {
+const instructionsFor = Effect.fn('instructions for')(function* (threadId: string, model: string, reasoningEffort?: ReasoningEffort) {
   const kernel = yield* Kernel
   if (!(yield* registered(workspaceRoot.id)) || !(yield* registered(instructionsResolve.id))) return []
   const invocation = yield* CurrentInvocation
   // Thread-scoped like the root, so contributions to instructions.resolve (attached references) know the thread.
   const inThread = withInvocation({ ...invocation, scope: { ...invocation.scope, thread: threadId } })
-  // A plain chat has no folder (the threads plugin refuses its root): no instruction files, never the server's own.
-  const root = yield* kernel.invoke(workspaceRoot, {}).pipe(inThread, Effect.option)
+  // A thread with no folder has none to read in: its root is refused in words, and the prompt carries no instruction
+  // files rather than the server's own. A plain chat is refused by the threads plugin, and one a server recorded no
+  // folder for makes the root die.
+  const root = yield* kernel.invoke(workspaceRoot, {}).pipe(
+    inThread,
+    Effect.option,
+    orNoFolder(() => Effect.succeed(Option.none<{ readonly root: string }>())),
+  )
   if (Option.isNone(root)) return []
-  const resolved = yield* kernel.invoke(instructionsResolve, { cwd: root.value.root, model }).pipe(inThread)
+  const resolved = yield* kernel
+    .invoke(instructionsResolve, { cwd: root.value.root, model, ...(reasoningEffort === undefined ? {} : { reasoningEffort }) })
+    .pipe(inThread)
 
   return resolved.documents
 })
@@ -181,6 +210,8 @@ const systemPromptOf = (parts: SystemParts) =>
 
 export interface Prompt extends AgentContext {
   readonly history: ThreadHistory
+  /** Messages up to `through` this prompt leaves out: they wait for a turn of their writer's own. */
+  readonly unread: ReadonlyArray<number>
   readonly systemParts: SystemParts
   /** What moved since the frozen system prompt was minted, for the reminders the turn appends. */
   readonly drift: SystemDrift | undefined
@@ -253,6 +284,8 @@ export const assemblePrompt = Effect.fn('assemble prompt')(function* (input: {
   readonly threadId: string
   readonly agent: ResolvedAgent
   readonly model: string
+  /** The effort this turn asks the provider for, told to whoever tells the agent what it runs on. */
+  readonly reasoningEffort?: ReasoningEffort | undefined
   readonly messages?: ReadonlyArray<Message>
   readonly memory: ResolvedMemory
   /** The thread's project; `undefined` lets `memory.digest` default it from the invocation scope. */
@@ -272,8 +305,14 @@ export const assemblePrompt = Effect.fn('assemble prompt')(function* (input: {
    * model gets the thread as stored even when the person who started the turn reads its calls redacted (multiplayer D24).
    */
   readonly forModel?: boolean
+  /** Whose turn reads the thread: messages that may not join it are left out. */
+  readonly reader?: TurnReader | undefined
+  /** The messages to leave out, when a recorded step already says which. */
+  readonly unread?: ReadonlyArray<number>
 }) {
-  const raw = withoutRepeats(input.messages ?? (yield* threadMessages(input.threadId).pipe(Effect.provideService(PromptRead, input.forModel === true))))
+  const stored = input.messages ?? (yield* threadMessages(input.threadId).pipe(Effect.provideService(PromptRead, input.forModel === true)))
+  const unread = input.unread ?? (input.reader === undefined ? [] : yield* TurnMessages.leftUnread(stored, { threadId: input.threadId, reader: input.reader }))
+  const raw = withoutRepeats(unread.length === 0 ? stored : stored.filter(message => !unread.includes(message.seq)))
   // Only an unread goal round prompt is dropped when its goal left active; rounds the agent already answered stay history.
   const own = raw.findLast(message => message.author.kind === 'agent' && message.author.id === input.agent.participantId)?.seq ?? 0
   const liveUnread = new Set((yield* liveGoalRounds(raw.filter(message => message.seq > own))).map(message => message.id))
@@ -290,10 +329,12 @@ export const assemblePrompt = Effect.fn('assemble prompt')(function* (input: {
     yield* activeGoalTools(input.threadId),
   )
   const callable = new Set([...alwaysLoaded, ...catalogIds])
-  const liveInstructions = followable(yield* instructionsFor(input.threadId, input.model), operation => callable.has(operation)).map(({ path, content }) => ({
-    path,
-    content,
-  }))
+  const liveInstructions = followable(yield* instructionsFor(input.threadId, input.model, input.reasoningEffort), operation => callable.has(operation)).map(
+    ({ path, content }) => ({
+      path,
+      content,
+    }),
+  )
   const history = Conversation.of(messages, input.agent.participantId)
   const origins = yield* ForkOrigins.of(input.threadId)
   const lineage = yield* lineageOf({ threadId: input.threadId, origins })
@@ -345,6 +386,7 @@ export const assemblePrompt = Effect.fn('assemble prompt')(function* (input: {
     tools: toolset.specs,
     estimatedTokens: Conversation.estimateTokens({ system, messages: promptMessages, tools: toolset.specs }),
     through: history.through,
+    unread: unread.filter(seq => seq <= history.through),
     instructions: (frozen?.instructions ?? liveInstructions).map(document => document.path),
     memory: promptMemory === undefined ? null : { notes: promptMemory.notes, bytes: promptMemory.bytes, truncated: promptMemory.truncated },
     mode,

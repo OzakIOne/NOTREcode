@@ -1,6 +1,6 @@
 import { EventBus, type EventBusShape, EventTopic } from '@notrecode/events-bus'
 import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
-import { CallerGrant, CallerOwner, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { callerIsPerson, CallerGrant, CallerOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { Secrets, type SecretsShape } from '@notrecode/runtime-contracts/secrets'
@@ -436,10 +436,10 @@ const makeDrop = (deps: DropPluginDeps) => {
                     'this session cannot send a secret from the installation’s secret store',
                     'Ask the installation owner to send it, or send a locally sealed secret instead.',
                   )
-                if (caller.kind === 'agent' && input.approveSecret !== true)
+                if (input.approveSecret !== true && !(yield* callerIsPerson))
                   return yield* forbidden(
-                    'an agent sending a stored secret needs the user’s explicit approval for that call',
-                    'Pass `approveSecret: true` when the user asked for this exact secret to be sent.',
+                    'a stored secret sent by anyone but the user needs their explicit approval for that call',
+                    'Ask the user with a question, and pass `approveSecret: true` when they asked for this exact secret to be sent.',
                   )
                 const recipientKey = yield* recipientKeyOf(resolved.recipient, resolved.recipientKind)
                 const value = yield* secrets
@@ -730,7 +730,7 @@ const makeDrop = (deps: DropPluginDeps) => {
       ),
     )
     if (Option.isSome(me) && me.value.installationOwner) return
-    if (Option.isNone(me) && invocation.participant.id === 'local' && invocation.participant.kind === 'human') return
+    if (Option.isNone(me) && invocation.participant.id === 'local' && Participants.actsAsPerson(invocation.participant)) return
     return yield* forbidden(
       'only the installation owner may read the drop audit trail',
       'Ask the owner to run `notre drop audit`, or check it from their session.',
@@ -784,16 +784,15 @@ const makeDrop = (deps: DropPluginDeps) => {
   return { send, list, watch, open, accept, decline, revoke, keysRegister, keysGet, targets, audit, scan, drain: outbox.drain, receive: outbox.receive }
 }
 
-/** An agent may not open or accept a secret unless `drop.agentSecrets` is on: the guard runs before the store is touched. */
+/** Only a person opens or accepts a secret unless `drop.agentSecrets` is on: the guard runs before the store is touched. */
 const secretGuardOf = (options: { readonly store: DropStore; readonly settings: ResolvedDropOptions }) => {
   const guard = (input: { readonly id: string }) =>
     Effect.gen(function* () {
-      const invocation = yield* CurrentInvocation
-      if (options.settings.agentSecrets || invocation.participant.kind !== 'agent') return Verdict.allow
+      if (options.settings.agentSecrets || (yield* callerIsPerson)) return Verdict.allow
       const found = yield* options.store.find(input.id).pipe(Effect.option)
 
       if (Option.isNone(found) || found.value === undefined)
-        return Verdict.deny('agent-refused: the drop could not be checked, so an agent may not open it; ask the user to open it in the inbox')
+        return Verdict.deny('agent-refused: the drop could not be checked, so only a person may open it; ask the user to open it in the inbox')
       if (found.value.kind !== 'secret') return Verdict.allow
       return Verdict.deny('agent-refused: a person opens a secret; ask the user to open it in the inbox, or enable drop.agentSecrets')
     })

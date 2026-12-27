@@ -5,6 +5,7 @@ import type {
   CodeBlockAction,
   MenuItem,
   PathOpener,
+  ComposerCommand,
   PageCommand,
   RowKind,
   SlotCommand,
@@ -156,6 +157,9 @@ export interface Registry<R = never> {
   /** A plugin's typed page command (`PageCommand`): data the shell's palette and page tools list beside its own. */
   readonly registerPageCommand: (command: PageCommand) => () => void
   readonly pageCommands: () => ReadonlyArray<PageCommand>
+  /** A plugin's composer command (`ComposerCommand`), found by its `/` name when a message box sends one with words. */
+  readonly registerComposerCommand: (command: ComposerCommand) => () => void
+  readonly composerCommand: (slash: string) => ComposerCommand | undefined
   /** A plugin's context menu entry (`MenuItem`): data the menus it names read when they open. */
   readonly registerMenuItem: (item: MenuItem) => () => void
   readonly menuItems: () => ReadonlyArray<MenuItem>
@@ -195,7 +199,12 @@ export interface Registry<R = never> {
   readonly carry: ModelCarry | undefined
   /** Restores the scroll offsets captured before a reload, once the swapped body has mounted. */
   readonly restoreScrolls: () => void
-  /** Increments on every registration change; `subscribe` calls back after each. */
+  /**
+   * Runs `change` and tells the listeners once after it, if it changed anything, also when it throws. Each registration is
+   * readable at once, as outside a batch.
+   */
+  readonly batch: (change: () => void) => void
+  /** Increments on every registration change; `subscribe` calls back after each, or after the `batch` it is in. */
   readonly version: () => number
   readonly subscribe: (listener: () => void) => () => void
 }
@@ -228,6 +237,7 @@ export const createRegistry = <R = never>(options: { readonly servesAny?: (ids: 
   const items = new Map<string, SlotItem<R>>()
   const toolViews = new Map<string, ToolView>()
   const pageCommands = new Map<string, PageCommand>()
+  const composerCommands = new Map<string, ComposerCommand>()
   const menuItems = new Map<string, MenuItem>()
   const pathOpeners = new Map<string, PathOpener>()
   const codeBlockActions = new Map<string, CodeBlockAction>()
@@ -258,11 +268,32 @@ export const createRegistry = <R = never>(options: { readonly servesAny?: (ids: 
   const heldBySlot = new Map<string, ReadonlyArray<SlotItem<R>>>()
   /** The items that claim messages by their text (`fromText`), until the next change. */
   let claims: ReadonlyArray<{ readonly slot: string; readonly pattern: RegExp }> | undefined
+  let batching = false
+  /** The batch changed something its listeners have not heard of. */
+  let untold = false
+  const tell = () => {
+    for (const listener of listeners) listener()
+  }
   const changed = () => {
     version++
     heldBySlot.clear()
     claims = undefined
-    for (const listener of listeners) listener()
+    if (batching) untold = true
+    else tell()
+  }
+  const batch = (change: () => void) => {
+    // Inside another batch: the outer one tells.
+    if (batching) return change()
+    batching = true
+    try {
+      change()
+    } finally {
+      batching = false
+      if (untold) {
+        untold = false
+        tell()
+      }
+    }
   }
   const loaderOf = (key: string) => (key.startsWith('slot:') ? items.get(key)?.body : kinds.get(key)?.body)
   const register = <T>(registered: Map<string, T>, key: string, value: T) => {
@@ -345,6 +376,8 @@ export const createRegistry = <R = never>(options: { readonly servesAny?: (ids: 
     // A command has no body either: the shell builds its action from the data each time it lists the page's commands.
     registerPageCommand: command => register(pageCommands, command.id, command),
     pageCommands: () => [...pageCommands.values()],
+    registerComposerCommand: command => register(composerCommands, command.slash, command),
+    composerCommand: slash => composerCommands.get(slash),
     registerMenuItem: item => register(menuItems, `${item.plugin}:${item.id}`, item),
     menuItems: () => [...menuItems.values()],
     registerPathOpener: opener => register(pathOpeners, `${opener.plugin}:${opener.id}`, opener),
@@ -369,6 +402,7 @@ export const createRegistry = <R = never>(options: { readonly servesAny?: (ids: 
     },
     carry,
     restoreScrolls: scrolls.restore,
+    batch,
     version: () => version,
     subscribe: listener => {
       listeners.add(listener)

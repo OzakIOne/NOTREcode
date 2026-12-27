@@ -2,7 +2,7 @@ import { Option, Schema } from 'effect'
 import type { ExternalEvent } from '@notrecode/agent-runtime-contracts/events'
 import { piProtocolId } from '@notrecode/agent-runtime-contracts/ids'
 import type { ExternalProtocol, ExternalProtocolArgs } from '@notrecode/agent-runtime-contracts/protocol'
-import { jsonOf, short } from './protocol-lines.ts'
+import { jsonOf, short } from '@notrecode/agent-runtime-contracts/protocol-lines'
 
 /**
  * The tools a thread that is not full-access gets: pi never asks before running a tool it enabled, so the only safe

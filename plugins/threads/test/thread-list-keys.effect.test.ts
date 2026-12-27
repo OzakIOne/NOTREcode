@@ -35,6 +35,7 @@ const loadedScene = Effect.gen(function* () {
   )
   s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
   s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+  s.subscription('list-display', ThreadListMessage.LoadedListDisplay({ display: {} }))
   s.subscription(Subscription.keyOf('facts', ['a,b,c', 0]), ThreadListMessage.LoadedFacts({ facts: [] }))
   return s
 })

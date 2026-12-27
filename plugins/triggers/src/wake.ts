@@ -11,6 +11,9 @@ const invalid = (message: string, hint: string): Expanded => ({ _tag: 'Invalid',
 /** Everyone but automations, and agents' mail: a wake on another thread hears agents and people, never trigger posts. */
 const conversationalAuthors = [...participantKinds.filter(kind => kind !== 'automation'), 'mail']
 
+/** The sources that read a text `match` can test; another one says so instead of dropping the pattern. */
+const matching: ReadonlySet<WakeInput['on']> = new Set(['thread', 'process', 'poll'])
+
 /**
  * `wake <thread> on <source> <target> [flags]` → a trigger spec whose action wakes the thread's agent. Pure, so the CLI,
  * the agent tool and tests share one expansion.
@@ -19,6 +22,11 @@ export const expandWake = (input: WakeInput, threadId: string): Expanded => {
   const target = input.target?.trim() ?? ''
   const need = (what: string) => invalid(`wake on ${input.on} needs a target: ${what}`, `Pass target, e.g. ${examples[input.on]}.`)
   const source = (type: string, config: Json, once?: boolean) => ({ type, config, once })
+  if (input.match !== undefined && !matching.has(input.on))
+    return invalid(
+      `wake on ${input.on} cannot use match`,
+      `Omit match, or wake on ${[...matching].join(', ')}. For a command, use poll: it wakes when the output matches.`,
+    )
   const pick = (): { readonly type: string; readonly config: Json; readonly once?: boolean | undefined } | Expanded => {
     switch (input.on) {
       case 'timer': {
@@ -70,7 +78,14 @@ export const expandWake = (input: WakeInput, threadId: string): Expanded => {
           ? need('an event source like mcp:github')
           : source('event', Template.present({ sources: [target], types: input.event === undefined ? undefined : input.event.split(',') }))
       case 'poll':
-        return target === '' ? need('a command whose output to watch') : source('poll', { command: target, every: input.every ?? '1m' })
+        return target === ''
+          ? need('a command whose output to watch')
+          : source(
+              'poll',
+              Template.present({ command: target, every: input.every ?? '1m', match: input.match }),
+              // Waiting for an output is one wait; without a pattern every change is news.
+              input.match === undefined ? undefined : true,
+            )
       case 'script':
         return target === '' ? need('a command whose stdout lines wake you') : source('script', { command: target })
       case 'pr': {

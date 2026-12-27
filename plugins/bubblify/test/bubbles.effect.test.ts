@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { Component } from '@effect/ui'
+import { Component, View } from '@effect/ui'
+import type { Html } from '@effect/ui/html'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
-import { afterEach, assert, describe, it } from '@effect/vitest'
+import { afterEach, assert, beforeEach, describe, it } from '@effect/vitest'
 import { contribute } from '@notrecode/kernel/contribution'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -19,20 +20,13 @@ import { css } from '@notrecode/design/css'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { Menu, MenuEvents } from '@effect/ui-kit'
 import { ProjectPicker, ProjectPickerEvents } from '@notrecode/threads/project-picker'
+import { ProjectImageSheet, ProjectImageSheetEvents } from '@notrecode/threads/project-image'
+import { pageOperations } from '@notrecode/web-plugin/page-sources'
+import { projectDragData, projectTargetAttribute } from '@notrecode/web-plugin/project-drag'
 import { Effect } from 'effect'
 import { bubblifyBuiltin } from '../src/builtin.ts'
 import { bubblifyPlugin } from '../src/index.ts'
-import {
-  FocusBubble,
-  LoadProjects,
-  OpenImagePicker,
-  ProjectBubblesMessage,
-  ProjectBubblesNoDeps,
-  projectDrag,
-  ReadImage,
-  ResolveThread,
-  WriteScope,
-} from '../src/ui/bubbles.ts'
+import { FocusBubble, LoadProjects, ProjectBubblesMessage, ProjectBubblesNoDeps, ResolveThread, WriteScope } from '../src/ui/bubbles.ts'
 import { ChipMessage, ChipNoDeps, LoadChipProjects } from '../src/ui/chip.ts'
 
 /**
@@ -53,7 +47,13 @@ const page = (options: { readonly layout: boolean; readonly thread?: string; rea
   root().setAttribute(focusedDraftProjectAttribute, options.draft ?? '')
 }
 
+beforeEach(() => {
+  // The page serves the threads plugin's picture operations (its `projects.setImage`, `projects.detectedImage`).
+  pageOperations.provide(new Set(['projects.list', 'projects.setImage', 'projects.detectedImage']))
+})
+
 afterEach(() => {
+  pageOperations.provide(null)
   for (const attribute of [
     layoutProjectScopeAttribute,
     focusedThreadAttribute,
@@ -112,8 +112,10 @@ describe('the bubblify plugin', () => {
       // The reorder a drag and Alt with an arrow run, as a page command the palette and WebMCP reach too.
       const commands = (yield* kernel.invoke(uiContributions, {})).flatMap(entry => (entry._tag === 'PageCommand' ? [entry.id] : []))
       assert.include(commands, 'page.bubblify.move')
-      // A bubble's Change image… and Remove image run it, and the palette and WebMCP reach it too.
-      assert.include(commands, 'page.bubblify.image')
+      // The picture sheet's command lives in the threads plugin (`page.threads.project.image`): bubblify declares none.
+      assert.notInclude(commands, 'page.bubblify.image')
+      // A drop of other plugins' projects, and the palette and WebMCP, add through one command too.
+      assert.include(commands, 'page.bubblify.add')
     }).pipe(Effect.scoped),
   )
 })
@@ -358,26 +360,31 @@ describe('the project bubbles', () => {
     Effect.gen(function* () {
       const s = yield* mounted({ layout: true })
       s.resolve(WriteScope, Component.noop)
-      s.drop(bubble(app.path), { data: { [projectDrag]: lib.path }, y: 4, height: 30 }).emitted(
+      s.drop(bubble(app.path), { data: projectDragData({ paths: [lib.path] }), y: 4, height: 30 }).emitted(
         IslandEvents.RunCommand({ command: 'bubblify.move', input: { path: lib.path, before: app.path } }),
       )
       assert.deepStrictEqual(drawnBubbles(s), ['', lib.path, app.path], 'drawn in the new order at once')
       // The lower half of the last bubble: it goes last, which `projects.move` takes as no `before`.
-      s.drop(bubble(app.path), { data: { [projectDrag]: lib.path }, y: 26, height: 30 }).emitted(
+      s.drop(bubble(app.path), { data: projectDragData({ paths: [lib.path] }), y: 26, height: 30 }).emitted(
         IslandEvents.RunCommand({ command: 'bubblify.move', input: { path: lib.path } }),
       )
       assert.deepStrictEqual(drawnBubbles(s), ['', app.path, lib.path])
     }),
   )
 
-  it.effect('All stays first: it neither drags nor takes a drop, and a drop where the project already is changes nothing', () =>
+  it.effect('All stays first: it never drags, takes a copy drop last, and a drop where the project already is changes nothing', () =>
     Effect.gen(function* () {
       const s = yield* mounted({ layout: true })
       s.resolve(WriteScope, Component.noop)
       s.expect(bubble(app.path)).toHaveAttribute('draggable', 'true')
       assert.isUndefined(s.current.get(bubble('')).attrs?.['draggable'], 'All is not draggable')
-      assert.throws(() => s.drop(bubble(''), { data: { [projectDrag]: lib.path } }))
-      s.drop(bubble(lib.path), { data: { [projectDrag]: app.path }, y: 4, height: 30 }).check(current => assert.lengthOf(current.emitted, 0))
+      assert.strictEqual(s.current.get(bubble('')).attrs?.[projectTargetAttribute], 'add')
+      // A copy drop on All puts the project last, as the rail's reorder does.
+      s.drop(bubble(''), { data: projectDragData({ paths: [app.path] }) }).emitted(
+        IslandEvents.RunCommand({ command: 'bubblify.move', input: { path: app.path } }),
+      )
+      assert.deepStrictEqual(drawnBubbles(s), ['', lib.path, app.path])
+      s.drop(bubble(lib.path), { data: projectDragData({ paths: [app.path] }), y: 26, height: 30 }).check(current => assert.lengthOf(current.emitted, 0))
     }),
   )
 
@@ -385,7 +392,7 @@ describe('the project bubbles', () => {
     Effect.gen(function* () {
       const s = yield* mounted({ layout: true, compact: false })
       s.resolve(WriteScope, Component.noop)
-      s.drop(bubble(app.path), { data: { [projectDrag]: lib.path }, x: 4, width: 44, y: 40, height: 44 }).emitted(
+      s.drop(bubble(app.path), { data: projectDragData({ paths: [lib.path] }), x: 4, width: 44, y: 40, height: 44 }).emitted(
         IslandEvents.RunCommand({ command: 'bubblify.move', input: { path: lib.path, before: app.path } }),
       )
     }),
@@ -419,7 +426,7 @@ describe('the project bubbles', () => {
       s.subscription('placement', ProjectBubblesMessage.Configured({ compact: true }))
       s.resolve(LoadProjects, ProjectBubblesMessage.LoadedProjects({ projects: [app, lib, web] }))
       s.resolve(WriteScope, Component.noop)
-      s.drop(bubble(web.path), { data: { [projectDrag]: app.path }, y: 4, height: 30 }).emitted(
+      s.drop(bubble(web.path), { data: projectDragData({ paths: [app.path] }), y: 4, height: 30 }).emitted(
         IslandEvents.RunCommand({ command: 'layout.projects', input: { projects: [app.path, web.path, '/gone'] } }),
       )
       assert.deepStrictEqual(drawnBubbles(s), ['', app.path, web.path])
@@ -453,6 +460,90 @@ describe('the project bubbles', () => {
     })
 
   const addButton = Locator.attr('data-project-add')
+
+  it.effect('a bubble drags its project under the shared contract and names its add target', () =>
+    Effect.gen(function* () {
+      const s = yield* mounted({ layout: true })
+      s.resolve(WriteScope, Component.noop)
+      // The scene's locator tree holds attrs alone; the drag options live on the drawn view node.
+      const node = [...View.nodes(s.current.view())].find(each => each._tag === 'Element' && each.attrs['data-project-bubble'] === app.path)
+      assert.isDefined(node)
+      if (node === undefined || node._tag !== 'Element') return
+      assert.strictEqual(node.attrs[projectTargetAttribute], 'add')
+      // SAFETY: `draggable(...)` stores an `Html.DragSourceOptions` under the element's `dragstart` options (Html.ts).
+      const source = node.eventOptions.dragstart as Html.DragSourceOptions | undefined
+      assert.deepStrictEqual(source?.data, projectDragData({ paths: [app.path] }))
+      assert.strictEqual(source?.effectAllowed, 'copyMove')
+    }),
+  )
+
+  // C2: any plugin's paths, not a bubble's own, may drop on a bubble; the hidden ones join where it lands.
+  it.effect('a drop of hidden projects on a bubble inserts them after or before it through page.layout.projects', () =>
+    Effect.gen(function* () {
+      const s = yield* named([web.path, app.path])
+      s.drop(bubble(app.path), { data: projectDragData({ paths: [lib.path] }), y: 26, height: 30 }).emitted(
+        IslandEvents.RunCommand({ command: 'layout.projects', input: { projects: [web.path, app.path, lib.path] } }),
+      )
+      assert.deepStrictEqual(drawnBubbles(s), ['', web.path, app.path, lib.path])
+      s.drop(bubble(app.path), { data: projectDragData({ paths: [lib.path] }), y: 4, height: 30 }).emitted(
+        IslandEvents.RunCommand({ command: 'layout.projects', input: { projects: [web.path, lib.path, app.path] } }),
+      )
+      // Paths the projects list does not know are skipped silently; all unknown sends no message.
+      s.drop(bubble(app.path), { data: projectDragData({ paths: ['/nowhere'] }), y: 4, height: 30 }).check(current => assert.lengthOf(current.emitted, 0))
+    }),
+  )
+
+  it.effect('a copy drop on All, + or the column’s end adds the hidden projects last', () =>
+    Effect.gen(function* () {
+      const onAll = yield* named([web.path])
+      onAll
+        .drop(bubble(''), { data: projectDragData({ paths: [app.path] }) })
+        .emitted(IslandEvents.RunCommand({ command: 'layout.projects', input: { projects: [web.path, app.path] } }))
+      const onPlus = yield* named([web.path])
+      onPlus
+        .drop(addButton, { data: projectDragData({ paths: [app.path] }) })
+        .emitted(IslandEvents.RunCommand({ command: 'layout.projects', input: { projects: [web.path, app.path] } }))
+      const onEnd = yield* named([web.path])
+      onEnd
+        .drop(Locator.attr('data-bubblify', 'rail'), { data: projectDragData({ paths: [app.path] }) })
+        .emitted(IslandEvents.RunCommand({ command: 'layout.projects', input: { projects: [web.path, app.path] } }))
+    }),
+  )
+
+  it.effect('notre:bubblify-add adds the named projects before the project named, else last', () =>
+    Effect.gen(function* () {
+      const s = yield* named([web.path, app.path])
+      s.fireCustomEvent('notre:bubblify-add', { detail: { paths: [lib.path], before: web.path } }).emitted(
+        IslandEvents.RunCommand({ command: 'layout.projects', input: { projects: [lib.path, web.path, app.path] } }),
+      )
+      assert.deepStrictEqual(drawnBubbles(s), ['', lib.path, web.path, app.path])
+      const last = yield* named([web.path])
+      last
+        .fireCustomEvent('notre:bubblify-add', { detail: { paths: [app.path, lib.path] } })
+        .emitted(IslandEvents.RunCommand({ command: 'layout.projects', input: { projects: [web.path, app.path, lib.path] } }))
+    }),
+  )
+
+  it.effect('the menu’s Move rows nudge the bubble one place, hidden at the ends, named across on the row', () =>
+    Effect.gen(function* () {
+      const s = yield* mounted({ layout: true })
+      s.resolve(WriteScope, Component.noop)
+      s.fire(bubble(app.path), 'contextmenu')
+      assert.deepStrictEqual(menuEntries(s), ['Change image…', 'Move down', 'Remove from bubbles'])
+      s.childEmit(Menu, 'project-menu-rail', MenuEvents.Picked({ value: 'bubblify:move-later' })).emitted(
+        IslandEvents.RunCommand({ command: 'bubblify.move', input: { path: app.path } }),
+      )
+      assert.deepStrictEqual(drawnBubbles(s), ['', lib.path, app.path])
+      s.expectHas(FocusBubble.make({ placement: 'rail', path: app.path })).resolve(FocusBubble, Component.noop)
+      s.fire(bubble(app.path), 'contextmenu')
+      assert.deepStrictEqual(menuEntries(s), ['Change image…', 'Move up', 'Remove from bubbles'])
+      s.childEmit(Menu, 'project-menu-rail', MenuEvents.RequestedClose({ reason: 'escape-key' }))
+      const row = yield* mounted({ layout: true, compact: false })
+      row.resolve(WriteScope, Component.noop)
+      row.fire(bubble(app.path), 'contextmenu')
+      assert.deepStrictEqual(menuEntries(row), ['Change image…', 'Move right', 'Remove from bubbles'])
+    }),
+  )
 
   // Owner, 2026-12-18: a `+` at the end of the bubbles adds a project, as Discord's Add a Server ends its column.
   it.effect('a + ends the column: its pick joins the layout’s bubbles, last, through page.layout.projects', () =>
@@ -488,7 +579,7 @@ describe('the project bubbles', () => {
       s.expectHas(LoadProjects.make())
       s.resolve(LoadProjects, ProjectBubblesMessage.LoadedProjects({ projects: [app, lib] }))
       s.fire(bubble(app.path), 'contextmenu')
-      assert.deepStrictEqual(menuEntries(s), ['Change image…', 'Remove from bubbles'])
+      assert.deepStrictEqual(menuEntries(s), ['Change image…', 'Move down', 'Remove from bubbles'])
       s.childEmit(Menu, 'project-menu-rail', MenuEvents.Picked({ value: 'bubblify:remove-from-bubbles' })).emitted(
         IslandEvents.RunCommand({ command: 'layout.projects', input: { projects: [lib.path] } }),
       )
@@ -502,7 +593,7 @@ describe('the project bubbles', () => {
       const s = yield* named([web.path, app.path, lib.path])
       s.fire(bubble(app.path), 'contextmenu')
       s.expect(bubble(app.path)).toHaveAttribute('aria-expanded', 'true')
-      assert.deepStrictEqual(menuEntries(s), ['Change image…', 'Remove from bubbles'])
+      assert.deepStrictEqual(menuEntries(s), ['Change image…', 'Move up', 'Move down', 'Remove from bubbles'])
       s.childEmit(Menu, 'project-menu-rail', MenuEvents.Picked({ value: 'bubblify:remove-from-bubbles' })).emitted(
         IslandEvents.RunCommand({ command: 'layout.projects', input: { projects: [web.path, lib.path] } }),
       )
@@ -567,10 +658,11 @@ describe('the project bubbles', () => {
 /**
  * A project's picture (owner, 2026-12-18; VP17): Discord's server icons. The bubble draws it in place of the initials, the
  * same size and shape, the pill and the ring unchanged, and falls back to the initials when it fails to load. A bubble's
- * menu changes it (a file read here into a `data:` URL, `page.bubblify.image`) and removes a set one.
+ * menu opens the threads plugin's shared picture sheet (`page.threads.project.image`, T11) and removes a set picture.
  */
 describe('a project bubble’s picture', () => {
   const logo = 'data:image/png;base64,iVBORw0KGgo='
+  const picked = 'data:image/webp;base64,UklGRg=='
   const pictured = { ...app, image: logo, imageSource: 'set' as const }
   const detected = { ...lib, image: logo, imageSource: 'detected' as const }
 
@@ -615,53 +707,56 @@ describe('a project bubble’s picture', () => {
     Effect.gen(function* () {
       const s = yield* withPictures
       s.fire(bubble(app.path), 'contextmenu')
-      assert.deepStrictEqual(menuEntries(s), ['Change image…', 'Remove image', 'Remove from bubbles'])
+      assert.deepStrictEqual(menuEntries(s), ['Change image…', 'Remove image', 'Move down', 'Remove from bubbles'])
       s.childEmit(Menu, 'project-menu-rail', MenuEvents.RequestedClose({ reason: 'escape-key' }))
       s.fire(bubble(lib.path), 'contextmenu')
-      assert.deepStrictEqual(menuEntries(s), ['Change image…', 'Remove from bubbles'], 'a found picture is not removed: detection is a setting')
+      assert.deepStrictEqual(
+        menuEntries(s),
+        ['Change image…', 'Move up', 'Move down', 'Remove from bubbles'],
+        'a found picture is not removed: detection is a setting',
+      )
     }),
   )
 
-  it.effect('Remove image clears it through page.bubblify.image and draws the initials at once', () =>
+  it.effect('Remove image clears it through page.threads.project.image and draws the picture read again', () =>
     Effect.gen(function* () {
       const s = yield* withPictures
       s.fire(bubble(app.path), 'contextmenu')
       s.childEmit(Menu, 'project-menu-rail', MenuEvents.Picked({ value: 'bubblify:remove-image' })).emitted(
-        IslandEvents.RunCommand({ command: 'bubblify.image', input: { path: app.path, image: null } }),
+        IslandEvents.RunCommand({ command: 'threads.project.image', input: { path: app.path, image: null } }),
       )
+      s.expectHas(LoadProjects.make())
+      s.resolve(LoadProjects, ProjectBubblesMessage.LoadedProjects({ projects: [{ ...app, image: null, imageSource: null }, detected, web] }))
       assert.lengthOf(imageOf(s, app.path), 0)
       s.expect(bubble(app.path)).toHaveText('AP')
     }),
   )
 
-  it.effect('Change image… opens the file picker, reads the picked image and sets it through page.bubblify.image', () =>
+  it.effect('Change image… opens the shared picture sheet; Chosen sets it through page.threads.project.image', () =>
     Effect.gen(function* () {
       const s = yield* withPictures
-      s.fire(bubble(web.path), 'contextmenu')
+      s.fire(bubble(app.path), 'contextmenu')
       s.childEmit(Menu, 'project-menu-rail', MenuEvents.Picked({ value: 'bubblify:change-image' }))
-      s.expectHas(OpenImagePicker.make({ id: 'project-image-input-rail' })).resolve(OpenImagePicker, Component.noop)
-      s.expect(Locator.attr('id', 'project-image-input-rail')).toHaveAttribute('accept', 'image/png,image/jpeg,image/webp,image/svg+xml')
-      const file = new File([Uint8Array.of(0x89, 0x50, 0x4e, 0x47)], 'logo.png', { type: 'image/png' })
-      s.fire(Locator.attr('id', 'project-image-input-rail'), 'change', { files: [file] })
-      s.expectHas(ReadImage.make({ path: web.path, file }))
-      s.resolve(ReadImage, ProjectBubblesMessage.ImageRead({ path: web.path, image: logo })).emitted(
-        IslandEvents.RunCommand({ command: 'bubblify.image', input: { path: web.path, image: logo } }),
+      // The sheet is the sheet's own component (its view is the threads plugin's, pinned in `project-image`); its pick
+      // comes back to the bubble as `Chosen`, which runs the page command and closes it.
+      s.expectNone()
+      s.childEmit(ProjectImageSheet, 'project-image-sheet', ProjectImageSheetEvents.Chosen({ path: app.path, image: picked })).emitted(
+        IslandEvents.RunCommand({ command: 'threads.project.image', input: { path: app.path, image: picked } }),
       )
-      assert.lengthOf(imageOf(s, web.path), 1, 'drawn at once')
+      assert.strictEqual(imageOf(s, app.path)[0]?.attrs?.['src'], picked, 'drawn at once')
+      // The sheet is closed now: its child is no longer in the tree.
+      assert.throws(() => s.childEmit(ProjectImageSheet, 'project-image-sheet', ProjectImageSheetEvents.Closed()))
     }),
   )
 
-  it.effect('a picture that cannot be used says why on the bubble and changes nothing', () =>
+  it.effect('with the threads plugin’s picture operations not served, the menu leaves picture rows out', () =>
     Effect.gen(function* () {
+      pageOperations.provide(new Set(['projects.list']))
       const s = yield* withPictures
-      s.fire(bubble(web.path), 'contextmenu')
-      s.childEmit(Menu, 'project-menu-rail', MenuEvents.Picked({ value: 'bubblify:change-image' }))
-      s.resolve(OpenImagePicker, Component.noop)
-      const file = new File(['x'], 'notes.txt', { type: 'text/plain' })
-      s.fire(Locator.attr('id', 'project-image-input-rail'), 'change', { files: [file] })
-      s.resolve(ReadImage, ProjectBubblesMessage.ImageRefused({ path: web.path, message: 'Pick a PNG, JPEG, WebP or SVG image of at most 256 KB.' }))
-      assert.lengthOf(imageOf(s, web.path), 0)
-      s.expect(Locator.attr('data-project-image-problem')).toHaveText('Pick a PNG, JPEG, WebP or SVG image of at most 256 KB.')
+      s.fire(bubble(app.path), 'contextmenu')
+      assert.deepStrictEqual(menuEntries(s), ['Move down', 'Remove from bubbles'])
+      s.expect(Locator.attr('data-project-image-sheet')).toBeAbsent()
+      s.childEmit(Menu, 'project-menu-rail', MenuEvents.RequestedClose({ reason: 'escape-key' }))
     }),
   )
 })

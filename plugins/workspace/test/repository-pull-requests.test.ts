@@ -1,0 +1,663 @@
+import * as NodeServices from '@effect/platform-node/NodeServices'
+import { assert, describe, it } from '@effect/vitest'
+import { makeKernelWithBus } from '@notrecode/events-bus/testing'
+import { temporaryDatabase } from '@notrecode/kernel-test/database'
+import { exposureOf } from '@notrecode/runtime-contracts/exposure-groups'
+import { type SecretsShape, Secrets } from '@notrecode/runtime-contracts/secrets'
+import { ShellJobs, toolsCorePlugin, Workspace } from '@notrecode/tools-core'
+import { Effect, FileSystem, Layer, Path, Redacted } from 'effect'
+import { HttpClient } from 'effect/http'
+import { ChildProcessSpawner } from 'effect/process'
+import { workspacePlugin } from '../src/index.ts'
+import { readLastFetch } from '../src/last-fetch.ts'
+import { makeGit } from '../src/git.ts'
+import { makeJj } from '../src/jj.ts'
+import type { ForgeSetting } from '../src/pull-requests.ts'
+import { vcsLastFetch, vcsPullRequestGet, vcsPullRequestOverview, vcsPullRequestSearch } from '../src/repository-pull-request-contracts.ts'
+import { type Answer, answering, type Asked, fakeHttp } from './fake-forge.ts'
+import { executable, jjEnvironment } from './harness.ts'
+
+const token: SecretsShape = { resolve: ref => Effect.succeed(Redacted.make(`fixture-token-of-${ref}`)) }
+
+const database = temporaryDatabase('workspace-repository-pull-requests.db')
+
+const services = () => Layer.mergeAll(NodeServices.layer, database, Workspace.layer('/notrecode-installation'), ShellJobs.layer)
+
+const pullRequestsConfigCommand = ['notre', 'config', 'set', 'workspace.pullRequests.github.secret', 'secret:GITHUB'].join(' ')
+
+const iso = (ms: number) => new Date(ms).toISOString()
+
+interface KernelOptions {
+  readonly spawner: ChildProcessSpawner.ChildProcessSpawner['Service']
+  readonly pullRequests?: { readonly github?: ForgeSetting; readonly gitlab?: ForgeSetting; readonly http?: HttpClient.HttpClient | undefined } | undefined
+}
+
+const makeRepositoryKernel = (options: KernelOptions) =>
+  Effect.gen(function* () {
+    return yield* makeKernelWithBus([
+      workspacePlugin({
+        command: 'jj',
+        git: { command: 'git' },
+        environment: jjEnvironment,
+        pullRequests: options.pullRequests,
+      }),
+      toolsCorePlugin(),
+    ])
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(Layer.merge(services(), Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, options.spawner)), Layer.succeed(Secrets, token)),
+    ),
+  )
+
+const jjRepo = (asked: Asked, root: string, remote: string): Answer | undefined => {
+  if (asked.program !== 'jj' || asked.cwd !== root) return undefined
+  if (asked.args.includes('root')) return { stdout: `${root}\n` }
+  if (asked.args.includes('git') && asked.args.includes('remote') && asked.args.includes('list')) return { stdout: `origin ${remote}\n` }
+  return undefined
+}
+
+const ghNode = {
+  number: 7,
+  title: 'Add pull request tab',
+  url: 'https://github.com/example/project/pull/7',
+  state: 'MERGED',
+  isDraft: false,
+  author: { login: 'alice' },
+  headRefName: 'topic',
+  baseRefName: 'main',
+  headRefOid: 'abc123',
+  mergeCommit: { oid: 'def456' },
+  additions: 12,
+  deletions: 3,
+  statusCheckRollup: {
+    state: 'FAILURE',
+    contexts: {
+      nodes: [
+        {
+          __typename: 'CheckRun',
+          name: 'unit tests',
+          status: 'COMPLETED',
+          conclusion: 'FAILURE',
+          startedAt: iso(1_700_000_000_000),
+          completedAt: iso(1_700_000_060_000),
+          detailsUrl: 'https://github.com/example/project/actions/1',
+        },
+        {
+          __typename: 'CheckRun',
+          name: 'lint',
+          status: 'COMPLETED',
+          conclusion: 'SUCCESS',
+          startedAt: iso(1_700_000_000_000),
+          completedAt: iso(1_700_000_030_000),
+          detailsUrl: null,
+        },
+      ],
+    },
+  },
+  reviewDecision: 'CHANGES_REQUESTED',
+  updatedAt: iso(1_700_000_100_000),
+  mergedAt: iso(1_700_000_200_000),
+}
+
+const ghDraftNode = {
+  number: 8,
+  title: 'Draft work',
+  url: 'https://github.com/example/project/pull/8',
+  state: 'OPEN',
+  isDraft: true,
+  author: null,
+  headRefName: 'wip',
+  baseRefName: 'main',
+  headRefOid: 'xyz789',
+  mergeCommit: null,
+  additions: 0,
+  deletions: 0,
+  statusCheckRollup: null,
+  reviewDecision: null,
+  updatedAt: iso(1_700_000_300_000),
+  mergedAt: null,
+}
+
+describe('repository pull requests', () => {
+  it.live(
+    'maps GitHub GraphQL nodes to rows: merged, draft, lines, author and the checks rollup',
+    () =>
+      Effect.gen(function* () {
+        const http = fakeHttp(request => {
+          assert.strictEqual(request.method, 'POST')
+          assert.strictEqual(request.url, 'https://api.github.com/graphql')
+          // SAFETY: the request body is this test's own JSON, parsed for the GraphQL variables it sent.
+          const body = JSON.parse(request.body ?? '{}') as { variables?: { states?: ReadonlyArray<string> } }
+          assert.deepStrictEqual(body.variables?.states, ['OPEN', 'CLOSED', 'MERGED'])
+          return { status: 200, body: { data: { repository: { pullRequests: { nodes: [ghNode, ghDraftNode] } } } } }
+        })
+        const spawner = answering(asked => jjRepo(asked, '/repos/project', 'git@github.com:example/project.git'))
+        const kernel = yield* makeRepositoryKernel({ spawner, pullRequests: { github: { secret: 'secret:GITHUB' }, http: http.client } })
+        const listed = yield* kernel.invoke(vcsPullRequestOverview, { root: '/repos/project', state: 'all' })
+        assert.strictEqual(listed.root, '/repos/project')
+        assert.strictEqual(listed.slug, 'example/project')
+        assert.strictEqual(listed.rows.length, 2)
+        assert.deepInclude(listed.rows[0] ?? {}, {
+          number: 7,
+          state: 'merged',
+          draft: false,
+          author: 'alice',
+          head: 'topic',
+          base: 'main',
+          headCommit: 'abc123',
+          mergeCommit: 'def456',
+          additions: 12,
+          deletions: 3,
+          checks: 'failing',
+          failingChecks: ['unit tests'],
+          reviewDecision: 'CHANGES_REQUESTED',
+          updatedAt: 1_700_000_100_000,
+          mergedAt: 1_700_000_200_000,
+        })
+        assert.deepInclude(listed.rows[1] ?? {}, {
+          number: 8,
+          state: 'open',
+          draft: true,
+          author: null,
+          checks: 'none',
+          failingChecks: [],
+          reviewDecision: null,
+          updatedAt: 1_700_000_300_000,
+          mergedAt: null,
+        })
+        assert.notInclude(JSON.stringify(listed), 'fixture-token-never-printed')
+      }).pipe(Effect.provide(Layer.merge(services(), Layer.succeed(Secrets, token)))),
+    20_000,
+  )
+
+  it.live(
+    'serves a cached answer within maxAge, keyed by root and state, and reads the forge again otherwise',
+    () =>
+      Effect.gen(function* () {
+        const http = fakeHttp(() => ({ status: 200, body: { data: { repository: { pullRequests: { nodes: [ghDraftNode] } } } } }))
+        const spawner = answering(asked => jjRepo(asked, '/repos/project', 'git@github.com:example/project.git'))
+        const kernel = yield* makeRepositoryKernel({ spawner, pullRequests: { github: { secret: 'secret:GITHUB' }, http: http.client } })
+        const first = yield* kernel.invoke(vcsPullRequestOverview, { root: '/repos/project', maxAge: 60_000 })
+        assert.strictEqual(http.requests.length, 1)
+        // Default state is open, so the query asks only for open pull requests.
+        // SAFETY: the recorded request body is this test's own JSON, parsed for the GraphQL variables it sent.
+        const firstBody = JSON.parse(http.requests[0]?.body ?? '{}') as { variables?: { states?: ReadonlyArray<string> } }
+        assert.deepStrictEqual(firstBody.variables?.states, ['OPEN'])
+        const second = yield* kernel.invoke(vcsPullRequestOverview, { root: '/repos/project', maxAge: 60_000 })
+        assert.strictEqual(http.requests.length, 1)
+        assert.deepStrictEqual(second, first)
+        // Another state is another cache key.
+        const closed = yield* kernel.invoke(vcsPullRequestOverview, { root: '/repos/project', state: 'closed', maxAge: 60_000 })
+        assert.strictEqual(http.requests.length, 2)
+        assert.strictEqual(typeof closed.readAt, 'number')
+        // No maxAge reads the forge again instead of serving the cache.
+        const fresh = yield* kernel.invoke(vcsPullRequestOverview, { root: '/repos/project' })
+        assert.strictEqual(http.requests.length, 3)
+        assert.deepStrictEqual(fresh.rows, first.rows)
+      }).pipe(Effect.provide(Layer.merge(services(), Layer.succeed(Secrets, token)))),
+    20_000,
+  )
+
+  it.live(
+    'reads a GitHub pull request detail with body, files and every check',
+    () =>
+      Effect.gen(function* () {
+        const http = fakeHttp(request => {
+          if (request.method === 'GET' && request.url === 'https://api.github.com/repos/example/project/pulls/7/files?per_page=100')
+            return {
+              status: 200,
+              headers: { link: '<https://api.github.com/repositories/1/pulls/7/files?per_page=100&page=2>; rel="next"' },
+              body: [{ filename: 'src/app.ts', status: 'modified', additions: 10, deletions: 2, changes: 12 }],
+            }
+          assert.strictEqual(request.url, 'https://api.github.com/graphql')
+          // SAFETY: the request body is this test's own JSON, parsed for the GraphQL variables it sent.
+          const body = JSON.parse(request.body ?? '{}') as { variables?: { number?: number } }
+          assert.strictEqual(body.variables?.number, 7)
+          return { status: 200, body: { data: { repository: { pullRequest: { ...ghNode, body: '## Summary\nAdds the tab.' } } } } }
+        })
+        const spawner = answering(asked => jjRepo(asked, '/repos/project', 'https://github.com/example/project.git'))
+        const kernel = yield* makeRepositoryKernel({ spawner, pullRequests: { github: { secret: 'secret:GITHUB' }, http: http.client } })
+        const detail = yield* kernel.invoke(vcsPullRequestGet, { root: '/repos/project', number: 7 })
+        assert.strictEqual(detail.row.number, 7)
+        assert.strictEqual(detail.body, '## Summary\nAdds the tab.')
+        assert.deepInclude(detail.files[0] ?? {}, { path: 'src/app.ts', status: 'modified', additions: 10, deletions: 2 })
+        assert.isTrue(detail.filesCapped)
+        assert.deepInclude(detail.checks[0] ?? {}, {
+          name: 'unit tests',
+          state: 'failing',
+          startedAt: 1_700_000_000_000,
+          completedAt: 1_700_000_060_000,
+          url: 'https://github.com/example/project/actions/1',
+        })
+        assert.deepInclude(detail.checks[1] ?? {}, { name: 'lint', state: 'passing', url: null })
+      }).pipe(Effect.provide(Layer.merge(services(), Layer.succeed(Secrets, token)))),
+    20_000,
+  )
+
+  it.live(
+    'reads GitLab rows with additions, deletions and checks left unknown instead of zero',
+    () =>
+      Effect.gen(function* () {
+        const http = fakeHttp(request => {
+          assert.strictEqual(request.method, 'GET')
+          assert.include(request.url, 'https://gitlab.com/api/v4/projects/grp%2Fproj/merge_requests?')
+          return {
+            status: 200,
+            body: [
+              {
+                iid: 12,
+                title: 'Add merge request tab',
+                web_url: 'https://gitlab.com/grp/proj/-/merge_requests/12',
+                state: 'opened',
+                source_branch: 'topic',
+                target_branch: 'main',
+                sha: 'cafe12',
+                draft: false,
+                author: { username: 'bob' },
+                updated_at: iso(1_700_000_000_000),
+                merged_at: null,
+              },
+              {
+                iid: 13,
+                title: 'Merged work',
+                web_url: 'https://gitlab.com/grp/proj/-/merge_requests/13',
+                state: 'merged',
+                source_branch: 'other',
+                target_branch: 'main',
+                sha: null,
+                draft: true,
+                author: null,
+                updated_at: iso(1_700_000_100_000),
+                merged_at: iso(1_700_000_200_000),
+              },
+            ],
+          }
+        })
+        const spawner = answering(asked => jjRepo(asked, '/repos/proj', 'https://gitlab.com/grp/proj.git'))
+        const kernel = yield* makeRepositoryKernel({ spawner, pullRequests: { gitlab: { secret: 'secret:GITLAB' }, http: http.client } })
+        const listed = yield* kernel.invoke(vcsPullRequestOverview, { root: '/repos/proj', state: 'all' })
+        assert.strictEqual(listed.slug, 'grp/proj')
+        assert.deepInclude(listed.rows[0] ?? {}, {
+          number: 12,
+          state: 'open',
+          draft: false,
+          author: 'bob',
+          headCommit: 'cafe12',
+          mergeCommit: null,
+          additions: null,
+          deletions: null,
+          checks: 'unknown',
+          failingChecks: [],
+          reviewDecision: null,
+          updatedAt: 1_700_000_000_000,
+          mergedAt: null,
+        })
+        assert.deepInclude(listed.rows[1] ?? {}, {
+          number: 13,
+          state: 'merged',
+          draft: true,
+          author: null,
+          headCommit: null,
+          additions: null,
+          deletions: null,
+          checks: 'unknown',
+          updatedAt: 1_700_000_100_000,
+          mergedAt: 1_700_000_200_000,
+        })
+      }).pipe(Effect.provide(Layer.merge(services(), Layer.succeed(Secrets, token)))),
+    20_000,
+  )
+
+  it.live(
+    'each forge gets its own token and its own API origin, even with a self-hosted GitLab configured',
+    () =>
+      Effect.gen(function* () {
+        const http = fakeHttp(request =>
+          request.url.startsWith('https://api.github.com/')
+            ? { status: 200, body: { data: { repository: { pullRequests: { nodes: [] } } } } }
+            : { status: 200, body: [] },
+        )
+        const kernel = yield* makeRepositoryKernel({
+          spawner: answering(
+            asked => jjRepo(asked, '/repos/hub', 'git@github.com:example/project.git') ?? jjRepo(asked, '/repos/lab', 'git@gitlab.example:grp/proj.git'),
+          ),
+          pullRequests: {
+            github: { secret: 'secret:GITHUB' },
+            gitlab: { secret: 'secret:GITLAB', apiBase: 'https://gitlab.example/api/v4' },
+            http: http.client,
+          },
+        })
+        yield* kernel.invoke(vcsPullRequestOverview, { root: '/repos/hub' })
+        yield* kernel.invoke(vcsPullRequestOverview, { root: '/repos/lab' })
+        assert.deepStrictEqual(
+          http.requests.map(request => ({ host: new URL(request.url).host, credentials: request.credentials })),
+          [
+            { host: 'api.github.com', credentials: ['Bearer fixture-token-of-secret:GITHUB'] },
+            { host: 'gitlab.example', credentials: ['fixture-token-of-secret:GITLAB'] },
+          ],
+        )
+      }).pipe(Effect.provide(Layer.merge(services(), Layer.succeed(Secrets, token)))),
+    20_000,
+  )
+
+  it.live(
+    'a GitLab repository without a GitLab token refuses with the GitLab command, and the GitHub token is never sent',
+    () =>
+      Effect.gen(function* () {
+        const http = fakeHttp(() => ({ status: 200, body: [] }))
+        const kernel = yield* makeRepositoryKernel({
+          spawner: answering(asked => jjRepo(asked, '/repos/lab', 'https://gitlab.com/grp/proj.git')),
+          pullRequests: { github: { secret: 'secret:GITHUB' }, http: http.client },
+        })
+        const refused = yield* Effect.result(kernel.invoke(vcsPullRequestOverview, { root: '/repos/lab' }))
+        if (refused._tag !== 'Failure') assert.fail('a GitLab repository without a GitLab token must refuse')
+        assert.propertyVal(refused.failure, 'reason', 'noToken')
+        assert.include(refused.failure.message, 'Pull requests need a GitLab token')
+        assert.include(refused.failure.hint, 'notre config set workspace.pullRequests.gitlab.secret secret:GITLAB')
+        assert.deepStrictEqual(http.requests, [])
+      }).pipe(Effect.provide(Layer.merge(services(), Layer.succeed(Secrets, token)))),
+    20_000,
+  )
+
+  it.live(
+    'refuses listing and detail without a configured token, naming the config command',
+    () =>
+      Effect.gen(function* () {
+        const kernel = yield* makeRepositoryKernel({
+          spawner: answering(asked => jjRepo(asked, '/repos/project', 'git@github.com:example/project.git')),
+        })
+        const refused = yield* Effect.result(kernel.invoke(vcsPullRequestOverview, { root: '/repos/project' }))
+        if (refused._tag !== 'Failure') assert.fail('a missing token must refuse')
+        assert.strictEqual(refused.failure._tag, 'PullRequestRefused')
+        assert.include(refused.failure.message, 'Pull requests need a GitHub token')
+        assert.propertyVal(refused.failure, 'reason', 'noToken')
+        assert.include(refused.failure.hint, pullRequestsConfigCommand)
+        const detail = yield* Effect.result(kernel.invoke(vcsPullRequestGet, { root: '/repos/project', number: 7 }))
+        if (detail._tag !== 'Failure') assert.fail('a missing token must refuse the detail too')
+        assert.strictEqual(detail.failure._tag, 'PullRequestRefused')
+        assert.include(detail.failure.hint, pullRequestsConfigCommand)
+      }).pipe(Effect.provide(Layer.merge(services(), Layer.succeed(Secrets, token)))),
+    20_000,
+  )
+
+  it.live(
+    'a repository with no origin remote refuses as noRemote before asking for a token, while a GitHub remote without a token stays noToken',
+    () =>
+      Effect.gen(function* () {
+        const noRemote = yield* makeRepositoryKernel({
+          spawner: answering(asked => {
+            if (asked.program !== 'jj' || asked.cwd !== '/repos/project') return undefined
+            if (asked.args.includes('root')) return { stdout: '/repos/project\n' }
+            if (asked.args.includes('git') && asked.args.includes('remote') && asked.args.includes('list')) return { stdout: '' }
+            return undefined
+          }),
+        })
+        const refused = yield* Effect.result(noRemote.invoke(vcsPullRequestOverview, { root: '/repos/project' }))
+        if (refused._tag !== 'Failure') assert.fail('a repository with no remote must refuse')
+        assert.strictEqual(refused.failure._tag, 'PullRequestRefused')
+        assert.propertyVal(refused.failure, 'reason', 'noRemote')
+        assert.include(refused.failure.message, 'no origin remote')
+        assert.notInclude(refused.failure.hint, 'pullRequests.github.secret')
+        const detail = yield* Effect.result(noRemote.invoke(vcsPullRequestGet, { root: '/repos/project', number: 7 }))
+        if (detail._tag !== 'Failure') assert.fail('a repository with no remote must refuse the detail too')
+        assert.propertyVal(detail.failure, 'reason', 'noRemote')
+
+        const searched = yield* noRemote.invoke(vcsPullRequestSearch, { query: 'bug', roots: ['/repos/project'] })
+        assert.strictEqual(searched.hits.length, 0)
+        assert.include(searched.unread[0]?.reason, 'no origin remote')
+
+        const withRemote = yield* makeRepositoryKernel({
+          spawner: answering(asked => jjRepo(asked, '/repos/project', 'git@github.com:example/project.git')),
+        })
+        const noToken = yield* Effect.result(withRemote.invoke(vcsPullRequestOverview, { root: '/repos/project' }))
+        if (noToken._tag !== 'Failure') assert.fail('a GitHub remote without a token must refuse')
+        assert.propertyVal(noToken.failure, 'reason', 'noToken')
+        assert.include(noToken.failure.hint, pullRequestsConfigCommand)
+      }).pipe(Effect.provide(Layer.merge(services(), Layer.succeed(Secrets, token)))),
+    20_000,
+  )
+
+  it.live(
+    'search gathers hits from readable repositories and puts a refusing repository in unread with its next step',
+    () =>
+      Effect.gen(function* () {
+        const http = fakeHttp(request => {
+          const url = new URL(request.url)
+          assert.strictEqual(url.pathname, '/search/issues')
+          const query = url.searchParams.get('q') ?? ''
+          if (query.includes('repo:beta/two')) return { status: 403, body: { message: 'Resource not accessible' } }
+          assert.include(query, 'repo:alpha/one')
+          assert.include(query, 'is:pr')
+          return {
+            status: 200,
+            body: {
+              total_count: 1,
+              incomplete_results: false,
+              items: [
+                {
+                  number: 4,
+                  title: 'Fix the bug',
+                  html_url: 'https://github.com/alpha/one/pull/4',
+                  state: 'open',
+                  user: { login: 'carol' },
+                  updated_at: iso(1_700_000_400_000),
+                  pull_request: { merged_at: null },
+                },
+              ],
+            },
+          }
+        })
+        const spawner = answering(asked => {
+          if (asked.cwd === '/repos/a') return jjRepo(asked, '/repos/a', 'git@github.com:alpha/one.git')
+          if (asked.cwd === '/repos/b') return jjRepo(asked, '/repos/b', 'git@github.com:beta/two.git')
+          return undefined
+        })
+        const kernel = yield* makeRepositoryKernel({ spawner, pullRequests: { github: { secret: 'secret:GITHUB' }, http: http.client } })
+        const found = yield* kernel.invoke(vcsPullRequestSearch, { query: 'bug', roots: ['/repos/a', '/repos/b'] })
+        assert.strictEqual(found.hits.length, 1)
+        assert.deepInclude(found.hits[0] ?? {}, {
+          root: '/repos/a',
+          project: 'a',
+          number: 4,
+          title: 'Fix the bug',
+          state: 'open',
+          author: 'carol',
+          url: 'https://github.com/alpha/one/pull/4',
+          updatedAt: 1_700_000_400_000,
+        })
+        assert.strictEqual(found.unread.length, 1)
+        assert.strictEqual(found.unread[0]?.root, '/repos/b')
+        assert.include(found.unread[0]?.reason, 'GitHub refused the token (403)')
+        assert.include(found.unread[0]?.hint, 'notre secrets set GITHUB')
+
+        // A missing token is reported per repository in unread, never as zero matches.
+        const offline = yield* makeRepositoryKernel({
+          spawner: answering(asked => jjRepo(asked, '/repos/a', 'git@github.com:alpha/one.git')),
+        })
+        const untokened = yield* offline.invoke(vcsPullRequestSearch, { query: 'bug', roots: ['/repos/a'] })
+        assert.strictEqual(untokened.hits.length, 0)
+        assert.strictEqual(untokened.unread.length, 1)
+        assert.include(untokened.unread[0]?.reason, 'Pull requests need a GitHub token')
+        assert.include(untokened.unread[0]?.hint, pullRequestsConfigCommand)
+      }).pipe(Effect.provide(Layer.merge(services(), Layer.succeed(Secrets, token)))),
+    20_000,
+  )
+
+  it.live(
+    'search drops hits of another repository and keeps the newest hits across repositories within the limit',
+    () =>
+      Effect.gen(function* () {
+        const item = (slug: string, number: number, updatedAt: number) => ({
+          number,
+          title: `Bug ${number}`,
+          html_url: `https://github.com/${slug}/pull/${number}`,
+          state: 'open',
+          user: { login: 'carol' },
+          updated_at: iso(updatedAt),
+          pull_request: { merged_at: null },
+        })
+        const http = fakeHttp(request => {
+          const query = new URL(request.url).searchParams.get('q') ?? ''
+          const items = query.includes('repo:alpha/one is:pr')
+            ? [item('Alpha/One', 1, 1_700_000_100_000), item('alpha/one', 2, 1_700_000_200_000), item('other/x', 9, 1_700_000_900_000)]
+            : [item('beta/two', 3, 1_700_000_300_000)]
+          return { status: 200, body: { total_count: items.length, incomplete_results: false, items } }
+        })
+        const spawner = answering(
+          asked => jjRepo(asked, '/repos/a', 'https://github.com/alpha/one.git') ?? jjRepo(asked, '/repos/b', 'https://github.com/beta/two.git'),
+        )
+        const kernel = yield* makeRepositoryKernel({ spawner, pullRequests: { github: { secret: 'secret:GITHUB' }, http: http.client } })
+        const found = yield* kernel.invoke(vcsPullRequestSearch, { query: 'bug repo:other/x', roots: ['/repos/a', '/repos/b'], limit: 2 })
+        assert.deepStrictEqual(
+          found.hits.map(hit => [hit.root, hit.number]),
+          [
+            ['/repos/b', 3],
+            ['/repos/a', 2],
+          ],
+        )
+        assert.deepStrictEqual(found.unread, [])
+      }).pipe(Effect.provide(Layer.merge(services(), Layer.succeed(Secrets, token)))),
+    20_000,
+  )
+
+  it.live(
+    'lastFetch reads the newest jj fetch operation, reports never fetched as null, and reads git FETCH_HEAD mtime',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const opLog = `import git refs\t1798303436.953\nfetch from git remote(s) origin\t1798303701.250\nsnapshot working copy\t1798303436.877\n`
+        const gitRepository = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-last-fetch-' })
+        const fetchedGit = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-last-fetch-git-' })
+        yield* fs.makeDirectory(path.join(fetchedGit, '.git'), { recursive: true })
+        const fetchHead = path.join(fetchedGit, '.git', 'FETCH_HEAD')
+        yield* fs.writeFileString(fetchHead, '0123456789abcdef\t\tbranch\n')
+        yield* fs.utimes(fetchHead, 1_700_000_000, 1_700_000_000)
+        const spawner = answering(asked => {
+          if (asked.program === 'jj' && asked.cwd === '/repos/fetched') {
+            if (asked.args.includes('root')) return { stdout: '/repos/fetched\n' }
+            if (asked.args.includes('op')) return { stdout: opLog }
+          }
+          if (asked.program === 'jj' && asked.cwd === '/repos/never') {
+            if (asked.args.includes('root')) return { stdout: '/repos/never\n' }
+            if (asked.args.includes('op')) return { stdout: `snapshot working copy\t1798303436.877\n` }
+          }
+          if (asked.program === 'jj' && asked.args.includes('root')) return { code: 1, stderr: 'Error: There is no jj repo in "."\n' }
+          if (asked.program === 'git' && asked.args.join(' ') === 'rev-parse --show-toplevel') return { stdout: `${asked.cwd}\n` }
+          if (asked.program === 'git' && asked.args.includes('--git-common-dir')) return { stdout: `${asked.cwd}/.git\n${asked.cwd}/.git\n` }
+          return undefined
+        })
+        const kernel = yield* makeRepositoryKernel({ spawner })
+        const fetched = yield* kernel.invoke(vcsLastFetch, { root: '/repos/fetched' })
+        assert.deepStrictEqual(fetched, { root: '/repos/fetched', vcs: 'jj', at: 1_798_303_701_250, source: 'jj-op-log' })
+        const never = yield* kernel.invoke(vcsLastFetch, { root: '/repos/never' })
+        assert.deepStrictEqual(never, { root: '/repos/never', vcs: 'jj', at: null, source: 'none' })
+        const gitFetched = yield* kernel.invoke(vcsLastFetch, { root: fetchedGit })
+        assert.deepStrictEqual(gitFetched, { root: fetchedGit, vcs: 'git', at: 1_700_000_000_000, source: 'git-fetch-head' })
+        const gitNever = yield* kernel.invoke(vcsLastFetch, { root: gitRepository })
+        assert.deepStrictEqual(gitNever, { root: gitRepository, vcs: 'git', at: null, source: 'none' })
+      }).pipe(Effect.provide(Layer.merge(services(), Layer.succeed(Secrets, token)))),
+    20_000,
+  )
+
+  it.live(
+    'contract: the jj op-log template reads a real fetch operation from real jj',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-real-fetch-' })
+        const git = yield* makeGit({
+          command: yield* executable('git'),
+          environment: {
+            ...jjEnvironment,
+            GIT_AUTHOR_NAME: 'Notrecode Test',
+            GIT_AUTHOR_EMAIL: 'test@notrecode.local',
+            GIT_COMMITTER_NAME: 'Notrecode Test',
+            GIT_COMMITTER_EMAIL: 'test@notrecode.local',
+          },
+        })
+        const jj = yield* makeJj({ command: yield* executable('jj'), environment: jjEnvironment })
+        const origin = path.join(root, 'origin')
+        yield* git.text(['init', '-q', '-b', 'main', origin], { cwd: root })
+        yield* fs.writeFileString(path.join(origin, 'README.md'), 'origin\n')
+        yield* git.text(['add', '-A'], { cwd: origin })
+        yield* git.text(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'origin'], { cwd: origin })
+        const repo = path.join(root, 'repo')
+        yield* fs.makeDirectory(repo, { recursive: true })
+        yield* jj.text(['git', 'init'], { cwd: repo })
+        yield* jj.text(['git', 'remote', 'add', 'origin', origin], { cwd: repo })
+        yield* jj.text(['git', 'fetch'], { cwd: repo })
+        const last = yield* readLastFetch({ jj, git, fs, path }, { root: repo, vcs: 'jj' })
+        assert.strictEqual(last.root, repo)
+        assert.strictEqual(last.vcs, 'jj')
+        assert.strictEqual(last.source, 'jj-op-log')
+        if (last.at === null) assert.fail('real jj recorded a fetch operation, so at must be a time')
+        assert.isTrue(Number.isInteger(last.at))
+        assert.isTrue(last.at > 0)
+      }).pipe(Effect.provide(NodeServices.layer)),
+    30_000,
+  )
+
+  it.live(
+    'contract: a real git worktree reports the newest fetch of its own folder and the main one',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-worktree-fetch-' }))
+        const git = yield* makeGit({
+          command: yield* executable('git'),
+          environment: {
+            ...jjEnvironment,
+            GIT_AUTHOR_NAME: 'Notrecode Test',
+            GIT_AUTHOR_EMAIL: 'test@notrecode.local',
+            GIT_COMMITTER_NAME: 'Notrecode Test',
+            GIT_COMMITTER_EMAIL: 'test@notrecode.local',
+          },
+        })
+        const jj = yield* makeJj({ command: yield* executable('jj'), environment: jjEnvironment })
+        const main = path.join(root, 'main')
+        const worktree = path.join(root, 'worktree')
+        yield* git.text(['init', '-q', '-b', 'main', main], { cwd: root })
+        yield* git.text(['-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'first'], { cwd: main })
+        yield* git.text(['worktree', 'add', '-q', '-b', 'topic', worktree], { cwd: main })
+        const read = readLastFetch({ jj, git, fs, path }, { root: worktree, vcs: 'git' })
+        assert.deepStrictEqual(yield* read, { root: worktree, vcs: 'git', at: null, source: 'none' })
+
+        const mainHead = path.join(main, '.git', 'FETCH_HEAD')
+        yield* fs.writeFileString(mainHead, '')
+        yield* fs.utimes(mainHead, 1_700_000_000, 1_700_000_000)
+        assert.strictEqual((yield* read).at, 1_700_000_000_000)
+
+        yield* git.text(['fetch', '-q', main], { cwd: worktree })
+        const ownHead = path.join(main, '.git', 'worktrees', 'worktree', 'FETCH_HEAD')
+        yield* fs.utimes(ownHead, 1_700_000_500, 1_700_000_500)
+        assert.strictEqual((yield* read).at, 1_700_000_500_000)
+      }).pipe(Effect.provide(NodeServices.layer)),
+    30_000,
+  )
+})
+
+describe('repository pull request exposures', () => {
+  const operations = workspacePlugin().operations ?? []
+  const expand = (expose: ReadonlyArray<string>) => exposureOf({ expose, operations })
+  const family = ['vcs.pullRequest.overview', 'vcs.pullRequest.get', 'vcs.pullRequest.search'] as const
+
+  it('serves the three pull request reads only to @admin, never to a @default token', () => {
+    for (const operation of family) {
+      assert.notInclude(expand(['@default']), operation, `${operation} reveals forge data, so a @default token is refused`)
+      assert.notInclude(expand(['@ui']), operation, `${operation} is not served to @ui alone`)
+      assert.notInclude(expand(['@guest']), operation, `${operation} is outside the @guest ceiling`)
+      assert.include(expand(['@admin']), operation, `@admin serves ${operation}`)
+    }
+  })
+
+  it('serves vcs.lastFetch to @ui like vcs.log, and never to @default or @admin alone', () => {
+    assert.include(expand(['@ui']), 'vcs.lastFetch')
+    assert.include(expand(['@ui']), 'vcs.log')
+    assert.notInclude(expand(['@default']), 'vcs.lastFetch')
+    assert.notInclude(expand(['@admin']), 'vcs.lastFetch')
+    assert.notInclude(expand(['@guest']), 'vcs.lastFetch')
+  })
+})

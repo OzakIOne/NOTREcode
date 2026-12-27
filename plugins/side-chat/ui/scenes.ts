@@ -12,13 +12,14 @@ import { defineScenes } from '@notrecode/ui-scenes/contracts'
 /** Fixed provenance: `at` reaches no row, so one instant names every message. */
 const asked = 1_764_000_000_000
 
-/** The side chat of the open thread: its own thread, the thread whose transcript it reads, and how far it read. */
+/** The side chat of the open thread: its own thread, the thread it is a fork of, and the last message they share. */
 const sideChat = {
   threadId: 'thr-side-scenes',
   parentThreadId: 'thr-nightly',
-  title: 'about the nightly sweep',
+  title: 'Why does the sweep wake the same thread twice?',
   created: false,
   parentSeq: 12,
+  createdAt: asked,
 }
 
 const participantRef = (id: string, kind: 'human' | 'agent') => ({ id, kind, installation: null })
@@ -36,10 +37,10 @@ const message = (input: { readonly id: string; readonly seq: number; readonly au
 })
 
 const messages = [
-  message({ id: 'msg-ask', seq: 1, author: 'local', text: 'Why does the sweep wake the same thread twice?' }),
+  message({ id: 'msg-ask', seq: 13, author: 'local', text: 'Why does the sweep wake the same thread twice?' }),
   message({
     id: 'msg-answer',
-    seq: 2,
+    seq: 14,
     author: 'notre',
     text: 'Two triggers share one dedup key.\nGive each its own key so one event wakes one thread.',
   }),
@@ -65,7 +66,7 @@ export default defineScenes({
       state: 'empty',
       viewport: 'desktop',
       fixtures: [
-        { operation: 'threads.side.open', reply: { ok: true, output: { sideChat, messages: [] } } },
+        { operation: 'threads.side.open', reply: { ok: true, output: { sideChat, messages: [], leftOut: false } } },
         { operation: 'tui.pair', reply: lease },
       ],
     },
@@ -95,7 +96,7 @@ export default defineScenes({
       state: 'populated',
       viewport: 'desktop',
       fixtures: [
-        { operation: 'threads.side.open', reply: { ok: true, output: { sideChat, messages } } },
+        { operation: 'threads.side.open', reply: { ok: true, output: { sideChat, messages, leftOut: false } } },
         { operation: 'tui.pair', reply: lease },
       ],
     },

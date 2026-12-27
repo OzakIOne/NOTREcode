@@ -16,7 +16,7 @@ describe('key hints in layout menus', () => {
 
   it('labels the entries a key runs, Dock with Float’s key, and leaves the others bare', () => {
     const menu = document.createElement('div')
-    for (const action of ['splitRight', 'dock', 'zen', 'toLeft', 'openCopy']) {
+    for (const action of ['splitRight', 'dock', 'focus', 'toLeft', 'openCopy']) {
       const item = document.createElement('button')
       item.setAttribute('data-wb-action', action)
       menu.append(item)

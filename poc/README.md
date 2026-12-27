@@ -26,6 +26,7 @@ The PoCs proved each major `MUST` before the build. Most are now packages or plu
 | native-cores         | PoC, hot pure functions in Blood and Rust         |
 | sync-engines         | PoC, our sync next to Syncular and TanStack DB    |
 | rspack-edit-loop     | PoC, a save on Rspack against Vite, same CSS      |
+| worker-plugin-host   | PoC, our plugins loaded at runtime in Workers     |
 
 The deleted PoCs stay readable in history (`jj file show -r <revision> poc/<name>/...`).
 

@@ -4,7 +4,8 @@ import { withInvocation } from '@notrecode/kernel/invocation'
 import { Effect, Exit, FileSystem, Path } from 'effect'
 import { workspacesCreate } from '../src/contracts.ts'
 import { vcsGraphPlugin } from '../src/index.ts'
-import { vcsResolveSource, vcsSnapshot, vcsSnapshotRelease } from '../src/vcs-source-contracts.ts'
+import { vcsFile } from '../src/vcs-contracts.ts'
+import { vcsResolveSource, vcsSnapshot, vcsSnapshotRelease, vcsSourceTrust } from '../src/vcs-source-contracts.ts'
 import { asThread, executable, initGitRepo, initRepo, initRepoAt, services, workspaceKernel } from './harness.ts'
 
 /** The harness's child environment (not exported there): an identity for jj and git, no user config. */
@@ -138,7 +139,10 @@ describe('vcs sources', () => {
         assert.deepStrictEqual(paths(range.files), ['added a.ts', 'added b.ts'])
 
         const changeSet = yield* kernel.invoke(vcsResolveSource, { source: { _tag: 'ChangeSet', thread: 't1', root } })
-        assert.deepStrictEqual([changeSet.base?.commitId, changeSet.base?.label, changeSet.head.commitId], [baseCommit, 'main', f2])
+        assert.deepStrictEqual(
+          [changeSet.base?.commitId, changeSet.base?.label, changeSet.head.commitId, changeSet.head.label],
+          [baseCommit, 'main', f2, 'HEAD'],
+        )
         assert.deepStrictEqual(paths(changeSet.files), ['added a.ts', 'added b.ts'])
 
         yield* git.text(['mv', 'b.ts', 'c.ts'], { cwd: root })
@@ -191,6 +195,182 @@ describe('vcs sources', () => {
   )
 
   it.live(
+    'git: a change set includes uncommitted and untracked work as one stable commit, leaving the checkout, index, refs and stash untouched',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-vcs-working-' })
+        const { root, git } = yield* initGitRepo(path.join(scratch, 'repo'))
+        const { kernel } = yield* sourceKernel
+        // The base holds the ignored rule and a file the working tree deletes.
+        yield* fs.writeFileString(path.join(root, '.gitignore'), 'ignored.txt\n')
+        yield* fs.writeFileString(path.join(root, 'gone.ts'), 'gone\n')
+        yield* git.text(['add', '-A'], { cwd: root })
+        yield* git.text(['-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'base files'], { cwd: root })
+        const baseCommit = yield* git.text(['rev-parse', 'HEAD'], { cwd: root })
+        // A stash holds a commit of its own: reading the change set must leave it where it was.
+        yield* fs.writeFileString(path.join(root, 'README.md'), 'stashed\n')
+        yield* git.text(['stash', 'push', '-m', 'kept'], { cwd: root })
+        const stashRef = yield* git.text(['rev-parse', 'refs/stash'], { cwd: root })
+        const stashList = yield* git.text(['stash', 'list'], { cwd: root })
+        yield* git.text(['checkout', '-b', 'feature'], { cwd: root })
+        yield* fs.writeFileString(path.join(root, 'a.ts'), 'a1\n')
+        yield* git.text(['add', '-A'], { cwd: root })
+        yield* git.text(['-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'feature'], { cwd: root })
+        const featureCommit = yield* git.text(['rev-parse', 'HEAD'], { cwd: root })
+        // Staged and unstaged edits of one file, an unstaged edit, an untracked file, a deletion and an ignored file.
+        yield* fs.writeFileString(path.join(root, 'README.md'), 'staged\n')
+        yield* git.text(['add', 'README.md'], { cwd: root })
+        yield* fs.writeFileString(path.join(root, 'README.md'), 'staged\nunstaged\n')
+        yield* fs.writeFileString(path.join(root, 'a.ts'), 'a1\na2\n')
+        yield* fs.writeFileString(path.join(root, 'untracked.txt'), 'new\n')
+        yield* fs.writeFileString(path.join(root, 'ignored.txt'), 'ignore me\n')
+        yield* fs.remove(path.join(root, 'gone.ts'))
+        const statusBefore = yield* git.text(['status', '--porcelain=v2'], { cwd: root })
+        const stagedBefore = yield* git.text(['show', ':README.md'], { cwd: root, untrimmed: true })
+        const refsBefore = yield* git.text(['for-each-ref', '--format=%(refname) %(objectname)'], { cwd: root })
+        const source = { _tag: 'ChangeSet' as const, thread: 't1', root }
+
+        const first = yield* kernel.invoke(vcsResolveSource, { source })
+        assert.strictEqual(first.vcs, 'git')
+        assert.deepStrictEqual([first.base?.commitId, first.base?.label], [baseCommit, 'main'])
+        assert.strictEqual(first.head.label, '@')
+        assert.notStrictEqual(first.head.commitId, featureCommit)
+        assert.strictEqual(first.head.changeId, first.head.commitId)
+        assert.isTrue(first.trusted)
+        assert.deepStrictEqual(paths(first.files), ['added a.ts', 'added untracked.txt', 'deleted gone.ts', 'modified README.md'])
+        assert.isFalse(first.files.some(file => file.path === 'ignored.txt'))
+        const readme = first.files.find(file => file.path === 'README.md')
+        assert.deepStrictEqual([readme?.status, readme?.additions, readme?.deletions], ['modified', 2, 1])
+        const added = first.files.find(file => file.path === 'a.ts')
+        assert.deepStrictEqual([added?.status, added?.additions, added?.deletions], ['added', 2, 0])
+
+        assert.strictEqual(yield* git.text(['status', '--porcelain=v2'], { cwd: root }), statusBefore)
+        assert.strictEqual(yield* git.text(['show', ':README.md'], { cwd: root, untrimmed: true }), stagedBefore)
+        assert.strictEqual(yield* git.text(['rev-parse', 'HEAD'], { cwd: root }), featureCommit)
+        assert.strictEqual(yield* git.text(['for-each-ref', '--format=%(refname) %(objectname)'], { cwd: root }), refsBefore)
+        assert.strictEqual(yield* git.text(['rev-parse', 'refs/stash'], { cwd: root }), stashRef)
+        assert.strictEqual(yield* git.text(['stash', 'list'], { cwd: root }), stashList)
+        assert.strictEqual(yield* fs.readFileString(path.join(root, 'README.md')), 'staged\nunstaged\n')
+        assert.strictEqual(yield* fs.readFileString(path.join(root, 'untracked.txt')), 'new\n')
+        assert.strictEqual(yield* fs.readFileString(path.join(root, 'ignored.txt')), 'ignore me\n')
+        assert.isFalse(yield* fs.exists(path.join(root, 'gone.ts')))
+
+        // The same content gives the same commit id and writes no object twice.
+        const objects = yield* git.text(['cat-file', '--batch-all-objects', '--batch-check=%(objectname)'], { cwd: root })
+        const second = yield* kernel.invoke(vcsResolveSource, { source })
+        assert.strictEqual(second.head.commitId, first.head.commitId)
+        assert.deepStrictEqual(paths(second.files), paths(first.files))
+        assert.strictEqual(yield* git.text(['cat-file', '--batch-all-objects', '--batch-check=%(objectname)'], { cwd: root }), objects)
+
+        // The user's identity, signing and hooks do not change the working copy commit.
+        const hookMarker = path.join(scratch, 'hook-ran')
+        yield* fs.makeDirectory(path.join(scratch, 'hooks'))
+        yield* fs.writeFileString(path.join(scratch, 'hooks', 'commit-msg'), `#!/bin/sh\ntouch '${hookMarker}'\nexit 1\n`)
+        yield* fs.chmod(path.join(scratch, 'hooks', 'commit-msg'), 0o755)
+        yield* git.text(['config', 'user.name', 'Someone Else'], { cwd: root })
+        yield* git.text(['config', 'user.email', 'else@example.com'], { cwd: root })
+        yield* git.text(['config', 'commit.gpgsign', 'true'], { cwd: root })
+        yield* git.text(['config', 'core.hooksPath', path.join(scratch, 'hooks')], { cwd: root })
+        const configured = yield* kernel.invoke(vcsResolveSource, { source })
+        assert.strictEqual(configured.head.commitId, first.head.commitId)
+        assert.isFalse(yield* fs.exists(hookMarker))
+
+        // `vcs.file` at the resolved head reads the working tree, untracked files included; the base reads the base.
+        const headReadme = yield* kernel.invoke(vcsFile, { root, revision: first.head.commitId, path: 'README.md' })
+        assert.strictEqual(headReadme.text, 'staged\nunstaged\n')
+        const untracked = yield* kernel.invoke(vcsFile, { root, revision: first.head.commitId, path: 'untracked.txt' })
+        assert.strictEqual(untracked.text, 'new\n')
+        const baseReadme = yield* kernel.invoke(vcsFile, { root, revision: baseCommit, path: 'README.md' })
+        assert.strictEqual(baseReadme.text, 'repo base\n')
+
+        // A snapshot of the change set exports the same working tree, read-only.
+        const snapshot = yield* kernel.invoke(vcsSnapshot, { source, side: 'head' })
+        assert.isFalse(snapshot.live)
+        assert.strictEqual(snapshot.commitId, first.head.commitId)
+        assert.strictEqual(yield* fs.readFileString(path.join(snapshot.path, 'README.md')), 'staged\nunstaged\n')
+        assert.strictEqual(yield* fs.readFileString(path.join(snapshot.path, 'a.ts')), 'a1\na2\n')
+        assert.strictEqual(yield* fs.readFileString(path.join(snapshot.path, 'untracked.txt')), 'new\n')
+        assert.isFalse(yield* fs.exists(path.join(snapshot.path, 'gone.ts')))
+        assert.isFalse(yield* fs.exists(path.join(snapshot.path, 'ignored.txt')))
+      }).pipe(Effect.provide(services)),
+    60_000,
+  )
+
+  it.live(
+    'git: a file a sparse checkout leaves out is not a deletion of the change set',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-vcs-sparse-' })
+        const { root, git } = yield* initGitRepo(path.join(scratch, 'repo'))
+        const { kernel } = yield* sourceKernel
+        yield* fs.makeDirectory(path.join(root, 'kept'))
+        yield* fs.makeDirectory(path.join(root, 'left-out'))
+        yield* fs.writeFileString(path.join(root, 'kept', 'a.ts'), 'a1\n')
+        yield* fs.writeFileString(path.join(root, 'left-out', 'b.ts'), 'b1\n')
+        yield* git.text(['add', '-A'], { cwd: root })
+        yield* git.text(['-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'base files'], { cwd: root })
+        yield* git.text(['sparse-checkout', 'set', 'kept'], { cwd: root })
+        assert.isFalse(yield* fs.exists(path.join(root, 'left-out', 'b.ts')))
+        yield* fs.writeFileString(path.join(root, 'kept', 'a.ts'), 'a1\na2\n')
+
+        const changeSet = yield* kernel.invoke(vcsResolveSource, { source: { _tag: 'ChangeSet', thread: 't1', root } })
+        assert.deepStrictEqual(paths(changeSet.files), ['modified kept/a.ts'])
+      }).pipe(Effect.provide(services)),
+    60_000,
+  )
+
+  it.live(
+    'git: an edit of the same size and time as the committed file is in the change set',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-vcs-racy-' })
+        const { root, git } = yield* initGitRepo(path.join(scratch, 'repo'))
+        const { kernel } = yield* sourceKernel
+        const file = path.join(root, 'a.ts')
+        const sameSecond = 1_700_000_000
+        yield* git.text(['config', 'core.trustctime', 'false'], { cwd: root })
+        yield* fs.writeFileString(file, 'a1\n')
+        yield* fs.utimes(file, sameSecond, sameSecond)
+        yield* git.text(['add', '-A'], { cwd: root })
+        yield* git.text(['-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'base file'], { cwd: root })
+        yield* fs.writeFileString(file, 'b1\n')
+        yield* fs.utimes(file, sameSecond, sameSecond)
+        yield* fs.utimes(path.join(root, '.git', 'index'), sameSecond, sameSecond)
+
+        const changeSet = yield* kernel.invoke(vcsResolveSource, { source: { _tag: 'ChangeSet', thread: 't1', root } })
+        assert.deepStrictEqual(paths(changeSet.files), ['modified a.ts'])
+      }).pipe(Effect.provide(services)),
+    60_000,
+  )
+
+  it.live(
+    'git: a change set in a repository with no commit answers as before',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-vcs-nocommit-' })
+        const root = path.join(scratch, 'empty')
+        const { git } = yield* initGitRepo(path.join(scratch, 'repo'))
+        yield* fs.makeDirectory(root, { recursive: true })
+        yield* git.text(['init', '-b', 'main'], { cwd: root })
+        const { kernel } = yield* sourceKernel
+        const refused = yield* kernel.invoke(vcsResolveSource, { source: { _tag: 'ChangeSet', thread: 't1', root } }).pipe(Effect.exit)
+        assert.isTrue(Exit.isFailure(refused))
+        const failure = JSON.stringify(refused)
+        assert.include(failure, 'VcsRevisionNotFound')
+        assert.include(failure, 'HEAD')
+      }).pipe(Effect.provide(services)),
+    60_000,
+  )
+
+  it.live(
     'git: a commit only fetched pull-request refs hold is untrusted by revision, by range and on its base side, until a branch holds it',
     () =>
       Effect.gen(function* () {
@@ -227,6 +407,11 @@ describe('vcs sources', () => {
         // The base of a fork's head is the fork's first commit: the base side is no way around the gate.
         const base = yield* kernel.invoke(vcsSnapshot, { source: { _tag: 'Revision', root, revision: forkHead }, side: 'base' })
         assert.isFalse(base.trusted)
+        // Only a person says a fork's commit may run here; someone acting for a person is not that person.
+        const relayed = yield* kernel
+          .invoke(vcsSourceTrust, { source: { _tag: 'Revision', root, revision: forkHead }, confirm: true })
+          .pipe(withInvocation({ participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } }, scope: {}, correlationId: 'relayed' }))
+        assert.isFalse(relayed.trusted)
         // Local work stays trusted: main's own commit, and the fork's head once a local branch holds it.
         const mine = yield* kernel.invoke(vcsResolveSource, { source: { _tag: 'Revision', root, revision: local } })
         assert.isTrue(mine.trusted)
@@ -238,15 +423,15 @@ describe('vcs sources', () => {
   )
 
   it.live(
-    'without a forge plugin, a pull request source names the plugin to enable',
+    'a pull request source on a repository with no remote says to add one',
     () =>
       Effect.gen(function* () {
         const { root } = yield* initRepo
         const { kernel } = yield* sourceKernel
         const refused = yield* kernel.invoke(vcsResolveSource, { source: { _tag: 'PullRequest', root, number: 7 } }).pipe(Effect.exit)
         const failure = JSON.stringify(refused)
-        assert.include(failure, 'PullRequestProviderMissing')
-        assert.include(failure, 'notre plugins enable workstream-github')
+        assert.include(failure, 'PullRequestForgeFailed')
+        assert.include(failure, 'git remote add origin')
       }).pipe(Effect.provide(services)),
     60_000,
   )

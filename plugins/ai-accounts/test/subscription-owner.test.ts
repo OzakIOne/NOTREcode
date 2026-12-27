@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { agentExternalAccount } from '@notrecode/agent-runtime-contracts/accounts'
 import { CallerGrant, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { Effect } from 'effect'
-import { accountsAdd, accountsSelect } from '../src/index.ts'
+import { accountsAdd, accountsSelect } from '../src/contracts.ts'
 import { accountsKernel } from './harness.ts'
 
 /** What a paired device or a token carries: even `agent.run` and the lease operations themselves. */

@@ -7,9 +7,9 @@ import type { WaitingQuestion } from './contracts.ts'
  * question names the work it is about by explicit id, so this reads its links and finds the items by the id only.
  */
 
-/** The item id a link names: a `check` link holds it whole, a `plan` link holds it after the `#` (`plans/work/x.md#WH30`). */
-const itemOf = (link: Question['links'][number]): string | null =>
-  link.kind === 'check' ? link.value : link.kind === 'plan' ? (link.value.split('#')[1] ?? null) : null
+/** The item or ask id a link names: a `check` or `ask` link holds it whole, a `plan` link holds it after the `#` (`plans/work/x.md#WH30`). */
+export const linkedWorkId = (link: Pick<Question['links'][number], 'kind' | 'value'>): string | null =>
+  link.kind === 'check' || link.kind === 'ask' ? link.value : link.kind === 'plan' ? (link.value.split('#')[1] ?? null) : null
 
 /**
  * The open questions an item waits on, from `questions.list`'s open set read through the kernel. An answered, skipped,
@@ -20,4 +20,6 @@ export const waitingQuestionsOf = (input: {
   readonly id: string
   readonly questions: ReadonlyArray<Pick<Question, 'id' | 'question' | 'links'>>
 }): ReadonlyArray<WaitingQuestion> =>
-  input.questions.filter(question => question.links.some(link => itemOf(link) === input.id)).map(question => ({ id: question.id, question: question.question }))
+  input.questions
+    .filter(question => question.links.some(link => linkedWorkId(link) === input.id))
+    .map(question => ({ id: question.id, question: question.question }))

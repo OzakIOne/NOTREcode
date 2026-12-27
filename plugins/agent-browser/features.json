@@ -33,7 +33,7 @@
     {
       "id": "isolated-profile",
       "title": "A fresh profile per thread, never the browser you are signed into",
-      "summary": "Every thread gets a directory this installation makes, and it is removed when the thread's browser closes. A `profileRoot` that points at a browser people sign in to is refused with the setting named, and a browser that cannot start is a refusal with its own fix: it never borrows the one on your desktop. Navigating off loopback asks a person first, because leaving this machine is a decision.",
+      "summary": "Every thread gets a directory this installation makes, and it is removed when the thread's browser closes. A `profileRoot` that points at a browser people sign in to is refused with the setting named, and a browser that cannot start is a refusal with its own fix: it never borrows the one on your desktop. Navigating off loopback asks a person first, because leaving this machine is a decision; only http and https addresses open, and a redirect or a click that ends on a host nobody approved is refused.",
       "surfaces": ["agent", "mcp"],
       "operations": ["browser.navigate", "browser.close"],
       "settings": ["agent-browser.profileRoot"],
@@ -42,6 +42,11 @@
           "kind": "system",
           "file": "plugins/agent-browser/test/sidecar.system.test.ts",
           "test": "never opens a profile a person signs in to, and a worker browser that cannot run refuses instead of borrowing one"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/agent-browser/test/sidecar.system.test.ts",
+          "test": "checks where a redirect and a click end up, and stays on a host a person approved"
         }
       ]
     },

@@ -1,3 +1,11 @@
+---
+work: plan
+id: w5jxhapa
+workstream: rcjhw814
+short: Loading
+audience: internal
+---
+
 # Web page: load only what is needed, fetch less
 
 > Status (2026-12-04): **Slices L1, L2, L3 and L4 implemented, one revision each.** Owner ask r15-brief item 5: most things
@@ -72,8 +80,22 @@ turns it into `verification/bench/web-boot`.
     `delegation.activity`, `annotations.watch` ×2.
 12. Opening a thread re-issues the status bar's reads (`installation.updates`, `keepAwake.status`,
     `agentPresets.list`, `accounts.working`, `runs.watch {fromNow}`, `server.clients`): their islands remount with the
-    thread's tab. Cause not confirmed; the first step of L6 is to find which region remounts.
+    thread's tab. Still unconfirmed: the thread panel's own remount is finding 14, but the status bar's region key
+    (`region:statusbar.items:statusbar`) never changed in the same runs, so its items most likely remount on their slot
+    input carrying the tab (`componentOf`'s `[instance, paramsText, turn]`, `plugins/docklayout/src/ui/view.ts`) — not
+    measured.
 13. Nothing is prefetched: the first thread open fetches 20 script chunks, the first Settings open 4, after the click.
+14. **A restored thread panel is retargeted after its first draw, and that unmounts everything in it.** The stored
+    layout's thread panel draws its own thread, then the URL's thread reaches the layout and `threadSync` has not caught
+    up for one update: `apps/web/src/web/shell/shell-view.ts:780`
+    (`item === undefined || model.threadSync[panel.id] !== ShellLayout.threadOf(panel)`) paints the empty `aria-busy`
+    box instead, so `ThreadPanelPart.view` is unmounted and mounted again (`shell-update.ts:807` retargets the panel
+    model, `:826` writes `threadSync`). Every island of the panel loses its state with it: a `⋯` menu open at that
+    moment shuts itself and its rows go (the component's own `init` runs again, then `Loaded` with the fresh defaults),
+    and a keyboard user's focus falls to `body`. Measured 2026-12-27: `THREADPANEL p17 busy sync=<old> of=<new>` then
+    `thread sync=<new>`, with a marker on `[data-thread-panel]` reading `GONE` on the same frame (runs
+    `70b304921bc4afa3`, `8f9a4614fa80e75f`). It is why `card-boxes.system` and `keyboard-walk.system` go red now and
+    then, and it is the thread panel's half of finding 12.
 
 ### Calls at boot after L2, L3 and L4 (2026-12-04)
 
@@ -189,6 +211,30 @@ Files: the region that remounts (find first: `shell/regions.ts` / `shell/chrome-
 `plugins/plugin-manager/src/ui/update-chip.ts`, `plugins/server-clients` chip.
 
 1. Find why opening a thread remounts the status bar's islands (finding 12) and key them by slot item, not by tab.
+   - [x] Fixed 2026-12-27, the load-time half: the update's one exit (`threaded`, `shell-update.ts`) runs `syncThreads`
+     before any draw sees the layout and the panels disagree, so the guard no longer fires for a retarget and the panel
+     stays mounted. `apps/web/test/shell-update.test.ts` holds it (`takes the address's thread in the update that moves
+     the layout`: red `9c0d978025c899f8` with the sync disabled, green `80044c0f095f0c10`), and `SyncedThreadPanels` and
+     the guard stay for a panel that is really new.
+   - [x] Fixed 2026-12-27, the second rebuild: the address's thread was opened once in the browser's copy of the layout
+     and once more in the stored one. With the copy a tab ahead, the thread got two panel numbers (`p18`, then `p17`,
+     browser trace `2987c051af724af3`), and `keyedBody` paints a new body for a new number. `applyThreadUrl` now keeps the
+     number the page already drew when it is above every number the stored layout gave out.
+     `apps/web/test/panel-generation.test.ts` holds it (red `7d4909e09cc315ba`, green `73257688ec983929`). When the stored
+     layout is the one ahead, the number is not reused and the body is still painted anew.
+   - [x] Fixed 2026-12-27, the walk that stopped short of the composer: it was not the panel's rebuild but the composer's
+     edge row (`ThreadEdge`), which draws the two newest buttons only while the reader is back in the messages. The walk's
+     Tab reached `#to-bottom` in the frame before the reader's place followed the scroll back to the newest message, and
+     that draw removed the button the keyboard was on: `focusout` with no `relatedTarget`, `active=body` (browser
+     recording, `07d6366f52e0447b`: `removed button#to-bottom HELD active=body`). The row now keeps a button the keyboard
+     is on (`held`, from the `focus` event's `focusVisible`; released on the row's `focusout`, `within` telling a move
+     between its own buttons from a move out) until the focus leaves it, so the next Tab is the composer's, while a
+     press's focus still lets the button go at once. `plugins/threads/test/thread-edge.effect.test.ts` holds it (red
+     `6540b6d22bdc9122` with the draw's old condition, green `eeeb8c20fb4c1038`). `keyboard-walk.system` green 5 of 5
+     alone on cachyos and 5 of 5 on emi (`40b16e4f50ba3db0`, ten runs; before the fix 1 red in 10, and 2 red in 5 on
+     cachyos with the earlier `65272adbfb1f8ace`), `card-boxes.system` green 5 of 5 on cachyos (`8e4d266ca49237f2`).
+     Both left `tooling/quarantine/quarantine.json`, so they run in the gate again; before and after pictures in
+     `.tmp/keyboard-walk/2026-12-27/`
 2. `installation.updates` and `processes.count` start after the first frame and the first `threads.list` answer
    (`requestIdleCallback` behind a page-level `idle` signal), not at mount.
 3. `server.clients` pauses while `document.visibilityState === 'hidden'`.
@@ -262,3 +308,7 @@ L1–L4 implemented, one revision each, and integrated on main (boot calls 55 �
 default; `threads.watch` late followers now open their own stream, so remeasure with `verification/bench/web-boot`). Next: the
 handshake sending operation kinds (decision above), L5 (one thread feed), then same-tick batching for the reads asked
 twice one after the other, then L6.
+
+2026-12-23: L5 is covered by the page's sync layer ([apps/web](../../apps/web/README.md#how-the-page-syncs)): the views of a
+thread share one `agent.events` and one new-messages watch. L7's chunks are fetched on hover (`thread-prefetch.ts`); a
+prefetch of the messages is dropped by measure (plans/09 "Web page sync").

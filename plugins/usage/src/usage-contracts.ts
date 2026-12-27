@@ -431,6 +431,109 @@ export const usagePutBack = defineOperation({
   error: UsageArchiveFailure,
 })
 
+/** The amounts of one stored call. */
+export const CallAmounts = Schema.Struct({
+  inputTokens: Count,
+  outputTokens: Count,
+  cachedTokens: Count,
+  cacheWriteTokens: Count,
+  costMicros: Count,
+})
+export type CallAmounts = typeof CallAmounts.Type
+
+/** A stored call that counts, or may count, spending a second time. */
+export const WrongCall = Schema.Struct({
+  id: Count,
+  at: Count,
+  thread: Schema.String,
+  /** The run it was made in; null for a call stored before runs were. */
+  run: Schema.NullOr(Schema.String),
+  /** What stored it wrong: a resumed session's total, a warm process's total at each turn, or the session's total in a keep-warm call. */
+  fault: Schema.Literals(['resumed-total', 'running-total', 'keep-warm']),
+  certainty: Schema.Literals(['proven', 'likely', 'unclear']),
+  proof: Schema.String,
+  recorded: CallAmounts,
+  /** What the call really spent, all 0 when it spent nothing; null when nothing tells. */
+  should: Schema.NullOr(CallAmounts),
+})
+export type WrongCall = typeof WrongCall.Type
+
+/** `usage.check`: stored calls that count spending a second time. It changes nothing. */
+export const usageCheck = defineOperation({
+  id: 'usage.check',
+  kind: 'query',
+  exposure: ['admin'],
+  description:
+    'List the stored Claude Code calls of a day or month that count spending a second time, each with the fault, how certain that is (`proven`, `likely` or `unclear`), the proof, and what it should say. Changes nothing. It reads in short steps while the server has nothing else to do, so a month can take minutes.',
+  input: Schema.Struct({
+    days: Schema.String.check(
+      Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/, { message: 'expected a day such as "2026-12-24" or a month such as "2026-12"' }),
+    ).annotate({ description: 'The UTC day to check, as "2026-12-24", or a whole month, as "2026-12".' }),
+  }),
+  output: Schema.Struct({
+    days: Schema.String,
+    /** Claude Code calls looked at. */
+    checked: Count,
+    wrong: Schema.Array(WrongCall),
+    /** Threads whose messages, and so the proof for their calls, were moved to a file: opening one brings them back. */
+    unread: Schema.Array(Schema.String),
+    /** The longest one step kept the server from everything else. */
+    longestHoldMs: Count,
+  }),
+  error: UsageArchiveFailure,
+})
+
+/** `usage.correct`: gives proven wrong calls the amounts they should have, and gives them their old ones back. */
+export const usageCorrect = defineOperation({
+  id: 'usage.correct',
+  kind: 'mutation',
+  exposure: ['admin'],
+  description:
+    'Correct the stored Claude Code calls of a day or month that provably count spending a second time (the `proven` ones of `usage.check`), with the sums, budgets and backlog receipts made from them. Without `apply` it only lists them. The old amounts are kept: `putBack` gives them back. It changes one call at a time while the server has nothing else to do, and stops when one step takes longer than 200 ms; stopped, the next run goes on. A call that cannot be corrected whole stays as it is, and `left` says why. Runs only when the user asked.',
+  input: Schema.Struct({
+    days: Schema.String.check(
+      Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/, { message: 'expected a day such as "2026-12-24" or a month such as "2026-12"' }),
+    ).annotate({ description: 'The UTC day to correct, as "2026-12-24", or a whole month, as "2026-12".' }),
+    apply: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Change the calls. Without it nothing changes and the list says what would.' })),
+    putBack: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Give corrected calls their old amounts back instead; it needs `apply` too.' })),
+  }),
+  output: Schema.Struct({
+    days: Schema.String,
+    dryRun: Schema.Boolean,
+    putBack: Schema.Boolean,
+    /** Every call to change, the oldest first. */
+    calls: Schema.Array(
+      Schema.Struct({
+        id: Count,
+        at: Count,
+        thread: Schema.String,
+        fault: WrongCall.fields.fault,
+        proof: Schema.String,
+        from: CallAmounts,
+        to: CallAmounts,
+      }),
+    ),
+    /** How many of them were changed: 0 on a dry run. */
+    changed: Count,
+    /** The calls that stayed as they are. */
+    left: Schema.Array(Schema.Struct({ id: Count, reason: Schema.String })),
+    /** Whether it ended early, because a step held the server too long: the next run goes on. */
+    stopped: Schema.Boolean,
+    /** The rows other plugins search through for every call that changes; above 10,000 nothing starts. */
+    copyRows: Count,
+    /** Calls that may be wrong without proof: never changed, `usage.check` lists them. */
+    unsure: Count,
+    /** Threads whose messages, and so the proof for their calls, were moved to a file. */
+    unread: Schema.Array(Schema.String),
+    /** What the changed calls (all of them on a dry run) added up to, and what they add up to now. */
+    before: CallAmounts,
+    after: CallAmounts,
+    /** The longest one step kept the server from everything else. */
+    longestHoldMs: Count,
+  }),
+  error: UsageArchiveFailure,
+})
+
 /** The usage operations a CLI may call, `usage.record` and `usage.report` included: what `notre ops list` shows for it. */
 export const usageOperations = [
   usageRecord,
@@ -446,4 +549,6 @@ export const usageOperations = [
   usageArchive,
   usageRestore,
   usagePutBack,
+  usageCheck,
+  usageCorrect,
 ] as const

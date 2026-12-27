@@ -4,13 +4,13 @@ import { candidateOutcome, type LaneCandidate, type LaneCandidates, StackText } 
 import { LanderKnownReds } from './lander-known-reds.ts'
 import { LanderTestLog } from './lander-test-log.ts'
 import { GateOutput } from './gate-output.ts'
-import { HookRules, readWithin } from './landing-detach.ts'
+import { backgroundHook, HookRules, readWithin } from './landing-detach.ts'
 import { LandingQueueFiles } from './landing-fleet.ts'
 import type { WithdrawWord } from './contracts.ts'
 import { type HostLedger, LedgerFormat, type LedgerRow } from './landing-ledger.ts'
 import { LandedOutput, type makeLandingPush } from './landing-push.ts'
+import { settledLines } from './open-lines.ts'
 import { type makeLandingVerdicts, outOfMemory, VerdictRules } from './landing-verdicts.ts'
-import type { NextPush } from './next-push.ts'
 import { WorkStamp } from './work-stamp.ts'
 
 /**
@@ -18,8 +18,8 @@ import { WorkStamp } from './work-stamp.ts'
  * token, the gate on the lander (ssh, or bash for a host that runs here) with its wake inhibitor and a heavy line's
  * sharding, one budget for every gate (owner, 2026-12-17: never a full-gate fallback), the deadline the lander lands what
  * it has on and the kill past the grace, naming the steps still running, a host that answered nothing (its probe forgotten, marked down, the batch requeued as a host failure), the push
- * mutex, verification and publication, gate records, the delete-landed hook, one re-gate when the other lane moved main
- * (which then has the next push, `next-push.ts`), a gate on top of the other lane's batch (`lane-candidates.ts`),
+ * mutex, verification and publication, gate records, the delete-landed hook, one re-gate when the other lane moved main,
+ * a gate on top of the other lane's batch (`lane-candidates.ts`),
  * two failed verifications refusing, and the verdicts recorded. Where the shell would run `record_verdicts`, the
  * output's copy is left in a trailer file for the shell's post-record steps (hooks, mirror) until S9 moves them.
  */
@@ -113,8 +113,6 @@ interface LaneInput {
   readonly directory: string
   readonly ledger: Ledger
   readonly pusher: Pusher
-  /** Which lane pushes next: one for every lane of the consumer. */
-  readonly nextPush: NextPush
   /**
    * The batches the lanes gate now, and the most lines one may have for the other lane to gate on top of it
    * (`LANDQ_STACK_LINES`); every gate stands on main without it, or with 0 lines.
@@ -145,7 +143,7 @@ interface LaneInput {
   /**
    * `DELETE_LANDED`, `REPO` and `<fleet>/delete-landed.log`, when branches are deleted on merge, and the jj checkout whose
    * local bookmarks of the line go too (`delete_landed_jj`, empty for none). `replaced` is `delete_landed_replaced`, `localNames`
-   * is `delete_landed_local`.
+   * is `delete_landed_local` and `untouched` is `delete_landed_untouched`.
    */
   readonly deleteLanded: Option.Option<{
     readonly script: string
@@ -156,11 +154,14 @@ interface LaneInput {
     readonly jjRepo: string
     readonly replaced: string
     readonly localNames: string
+    readonly untouched: ReadonlyArray<string>
   }>
   /** The ssh client a remote lander is reached through; `ssh` unless a test passes a stand-in that drops the session. */
   readonly ssh?: string | undefined
   /** The gates on this lander; `scriptedGates` unless a test runs them in-process. */
   readonly gates?: DetachedGates | undefined
+  /** Starts the delete-landed hook (`bash` with `argv`) and leaves it; `backgroundHook` unless a test runs it to its end. */
+  readonly background?: ((input: { readonly directory: string; readonly log: string; readonly argv: ReadonlyArray<string> }) => Effect.Effect<void>) | undefined
 }
 
 /** A line of a running batch someone withdrew, and whether a green gate may still land it (`WithdrawWord`). */
@@ -176,24 +177,61 @@ export class LaneGate {
    * branch it could not delete (`; true` hid every failure, so a broken hook looked like a quiet one). Exit
    * `overBudgetExit` is no failure: origin still holds more branches than the budget. `keep` names the open lines, whose
    * branches the hook's sweep leaves alone, and `refused` the lines that wait for a fix: a landed piece of one may go, a
-   * replaced version may not. `replaced` says what happens to replaced versions: `preview`, `delete` or `off`.
+   * replaced version may not. `withdrawn` names the lines taken out of the queue whose work
+   * nothing waits for, as `<line>:<seconds>`, with the time of it.
+   * `replaced` says what happens to replaced versions and withdrawn lines: `preview`, `delete` or `off`; `untouched` names the
+   * branches that stay either way. No `branches`: the
+   * gate pushed nothing.
+   *
+   * It runs beside the lane, which has gone on to its next batch, so it says in `queueLog` itself what went wrong. Two runs
+   * would rewrite the same refs: the kernel's lock on `<log>.lock` lets one run at a time, and frees it when its holder dies.
+   * While it waits, the queue moves on: the tips of origin's branches are read before the wait, so a landed branch pushed
+   * again meanwhile stays, and the hook reads `ledger` again before each deletion, so a line queued meanwhile stays too.
    */
   static deleteLandedArgv(input: {
     readonly script: string
     readonly repo: string
     readonly base: string
     readonly log: string
+    readonly queueLog: string
+    readonly ledger: string
     readonly jjRepo: string
     readonly keep: ReadonlyArray<string>
     readonly refused: ReadonlyArray<string>
+    readonly withdrawn: ReadonlyArray<string>
     readonly replaced: string
     readonly localNames: string
+    readonly untouched: ReadonlyArray<string>
     readonly branches: ReadonlyArray<string>
+    /** How long it waits for the run before it: longer than that one may take (`cleanUpSeconds`). */
+    readonly waitSeconds?: number
   }) {
+    const waitSeconds = input.waitSeconds ?? 300
+    const limit = String(LaneGate.cleanUpSeconds)
+
     return [
       '-c',
-      `out=$(cd "$1" 2>&1 && { if command -v timeout >/dev/null 2>&1; then tm="timeout 120"; else tm=""; fi; DELETE_LANDED_JJ_REPO="$3" DELETE_LANDED_KEEP="$4" DELETE_LANDED_REFUSED="$5" DELETE_LANDED_REPLACED="$6" DELETE_LANDED_BASE="$7" DELETE_LANDED_LOCAL="$8" $tm ${HookRules.command(input.script)} origin "\${@:9}"; } 2>&1); rc=$?; printf '%s %s\\n' "$(date "+%F %T")" "$out" >>"$2"; [ "$rc" -eq 0 ] || exit 1; case "$out" in *DELETE_FAILED*|*FORGET_FAILED*) exit 1;; *OVER_BUDGET*) exit ${String(LaneGate.overBudgetExit)};; esac`,
-      'landq-delete-landed',
+      `queue="$1"; lock="$2"; hook="$3"; shift 3; log="$2"
+if command -v timeout >/dev/null 2>&1; then tm="timeout 60"; else tm=""; fi
+tips=$(cd "$1" 2>/dev/null && $tm git ls-remote --heads origin 2>/dev/null) || tips='?'
+export DELETE_LANDED_TIPS="$tips" DELETE_LANDED_QUEUE_LOG="$queue"
+if command -v flock >/dev/null 2>&1; then one="flock -o -E ${String(LaneGate.stillBusyExit)} -w ${String(waitSeconds)}"
+elif command -v lockf >/dev/null 2>&1; then one="lockf -k -s -t ${String(waitSeconds)}"
+else one="env -u"; lock=DELETE_LANDED_NO_LOCK; fi
+$one "$lock" bash -c "$hook" landq-delete-landed "$@"; rc=$?
+shift 11
+case $rc in
+0) ;;
+${String(LaneGate.overBudgetExit)}) echo "=== origin holds more branches than its budget; the last OVER_BUDGET line of $log names them" >>"$queue" ;;
+${String(LaneGate.cutExit)}) ;;
+${String(LaneGate.stillBusyExit)}) echo "=== delete-landed did not run for \${*:-no push}: the run before it was not done after ${String(waitSeconds)} s; the next one sweeps what landed" >>"$queue" ;;
+*) echo "=== delete-landed FAILED (exit $rc) for \${*:-no push}; see $log" >>"$queue" ;;
+esac
+exit $rc`,
+      'landq-clean-branches',
+      input.queueLog,
+      `${input.log}.lock`,
+      `out=$(cd "$1" 2>&1 && { if command -v timeout >/dev/null 2>&1; then tm="timeout ${limit}"; else tm=""; fi; DELETE_LANDED_JJ_REPO="$3" DELETE_LANDED_KEEP="$4" DELETE_LANDED_REFUSED="$5" DELETE_LANDED_REPLACED="$6" DELETE_LANDED_BASE="$7" DELETE_LANDED_LOCAL="$8" DELETE_LANDED_WITHDRAWN="$9" DELETE_LANDED_UNTOUCHED="\${10}" DELETE_LANDED_LEDGER="\${11}" $tm ${HookRules.command(input.script)} origin "\${@:12}"; } 2>&1); rc=$?; [ -z "$out" ] || printf '%s %s\\n' "$(date "+%F %T")" "$out" >>"$2"; if [ "$rc" -eq ${String(LaneGate.cutExit)} ]; then cutlog="$2"; did=$(printf '%s\\n' "$out" | grep -E '^(DELETED|KEPT|FORGOT|SWEPT|DELETE_FAILED|FORGET_FAILED) ' | cut -c1-300 | paste -s -d '|' - | sed 's/|/ | /g'); shift 11; echo "=== delete-landed was cut at its limit of ${limit} s for \${*:-no push}; done by then: \${did:-nothing}; the next one goes on with the rest" | tee -a "$DELETE_LANDED_QUEUE_LOG" >>"$cutlog"; exit ${String(LaneGate.cutExit)}; fi; [ "$rc" -eq 0 ] || exit 1; case "$out" in *DELETE_FAILED*|*FORGET_FAILED*) exit 1;; *OVER_BUDGET*) exit ${String(LaneGate.overBudgetExit)};; esac`,
       input.repo,
       input.log,
       input.jjRepo,
@@ -203,12 +241,27 @@ export class LaneGate {
       input.replaced,
       input.base,
       input.localNames,
+      input.withdrawn.join(' '),
+      input.untouched.join(' '),
+      input.ledger,
       ...input.branches,
     ]
   }
 
+  /**
+   * How long one clean-up may take. It took 79 s in the median on 2026-12-27, and 23 of 180 runs were cut at the 120 s it had
+   * while the lane still waited for it. Below the 300 s the next clean-up waits.
+   */
+  static readonly cleanUpSeconds = 240
+
+  /** Its exit when it was cut at that limit: what `timeout` answers. */
+  static readonly cutExit = 124
+
   /** The delete-landed hook's exit when it did its work and origin still holds more branches than the budget. */
   static readonly overBudgetExit = 3
+
+  /** Its exit when another run still held the lock after the wait: `lockf` fixes the number, `flock` is told it. */
+  static readonly stillBusyExit = 75
 
   /**
    * The lander script naming the steps a gate killed at its budget was still in: each `<step>.cmd` land-git wrote at the
@@ -595,9 +648,15 @@ export const scriptedGates = Effect.fnUntraced(function* (
 export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const shell = yield* makeShell
   const detached = input.gates ?? (yield* scriptedGates(input))
   const { ledger, limits, host } = input
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const background =
+    input.background ??
+    (({ directory, log, argv }) =>
+      backgroundHook({ fleet: directory, command: ['bash', ...argv].map(LaneGate.quote).join(' '), logName: log }).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      ))
   const seconds = Effect.map(Clock.currentTimeMillis, millis => Math.floor(millis / 1000))
   const probeDir = path.join(input.directory, 'probe')
   const appendLog = (text: string) => fs.writeFileString(input.logFile, `${text}\n`, { flag: 'a' }).pipe(Effect.ignore)
@@ -616,6 +675,47 @@ export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
       ]),
     ]
   }).pipe(Effect.orElseSucceed(() => ['?']))
+  /**
+   * The delete-landed hook: the branches of what was pushed, and with none the lines refused and replaced, or withdrawn, since:
+   * their branches would otherwise wait for a push that may not come. A withdrawn line whose work something still waits for
+   * (`settledLines`: it is on `hold`) keeps its branch. The hook is started and not waited on: it takes about a minute, and
+   * the next batch, or a consumer that hands over, waited that long after each landing (2026-12-26: 57 of 172 pushes had a
+   * line waiting).
+   */
+  const cleanBranches = Effect.fn('landing lane clean branches')(function* (branches: ReadonlyArray<string>) {
+    if (Option.isNone(input.deleteLanded)) return
+    const hook = input.deleteLanded.value
+    if (!(yield* fs.exists(hook.script).pipe(Effect.orElseSucceed(() => false)))) return
+    const latest = yield* ledger.latest.pipe(Effect.orElseSucceed(() => []))
+    const open = new Set(
+      latest.flatMap(row =>
+        (row.state === 'queued' || row.state === 'held' || row.state === 'running') && !branches.includes(row.branch) ? [row.branch] : [],
+      ),
+    )
+    // The last state of each name: a line withdrawn and queued again is not withdrawn.
+    const last = [...new Map(latest.map(row => [row.branch, row])).values()]
+    const withdrawn = yield* settledLines({ directory: input.directory, ledger: ledger.file, rows: last.filter(row => !open.has(row.branch)) })
+    yield* background({
+      directory: path.dirname(hook.log),
+      log: hook.log,
+      argv: LaneGate.deleteLandedArgv({
+        script: hook.script,
+        repo: hook.repo,
+        base: hook.base,
+        log: hook.log,
+        queueLog: input.logFile,
+        ledger: ledger.file,
+        jjRepo: hook.jjRepo,
+        keep: [...open],
+        refused: yield* refusedLines,
+        withdrawn: withdrawn.map(row => `${row.branch}:${String(LedgerFormat.seconds(row.at))}`),
+        replaced: hook.replaced,
+        localNames: hook.localNames,
+        untouched: hook.untouched,
+        branches,
+      }),
+    })
+  })
   const each = (lines: ReadonlyArray<BatchLine>, f: (line: BatchLine) => Effect.Effect<unknown, unknown>) =>
     Effect.forEach(lines, line => Effect.ignore(f(line)), { discard: true })
 
@@ -678,16 +778,14 @@ export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
    * Each green half of a split batch is pushed when its verdict is printed, not when the whole batch ended
    * (`pusher.publish`). A try in progress ends before the gate's scope closes, so it never overlaps the final verify. A
    * re-attached gate is left to that verify: its lines may already be recorded. So is a gate that ended (`done`): the
-   * verify is next, and a push here would only run git twice for one answer. While the other lane has the next push
-   * (`behind`), it pushes nothing and spends no try.
+   * verify is next, and a push here would only run git twice for one answer.
    */
-  const publishReady = Effect.fnUntraced(function* (token: string, out: string, done: Ref.Ref<Option.Option<number>>, behind: Effect.Effect<boolean>) {
+  const publishReady = Effect.fnUntraced(function* (token: string, out: string, done: Ref.Ref<Option.Option<number>>) {
     const remote = input.remote(yield* henv('LANDER_CLONE'))
     const tries = new Map<string, number>()
     while (true) {
       yield* Effect.sleep(Duration.millis(limits.tickMillis ?? 1000))
       if (Option.isSome(yield* Ref.get(done))) return
-      if (yield* behind) continue
       const output = LandedOutput.whole(yield* fs.readFileString(out).pipe(Effect.orElseSucceed(() => '')))
       // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- main moves one fast-forward at a time, in LANDED order
       for (const sha of LandedOutput.ready(output)) {
@@ -792,7 +890,6 @@ export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
     lines: ReadonlyArray<BatchLine>,
     out: string,
     attachedAt: Option.Option<number>,
-    behind: Effect.Effect<boolean>,
     on: Ref.Ref<Option.Option<LaneCandidate>>,
   ) {
     const started = Option.isSome(attachedAt) ? attachedAt.value : yield* seconds
@@ -854,7 +951,7 @@ export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
       Effect.gen(function* () {
         const done = yield* Ref.make(Option.none<number>())
         const follower = yield* Effect.forkScoped(follow.pipe(Effect.flatMap(code => Ref.set(done, Option.some(code)))))
-        if (Option.isNone(attachedAt)) yield* Effect.forkScoped(publishReady(token, out, done, behind))
+        if (Option.isNone(attachedAt)) yield* Effect.forkScoped(publishReady(token, out, done))
         if (stack !== undefined) yield* Effect.forkScoped(watchStack(stack, lines, out, on))
         let polled = started
         let gateStarted = started
@@ -973,21 +1070,6 @@ export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
     else yield* input.appendRemote(file, `${records.join('\n')}\n`)
   })
 
-  const deleteLandedBranches = Effect.fnUntraced(function* (output: string, lines: ReadonlyArray<BatchLine>) {
-    if (Option.isNone(input.deleteLanded)) return
-    const hook = input.deleteLanded.value
-    if (!(yield* fs.exists(hook.script).pipe(Effect.orElseSucceed(() => false)))) return
-    // Only what the push carried: a peer the stack dropped is requeued and still needs its branch.
-    const branches = lines.filter(line => VerdictRules.of(output, line.branch).kind === 'PUSHED').map(line => line.branch)
-    const open = (yield* ledger.latest.pipe(Effect.orElseSucceed(() => []))).filter(
-      row => (row.state === 'queued' || row.state === 'held' || row.state === 'running') && !branches.includes(row.branch),
-    )
-    const code = yield* shell(LaneGate.deleteLandedArgv({ ...hook, keep: open.map(row => row.branch), refused: yield* refusedLines, branches }))
-    if (code === LaneGate.overBudgetExit)
-      yield* appendLog(`=== origin holds more branches than its budget; the last OVER_BUDGET line of ${hook.log} names them`)
-    else if (code !== 0) yield* appendLog(`=== delete-landed FAILED (exit ${String(code)}) for ${branches.join(' ')}; see ${hook.log}`)
-  })
-
   /** `lane_land`: the batch, start to verdicts; the trailer file when the shell's post-record steps should run. */
   const land = Effect.fn('landing lane')(
     function* (
@@ -1006,11 +1088,15 @@ export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
       let regated = false
       // One try: a batch whose gate lost what it stood on is gated on main from then on.
       let onMain = false
+      // Only what a push carried: a peer the stack dropped is requeued and still needs its branch.
+      let carried: ReadonlyArray<string> = []
+      const pushedIn = (output: string) => lines.filter(line => VerdictRules.of(output, line.branch).kind === 'PUSHED').map(line => line.branch)
       let result = Option.none<string>()
       let token = ''
       let attached = attach
       const tokens: Array<string> = []
-      // A line someone moved ahead of its place in the queue is urgent (main is red): it never waits for the other lane.
+      // A line someone moved ahead of its place in the queue is urgent (main is red): it gates on main itself, never on
+      // the other lane's batch.
       const urgent = yield* Effect.cached(
         ledger.rows.pipe(
           Effect.map(rows => LandingQueueFiles.places(rows.map(row => ({ n: row.seq, detail: row.detail })))),
@@ -1018,7 +1104,6 @@ export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
           Effect.orElseSucceed(() => false),
         ),
       )
-      const behind = Effect.flatMap(input.nextPush.heldByOther(input.lane), held => (held ? Effect.map(urgent, first => !first) : Effect.succeed(false)))
       // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- one gate at a time: a re-gate starts only after the previous gate and its push ended
       while (true) {
         token = Option.isSome(attached)
@@ -1039,7 +1124,6 @@ export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
           lines,
           out,
           Option.map(attached, gate => gate.startedAt),
-          behind,
           on,
         ).pipe(Effect.onInterrupt(() => remove(out)))
         const told = yield* fs.readFileString(out).pipe(Effect.orElseSucceed(() => ''))
@@ -1052,23 +1136,6 @@ export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
             Option.isSome(base) &&
             !Array.isReadonlyArrayEmpty(landed) &&
             (yield* Effect.interruptible(settled(stack.candidates, yield* Ref.get(on), base.value))) === 'gone')
-        if (!gone && !Array.isReadonlyArrayEmpty(landed) && (yield* behind)) {
-          yield* ledger
-            .note({
-              seq: first.seq,
-              branch: first.branch,
-              detail: `push held: the other lane lost its push before and goes first (lane ${String(input.lane)})`,
-            })
-            .pipe(Effect.ignore)
-          const waited = yield* Effect.interruptible(input.nextPush.wait(input.lane))
-          if (Option.isSome(waited)) {
-            const { lane, seconds: held, over } = waited.value
-            const end = over ? `lane ${String(lane)} did not push in time` : `lane ${String(lane)} is done`
-            yield* ledger
-              .note({ seq: first.seq, branch: first.branch, detail: `push held ${String(held)}s: ${end} (lane ${String(input.lane)})` })
-              .pipe(Effect.ignore)
-          }
-        }
         // A consumer whose lease was taken while its gate ran leaves the gate, its lock and its lines to the new owner, which
         // re-attached them: it records, pushes and clears nothing.
         if (!(yield* input.pusher.owns())) {
@@ -1144,17 +1211,16 @@ export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
         }
         const verified = yield* input.pusher.verify(output, token, input.remote(yield* henv('LANDER_CLONE')))
         yield* input.pusher.release()
-        // Pushed: this lane has had its push, and the other lane goes on on top of it. Not pushed: nothing may stand on it.
-        if (!Array.isReadonlyArrayEmpty(verified.pushed)) yield* input.nextPush.free(input.lane)
+        // Pushed: the other lane goes on on top of it. Not pushed: nothing may stand on it.
         yield* closeCandidate(verified.pushed)
         if (ran.over !== '') yield* forget
         if (verified.code === 0) {
           yield* remove(verifyFails)
-          // The lines are on main: they read `pushed` now, not after GitHub deleted their branches and the lander took its records.
-          const [, , recorded] = yield* Effect.all(
-            [appendRecords(output, true), deleteLandedBranches(verified.output, lines), record(verified.output, lines, '', over, trailer)],
-            { concurrency: 'unbounded' },
-          )
+          // The lines are on main: they read `pushed` now, not after the lander took its records. Their branches go after that.
+          carried = pushedIn(verified.output)
+          const [, recorded] = yield* Effect.all([appendRecords(output, true), record(verified.output, lines, '', over, trailer)], {
+            concurrency: 'unbounded',
+          })
           result = recorded
           break
         }
@@ -1170,13 +1236,13 @@ export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
         yield* appendLog(out)
         // A bisected batch whose later half pushed: the pushed lines are on main, the rest requeue without a retry spent.
         const partial = verified.pushed.length > 0
+        if (partial) carried = pushedIn(verified.output)
         // A batch with a withdrawn line is not gated again in place: its other lines requeue, and the ledger ends that one.
         if (why === 'main-moved' && !regated && !partial && Array.isReadonlyArrayEmpty(yield* withdrawnOf(lines))) {
           regated = true
           yield* each(lines, line =>
             ledger.append(line.seq, line.branch, 'running', `re-gating on new main (lane ${String(input.lane)}, the other lane pushed first)`),
           )
-          yield* input.nextPush.take(input.lane)
           yield* input.pusher.end(token)
           yield* remove(out)
           continue
@@ -1200,6 +1266,7 @@ export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
       }
       yield* input.pusher.end(token)
       yield* remove(out)
+      yield* cleanBranches(carried)
       // A gate kept to be stopped at the next contact keeps its pid file until that stop: cleared now, it could never be ended.
       const kept = (yield* fs.readFileString(pendingStops).pipe(Effect.orElseSucceed(() => ''))).split('\n')
       const gates = yield* henv('LANDER_GATES')
@@ -1208,7 +1275,6 @@ export const makeLandingLane = Effect.fnUntraced(function* (input: LaneInput) {
 
       return result
     },
-    Effect.ensuring(input.nextPush.free(input.lane)),
     // Not on an interrupt: a consumer that stops leaves its gates running, and the next one follows them.
     Effect.onExit(exit => (Exit.hasInterrupts(exit) ? Effect.void : closeCandidate([]))),
     // Only its waits can be interrupted, so a lane never stops between a green verdict and the row that records it.

@@ -17,6 +17,7 @@
     "@effect/ui-kit": "catalog:",
     "@notrecode/agent-loop": "workspace:*",
     "@notrecode/agent-plan": "workspace:*",
+    "@notrecode/budgets": "workspace:*",
     "@notrecode/decide": "workspace:*",
     "@notrecode/design": "workspace:*",
     "@notrecode/guards": "workspace:*",

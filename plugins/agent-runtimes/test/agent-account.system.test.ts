@@ -8,7 +8,8 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { messagesSend, ModelChanges, threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, Ref, Schema } from 'effect'
-import { messagesOf, scratch, session } from './harness.ts'
+import { sessionMarkerKind } from '@notrecode/agent-runtime-contracts/ids'
+import { messagesOf, partsOf, scratch, session } from './harness.ts'
 import { configSet, threadSettings } from './thread-settings.ts'
 
 const pinned = (id: string, account: AccountChoice, harness = 'claude-code'): AgentInfo => ({
@@ -67,6 +68,23 @@ const accountsAsked = (asked: Ref.Ref<ReadonlyArray<Pick<Request, 'requiredAccou
     ]),
   })
 
+/** Leases the CLI's own login and decides the model, as the account plugin does when the turn names none. */
+const leaseDeciding = (model: string) =>
+  definePlugin({
+    id: 'fixture-agent-account-model',
+    version: '1.0.0',
+    operations: [agentExternalAccount],
+    setup: Effect.succeed([contribute(agentExternalAccount).impl({ name: 'lease', run: () => Effect.succeed({ account: null, environment: {}, model }) })]),
+  })
+
+/** The model each session marker recorded: a turn that named none still says what ran. */
+const recordedModels = (messages: ReadonlyArray<Parameters<typeof partsOf>[0][number]>) =>
+  partsOf(messages).flatMap(part =>
+    part._tag === 'Extension' && part.kind === sessionMarkerKind && typeof part.data === 'object' && part.data !== null && 'model' in part.data
+      ? [String(part.data.model)]
+      : [],
+  )
+
 type Asked = Pick<Request, 'requiredAccount' | 'accounts'>
 type Named = Pick<typeof agentRun.input.Type, 'profile' | 'route'>
 
@@ -92,6 +110,29 @@ const eachAsks = (turns: ReadonlyArray<readonly [Named, Asked]>) =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
 describe('a CLI turn that carries an agent', () => {
+  // The account plugin decides the model when a thread, a wake or a resumed session names none, and the turn records it:
+  // the model is handed to the CLI and written on the session marker, so nothing runs a model nobody can name afterwards.
+  it.live(
+    'a turn that names no model runs the one the account plugin decided, and records it',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        yield* session(
+          { ...dirs, mode: 'claude', plugins: [leaseDeciding('claude-opus-5-6')] },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const thread = yield* kernel.invoke(threadsCreate, { title: 'unnamed' })
+            yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'go' }] })
+            const turn = yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true })
+            assert.strictEqual(turn.state, 'completed')
+            assert.deepStrictEqual(recordedModels(yield* messagesOf(thread.id)), ['claude-opus-5-6'])
+          }),
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    // One fake CLI start, plus the first boot of a worker.
+    30_000,
+  )
+
   it.live(
     'runs as the accounts the agent is set to use, another CLI’s account never',
     () =>

@@ -12,7 +12,17 @@ import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { toasts } from '@notrecode/web-plugin/toast'
 import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import { Clock, Effect, Match, Option, Schema, Stream } from 'effect'
-import { accountsAdopt, accountsDisable, accountsEnable, accountsList, accountsQuota, accountsRemove, accountsStatus, AccountView } from '../contracts.ts'
+import {
+  AccountKind,
+  accountsAdopt,
+  accountsDisable,
+  accountsEnable,
+  accountsList,
+  accountsQuota,
+  accountsRemove,
+  accountsStatus,
+  AccountView,
+} from '../contracts.ts'
 import {
   AccountModelSettings,
   AccountModelSettingsChange,
@@ -20,12 +30,15 @@ import {
   accountsModelSettings,
   accountsModelSettingsUpdate,
   accountsMove,
+  accountsModelsAllow,
+  accountsModelsAllowed,
   accountsRecovery,
   accountsGuardHook,
   accountsGuardHookRevoke,
   accountsGuardHookTrust,
   accountsUpdate,
   GuardHookAnswer,
+  ProviderModels,
   RecoveryEntry,
 } from '../panel-contracts.ts'
 import { accountWatch } from './account-changes.ts'
@@ -83,6 +96,20 @@ export const PanelModel = Schema.Struct({
   settings: Schema.NullOr(AccountModelSettings),
   /** The account whose models could not be read, and why, until a read answers. */
   settingsFailed: Schema.NullOr(Schema.Struct({ account: Schema.String, message: Schema.String })),
+  /** Every provider whose allowed models the page read, one answer per provider, in the order they answered. */
+  providerModels: Schema.Array(ProviderModels),
+  /** The provider whose allowed models could not be read, and why. */
+  providerModelsFailed: Schema.NullOr(Schema.Struct({ kind: AccountKind, message: Schema.String })),
+  /** The provider whose list is open for a change, with the ids ticked so far, or null while every row is closed. */
+  providerEditor: Schema.NullOr(
+    Schema.Struct({
+      kind: AccountKind,
+      mode: Schema.Literals(['every', 'only']),
+      ids: Schema.Array(Schema.String),
+      expanded: Schema.Boolean,
+    }),
+  ),
+  providerSaving: Schema.Boolean,
   /** The selected Codex account's guard hook as Codex reports it, read when Settings shows. */
   guardHook: Schema.NullOr(GuardHookAnswer),
   /** The guard hook action running now (`status`, `trust`, `revoke`), or empty. */
@@ -128,6 +155,20 @@ export const PanelMessage = UiSchema.TaggedEnum({
   LoadedRecovery: { recovery: Schema.Array(RecoveryEntry) },
   RecoveryFailed: { message: Schema.String },
   LoadedSettings: { settings: AccountModelSettings },
+  /** One provider's allowed models: its line under the group, or the answer a change left. */
+  LoadedProviderModels: { provider: ProviderModels },
+  ProviderModelsFailed: { kind: AccountKind, message: Schema.String },
+  /** Change, under a provider's row: the checklist opens on the list that stands. */
+  PressedProviderModels: { kind: AccountKind },
+  /** Cancel: the checklist closes and nothing is written. */
+  ClosedProviderModels: {},
+  PickedProviderMode: { mode: Schema.Literals(['every', 'only']) },
+  ToggledProviderModel: { id: Schema.String },
+  ToggledProviderFold: {},
+  /** Save: one `accounts.models.allow` call, either the whole list or the list taken away. */
+  SavedProviderModels: {},
+  /** Retry, after a provider's allowed models could not be read. */
+  RetriedProviderModels: { kind: AccountKind },
   SettingsFailed: { account: Schema.String, message: Schema.String },
   /** Retry, after models that could not be read. */
   RetriedSettings: { account: Schema.String },
@@ -202,7 +243,7 @@ export const liveAccounts = Stream.unwrap(
     const focus = (yield* IslandParams).account ?? ''
 
     return LiveRead.follow({
-      changes: changeEvents({ watch: [accountWatch(change => change !== 'working')] }),
+      changes: changeEvents({ watch: [accountWatch(change => change !== 'working')], reloads: true }),
       read: Effect.all({ accounts: client.invoke(accountsList, {}), now: Clock.currentTimeMillis }).pipe(
         Effect.map(answer => PanelMessage.Loaded({ ...answer, focus })),
       ),
@@ -326,6 +367,76 @@ export class LoadRules extends Command.Service<LoadRules>()('ai-accounts-panel/L
         RuleWords.read().pipe(
           Effect.provideService(KernelClient, client),
           Effect.map(rules => PanelMessage.LoadedRules({ rules })),
+        )
+    }),
+  )
+}
+
+/** The kinds with a list of their own: API-key providers get one later (step 7 of `plans/work/provider-models.md`). */
+const providerKinds = ['claude', 'codex', 'opencode', 'copilot', 'vibe', 'antigravity'] as const
+
+/**
+ * Every provider's allowed models, read beside the list (`accounts.models.allowed`), so a group's second line is drawn
+ * with its accounts and no press is needed to see it. One message per answer; a provider that cannot be read says so in
+ * its own row. Read again whenever the list is (`asked`), as the list itself is.
+ */
+export const liveProviderModels = Stream.unwrap(
+  Effect.gen(function* () {
+    const client = yield* KernelClient
+
+    return Stream.fromIterable(providerKinds).pipe(
+      Stream.mapEffect(
+        kind =>
+          client.invoke(accountsModelsAllowed, { kind }).pipe(
+            Effect.map(provider => PanelMessage.LoadedProviderModels({ provider })),
+            Effect.catch(error => Effect.succeed(PanelMessage.ProviderModelsFailed({ kind, message: describeError(error) }))),
+          ),
+        { concurrency: 3 },
+      ),
+    )
+  }),
+)
+
+/**
+ * One provider's allowed models (`accounts.models.allowed`), read on demand: Retry after a failed read.
+ */
+export class LoadProviderModels extends Command.Service<LoadProviderModels>()('ai-accounts-panel/LoadProviderModels', {
+  args: { kind: AccountKind },
+  success: PanelMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ kind }: { readonly kind: AccountKind }) =>
+        client.invoke(accountsModelsAllowed, { kind }).pipe(
+          Effect.map(provider => PanelMessage.LoadedProviderModels({ provider })),
+          Effect.catch(error => Effect.succeed(PanelMessage.ProviderModelsFailed({ kind, message: describeError(error) }))),
+        )
+    }),
+  )
+}
+
+/**
+ * The one write of a provider's list (`accounts.models.allow`): the whole list a person ticked, or the list taken away.
+ * The answer is that provider again, so the row reads exactly what was written and never guesses.
+ */
+export class WriteProviderModels extends Command.Service<WriteProviderModels>()('ai-accounts-panel/WriteProviderModels', {
+  args: {
+    kind: AccountKind,
+    only: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+    every: Schema.optionalKey(Schema.Boolean),
+  },
+  success: PanelMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ kind, only, every }: { readonly kind: AccountKind; readonly only?: ReadonlyArray<string> | undefined; readonly every?: boolean | undefined }) =>
+        client.invoke(accountsModelsAllow, every === true ? { kind, every: true } : { kind, only: [...(only ?? [])] }).pipe(
+          Effect.map(provider => PanelMessage.LoadedProviderModels({ provider })),
+          Effect.catch(failed),
         )
     }),
   )
@@ -473,6 +584,8 @@ export const panelLayers = [
   SaveListOff.layer,
   LoadRecovery.layer,
   LoadSettings.layer,
+  LoadProviderModels.layer,
+  WriteProviderModels.layer,
   LoadRules.layer,
   ChangeSettings.layer,
   WriteAccount.layer,

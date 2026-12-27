@@ -1,7 +1,9 @@
 import type { Command } from '@effect/ui'
 import { assert, describe, it } from '@effect/vitest'
 import type { Message as ThreadMessage, MessagesEvent, TurnSummary } from '@notrecode/threads/contracts'
-import { Schema } from 'effect'
+import { Effect, Schema, Stream } from 'effect'
+import { KernelClient } from '@notrecode/web-plugin/client'
+import { pageSettings } from '@notrecode/web-plugin/page-settings'
 import { earlyDrops } from '@notrecode/threads/web/attachments'
 import { openThread, Recording, SteerAnswer, ThreadViewMessage, type ThreadViewModel, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 import { timelinePage, windowItems } from '@notrecode/threads/timeline'
@@ -27,6 +29,45 @@ const send = (model: ThreadViewModel, message: ThreadViewMessage) => ThreadViewP
 const received = (event: MessagesEvent) => Schema.decodeUnknownSync(ThreadViewMessage)({ _tag: 'ReceivedMessages', event })
 
 describe('thread view preferences', () => {
+  it.effect('reads `web.threadMarks` when the shell names pageSettings after this module loaded', () => {
+    const none: KernelClient['Service'] = {
+      participant: { id: 'local', kind: 'human' },
+      invoke: operation => Effect.die(`no ${operation.id} in this test`),
+      invokeById: operation => Effect.die(`no ${operation} in this test`),
+      stream: operation => Stream.die(`no ${operation.id} in this test`),
+      generations: Stream.empty,
+      status: Stream.empty,
+      nextAttempt: Stream.empty,
+      retryNow: Effect.void,
+      protocol: Effect.succeed(2),
+      backlog: Effect.succeed({ streams: 0, queued: 0 }),
+    }
+    return Effect.gen(function* () {
+      const previous = pageSettings.of()
+      pageSettings.provide({
+        follow: keys => Stream.succeed(keys.map(key => (key === 'web.threadMarks' ? 'list' : undefined))),
+        thread: () => Effect.succeed(undefined),
+        threadSets: () => Effect.succeed(false),
+        setThread: () => Effect.void,
+        unsetThread: () => Effect.void,
+        setInstallation: () => Effect.void,
+      })
+      try {
+        const model = openThread(ThreadViewPart.init().model, 't1', 'Fix login', undefined)
+        const subscription = ThreadViewPart.subscriptions(model, message => message, 'p').find(each => each.name === 'p/preferences')
+        assert.ok(subscription !== undefined, 'the preferences subscription is listed')
+        const messages = yield* Stream.runCollect(subscription.stream).pipe(Effect.provideService(KernelClient, KernelClient.of(none)))
+        const preferences = [...messages].flatMap(each => (each._tag === 'ReceivedPreferences' ? [each] : []))
+        assert.deepStrictEqual(
+          preferences.map(each => each.threadMarks),
+          ['list'],
+        )
+      } finally {
+        pageSettings.provide(previous)
+      }
+    })
+  })
+
   it('follows `web.fontSize` within 13–18 px and keeps 14 for anything else', () => {
     const sized = (fontSize: Schema.Json | undefined) => ThreadViewPart.preferencesOf({ toolCalls: undefined, busyEnter: undefined, fontSize }).fontSize
     assert.deepStrictEqual([13, 16, 18].map(sized), [13, 16, 18])
@@ -34,6 +75,29 @@ describe('thread view preferences', () => {
     const model = ThreadViewPart.init().model
     assert.strictEqual(model.fontSize, 14, 'the default before the setting is read')
     assert.strictEqual(send(model, ThreadViewPart.preferencesOf({ toolCalls: 'open', busyEnter: 'steer', fontSize: 17 })).model.fontSize, 17)
+  })
+
+  it('goes to the message after a send, unless the setting says to stay', () => {
+    const chosen = (afterSend: Schema.Json | undefined) =>
+      ThreadViewPart.preferencesOf({ toolCalls: undefined, busyEnter: undefined, fontSize: undefined, afterSend }).afterSend
+    assert.deepStrictEqual(['stay', 'go', undefined, 'other'].map(chosen), ['stay', 'go', 'go', 'go'])
+  })
+
+  it('keeps the settings it read when another thread opens: their stream says nothing again', () => {
+    const settings = ThreadViewPart.preferencesOf({
+      toolCalls: 'open',
+      busyEnter: 'steer',
+      fontSize: 17,
+      forceStopAfter: 30,
+      afterSend: 'stay',
+      threadMarks: 'list',
+    })
+    const read = send(threadViewInitial('t1', 'Fix login'), settings).model
+    const { foldsOpen, busyEnter, fontSize, forceStopAfterMillis, afterSend, threadMarks } = openThread(read, 't2', 'Add an index', undefined)
+    assert.deepStrictEqual(
+      { foldsOpen, busyEnter, fontSize, forceStopAfterMillis, afterSend, threadMarks },
+      { foldsOpen: true, busyEnter: 'steer', fontSize: 17, forceStopAfterMillis: 30_000, afterSend: 'stay', threadMarks: 'list' },
+    )
   })
 })
 
@@ -400,6 +464,35 @@ describe('thread view messages', () => {
     assert.deepStrictEqual(send(existing, ThreadViewMessage.DraftedSetting({ key: 'agent-presets.preset', value: 'careful' })).model.drafted, {})
   })
 
+  it('a new thread’s drafted approval mode reaches the create, which holds the text back for it', () => {
+    // The mode is written with its own operation before the message is posted, so a refusal leaves the text in the composer
+    // and starts no turn: the create therefore carries the mode and no text, and the message goes after it.
+    const fresh = { ...threadViewInitial('', ''), draft: 'Review it' }
+    const drafted = send(fresh, ThreadViewMessage.DraftedSetting({ key: 'approvals.mode', value: 'auto-edit' })).model
+    const created = send(drafted, { _tag: 'Submitted' })
+    assert.deepInclude(argsOf(created.commands[0]), { settings: { 'approvals.mode': 'auto-edit' }, text: 'Review it', textOnly: true })
+  })
+
+  it('a drafted approval mode stops the send when the new thread starts on another machine, which takes no drafted settings', () => {
+    // The paired start carries no settings and posts the text itself, so a picked mode would be dropped there and the thread
+    // would run under that machine's own mode, possibly full access: the send stops, the words stay, and the reason names the
+    // two ways out.
+    const elsewhere = { ...threadViewInitial('', ''), draft: 'Review it', start: { mode: 'folder' as const, base: '', host: 'build-box', vcs: null } }
+    const drafted = send(elsewhere, ThreadViewMessage.DraftedSetting({ key: 'approvals.mode', value: 'full-access' })).model
+    const refused = send(drafted, { _tag: 'Submitted' })
+    assert.lengthOf(refused.commands, 0, 'nothing starts on the other machine')
+    assert.strictEqual(refused.model.draft, 'Review it', 'the words stay in the composer')
+    assert.match(refused.model.error, /another machine/u)
+    assert.match(refused.model.error, /start the thread on this machine/u)
+    // The same start without a drafted mode sends as before, and so does a drafted mode on this machine.
+    assert.strictEqual(send(elsewhere, { _tag: 'Submitted' }).commands[0]?.name, 'CreateThread', 'no mode drafted, nothing to lose')
+    const home = send(
+      { ...threadViewInitial('', ''), draft: 'Review it' },
+      ThreadViewMessage.DraftedSetting({ key: 'approvals.mode', value: 'full-access' }),
+    ).model
+    assert.strictEqual(send(home, { _tag: 'Submitted' }).commands[0]?.name, 'CreateThread')
+  })
+
   it('the start bar picks where the new thread works and the machine it runs on; a thread that exists never moves', () => {
     const fresh = { ...threadViewInitial('', ''), draft: 'Fix it', project: '/srv/app' }
     // The folder's options name its repository and the pick remembered for it.
@@ -495,10 +588,12 @@ describe('thread view messages', () => {
       assert.isNull(live.agentFrom)
       assert.lengthOf(watch(live), 1)
     }
-    // A thread that was opened, not created here, is watched live from the start and stays so.
+    // A thread that was opened, not created here, is watched live from the start: its events move no watch.
     const opened = threadViewInitial('t1', 'Fix login')
+    assert.isNull(opened.agentFrom)
     assert.lengthOf(watch(opened), 1)
-    assert.isNull(send(opened, ThreadViewMessage.ReceivedAgentEvent({ event: { ...step, threadId: 't1' }, cursor: 7 })).model.agentFrom)
+    const heard = send(opened, ThreadViewMessage.ReceivedAgentEvent({ event: { ...step, threadId: 't1' }, cursor: 7 })).model
+    assert.deepStrictEqual(watch(heard), watch(opened))
   })
 
   it('an event log that began again makes the page read the thread again and forget the turn it showed', () => {
@@ -821,7 +916,8 @@ describe('thread view turns', () => {
     ).model
     const reveals = (step: ReturnType<typeof arrives>) => step.commands.filter(command => command.name === 'RevealMessage').map(argsOf)
     const near = send(open, { _tag: 'OpenedTurn', messageId: message(9).id, seq: 9 })
-    assert.deepInclude(reveals(near)[0], { messageId: message(9).id, wash: true })
+    assert.deepInclude(reveals(near)[0], { messageId: message(9).id, wash: false, glide: false }, 'put there: no mark and no glide')
+    assert.strictEqual(near.model.jumpedTo, message(9).id, 'in the change that draws it')
 
     const far = send(open, { _tag: 'OpenedTurn', messageId: message(3).id, seq: 3 })
     assert.deepStrictEqual(
@@ -837,7 +933,7 @@ describe('thread view turns', () => {
       messages: [message(1), message(2), message(3), message(4)],
       next: 5,
     })
-    assert.deepInclude(reveals(landed)[0], { messageId: message(3).id, wash: true })
+    assert.deepInclude(reveals(landed)[0], { messageId: message(3).id, wash: false, glide: false })
   })
 })
 
@@ -1221,6 +1317,58 @@ describe('thread switch', () => {
   })
 })
 
+describe('a thread tab off screen', () => {
+  const keysOf = (model: ThreadViewModel, onScreen: boolean) =>
+    ThreadViewPart.subscriptions(model, message => message, '', onScreen).map(subscription => subscription.key.split(':')[0])
+  const delta = (cursor: number) => ThreadViewMessage.ReceivedAgentEvent({ event: { _tag: 'StepStarted', threadId: 't1', runId: 'r1', step: 1 }, cursor })
+
+  // Planted fault: leave `agent` in the list whatever `onScreen` says and a covered tab streams every delta again.
+  it('follows no live deltas, and still its messages, its run and its facts', () => {
+    const busy = { ...threadViewInitial('t1', 'Fix login'), busy: true, runId: 'r1' }
+    assert.include(keysOf(busy, true), 'agent')
+    const covered = keysOf(busy, false)
+    assert.notInclude(covered, 'agent')
+    for (const key of ['messages', 'run', 'facts']) assert.include(covered, key)
+  })
+
+  // Planted fault: ignore `working` and a turn another page started in a covered tab never shows as running.
+  it('hears from the thread facts that a turn began, and follows its run', () => {
+    const idle = threadViewInitial('t1', 'Fix login')
+    const facts = (model: ThreadViewModel, working: boolean) =>
+      send(model, ThreadViewMessage.ReceivedBackgroundJobs({ thread: 't1', jobs: 0, reason: '', working }))
+    assert.deepStrictEqual(facts(idle, false).commands, [])
+    const asked = facts(idle, true)
+    assert.deepStrictEqual(
+      asked.commands.map(command => command.name),
+      ['FindTurn'],
+    )
+    const found = send(asked.model, ThreadViewMessage.FoundTurn({ thread: 't1', runId: 'r2', active: true }))
+    assert.isTrue(found.model.busy)
+    assert.strictEqual(found.model.runId, 'r2')
+    assert.deepStrictEqual(found.out, { _tag: 'StartedRun', runId: 'r2' })
+    assert.include(keysOf(found.model, false), 'run', 'its end comes from the run')
+    assert.deepStrictEqual(facts(found.model, true).commands, [], 'a view that follows a turn asks nothing')
+  })
+
+  // Planted fault: drop the `runId` check and facts read just before the end start the finished turn again.
+  it('a turn that already ended here, or one of another thread, starts nothing', () => {
+    const ended = { ...threadViewInitial('t1', 'Fix login'), runId: 'r1' }
+    for (const found of [
+      { thread: 't1', runId: 'r1', active: true },
+      { thread: 't1', runId: 'r2', active: false },
+      { thread: 't2', runId: 'r2', active: true },
+    ])
+      assert.deepStrictEqual(send(ended, ThreadViewMessage.FoundTurn(found)).model, ended)
+  })
+
+  // Planted fault: keep the cursor across an open and the next thread asks for everything after another thread's event.
+  it('keeps the last live event it drew, to read on from, until another thread opens', () => {
+    const model = send(threadViewInitial('t1', 'Fix login'), delta(41)).model
+    assert.strictEqual(model.agentFrom, 41)
+    assert.isNull(openThread(model, 't2', 't2', undefined).agentFrom)
+  })
+})
+
 describe('the thread view under playback', () => {
   it('a recording opens the thread marked as one, so its streams are read directly', () => {
     const model = Recording.open(ThreadViewPart.init().model, 't1', 't1', undefined)
@@ -1369,8 +1517,11 @@ describe('the bounded first page', () => {
     const model = openedOnPage(41)
     const here = { ...model, messages: model.messages.map(item => (item.seq === 130 ? silent(130) : item)) }
     const near = send(here, { _tag: 'OpenedTurn', messageId: 'm130', seq: 130 })
-    assert.deepStrictEqual(argsOf(near.commands[0]), { root: 'thread-scroll', messageId: 'm129', wash: true, glide: true })
-    assert.strictEqual(near.model.jumpedTo, '', 'a row already on the page is scrolled to')
+    assert.deepStrictEqual(argsOf(near.commands[0]), { root: 'thread-scroll', messageId: 'm129', wash: false, glide: false })
+    assert.strictEqual(near.model.jumpedTo, 'm129', 'the view is put at it')
+    const linked = send(here, { _tag: 'RevealedMessage', messageId: 'm130', root: 'thread-scroll' })
+    assert.deepStrictEqual(argsOf(linked.commands[0]), { root: 'thread-scroll', messageId: 'm129', wash: true, glide: true })
+    assert.strictEqual(linked.model.jumpedTo, '', 'a link to a row already on the page scrolls to it and marks it')
   })
 
   it('an earlier page asked in another thread never touches the tab it was left for', () => {
@@ -1928,6 +2079,16 @@ describe('the new-thread page connects a computer in the background', () => {
     const missing = send(paired.model, ThreadViewMessage.CheckedFolder({ host: 'box', project: '/srv/app', reachable: false })).model
     assert.deepStrictEqual({ project: missing.project, folderMissing: missing.folderMissing }, { project: '', folderMissing: '/srv/app' })
     assert.strictEqual(send(missing, ThreadViewMessage.ChoseFolder({ project: '/home/me/app' })).model.folderMissing, '')
+  })
+
+  it("Pair it opens the form with that machine's name; what was typed for the same machine stays, another machine starts clean", () => {
+    const pair = (from: ReturnType<typeof threadViewInitial>, name: string) =>
+      send(from, ThreadViewMessage.OpenedAdd({ flow: 'machine', source: '', parent: '', name })).model
+    const typed = { ...threadViewInitial('', ''), machineDraft: draft }
+    assert.deepStrictEqual(pair(threadViewInitial('', ''), 'emi-wsl').machineDraft, { address: '', code: '', name: 'emi-wsl' })
+    assert.deepStrictEqual(pair(typed, 'box').machineDraft, draft)
+    assert.deepStrictEqual(pair(typed, 'emi-wsl').machineDraft, { address: '', code: '', name: 'emi-wsl' })
+    assert.deepStrictEqual(pair(typed, '').machineDraft, draft, 'a plain Add machine keeps the draft')
   })
 
   it('Back returns to the Runs on menu with the draft kept', () => {

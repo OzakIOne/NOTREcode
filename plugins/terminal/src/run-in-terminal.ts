@@ -1,3 +1,4 @@
+/* oxlint-disable antislop/no-export-bag -- Run in terminal's one typing seam: `terminalName` names the shell, `inputPieces` cuts the keys and `textFor` composes what is typed from the caller's folder, and the test drives those three steps as they run; a class would only nest them. */
 import { invoke } from '@notrecode/kernel/kernel-service'
 import { type Process, processesList, processesLogs } from '@notrecode/processes/contracts'
 import { Clock, Duration, Effect, FileSystem, Path, Scope, Semaphore } from 'effect'
@@ -45,6 +46,17 @@ export const inputPieces = (data: string): ReadonlyArray<string> => {
 const quoted = (folder: string) => `'${folder.replaceAll("'", `'\\''`)}'`
 
 const pollEvery = Duration.millis(50)
+
+/**
+ * The code as the shell receives it: from `folder`, when the caller resolved one, so a terminal someone moved to another
+ * folder still runs the code where it belongs. The `cd` stands on its own line: joined to the first line with `&&`, a
+ * background job would take the whole list with it (`cd '<w>' && pnpm dev &` leaves bash in the folder it was in, and
+ * every later line runs there) and `||` would read the `cd`'s failure as its turn. The folder is checked before anything
+ * is typed (`fs.stat` here), so the `&&` protected little, and never the lines after the first.
+ */
+export const textFor = (folder: string | undefined, input: { readonly text: string; readonly folder?: string | undefined }, fresh: boolean) =>
+  // A new terminal already starts in the folder the caller asked for, so it takes the code alone.
+  folder === undefined || (fresh && input.folder === '') ? input.text : `cd ${quoted(folder)}\n${input.text}`
 
 /**
  * Run in terminal's server half (`terminal.run`): the server that types also picks the terminal, so the code never sits in
@@ -199,9 +211,6 @@ export const makeRunInTerminal = Effect.fn('terminal run setup')(function* (opti
       yield* Effect.sleep(pollEvery)
     }
   })
-
-  const textFor = (folder: string | undefined, input: TerminalRunInput, fresh: boolean) =>
-    folder === undefined || (fresh && input.folder === '') ? input.text : `cd ${quoted(folder)} && ${input.text}`
 
   const answer = (key: string, shell: Process) => ({
     key,

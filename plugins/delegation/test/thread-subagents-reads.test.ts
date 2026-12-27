@@ -25,6 +25,9 @@ const counting = (read: Ref.Ref<number>) =>
     ]),
   })
 
+/** An address this installation hides from agents alone: no secret by its shape, so a person reads it. */
+const address = 'db-7.example'
+
 /** The delegation plugin on a scratch home, with the messages its reads were handed. */
 const withDelegation = <A, E>(use: (read: Ref.Ref<number>) => Effect.Effect<A, E, Kernel>) =>
   Effect.gen(function* () {
@@ -35,7 +38,7 @@ const withDelegation = <A, E>(use: (read: Ref.Ref<number>) => Effect.Effect<A, E
       project: null,
       pluginLoad: 'off',
       builtins: distribution => distribution.filter(entry => ['threads', 'runs', 'usage', 'catch-up', 'triggers'].includes(entry.id)),
-      plugins: [delegationPlugin(), agentRedactionPlugin(), counting(read)],
+      plugins: [delegationPlugin(), agentRedactionPlugin({ patterns: [/\bdb-\d+\.example\b/g] }), counting(read)],
     })
     const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
 
@@ -184,12 +187,14 @@ describe("a thread's background jobs", () => {
 
   // 2026-12-25: what a look remembers is kept per caller, because an agent is not shown every text a person reads.
   it.live(
-    'never shows an agent a key a person may read, nor a person the hidden text, whoever asks first',
+    'never shows an agent a text only a person may read, nor a person the hidden text, whoever asks first, and a key to neither',
     () =>
       withDelegation(() =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const key = `sk-${'x'.repeat(20)}`
+          const forPerson = `deploy --token [REDACTED] --to ${address}`
+          const forAgent = 'deploy --token [REDACTED] --to [redacted]'
           const commandFor = (threadId: string) => Effect.map(kernel.invoke(delegationThreadBackgroundJobs, { threadId }), ({ rows }) => rows[0]?.name)
           const asAgent = Effect.provideService(CurrentInvocation, {
             participant: { id: 'agent:reader', kind: 'agent', onBehalfOf: human('alice').participant },
@@ -198,19 +203,19 @@ describe("a thread's background jobs", () => {
           })
           const started = Effect.gen(function* () {
             const threadId = yield* plainThread(1)
-            const input = { command: `deploy --token ${key}`, run_in_background: true }
+            const input = { command: `deploy --token ${key} --to ${address}`, run_in_background: true }
             yield* kernel.invoke(messagesSend, { thread: threadId, parts: [{ _tag: 'ToolCall', callId: 'deploy', tool: 'Bash', input }] })
 
             return threadId
           })
 
           const personFirst = yield* started
-          assert.strictEqual(yield* commandFor(personFirst), `deploy --token ${key}`)
-          assert.strictEqual(yield* commandFor(personFirst).pipe(asAgent), 'deploy --token [redacted]')
+          assert.strictEqual(yield* commandFor(personFirst), forPerson)
+          assert.strictEqual(yield* commandFor(personFirst).pipe(asAgent), forAgent)
 
           const agentFirst = yield* started
-          assert.strictEqual(yield* commandFor(agentFirst).pipe(asAgent), 'deploy --token [redacted]')
-          assert.strictEqual(yield* commandFor(agentFirst), `deploy --token ${key}`)
+          assert.strictEqual(yield* commandFor(agentFirst).pipe(asAgent), forAgent)
+          assert.strictEqual(yield* commandFor(agentFirst), forPerson)
         }),
       ),
     // Boots the local runtime.

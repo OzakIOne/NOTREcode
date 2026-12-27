@@ -38,6 +38,10 @@ describe('person-only onboarding checks', () => {
             )
             assert.strictEqual(service.status, 'todo')
             assert.isUndefined((yield* kernel.invoke(onboardingStatus, {})).resume, 'the service caller did not run onboarding.place')
+            const relayed = yield* Onboarding.evaluateStep('demo', step, new Set(['onboarding.place'])).pipe(
+              withInvocation(caller({ id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } })),
+            )
+            assert.strictEqual(relayed.status, 'todo', 'someone acting for a person is not that person')
             const person = yield* Onboarding.evaluateStep('demo', step, new Set(['onboarding.place'])).pipe(
               withInvocation(caller({ id: 'local', kind: 'human' })),
             )

@@ -14,6 +14,7 @@ import { Effect, FileSystem, Layer, Path } from 'effect'
 import type { HttpClient } from 'effect/http'
 import { vcsGraphPlugin, workspacePlugin } from '../src/index.ts'
 import { makeGit } from '../src/git.ts'
+import type { ForgeSetting } from '../src/pull-requests.ts'
 import { makeJj } from '../src/jj.ts'
 
 /** A fresh SQLite file per test. */
@@ -92,7 +93,7 @@ export const workspaceKernel = (
     /** The installation home "Save files" copies into; absent, no saved copy counts. */
     readonly home?: string | undefined
     /** thread.pullRequest.*: absent keeps publishing off, as an installation without the config has it. */
-    readonly pullRequests?: { readonly secret: string; readonly apiBase?: string | undefined; readonly http?: HttpClient.HttpClient | undefined } | undefined
+    readonly pullRequests?: { readonly github?: ForgeSetting; readonly gitlab?: ForgeSetting; readonly http?: HttpClient.HttpClient | undefined } | undefined
     /** The VCS graph's jj backend; off reads a colocated checkout through git. */
     readonly vcsJj?: boolean | undefined
     /** Overrides the jj executable, for a test that wraps the real binary. */

@@ -4,7 +4,7 @@ import { withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { human as asHuman } from '@notrecode/kernel-test/invocation'
 import type { ModelRequest } from '@notrecode/models/contracts'
-import { type Message, messagesList, messagesSend, threadsCreate, threadsFork, threadsLink } from '@notrecode/threads/contracts'
+import { type Message, messagesList, messagesSend, threadsArchive, threadsCreate, threadsFork, threadsLink, threadsPurge } from '@notrecode/threads/contracts'
 import { Deferred, Effect, type Scope } from 'effect'
 import { Conversation } from '../src/history.ts'
 import { agentRun } from '../src/index.ts'
@@ -467,6 +467,125 @@ describe('the prompt of a fork', () => {
           }),
         )
       }),
+    20_000,
+  )
+
+  live(
+    'stays the same after its source is deleted for good: the file as it was read, the note, and the cache key',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        yield* dirs.write('main.ts', 'export const answer = 1\n')
+        const requests: Array<ModelRequest> = []
+        const answer = (request: ModelRequest) => {
+          requests.push(request)
+          return { text: ['done'] }
+        }
+        yield* session(
+          {
+            home: dirs.home,
+            workspace: dirs.workspace,
+            agentLoop: { defaultModel: model, agents: [{ id: 'default', tools: ['fs.read'] }] },
+            turns: [answer, answer, answer, answer],
+          },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const parent = yield* kernel.invoke(threadsCreate, { title: 'main' })
+            yield* say(parent.id, 'read @file:main.ts')
+            assert.strictEqual((yield* run(parent.id)).state, 'completed')
+            yield* dirs.write('main.ts', 'export const answer = 2\n')
+            const asked = yield* kernel.invoke(threadsFork, { threadId: parent.id })
+            const silent = yield* kernel.invoke(threadsFork, { threadId: parent.id })
+            yield* say(asked.id, 'an aside')
+            assert.strictEqual((yield* run(asked.id)).state, 'completed')
+
+            yield* kernel.invoke(threadsArchive, { thread: parent.id })
+            assert.deepStrictEqual((yield* kernel.invoke(threadsPurge, { threads: [parent.id], confirm: true })).purged, [parent.id])
+            for (const fork of [asked, silent]) {
+              yield* say(fork.id, 'after the deletion')
+              assert.strictEqual((yield* run(fork.id)).state, 'completed')
+            }
+
+            const [first, , askedAgain, firstAsked] = requests
+            const seen = (request: ModelRequest | undefined) => ({
+              fileAsItWasRead: JSON.stringify(request?.messages).includes('answer = 1'),
+              note: request === undefined ? [] : lineageOf(request).map(note => note.includes(parent.id)),
+              key: request?.cache?.key === parent.id,
+              sameBytes:
+                first !== undefined && request !== undefined && prefixBytes(request, first.messages.length) === prefixBytes(first, first.messages.length),
+            })
+            const whole = { fileAsItWasRead: true, note: [true], key: true, sameBytes: true }
+            assert.deepStrictEqual({ asked: seen(askedAgain), silent: seen(firstAsked) }, { asked: whole, silent: whole })
+          }),
+        )
+      }),
+    // Boots the local runtime profile on a temp home (SQLite, every built-in) and runs four turns.
+    20_000,
+  )
+
+  live(
+    'stays the same in a fork of a fork, whichever of the two before it is deleted, in whatever order',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const requests: Array<ModelRequest> = []
+        const answer = (request: ModelRequest) => {
+          requests.push(request)
+          return { text: ['done'] }
+        }
+        yield* session(
+          {
+            home: dirs.home,
+            workspace: dirs.workspace,
+            agentLoop: { defaultModel: model, agents: [{ id: 'default', tools: ['fs.read'] }] },
+            turns: Array.from({ length: 8 }, () => answer),
+          },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            /** The thread, a fork nobody asks anything, and a fork of that one, asked once `deleted` are gone. */
+            const askedAfter = (deleted: ReadonlyArray<'first' | 'middle'>) =>
+              Effect.gen(function* () {
+                yield* dirs.write('main.ts', 'export const answer = 1\n')
+                const first = yield* kernel.invoke(threadsCreate, { title: 'main' })
+                yield* say(first.id, 'read @file:main.ts')
+                assert.strictEqual((yield* run(first.id)).state, 'completed')
+                const original = requests.at(-1)
+                yield* dirs.write('main.ts', 'export const answer = 2\n')
+                const middle = yield* kernel.invoke(threadsFork, { threadId: first.id })
+                const inner = yield* kernel.invoke(threadsFork, { threadId: middle.id })
+                for (const which of deleted) {
+                  const { id } = which === 'first' ? first : middle
+                  yield* kernel.invoke(threadsArchive, { thread: id })
+                  assert.strictEqual((yield* kernel.invoke(threadsPurge, { threads: [id] })).warning, undefined, 'the loop keeps the texts')
+                  assert.deepStrictEqual((yield* kernel.invoke(threadsPurge, { threads: [id], confirm: true })).purged, [id])
+                }
+                yield* say(inner.id, 'after the deletion')
+                assert.strictEqual((yield* run(inner.id)).state, 'completed')
+                const request = requests.at(-1)
+                assert.isDefined(original)
+                assert.isDefined(request)
+
+                return {
+                  notes: lineageOf(request).map(note => [first, middle].findIndex(source => note.includes(source.id))),
+                  key: request.cache?.key === first.id,
+                  sameBytes: prefixBytes(request, original.messages.length) === prefixBytes(original, original.messages.length),
+                }
+              })
+            // One note for each fork, in the order they were made: the first thread, then the middle one.
+            const whole = { notes: [0, 1], key: true, sameBytes: true }
+            assert.deepStrictEqual(
+              {
+                middle: yield* askedAfter(['middle']),
+                first: yield* askedAfter(['first']),
+                middleThenFirst: yield* askedAfter(['middle', 'first']),
+                firstThenMiddle: yield* askedAfter(['first', 'middle']),
+              },
+              { middle: whole, first: whole, middleThenFirst: whole, firstThenMiddle: whole },
+            )
+          }),
+        )
+      }),
+    // Boots the local runtime profile on a temp home (SQLite, every built-in) and runs eight turns.
     20_000,
   )
 })

@@ -4,7 +4,7 @@ import { Effect, FileSystem, Option, Path, Schedule, Schema } from 'effect'
 import { composerValue, platform, servedBundle, setupLeft, startOwnedServe } from '@notrecode/web-testing'
 
 /**
- * Owner 2026-12-18 (plans/work/web-sync-engine.md S1c): after a serve restart and a reload the composer lost its last line,
+ * Owner 2026-12-18 (apps/web/README.md "How the page syncs"): after a serve restart and a reload the composer lost its last line,
  * and the `@Image` in the text no longer named the attached picture. A scratch serve is stopped by its own pid and started
  * again on the same port, so the page keeps its origin; the words typed on each side of the restart, the picture pasted
  * after it and its `@ImageN` all come back after the reload, once each, and nothing reached the thread.
@@ -47,6 +47,20 @@ const seen = (locator: Locator, what: string) =>
           ),
       ),
     ),
+  )
+
+/** The composer's words once they name the picture: its tile shows while the file is still read, before the draft holds it. */
+const wordsWithPicture = (page: Page) =>
+  Effect.promise(() => composerValue(draftField(page))).pipe(
+    Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: text => text.includes('@Image') }),
+    Effect.timeoutOrElse({
+      duration: '30 seconds',
+      orElse: () =>
+        Effect.flatMap(
+          Effect.promise(() => composerValue(draftField(page))),
+          text => Effect.die(new Error(`the composer never named the attached picture; it held: ${JSON.stringify(text)}`)),
+        ),
+    }),
   )
 
 const running = (pid: number) => {
@@ -129,13 +143,13 @@ describe('web: a composer draft survives a serve restart and a reload', () => {
           yield* Effect.promise(() => page.locator('[data-mention="command"]', { hasText: '/file' }).click())
           yield* Effect.promise(async () => (await chooser).setFiles([{ name: 'shot.png', mimeType: 'image/png', buffer: picture }]))
           yield* seen(tiles(page).first(), 'the attached picture')
-          const typed = yield* Effect.promise(() => composerValue(draftField(page)))
+          const typed = yield* wordsWithPicture(page)
           assert.include(typed, 'the first line\nthe last line', 'both lines before the reload')
 
           yield* Effect.promise(() => page.reload())
           yield* seen(draftField(page), 'the composer after the reload')
           yield* seen(tiles(page).first(), 'the attached picture after the reload')
-          const kept = yield* Effect.promise(() => composerValue(draftField(page)))
+          const kept = yield* wordsWithPicture(page)
           assert.strictEqual(kept, typed, 'the draft after the reload is the draft before it')
           assert.strictEqual(kept.split('the last line').length, 2, 'the last line once')
           assert.strictEqual(yield* Effect.promise(() => tiles(page).count()), 1, 'one picture')

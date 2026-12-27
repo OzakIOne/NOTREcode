@@ -7,7 +7,7 @@ import type { KernelShape } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { leftoversPlugin } from '../src/index.ts'
-import { leftoversDeclare, leftoversList, leftoversPreview, leftoversRemove, leftoversUndeclare } from '../src/contracts.ts'
+import { leftoversDeclare, leftoversList, leftoversPreview, leftoversReap, leftoversRemove, leftoversUndeclare } from '../src/contracts.ts'
 import { mcpPlugin } from '@notrecode/mcp/plugin'
 import { runsPlugin } from '@notrecode/runs'
 import { layerEnvSecrets } from '@notrecode/runtime'
@@ -243,6 +243,17 @@ describe('clean-up steps', () => {
       const step = yield* declareStep(kernel, 'undo', 'probe.note', { text: 'x' })
       const byAgent = yield* kernel.invoke(leftoversRemove, { ids: [step.id], confirm: true, thread: archived }).pipe(agent)
       assert.isFalse(byAgent.outcomes[0]?.removed)
+      const asRelayed = withInvocation({
+        participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } },
+        scope: {},
+        correlationId: 'relayed',
+      })
+      const relayed = yield* kernel.invoke(leftoversRemove, { ids: [step.id], confirm: true, thread: archived }).pipe(asRelayed)
+      assert.isFalse(relayed.outcomes[0]?.removed)
+      assert.strictEqual(relayed.outcomes[0]?.message, byAgent.outcomes[0]?.message, 'refused for the same reason')
+      const reaped = yield* kernel.invoke(leftoversReap, { kind: 'owned', ids: [step.id], olderThanDays: 0, project: null, thread: archived }).pipe(asRelayed)
+      assert.isFalse(reaped[0]?.removed)
+      assert.include(reaped[0]?.message, 'Only a person’s leftovers.remove releases', 'the owner of the step asks again')
       const other = yield* kernel.invoke(leftoversUndeclare, { id: step.id }).pipe(agentOf('thread-other'), Effect.flip)
       assert.include(other.message, 'not declared by this thread')
 
@@ -252,38 +263,44 @@ describe('clean-up steps', () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
-  it.live('a wake nobody declared is listed for its own thread only, and turned off once that thread is archived', () =>
+  it.live('a wake nobody declared is listed for its own thread only, and one made for a thread already archived is turned off', () =>
     Effect.gen(function* () {
       const { kernel } = yield* setup
-      const threadWithWake = Effect.gen(function* () {
-        const { id } = yield* kernel.invoke(threadsCreate, { title: 'Clean-up' }).pipe(person)
-        const wake = yield* kernel
+      const wakeFor = (id: string) =>
+        kernel
           .invoke(triggersCreate, {
             name: `wake ${id}`,
             source: { type: 'timer', config: { every: '30m' } },
             action: { _tag: 'Wake', threadId: id, message: 'check the build' },
           })
-          .pipe(agentOf(id))
-
-        return { id, wake: wake.id, row: `trigger:${wake.id}` }
-      })
+          .pipe(
+            agentOf(id),
+            Effect.map(wake => ({ id, wake: wake.id, row: `trigger:${wake.id}` })),
+          )
+      const threadWithWake = Effect.flatMap(kernel.invoke(threadsCreate, { title: 'Clean-up' }).pipe(person), ({ id }) => wakeFor(id))
       const own = yield* threadWithWake
       const other = yield* threadWithWake
       assert.deepStrictEqual(yield* rowsOf(kernel, own.id), [[own.row, 'turn-off', `disable trigger wake ${own.id}`]])
       assert.strictEqual((yield* kernel.invoke(leftoversList, { thread: own.id })).items[0]?.title, 'Automation: check the build')
 
-      const attempt = Effect.gen(function* () {
-        const ids = [own.row, other.row]
+      const attempt = Effect.fn('wakes clean up')(function* (mine: { readonly wake: string; readonly row: string }) {
+        const ids = [mine.row, other.row]
         const { token } = yield* kernel.invoke(leftoversPreview, { action: 'remove', ids, thread: own.id })
         const { outcomes } = yield* kernel.invoke(leftoversRemove, { ids, confirm: true, expectedToken: token, thread: own.id })
-        const armed = yield* Effect.forEach([own.wake, other.wake], id => Effect.map(kernel.invoke(triggersGet, { id }), found => found.enabled))
+        const armed = yield* Effect.forEach([mine.wake, other.wake], id => Effect.map(kernel.invoke(triggersGet, { id }), found => found.enabled))
 
         return { removed: outcomes.map(outcome => outcome.removed), armed }
-      }).pipe(person)
-      assert.deepStrictEqual(yield* attempt, { removed: [false, false], armed: [true, true] }, 'an open thread keeps its wakes, even confirmed')
+      }, person)
+      assert.deepStrictEqual(yield* attempt(own), { removed: [false, false], armed: [true, true] }, 'an open thread keeps its wakes, even confirmed')
 
       yield* kernel.invoke(threadsArchive, { thread: own.id }).pipe(person)
-      assert.deepStrictEqual(yield* attempt, { removed: [true, false], armed: [false, true] })
+      assert.isFalse((yield* kernel.invoke(triggersGet, { id: own.wake })).enabled, 'archiving turned it off')
+      assert.deepStrictEqual(yield* rowsOf(kernel, own.id), [], 'so nothing is left to clean up')
+
+      // Archiving reaches only the wakes there are: one made for the thread afterwards stays on until a clean-up.
+      const late = yield* wakeFor(own.id)
+      assert.deepStrictEqual(yield* rowsOf(kernel, own.id), [[late.row, 'turn-off', `disable trigger wake ${own.id}`]])
+      assert.deepStrictEqual(yield* attempt(late), { removed: [true, false], armed: [false, true] })
       assert.deepStrictEqual((yield* kernel.invoke(leftoversList, {})).items, [], 'without a thread an armed wake is no leftover')
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )

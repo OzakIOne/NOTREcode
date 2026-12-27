@@ -121,9 +121,12 @@ describe('Pull request panel', () => {
         ]),
         // `multiple`: two Pull request panels are two threads' views, which the last scene below proves. The History
         // panel (`vcs-history.effect.test.ts`) is the plugin's second kind, and the Workspaces board (two panels
-        // keep their own filter and folds, `workspaces-ui.effect.test.ts`) its third.
+        // keep their own filter and folds, `workspaces-ui.effect.test.ts`) its third. The page of all pull requests comes
+        // right after the panel of one.
         [
           ['pull-request', 'Pull request', true, 'Island', '@notrecode/workspace/ui/pull-request'],
+          ['pull-requests', 'Pull requests', true, 'Island', '@notrecode/workspace/ui/pull-requests'],
+          ['repository-pull-request', 'Pull request', true, 'Island', '@notrecode/workspace/ui/repository-pull-request'],
           ['vcs-history', 'VCS', true, 'Island', '@notrecode/workspace/ui/vcs-history'],
           ['workspaces', 'Workspaces', true, 'Island', '@notrecode/workspace/ui/workspaces'],
         ],
@@ -147,7 +150,7 @@ describe('Pull request panel on Effect UI', () => {
       if (refused._tag !== 'Failure') assert.fail('an installation without a token must refuse the list')
       const message = refused.failure.message ?? ''
       const hint = refused.failure.hint ?? ''
-      assert.include(hint, 'notre config set workspace.pullRequests.secret secret:GITHUB')
+      assert.include(hint, 'notre config set workspace.pullRequests.github.secret secret:GITHUB')
       const s = yield* opened(PullRequestMessage.Refused({ threadId: thread, message, hint }))
       s.expect(Locator.attr('data-pull-request-refusal')).toHaveText(message)
       s.expect(Locator.attr('data-pull-request-hint')).toHaveText(hint)

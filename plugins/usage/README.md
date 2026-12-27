@@ -9,7 +9,7 @@ the thread, agent, participant and account that made it.
 | ------------------------------------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `usagePlugin` / `makeUsagePlugin(options)`              | plugin (needs `UsageStore`) | Implements `usage.record`, `usage.report`, `usage.thread`, `usage.watchThread`, `usage.threadTiming`, `usage.threadRoutes`, `usage.requests`, `usage.dashboard`, `usage.quotaRises`, `usage.import`, `usage.archive` and `usage.restore`; the built-in entry provides `sqlUsageStore` as the root `UsageStore` layer. |
 | `UsageStore`, `memoryUsageStore`, `sqlUsageStore`       | service + layers            | Swappable usage storage. The SQL layer needs any `effect/sql` `SqlClient` and migrates itself.                                                                                                                                                                                                                        |
-| `usage.*` operations (`@notrecode/usage/contracts`)     | operation contracts         | Thread usage and timing, routes, the request log, the dashboard, quota rises, import, archive and restore. `usage.record`/`usage.report` live in `@notrecode/runtime-contracts/usage`.                                                                                                                                |
+| `usage.*` operations (`@notrecode/usage/contracts`)     | operation contracts         | Thread usage and timing, routes, the request log, the dashboard, quota rises, import, archive, restore and the check for calls counted twice. `usage.record`/`usage.report` live in `@notrecode/runtime-contracts/usage`.                                                                                             |
 | `UsageDashboards` (`@notrecode/usage`)                  | UI state                    | The Usage page's per-instance filters and open tab.                                                                                                                                                                                                                                                                   |
 | `ui/usage`, `ui/thread-meter`, `tui/usage`, `cli/usage` | surfaces                    | The Usage panel, the composer meter line, the TUI screen and `notre usage`.                                                                                                                                                                                                                                           |
 
@@ -25,6 +25,8 @@ the thread, agent, participant and account that made it.
 8. **A long read goes in steps.** `UsageHours.inSteps` reads about 4,000 rows, lets the server answer others, and goes on: a year of usage never holds anyone else up ([numbers](../../verification/bench/usage-reads/README.md)).
 9. **The meter line is told, it does not ask.** `usage.watchThread` sends a thread's figures at once and again after each call recorded in it, at most every two seconds. A repeated, imported or restored call sends nothing.
 10. **A thread keeps its sums and the times of its ended turns.** `usage_thread_sums` holds one row per thread, carried over from `usage_hours` by triggers; `usage_turns` holds how long each ended turn worked, waited and ran tools, and `usage_turn_totals` their sum. `usage.thread` and `usage.threadTiming` read those, then only what is not in them yet: the runs that changed since the last read (`runs.changedSince`) and the turns still running. The first opening of an old thread measures its turns one at a time and keeps them every 25 runs, so a stopped one goes on from there.
+
+11. **On a phone Usage is a row of the More sheet.** `usagePhonePlace` offers it as a place of the bottom bar too (`shell.phone-bar`), out of the bar until a person adds it in Settings › Page regions.
 
 ## What cannot come back
 
@@ -43,3 +45,20 @@ Off until you ask for it: `notre config set usage.archive.refill true` lets the 
 - **It replaces stored sums**, only when both agree on calls, tokens, costs and times, by account. A day whose files add up to something else keeps the old ones, and the log names it.
 - **There is a way back**: the replaced rows are kept, and `notre usage put-back 2026-10-05` (or `2026-10` for a month) returns them exactly. A day put back is not filled again. A day that counts other calls by now, or whose month was restored, stays as it is, and the command says why.
 - **What looks different afterwards**: those days show up by thread and by participant. The oldest ones, whose calls all stood at midnight, show each call in its real hour. Filled days show no tokens per second: the archive does not hold what that needs.
+
+### Calls that count spending twice
+
+Until 26 December 2026 three faults stored a Claude Code session's total as if one call had spent it: after a resume (`resumed-total`), at each turn of a warm process from 11 to 17 December (`running-total`), and with a call that only keeps the prompt cache warm (`keep-warm`). `notre usage check 2026-12-24` (or `2026-12` for a month) lists them and changes nothing.
+
+- **Certainty.** `proven`: the running total a turn keeps beside its call moved by exactly that call, in a session whose CLI reports each turn alone, or a keep-warm call is that total and one more reading of the prompt. `likely`: the amounts fit and one part of the proof is missing. `unclear`: something is odd and nothing tells what the call should say.
+- **Speed proves nothing.** A call's time starts at the turn's previous result, so many right calls look too fast for a model, and a wrong one can look slow enough.
+- **An archived thread whose messages are in a file is not opened**, because that writes them back. The answer names it, and without its messages nothing in it is proven.
+- It reads at most 200 calls or 100 messages at a time, off an index, and only while the server has nothing else to do.
+
+`notre usage correct 2026-12-24` lists the proven ones with the amounts they should have; with `--apply` it changes them, one call per step with a pause after each.
+
+- **All or nothing.** A step changes the call, the sums of its hour and thread, its budget and its backlog receipts in one transaction. A call stays as it is, and the answer says why, when one of these cannot follow, when a pool lease ran at its time, or when it is in the usage archive.
+- **Nothing is lost.** `usage_corrections` keeps the old amounts, the fault and the proof. `--put-back --apply` gives a day or month its old amounts again.
+- **It can be stopped.** A corrected call is no longer wrong, so the next run finds what is left and a run after that changes nothing.
+- **It stops by itself** when one step holds the server longer than 200 ms, and does not start when the backlog has more than 10,000 receipts, which it searches for every call. The list shows both figures.
+- `likely` and `unclear` calls are never changed. What caused a corrected call's cache misses is dropped, because it was told for the whole total.

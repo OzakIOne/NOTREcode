@@ -4,12 +4,16 @@ import { BrowserHost, Html } from '@effect/ui/html'
 import { assert, describe, it } from '@effect/vitest'
 import type { ApprovalView } from '@notrecode/runtime-contracts/ui'
 import { pageApprovalViews } from '@notrecode/web-plugin/approval-views'
-import { Effect, Layer, Schema } from 'effect'
+import { Effect, Layer, Schema, Stream } from 'effect'
 import { SceneKernel } from '@notrecode/web-testing/scenes/kernel'
 import { KernelClient } from '../src/web/kernel-client.ts'
 import { showThread, ThreadPanelMessage, ThreadPanelModel, ThreadPanelPart } from '@notrecode/threads/web/thread-panel-part'
 import { RunControlMessage } from '@notrecode/runs/web/run-control-part'
+import { messagesWatch, ThreadNotFound } from '@notrecode/threads/contracts'
+import { ThreadViewMessage } from '@notrecode/threads/web/thread-view-part'
+import type { SceneFixtureEntry } from '@notrecode/web-testing/scenes/contracts'
 import { Drafts } from '@notrecode/threads/web/draft-store'
+import { StripFold } from '@notrecode/web-plugin/strip-fold'
 import { threadHeaderChannels } from '@notrecode/web-plugin/thread-header-channels'
 import { appeared } from './fixtures/appeared.ts'
 
@@ -29,7 +33,7 @@ const HostMessage = UiSchema.TaggedEnum({
 const toHost = <C extends Command.Command<ThreadPanelMessage, unknown>>(command: C) => Command.map(command, message => HostMessage.Panel({ message }))
 
 /** The host, its first thread shown, then `seed` applied: a run's state the scene kernel never sends. */
-const hostWith = (name: string, seed: (model: ThreadPanelModel) => ThreadPanelModel) =>
+const hostWith = (name: string, seed: (model: ThreadPanelModel) => ThreadPanelModel, phone = false) =>
   Html.component({ name, model: ThreadPanelModel, message: HostMessage }).make({
     init: $ => {
       const step = ThreadPanelPart.init()
@@ -54,10 +58,19 @@ const hostWith = (name: string, seed: (model: ThreadPanelModel) => ThreadPanelMo
               .attr('id', 'toggle-status')
               .on('click', HostMessage.Panel({ message: ThreadPanelMessage.ToggledStatus({ opener: '' }) }))
               .children('Status'),
+            h.button
+              .attr('id', 'chose-gamma')
+              .on(
+                'click',
+                HostMessage.Panel({ message: ThreadPanelMessage.GotThreadViewMessage({ message: ThreadViewMessage.ChoseFolder({ project: '/srv/gamma' }) }) }),
+              )
+              .children('Choose gamma'),
           ),
         launchers: () => null,
         context: part => h.span.attr('data-context-part', part),
         contextColumn: 'column',
+        label: null,
+        shared: () => null,
         contextWidth: 320,
         popover: () => null,
         headerSlot: () => null,
@@ -69,13 +82,76 @@ const hostWith = (name: string, seed: (model: ThreadPanelModel) => ThreadPanelMo
           h.div.attr('data-ui-region', name).children(Object.entries(core).map(([id, draw]) => h.div.key(id).attr('data-ui-item', id).children(draw()))),
         panel,
         // The shell hands the bar the listed title and whether this page is a phone's; these tests draw neither door.
-        phone: false,
+        phone,
         title: model.threadView.title,
         wrap: message => HostMessage.Panel({ message }),
       }),
   })
 
 const Host = hostWith('ThreadPanelHost', model => model)
+
+/** The two new-page settings as the server answers `config.get`, one setting per key in order. */
+const newPageSettings = (heading: boolean, tint: boolean): ReadonlyArray<SceneFixtureEntry> => [
+  {
+    operation: 'config.get',
+    input: { keys: ['threads.newPageHeading', 'threads.newPageTint'] },
+    reply: { ok: true, output: { settings: [{ value: heading }, { value: tint }] } },
+  },
+]
+
+const alphaPicture = 'data:image/png;base64,iVBORw0KGgo='
+
+/** `projects.list` naming alpha with its picture; gamma is a folder it does not name. */
+const projectPictures: ReadonlyArray<SceneFixtureEntry> = [
+  {
+    operation: 'projects.list',
+    reply: {
+      ok: true,
+      output: {
+        projects: [{ path: '/srv/alpha', name: 'alpha', addedAt: null, lastUsedAt: 1, threads: 1, position: null, image: alphaPicture, imageSource: 'set' }],
+      },
+    },
+  },
+]
+
+/** A new-thread page (`threadId: ''`) on the chosen folder. */
+const newPageHost = (name: string, project: string, phone = false) =>
+  hostWith(name, model => ({ ...model, threadView: { ...model.threadView, threadId: '', title: '', project } }), phone)
+
+/** What `workspaces.startOptions` answers for alpha: a jj folder that starts in the folder or a new workspace. */
+const startOptions = (mode: 'folder' | 'workspace', base: string): SceneFixtureEntry => ({
+  operation: 'workspaces.startOptions',
+  input: { project: '/srv/alpha' },
+  reply: {
+    ok: true,
+    output: {
+      project: '/srv/alpha',
+      vcs: 'jj',
+      bases: [{ base: 'main', name: 'main', remote: null, date: null, author: '', description: '' }],
+      workspaces: [],
+      base,
+      mode,
+    },
+  },
+})
+
+const styleProperty = (node: Element | null, name: string): string => (node instanceof HTMLElement ? node.style.getPropertyValue(name) : '')
+
+const NewPageOffHost = newPageHost('ThreadPanelNewPageOffHost', '/srv/alpha')
+const NewPageOnHost = newPageHost('ThreadPanelNewPageOnHost', '/srv/alpha')
+const NewPageHeadingOnlyHost = newPageHost('ThreadPanelNewPageHeadingOnlyHost', '/srv/alpha')
+const NewPageNoProjectHost = newPageHost('ThreadPanelNewPageNoProjectHost', '')
+const NewPagePhoneHost = newPageHost('ThreadPanelNewPagePhoneHost', '/srv/alpha', true)
+
+/** `threads.phoneHeader: 'project'` answered for an open thread's phone panel. */
+const phoneHeaderProject: ReadonlyArray<SceneFixtureEntry> = [
+  {
+    operation: 'config.get',
+    input: { keys: ['threads.phoneHeader'] },
+    reply: { ok: true, output: { settings: [{ value: 'project' }] } },
+  },
+]
+const OpenPhoneHost = hostWith('ThreadPanelOpenPhoneHost', model => ({ ...model, phoneHeader: 'project' }), true)
 
 /** The run parked on a question its agent asked, as the run control holds it once the question view loaded. */
 const QuestionHost = hostWith('ThreadPanelQuestionHost', model => ({
@@ -165,9 +241,9 @@ const BatchHost = hostWith('ThreadPanelBatchHost', model => {
   }
 })
 
-const mountWith = (host: typeof FailedHost, scene: string) =>
+const mountWith = (host: typeof FailedHost, scene: string, fixtures: ReadonlyArray<SceneFixtureEntry> = []) =>
   Effect.gen(function* () {
-    const kernel = Layer.succeed(KernelClient, KernelClient.of((yield* SceneKernel.make({ scene, fixtures: [] })).client))
+    const kernel = Layer.succeed(KernelClient, KernelClient.of((yield* SceneKernel.make({ scene, fixtures })).client))
     const element = document.createElement('div')
     document.body.append(element)
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()))
@@ -230,6 +306,35 @@ describe('the thread panel part drawn by an Effect UI host', () => {
       const state = yield* appeared(element, '#run-state[data-state="queued"]')
       assert.strictEqual(state.textContent, 'Held back until 14:00')
       assert.isNull(element.querySelector('[data-slot-wait]'))
+    }).pipe(Effect.scoped),
+  )
+
+  // ^r7wdgkbn: a kept link to a purged thread drew an empty thread with a CLI hint and a composer.
+  it.effect('a thread the server does not have is a page that says so, with a way on and nothing to type into', () =>
+    Effect.gen(function* () {
+      const scene = (yield* SceneKernel.make({ scene: 'thread-panel-missing', fixtures: [] })).client
+      const refusing = KernelClient.of({
+        ...scene,
+        stream: (operation, input, options) =>
+          operation.id === messagesWatch.id
+            ? // SAFETY: this is `messages.watch` by its id, whose declared errors include ThreadNotFound; the generic signature cannot tell.
+              (Stream.fail(new ThreadNotFound({ thread: 't1', hint: 'check the id' })) as never)
+            : scene.stream(operation, input, options),
+      })
+      const element = document.createElement('div')
+      document.body.append(element)
+      yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()))
+      yield* BrowserHost.mountEffect(Host, {}, element, { head: false }).pipe(
+        Effect.provide(Layer.provideMerge(ThreadPanelPart.layer, Layer.succeed(KernelClient, refusing))),
+      )
+      const page = yield* appeared(element, '[data-thread-missing]')
+      assert.match(page.textContent ?? '', /Thread not found/u)
+      assert.notMatch(element.textContent ?? '', /check the id|notre /u, 'no command-line hint')
+      assert.deepStrictEqual(
+        [...page.querySelectorAll('button')].map(button => button.textContent),
+        ['New thread', 'Show threads'],
+      )
+      assert.isNull(element.querySelector('[data-part="composer-card"]'), 'nothing to type into')
     }).pipe(Effect.scoped),
   )
 
@@ -307,6 +412,30 @@ describe('the thread panel part drawn by an Effect UI host', () => {
       yield* appeared(first, '[data-thread-panel="t2"]')
       yield* appeared(first, '[data-part="thread-status"]:not([data-open])')
     }).pipe(Effect.scoped),
+  )
+
+  it.effect('a band button opens Status in its own panel and asks that panel’s strip open; the person’s later fold stays', () =>
+    Effect.gen(function* () {
+      const kernel = Layer.succeed(KernelClient, KernelClient.of((yield* SceneKernel.make({ scene: 'thread-panel-band-button', fixtures: [] })).client))
+      const run = (step: ReturnType<typeof ThreadPanelPart.update>) =>
+        Effect.gen(function* () {
+          for (const command of step.commands) if (command._tag === 'Effect') yield* command.effect
+        }).pipe(Effect.provide(Layer.provideMerge(ThreadPanelPart.layer, kernel)))
+      StripFold.forgetPage()
+      globalThis.localStorage.clear()
+      const base = showThread(ThreadPanelPart.init().model, { threadId: 't1', title: 'Fix login', choice: undefined, runId: '' })
+      const first = ThreadPanelPart.update(base, ThreadPanelMessage.OpenedBand({ opener: 'band-1', strip: 'subagents', panel: 'p1', thread: 't1' }))
+      yield* run(first)
+      assert.isTrue(first.model.status.open)
+      assert.strictEqual(first.model.status.opener, 'band-1')
+      assert.isTrue(StripFold.mount('subagents', [{ panel: 'p1', thread: 't1' }]))
+      const second = ThreadPanelPart.update(base, ThreadPanelMessage.OpenedBand({ opener: 'band-2', strip: 'subagents', panel: 'p2', thread: 't1' }))
+      yield* run(second)
+      assert.isTrue(second.model.status.open, 'the other panel opens its own Status')
+      assert.isTrue(StripFold.mount('subagents', [{ panel: 'p2', thread: 't1' }]), 'and its own strip is open there too')
+      StripFold.press('subagents', [{ panel: 'p1', thread: 't1' }], false)
+      assert.isFalse(StripFold.mount('subagents', [{ panel: 'p1', thread: 't1' }]), 'the person’s later fold wins')
+    }),
   )
 
   // A page opens its link's thread again while it settles (the saved layout, then the link): Status pressed in between stayed shut.
@@ -412,6 +541,160 @@ describe('the thread panel part drawn by an Effect UI host', () => {
       yield* appeared(element, '[data-part="context-strip-below"] [data-context-part="strip"]')
       yield* appeared(element, '[data-part="thread-request"] [data-run-control-island]')
       assert.isNull(element.querySelector('[data-ui-item="core:context"] [data-context-part="strip"]'), 'no strip between the card and the composer')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('a new page with both settings off draws as today: no heading, no mark and no project hue', () =>
+    Effect.gen(function* () {
+      const element = yield* mountWith(NewPageOffHost, 'thread-panel-new-off', newPageSettings(false, false))
+      const panel = yield* appeared(element, '[data-thread-panel=""][data-thread-empty="true"]')
+      yield* appeared(element, '[data-part="composer-card"]')
+      assert.isNull(panel.querySelector('[data-part="new-page-heading"]'), 'no heading when the setting is off')
+      assert.isNull(panel.querySelector('[data-project-mark]'), 'no project mark when the heading is off')
+      assert.strictEqual(styleProperty(panel, '--project-hue'), '', 'no tint hue when the tint is off')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('a new page with the heading and tint on draws the project mark, the project heading and its hue', () =>
+    Effect.gen(function* () {
+      const element = yield* mountWith(NewPageOnHost, 'thread-panel-new-on', newPageSettings(true, true))
+      const heading = yield* appeared(element, '[data-part="new-page-heading"] h2', 'What should change in alpha?')
+      const panel = heading.closest('[data-thread-panel]')
+      assert.instanceOf(panel, HTMLElement)
+      assert.include(['H1', 'H2', 'H3', 'H4', 'H5', 'H6'], heading.tagName, 'the heading is a real heading element')
+      const mark = heading.parentElement?.querySelector('[data-project-mark]')
+      assert.instanceOf(mark, HTMLElement, 'the project mark sits beside the heading')
+      assert.strictEqual(mark.textContent, 'AL', 'the mark is the project badge (no picture was read)')
+      const hue = styleProperty(mark, '--project-hue')
+      assert.notStrictEqual(hue, '', 'the mark takes its hue from `hueOf`')
+      assert.strictEqual(styleProperty(panel, '--project-hue'), hue, 'the tint reads the same project hue')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('the heading draws the project’s picture once it is read, and the badge of a project that has none', () =>
+    Effect.gen(function* () {
+      const element = yield* mountWith(NewPageOnHost, 'thread-panel-new-picture', [...newPageSettings(true, true), ...projectPictures])
+      const picture = yield* appeared(element, '[data-part="new-page-heading"] [data-project-mark="icon"] img')
+      assert.strictEqual(picture.getAttribute('src'), alphaPicture)
+      const chose = element.querySelector('#chose-gamma')
+      assert.instanceOf(chose, HTMLElement)
+      chose.click()
+      yield* appeared(element, '[data-part="new-page-heading"] [data-project-mark="badge"]', 'GA')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('a new page without a project says "What should change?" with no mark and no tint', () =>
+    Effect.gen(function* () {
+      const element = yield* mountWith(NewPageNoProjectHost, 'thread-panel-new-no-project', newPageSettings(true, true))
+      const heading = yield* appeared(element, '[data-part="new-page-heading"] h2', 'What should change?')
+      const panel = heading.closest('[data-thread-panel]')
+      assert.instanceOf(panel, HTMLElement)
+      assert.isNull(heading.parentElement?.querySelector('[data-project-mark]'), 'no project, no mark')
+      assert.strictEqual(styleProperty(panel, '--project-hue'), '', 'no project, no tint')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('only the heading on with a project draws the mark but no tint hue on the panel', () =>
+    Effect.gen(function* () {
+      const element = yield* mountWith(NewPageHeadingOnlyHost, 'thread-panel-new-heading-only', newPageSettings(true, false))
+      const heading = yield* appeared(element, '[data-part="new-page-heading"] h2', 'What should change in alpha?')
+      const panel = heading.closest('[data-thread-panel]')
+      assert.instanceOf(panel, HTMLElement)
+      assert.instanceOf(heading.parentElement?.querySelector('[data-project-mark]'), HTMLElement)
+      assert.strictEqual(styleProperty(panel, '--project-hue'), '', 'the tint setting is off, so no tint hue')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('changing the project updates the heading and the tint hue at once, and sending the first message leaves both with the empty state', () =>
+    Effect.gen(function* () {
+      const element = yield* mountWith(NewPageOnHost, 'thread-panel-new-change-project', newPageSettings(true, true))
+      const before = yield* appeared(element, '[data-part="new-page-heading"] h2', 'What should change in alpha?')
+      const panel = before.closest('[data-thread-panel]')
+      assert.instanceOf(panel, HTMLElement)
+      const alphaHue = styleProperty(panel, '--project-hue')
+      assert.notStrictEqual(alphaHue, '')
+      const chose = element.querySelector('#chose-gamma')
+      assert.instanceOf(chose, HTMLElement)
+      chose.click()
+      const after = yield* appeared(element, '[data-part="new-page-heading"] h2', 'What should change in gamma?')
+      const gammaHue = styleProperty(panel, '--project-hue')
+      assert.notStrictEqual(gammaHue, '', 'the tint hue follows the project')
+      assert.notStrictEqual(gammaHue, alphaHue, 'another project has its own hue')
+      assert.strictEqual(after.parentElement?.querySelector('[data-project-mark]')?.textContent, 'GA')
+      const other = element.querySelector('#show-other')
+      assert.instanceOf(other, HTMLElement)
+      other.click()
+      const shown = yield* appeared(element, '[data-thread-panel="t2"][data-thread-empty="false"]')
+      assert.isNull(shown.querySelector('[data-part="new-page-heading"]'), 'the heading leaves with the empty state')
+      assert.strictEqual(styleProperty(shown, '--project-hue'), '', 'the tint leaves too')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect(
+    'on a phone the new page with the heading on shows the project picture in its chooser and keeps the machine, with the default works choice out of the row',
+    () =>
+      Effect.gen(function* () {
+        const element = yield* mountWith(NewPagePhoneHost, 'thread-panel-new-phone', [
+          ...newPageSettings(true, true),
+          ...projectPictures,
+          startOptions('folder', ''),
+        ])
+        const picture = yield* appeared(element, '[data-part="start-bar-row"] [data-project-chip] [data-project-mark="icon"] img')
+        assert.strictEqual(picture.getAttribute('src'), alphaPicture)
+        yield* appeared(element, '[data-part="start-bar-row"] button[data-start-host]')
+        const where = yield* appeared(element, '[data-part="start-bar-row"] button[data-start-where="folder"]')
+        assert.isTrue(where.hasAttribute('hidden'), 'In the folder is the default: the works chooser leaves the row')
+      }).pipe(Effect.scoped),
+  )
+
+  it.effect('on a phone with the heading on, a chosen workspace stays on the chooser row', () =>
+    Effect.gen(function* () {
+      const element = yield* mountWith(NewPagePhoneHost, 'thread-panel-new-phone-workspace', [
+        ...newPageSettings(true, true),
+        startOptions('workspace', 'main'),
+      ])
+      const where = yield* appeared(element, '[data-part="start-bar-row"] button[data-start-where="workspace"]')
+      assert.isFalse(where.hasAttribute('hidden'), 'a workspace that is not the default stays on the row')
+      assert.include(where.textContent ?? '', 'New workspace · main')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('with the heading off or on a wide page the chooser row draws as today: the folder icon and the works chip in place', () =>
+    Effect.gen(function* () {
+      const off = yield* mountWith(NewPageOffHost, 'thread-panel-new-phone-off', [
+        ...newPageSettings(false, false),
+        ...projectPictures,
+        startOptions('folder', ''),
+      ])
+      const offWhere = yield* appeared(off, '[data-part="start-bar-row"] button[data-start-where="folder"]')
+      assert.isFalse(offWhere.hasAttribute('hidden'))
+      assert.isNull(off.querySelector('[data-part="start-bar-row"] [data-project-chip] [data-project-mark]'), 'no project mark without the heading')
+      const wide = yield* mountWith(NewPageOnHost, 'thread-panel-new-wide', [...newPageSettings(true, true), ...projectPictures, startOptions('folder', '')])
+      const wideWhere = yield* appeared(wide, '[data-part="start-bar-row"] button[data-start-where="folder"]')
+      assert.isFalse(wideWhere.hasAttribute('hidden'), 'a wide page keeps the works chip in the row')
+      assert.isNull(wide.querySelector('[data-part="start-bar-row"] [data-project-chip] [data-project-mark]'), 'only a phone shows the picture in the chooser')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('a phone New page with the heading on marks its panel for the quiet controls, and only there', () =>
+    Effect.gen(function* () {
+      const on = yield* mountWith(NewPagePhoneHost, 'thread-panel-new-quiet-on', newPageSettings(true, false))
+      yield* appeared(on, '[data-thread-panel=""][data-new-page-choosers]')
+      const off = yield* mountWith(NewPageOffHost, 'thread-panel-new-quiet-off', newPageSettings(false, false))
+      yield* appeared(off, '[data-thread-panel=""][data-thread-empty="true"]')
+      assert.isNull(off.querySelector('[data-thread-panel][data-new-page-choosers]'), 'the quiet marker follows the heading setting')
+      const wide = yield* mountWith(NewPageOnHost, 'thread-panel-new-quiet-wide', newPageSettings(true, true))
+      yield* appeared(wide, '[data-thread-panel=""][data-thread-empty="true"]')
+      assert.isNull(wide.querySelector('[data-thread-panel][data-new-page-choosers]'), 'a wide page keeps today’s composer')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('the phone composer names the quiet placeholder on a New page and an idle open thread', () =>
+    Effect.gen(function* () {
+      const fresh = yield* mountWith(NewPagePhoneHost, 'thread-panel-new-placeholder', newPageSettings(true, true))
+      yield* appeared(fresh, '[data-part="composer-editor"][data-quiet-placeholder="Describe it in your words"]')
+      const open = yield* mountWith(OpenPhoneHost, 'thread-panel-open-placeholder', phoneHeaderProject)
+      yield* appeared(open, '[data-part="composer-editor"][data-quiet-placeholder="Reply"]')
     }).pipe(Effect.scoped),
   )
 

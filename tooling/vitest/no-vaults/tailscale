@@ -1,0 +1,4 @@
+#!/bin/sh
+# First on PATH in every vitest run (tooling/vitest/no-vaults.ts): a test never reaches the tailnet of this machine.
+echo "${0##*/}: a test may not read the tailnet of this machine: its names would reach the pictures. Put a fake one first on PATH (plugins/tailscale/test/fake-tailscale.ts)." >&2
+exit 1

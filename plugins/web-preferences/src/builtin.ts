@@ -1,4 +1,6 @@
+import { PanelBadge } from '@notrecode/runtime-contracts/ui'
 import { settingKindKey, settingSourceKey } from '@notrecode/runtime-contracts/settings'
+import { SearchPin } from '@notrecode/runtime-contracts/search-pin'
 import { Schema } from 'effect'
 import { pageRegions } from './regions-page.ts'
 
@@ -7,6 +9,28 @@ const QuickActionId = Schema.String.check(Schema.isPattern(/^(?:new-thread|searc
 
 /** One action the phone's corner button holds: a built-in one, or a palette command by its id. */
 const WebQuickAction = QuickActionId.annotate({ [settingKindKey]: 'command' })
+
+/** One place of the phone's bottom bar: a built-in place, `inbox`, or any panel kind id. */
+const PhonePlace = Schema.String.check(Schema.isMinLength(1))
+
+/** A bar badge's tone: a panel badge's three, plus full red `attention` for a count that needs you. */
+const PhoneBadgeTone = Schema.Literals(['accent', 'danger', 'success', 'attention'])
+
+/** A count the bar declares itself: a panel kind's badge, with an optional bar-only tone. */
+const PhoneBarBadge = Schema.Struct({ ...PanelBadge.fields, tone: Schema.optionalKey(PhoneBadgeTone) })
+
+/** The phone's bottom bar: the places it holds west to east, and the counts, icons and current marks they follow. */
+const PhoneBar = Schema.Struct({
+  places: Schema.Array(PhonePlace).check(Schema.isMinLength(2), Schema.isMaxLength(5)),
+  /** Place → the kind whose declared badge it shows (Threads can show the inbox's waiting count), or a badge it declares itself. */
+  badges: Schema.optionalKey(Schema.Record(PhonePlace, Schema.Union([Schema.String, PhoneBarBadge]))),
+  /** Place → the icon it draws (`plus`, `grid`… from the page's icon set); absent keeps the place's own icon. */
+  icons: Schema.optionalKey(Schema.Record(PhonePlace, Schema.String)),
+  /** Place → extra panel kinds that keep it marked as the current place (a thread keeps Threads current). */
+  current: Schema.optionalKey(Schema.Record(PhonePlace, Schema.Array(Schema.String))),
+  /** What hides the bar: under the keyboard (the default), or on scrolling a thread too. */
+  hides: Schema.optionalKey(Schema.Literals(['keyboard', 'scroll'])),
+})
 
 /** The color scheme the web UI paints: the operating system's, or one picked. */
 const webThemeModes = ['system', 'light', 'dark'] as const
@@ -63,6 +87,13 @@ const WebConfig = Schema.Struct({
       default: 'queue',
     }),
   ),
+  afterSend: Schema.optionalKey(
+    Schema.Union([Schema.Literal('stay').annotate({ title: 'Stay where I am' }), Schema.Literal('go').annotate({ title: 'Go to my message' })]).annotate({
+      description:
+        'What a thread does when you send or steer while you read further up: stay on the line you read, or go to your message. At the newest message it follows the answer either way. Every open page follows a change.',
+      default: 'go',
+    }),
+  ),
   forceStopAfter: Schema.optionalKey(
     Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 600 }))).annotate({
       description:
@@ -103,6 +134,19 @@ const WebConfig = Schema.Struct({
       default: 20,
     }),
   ),
+  phoneBar: Schema.optionalKey(
+    PhoneBar.annotate({
+      description:
+        "The places the phone's bottom bar holds, west to east: `new` (the quick actions), `search`, `more`, `inbox` (the notifications), or any panel kind id. Unset, it is today's bar: Threads, Inbox, New, Search and More. Fewer than two places left falls back to today's bar. `badges` names the kind whose count a place shows, or declares the count itself with the operation to read, the field of its answer and an optional tone (`{ operation, field, tone }`, with optional `input`, `watch` and `tone` one of accent, danger, success or attention), `icons` the icon each place draws instead of its own (`plus`, `grid`… from the page's icon set), `current` the extra panel kinds that keep a place marked current, and `hides` whether it hides under the keyboard only or folds to a handle on scrolling a thread too. Every open page follows a change.",
+    }),
+  ),
+  searchOpensIn: Schema.optionalKey(
+    Schema.Literals(['palette', 'screen']).annotate({
+      description:
+        'Where Search opens on a phone: the palette sheet (`palette`), or a full screen that merges the palette with the views by category (`screen`). Every open page follows a change.',
+      default: 'palette',
+    }),
+  ),
   quickActions: Schema.optionalKey(
     Schema.Array(WebQuickAction)
       .check(Schema.isMinLength(1), Schema.isMaxLength(4))
@@ -111,6 +155,13 @@ const WebConfig = Schema.Struct({
           "The actions the phone's corner button holds, west to north on its arc: a built-in action, or any palette command by its id (`page.backlog.compose`, New backlog item). A tap runs the one picked last on this device; press and hold to pick another. With one action the button just runs it. Every open page follows a change.",
         default: ['new-thread', 'search', 'inbox', 'settings'],
       }),
+  ),
+  searchPins: Schema.optionalKey(
+    Schema.Array(SearchPin).annotate({
+      description:
+        'The results pinned to the top of Search, in order: any command, operation, thread or item its pin button added. A pinned command whose plugin is off is left out until the plugin is on again. Every open page follows a change.',
+      default: [],
+    }),
   ),
   setupOpens: Schema.optionalKey(
     Schema.Literals(['first-visit', 'never']).annotate({

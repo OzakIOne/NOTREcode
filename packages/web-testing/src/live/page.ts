@@ -442,6 +442,8 @@ export class LivePage extends Finder {
   readonly #before: Array<() => void | Promise<void>> = []
   #loading: Promise<void> = Promise.resolve()
   readonly #socketRoutes: Array<SocketRoute> = []
+  /** The connections this page opened, cut before it leaves: its teardown writes to none of them. */
+  readonly #sockets: Array<PageSocket> = []
   readonly keyboard: object
   readonly mouse: object
 
@@ -503,7 +505,19 @@ export class LivePage extends Finder {
 
   /** The connection the page asks for, which the test hears or answers. */
   connect(url: string, protocols: ReadonlyArray<string>): PageSocket {
-    return dial({ url, protocols, routes: this.#socketRoutes, heard: socket => this.emit('websocket', socket) })
+    const socket = dial({ url, protocols, routes: this.#socketRoutes, heard: heard => this.emit('websocket', heard) })
+    this.#sockets.push(socket)
+
+    return socket
+  }
+  /**
+   * The page is about to be gone: its connections are cut first, so nothing the page's own teardown does reaches the
+   * server — a browser kills the page before its code can run, and this page has to be killed the same way. What it had
+   * already written leaves first; only then does each connection close.
+   */
+  async #cut(): Promise<void> {
+    const taken = this.#sockets.splice(0)
+    await Promise.all(taken.map(socket => socket.cut()))
   }
   /** From the page's next load on, as in a browser: a connection already open stays as it is. */
   async routeWebSocket(matches: SocketRoute['matches'], handle: SocketRoute['handle']): Promise<void> {
@@ -524,6 +538,7 @@ export class LivePage extends Finder {
     if (!this.#open) return
     this.#open = false
     await this.#loading
+    await this.#cut()
     await this.#document.unmount()
     this.emit('close', this.#handed)
   }
@@ -540,6 +555,8 @@ export class LivePage extends Finder {
     if (url.origin !== globalThis.location.origin) throw new NeedsBrowser(`a load of '${address}'`)
     this.#loading = this.#loading.then(async () => {
       if (!this.#open) return
+      // A load is a page going away, as a browser takes it: its connections end before its teardown runs.
+      await this.#cut()
       await this.#document.unmount()
       const place = `${url.pathname}${url.search}${url.hash}`
       if (entry === 'push') globalThis.history.pushState(null, '', place)

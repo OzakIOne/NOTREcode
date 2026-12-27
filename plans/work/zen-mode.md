@@ -1,0 +1,72 @@
+# Zen mode (2026-12-26)
+
+Status: `DECIDED` (owner, 2026-12-25/26, after the mockup rounds); the rows marked _lead_ are the lead's and the owner may veto them.
+
+One phone-first way to use NOTREcode: a bottom bar with Threads, New, Projects and Search, a project page that gathers everything about a project, and reviews decided where the change is read. Zen is a **configuration**, never a fork: the built-in preset `zen` switches plugins on and sets their options, leaving it puts the earlier values back, and no plugin asks "is this zen?".
+
+**Resume here:** built, proven on a running instance and handed over as one pull request; not landed. Next: that pull request's review, then a look on a real phone (its keyboard over the text box). Each chunk's full plan (files, failing tests, traps) was written by a planner per area; the summary here is what the code has to end up doing.
+
+## Decisions
+
+| #   | Topic | Status | Direction |
+| --- | ----- | ------ | --------- |
+| ZM1 | Bottom bar | `DECIDED` (owner) | Threads with its waiting count, New, Projects, Search. No History, Review or Quota in the bar. |
+| ZM2 | Projects | `DECIDED` (owner) | A list, then one project with Overview, Threads, Pull requests and History. Overview shows no quota. |
+| ZM3 | Search | `DECIDED` (owner) | One full screen: the field near the thumb, the categories of today's More to scroll, quick results. |
+| ZM4 | New | `DECIDED` (owner) | A centred, slightly fancy page: message, project, machine, model. A thread stays a chat with a normal text box. |
+| ZM5 | Looking at a change | `DECIDED` (owner) | The code viewer with definitions and references. A sent annotation stays underlined and reopens on a tap. |
+| ZM6 | Zen is data | `DECIDED` (owner: "une configuration de chacun des plugins") | The built-in preset `zen`. Each difference is a setting with a schema whose default is today's behaviour. |
+| ZM7 | Project drag | `DECIDED` (owner) | `@notrecode/web-plugin/project-drag` is the one contract for dragging projects. Bubblify is one consumer; it names no other plugin and none names it. The target decides what a drop means, and the same act always exists by keyboard and touch. |
+| ZM8 | Phone bar | `PREFERRED` (_lead_) | `web.phoneBar` holds 2 to 5 places, each a built-in (`new`, `search`, `inbox`, `more`) or a panel kind. An unknown kind is left out; fewer than two left draws today's bar. |
+| ZM9 | Waiting count | `PREFERRED` (council, 2026-12-26) | Threads counts the threads that need the person, the number the "Needs you" tile shows. The Inbox's unread count stays on the Inbox, a Search tile. |
+| ZM10 | One word | `PREFERRED` (_lead_) | "Zen mode" is the preset. Today's one-panel mode is renamed **Focus panel**. |
+| ZM11 | Leaving | `PREFERRED` (council, 2026-12-26) | `presets.leave` shows what goes back and changes nothing without `confirm`. A value zen set and the person edited meanwhile stays; the preview names it and a second question offers to put it back. A setting zen never touched stays as the person left it. Reviews already waiting keep waiting. |
+| ZM12 | Zen is per installation | `PREFERRED` (council, 2026-12-26) | Every device on that server is in zen, and turning it on or off says so first. Zen on one device only is in [plans/31](../31-deferred.md). |
+| ZM13 | No queue of reviews | `DECIDED` (owner, 2026-12-18) | Threads and the project Overview show what waits. |
+| ZM14 | Who may read pull requests | `PREFERRED` (_lead_) | `projects.summary` and `vcs.pullRequest.*` are `@admin`, like the thread's own pull request reads. The owner's sessions reach them; a paired `@default` token does not. |
+| ZM15 | Project picture | `PREFERRED` (_lead_) | One picture sheet in threads, used by Bubblify and the project page. |
+| ZM16 | Project bubbles | `DECIDED` (owner, 2026-12-27) | Zen turns Bubblify off on every device: the Projects page chooses projects, so the bubbles were a second chooser. Leaving zen puts it back as it was. Bubblify's `phoneChip` option, made for zen alone, is gone. |
+| ZM17 | Machines | `PREFERRED` (_lead_) | "Runs on" shows free slots and memory for everyone, "?" when a machine does not say. The council would keep the numbers behind a tap; the approved mockup shows them, so they stay. |
+| ZM18 | Project picture on a row | `DECIDED` (owner, 2026-12-26: "oui") | The project's picture leads each thread's row by default, outside zen too; two letters when it has none. Rows under a project's own header do not repeat it. Display turns it off. |
+| ZM19 | Definitions and references | `PREFERRED` (_lead_, from ZM5) | Zen turns `code-intel` on with `fileMutations: false`: the viewer answers definitions and references, a language server starts only when one is asked for, and what an agent writes is neither formatted nor checked by it. |
+| ZM20 | The bar while reading | `DECIDED` (owner, 2026-12-27) | It may fold, but only after a real scroll up (160 px), with a smooth move, and a handle stays that brings it back in one tap. Scrolling down brings it back at once (owner, 2026-12-27). A bar brought back folds again on the next real scroll up. The bar itself stays compact (56 px) and close to the screen's edge: of the phone's bottom inset it keeps only what clears the home indicator. A swipe from left to right (owner, 2026-12-27), the thread's end and another view bring it back too. |
+| ZM21 | Zen's bar and the shell's bar | `PREFERRED` (_lead_, 2026-12-27) | The shell's own phone bar (`shell.phone-bar`, places plugins declare) is the default. `web.phoneBar` replaces it while at least two of its places can open here; with fewer, the default bar draws. Both share the item, More and the rule for a place whose plugin is not here yet. |
+| ZM22 | Two reads of pull requests | `PREFERRED` (_lead_, 2026-12-27) | `vcs.pullRequest.list` stays what the owner's page reads through the signed-in `gh`. `vcs.pullRequest.overview` reads with the configured token, answers for GitHub and GitLab and adds the checks, the review decision and the lines a project's tab draws; agents may call it. |
+| ZM23 | A thread's phone head | `DECIDED` (owner, 2026-12-27) | The way back is first, at the far left. The row under the head keeps Sent at its right end and draws no blue dot. |
+| ZM24 | Where zen is switched | `DECIDED` (owner, 2026-12-27: "on cache le bouton zen mode dans les settings uniquement") | Settings › General › Zen mode is the only place on the page that turns zen on or off. The thread list and Search no longer offer it. `presets.apply` and `presets.leave` stay on the CLI and for agents. |
+| ZM25 | Running subagents in zen | `DECIDED` (owner, 2026-12-27) | While subagents run, one static button in the thread's jump row says “3 subagents” and a press opens Status with their list unfolded; it stays at the newest message and the thread's one line leaves it out. Zen keeps the turn footer's subagent list and the results notice out of the messages (`threads.edgeBands`, `delegation.inMessages`); Status and the Subagents card keep every child. |
+| ZM26 | Older messages under a moving scroll | `DECIDED` (owner, 2026-12-27: reading a thread must scroll smoothly) | On every page, zen or not. The room kept above the loaded messages is up to eight panes tall while the reader glides, and each page of older messages lands inside it without moving what is on screen, so a flick no longer stops at a wall. At rest it is cut back to half a pane. |
+
+The council (Opus and Flash; no Astra account here) read ZM8 to ZM12 and ZM14 to ZM17 on 2026-12-26 and kept the rows it is not named in.
+
+## Progress
+
+| Chunk | What | State |
+| ----- | ---- | ----- |
+| A1, A2 | `web.phoneBar`, `web.searchOpensIn`; the bar follows it | built |
+| S0 | slots `project.tabs`, `pull-request.sections`, `review.card.actions`; slot titles | built |
+| B1, B2 | the project drag contract; Bubblify on it | built |
+| B3 | `projects.detectedImage` | built |
+| C2 | pull request list, detail, search and last fetch for a repository | built |
+| D1 | reviews know their project | built |
+| E1, E4 | "Needs you first", New page settings, slot `threads.list-toolbar` | built |
+| E2 | `accounts.next` | built |
+| A3 | Focus panel rename | built |
+| A4 | presets on every channel, `presets.leave`, the zen mode switch | built |
+| B4, B5, B6 | picture sheet; thread list and picker on the drag contract | built |
+| C3, C4, C5, C6, C7 | the projects plugin, its page and its tabs | built |
+| D3, D4, D5, D6, D9 | See diff, Open in preview, phone viewer bar, decide from the viewer | built |
+| D7, D8 | sent annotations | built |
+| E3, E5, E6, E7, E8 | handoff to an account, quota ring, limit card, machines, New page heading | built |
+| A5, A6 | Search screen, tiles | built |
+| B7 | large recent-project tiles in the New page's project picker | built |
+| Z1 to Z8 | defects the running instance showed: review waits in Needs you, the limit card, live settings, narrow viewer, phone heads | built |
+| Z9, Z10 | leaving keeps what was edited since; turning on says it changes every device | built |
+| Z11, Z12 | calm thread list, a thread's phone head with a way back and its project | built |
+| Z13 | picture on a row by default (ZM18); a missing remote is said quietly | built |
+| Z14 to Z22 | the visual council's remarks: list rhythm, the text box at rest, wrapped changed lines, one edge per screen; settings kept when a thread opens | built |
+| Z | the `zen` preset, end-to-end proof, screenshots, visual council | built; see below |
+
+## Visual council
+
+Three rounds on 2026-12-26, our screens beside the approved mockups without saying which was whose. Our medians: 6.5, then 7, then 8 (Threads, a project, New and Overview 8; Search 7.5; a change and a thread 7). The threshold is 8. One seat, one provider (Opus) answered, so `council:check` does not count it as a council: the score is a careful outside look, not the full jury.

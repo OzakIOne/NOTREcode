@@ -75,8 +75,10 @@ describe('web: managing fleet machines', () => {
             const tools = yield* pairedTools(page, viewport)
             yield* openPanel(tools, page, 'fleet.hosts')
             yield* seeText(page, '[data-fleet-host="wsl-box"] [data-fleet-name]', 'WSL Windows box')
-            yield* seeText(page, '[data-fleet-host="wsl-box"] [data-fleet-id]', 'wsl-box')
+            // The row reads by the name; the id it was made with is under the controls a press opens (`790361c9540`), so
+            // two machines with close names still tell apart.
             yield* click(page, '[data-fleet-host="wsl-box"] button[aria-expanded="false"]')
+            yield* seeText(page, '[data-fleet-host="wsl-box"] [data-fleet-id-line]', 'Id wsl-box')
             yield* click(page, '[data-fleet-forget="wsl-box"]')
             yield* seeText(page, '[data-fleet-forget-preview="wsl-box"]', 'Would forget WSL Windows box (wsl-box)')
             yield* seeAttached(page, '[data-fleet-forget-confirm="wsl-box"]')

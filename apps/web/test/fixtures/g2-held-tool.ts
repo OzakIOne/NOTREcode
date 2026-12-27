@@ -70,7 +70,10 @@ export const held = defineOperation({
 const hideTiming = whenLoaded(
   contribute(uiContributions).finalize({
     name: 'g2-hide-timing',
-    before: ['agent-loop/ui-agent-loop'],
+    // The agent loop's ui contribution is two parts since `1d7924107ee`: the turn summary (which adds the timing
+    // item this filter takes out) and the questions. Naming the part keeps the id this finalize runs before, and a
+    // `before` that names nothing is a `DanglingConstraint` the kernel refuses (`packages/kernel/src/kernel.ts:208`).
+    before: ['agent-loop/ui-agent-loop-turn-summary'],
     map: (entries: ReadonlyArray<UiContribution>) =>
       Effect.succeed(entries.filter(entry => !(entry._tag === 'SlotItem' && entry.slot === 'timeline.tool.meta'))),
   }),

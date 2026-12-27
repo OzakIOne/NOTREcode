@@ -2,8 +2,12 @@ import { assert, describe, it } from '@effect/vitest'
 import { browserPanel } from '@notrecode/agent-browser/ui-metadata'
 import * as agentLoop from '@notrecode/agent-loop/ui-metadata'
 import * as agentPlan from '@notrecode/agent-plan/ui-metadata'
+import * as aiAccounts from '@notrecode/ai-accounts/ui-metadata'
+import * as annotations from '@notrecode/annotations/ui-metadata'
 import { boardLauncher } from '@notrecode/backlog/ui-metadata'
 import { bestOfPanel } from '@notrecode/best-of/ui-metadata'
+import * as bubblify from '@notrecode/bubblify/ui-metadata'
+import * as codeViewer from '@notrecode/code-viewer/ui-metadata'
 import { UiContribution } from '@notrecode/runtime-contracts/ui-contribution'
 import { dropsPanel } from '@notrecode/drop/ui-metadata'
 import * as goals from '@notrecode/goals/ui-metadata'
@@ -12,10 +16,14 @@ import { leftoversPanel, leftoversSettingsSection, threadCleanupCard } from '@no
 import { poolsPanel } from '@notrecode/pools/ui-metadata'
 import * as processes from '@notrecode/processes/ui-metadata'
 import { promptsPanel } from '@notrecode/prompt-stash/ui-metadata'
+import { usagePhonePlace } from '@notrecode/usage/ui-metadata'
+import * as reviews from '@notrecode/reviews/ui-metadata'
+import * as threads from '@notrecode/threads/ui-metadata'
 import { pairLauncher } from '@notrecode/webmcp/ui-metadata'
 import * as triggers from '@notrecode/triggers/ui-metadata'
 import * as workstream from '@notrecode/workstream/ui-metadata'
-import { pullRequestPanel } from '@notrecode/workspace/ui-metadata'
+import { pullRequestsPhonePlace } from '@notrecode/workspace/ui-metadata'
+import * as workspace from '@notrecode/workspace/ui-metadata'
 import { Schema } from 'effect'
 
 /**
@@ -47,7 +55,7 @@ const entries = [
   ['leftovers', againstContract(threadCleanupCard)],
   ['pools', poolsPanel],
   ['prompt-stash', promptsPanel],
-  ['workspace', pullRequestPanel],
+  ['workspace', workspace.pullRequestPanel],
   // The bell draws its own pill and opens the inbox as a popover (owner round 11): an island, no longer a command item.
   ['inbox', notificationsLauncher],
 ] as const
@@ -58,11 +66,30 @@ const launchers = [
   ['webmcp', pairLauncher],
 ] as const
 
+/** What plugins put in a phone's bottom bar. */
+const phonePlaces = [usagePhonePlace, pullRequestsPhonePlace]
+
 describe('ui-metadata entries', () => {
   it('are every ui-metadata entry the hand-written plugins ship, decoded by the contract', () => {
     for (const [plugin, entry] of entries) {
       const decoded = Schema.decodeUnknownSync(UiContribution)(JSON.parse(JSON.stringify(entry)))
       assert.deepStrictEqual(decoded, entry, `${plugin}: ${entry.id} is not what the contract encodes`)
+    }
+  })
+
+  // One entry the contract refuses fails the whole `ui.contributions` answer, and the page then draws no plugin at all.
+  // `satisfies` cannot see it: an id's pattern is checked only at run time.
+  it('are accepted by the contract, every one of a module, page command ids included', () => {
+    const modules = { aiAccounts, annotations, bubblify, codeViewer, reviews, threads, workspace }
+    const Declared = Schema.Struct({ _tag: Schema.String, plugin: Schema.String, id: Schema.String })
+    for (const [name, module] of Object.entries(modules)) {
+      const declared = Object.values<unknown>(module).filter(Schema.is(Declared))
+      assert.isAbove(declared.length, 0, name)
+      assert.deepStrictEqual(
+        declared.filter(entry => !Schema.is(UiContribution)(entry)).map(entry => entry.id),
+        [],
+        `${name}: ids of the entries the contract refuses`,
+      )
     }
   })
 
@@ -87,6 +114,16 @@ describe('ui-metadata entries', () => {
     }
   })
 
+  it('decode the phone bar’s places as command items with one short word each', () => {
+    for (const entry of phonePlaces) {
+      const decoded = Schema.decodeUnknownSync(UiContribution)(JSON.parse(JSON.stringify(entry)))
+      assert.deepStrictEqual(decoded, entry, entry.id)
+      assert.strictEqual(entry.slot, 'shell.phone-bar')
+      assert.isAtMost(entry.title.length, 8, 'a bar with every place added shares 360 px: a longer word is cut off')
+      assert.isAbove(entry.requires.length, 0, 'a page it is refused to has no place for it')
+    }
+  })
+
   // Dogfood 2026-12-04 #18: Pair WebMCP drew the `tab` mask, a folder beside the Projects folder in the same rail foot.
   it('give each rail foot launcher an icon of its own, none a folder', () => {
     const icons = launchers.map(([, entry]) => entry.icon)
@@ -97,7 +134,7 @@ describe('ui-metadata entries', () => {
   // Owner round 9: a view of one thread that does not say so opens from the palette and the new tab's launcher with no
   // thread, and draws only "open it for a thread". Declaring the param makes the palette fill the focused thread.
   it('declare threadId on the panels that show one thread, so they open on the focused thread', () => {
-    for (const entry of [pullRequestPanel, browserPanel]) assert.deepStrictEqual(entry.params, ['threadId'], entry.id)
+    for (const entry of [workspace.pullRequestPanel, browserPanel]) assert.deepStrictEqual(entry.params, ['threadId'], entry.id)
   })
 
   // Owner 2026-12-22 (plans/work/web-thread-ux.md RM-8): a band that folds and declares no words for the thread's one line

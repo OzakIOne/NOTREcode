@@ -7,7 +7,7 @@
 
 import { ParsedCommand } from '@notrecode/host'
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -634,7 +634,7 @@ export const makeDiskPlugin = (options: DiskPluginOptions = {}) =>
       const reclaim = (input: { ids: ReadonlyArray<string>; expectedFreeBytes: number }) =>
         Effect.gen(function* () {
           const invocation = yield* CurrentInvocation
-          if (invocation.participant.kind !== 'human')
+          if (!Participants.actsAsPerson(invocation.participant))
             return yield* new DiskReclaimRefused({
               reason: 'not-a-person',
               message: 'only a person can prune the shared store',

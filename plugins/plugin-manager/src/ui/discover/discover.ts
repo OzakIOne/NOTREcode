@@ -99,6 +99,8 @@ export const DiscoverMessage = UiSchema.TaggedEnum({
   /** Fetch the public catalog again now, instead of the copy cached for hours. */
   Refreshed: {},
   LoadedSteps: { steps: Schema.Array(OnboardingStepStatus) },
+  /** The reader did a step elsewhere, in a terminal or in Settings: look at the steps again. */
+  StepsChecked: {},
   /** `onboarding.status` refused: the steps' own failure, which leaves the catalog standing. */
   StepsFailed: { message: Schema.String },
   Searched: { query: Schema.String },
@@ -240,14 +242,14 @@ export class ConfirmCatalog extends Command.Service<ConfirmCatalog>()('discover/
   )
 }
 
-/** The setup steps of every plugin, read once: `onboarding.status` already answers them for the whole installation. */
+/** The setup steps of every plugin, read once, with those a plugin keeps out of the first run: its page is where they show. */
 export class LoadSteps extends Command.Service<LoadSteps>()('discover/LoadSteps', { args: {}, success: DiscoverMessage, mode: 'switch' }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
 
       return () =>
-        client.invoke(onboardingStatus, {}).pipe(
+        client.invoke(onboardingStatus, { own: true }).pipe(
           Effect.match({
             onSuccess: report => DiscoverMessage.LoadedSteps({ steps: report.steps }),
             onFailure: error => DiscoverMessage.StepsFailed({ message: describeError(error) }),
@@ -502,6 +504,7 @@ const DiscoverModel = Schema.Struct({
   error: Schema.String,
   steps: Schema.Array(OnboardingStepStatus),
   stepsLoaded: Schema.Boolean,
+  stepsChecking: Schema.Boolean,
   stepsError: Schema.String,
   /** This panel's search and filters: two Discover panels keep their own. */
   query: Schema.String,
@@ -573,7 +576,6 @@ type DiscoverModel = typeof DiscoverModel.Type
 const isOn = (entry: MarketEntry) => entry.status === 'enabled'
 
 const styles = {
-  setUp: css.class({ alignSelf: 'flex-start', phone: { minHeight: '44px' } }),
   grid: css.class({ display: 'grid', margin: 0, padding: 0, listStyle: 'none' }),
   // Each size is a column width (Finder's and Raycast's grids): small fits two across a phone, large one across a laptop's half.
   gridSmall: css.class({
@@ -689,7 +691,8 @@ const styles = {
   cardFocus: css.class({
     '&:has(:focus-visible[data-card-title])': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '1px' },
   }),
-  relative: css.class({ position: 'relative' }),
+  // Its own layers: the switch sits above the card's hit area, never above the page's sticky title.
+  layered: css.class({ position: 'relative', isolation: 'isolate' }),
   pitch: css.class({
     margin: 0,
     color: 'fg-muted',
@@ -700,7 +703,8 @@ const styles = {
   // Two lines of pitch, so every card in a row has the same height.
   pitchShort: css.class({ maxHeight: '2.8em' }),
   meta: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, color: 'fg-subtle', fontSize: 'xs' }),
-  cardSwitch: css.class({ position: 'relative', zIndex: 1, phone: { minHeight: '44px' } }),
+  switch: css.class({ phone: { minHeight: '44px' } }),
+  cardSwitch: css.class({ position: 'relative', zIndex: 1 }),
   // Steam's store search: the results left, Narrow by … right, at the panel's own top while the results scroll.
   split: css.class({ display: 'flex', alignItems: 'flex-start', gap: 3, minWidth: 0 }),
   results: css.class({ flex: '1 1 auto', minWidth: 0 }),
@@ -1056,6 +1060,7 @@ const stateWord = (entry: MarketEntry): string => {
 /** The switch on a card or a page: nothing for a core plugin, which cannot be disabled. */
 const switchButton = (h: Html.H<DiscoverMessage>, entry: MarketEntry, options: { readonly pending: boolean; readonly page: boolean }) => {
   if (entry.core) return h.span.class(panelClasses.chip).attr('data-state', 'core').children('Core')
+  const look = `${buttonClasses.secondarySm} ${styles.switch}${options.page ? '' : ` ${styles.cardSwitch}`}`
   if (entry.install !== null) {
     const label = options.pending ? 'Installing…' : 'Install'
     return h.button
@@ -1064,7 +1069,7 @@ const switchButton = (h: Html.H<DiscoverMessage>, entry: MarketEntry, options: {
       .attr('data-install', entry.id)
       .attr('aria-label', `${label} ${entry.name}`)
       .attr('aria-disabled', options.pending ? 'true' : 'false')
-      .class(`${buttonClasses.secondarySm} ${styles.cardSwitch}`)
+      .class(look)
       .on('click', DiscoverMessage.Install({ id: entry.id, source: entry.install, path: entry.path, grant: [], integrity: entry.integrity }))
       .children(label)
   }
@@ -1077,7 +1082,7 @@ const switchButton = (h: Html.H<DiscoverMessage>, entry: MarketEntry, options: {
     .attr('data-state', entry.status)
     .attr('aria-label', `${label} ${entry.name}`)
     .attr('aria-disabled', options.pending ? 'true' : 'false')
-    .class(`${buttonClasses.secondarySm} ${styles.cardSwitch}`)
+    .class(look)
     .on('click', DiscoverMessage.Toggle({ id: entry.id, enable }))
     .children(label)
 }
@@ -1218,7 +1223,7 @@ const cardView = (h: Html.H<DiscoverMessage>, entry: MarketEntry, model: Discove
   }
   return h.li
     .key(entry.id)
-    .class(`${styles.card} ${styles.relative} ${styles.cardFocus}`)
+    .class(`${styles.card} ${styles.layered} ${styles.cardFocus}`)
     .attr('data-plugin', entry.id)
     .attr('data-state', entry.status)
     .children(...body())
@@ -1890,31 +1895,18 @@ const stepsView = (h: Html.H<DiscoverMessage>, steps: ReadonlyArray<OnboardingSt
   if (model.stepsError !== '') return h.p.attrs({ id: 'discover-steps', role: 'alert' }).class(panelClasses.note).children(model.stepsError)
   if (!model.stepsLoaded) return h.p.attrs({ id: 'discover-steps', role: 'status' }).class(panelClasses.note).children('Reading setup steps…')
   if (steps.length === 0) return null
-  const key = settingOf(steps.find(step => step.status === 'todo'))
   return h.section
     .attr('id', 'discover-steps')
     .class(panelClasses.section)
     .children(
       h.h3.class(panelClasses.sectionTitle).children('Setup'),
-      render(h, CatalogView.guidedSteps(DiscoverSteps.guided(steps))),
-      key !== null &&
-        h.button
-          .attr('type', 'button')
-          .attr('id', 'discover-set-up')
-          .attr('data-setting', key)
-          .class(`${buttonClasses.primarySm} ${styles.setUp}`)
-          .on('click', DiscoverMessage.SetUpPressed({ key }))
-          .children(`Set up ${key}…`),
+      DiscoverSteps.list(h, steps, {
+        openSetting: key => DiscoverMessage.SetUpPressed({ key }),
+        check: DiscoverMessage.StepsChecked(),
+        checking: model.stepsChecking,
+      }),
     )
 }
-
-const SettingWrite = Schema.Struct({ key: Schema.NonEmptyString })
-
-/** The setting a step's action writes (`config.set`), which Set up… opens Settings on; null for any other action. */
-const settingOf = (step: OnboardingStepStatus | undefined): string | null =>
-  step?.action?.operation === 'config.set'
-    ? Option.getOrNull(Option.map(Schema.decodeUnknownOption(SettingWrite)(step.action.input), write => write.key))
-    : null
 
 /** A badge or a category on the page: a press filters the grid by it (Steam's tags are links into the store). */
 const facetButton = (h: Html.H<DiscoverMessage>, facet: string, label: string) =>
@@ -1968,15 +1960,23 @@ const technicalView = (h: Html.H<DiscoverMessage>, entry: MarketEntry, anatomy: 
               ),
         )
 
+/** The design system's `phone` width (`packages/design/src/preset.ts`). */
+const onPhone = () => globalThis.matchMedia?.('(max-width: 767px)').matches ?? false
+
 /**
  * A plugin's page, after the App Store's product page: the name, its state and the switch; one summary; the screenshot
- * strip, each opening full screen; the key features as short bullets; the setup; then the long parts folded.
+ * strip, each opening full screen; the key features as short bullets; the setup; then the long parts folded. A phone shows
+ * one part at a time, so there a setup with a step left to do comes before the pictures; a finished one stays below them.
  */
 const detailView = (h: Html.H<DiscoverMessage>, entry: MarketEntry, model: DiscoverModel) => {
   const anatomy = model.anatomy?.id === entry.id ? model.anatomy : null
   const impact = model.impact?.id === entry.id ? model.impact : null
   const goesWith = impact === null ? [] : [...impact.turnsOff, ...impact.degrades]
   const files = stripShots(entry, model.shots)
+  const steps = DiscoverSteps.of(model.steps, entry.id)
+  const setup = stepsView(h, steps, model)
+  // Placed, not only drawn there: a screen reader and the Tab key meet the parts in the order the eye does.
+  const setupFirst = onPhone() && steps.some(step => step.status === 'todo')
   return h.section
     .attr('id', 'discover-detail')
     .attr('data-view', 'detail')
@@ -2014,6 +2014,7 @@ const detailView = (h: Html.H<DiscoverMessage>, entry: MarketEntry, model: Disco
             impact === null || impact.turnsOff.length === 0 ? '' : `Disabling it also disables ${impact.turnsOff.join(', ')}. `,
             impact === null || impact.degrades.length === 0 ? '' : `${impact.degrades.join(', ')} lose${impact.degrades.length === 1 ? 's' : ''} a feature.`,
           ),
+      setupFirst && setup,
       files.length !== 0 &&
         h.ul
           .attr('id', 'discover-shots')
@@ -2030,7 +2031,7 @@ const detailView = (h: Html.H<DiscoverMessage>, entry: MarketEntry, model: Disco
               .class(styles.keyFeatures)
               .children(...entry.features.map(feature => h.li.key(feature.id).attr('data-feature', feature.id).children(InlineMarkdown(h, feature.title)))),
           ),
-      stepsView(h, DiscoverSteps.of(model.steps, entry.id), model),
+      !setupFirst && setup,
       technicalView(h, entry, anatomy),
       model.detailError !== '' && h.p.attrs({ id: 'discover-detail-error', role: 'alert' }).class(panelClasses.note).children(model.detailError),
       !(model.gallery === null || files.length === 0) &&
@@ -2192,6 +2193,7 @@ export const DiscoverNoDeps = DiscoverDef.make({
       error: '',
       steps: [],
       stepsLoaded: false,
+      stepsChecking: false,
       stepsError: '',
       // The search, the layout, the open plugin and the filter boxes come from this panel's URL state, read a Command later
       // (`discoverUrl.load`).
@@ -2246,8 +2248,9 @@ export const DiscoverNoDeps = DiscoverDef.make({
     CatalogFailed: ($, { message }) => $.evolve({ loaded: true, error: message, pending: null, settling: null }),
     Retried: $ => $.evolve({ loaded: false, error: '' }).run(LoadCatalog.make({ refresh: false })),
     Refreshed: $ => $.run(LoadCatalog.make({ refresh: true })),
-    LoadedSteps: ($, { steps }) => $.evolve({ steps, stepsLoaded: true, stepsError: '' }),
-    StepsFailed: ($, { message }) => $.evolve({ stepsLoaded: true, stepsError: message }),
+    LoadedSteps: ($, { steps }) => $.evolve({ steps, stepsLoaded: true, stepsChecking: false, stepsError: '' }),
+    StepsChecked: $ => ($.model.stepsChecking ? $ : $.evolve({ stepsChecking: true }).run(LoadSteps.make())),
+    StepsFailed: ($, { message }) => $.evolve({ stepsLoaded: true, stepsChecking: false, stepsError: message }),
     // The search is a link's to share: each keystroke refines the entry it is on.
     Searched: ($, { query }) => withThumbs($.evolve({ query }).run(discoverUrl.save({ q: query }))),
     // A box: the value joins its facet or leaves it, and the whole set is this panel's own URL state (rule 7).

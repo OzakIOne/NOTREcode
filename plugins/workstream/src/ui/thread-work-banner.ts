@@ -5,11 +5,12 @@ import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { changeEvents } from '@notrecode/web-plugin/change-signals'
-import { watchOf } from '@notrecode/web-plugin/followed-watch'
 import { isNotExposed, KernelClient } from '@notrecode/web-plugin/client'
 import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { stackBanner, stackCard, stackIcons, stackReadable, stackRow, stackText } from '@notrecode/web-plugin/stack-card'
+import { threadStarts } from '@notrecode/web-plugin/thread-starts'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Effect, Schema, Stream } from 'effect'
 import { type BoardRow, workstreamAsksClose, workstreamBoard } from '../contracts.ts'
 
@@ -101,26 +102,24 @@ export class LoadThreadWork extends Command.Service<LoadThreadWork>()('thread-wo
 /**
  * A tool call that ended (a link, a capture, a commit) or a turn that finished: one read for every five seconds of them.
  * A read runs jj on the server, so a busy thread must not ask for one per call; the first event of a group starts its
- * five seconds, so a thread that never pauses is still read.
+ * five seconds, so a thread that never pauses is still read. It follows the thread's events as its page does, on one
+ * request: asked in its own way, the server sent each event of a turn twice.
  */
 export const threadWorkChanges = (threadId: string) =>
   changeEvents({
     watch: [
-      watchOf(agentEvents, {
-        input: { threadId },
-        about: delivery => isAgentProgress(delivery) && (delivery.event._tag === 'ToolFinished' || delivery.event._tag === 'TurnFinished'),
-      }),
+      client =>
+        Stream.unwrap(Effect.map(threadStarts.reading(threadId), options => client.stream(agentEvents, { threadId }, options))).pipe(
+          Stream.filter(isAgentProgress),
+          Stream.filter(delivery => delivery.event._tag === 'ToolFinished' || delivery.event._tag === 'TurnFinished'),
+        ),
     ],
   }).pipe(
     Stream.groupedWithin(Number.MAX_SAFE_INTEGER, '5 seconds'),
     Stream.map(() => ThreadWorkBannerMessage.Refresh()),
   )
 
-const every30s = Stream.tick('30 seconds').pipe(
-  Stream.drop(1),
-  Stream.filter(() => globalThis.document?.visibilityState !== 'hidden'),
-  Stream.map(() => ThreadWorkBannerMessage.Refresh()),
-)
+const every30s = PageVisibility.rereads('30 seconds').pipe(Stream.map(() => ThreadWorkBannerMessage.Refresh()))
 
 /** The owner's one-click decline of an ask captured by mistake, then the thread's rows again. */
 export class DeclineAsk extends Command.Service<DeclineAsk>()('thread-work-banner/Decline', {
@@ -145,8 +144,8 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     paddingInline: 1.5,
-    // In the thread's open list every row starts on one edge, past the mark's column.
-    '[data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': { paddingInlineStart: '28px' },
+    // In the thread's open list every row starts on one edge, past the columns of the fold and the mark.
+    '[data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': { paddingInlineStart: '40px' },
   }),
   open: css.class({
     display: 'flex',
@@ -219,30 +218,33 @@ export const ThreadWorkBannerNoDeps = Def.make({
       .attr('data-part', 'thread-work')
       .attr('aria-label', 'Workstream')
       .children(
-        h.div.class(classes(stackRow.line, phoneTargets)).children(
-          h.button
-            .attr('type', 'button')
-            .class(stackBanner.fold)
-            .attr('data-thread-work-action', 'toggle')
-            .attr('aria-expanded', model.open ? 'true' : 'false')
-            .on('click', ThreadWorkBannerMessage.ToggledOpen())
-            .children(
-              h.span
-                .class(classes(stackIcons.chevron, stackBanner.chevron))
-                .attr('data-part', 'work-chevron')
-                .attr('data-banner-chevron', '')
-                .attr('aria-hidden', 'true'),
-              h.span.class(stackRow.word).attr('data-banner-title', '').children('Workstream'),
-              h.span
-                .class(stackBanner.count)
-                .attr('data-part', 'thread-work-count')
-                .children(`${String(landed)}/${String(model.rows.length)}`),
-              !model.open &&
-                next !== undefined &&
-                h.span.class(classes(stackBanner.title, stackText)).attr('data-part', 'thread-work-next').children(next.title),
-              !model.open && next !== undefined && h.span.class(stackBanner.meta).children(next.stageText),
-            ),
-        ),
+        h.div
+          .class(classes(stackRow.line, phoneTargets))
+          .attr('data-row-fold', '')
+          .children(
+            h.button
+              .attr('type', 'button')
+              .class(stackBanner.fold)
+              .attr('data-thread-work-action', 'toggle')
+              .attr('aria-expanded', model.open ? 'true' : 'false')
+              .on('click', ThreadWorkBannerMessage.ToggledOpen())
+              .children(
+                h.span
+                  .class(classes(stackIcons.chevron, stackBanner.chevron))
+                  .attr('data-part', 'work-chevron')
+                  .attr('data-banner-chevron', '')
+                  .attr('aria-hidden', 'true'),
+                h.span.class(stackRow.word).attr('data-banner-title', '').children('Workstream'),
+                h.span
+                  .class(stackBanner.count)
+                  .attr('data-part', 'thread-work-count')
+                  .children(`${String(landed)}/${String(model.rows.length)}`),
+                !model.open &&
+                  next !== undefined &&
+                  h.span.class(classes(stackBanner.title, stackText)).attr('data-part', 'thread-work-next').children(next.title),
+                !model.open && next !== undefined && h.span.class(stackBanner.meta).children(next.stageText),
+              ),
+          ),
         model.open && h.div.class(stackBanner.rows).children(...model.rows.map(workRow)),
         model.error !== '' && h.p.class(inlineError).attr('role', 'alert').children(model.error),
       )

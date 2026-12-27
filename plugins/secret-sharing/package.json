@@ -28,6 +28,7 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@notrecode/federation": "workspace:*",
+    "@notrecode/kernel-test": "workspace:*",
     "@notrecode/secret-stores": "workspace:*",
     "@notrecode/ui-scenes": "workspace:*",
     "@playwright/test": "catalog:",

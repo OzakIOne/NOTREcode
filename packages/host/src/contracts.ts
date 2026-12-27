@@ -86,7 +86,10 @@ export interface HostShape {
    * at each of them; a page a browser opens from one of them is served by this machine. Empty off Node.
    */
   readonly networkAddresses: Effect.Effect<ReadonlyArray<HostAddress>>
-  /** The machine's name as the OS reports it (`my-mac.local`, `build-box`); `undefined` off Node or when empty. */
+  /**
+   * The machine's name as the OS reports it (`my-mac.local`, `build-box`); `undefined` off Node or when empty. In a test
+   * run it is `my-machine`: a test that needs the true name sets `NOTRECODE_TEST_MACHINE_NAME` empty.
+   */
   readonly hostname: Effect.Effect<string | undefined>
   /** `true` when the pid exists and this user may signal it. */
   readonly isAlive: (pid: number) => Effect.Effect<boolean>

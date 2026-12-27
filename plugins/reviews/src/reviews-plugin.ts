@@ -1,6 +1,6 @@
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -9,6 +9,7 @@ import { configResolve, type ResolvedSetting } from '@notrecode/runtime-contract
 import { runsSignal, runsWatch } from '@notrecode/runs'
 import { type MessagePart, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
+import { threadsFactsNotify } from '@notrecode/threads/facts'
 import { Clock, Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { RunChanges } from './changes.ts'
 import { catalogEntries as catalogRows } from './exposures.ts'
@@ -48,16 +49,20 @@ import { ReviewNotices } from './notification.ts'
 import { anchorExists } from './diff.ts'
 import { resolveMode, type ReviewsSettings } from './settings.ts'
 import { makeReviewStore, type ReviewListFilter } from './store.ts'
-import { diffStatChip, reviewCard, reviewCardItem, reviewPageCommands, reviewPanel } from './ui-metadata.ts'
+import { reviewWaitContributions } from './thread-facts.ts'
+import { diffStatChip, reviewCard, reviewCardItem, reviewDecideItem, reviewPageCommands, reviewPanel } from './ui-metadata.ts'
+import { testsOf } from './test-verdict.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /** `ReviewListFilter` with writable fields, so a narrowing is added only when the caller asked for it. */
 type ReviewFilterFields = { -readonly [Key in keyof ReviewListFilter]: ReviewListFilter[Key] }
 
-const service = (thread: string, correlationId: string): Invocation => ({
-  participant: { id: 'service:reviews', kind: 'service' },
-  scope: { thread },
-  correlationId,
+/** The folder the reviewed thread works in, read as whoever the review is made for: they read its messages and changes too. */
+const rootOf = Effect.fn('review root')(function* (thread: string) {
+  const kernel = yield* Kernel
+  const invocation = yield* CurrentInvocation
+
+  return yield* kernel.invoke(workspaceRoot, {}).pipe(withInvocation({ ...invocation, scope: { ...invocation.scope, thread } }))
 })
 
 const openStatuses: ReadonlyArray<ReviewStatus> = ['reviewing', 'pending']
@@ -70,12 +75,18 @@ const summarize = (review: Review): ReviewSummary => ({
   runId: review.runId,
   threadId: review.threadId,
   agent: review.agent,
+  project: review.project ?? null,
   mode: review.mode,
   status: review.status,
   round: review.round,
   createdAt: review.createdAt,
   files: review.changes.files.length,
+  additions: review.stats?.additions ?? null,
+  deletions: review.stats?.deletions ?? null,
   comments: review.comments.length,
+  tests: review.stats?.tests ?? null,
+  decidedAt: review.decidedAt,
+  decidedBy: review.decidedBy,
 })
 
 /** The text an agent reads for line comments: one bullet per comment, with the quoted line when there is one. */
@@ -159,6 +170,13 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
     operations: [...reviewOperations, ...threadDiffOperations],
     setup: Effect.gen(function* () {
       const store = yield* makeReviewStore
+      const reviewChanged = (threadId: string) =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          yield* kernel
+            .invoke(threadsFactsNotify, { thread: threadId })
+            .pipe(Effect.catchCause(cause => Effect.logWarning(`review change of thread ${threadId} was not announced to lists`, cause)))
+        })
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const reviewer = options.reviewer ?? 'reviewer'
@@ -191,6 +209,7 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
           const kernel = yield* Kernel
           const updated = yield* store.update(reviewId, review => Effect.flatMap(requireOpen(review), change))
           if (Option.isNone(updated)) return yield* new ReviewNotFound({ reviewId, hint: 'List reviews with reviews.list (`notre review list`).' })
+          yield* reviewChanged(updated.value.threadId)
           yield* kernel.invoke(runsSignal, { event: reviewEvent(reviewId), runId: updated.value.runId }).pipe(
             Effect.mapError(
               error =>
@@ -283,8 +302,7 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
        */
       const readWorkspaceFile = (threadId: string, file: string) =>
         Effect.gen(function* () {
-          const kernel = yield* Kernel
-          const root = yield* kernel.invoke(workspaceRoot, {}).pipe(withInvocation(service(threadId, `reviews:quotes:${threadId}`)))
+          const root = yield* rootOf(threadId)
           const absolute = path.resolve(root.root, file)
           const relative = path.relative(root.root, absolute)
           if (relative.startsWith('..') || path.isAbsolute(relative)) return undefined
@@ -298,8 +316,7 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
       /** A REVIEW.md of the reviewed workspace, or `undefined` when there is none there; a read that fails is logged. */
       const readGuideline = (threadId: string, file: string) =>
         Effect.gen(function* () {
-          const kernel = yield* Kernel
-          const root = yield* kernel.invoke(workspaceRoot, {}).pipe(withInvocation(service(threadId, `reviews:guidelines:${threadId}`)))
+          const root = yield* rootOf(threadId)
           const absolute = path.join(root.root, file)
           if (!(yield* fs.exists(absolute))) return undefined
           return yield* fs.readFileString(absolute)
@@ -438,11 +455,13 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
           // Only a read that came back empty skips the gate; a failed read above keeps it.
           if (changes.files.length === 0) return { _tag: 'Off' } satisfies GateOutcome
           const messages = yield* RunChanges.messages(input.threadId, input.runId)
+          const commands = RunChanges.commands(messages)
           const draft: Review = {
             id,
             runId: input.runId,
             threadId: input.threadId,
             agent: input.agent,
+            project: input.project,
             mode,
             status: mode === 'human' ? 'pending' : 'reviewing',
             round: input.round,
@@ -452,7 +471,12 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
             note: null,
             summary: RunChanges.summary(messages),
             changes,
-            commands: RunChanges.commands(messages),
+            commands,
+            stats: {
+              additions: changes.files.reduce((total, file) => total + file.additions, 0),
+              deletions: changes.files.reduce((total, file) => total + file.deletions, 0),
+              tests: testsOf(commands),
+            },
             comments: [],
             reviewer: null,
             agentVerdict: null,
@@ -460,6 +484,7 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
             guidelines: yield* guidelinesOf(input.threadId, changes),
           }
           yield* store.save(draft)
+          if (draft.status === 'pending') yield* reviewChanged(draft.threadId)
           yield* announce(draft, input.startedBy)
           if (draft.mode !== 'human') yield* Effect.forkIn(beginReview(draft), forkScope)
 
@@ -595,6 +620,7 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
           if (review.mode === 'agent-then-human' && input.decision !== 'request-changes') {
             const pending: Review = { ...withVerdict, status: 'pending' }
             yield* store.save(pending)
+            yield* reviewChanged(pending.threadId)
             return pending
           }
           if (input.decision === 'request-changes') {
@@ -698,6 +724,7 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
 
       return [
         whenLoaded(exposeTools({ name: 'reviews-catalog', defaults: true, entries: catalogRows })),
+        ...reviewWaitContributions({ pendingThreads: store.pendingThreads }),
         contribute(reviewsOpen).impl({ name: 'gate', run: open }),
         contribute(reviewsMode).impl({
           name: 'rules',
@@ -732,6 +759,7 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
             if (input.status !== undefined) filter.status = input.status
             if (input.threadId !== undefined) filter.threadId = input.threadId
             if (input.runId !== undefined) filter.runId = input.runId
+            if (input.project !== undefined) filter.project = input.project
             return Effect.map(store.list(filter), reviews => reviews.map(summarize))
           },
         }),
@@ -766,6 +794,7 @@ export const reviewsPlugin = (options: ReviewsPluginOptions = {}) =>
             diffStatChip,
             reviewCardItem,
             reviewCard,
+            reviewDecideItem,
             ...reviewPageCommands,
             // DSH's `/diffs`: this thread's changes, in the review panel.
             {

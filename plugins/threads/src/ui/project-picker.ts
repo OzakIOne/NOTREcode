@@ -14,8 +14,12 @@ import { KernelClient } from '@notrecode/web-plugin/client'
 import { HostCall } from '@notrecode/web-plugin/host-call'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { projectName, projectNames } from './project-names.ts'
+
+/** The picker's naming of a folder, for a line that names a project without drawing the picker. */
+export { projectName } from './project-names.ts'
 import { ThreadRow } from './thread-list-helpers.ts'
 import { ProjectMark } from './project-mark.ts'
+import { projectDropTarget, projectTargetAttribute, readProjectDrop } from '@notrecode/web-plugin/project-drag'
 
 /**
  * t3code's project picker, as a combobox over the server's folders: an empty search lists the recent projects, a typed
@@ -65,6 +69,8 @@ const PickerProps = Schema.Struct({
   addLabel: Schema.optionalKey(Schema.String),
   /** Known projects the list leaves out (the project bubbles' `+` offers only the ones its view does not name yet). */
   exclude: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** A phone's New page with `threads.newPageHeading` on: the chooser is a bordered 44 px control wearing the project's picture. */
+  newPage: Schema.optionalKey(Schema.Boolean),
 })
 
 export const ProjectPickerEvents = UiSchema.TaggedEnum({
@@ -85,6 +91,8 @@ export const PickerMessage = UiSchema.TaggedEnum({
     icons: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   },
   LoadedThread: { project: Schema.NullOr(Schema.String) },
+  /** `threads.projectTiles` arrived (`project-tiles`): whether the New page draws recent projects as tiles. */
+  LoadedProjectTiles: { projectTiles: Schema.Boolean },
   Browsed: { query: Schema.String, result: Schema.NullOr(Browse), error: Schema.String },
   Picked: { value: Schema.String },
   Closing: {},
@@ -168,7 +176,7 @@ export class LoadProjects extends Command.Service<LoadProjects>()('project-picke
   )
 }
 
-class LoadThread extends Command.Service<LoadThread>()('project-picker/Thread', { args: { threadId: Schema.String }, success: PickerMessage }) {
+export class LoadThread extends Command.Service<LoadThread>()('project-picker/Thread', { args: { threadId: Schema.String }, success: PickerMessage }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
@@ -219,25 +227,48 @@ export class AddProject extends Command.Service<AddProject>()('project-picker/Ad
   )
 }
 
+const chipBase = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 0.75,
+  maxWidth: '220px',
+  height: '28px',
+  paddingInline: 1,
+  borderWidth: 0,
+  borderStyle: 'solid',
+  borderRadius: 'md',
+  backgroundColor: 'transparent',
+  color: 'fg-muted',
+  font: 'inherit',
+  fontSize: 'sm',
+  cursor: 'pointer',
+  _hover: { backgroundColor: 'bg-hover', color: 'fg' },
+  _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
+  phone: { height: '44px', maxWidth: '160px' },
+} as const
+
+/** The New page's chooser on a phone: a bordered 44 px control, a raised surface and 13 px medium text. */
+const newPageChipBase = {
+  ...chipBase,
+  height: '44px',
+  minWidth: 0,
+  paddingInline: 1.5,
+  borderWidth: '1px',
+  borderColor: 'border',
+  backgroundColor: 'bg-raised',
+  boxShadow: 'raised',
+  color: 'fg',
+  fontWeight: 'medium',
+  // The row is 358 px on a 390 px phone: the two choosers and their 8 px gap fit, and the project's name is cut only once
+  // the row is really full (the project's chooser gives way before the machine's).
+  phone: { height: '44px', flexShrink: 100 },
+} as const
+
 const styles = {
-  chip: css.class({
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 0.75,
-    maxWidth: '220px',
-    height: '28px',
-    paddingInline: 1,
-    border: 0,
-    borderRadius: 'md',
-    backgroundColor: 'transparent',
-    color: 'fg-muted',
-    font: 'inherit',
-    fontSize: 'sm',
-    cursor: 'pointer',
-    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { height: '44px', maxWidth: '160px' },
-  }),
+  chip: css.class(chipBase),
+  newPageChip: css.class(newPageChipBase),
+  /** The project's picture inside the chooser: `ProjectMark` at 20 px, a step over its regular row size. */
+  chipMark: css.class({ flex: 'none', display: 'inline-flex', '& [data-project-mark]': { width: '20px', height: '20px' } }),
   quiet: css.class({ cursor: 'default', _hover: { backgroundColor: 'transparent', color: 'fg-muted' } }),
   positioner: css.class({
     margin: 0,
@@ -344,6 +375,38 @@ const styles = {
   /** The folder that tells two projects of the same name apart, muted after the name (VS Code's `index.ts · src/a`). */
   suffix: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs' }),
   path: css.class({ flex: 'none', maxWidth: '45%', color: 'fg-subtle', fontSize: 'xs' }),
+  /** The New page's recent projects as tiles: four across a 390 px sheet, wrapping so every one stays reachable. */
+  tiles: css.class({
+    display: 'grid',
+    gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+    gap: 0.5,
+    paddingInline: 0.5,
+    paddingBlock: 0.25,
+  }),
+  tile: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: 0.5,
+    minWidth: 0,
+    minHeight: '44px',
+    paddingBlock: 0.75,
+    paddingInline: 0.25,
+    borderRadius: 'md',
+    cursor: 'pointer',
+    userSelect: 'none',
+    outline: 'none',
+    '&[data-highlighted]': {
+      backgroundColor: 'bg-hover',
+      outlineWidth: '2px',
+      outlineStyle: 'solid',
+      outlineColor: 'focus',
+      outlineOffset: '-2px',
+    },
+    '&[aria-selected="true"]': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
+    phone: { minHeight: '44px' },
+  }),
+  tileLabel: css.class({ width: '100%', textAlign: 'center', fontSize: 'xs' }),
   icon: css.class({ flex: 'none', color: 'fg-muted' }),
   note: css.class({ margin: 0, paddingInline: 1.25, paddingBlock: 0.75, color: 'fg-subtle', fontSize: 'sm' }),
   error: css.class({ margin: 0, paddingInline: 1.25, paddingBlock: 0.75, color: 'danger-ink', fontSize: 'sm' }),
@@ -351,6 +414,8 @@ const styles = {
 
 const PickerModel = Schema.Struct({
   open: Schema.Boolean,
+  /** `threads.projectTiles`, read when the picker opens: large picture tiles for the New page's recent projects. */
+  projectTiles: Schema.Boolean,
   query: Schema.String,
   projects: Schema.Array(KnownProject),
   icons: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
@@ -370,6 +435,18 @@ type PickerModel = typeof PickerModel.Type
 /** Focus back on the control that opened an unseen picker (`returnFocus`), once the popup has closed. */
 const FocusElement = Command.make('project-picker/FocusElement', { args: { id: Schema.String } }, ({ id }) =>
   Effect.sync(() => document.getElementById(id)?.focus()).pipe(Effect.as(Component.noop)),
+)
+
+/** `threads.projectTiles` (`config.get`, read-only, one key): a server that cannot say keeps the rows. */
+const projectTilesKey = 'threads.projectTiles'
+const ConfiguredProjectTiles = Schema.Struct({ settings: Schema.Array(Schema.Struct({ value: Schema.Json })) })
+const readProjectTiles = Stream.fromEffect(
+  Effect.gen(function* () {
+    const answer = yield* KernelClient.use(client => client.invokeById('config.get', { keys: [projectTilesKey] }, { readOnly: true }))
+    const { settings } = yield* Schema.decodeUnknownEffect(ConfiguredProjectTiles)(answer)
+
+    return PickerMessage.LoadedProjectTiles({ projectTiles: settings[0]?.value === true })
+  }).pipe(Effect.catch(() => Effect.succeed(PickerMessage.LoadedProjectTiles({ projectTiles: false })))),
 )
 
 const PickerDef = Html.component({ name: 'ProjectPicker', props: PickerProps, model: PickerModel, message: PickerMessage, events: ProjectPickerEvents })
@@ -479,6 +556,7 @@ export const ProjectPickerNoDeps = PickerDef.make({
   init: $ => {
     const base = $.set({
       open: false,
+      projectTiles: false,
       query: '',
       projects: [],
       icons: {},
@@ -507,6 +585,9 @@ export const ProjectPickerNoDeps = PickerDef.make({
           ),
         )
       : false,
+    // The New page's picker follows threads.projectTiles: read once with the page, before it opens, so rows never flash first, the way the thread list reads
+    // threads.listSort. Add mode and a thread's quiet folder chip never ask.
+    $.props.mode === 'choose' && $.props.threadId === '' ? Subscription.make('project-tiles', readProjectTiles) : false,
   ],
   update: {
     Toggled: ($, { open }) => {
@@ -515,6 +596,7 @@ export const ProjectPickerNoDeps = PickerDef.make({
     },
     Loaded: ($, { projects, server, home, icons }) => $.evolve({ projects, server, home, icons }),
     LoadedThread: ($, { project }) => $.evolve({ threadProject: project, threadLoaded: true }),
+    LoadedProjectTiles: ($, { projectTiles }) => $.evolve({ projectTiles }),
     Typed: ($, { value }) => {
       const next = $.evolve({ query: value, error: '' })
       const request = browseRequest(value.trim())
@@ -607,6 +689,23 @@ export const ProjectPickerNoDeps = PickerDef.make({
           ),
       ]
     }
+    // The New page's search-empty view: its recent projects as large picture tiles (threads.projectTiles), while No
+    // folder, the server's folder, Browse and Clone stay rows around them in today's order. Typing returns to rows.
+    const showTiles = props.mode === 'choose' && !forThread && model.projectTiles && query === ''
+    const tileView = (combobox: Component.Headless.Parts<typeof Combobox>, row: Row) => {
+      const chosen = props.project !== '' && row.project === props.project
+      const label = row.suffix === '' ? row.label : `${row.label} · ${row.suffix}`
+      return combobox
+        .item({ element: h.div, value: row.value })
+        .class(styles.tile)
+        .attr('data-folder-option', row.value)
+        .attr('data-project-tile', row.project ?? '')
+        .attr('aria-selected', chosen ? 'true' : 'false')
+        .children(
+          ProjectMark.draw(h, { name: row.label, icon: model.icons[row.project ?? ''] ?? null, size: 'large' }),
+          h.span.class(classes(styles.tileLabel, truncate)).children(label),
+        )
+    }
     return Combobox(h, {
       key: 'project-picker',
       props: {
@@ -641,8 +740,29 @@ export const ProjectPickerNoDeps = PickerDef.make({
         Highlighted: () => undefined,
         Settled: () => undefined,
       },
-      view: combobox =>
-        h.span.children(
+      view: combobox => {
+        const renderedRows = rows.flatMap((row, index) => {
+          if (showTiles && row.project !== undefined) {
+            if (index > 0 && rows[index - 1]?.project !== undefined) return []
+            let end = index
+            while (end + 1 < rows.length && rows[end + 1]?.project !== undefined) end += 1
+            const tiles = rows.slice(index, end + 1)
+            const heading =
+              row.section !== '' && row.section !== rows[index - 1]?.section
+                ? [h.div.class(styles.heading).attr('aria-hidden', 'true').children(row.section)]
+                : []
+            return [
+              ...heading,
+              h.div
+                .class(styles.tiles)
+                .attr('role', 'group')
+                .attr('aria-label', row.section === '' ? undefined : row.section)
+                .children(...tiles.map(tile => tileView(combobox, tile))),
+            ]
+          }
+          return rowView(combobox, row, index)
+        })
+        const trigger =
           props.mode === 'add' && props.returnFocus !== undefined
             ? combobox
                 .trigger(h.button)
@@ -667,12 +787,26 @@ export const ProjectPickerNoDeps = PickerDef.make({
                   .attr('data-tip', forThread ? 'Pick a folder for this thread' : chosen === '' ? 'A plain chat: no folder' : chosen)
                   .attr('data-tip-side', 'top')
                   .attr('data-project-chip', chosen)
-                  .class(styles.chip)
+                  .class(props.newPage === true ? styles.newPageChip : styles.chip)
                   .children(
-                    h.span.class(iconMasks.folder).attr('aria-hidden', 'true'),
+                    props.newPage === true && chosen !== ''
+                      ? h.span.class(styles.chipMark).children(ProjectMark.draw(h, { name: triggerLabel, icon: model.icons[chosen] ?? null }))
+                      : h.span.class(iconMasks.folder).attr('aria-hidden', 'true'),
                     h.span.class(truncate).children(triggerLabel),
                     h.span.class(iconMasks.chevronDown).attr('aria-hidden', 'true'),
-                  ),
+                  )
+        const target =
+          props.mode === 'choose' && !forThread
+            ? trigger
+                .attr(projectTargetAttribute, 'choose')
+                .dropTarget(projectDropTarget('copy'))
+                .on('drop', drop => {
+                  const path = readProjectDrop(drop)?.paths[0]
+                  return path !== undefined && model.projects.some(project => project.path === path) ? PickerMessage.Picked({ value: pick(path) }) : undefined
+                })
+            : trigger
+        return h.span.children(
+          target,
           combobox.backdrop(h.div.class(sheetBackdrop)),
           combobox.positioner(h.div.class(styles.positioner)).children(
             combobox
@@ -697,7 +831,7 @@ export const ProjectPickerNoDeps = PickerDef.make({
                   // A typed path is added with Enter (the highlighted row is the open folder's own): the field says so.
                   props.mode === 'add' && h.span.class(styles.enterHint).attr('aria-hidden', 'true').children('Enter to add'),
                 ),
-                combobox.list(h.div.class(styles.list)).children(...rows.flatMap((row, index) => rowView(combobox, row, index))),
+                combobox.list(h.div.class(styles.list)).children(...renderedRows),
                 rows.length === 0 &&
                   model.error === '' &&
                   h.p.class(styles.note).children(isTypedPath(model.query.trim()) ? 'Reading folders…' : 'No project matches.'),
@@ -707,7 +841,8 @@ export const ProjectPickerNoDeps = PickerDef.make({
                 model.error !== '' && h.p.class(styles.error).attr('role', 'alert').children(model.error),
               ),
           ),
-        ),
+        )
+      },
     })
   },
 })

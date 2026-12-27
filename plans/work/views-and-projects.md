@@ -1,3 +1,11 @@
+---
+work: plan
+id: jag9c61d
+workstream: rcjhw814
+short: Views
+audience: internal
+---
+
 # Views and project scope in the web shell (2026-12-17)
 
 Status: `DECIDED` (owner, 2026-12-16/17, after mockup rounds A → B9 and M1); views `REJECTED` 2026-12-18 (VP18): only project scope remains, and the layout carries the bubbles.

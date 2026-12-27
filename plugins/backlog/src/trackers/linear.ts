@@ -28,7 +28,12 @@ const LinearIssue = Schema.Struct({
   inverseRelations: Schema.Struct({ nodes: Schema.Array(Schema.Struct({ type: Schema.String, issue: Schema.Struct({ identifier: Schema.String }) })) }),
 })
 
-const IssuesData = Schema.Struct({ issues: Schema.Struct({ nodes: Schema.Array(LinearIssue) }) })
+const IssuesData = Schema.Struct({
+  issues: Schema.Struct({
+    pageInfo: Schema.Struct({ hasNextPage: Schema.Boolean, endCursor: Schema.NullOr(Schema.String) }),
+    nodes: Schema.Array(LinearIssue),
+  }),
+})
 const StatesData = Schema.Struct({
   issue: Schema.Struct({
     id: Schema.String,
@@ -41,12 +46,19 @@ const UpdateData = Schema.Struct({ issueUpdate: Schema.Struct({ success: Schema.
 const envelope = <S extends Schema.Top>(data: S) =>
   Schema.Struct({ data: Schema.optionalKey(Schema.NullOr(data)), errors: Schema.optionalKey(Schema.Array(Schema.Struct({ message: Schema.String }))) })
 
+/** Issues read per source per sync, as for GitHub: a read that stops here says it is not complete. */
+const linearReadLimit = 10_000
+
 /**
  * The four documents this tracker sends, exported as they are written so a test validates them against Linear's own SDL
  * (`test/linear-schema.test.ts`) instead of against a copy of them.
+ *
+ * 25 issues a page: Linear refuses a request above 10,000 points and counts 50 children for each nested list, so one
+ * issue here costs about 290 (linear.app/developers/rate-limiting, read 2026-12-26).
  */
-export const linearIssuesQuery = `query Issues($team: String!) {
-  issues(first: 250, filter: { team: { key: { eq: $team } } }) {
+export const linearIssuesQuery = `query Issues($team: String!, $after: String) {
+  issues(first: 25, after: $after, filter: { team: { key: { eq: $team } } }) {
+    pageInfo { hasNextPage endCursor }
     nodes { identifier url title description updatedAt state { type } labels { nodes { name } }
       comments { nodes { id body createdAt user { name } } }
       inverseRelations { nodes { type issue { identifier } } } }
@@ -81,7 +93,7 @@ const toIssue = (issue: typeof LinearIssue.Type): TrackerIssue => ({
 export const makeLinearTracker = Effect.fn('linear tracker make')(function* (options: { readonly resolveSecret: ResolveSecret | undefined }) {
   const client = yield* HttpClient.HttpClient
 
-  const call = <S extends Schema.Top>(source: TrackerSource, query: string, variables: Record<string, string>, data: S) =>
+  const call = <S extends Schema.Top>(source: TrackerSource, query: string, variables: Record<string, string | null>, data: S) =>
     Effect.gen(function* () {
       const fail = (message: string, hint: string) => new TrackerFailure({ source: source.id, message, hint })
       if (source.token === undefined)
@@ -123,13 +135,24 @@ export const makeLinearTracker = Effect.fn('linear tracker make')(function* (opt
 
   const fetch = (source: TrackerSource) =>
     Effect.gen(function* () {
-      const data = yield* call(source, linearIssuesQuery, { team: yield* teamOf(source) }, IssuesData)
+      const team = yield* teamOf(source)
+      const nodes: Array<typeof LinearIssue.Type> = []
+      let after: string | null = null
+      let more = true
+      while (more && nodes.length < linearReadLimit) {
+        const page: typeof IssuesData.Type = yield* call(source, linearIssuesQuery, { team, after }, IssuesData)
+        nodes.push(...page.issues.nodes)
+        const next: string | null = page.issues.pageInfo.endCursor
+        // A next page without a new cursor cannot be asked for: stop, and `more` keeps the read from counting as complete.
+        if (page.issues.pageInfo.hasNextPage && (next === null || next === after)) break
+        more = page.issues.pageInfo.hasNextPage
+        after = next
+      }
 
       const labels = source.labels ?? []
       return {
-        // Every page was read (the client fails rather than stopping short), so the label filter is the only narrowing.
-        complete: labels.length === 0,
-        issues: data.issues.nodes.filter(issue => labels.every(label => issue.labels.nodes.some(each => each.name === label))).map(toIssue),
+        complete: !more && labels.length === 0,
+        issues: nodes.filter(issue => labels.every(label => issue.labels.nodes.some(each => each.name === label))).map(toIssue),
       }
     })
 

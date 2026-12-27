@@ -43,7 +43,7 @@ describe('web: owner round 33 dock fixes', () => {
           yield* seeAttached(page, '[data-wb-menu-popover] [role="menu"]')
           const keysOf = (entry: string) =>
             Effect.promise(() => page.locator(`[data-wb-menu-popover] [role="menu"] ${entry}`).first().getAttribute('data-wb-keys'))
-          assert.match((yield* keysOf('[data-wb-action="zen"]')) ?? '', /Z$/u, 'an entry prints its key')
+          assert.match((yield* keysOf('[data-wb-action="focus"]')) ?? '', /Z$/u, 'an entry prints its key')
           assert.match((yield* keysOf('[data-wb-preset="Write"]')) ?? '', /2$/u, 'a saved layout prints its number')
           yield* seeAttached(page, '[data-wb-preset="Write"][aria-checked="true"]')
           yield* paths.shoot(page, 'dock-r33/group-menu-desktop.png')

@@ -13,6 +13,7 @@ import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
 import { branchMapCounts, branchMapRead } from '../src/contracts.ts'
 import { branchMapPlugin } from '../src/index.ts'
+import { countsOf } from '../src/model.ts'
 
 /**
  * `branchMap.read` joins four owners' reads. These fixtures stand in for the workspace, runs, agent-loop and
@@ -55,6 +56,7 @@ const log = (vcs: 'jj' | 'git'): LogOutput => ({
   truncated: false,
   landmarks: [{ id: 'trunk', label: 'main', changeId: 'change-aa01' }],
   checkout: { kind: 'root', name: 'default', repository: '/repo' },
+  workspaceRemoved: null,
   revisions: [
     revision('aa01', 'root', 300, { immutable: true, bookmarks: [{ name: 'main', remote: null }] }),
     revision('ab01', 'aa01', 390, { workspaces: workspace('t-ask', 'Palette row plate') }),
@@ -339,6 +341,22 @@ describe('branchMap.read', () => {
         [true, true, true, true],
         'the work view, the landed working copies and both sides of the trunk count',
       )
+    }),
+  )
+
+  // 2026-12-27: each count listed both sides of the trunk, up to 500 revisions each, and dropped them.
+  it.effect('counts without reading how far the trunk is from its remote, and says the same as the map', () =>
+    Effect.gen(function* () {
+      const asked: Array<typeof vcsLog.input.Type> = []
+      yield* TestClock.setTime(now)
+      const kernel = yield* makeKernel([ownersPlugin({ vcs: 'jj', owners: ['runs', 'questions', 'landing'], behind: 2, asked }), branchMapPlugin()])
+      const counts = yield* kernel.invoke(branchMapCounts, {})
+      assert.deepStrictEqual(
+        asked.filter(input => input.revset?.includes('main@origin..') === true || input.revset?.includes('..main@origin') === true),
+        [],
+      )
+      assert.lengthOf(asked, 2, 'the work view and the landed working copies')
+      assert.deepStrictEqual(counts, countsOf(yield* kernel.invoke(branchMapRead, {})))
     }),
   )
 

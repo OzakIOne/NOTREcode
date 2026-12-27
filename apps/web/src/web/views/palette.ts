@@ -1,3 +1,4 @@
+import { SearchPin } from '@notrecode/runtime-contracts/search-pin'
 import { pageCode } from '@notrecode/web-plugin/page-part'
 import { PaletteCommand } from '@notrecode/web-plugin/palette-command'
 import { Effect, Schema } from 'effect'
@@ -149,6 +150,8 @@ export const PaletteContext = Schema.Struct({
   pluginsLoaded: Schema.Boolean,
   /** How many phone quick actions are bound (`web.quickActions`); a row action names the slots taken before it runs. */
   boundQuickActions: Schema.optionalKey(Schema.Number),
+  /** The results pinned to the top of Search (`web.searchPins`), in order. */
+  searchPins: Schema.optionalKey(Schema.Array(SearchPin)),
   /** The views removed from a rail's strip, each offered as Show <view>; absent or empty when there is none. */
   hiddenViews: Schema.optionalKey(Schema.Array(Schema.Struct({ panel: Schema.String, title: Schema.String }))),
 })
@@ -171,6 +174,8 @@ export interface PaletteRow {
   readonly description: string
   readonly keywords: string
   readonly action: PaletteAction
+  /** What a pin of this row is stored under (`web.searchPins`); absent on a row that cannot be pinned. */
+  readonly pin?: string
   /** The heading the row sits under: consecutive rows of one group share it. */
   readonly group: string
   /** The noun at the row's right edge (`Thread`, `Command`), from the row's contributor. */

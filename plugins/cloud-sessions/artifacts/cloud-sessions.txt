@@ -1,0 +1,6 @@
+$ notre cloud sessions
+cloud-1 · codex · unsure · account codex-1 · github.com/someone/app · main
+  session <id-1> · message <id-2>
+  Codex lost its connection while it sent the message.
+  tokens unknown
+  next: Check first, the message may have arrived: run `codex resume <id-1> --cloud` signed in as codex-1, then `notre cloud check cloud-1 --found <running|ended|not-there>`. Nothing is sent again by itself.

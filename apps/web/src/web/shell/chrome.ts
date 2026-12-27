@@ -90,6 +90,16 @@ export const shellStyles = {
       },
       // The open drawer's head starts under the band: the band takes the drawer's colour.
       '&[data-sidebar="open"]::before': { backgroundColor: 'bg-sidebar' },
+      // On an open thread the folding phone bar (`phone-nav.ts`, `data-phone-bar-over`) keeps the folded strip's row and
+      // draws its open 56 px 24 px over the page: the toast, in the app row above the bar, rides up with the open bar
+      // and returns as it folds (transform only, as the composer does). When the bar steps aside for the keyboard, no lift.
+      '&:has(#phone-nav[data-phone-bar-over]) #toast': {
+        transitionProperty: 'transform',
+        transitionDuration: 'slow',
+        transitionTimingFunction: 'drawer',
+      },
+      '&:has(#phone-nav[data-phone-bar-over]:not([data-hidden])):not(:has(#thread-view :is(textarea, input:not([type="checkbox"], [type="radio"]), [contenteditable]:not([contenteditable="false"]), form button):focus)):not(:has(#search-screen :is(textarea, input:not([type="checkbox"], [type="radio"]), [contenteditable]:not([contenteditable="false"])):focus)) #toast':
+        { transform: 'translateY(-24px)', transitionDuration: 'fast' },
     },
   }),
   drawerOnly: css.class({ display: 'none', phone: { display: 'inline-flex' } }),

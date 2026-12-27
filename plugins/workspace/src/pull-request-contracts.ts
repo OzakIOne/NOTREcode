@@ -27,6 +27,8 @@ export class PullRequestRefused extends Schema.TaggedError<PullRequestRefused>()
   message: Schema.String,
   /** The one next step in the user's words: a command, a config key, or the pull request already open. */
   hint: Schema.String,
+  /** What is missing, for a caller that tells these apart; absent when the forge or the repository refused otherwise. */
+  reason: Schema.optionalKey(Schema.Literals(['noToken', 'notRepository', 'noRemote', 'notFound'])),
 }) {}
 
 /** The alias a `secret:ALIAS` reference names, for a hint that names the command. */

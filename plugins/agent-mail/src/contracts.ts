@@ -69,7 +69,11 @@ export const Mail = Schema.Struct({
 export type Mail = typeof Mail.Type
 
 /** What a send answers: the mail without its body, which the sender has just written. */
-export const SentMail = Mail.mapFields(Struct.omit(['body']))
+export const SentMail = Schema.Struct({
+  ...Struct.omit(Mail.fields, ['body']),
+  /** The title of the thread it went to, so a sender who named it by a short id sees which one that was. */
+  title: Schema.optionalKey(Schema.String),
+})
 export type SentMail = typeof SentMail.Type
 
 export class MailRefused extends Schema.TaggedError<MailRefused>()('MailRefused', {
@@ -91,7 +95,7 @@ export const agentsSend = defineOperation({
   kind: 'mutation',
   exposure: ['default'],
   description:
-    'Sends a message to another agent: `to` is `agent:<id>` (its mailbox thread), `thread:<id>`, `run:<id>`, `human:<id>` (their inbox) or a shared agent `notre://…/agent/<name>` of a peer. The message is posted to the recipient’s thread and, with `wake` (default true), its turn reads it at the next model call (a new turn starts when none runs). To answer a message, pass `replyTo` with its id and omit `to`: the reply goes to the thread it came from, or is pushed back to the peer that sent it (its reply address). A shared agent is used two ways: `via: loop` (default) runs its turn over this installation’s thread, `via: peer` sends the mail to the peer’s own mailbox through a plain `peers.call agents.send` carrying a reply address, so the peer’s answer is pushed back here. It answers the mail’s id and state without its body. Follow delivery with agents.mail (queued → delivered → read → answered). Mail exchanges are bounded: too many hops or messages are refused. To name a thread in `body`, write `thread:<id>` (a run: `run:<id>`) draws its chip; a bare id becomes one only when it resolves. Runs only when the user or an agent asked.',
+    'Sends a message to another agent: `to` is `agent:<id>` (its mailbox thread), `thread:<id>`, `run:<id>`, `human:<id>` (their inbox) or a shared agent `notre://…/agent/<name>` of a peer. A thread id and `replyTo` may be shortened to 8 or more characters that name exactly one. The message is posted to the recipient’s thread and, with `wake` (default true), its turn reads it at the next model call (a new turn starts when none runs). To answer a message, pass `replyTo` with its id and omit `to`: the reply goes to the thread it came from, or is pushed back to the peer that sent it (its reply address). A shared agent is used two ways: `via: loop` (default) runs its turn over this installation’s thread, `via: peer` sends the mail to the peer’s own mailbox through a plain `peers.call agents.send` carrying a reply address, so the peer’s answer is pushed back here. It answers the mail’s id and state without its body. Follow delivery with agents.mail (queued → delivered → read → answered). Mail exchanges are bounded: too many hops or messages are refused. To name a thread in `body`, write `thread:<id>` (a run: `run:<id>`) draws its chip; a bare id becomes one only when it resolves. Runs only when the user or an agent asked.',
   input: Schema.Struct({
     to: Schema.optionalKey(Schema.NonEmptyString).annotate({ description: 'Recipient address; omit when replying (replyTo).' }),
     body: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(20_000)),
@@ -151,6 +155,7 @@ export const agentsMail = defineOperation({
 export const agentsMailWatch = defineOperation({
   id: 'agents.mail.watch',
   kind: 'subscription',
+  onGenerationChange: 'restart',
   exposure: ['default'],
   description:
     'Follows messages between agents: first the current state of `id` (when given), then every change (sent, delivered, read, answered, refused) made in this process, filtered by `id` or `thread`. Read-only.',

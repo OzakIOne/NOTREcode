@@ -1,6 +1,9 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { rolldown } from 'rolldown'
+import { type Plugin, rolldown } from 'rolldown'
+
+/** The step our page is built with. A path, never a dependency: the SDK does not depend on the app. */
+const pageStep = new URL('../../../apps/web/src/pure-contract-calls.ts', import.meta.url).href
 
 /**
  * What a page that imports `@notrecode/sdk/client` downloads, minified and gzipped (README, "Browser bundle"). Measured
@@ -102,34 +105,41 @@ import { rolldown } from 'rolldown'
 // leaves from (the line itself is `transport/read-line`, which this client does not import). On the M4 main is 84 158 and
 // this 84 379; the m1 gate read 84 468. No new module in the chunk, and the client decodes both frames, so no lazy split
 // applies: ~130 B headroom.
+// This is the published client, bundled without the step of our page: a page of somebody else carries the help texts.
 const budgetGzipBytes = 84_600
+
+// The same client built the way our page is (`pureContractCalls`): the help texts of operations and their fields stay on
+// the server. Measured 73 713 B gz on 2026-12-27, with ~700 B of room for ordinary growth.
+const pageBudgetGzipBytes = 74_400
 
 const gzipBytes = (text: string) =>
   Effect.promise(() => new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).pipe(
     Effect.map(buffer => buffer.byteLength),
   )
 
-const bundleClient = Effect.acquireUseRelease(
-  Effect.promise(() =>
-    rolldown({
-      input: `${import.meta.dirname}/../src/remote.ts`,
-      platform: 'browser',
-      // A page entry can share its bundled Effect runtime with deferred chunks, without a separate initial façade.
-      preserveEntrySignatures: 'allow-extension',
-      resolve: { conditionNames: ['browser', 'import', 'module', 'default'] },
-      logLevel: 'silent',
-    }),
-  ),
-  bundle => Effect.promise(() => bundle.generate({ format: 'esm', minify: true })),
-  bundle => Effect.promise(() => bundle.close()),
-)
+const bundleClient = (plugins: ReadonlyArray<Plugin>) =>
+  Effect.acquireUseRelease(
+    Effect.promise(() =>
+      rolldown({
+        plugins: [...plugins],
+        input: `${import.meta.dirname}/../src/remote.ts`,
+        platform: 'browser',
+        // A page entry can share its bundled Effect runtime with deferred chunks, without a separate initial façade.
+        preserveEntrySignatures: 'allow-extension',
+        resolve: { conditionNames: ['browser', 'import', 'module', 'default'] },
+        logLevel: 'silent',
+      }),
+    ),
+    bundle => Effect.promise(() => bundle.generate({ format: 'esm', minify: true })),
+    bundle => Effect.promise(() => bundle.close()),
+  )
 
 describe('@notrecode/sdk/client browser bundle', () => {
   it.effect(
     'stays under its gzip budget, without XState',
     () =>
       Effect.gen(function* () {
-        const built = yield* bundleClient
+        const built = yield* bundleClient([])
         const chunks = built.output.filter(file => file.type === 'chunk')
         const [chunk] = chunks.filter(file => file.isEntry)
         if (chunk === undefined) return assert.fail('the bundler emitted no entry')
@@ -158,6 +168,24 @@ describe('@notrecode/sdk/client browser bundle', () => {
         )
       }),
     // A real rolldown build of the client and every contract it imports; ~1 s on an M-series laptop.
+    15_000,
+  )
+
+  it.effect(
+    'stays under its gzip budget as our page builds it, without the help texts',
+    () =>
+      Effect.gen(function* () {
+        const { pureContractCalls }: { readonly pureContractCalls: () => Plugin } = yield* Effect.promise(() => import(/* @vite-ignore */ pageStep))
+        const built = yield* bundleClient([pureContractCalls()])
+        const chunk = built.output.find(file => file.type === 'chunk' && file.isEntry)
+        if (chunk?.type !== 'chunk') return assert.fail('the bundler emitted no entry')
+        const gzip = yield* gzipBytes(chunk.code)
+        assert.isAtMost(
+          gzip,
+          pageBudgetGzipBytes,
+          `the page's client is ${gzip} B gzip, over its ${pageBudgetGzipBytes} B budget: find what got in before raising it`,
+        )
+      }),
     15_000,
   )
 })

@@ -102,6 +102,36 @@ out=$(LAND_WORK_ITEMS="apart=3kq7m2xd" land_lines 'gates() { git commit -q --all
 check "nor is one with a work stamp, or with a commit of the gate on top" 'git -C "$W" log --format=%B origin/main..HEAD | grep -qx "Work-Item: 3kq7m2xd" && says apart READY && says s2 READY && [ "$(staged)" = "apart s1a s1b s2 chore(derived): x" ]'
 fi
 
+if want merge; then
+# The merge resolves the file differently from both parents. A repair follows it.
+git checkout -q -b merged main
+git merge -q --no-ff --no-commit s2 || exit 1
+echo resolved >src/stack.ts; commit resolved
+merge=$(git rev-parse HEAD)
+git branch exact
+echo fix >repair; commit repair
+tip=$(git rev-parse HEAD)
+git branch swapped "$(git commit-tree HEAD^{tree} -p s2 -p main -m swapped)"
+git push -q origin merged exact swapped
+out=$(land_lines 'carry_change_ids() { return 1; }' exact)
+check "a merge keeps its sha without carrying change ids" 'says exact READY && echo "$out" | grep -qx "LANDED direct $merge"'
+out=$(land_lines '' merged)
+check "the resolved tree and its repair reach the push unchanged" 'echo "$out" | grep -qx "LANDED direct $tip" && git -C "$W" merge-base --is-ancestor "$merge" HEAD && [ "$(cat "$W/src/stack.ts")" = resolved ]'
+check "main counts the merge and repair, and sees the resolution" '[ "$(git rev-list --first-parent --count main..merged)" = 2 ] && git diff-tree --diff-merges=first-parent --no-commit-id --name-only -r exact | grep -qx src/stack.ts'
+check "reverting the repair and merge against first parents restores main" '(git checkout -q --detach merged && git revert --no-edit -m 1 merged && git revert --no-edit -m 1 exact && git diff --quiet main HEAD)'
+out=$(land_lines '' swapped)
+check "main as the second parent is refused" 'says swapped "CONFLICTS .*$(git rev-parse swapped).*$(git rev-parse main)"'
+out=$(land_lines '' apart merged)
+check "a merge waits behind a peer while the ordinary line stages" 'says merged PEER_CONFLICT && says apart READY && [ "$(staged)" = apart ]'
+out=$(LAND_STACK_BASE=$(git rev-parse apart) land_lines '' merged)
+check "a merge drops a speculative base" 'echo "$out" | grep -q "^UNSTACKED " && echo "$out" | grep -qx "LANDED direct $tip"'
+out=$(land_lines 'gates() { git checkout -q -B _lander origin/s2; }' exact)
+check "keeping every non-merge commit without the merge stops the push" 'says exact "HOST_FAILED .*merge" && ! echo "$out" | grep -q "^LANDED "'
+git checkout -q main; echo moved >advance; commit advance; git push -q origin main
+out=$(land_lines '' merged)
+check "moved main names the merge and the new required first parent" 'says merged "CONFLICTS .*$merge.*$(git rev-parse main)" && ! says merged READY'
+fi
+
 if want moved; then
 # Main moves under the stack: every commit is rewritten, still once.
 git checkout -q main; echo moved >README.md; commit moved; git push -q origin main

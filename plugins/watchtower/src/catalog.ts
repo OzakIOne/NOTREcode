@@ -37,6 +37,7 @@ const projectIds = [
   'joelclaw',
   'musubi',
   'tern',
+  'fabric',
 ] as const
 export type ProjectId = (typeof projectIds)[number] | 'notrecode'
 
@@ -70,7 +71,7 @@ const no = (evidence: string): Curated => ['no', evidence]
  * temporal-agent-harness,paseo,cmux,emdash,happier,orca,paradev,rat-stack,mischief,peons,rat-king,joelclaw}, <dshfiles>,
  * the DSH packages installed with the harness, the changelogs each checkout ships (t3code `docs/user/workflows.md`, opencode
  * `CHANGELOG.md`, claude-code `CHANGELOG.md`, pi `packages/coding-agent/CHANGELOG.md`, codex once its changelog moved to the
- * releases page) and the public docs of Conductor, Cursor, Zed, Amp, Delta, Factory, boat.dev and jj-musubi. plans/15-inspiration.md
+ * releases page) and the public docs of Conductor, Cursor, Zed, Amp, Delta, Factory, boat.dev, jj-musubi and Fabric. plans/15-inspiration.md
  * says what to take from each. A status nobody verified is left out (rendered `?`), never guessed; a cell naming a commit or date was read at
  * that commit or that day, not inferred.
  */
@@ -822,6 +823,7 @@ export const catalog: ReadonlyArray<CatalogFeature> = [
       cursor: yes('docs/plugins'),
       symphony: partial('optional spec extensions; no plugin system'),
       tern: yes('sandboxed Luau plugins with a host half and a window half: blocks, lenses, commands, keys, themes, Carly tools (app/tern-plugins)'),
+      fabric: partial('the site is built from about 60 plugins, read mostly by name (stevekrouse.com version 623, 2026-12-27)'),
     },
   },
   {
@@ -839,6 +841,7 @@ export const catalog: ReadonlyArray<CatalogFeature> = [
       pi: partial('chord: plugins reload host by host'),
       'claude-code': no('not in --help'),
       codex: no('not in --help'),
+      fabric: yes('apps are swapped without a deploy; versions by file hash, going back adds a version (stevekrouse.com version 623, 2026-12-27)'),
     },
   },
   {
@@ -1298,6 +1301,7 @@ export const catalog: ReadonlyArray<CatalogFeature> = [
       happier: yes('self-hosted relay server'),
       paperclip: yes('Docker, cloud deploy docs'),
       tern: partial('`tern remote serve` runs the daemon on a server; no hosted team deployment'),
+      fabric: yes('apps run on Cloudflare Workers, each with its own database (stevekrouse.com version 623, 2026-12-27)'),
     },
   },
   {
@@ -1692,6 +1696,7 @@ export const catalog: ReadonlyArray<CatalogFeature> = [
       notrecode: yes(
         'plugins/federation-discovery: signed publish/search/revoke over the signed peer channel, TTL, per-peer verification; off by default (VT16)',
       ),
+      fabric: partial('an app is found from its address and offers versions, source and data; nothing is signed (protocol page, 2026-12-27)'),
     },
   },
   {

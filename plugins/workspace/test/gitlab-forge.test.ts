@@ -69,7 +69,7 @@ describe('GitLab forge adapter', () => {
     Effect.gen(function* () {
       const gitlab = yield* fakeGitLab()
       const client = yield* HttpClient.HttpClient
-      const target = yield* ForgeSelection.of({ remote: 'git@gitlab.example:grp/proj.git', apiBase: `${gitlab.baseUrl}/api/v4` })
+      const target = yield* ForgeSelection.of({ remote: 'git@gitlab.example:grp/proj.git', settings: { gitlab: { apiBase: `${gitlab.baseUrl}/api/v4` } } })
       if (target.forge !== 'gitlab') assert.fail('a self-hosted host in the setting must pick GitLab')
       assert.strictEqual(target.project, 'grp/proj')
       const forge = makeGitLabForge({ project: target.project, secret: 'secret:GITLAB', client, apiBase: target.apiBase })
@@ -106,12 +106,12 @@ describe('GitLab forge adapter', () => {
 
   it.effect('picks GitLab by the remote host: gitlab.com needs no setting, GitHub stays GitHub, a subgroup is one path', () =>
     Effect.gen(function* () {
-      assert.deepStrictEqual(yield* ForgeSelection.of({ remote: 'https://gitlab.com/grp/proj.git', apiBase: undefined }), {
+      assert.deepStrictEqual(yield* ForgeSelection.of({ remote: 'https://gitlab.com/grp/proj.git', settings: {} }), {
         forge: 'gitlab',
         apiBase: 'https://gitlab.com/api/v4',
         project: 'grp/proj',
       })
-      assert.deepStrictEqual(yield* ForgeSelection.of({ remote: 'git@github.com:example/project.git', apiBase: undefined }), {
+      assert.deepStrictEqual(yield* ForgeSelection.of({ remote: 'git@github.com:example/project.git', settings: {} }), {
         forge: 'github',
         apiBase: undefined,
         owner: 'example',
@@ -120,7 +120,10 @@ describe('GitLab forge adapter', () => {
 
       const gitlab = yield* fakeGitLab()
       const client = yield* HttpClient.HttpClient
-      const target = yield* ForgeSelection.of({ remote: 'https://gitlab.example/grp/sub/proj.git', apiBase: `${gitlab.baseUrl}/api/v4` })
+      const target = yield* ForgeSelection.of({
+        remote: 'https://gitlab.example/grp/sub/proj.git',
+        settings: { gitlab: { apiBase: `${gitlab.baseUrl}/api/v4` } },
+      })
       if (target.forge !== 'gitlab') assert.fail('a self-hosted host in the setting must pick GitLab')
       const forge = makeGitLabForge({ project: target.project, secret: 'secret:GITLAB', client, apiBase: target.apiBase })
       yield* forge.list({})
@@ -135,7 +138,7 @@ describe('GitLab forge adapter', () => {
     Effect.gen(function* () {
       const gitlab = yield* fakeGitLab({ merged: true })
       const client = yield* HttpClient.HttpClient
-      const target = yield* ForgeSelection.of({ remote: 'git@gitlab.example:grp/proj.git', apiBase: `${gitlab.baseUrl}/api/v4` })
+      const target = yield* ForgeSelection.of({ remote: 'git@gitlab.example:grp/proj.git', settings: { gitlab: { apiBase: `${gitlab.baseUrl}/api/v4` } } })
       if (target.forge !== 'gitlab') assert.fail('a self-hosted host in the setting must pick GitLab')
       const forge = makeGitLabForge({ project: target.project, secret: 'secret:GITLAB', client, apiBase: target.apiBase })
       assert.deepStrictEqual(
@@ -147,10 +150,10 @@ describe('GitLab forge adapter', () => {
 
   it.effect('refuses a host that is neither a public forge nor in the setting, and names the setting', () =>
     Effect.gen(function* () {
-      const refused = yield* Effect.result(ForgeSelection.of({ remote: 'git@code.example:grp/proj.git', apiBase: undefined }))
+      const refused = yield* Effect.result(ForgeSelection.of({ remote: 'git@code.example:grp/proj.git', settings: {} }))
       if (refused._tag !== 'Failure') assert.fail('an unknown host must refuse')
       assert.include(refused.failure.message, 'code.example')
-      assert.include(refused.failure.hint, 'notre config set workspace.pullRequests.apiBase')
+      assert.include(refused.failure.hint, 'notre config set workspace.pullRequests.gitlab.apiBase')
       assert.include(refused.failure.hint, 'https://code.example/api/v4')
     }),
   )
@@ -159,7 +162,7 @@ describe('GitLab forge adapter', () => {
     Effect.gen(function* () {
       const gitlab = yield* fakeGitLab()
       const client = yield* HttpClient.HttpClient
-      const target = yield* ForgeSelection.of({ remote: 'git@gitlab.example:grp/proj.git', apiBase: `${gitlab.baseUrl}/api/v4` })
+      const target = yield* ForgeSelection.of({ remote: 'git@gitlab.example:grp/proj.git', settings: { gitlab: { apiBase: `${gitlab.baseUrl}/api/v4` } } })
       if (target.forge !== 'gitlab') assert.fail('a self-hosted host in the setting must pick GitLab')
       const forge = makeGitLabForge({ project: target.project, secret: 'secret:GITLAB', client, apiBase: target.apiBase })
       const result = yield* Effect.result(forge.list({}))

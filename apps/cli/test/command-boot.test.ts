@@ -202,7 +202,8 @@ describe('the boot set a hand-written command derives', () => {
       const { builtinOperations } = yield* Effect.promise(() => import('../src/exposed/builtin-operations.gen.ts'))
       const row = builtinOperations.find(each => each.operation === 'workstream.history')
       assert.isDefined(row, 'workstream.history is exposed')
-      assert.deepStrictEqual([...(row.builtins ?? [])].toSorted(), ['plugin-manager', 'runs', 'workstream'])
+      // The members plugin leaves out the asks the caller does not read.
+      assert.deepStrictEqual([...(row.builtins ?? [])].toSorted(), ['members', 'plugin-manager', 'runs', 'workstream'])
       // A read that reports `kinds it could not read` fans out over the seam implementations other plugins register: a
       // narrowed boot would report every contributor it left out as unavailable, so it never narrows.
       for (const operation of ['leftovers.list', 'activity.list']) {
@@ -310,8 +311,9 @@ describe('a narrowed hand-written boot answers like the full one', () => {
         const result = yield* compared(each)
         assert.deepStrictEqual(result.narrowed, result.full, `notre ${each.command.join(' ')} answers the same`)
         assert.isBelow(result.narrowedIds.length, result.fullIds.length, `notre ${each.command.join(' ')} boots fewer built-ins`)
-        // Every entry its row derived is up; the boot may add one a derived entry requires.
-        for (const id of result.only) assert.include(result.narrowedIds, id, `${id} was derived but not booted`)
+        // Every derived entry the installation has on is up; the boot may add one a derived entry requires.
+        for (const id of result.only.filter(derived => result.fullIds.includes(derived)))
+          assert.include(result.narrowedIds, id, `${id} was derived but not booted`)
       }
     }),
   )

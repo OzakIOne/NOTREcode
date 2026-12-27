@@ -1,7 +1,7 @@
 import { Host } from '@notrecode/host'
 import { Reveal } from '@notrecode/host/reveal'
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, localParticipant, withInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, localParticipant, Participants, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -594,7 +594,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
       ) =>
         Effect.gen(function* () {
           const caller = (yield* CurrentInvocation).participant
-          if (caller.kind !== 'human')
+          if (!Participants.actsAsPerson(caller))
             return {
               ready: new Map<string, string>(),
               refused: new Map(input.ids.map(id => [id, refusedToAgent.message])),

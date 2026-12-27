@@ -47,6 +47,12 @@ describe('WorkstreamCheck.run', () => {
     assert.deepStrictEqual(WorkstreamCheck.run({ files: [stream, phase, plan(['- [ ] A ^aaaa0001'])] }), [])
   })
 
+  it('fails on ids in a file without the header of a work file, and leaves a fenced example alone', () => {
+    const loose = { path: 'plans/work/loose.md', text: ['# Loose', '', '- [ ] Zoom ^aaaa0001', '- [ ] Pan ^aaaa0002 state:open'].join('\n') }
+    const example = { path: 'plans/work/format.md', text: ['# Format', '```md', '- [ ] Zoom ^aaaa0003', '```', '- [ ] no id'].join('\n') }
+    assert.deepStrictEqual(rules(WorkstreamCheck.run({ files: [stream, loose, example] })), [['ids-without-header', 'plans/work/loose.md', 3]])
+  })
+
   it('fails on duplicated ids, dangling references, a phase of another workstream and a malformed file, in a fixed order', () => {
     const other = { path: 'plans/work/ops.md', text: doc(['work: workstream', 'id: ws000002'], ['- [ ] A again ^aaaa0001']) }
     const foreignPhase = { path: 'plans/work/ops-1.md', text: doc(['work: phase', 'id: ph000009', 'workstream: ws000002']) }

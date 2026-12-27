@@ -79,11 +79,6 @@ const styles = {
   badgeOn: css.class({ backgroundColor: 'accent-subtle', color: 'accent-ink' }),
   badgeOff: css.class({ backgroundColor: 'bg-muted', color: 'fg-muted' }),
   list: css.class({ display: 'flex', flexDirection: 'column', gap: 1, margin: 0, paddingInlineStart: '1.5rem', fontSize: 'sm', color: 'fg' }),
-  steps: css.class({ display: 'flex', flexDirection: 'column', gap: 1.5, margin: 0, padding: 0, listStyle: 'none' }),
-  step: css.class({ display: 'flex', gap: 1.5, alignItems: 'flex-start', paddingBlock: 0.5 }),
-  stepMark: css.class({ fontVariantNumeric: 'tabular-nums', color: 'fg-muted', fontSize: 'sm', minWidth: '1.5rem' }),
-  stepCurrent: css.class({ fontWeight: 'medium', color: 'fg', margin: 0, fontSize: 'sm' }),
-  stepTitle: css.class({ margin: 0, fontSize: 'sm', color: 'fg-muted' }),
   thumbs: css.class({ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'flex-start' }),
   thumb: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, maxWidth: '100%', margin: 0 }),
   shot: css.class({
@@ -320,36 +315,6 @@ const presetDiff = (options: {
   ])
 }
 
-/** Where the reader is in the setup flow: done, current, or still ahead. */
-export interface GuidedStep {
-  readonly id: string
-  readonly title: string
-  readonly detail: string
-  readonly state: 'done' | 'current' | 'todo'
-}
-
-/** The attributes of one step: the current one also says so to a screen reader. */
-const stepAttributes = (step: GuidedStep) => {
-  const marks = { 'data-step': step.id, 'data-state': step.state }
-  return step.state === 'current' ? { ...marks, 'aria-current': 'step' } : marks
-}
-
-/** The setup flow as an ordered list, with the current step marked for a screen reader too. */
-const guidedSteps = (steps: ReadonlyArray<GuidedStep>): ViewElement =>
-  el(
-    'ol',
-    { className: styles.steps, attributes: { 'aria-label': 'setup steps' } },
-    steps.map((step, index) =>
-      el('li', { className: styles.step, attributes: stepAttributes(step) }, [
-        el('span', { className: styles.stepMark, children: [step.state === 'done' ? 'done' : String(index + 1)] }),
-        el('div', { className: styles.section }, [
-          el('p', { className: step.state === 'current' ? styles.stepCurrent : styles.stepTitle, children: [step.title] }),
-          el('p', { className: styles.note, children: [step.detail] }),
-        ]),
-      ]),
-    ),
-  )
-
 /** A message with its next step: every refusal and every failure says what to do, never only what went wrong. */
 const notice = (options: { readonly tone: 'info' | 'error'; readonly message: string; readonly hint?: string }): ViewElement =>
   el(
@@ -383,7 +348,6 @@ export class CatalogView {
   static readonly card = catalogCard
   static readonly detail = catalogDetail
   static readonly presetDiff = presetDiff
-  static readonly guidedSteps = guidedSteps
   static readonly notice = notice
   static readonly list = catalogList
 }

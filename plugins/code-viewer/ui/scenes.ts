@@ -72,5 +72,12 @@ export default defineScenes({
     },
     { id: 'code-viewer-populated', label: 'Changes to four files, one beside its base', state: 'populated', viewport: 'desktop', fixtures: populated },
     { id: 'code-viewer-phone', label: 'The viewer on a phone: unified, the tree a drawer', state: 'phone', viewport: 'phone', fixtures: populated },
+    {
+      id: 'code-viewer-phone-diff',
+      label: 'A modified file’s unified diff on a phone: deleted lines are red',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: populated,
+    },
   ],
 })

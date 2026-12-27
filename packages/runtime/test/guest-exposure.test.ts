@@ -71,6 +71,10 @@ const guest = [
   'drafts.update',
   'drafts.cursor',
   'drafts.claim',
+  // The caller's own unsent text, never another person's.
+  'drafts.kept',
+  'drafts.keep',
+  'drafts.keptWatch',
   // People's comments on the thread's messages (multiplayer M7): the members guard decides read and comment per grant.
   'comments.list',
   'comments.watch',
@@ -85,6 +89,7 @@ const guest = [
   'annotations.remove',
   'annotations.reveal',
   'annotations.send',
+  'annotations.sent',
   // A commenter's drafts to the people (M15): discussions as comments.add makes them, so the guard needs comment.
   'annotations.discuss',
   'drop.send',
@@ -125,6 +130,14 @@ describe('@guest exposure', () => {
     assert.include(full, 'fs.browseRoots')
     assert.isFalse(guests.has('fs.open'))
     assert.isFalse(guests.has('fs.browseRoots'))
+  })
+
+  // The mode a thread runs under decides whether commands run unasked on the owner's machine, and a guest is a person, so
+  // the kernel's person mark admits it. The write is owner-only instead, and this is its other half: no exposure group
+  // names it, so a guest is never served the mode of the thread it was invited into, nor given a way to set it.
+  it('never serves the approval mode a thread runs under, so a guest can neither read nor widen it', () => {
+    for (const group of ['@guest', '@default', '@ui', '@admin']) assert.notInclude(expand([group]), 'approvals.setMode', group)
+    assert.notInclude(expand(['@guest']), 'approvals.getMode')
   })
 
   it('shares no operation with @admin, and names no configuration, invite, credential or thread start', () => {

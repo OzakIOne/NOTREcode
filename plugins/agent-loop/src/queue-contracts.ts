@@ -1,3 +1,4 @@
+import { ParticipantSchema } from '@notrecode/kernel/delegation'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { MessagePart } from '@notrecode/threads/follow-contracts'
 import { Schema } from 'effect'
@@ -23,6 +24,8 @@ export const QueuedMessage = Schema.Struct({
   id: Schema.String,
   threadId: Schema.String,
   text: Schema.String,
+  /** Who wrote it: its message is posted as them, and the turn it starts runs for them. Null when nobody was kept. */
+  sender: Schema.NullOr(ParticipantSchema),
   createdAt: Schema.Number,
   /** What the message carries besides its text (pictures, files, their `@ImageN` names): posted with it. */
   attachments: Schema.Array(MessagePart),

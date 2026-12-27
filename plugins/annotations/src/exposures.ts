@@ -7,6 +7,7 @@ import {
   annotationsRemove,
   annotationsReveal,
   annotationsSend,
+  annotationsSent,
   annotationsUpdate,
   annotationsWatch,
 } from './contracts.ts'
@@ -25,7 +26,7 @@ const drafts = {
 const threadArgument = [{ field: 'threadId', env: 'NOTRE_THREAD_ID' }]
 
 /**
- * The drafts on every channel: agent tools, MCP tools, `notre annotations list|add|update|remove|reveal|send|discuss` and the web
+ * The drafts on every channel: agent tools, MCP tools, `notre annotations list|add|update|remove|reveal|send|sent|discuss` and the web
  * palette. Deleting is destructive (it takes `confirm: true`); every write prints the drafts it leaves.
  */
 export const exposures = whenLoaded(
@@ -47,6 +48,15 @@ export const exposures = whenLoaded(
         operation: annotationsSend.id,
         cli: { positional: threadArgument },
         render: { _tag: 'Text', lines: ['sent to {threadId}\tmessage {messageId|head:8}'] },
+      },
+      {
+        _tag: 'Tool',
+        operation: annotationsSent.id,
+        cli: { positional: threadArgument, capabilities: [] },
+        render: {
+          _tag: 'Text',
+          lines: [{ each: 'items', lines: ['{messageId|head:8}[[\t{reply.excerpt|firstLine|head:60}]]'], empty: 'no sent annotations on {threadId}' }],
+        },
       },
       {
         _tag: 'Tool',

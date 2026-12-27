@@ -70,8 +70,11 @@ export const jj = (command: string, args: ReadonlyArray<string>, cwd: string) =>
         const handle = yield* spawner.spawn(
           ChildProcess.make(command, ['--no-pager', '--color', 'never', ...args], { cwd, env: jjEnvironment, extendEnv: true }),
         )
-        const [exitCode, stdout] = yield* Effect.all([handle.exitCode, Stream.mkString(Stream.decodeText(handle.stdout))], { concurrency: 2 })
-        if (Number(exitCode) !== 0) return yield* Effect.die(new Error(`jj ${args.join(' ')} exited ${Number(exitCode)}: ${stdout}`))
+        const [exitCode, stdout, stderr] = yield* Effect.all(
+          [handle.exitCode, Stream.mkString(Stream.decodeText(handle.stdout)), Stream.mkString(Stream.decodeText(handle.stderr))],
+          { concurrency: 3 },
+        )
+        if (Number(exitCode) !== 0) return yield* Effect.die(new Error(`jj ${args.join(' ')} exited ${Number(exitCode)}: ${stdout}${stderr}`))
 
         return stdout.trim()
       }),
@@ -85,8 +88,11 @@ export const git = (command: string, args: ReadonlyArray<string>, cwd: string) =
     return yield* Effect.scoped(
       Effect.gen(function* () {
         const handle = yield* spawner.spawn(ChildProcess.make(command, args, { cwd, env: gitEnvironment, extendEnv: true }))
-        const [exitCode, stdout] = yield* Effect.all([handle.exitCode, Stream.mkString(Stream.decodeText(handle.stdout))], { concurrency: 2 })
-        if (Number(exitCode) !== 0) return yield* Effect.die(new Error(`git ${args.join(' ')} exited ${Number(exitCode)}: ${stdout}`))
+        const [exitCode, stdout, stderr] = yield* Effect.all(
+          [handle.exitCode, Stream.mkString(Stream.decodeText(handle.stdout)), Stream.mkString(Stream.decodeText(handle.stderr))],
+          { concurrency: 3 },
+        )
+        if (Number(exitCode) !== 0) return yield* Effect.die(new Error(`git ${args.join(' ')} exited ${Number(exitCode)}: ${stdout}${stderr}`))
 
         return stdout.trim()
       }),

@@ -27,33 +27,37 @@ const drawn = Effect.callback<void>(resume => {
 })
 
 /**
- * Says when a list's loaded edge comes within `prefetchScreens` of its scroll box: an observer on a sentinel drawn at that
- * edge (`end` below the last row, `start` above the first, as a timeline that reads older pages upwards). An observer
- * reports a change of reach, not reach itself: key the sentinel by what is loaded (the count, the oldest row), so each
- * page mounts a fresh observer that reports at once when the page that arrived still leaves the edge in reach.
+ * Says when a list's loaded edge comes within `screens` (default `prefetchScreens`) of its scroll box: an observer on a
+ * sentinel drawn at that edge (`end` below the last row, `start` above the first, as a timeline that reads older pages
+ * upwards). A list whose flick carries further passes its own `screens`, leaving the shared rule for the others. An
+ * observer reports a change of reach, not reach itself: key the sentinel by what is loaded (the count, the oldest row),
+ * so each page mounts a fresh observer that reports at once when the page that arrived still leaves the edge in reach.
  */
-export const ReachEdge = Mount.makeStream('ReachEdge', { args: { edge: Schema.Literals(['start', 'end']) } }, (node: Element, { edge }) =>
-  Stream.callback<void>(queue =>
-    drawn.pipe(
-      Effect.andThen(
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            const ahead = `${prefetchScreens * 100}%`
-            const observer = new IntersectionObserver(
-              entries => {
-                if (entries.some(entry => entry.isIntersecting)) Queue.offerUnsafe(queue, undefined)
-              },
-              { root: scrollBox(node), rootMargin: edge === 'end' ? `0px 0px ${ahead} 0px` : `${ahead} 0px 0px 0px` },
-            )
-            observer.observe(node)
-            return observer
-          }),
-          observer => Effect.sync(() => observer.disconnect()),
+export const ReachEdge = Mount.makeStream(
+  'ReachEdge',
+  { args: { edge: Schema.Literals(['start', 'end']), screens: Schema.optionalKey(Schema.Number) } },
+  (node: Element, { edge, screens }) =>
+    Stream.callback<void>(queue =>
+      drawn.pipe(
+        Effect.andThen(
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              const ahead = `${(screens ?? prefetchScreens) * 100}%`
+              const observer = new IntersectionObserver(
+                entries => {
+                  if (entries.some(entry => entry.isIntersecting)) Queue.offerUnsafe(queue, undefined)
+                },
+                { root: scrollBox(node), rootMargin: edge === 'end' ? `0px 0px ${ahead} 0px` : `${ahead} 0px 0px 0px` },
+              )
+              observer.observe(node)
+              return observer
+            }),
+            observer => Effect.sync(() => observer.disconnect()),
+          ),
         ),
+        Effect.andThen(Effect.never),
       ),
-      Effect.andThen(Effect.never),
     ),
-  ),
 )
 
 /**

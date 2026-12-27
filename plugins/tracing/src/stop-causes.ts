@@ -8,7 +8,7 @@ export interface Collection {
 }
 
 /** Of a stop's time without computing, one wait per this many milliseconds reads as a disk that is slow to answer. */
-export const millisPerWait = 20
+const millisPerWait = 20
 
 /**
  * What the process did between two readings; collections of memory are heard of later. macOS works `takenOff` out from

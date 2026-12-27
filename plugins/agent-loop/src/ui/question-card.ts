@@ -1,8 +1,9 @@
 import { answerPictures, Draft, FileEvent, UploadAnswer, filesView, fileDrop, fileInput, DraftFiles } from '@notrecode/threads/web/answer-files'
-import { Command, Component, Mount, Subscription, UiSchema } from '@effect/ui'
-import { Html } from '@effect/ui/html'
+import { Command, Component, Mount, Subscription, UiSchema, type View } from '@effect/ui'
+import { Html, HtmlCommand } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
+import { addressMoves } from '@notrecode/web-plugin/address-changes'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { askCard, askChoice, AskNumbers } from '@notrecode/web-plugin/ask-card'
 import { KernelClient } from '@notrecode/web-plugin/client'
@@ -12,25 +13,34 @@ import { describeError } from '@notrecode/web-plugin/errors'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { InlineMarkdown } from '@notrecode/web-plugin/markdown'
 import { stackCard, stackIcons } from '@notrecode/web-plugin/stack-card'
-import { Context, Effect, Option, Result, Schema, Stream } from 'effect'
+import { Context, Effect, Option, Predicate, Result, Schema, Stream } from 'effect'
 import { QuestionLine } from '../question-board.ts'
 import { Question, QuestionRefused, questionsAnswer, questionsAnswerMany, questionsBatch, questionsPending } from '../question-contracts.ts'
 import { QuestionAnswer, stickyActions } from './question-answer.ts'
 import { AnswerOverlay, type PressedAnswer } from './answer-overlay.ts'
+import { QuestionCall } from './question-call.ts'
 import { questionChanges } from './question-changes.ts'
+import { QuestionCallRow } from './question-row.ts'
+import { openReview, reviewUrl } from './review-open.ts'
+import { onPhone, reviewProps, VisualReview } from './visual-review.ts'
 
 /**
- * The ask-the-user card under a `questions.ask` tool row (`timeline.card:questions.ask`): the questions the call asked
- * (one, or a batch drawn as one form with a pager), their previews in sandboxed frames, and the composer the Questions
- * panel's open row draws (`QuestionAnswer.form`), so a question answers the same way in the timeline and in the panel.
- * The slot passes `{ threadId, callId }`.
+ * The questions of a call that asks the user. In the messages it is the call's own row (`timeline.card:questions.ask`,
+ * params `{ threadId, callId, input, output, isError }`): what was asked and where it stands, whole once opened
+ * (`question-row.ts`).
  *
- * A question of a thread is answered in one place, off the timeline, which keeps one waiting line for it: the same island
+ * A question of a thread is answered in one place, off the messages, and its row there follows it: the same island
  * docks on the composer (`thread.composer.dock`, params `{ threadId }` with no call) and holds every question something is
  * parked on, the thread's own and those its subagents passed up, oldest first as one form; `question-status.ts` puts it
  * among the bands of Status for the questions nobody waits for (plans/work/web-thread-ux.md RM-1, RM-4). A card outside a
- * thread has no composer above it and answers in place. Each card follows `questions.watch`, so a later ask or an answer
+ * thread has no composer above it and answers in place, with the form the Questions panel draws (`QuestionAnswer.form`). Each card follows `questions.watch`, so a later ask or an answer
  * given elsewhere redraws it.
+ *
+ * A visual review is looked at where it is asked: the card draws the same window the Questions panel does (`visual-review.ts`)
+ * over the whole page, from the question it holds, and closing it or finishing it puts the person back on the thread they
+ * pressed Look in — on that Look while the review still waits, on the message box once it is answered. Asked for from
+ * elsewhere (an inbox row's Open, a notification: `page.agentloop.review.open`), the page's opener names it in the address
+ * bar and this card opens it here, so the same closing leaves the person on that thread (`review-open.ts`).
  */
 
 const EMPTY_DRAFT: Draft = { selected: [], custom: '' }
@@ -62,19 +72,70 @@ const Place = Schema.Literals(['timeline', 'composer', 'status'])
 /** Which questions a card with no call holds; `question-status.ts` provides the other one. */
 export const QuestionPlace = Context.Reference<'composer' | 'status'>('notrecode/agent-loop/QuestionPlace', { defaultValue: () => 'composer' })
 
+/** The review open over the thread, in the address bar, its own state (`review-open.ts`): Back and a link read it. */
+export { reviewUrl } from './review-open.ts'
+
+/** A review's Look: the focus comes back onto it when the review closes while its question still waits. */
+const reviewLook = (id: string) => Html.ref(`QuestionCardReview-${id}`, 'button')
+
+/**
+ * The thread's message box, by the id focus moves to in a thread panel (`id-scope.ts`, which gives the focused tab the
+ * plain one, every other tab a suffix): a review's card is gone once every change is answered, so the focus lands where
+ * the person writes next. The window and the card fade with the same draw, which may take the slot this island sits in
+ * with it, so the caret is put some frames later by the page itself: a press on their way ends the wait, nothing else.
+ */
+export const FocusMessageBox = Command.make('QuestionCardFocusMessageBox', { args: {} }, () =>
+  Effect.sync(() => {
+    const page = globalThis.document
+    if (page === undefined || globalThis.requestAnimationFrame === undefined) return
+    const giveUpAt = globalThis.performance.now() + 2_000
+    const messageBox = () => {
+      const plain = page.getElementById('message-draft')
+      if (plain instanceof HTMLElement) return plain
+      return [...page.querySelectorAll<HTMLElement>('[id^="message-draft"]')].find(each => each.offsetParent !== null)
+    }
+    // The press that closed the review is not the person pressing elsewhere: only a later one ends the wait.
+    let stopped = false
+    const stop = () => {
+      stopped = true
+      page.removeEventListener('pointerdown', stop, { capture: true })
+      page.removeEventListener('keydown', stop, { capture: true })
+    }
+    const look = () => {
+      if (stopped) return
+      if (globalThis.performance.now() > giveUpAt) return stop()
+      if (page.querySelector('[data-visual-review]') !== null) return globalThis.requestAnimationFrame(look)
+      const field = messageBox()
+      if (field === undefined) return globalThis.requestAnimationFrame(look)
+      field.focus()
+      if (page.activeElement === field) return stop()
+      globalThis.requestAnimationFrame(look)
+    }
+    page.addEventListener('pointerdown', stop, { capture: true })
+    page.addEventListener('keydown', stop, { capture: true })
+    look()
+  }).pipe(Effect.as(Component.noop)),
+)
+
 /** The questions this card shows: its call's, or what its place above the composer holds; with the thread's id. */
 const formFields = {
   questions: Schema.Array(Question),
   thread: Schema.optionalKey(Schema.String),
   place: Schema.optionalKey(Place),
   panel: Schema.optionalKey(Schema.String),
+  /** The call the card is drawn under, so a review it opens answers as that call does: `''` above the composer. */
+  call: Schema.optionalKey(Schema.String),
 }
 
 export const QuestionCardMessage = UiSchema.TaggedEnum({
   /** The questions as a read found them, at the start and after each change. */
   Read: formFields,
-  /** They could not be read: what the card showed stays, and the next change reads again. */
-  ReadFailed: { error: Schema.String },
+  /** They could not be read: what the card showed stays, and the next change reads again. `missing`: none is stored. */
+  ReadFailed: { error: Schema.String, missing: Schema.Boolean },
+  /** The call as the messages hold it, before anything is read. */
+  Called: { call: QuestionCall.Data },
+  /** The row in the messages, opened or closed. */
+  ToggledRow: {},
   /** The questions as an answer given here left them. */
   Loaded: formFields,
   Reloaded: { ...formFields, error: Schema.NullOr(Schema.String) },
@@ -96,8 +157,23 @@ export const QuestionCardMessage = UiSchema.TaggedEnum({
   Skipped: {},
   UseReply: { id: Schema.String, messageId: Schema.String },
   Folded: {},
-  /** "Look" on a visual review: the Questions panel opens on it, the one place it is looked at and answered. */
+  /** "Look" on a visual review: the card draws the review itself, over the whole window, and names it in the address bar. */
   Looked: { id: Schema.String },
+  /** The review over the window was closed, sent or left: back on the thread it was opened from. */
+  ReviewClosed: {},
+  /** The review over the window was sent, or heard that the server holds another answer: the card's own read follows it. */
+  ReviewChanged: {},
+  /** The next review waiting in this thread, by its question id, in the same window. */
+  ReviewNext: { id: Schema.String },
+  /**
+   * The address bar, read again: after Back or Forward, and after the page told its views to read their parameters again
+   * (a review asked for from elsewhere names one there). A review this card draws that the address now names opens; one
+   * Back no longer names closes. A view restoring its own parameters writes an address it stashed, which may predate the
+   * review: that never closes it, the card writes the name back instead.
+   */
+  ReviewUrl: { review: Schema.String, restored: Schema.Boolean },
+  /** The focus a command moved. */
+  Focused: {},
 })
 
 /** An open question the person answers now: not one the parent agent still holds. */
@@ -125,11 +201,11 @@ const readForm = Effect.fn('question form read')(function* (
     // A new thread's draft has no thread yet.
     const waiting = thread === '' ? [] : yield* AnswerOverlay.drawnRead(client, questionsPending, { threadId: thread })
 
-    return { questions: waiting.filter(question => answerPlace(question) === place), thread, place, panel: params['panel'] ?? '' }
+    return { questions: waiting.filter(question => answerPlace(question) === place), thread, place, panel: params['panel'] ?? '', call: '' }
   }
   const questions = yield* AnswerOverlay.drawnRead(client, questionsBatch, { threadId: thread, callId: params['callId'] ?? '' })
 
-  return { questions, thread }
+  return { questions, thread, call: params['callId'] ?? '' }
 })
 
 /** A card's pressed answer: the card's own thread and call are where every view of it reads the question. */
@@ -143,6 +219,18 @@ const pressedOf = (options: { readonly params: Readonly<Record<string, string>>;
 })
 
 /**
+ * Where a review that closed puts the focus: back on its own Look while the question still waits, on the thread's message
+ * box once every change is answered and the card has nothing left to show.
+ */
+const backOnThread = (model: { readonly looking: string; readonly questions: ReadonlyArray<Question> }) => {
+  const question = findQuestion(model, model.looking)
+  if (question !== undefined && openReview(question)) return [HtmlCommand.focus(reviewLook(question.id), () => QuestionCardMessage.Focused())]
+  // A phone keeps its keyboard down, as the shell's own focus moves do (`composerFallback`: a phone takes none): the
+  // thread is what a review finished on leaves behind there, and the person writes when they choose to.
+  return onPhone() ? [] : [FocusMessageBox.make({})]
+}
+
+/**
  * The card's questions, read again as they change. A place above the composer says nothing of a read that failed: what it
  * held stays, and the next change reads again.
  */
@@ -154,11 +242,15 @@ const readCard = () =>
       const place = yield* QuestionPlace
       const thread = params['threadId'] ?? ''
 
-      return LiveRead.follow({
+      const follow = LiveRead.follow({
         changes: thread === '' ? Stream.empty : questionChanges(thread),
         read: readForm(client, params, place).pipe(Effect.map(form => QuestionCardMessage.Read(form))),
-        ...(params['callId'] === undefined ? {} : { failed: (error: unknown) => QuestionCardMessage.ReadFailed({ error: describeError(error) }) }),
+        ...(params['callId'] === undefined
+          ? {}
+          : { failed: error => QuestionCardMessage.ReadFailed({ error: describeError(error), missing: Predicate.isTagged(error, 'QuestionNotFound') }) }),
       })
+
+      return params['callId'] === undefined ? follow : Stream.concat(Stream.make(QuestionCardMessage.Called({ call: QuestionCall.of(params) })), follow)
     }),
   )
 
@@ -248,6 +340,8 @@ export class AnswerQuestions extends Command.Service<AnswerQuestions>()('questio
 
 // One surface (DESIGN.md principle 15): the card is the only box; its choices are plain rows inside its padding.
 const styles = {
+  /** The card, and the review it opens: `contents` so the card keeps the slot's own layout, the dialog its top layer. */
+  host: css.class({ display: 'contents' }),
   card: css.class({
     display: 'flex',
     flexDirection: 'column',
@@ -365,21 +459,6 @@ const styles = {
   }),
 }
 
-/** What a settled question reads as: its answer in words and who gave it, or why none came; null while it waits. */
-const settledText = (question: Question): string | null => {
-  if (question.status === 'open') return null
-  if (question.status === 'withdrawn') return 'Withdrawn without an answer'
-  if (question.status === 'skipped') return 'Skipped'
-  if (question.status === 'expired') return 'Expired without an answer'
-  const words = question.answer === null ? '' : QuestionAnswer.wordsOf(question.answer)
-  if (question.answer?.via === 'parent') return `Answered by the parent agent: ${words}`
-  if (question.answer?.via === 'recommended') return `Recommended choice applied: ${words}`
-  return `Answered: ${words}`
-}
-
-/** Where an open question of this card waits when it is not answered here: with the parent agent, or in a later form. */
-const waitingText = (question: Question) => (question.heldBy === undefined ? 'Waiting' : 'With the parent agent')
-
 const labelOf = (question: Question) => (question.header === undefined || question.header === '' ? question.question : question.header)
 
 const mergedQuestions = (existing: ReadonlyArray<Question>, incoming: ReadonlyArray<Question>): ReadonlyArray<Question> => {
@@ -391,8 +470,12 @@ const mergedQuestions = (existing: ReadonlyArray<Question>, incoming: ReadonlyAr
 
 const draftOf = (model: { readonly drafts: Readonly<Record<string, Draft>> }, id: string): Draft => model.drafts[id] ?? EMPTY_DRAFT
 
-/** A visual review nobody answered: a card only points at it, since its pictures need the room of the Questions panel. */
-const openReview = (question: Question) => question.review !== undefined && question.status === 'open'
+/**
+ * What a review's last screen offers next: another one still waiting on the person in the same thread, which opens in the
+ * same window. Never another thread's, which is opened where it was asked.
+ */
+export const nextReview = (questions: ReadonlyArray<Question>, question: Question): string =>
+  questions.find(each => each.id !== question.id && openReview(each) && each.threadId === question.threadId)?.id ?? ''
 
 /** The questions this card's form answers, oldest ask first. The timeline card of a thread answers none (`answerPlace`). */
 const formOf = (model: { readonly questions: ReadonlyArray<Question>; readonly thread: string; readonly place: typeof Place.Type }) =>
@@ -418,6 +501,11 @@ const QuestionCardModel = Schema.Struct({
   loaded: Schema.Boolean,
   /** Why they could not be read, until they are. */
   readError: Schema.NullOr(Schema.String),
+  /** The server holds no question of this call: only the call itself tells of one. */
+  missing: Schema.Boolean,
+  call: Schema.NullOr(QuestionCall.Data),
+  /** The row in the messages shows the questions whole. */
+  opened: Schema.Boolean,
   /** Above the composer (no call) it holds only what waits, and folds to one line. */
   place: Place,
   folded: Schema.Boolean,
@@ -425,6 +513,13 @@ const QuestionCardModel = Schema.Struct({
   panel: Schema.String,
   /** That composer's field holds words: a send answers with them, so the choices step back. */
   typing: Schema.Boolean,
+  /** The call the card is drawn under (`''` above the composer): a review it opens answers in that call's place. */
+  callId: Schema.String,
+  /** The review this card draws over the whole window, by its question's id; `''` for none. */
+  looking: Schema.String,
+  /** How often a review drawn here asked for its questions at once: a send refused for an answer another window gave
+   * reads them again, so the person can send what is saved. */
+  reviewAsked: Schema.Int,
 })
 
 /**
@@ -438,13 +533,27 @@ const settledForm = (
     readonly thread?: string
     readonly place?: typeof Place.Type
     readonly panel?: string
+    readonly call?: string
     /** A guess (`watched`) settled them, not a read: a refused answer takes it back, so the drafts stay for a retry. */
     readonly guessed?: boolean
   },
 ) => {
   const place = loaded.place ?? model.place
+  // The review this card draws stays drawn while it closes, though the question it answered is no longer in what waits:
+  // settled then, so the card stops offering its Look and the caret goes to where the person writes next.
+  const drawn =
+    model.looking === ''
+      ? []
+      : model.questions.filter(question => question.id === model.looking).map(question => ({ ...question, status: 'answered' as const }))
+  const fresh = new Set(loaded.questions.map(question => question.id))
   // A place above the composer drops an answered question: what it holds is only what still waits.
-  const questions = place === 'timeline' ? mergedQuestions(model.questions, loaded.questions) : loaded.questions
+  const questions =
+    place === 'timeline'
+      ? mergedQuestions(model.questions, loaded.questions)
+      : mergedQuestions(
+          loaded.questions,
+          drawn.filter(question => !fresh.has(question.id)),
+        )
   const drafts: Record<string, Draft> = {}
   const skipped: Record<string, boolean> = {}
   for (const question of questions) {
@@ -457,7 +566,7 @@ const settledForm = (
     skipped[question.id] = model.skipped[question.id] ?? savedSkip(question.id)
   }
   const thread = loaded.thread ?? model.thread
-  return { questions, thread, place, drafts, skipped, panel: loaded.panel ?? model.panel }
+  return { questions, thread, place, drafts, skipped, panel: loaded.panel ?? model.panel, callId: loaded.call ?? model.callId }
 }
 
 /** The card's questions as every view of them draws them: a pressed answer shows here at once. */
@@ -545,10 +654,16 @@ export const QuestionCardNoDeps = Def.make({
       error: null,
       loaded: false,
       readError: null,
+      missing: false,
+      call: null,
+      opened: false,
       place: 'timeline',
       folded: false,
       panel: '',
       typing: false,
+      callId: '',
+      looking: '',
+      reviewAsked: 0,
     }),
   subscriptions: $ => {
     const asked = askedOf($.model)
@@ -576,17 +691,31 @@ export const QuestionCardNoDeps = Def.make({
       // the questions are read again, with what changed meanwhile. A call whose questions are all settled reads no more.
       !$.model.busy &&
         (!$.model.loaded || $.model.place !== 'timeline' || $.model.questions.some(question => question.status === 'open')) &&
-        Subscription.make('questions', [] as const, readCard),
+        Subscription.make('questions', [$.model.reviewAsked] as const, readCard),
       $.model.thread !== '' && Subscription.make('form', [$.model.thread, $.model.place] as const, watchForm),
+      // The address bar under this card: Back or Forward on the thread, and the page telling its views to read their
+      // parameters again (a review asked for elsewhere, `review-opener.ts`). A review it names opens here, and one Back
+      // no longer names closes here, so either ends on this card's thread and never on another page.
+      Subscription.make('review', [] as const, () =>
+        addressMoves.pipe(Stream.map(move => QuestionCardMessage.ReviewUrl({ review: reviewUrl.readShared().review, restored: move === 'restored' }))),
+      ),
     ]
   },
   update: {
     Read: ($, read) => {
       const next = { ...$.model, ...settledForm($.model, read) }
       const before = new Set(formOf($.model).map(question => question.id))
-      return $.evolve({ ...next, loaded: true, readError: null, error: formOf(next).some(question => before.has(question.id)) ? $.model.error : null })
+      return $.evolve({
+        ...next,
+        loaded: true,
+        readError: null,
+        missing: false,
+        error: formOf(next).some(question => before.has(question.id)) ? $.model.error : null,
+      })
     },
-    ReadFailed: ($, { error }) => $.evolve({ readError: error }),
+    ReadFailed: ($, { error, missing }) => $.evolve(missing ? { readError: null, missing } : { readError: error }),
+    Called: ($, { call }) => $.evolve({ call }),
+    ToggledRow: $ => $.evolve({ opened: !$.model.opened }),
     Loaded: ($, loaded) => $.evolve({ ...settledForm($.model, loaded), busy: false, error: null }),
     Reloaded: ($, loaded) => $.evolve({ ...settledForm($.model, loaded), busy: false, error: loaded.error }),
     WatchedBatch: ($, { questions }) => ($.model.place === 'timeline' ? $.evolve(settledForm($.model, { questions, guessed: true })) : $),
@@ -699,11 +828,41 @@ export const QuestionCardNoDeps = Def.make({
     },
     Folded: $ => $.evolve({ folded: !$.model.folded }),
     Looked: ($, { id }) => {
-      const thread = findQuestion($.model, id)?.threadId ?? $.model.thread
-      return $.emit(
-        IslandEvents.OpenPanel({ kind: 'questions.questions', params: { ...(thread === '' ? {} : { thread }), item: `q:${id}`, review: `q:${id}` } }),
-      )
+      const question = findQuestion($.model, id)
+      if (question === undefined || !openReview(question)) return $
+      // The address keeps it, so Back closes the review and stays in the thread instead of leaving it. A name a reload or
+      // a link left behind goes first: pressing Look opens one review with one step back, never a walk back through them.
+      reviewUrl.writeShared({ review: '' })
+      reviewUrl.writeShared({ review: id }, 'push')
+      return $.evolve({ looking: id })
     },
+    ReviewClosed: $ => {
+      reviewUrl.writeShared({ review: '' })
+      return $.evolve({ looking: '' }).run(...backOnThread($.model))
+    },
+    ReviewChanged: $ => $.evolve({ reviewAsked: $.model.reviewAsked + 1 }),
+    ReviewNext: ($, { id }) => {
+      if ($.model.looking === id) return $
+      reviewUrl.writeShared({ review: id })
+      return $.evolve({ looking: id })
+    },
+    // The address bar, read again: a review it names that this card draws opens here (an inbox row's Open, a
+    // notification), and the one Back no longer names is the one the person went back from, so this card stays on its
+    // thread. Another view restoring a stashed address is no press of Back: the review stays open, untouched, with what
+    // was typed or marked, and the name goes back into the address it left out.
+    ReviewUrl: ($, { review, restored }) => {
+      if (review === $.model.looking) return $
+      const asked = review === '' || $.model.looking !== '' ? undefined : findQuestion($.model, review)
+      if (asked !== undefined && openReview(asked)) return $.evolve({ looking: review })
+      if ($.model.looking === '') return $
+      if (restored) {
+        reviewUrl.writeShared({ review: $.model.looking })
+        return $
+      }
+      reviewUrl.writeShared({ review: '' })
+      return $.evolve({ looking: '' }).run(...backOnThread($.model))
+    },
+    Focused: $ => $,
   },
   view: (h, model) => {
     const error = model.error ?? model.readError
@@ -722,30 +881,66 @@ export const QuestionCardNoDeps = Def.make({
             .attr('type', 'button')
             .class(styles.action)
             .attr('data-question-look', question.id)
+            .ref(reviewLook(question.id))
             .on('click', () => QuestionCardMessage.Looked({ id: question.id }))
             .children('Look'),
         ),
     )
+    /**
+     * The review this card draws over the whole page, from the question it holds: the same window the Questions panel
+     * opens (`visual-review.ts`). It is a portalled dialog in the page's top layer, so a docked stack above the composer
+     * or a narrow split pane never clips it, and Close, Escape or Back come back to this card.
+     */
+    const review = () => {
+      const question = model.looking === '' ? undefined : findQuestion(model, model.looking)
+      if (question?.review === undefined) return null
+      return VisualReview(h, {
+        key: `visual-review:${question.id}`,
+        props: reviewProps({
+          id: question.id,
+          title: QuestionLine.of(question.question),
+          threadId: question.threadId ?? null,
+          callId: model.callId === '' ? null : model.callId,
+          review: question.review,
+          open: question.status === 'open',
+          next: nextReview(model.questions, question),
+        }),
+        onEmit: {
+          Closed: () => QuestionCardMessage.ReviewClosed(),
+          Changed: () => QuestionCardMessage.ReviewChanged(),
+          Next: ({ id }) => QuestionCardMessage.ReviewNext({ id }),
+        },
+      })
+    }
+    /** The card as the slot draws it, with the review over the page while one is open. */
+    const withReview = (card: View.Input<typeof QuestionCardMessage.Type, any>) => h.div.class(styles.host).children(card, review())
     const docked = model.place !== 'timeline'
     const cardClass = docked ? classes(stackCard, styles.dock) : styles.card
     // An open form on the composer gets the room of a row waiting on a person, and stays while the bands are folded.
     const dockRoom = model.place === 'composer' && !model.folded ? '' : undefined
     if (formOf(model).length === 0 && looks.length > 0)
-      return h.section
-        .attr('data-question', 'waiting')
-        .attr('aria-label', looks.length === 1 ? 'Visual review' : 'Visual reviews')
-        .class(cardClass)
-        .children(...looks, ...alert)
-    if (docked && formOf(model).length === 0) return h.span.attr('data-question-dock', '').attr('hidden', '')
+      return withReview(
+        h.section
+          .attr('data-question', 'waiting')
+          .attr('aria-label', looks.length === 1 ? 'Visual review' : 'Visual reviews')
+          .class(cardClass)
+          .children(...looks, ...alert),
+      )
+    if (docked && formOf(model).length === 0) return withReview(h.span.attr('data-question-dock', '').attr('hidden', ''))
+    const open = formOf(model)
+    // In the messages the questions are told, never answered: their one form is above the composer.
+    const row = open.length === 0 ? QuestionCallRow.view(h, { model, toggled: QuestionCardMessage.ToggledRow() }) : null
+    if (row !== null) return withReview(row)
     // A call still streaming its input, or one that asked nothing, has no question: a card only draws a real one.
     if (questions.length === 0)
-      return error === null
-        ? h.span.attr('data-question', 'pending').attr('hidden', '')
-        : h.section
-            .attr('data-question', 'error')
-            .class(cardClass)
-            .children(...alert)
-    const open = formOf(model)
+      return withReview(
+        error === null
+          ? h.span.attr('data-question', 'pending').attr('hidden', '')
+          : h.section
+              .attr('data-question', 'error')
+              .class(cardClass)
+              .children(...alert),
+      )
     const settled = questions.filter(question => question.status !== 'open')
     const prompt = (question: Question) =>
       h.div
@@ -810,14 +1005,8 @@ export const QuestionCardNoDeps = Def.make({
         .key(`settled:${question.id}`)
         .attr('data-question-settled', question.id)
         .class(styles.settled)
-        .children(`${labelOf(question)} — ${settledText(question) ?? ''}`)
+        .children(`${labelOf(question)} — ${QuestionCallRow.standing(question)}`)
     const picturesOf = (question: Question) => answerPictures(h, { files: question.answer?.attachments, threadId: question.threadId ?? model.thread })
-    const waitingLine = (question: Question) =>
-      h.p
-        .key(`waiting:${question.id}`)
-        .attr('data-question-waiting', question.id)
-        .class(styles.settled)
-        .children(`${labelOf(question)} — ${waitingText(question)}`)
     const settledView = (list: ReadonlyArray<Question>) =>
       list.length === 0
         ? []
@@ -828,39 +1017,6 @@ export const QuestionCardNoDeps = Def.make({
               .class(styles.settledList)
               .children(...list.flatMap(question => [settledLine(question), ...picturesOf(question)])),
           ]
-    if (open.length === 0) {
-      const waiting = questions.filter(question => question.status === 'open')
-      if (waiting.length > 0)
-        return h.section
-          .attr('data-question', 'waiting')
-          .attr('aria-label', questions.length === 1 ? 'Question from the agent' : 'Questions from the agent')
-          .class(cardClass)
-          .children(...settledView(settled), h.div.class(styles.settledList).children(...waiting.map(waitingLine)), ...alert)
-      const status = questions.every(question => question.status === questions[0]?.status) ? (questions[0]?.status ?? 'withdrawn') : 'settled'
-      const only = questions.length === 1 ? questions[0] : undefined
-      if (only !== undefined) {
-        return h.section
-          .attr('data-question', status)
-          .attr('aria-label', 'Question from the agent')
-          .class(cardClass)
-          .children(
-            ...head(only, null),
-            prompt(only),
-            ...(only.preview == null ? [] : [QuestionAnswer.preview(h, { html: only.preview, label: 'Preview', choice: false })]),
-            h.p
-              .attr('data-answer', '')
-              .class(styles.settled)
-              .children(settledText(only) ?? ''),
-            ...picturesOf(only),
-            ...alert,
-          )
-      }
-      return h.section
-        .attr('data-question', status)
-        .attr('aria-label', 'Questions from the agent')
-        .class(cardClass)
-        .children(...settledView(questions), ...alert)
-    }
     const optionsOf = (question: Question) =>
       question.options.map(option => ({
         label: option.label,
@@ -876,7 +1032,7 @@ export const QuestionCardNoDeps = Def.make({
       const sends = !!draft.attachments?.length || asked.multiSelect || (words !== '' && !model.busy)
       const added = (files: ReadonlyArray<globalThis.File>) =>
         QuestionCardMessage.Files({ id: asked.id, threadId: asked.threadId ?? model.thread, action: { _tag: 'Add', files } })
-      return h.section
+      const answerCard = h.section
         .attr('data-question', 'open')
         .attr('data-dock-approval', '')
         .attr('data-question-answer', asked.id)
@@ -962,21 +1118,24 @@ export const QuestionCardNoDeps = Def.make({
           ),
           ...alert,
         )
+      return withReview(answerCard)
     }
     if (docked && model.folded) {
       const active = open[0]
       if (active !== undefined)
-        return h.section
-          .attr('data-question', 'open')
-          .attr('data-question-dock', 'folded')
-          .attr('aria-label', open.length === 1 ? 'Question from the agent' : 'Questions from the agent')
-          .class(cardClass)
-          .children(...head(active, open.length === 1 ? null : `${String(open.length)} waiting`), ...looks)
+        return withReview(
+          h.section
+            .attr('data-question', 'open')
+            .attr('data-question-dock', 'folded')
+            .attr('aria-label', open.length === 1 ? 'Question from the agent' : 'Questions from the agent')
+            .class(cardClass)
+            .children(...head(active, open.length === 1 ? null : `${String(open.length)} waiting`), ...looks),
+        )
     }
     const question = questions.length === 1 && open.length === 1 ? open[0] : undefined
     if (question !== undefined) {
       const draft = draftOf(model, question.id)
-      return h.section
+      const single = h.section
         .attr('data-question', 'open')
         .attr('data-dock-approval', dockRoom)
         .attr('aria-label', 'Question from the agent')
@@ -1004,6 +1163,7 @@ export const QuestionCardNoDeps = Def.make({
           ...looks,
           ...alert,
         )
+      return withReview(single)
     }
     const allResolved = open.every(each => resolvedOf(model, each))
     const batchItem = (each: Question, index: number) => {
@@ -1047,27 +1207,29 @@ export const QuestionCardNoDeps = Def.make({
           ),
         )
     }
-    return h.section
-      .attr('data-question', 'open')
-      .attr('data-dock-approval', dockRoom)
-      .attr('data-question-batch', String(open.length))
-      .attr('aria-label', 'Questions from the agent')
-      .class(cardClass)
-      .children(
-        ...settledView(settled),
-        ...open.map(batchItem),
-        h.div.class(classes(styles.footer, stickyActions)).children(
-          h.button
-            .attr('type', 'button')
-            .class(styles.primary)
-            .attr('data-question-submit', open[0]?.id ?? '')
-            .attr('disabled', model.busy || !allResolved ? '' : undefined)
-            .on('click', () => QuestionCardMessage.Submitted())
-            .children(model.busy ? 'Sending…' : 'Submit'),
+    return withReview(
+      h.section
+        .attr('data-question', 'open')
+        .attr('data-dock-approval', dockRoom)
+        .attr('data-question-batch', String(open.length))
+        .attr('aria-label', 'Questions from the agent')
+        .class(cardClass)
+        .children(
+          ...settledView(settled),
+          ...open.map(batchItem),
+          h.div.class(classes(styles.footer, stickyActions)).children(
+            h.button
+              .attr('type', 'button')
+              .class(styles.primary)
+              .attr('data-question-submit', open[0]?.id ?? '')
+              .attr('disabled', model.busy || !allResolved ? '' : undefined)
+              .on('click', () => QuestionCardMessage.Submitted())
+              .children(model.busy ? 'Sending…' : 'Submit'),
+          ),
+          ...looks,
+          ...alert,
         ),
-        ...looks,
-        ...alert,
-      )
+    )
   },
 })
 

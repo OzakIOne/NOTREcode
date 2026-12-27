@@ -27,6 +27,7 @@ export const openLiveSession = boot.openLiveSession
 export const liveTimeout = boot.liveTimeout
 export const openThreads = boot.openThreads
 export const openRowMenu = boot.openRowMenu
+export const listOption = boot.listOption
 export const openSettings = boot.openSettings
 export const settingsTab = boot.settingsTab
 export const fill = boot.fill

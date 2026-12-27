@@ -39,18 +39,27 @@ const ColumnHandleEvents = UiSchema.TaggedEnum({ Resized: { width: Schema.NullOr
 
 /**
  * The pointer is watched on the window once pressed, so a drag that leaves the strip keeps resizing until it is
- * released. `widest` is the caller's `max`, followed as it changes (a column whose room grows with the window): a drag
- * never reaches past it, nor past the box it is measured in.
+ * released. A drag starts from the width drawn when it is pressed, so the edge keeps its distance to the pointer wherever
+ * the strip was taken. `widest` is the caller's `max`, `width` the column's own, both followed as they change (a column
+ * whose room grows with the window): a drag never reaches past `widest`, nor past the box it is measured in.
  */
 const DragColumn = Mount.makeStream(
   'DragColumn',
-  { args: { scope: Schema.String, track: Schema.NullOr(Schema.String), widest: Schema.Number, anchor: Schema.Literals(['centre', 'start', 'end']) } },
+  {
+    args: {
+      scope: Schema.String,
+      track: Schema.NullOr(Schema.String),
+      width: Schema.Number,
+      widest: Schema.Number,
+      anchor: Schema.Literals(['centre', 'start', 'end']),
+    },
+  },
   (handle: HTMLElement, args, changes) =>
     Stream.callback<number>(queue =>
       Effect.gen(function* () {
-        let bound = args.widest
+        let bounds = { width: args.width, widest: args.widest }
         yield* changes.pipe(
-          Stream.runForEach(next => Effect.sync(() => (bound = next.widest))),
+          Stream.runForEach(next => Effect.sync(() => (bounds = { width: next.width, widest: next.widest }))),
           Effect.forkScoped,
         )
         const onDown = (down: PointerEvent) => {
@@ -60,12 +69,13 @@ const DragColumn = Mount.makeStream(
           // A page inside a column of its own (Settings' section beside its list) is measured against that column, not the panel.
           const box = (args.track === null ? scope : (scope.querySelector(args.track) ?? scope)).getBoundingClientRect()
           const centre = box.left + box.width / 2
-          const widest = box.width > 0 ? Math.min(box.width, bound) : bound
+          const widest = box.width > 0 ? Math.min(box.width, bounds.widest) : bounds.widest
           const reach = (move: PointerEvent) => {
             if (args.anchor === 'centre') return 2 * Math.abs(move.clientX - centre)
             return args.anchor === 'start' ? move.clientX - box.left : box.right - move.clientX
           }
-          const onMove = (move: PointerEvent) => Queue.offerUnsafe(queue, Math.round(Math.min(widest, reach(move))))
+          const grabbed = reach(down) - Math.min(widest, bounds.width)
+          const onMove = (move: PointerEvent) => Queue.offerUnsafe(queue, Math.round(Math.min(widest, reach(move) - grabbed)))
           const onUp = () => {
             window.removeEventListener('pointermove', onMove)
             window.removeEventListener('pointerup', onUp)
@@ -143,7 +153,7 @@ export const ColumnHandle = ColumnHandleDef.make({
       .attr('tabindex', '0')
       .attr('data-tip', h.props.tip)
       .onMount(
-        DragColumn({ scope: h.props.scope, track: h.props.track, widest: h.props.max, anchor: h.props.anchor }).pipe(
+        DragColumn({ scope: h.props.scope, track: h.props.track, width: h.props.width, widest: h.props.max, anchor: h.props.anchor }).pipe(
           Mount.map(width => ColumnHandleMessage.Resized({ width })),
         ),
       )

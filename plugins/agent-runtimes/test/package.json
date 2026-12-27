@@ -22,6 +22,7 @@
     "@notrecode/skills": "workspace:*",
     "@notrecode/storage": "workspace:*",
     "@notrecode/threads": "workspace:*",
+    "@notrecode/transport": "workspace:*",
     "@notrecode/usage": "workspace:*",
     "effect": "catalog:"
   }

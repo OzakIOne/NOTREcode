@@ -98,7 +98,7 @@ describe('Pull request panel', () => {
             // publishing on — a command to copy, not a dead end.
             yield* seeVisible(page, '[data-pull-request-hint]', 30_000)
             const hint = yield* Effect.promise(() => page.locator('[data-pull-request-hint]').first().innerText())
-            assert.include(hint, 'notre config set workspace.pullRequests.secret secret:GITHUB')
+            assert.include(hint, 'notre config set workspace.pullRequests.github.secret secret:GITHUB')
             // Nothing to open a pull request with, so the panel does not offer it.
             assert.strictEqual(yield* Effect.promise(() => page.locator('[data-pull-request-action="open"]').count()), 0)
             // The hint names the reference, never a token: `secret:GITHUB` is the alias the server resolves.

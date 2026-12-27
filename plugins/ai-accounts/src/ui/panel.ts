@@ -13,6 +13,7 @@ import type { AccountView } from '../contracts.ts'
 import type { AccountModelSettingsChange } from '../panel-contracts.ts'
 import { AccountDetail } from './panel-detail.ts'
 import { AccountList } from './panel-list.ts'
+import { ProviderModelsRow } from './provider-models-row.ts'
 import { modelsTab } from './panel-models.ts'
 import {
   accountsUrl,
@@ -23,6 +24,8 @@ import {
   liveAccounts,
   LoadListOff,
   LoadRecovery,
+  liveProviderModels,
+  LoadProviderModels,
   LoadRules,
   LoadSettings,
   PanelDef,
@@ -32,6 +35,7 @@ import {
   RemoveAccount,
   SaveListOff,
   WriteAccount,
+  WriteProviderModels,
 } from './panel-state.ts'
 import { panelGlyphs, panelStyles as styles } from './panel-styles.ts'
 
@@ -65,6 +69,10 @@ const initial: PanelModel = {
   tab: 'models',
   settings: null,
   settingsFailed: null,
+  providerModels: [],
+  providerModelsFailed: null,
+  providerEditor: null,
+  providerSaving: false,
   guardHook: null,
   guardPending: '',
   modelQuery: '',
@@ -188,6 +196,57 @@ export const AiAccountsPanelNoDeps = PanelDef.make({
     LoadedRecovery: ($, { recovery }) => $.evolve({ recovery, recoveryError: '' }),
     RecoveryFailed: ($, { message }) => $.evolve({ recoveryError: message }),
     LoadedSettings: ($, { settings }) => $.evolve({ settings, settingsFailed: null, busy: false, error: '' }),
+    LoadedProviderModels: ($, { provider }) =>
+      $.evolve({
+        providerModels: [...$.model.providerModels.filter(each => each.kind !== provider.kind), provider],
+        providerModelsFailed: null,
+        providerSaving: false,
+        // An answer to Save closes the checklist; an answer to a read never closes one a person has open.
+        ...($.model.providerSaving && $.model.providerEditor?.kind === provider.kind ? { providerEditor: null } : {}),
+      }),
+    ProviderModelsFailed: ($, { kind, message }) => $.evolve({ providerModelsFailed: { kind, message }, providerSaving: false }),
+    RetriedProviderModels: ($, { kind }) => $.evolve({ providerModelsFailed: null }).run(LoadProviderModels.make({ kind })),
+    // Change: the checklist opens on the list that stands, or on every model the CLI offers when nobody set one.
+    PressedProviderModels: ($, { kind }) => {
+      const provider = $.model.providerModels.find(each => each.kind === kind)
+      if (provider === undefined) return $.evolve({ providerModelsFailed: null }).run(LoadProviderModels.make({ kind }))
+      return $.evolve({
+        providerEditor: {
+          kind,
+          mode: provider.list === null ? 'every' : 'only',
+          ids: [...(provider.list ?? ProviderModelsRow.offered(provider))],
+          expanded: false,
+        },
+      })
+    },
+    ClosedProviderModels: $ => $.evolve({ providerEditor: null, providerSaving: false }),
+    PickedProviderMode: ($, { mode }) => {
+      const editor = $.model.providerEditor
+      if (editor === null) return $.evolve({})
+      const provider = $.model.providerModels.find(each => each.kind === editor.kind)
+      const ids = mode === 'only' && editor.ids.length === 0 && provider !== undefined ? [...ProviderModelsRow.offered(provider)] : editor.ids
+      return $.evolve({ providerEditor: { ...editor, mode, ids } })
+    },
+    // A tick keeps the provider's own order, so the list that is saved reads as the CLI lists its models.
+    ToggledProviderModel: ($, { id }) => {
+      const editor = $.model.providerEditor
+      if (editor === null) return $.evolve({})
+      const provider = $.model.providerModels.find(each => each.kind === editor.kind)
+      const ticked = editor.ids.includes(id) ? editor.ids.filter(each => each !== id) : [...editor.ids, id]
+      const ids = provider === undefined ? ticked : provider.models.map(model => model.id).filter(each => ticked.includes(each))
+      return $.evolve({ providerEditor: { ...editor, ids } })
+    },
+    ToggledProviderFold: $ => {
+      const editor = $.model.providerEditor
+      return editor === null ? $.evolve({}) : $.evolve({ providerEditor: { ...editor, expanded: !editor.expanded } })
+    },
+    SavedProviderModels: $ => {
+      const editor = $.model.providerEditor
+      if (editor === null) return $.evolve({})
+      return $.evolve({ providerSaving: true }).run(
+        WriteProviderModels.make(editor.mode === 'every' ? { kind: editor.kind, every: true } : { kind: editor.kind, only: editor.ids }),
+      )
+    },
     // Models already drawn stay, with the failure in the panel's own line; with none drawn the tab says it.
     SettingsFailed: ($, { account, message }) =>
       $.model.settings?.account === account ? $.evolve({ busy: false, error: message }) : $.evolve({ busy: false, settingsFailed: { account, message } }),
@@ -308,6 +367,8 @@ export const AiAccountsPanelNoDeps = PanelDef.make({
     !$.model.loaded && $.model.reading && !$.model.slow ? Subscription.make('stillWaiting', stillWaiting) : false,
     Subscription.make('accountsUrl', accountsUrl.changes.pipe(Stream.map(values => PanelMessage.ReadUrl(values)))),
     Subscription.make('accounts', [$.model.asked] as const, () => liveAccounts),
+    // Each group's second line, read beside the list: every provider's allowed models (`accounts.models.allowed`).
+    Subscription.make('providers', [$.model.asked] as const, () => liveProviderModels),
     Subscription.make('listOff', listOffChanges.pipe(Stream.map(() => PanelMessage.ListOffChanged()))),
   ],
   view: (h, model) => {
@@ -379,6 +440,21 @@ export const AiAccountsPanelNoDeps = PanelDef.make({
             onDragOver: (account, edge) => PanelMessage.DraggedOver({ account, edge }),
             onDragLeave: account => PanelMessage.DragLeft({ account }),
             onDragEnd: PanelMessage.DragEnded(),
+            providerRow: kind =>
+              ProviderModelsRow.line(h, {
+                kind,
+                provider: model.providerModels.find(each => each.kind === kind) ?? null,
+                failed: model.providerModelsFailed?.kind === kind ? model.providerModelsFailed.message : '',
+                editor: model.providerEditor?.kind === kind ? model.providerEditor : null,
+                saving: model.providerSaving,
+                onRead: () => PanelMessage.RetriedProviderModels({ kind }),
+                onOpen: () => PanelMessage.PressedProviderModels({ kind }),
+                onClose: () => PanelMessage.ClosedProviderModels(),
+                onMode: mode => PanelMessage.PickedProviderMode({ mode }),
+                onTick: id => PanelMessage.ToggledProviderModel({ id }),
+                onFold: () => PanelMessage.ToggledProviderFold(),
+                onSave: () => PanelMessage.SavedProviderModels(),
+              }),
           })
     const detailBody = () => {
       if (selectedAccount !== undefined) {

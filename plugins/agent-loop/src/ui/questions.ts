@@ -26,7 +26,7 @@ import { QuestionBoard as QuestionBoardSchema, type QuestionRow, questionsAnswer
 import { QuestionAnswer } from './question-answer.ts'
 import { AnswerOverlay } from './answer-overlay.ts'
 import { questionChanges } from './question-changes.ts'
-import { VisualReview } from './visual-review.ts'
+import { reviewProps, VisualReview } from './visual-review.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /**
@@ -137,7 +137,7 @@ const matching = (rows: ReadonlyArray<QuestionRow>, url: QuestionsUrl): Readonly
   return rows.filter(row => {
     if (url.direction === 'reviews' ? row.review === undefined : url.direction !== 'all' && row.direction !== url.direction) return false
     const haystack =
-      `${row.id} ${row.text} ${row.detail} ${row.directionText} ${row.links.map(link => `${link.kind} ${link.value} ${link.label ?? ''}`).join(' ')}`.toLowerCase()
+      `${row.id} ${row.text} ${row.about ?? ''} ${row.detail} ${row.directionText} ${row.links.map(link => `${link.kind} ${link.value} ${link.label ?? ''}`).join(' ')}`.toLowerCase()
     return words.every(word => haystack.includes(word))
   })
 }
@@ -516,6 +516,8 @@ const styles = {
   }),
   /** When, on the meta line between where and the state: who · where · when · state, one order on every row. */
   age: css.class({ flex: 'none', color: 'fg-muted', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
+  /** What a vague question is about, under its words: smaller and muted, because the person did not write it. */
+  about: css.class({ fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
   /**
    * A settled row's answer, folded to one muted line under its question: the same quote rule the open row and the
    * thread card draw, never an arrow, so one answer has one treatment.
@@ -967,14 +969,14 @@ export const QuestionsNoDeps = QuestionsDef.make({
       const next = rows.find(each => each.review !== undefined && each.id !== row.id && each.source === 'question' && each.status === 'open')
       return VisualReview(h, {
         key: `visual-review:${row.id}`,
-        props: {
+        props: reviewProps({
           id: questionIdOf(row.id),
           title: QuestionLine.of(row.text),
           ...askedWhere(row),
-          changes: row.review.changes,
+          review: row.review,
           open: row.status === 'open',
           next: next?.id ?? '',
-        },
+        }),
         onEmit: {
           Closed: () => QuestionsMessage.Reviewing({ id: '' }),
           Changed: () => QuestionsMessage.ReviewChanged(),
@@ -1014,6 +1016,12 @@ export const QuestionsNoDeps = QuestionsDef.make({
               h.span.class(styles.rowText).children(
                 // Open, the body shows the question whole; folded, one line of its words with their inline Markdown.
                 !expanded && h.span.class(styles.question).children(...InlineMarkdown(h, QuestionLine.of(row.text))),
+                row.about !== undefined &&
+                  h.span
+                    .class(styles.about)
+                    .attr('data-question-about', '')
+                    .attr('data-tip', 'Added to say what it is about; not your words')
+                    .children(`about: ${row.about}`),
                 // Folded, an answered row still says what was decided; open, its quote below says it whole.
                 !(row.answer === null || expanded) && h.span.class(styles.preview).attr('data-question-preview', '').children(answerWordsOf(row.answer)),
                 h.span

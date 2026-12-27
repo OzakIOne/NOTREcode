@@ -36,6 +36,45 @@ const base: DecideOptions = {
 }
 
 describe('policy', () => {
+  it('a message joins a running turn only when its writer may do all the one it runs for may', () => {
+    const joins = (writer: string, reader: string | undefined, options: { readonly thread?: string; readonly snapshot?: Snapshot } = {}) => {
+      const person = (id: string) => ({ id, outside: id.startsWith('guest:') })
+
+      return Policy.joinsTurnOf({
+        snapshot: options.snapshot ?? snapshot,
+        writer: person(writer),
+        reader: reader === undefined ? undefined : person(reader),
+        installationOwners: new Set(['root']),
+        thread: { id: 't1', project: options.thread ?? null, createdBy: 'root' },
+        defaultVisibility: 'shared',
+      })
+    }
+    assert.isTrue(joins('root', 'ben'), 'the owner joins anyone')
+    assert.isTrue(joins('root', undefined))
+    assert.isFalse(joins('ben', 'root'))
+    assert.isFalse(joins('ben', undefined), 'a turn for nobody in particular is not narrowed')
+    assert.isTrue(joins('ana', 'ben'))
+    assert.isFalse(joins('ben', 'ana'))
+    assert.isFalse(joins('ben', 'ana', { thread: 'web' }), 'a role in one project does not cover the organization')
+    assert.isFalse(joins('cleo', 'ben'))
+
+    const shared = (snapshotOf: Snapshot, rights: Readonly<Record<string, ReadonlyArray<Right>>>): Snapshot => ({
+      ...snapshotOf,
+      threads: new Map([
+        [
+          't1',
+          { visibility: 'shared', grants: Object.entries(rights).map(([participant, each]) => ({ participant, rights: [...each], grantedBy: 'root', at: 0 })) },
+        ],
+      ]),
+    })
+    const guests = shared(emptySnapshot, { 'guest:inv_a:*': ['read', 'queue'], 'guest:inv_b:*': ['read', 'queue', 'steer'] })
+    assert.isFalse(joins('guest:inv_a:1', 'root', { snapshot: guests }))
+    assert.isFalse(joins('guest:inv_a:1', 'stranger', { snapshot: guests }), 'someone from here has more than what was shared')
+    assert.isFalse(joins('guest:inv_a:1', 'guest:inv_b:1', { snapshot: guests }))
+    assert.isTrue(joins('guest:inv_b:1', 'guest:inv_a:1', { snapshot: guests }))
+    assert.isTrue(joins('guest:inv_a:2', 'guest:inv_a:1', { snapshot: guests }), 'same rights, another name')
+    assert.isTrue(joins('stranger', 'root', { snapshot: guests }), 'nobody is told apart while there is no organization')
+  })
   it('requires steer to ask an advisor', () => {
     assert.strictEqual(defaultOperationRights['advisor.ask'], defaultOperationRights['agent.run'])
     const request = { ...base, operation: 'advisor.ask', right: 'steer' as const }

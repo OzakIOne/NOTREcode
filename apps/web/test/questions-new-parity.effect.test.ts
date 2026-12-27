@@ -11,7 +11,7 @@ import { Questions, QuestionsMessage, ReadOpening, ReadThreadsSeen, questionsUrl
 import { ContextCards } from '@notrecode/runtime-contracts/context-cards'
 import { cardTabsChild } from '@notrecode/web-plugin/card-tabs'
 import { Effect } from 'effect'
-import { ContextColumnMessage, ContextColumnNoDeps, LoadCards } from '../src/web/views/context-column-component.ts'
+import { ContextColumnMessage, ContextColumnNoDeps } from '../src/web/views/context-column-component.ts'
 
 /** The panel's live read of a scope, as a scene feeds it; `asked` counts the answers given in the panel. */
 const boardRead = (thread: string, asked = 0) => Subscription.keyOf('boardRead', [thread, asked])
@@ -114,8 +114,7 @@ const renderedCard = (threadId: 't-1' | 't-2') =>
       arrangement: { order: [], hidden: [] },
     })
 
-    scene.subscription(Subscription.keyOf('read', [threadId, since]), ContextColumnMessage.Refresh())
-    scene.resolve(LoadCards, ContextColumnMessage.Loaded({ threadId, cards: card === null ? [] : [card] }))
+    scene.subscription(Subscription.keyOf('read', [threadId, since, 0]), ContextColumnMessage.Loaded({ threadId, cards: card === null ? [] : [card] }))
     return scene
   })
 
@@ -188,8 +187,7 @@ describe('the Questions card and the panel across threads dot the same rows', ()
         answering: false,
         arrangement: { order: [], hidden: [] },
       })
-      column.subscription(Subscription.keyOf('read', ['t-1', null]), ContextColumnMessage.Refresh())
-      column.resolve(LoadCards, ContextColumnMessage.Loaded({ threadId: 't-1', cards: card === null ? [] : [card] }))
+      column.subscription(Subscription.keyOf('read', ['t-1', null, 0]), ContextColumnMessage.Loaded({ threadId: 't-1', cards: card === null ? [] : [card] }))
       // The header says who it waits on; an open row's meta line says who asked and how long ago, the answer who and when.
       column.expect(Locator.attr('data-part', 'context-card-summary')).toHaveText('1 waiting')
       const texts = (part: string) => Locator.all(column.root, Locator.attr('data-part', part)).map(node => Locator.textOf(node))

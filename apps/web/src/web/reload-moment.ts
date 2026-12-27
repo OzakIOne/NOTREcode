@@ -21,10 +21,10 @@ import { saveBeforeReload } from '@notrecode/web-plugin/reload-save'
  * A page that has drawn no arrangement yet reloads at once: its reads are refused, so it is empty and nothing of the
  * person's is on it to protect. A second refusal right after that reload asks, as any other.
  */
-export type ReloadVerdict = 'now' | 'wait' | 'ask'
+type ReloadVerdict = 'now' | 'wait' | 'ask'
 
 /** What decides the moment, read off the page: plain data, so the decision is a pure function a test drives. */
-export interface PageQuiet {
+interface PageQuiet {
   /** The tab is hidden or its window lost focus: the person is elsewhere. */
   readonly away: boolean
   /** A visible dialog, menu, list popup or popover. */

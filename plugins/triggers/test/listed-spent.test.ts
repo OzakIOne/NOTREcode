@@ -119,6 +119,7 @@ describe('what the list of triggers holds', () => {
           'SEARCH triggers USING COVERING INDEX triggers_enabled (enabled=?)',
           'SCAN triggers USING COVERING INDEX triggers_off_repeating',
           'SEARCH triggers USING INDEX triggers_enabled (enabled=?)',
+          'SCAN triggers USING INDEX triggers_off_archived',
         ])
         // Only the rows of the answer are sorted: the newest that are off come out of the index in order, up to the limit.
         assert.lengthOf(
@@ -127,11 +128,12 @@ describe('what the list of triggers holds', () => {
           all.join('\n'),
         )
 
-        assert.deepStrictEqual(reads(yield* planOf(statements[1], ['thread-1', 'thread-1', 'thread-1', 2])), [
+        assert.deepStrictEqual(reads(yield* planOf(statements[1], ['thread-1', 'thread-1', 'thread-1', 2, 'thread-1'])), [
           'SEARCH triggers USING INTEGER PRIMARY KEY (rowid=?)',
           'SEARCH triggers USING INDEX triggers_wake_thread (wake_thread=?)',
           'SEARCH triggers USING INDEX triggers_wake_thread (wake_thread=?)',
           'SEARCH triggers USING INDEX triggers_wake_thread (wake_thread=?)',
+          'SEARCH triggers USING INDEX triggers_off_archived (wake_thread=?)',
         ])
       }),
     ),

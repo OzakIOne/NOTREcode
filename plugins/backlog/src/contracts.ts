@@ -66,8 +66,13 @@ export const Link = Schema.Struct({
 })
 export type Link = typeof Link.Type
 
-/** A lease: the holder owns the item until `until`; nobody else can claim or start it before then. */
-const Claim = Schema.Struct({ holder: Principal, at: Count, until: Count })
+/**
+ * A lease: the holder owns the item until `until`; nobody else can claim or start it before then. `id` names the one
+ * claim that took it, so two claims taken in the same millisecond stay apart: a start of several items writes its own id
+ * on each, and the host it reserved counts them as the one attempt they are. A claim written before the field existed
+ * has none.
+ */
+const Claim = Schema.Struct({ id: Schema.optionalKey(Schema.NonEmptyString), holder: Principal, at: Count, until: Count })
 
 /** The tracker issue an item mirrors. `state` and `version` are what the last sync saw, so a change on either side is detectable. */
 export const ExternalRef = Schema.Struct({
@@ -91,6 +96,9 @@ const Estimate = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 })
 /** A calendar day, never a timestamp: a due date has no time zone. */
 const DueDay = Schema.String.check(Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/u, { message: 'a due day is YYYY-MM-DD' }))
 
+/** A project's folder on the machine that records the threads, as `projects.list` names it. */
+const ProjectPath = Schema.NonEmptyString.check(Schema.isMaxLength(500))
+
 export const Item = Schema.Struct({
   id: ItemId,
   title: Title,
@@ -100,6 +108,11 @@ export const Item = Schema.Struct({
   tags: Tags,
   assignee: Schema.NullOr(Principal),
   parent: Schema.NullOr(ItemId),
+  /**
+   * The project the item belongs to: a known project's path (`projects.list`), null for none. `backlog.start` runs the
+   * item in it unless the caller names another; absent on an item written before the field existed, so it is decoded null.
+   */
+  project: Schema.NullOr(ProjectPath).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   attention: Attention,
   attentionNote: Schema.NullOr(Schema.String),
   links: Schema.Array(Link),
@@ -137,6 +150,8 @@ export const ActivityKind = Schema.Literals([
   'updated',
   'moved',
   'claimed',
+  /** The same holder's lease, made longer: it says nothing about who took the claim. */
+  'renewed',
   'released',
   'started',
   'review',
@@ -336,6 +351,10 @@ export const backlogCreate = defineOperation({
     tags: Schema.optionalKey(Tags),
     assignee: Schema.optionalKey(Principal),
     parent: Schema.optionalKey(Schema.String),
+    project: Schema.optionalKey(ProjectPath).annotate({
+      description:
+        'The project the item belongs to: a folder `projects.list` knows, such as `/work/app`, and `backlog.start` runs it there unless the caller names another. A folder it does not know is refused, naming the command that adds it.',
+    }),
     budgetMicros: Schema.optionalKey(Count),
     estimate: Schema.optionalKey(Estimate),
     dueOn: Schema.optionalKey(DueDay),
@@ -357,6 +376,9 @@ export const backlogUpdate = defineOperation({
     tags: Schema.optionalKey(Tags),
     assignee: Schema.optionalKey(Schema.NullOr(Principal)),
     parent: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    project: Schema.optionalKey(Schema.NullOr(ProjectPath)).annotate({
+      description: 'The project the item belongs to, or `null` to clear it; a folder `projects.list` does not know is refused.',
+    }),
     attention: Schema.optionalKey(Attention),
     attentionNote: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(500)))),
     budgetMicros: Schema.optionalKey(Schema.NullOr(Count)),
@@ -395,6 +417,9 @@ export const backlogCapture = defineOperation({
   input: Schema.Struct({
     text: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(20_000)),
     status: Schema.optionalKey(ColumnId).annotate({ description: 'The column the items land in; default the first column (the inbox).' }),
+    project: Schema.optionalKey(ProjectPath).annotate({
+      description: 'The project every captured item belongs to: a folder `projects.list` knows. The board’s composer sends the project its picker shows.',
+    }),
   }),
   output: Schema.Array(Item),
   error: WriteError,
@@ -528,7 +553,7 @@ export const backlogRelease = defineOperation({
   id: 'backlog.release',
   kind: 'mutation',
   exposure: ['default'],
-  description: `Give up a claim. ${userAsked} Only the holder or a person can release it.`,
+  description: `Give up a claim. ${userAsked} Only its holder, who took it (a start is held by the agent it runs) or a person can release it.`,
   input: Schema.Struct({ id: Schema.String }),
   output: Item,
   error: Schema.Union([ClaimConflict, ...WriteError.members]),
@@ -547,6 +572,7 @@ const ExecutionBinding = Schema.Struct({
 })
 
 export const StartResult = Schema.Struct({
+  openThreadOnStart: Schema.optionalKey(Schema.Boolean),
   item: Item,
   threadId: Schema.String,
   runId: Schema.String,
@@ -557,44 +583,97 @@ export const StartResult = Schema.Struct({
 })
 export type StartResult = typeof StartResult.Type
 
+/**
+ * What a start runs on, once the caller has chosen: the agent, the route or model, the project, the workspace and what it
+ * counts against. `backlog.start` and `backlog.startSelection` take the same fields, so a batch start asks one question of
+ * the person and is one declaration for the CLI, agents and the page.
+ */
+const startChoices = {
+  agent: Schema.optionalKey(Schema.NonEmptyString),
+  model: Schema.optionalKey(Schema.NonEmptyString),
+  route: Schema.optionalKey(StartRoute).annotate({
+    description:
+      'The model, the account that pays (`null`: the best usable one) and the reasoning effort the attempt runs on, as the model picker picks them. Exclusive with `model` and `execution`.',
+  }),
+  /** Absolute path of the project's JJ repository; the attempt gets its own workspace there. */
+  project: Schema.optionalKey(Schema.NonEmptyString),
+  /** `false` keeps the attempt in the project directory even with workspace loaded. Default true. */
+  workspace: Schema.optionalKey(Schema.Boolean),
+  base: Schema.optionalKey(Schema.NonEmptyString),
+  /** Added under the item text. */
+  instructions: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(20_000))),
+  host: Schema.optionalKey(Schema.NonEmptyString).annotate({
+    description:
+      'The host this attempt counts against in the per-host slots (config `slots`); local by default. It does not move the turn: the agent’s account decides where it runs.',
+  }),
+  /**
+   * A named executor: the worker whose CLI profile holds `account`, and that account. Exclusive with `host` and
+   * `model`, which carry no binding.
+   */
+  execution: Schema.optionalKey(ExecutionBinding).annotate({
+    description:
+      'Run the attempt as one named account on the worker that holds it (`{ workerId, account, model }`). The worker’s slots bucket is reserved before the thread exists, the turn leases exactly that account, and it never falls back to another account, another worker or the CLI’s ambient login. Exclusive with `host` and `model`.',
+  }),
+  ignoreReadiness: Schema.optionalKey(Schema.Boolean).annotate({
+    description: 'Start even when the item has open blockers or open children. Default false: such a start is refused with the blockers.',
+  }),
+} as const
+
 export const backlogStart = defineOperation({
   id: 'backlog.start',
   kind: 'mutation',
   exposure: ['default'],
-  description: `Start work on an item: claim it for the agent, create a thread (and a JJ workspace when \`project\` is given and workspace is loaded), post the item as the prompt (the project's WORKFLOW.md body is the template when present), run the agent, and move the item to the doing column. ${userAsked} Spends model tokens. The run ends in a review gate; accepting the review moves the item to done. Refused while the item is blocked or has open children (backlog.ready says why) unless \`ignoreReadiness: true\`. A start that is not an agent's own names what runs (\`agent\`, \`model\`, \`route\` or \`execution\`): one naming none is refused, never run on a default.`,
+  description: `Start work on an item: claim it for the agent, create a thread (and a JJ workspace when \`project\` is given and workspace is loaded), post the item as the prompt (the project's WORKFLOW.md body is the template when present), run the agent, and move the item to the doing column. ${userAsked} Spends model tokens. The run ends in a review gate; accepting the review moves the item to done. Refused while the item is blocked or has open children (backlog.ready says why) unless \`ignoreReadiness: true\`. A start that is not an agent's own names what runs (\`agent\`, \`model\`, \`route\` or \`execution\`): one naming none is refused, never run on a default. The attempt's project is \`project\` when given, else the item's own, else the caller's project scope. A thread that starts several items (\`alsoIds\`) carries the sum of the budgets they name, and holds one slot, not one per item; their projects have to agree, or \`project\` names the one that thread runs in.`,
   input: Schema.Struct({
     id: Schema.String,
-    agent: Schema.optionalKey(Schema.NonEmptyString),
-    model: Schema.optionalKey(Schema.NonEmptyString),
-    route: Schema.optionalKey(StartRoute).annotate({
-      description:
-        'The model, the account that pays (`null`: the best usable one) and the reasoning effort the attempt runs on, as the model picker picks them. Exclusive with `model` and `execution`.',
-    }),
-    /** Absolute path of the project's JJ repository; the attempt gets its own workspace there. */
-    project: Schema.optionalKey(Schema.NonEmptyString),
-    /** `false` keeps the attempt in the project directory even with workspace loaded. Default true. */
-    workspace: Schema.optionalKey(Schema.Boolean),
-    base: Schema.optionalKey(Schema.NonEmptyString),
-    /** Added under the item text. */
-    instructions: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(20_000))),
-    wait: Schema.optionalKey(Schema.Boolean),
-    host: Schema.optionalKey(Schema.NonEmptyString).annotate({
-      description:
-        'The host this attempt counts against in the per-host slots (config `slots`); local by default. It does not move the turn: the agent’s account decides where it runs.',
-    }),
     /**
-     * A named executor: the worker whose CLI profile holds `account`, and that account. Exclusive with `host` and
-     * `model`, which carry no binding.
+     * The other items this one thread also starts: the first message names every item with its reference and title, every
+     * item is claimed and linked to the thread the way one is, and all of them or none start: every item is checked
+     * before any claim is written, and a claim already taken is given back if a later write fails. The thread is capped
+     * by the sum of the items' budgets (an item without one adds nothing), and it holds one slot, not one per item.
+     * `backlog.startSelection` mode `one` is this list.
      */
-    execution: Schema.optionalKey(ExecutionBinding).annotate({
-      description:
-        'Run the attempt as one named account on the worker that holds it (`{ workerId, account, model }`). The worker’s slots bucket is reserved before the thread exists, the turn leases exactly that account, and it never falls back to another account, another worker or the CLI’s ambient login. Exclusive with `host` and `model`.',
-    }),
-    ignoreReadiness: Schema.optionalKey(Schema.Boolean).annotate({
-      description: 'Start even when the item has open blockers or open children. Default false: such a start is refused with the blockers.',
-    }),
+    alsoIds: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(50))),
+    ...startChoices,
+    wait: Schema.optionalKey(Schema.Boolean),
   }),
   output: StartResult,
+  error: Schema.Union([ClaimConflict, TrackerFailure, ...WriteError.members]),
+})
+
+/** How a start from a selection makes its threads: one for each item, or one thread for all of them. */
+const StartMode = Schema.Literals(['each', 'one'])
+type StartMode = typeof StartMode.Type
+
+/** One thread a selection started: its thread and run, and the items it works on. */
+const StartedThread = Schema.Struct({ threadId: Schema.String, runId: Schema.String, items: Schema.Array(ItemId) })
+
+export const StartSelection = Schema.Struct({
+  mode: StartMode,
+  /** One entry per thread this selection started: one for `one`, one per item for `each`. */
+  threads: Schema.Array(StartedThread),
+  /** The items that started, as the caller named them. */
+  started: Schema.Array(ItemId),
+  /** The items that did not start, and why: the refusal's own words, with what to do next. */
+  failed: Schema.Array(Schema.Struct({ id: ItemId, message: Schema.String, hint: Schema.String })),
+})
+export type StartSelection = typeof StartSelection.Type
+
+export const backlogStartSelection = defineOperation({
+  id: 'backlog.startSelection',
+  kind: 'mutation',
+  exposure: ['default'],
+  description: `Start several items at once from one choice of agent and route. ${userAsked} Spends model tokens. \`mode: each\` (the default) starts one thread for each item, each its own attempt: one that fails does not stop the others, and the answer names which failed and why. \`mode: one\` starts one thread for every item, whose first message names each one with its reference and title, and links every item to it the way a single start links its item: all of them start or none does, and items of different projects are refused unless \`project\` says which project that thread runs in. Every start is a \`backlog.start\`, so its rules hold: the claim, the readiness, the per-host slots and what a start must name all apply per start.`,
+  input: Schema.Struct({
+    // An array, not `NonEmptyArray`: the CLI repeats `--ids b:a --ids b:b` for one, and a `NonEmptyArray` flag takes one value.
+    ids: Schema.Array(Schema.String).check(Schema.isMinLength(1), Schema.isMaxLength(50)),
+    mode: Schema.optionalKey(StartMode).annotate({
+      description: '`each` (default): one thread for each item. `one`: one thread for all of them, whose first message names every item.',
+    }),
+    ...startChoices,
+  }),
+  output: StartSelection,
+  // Every start is a `backlog.start`, so the selection fails with what one start fails with.
   error: Schema.Union([ClaimConflict, TrackerFailure, ...WriteError.members]),
 })
 
@@ -659,7 +738,7 @@ export const TrackerSource = Schema.Struct({
   labels: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
   /** Create items for open issues the board does not have. Default true. */
   importNew: Schema.optionalKey(Schema.Boolean),
-  /** Push status (close/reopen) and comments back. Default true. */
+  /** Send status (close/reopen) and comments to the tracker. Off unless `true`: other people may read what is sent there. */
   push: Schema.optionalKey(Schema.Boolean),
   /** Start an isolated run for a ready issue that carries `label`, or whose comment by one of `authors` contains `mention`. Off unless set: it spends tokens on outside input. */
   autoStart: Schema.optionalKey(
@@ -748,7 +827,7 @@ export const backlogSync = defineOperation({
   id: 'backlog.sync',
   kind: 'mutation',
   exposure: ['default'],
-  description: `Two-way sync with the configured trackers (or one \`source\`): pushes local closes, reopens and comments, then imports new open issues, mirrors remote edits and comments, and flags (never applies) a remote close, reopen or deletion. ${userAsked}`,
+  description: `Syncs the configured trackers (or one \`source\`): sends local closes, reopens and comments to a source with \`push: true\`, then imports new open issues, mirrors remote edits and comments, and flags (never applies) a remote close, reopen or deletion. ${userAsked}`,
   input: Schema.Struct({ source: Schema.optionalKey(Schema.String) }),
   output: Schema.Array(SyncReport),
   error: Schema.Union([TrackerFailure, BacklogFailure]),
@@ -777,6 +856,7 @@ export type BacklogChange = typeof BacklogChange.Type
 export const backlogWatch = defineOperation({
   id: 'backlog.watch',
   kind: 'subscription',
+  onGenerationChange: 'restart',
   exposure: ['default'],
   description: 'Item changes from now on, for live boards. Read-only.',
   input: Schema.Struct({}),
@@ -891,6 +971,7 @@ export const operations = [
   backlogClaim,
   backlogRelease,
   backlogStart,
+  backlogStartSelection,
   backlogReconcile,
   backlogSync,
   backlogSources,

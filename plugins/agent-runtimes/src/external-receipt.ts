@@ -43,6 +43,13 @@ export const reportStep = 'external-report'
 /** The account a dispatch leased, as an id: what its CLI spent belongs to it, whatever the resuming drive would lease. */
 const DispatchAccount = Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null)))
 
+/**
+ * The `CODEX_HOME` a dispatch's `codex exec` runs with, recorded before it starts: the server that picks the turn up after
+ * a restart reads the size of its requests there (`CodexRollout.sizes`).
+ */
+export const codexHomeStep = 'external-codex-home'
+const CodexHome = Schema.Struct({ path: Schema.NonEmptyString })
+
 /** The report file one dispatch writes; the path is absolute, bounded like every other field of a record row. */
 const ExternalReportFile = Schema.Struct({ path: Schema.String, account: DispatchAccount })
 export type ExternalReportFile = typeof ExternalReportFile.Type
@@ -152,6 +159,11 @@ export class ExternalReceipt {
   /** The report file a dispatch declared and the account it ran as, or none when this turn writes none or the row is not one. */
   static readReportFile(data: typeof Schema.Json.Type): Option.Option<ExternalReportFile> {
     return Option.filter(Schema.decodeUnknownOption(ExternalReportFile)(data), named => named.path !== '')
+  }
+
+  /** The Codex home a dispatch recorded, or none when it ran no `codex exec` here or the row is not one. */
+  static readCodexHome(data: typeof Schema.Json.Type): string | null {
+    return Option.getOrNull(Option.map(Schema.decodeUnknownOption(CodexHome)(data), home => home.path))
   }
 
   /** The receipt one finished turn commits: every field bounded, so one CLI cannot grow a journal row without end. */

@@ -15,3 +15,4 @@ Finds which AGENTS.md, CLAUDE.md and rule files apply to work in a directory and
 
 1. `instructions.globalRules`: the shared rules file every agent reads. Default `~/.agents/AGENTS.md`; another path moves it; `false` turns it off.
 2. `instructions.nativeRules`: native turns also read the global rules file of the harness whose model they run on. Default `true`.
+3. `instructions.environment`: every agent is told what it runs on — the model, the provider that serves it, the reasoning effort and the workspace, in at most five lines that stay the same while those hold. Off by default, because it adds text to every turn.

@@ -33,6 +33,36 @@ export type Passage = typeof Passage.Type
 
 export const Reveal = Schema.Struct({ at: Schema.Number, text: Schema.String, messageId: Schema.String })
 
+/** The highlight a sent annotation wears: the draft's underline, dotted, so it reads as already sent. */
+const sentHighlight = 'notre-quote-sent'
+
+/** One sent annotation to mark in the timeline: its quoted passage, the quoted message it sits in, and which mark it is. */
+const SentMark = Schema.Struct({
+  /** The quoted message, as `Quote.messageId` names it; `''` when unknown and found by its text. */
+  messageId: Schema.String,
+  /** Which sent annotation this is, as `PressedSent` reports it. */
+  index: Schema.Int,
+  text: Schema.String,
+})
+
+/**
+ * Injects the one stylesheet the sent highlight needs (CSS Custom Highlights have no class of their own). A page keeps
+ * one, across mounts and thread tabs; its tokens come from the design preset's `--notre-color-*` contract.
+ */
+const sentStyleId = 'notre-quote-sent-style'
+const sentStyle = `::highlight(${sentHighlight}){text-decoration-line:underline;text-decoration-style:dotted;text-decoration-color:var(--notre-color-accent);text-decoration-thickness:2px}`
+const ensureSentStyle = (doc: Document) => {
+  if (doc.getElementById(sentStyleId) !== null) return
+  const head = doc.head ?? doc.documentElement
+  if (head === null) return
+  const style = doc.createElement('style')
+  style.id = sentStyleId
+  style.textContent = sentStyle
+  head.appendChild(style)
+}
+
+const sentKey = (mark: { readonly messageId: string; readonly index: number }) => `${mark.messageId}\u0000${String(mark.index)}`
+
 export const SurfaceReport = Schema.Union([
   Schema.TaggedStruct('Selected', { passage: Passage }),
   Schema.TaggedStruct('Unselected', {}),
@@ -43,6 +73,8 @@ export const SurfaceReport = Schema.Union([
   Schema.TaggedStruct('Placed', { pins: Schema.Array(Pin), margin: Schema.Boolean }),
   /** A press on a highlighted passage: the drafts it marks with those that share their pin, and the line pressed (viewport px). */
   Schema.TaggedStruct('PressedMark', { ids: Schema.Array(Schema.String), line: Box }),
+  /** A press on a sent annotation's mark: the quoted message and which sent annotation it is. */
+  Schema.TaggedStruct('PressedSent', { messageId: Schema.String, index: Schema.Int }),
   /** A press outside the layer's own UI, or Escape: an open popover closes. */
   Schema.TaggedStruct('Dismissed', {}),
 ])
@@ -67,6 +99,8 @@ export const Surface = Mount.makeStream(
       reveal: Schema.NullOr(Reveal),
       /** The passage the comment box is open on: it keeps its wash while the selection moves into the box. */
       pending: Schema.NullOr(Schema.Struct({ text: Schema.String, messageId: Schema.String })),
+      /** The caller's sent annotations to underline while `annotations.showSent` is on. */
+      sent: Schema.optionalKey(Schema.Array(SentMark)),
     },
   },
   (element: Element, initial, changes) =>
@@ -79,6 +113,7 @@ export const Surface = Mount.makeStream(
         let current = initial
         let revealed = initial.reveal?.at ?? 0
         let ranges = new Map<string, Range>()
+        let sentRanges = new Map<string, Range>()
         let lastPlaced: SurfaceReport | undefined
         let groups: ReturnType<typeof Pins.group> = []
         let pointerType = 'mouse'
@@ -134,6 +169,15 @@ export const Surface = Mount.makeStream(
           const active = current.active.map(id => (states.get(id) === 'failed' ? undefined : ranges.get(id)))
           const pending = current.pending === null ? undefined : marks.locate(current.pending)
           QuoteMarks.paint({ name: QuoteMarks.names.active, owner, ranges: [...active, pending].filter(range => range !== undefined) })
+          sentRanges = new Map(
+            (current.sent ?? []).flatMap(mark => {
+              const range = marks.locate({ text: mark.text, messageId: mark.messageId })
+              if (range === undefined) return []
+              const entry: [string, Range] = [sentKey(mark), range]
+              return [entry]
+            }),
+          )
+          QuoteMarks.paint({ name: sentHighlight, owner, ranges: [...sentRanges.values()] })
           place()
         }
 
@@ -176,9 +220,19 @@ export const Surface = Mount.makeStream(
             return line === undefined ? [] : [{ id, line }]
           })
           const [first] = pressed
-          if (first === undefined) return
-          const together = new Set(pressed.flatMap(({ id }) => groups.find(each => each.ids.includes(id))?.ids ?? [id]))
-          report({ _tag: 'PressedMark', ids: current.annotations.flatMap(({ id }) => (together.has(id) ? [id] : [])), line: first.line })
+          if (first !== undefined) {
+            const together = new Set(pressed.flatMap(({ id }) => groups.find(each => each.ids.includes(id))?.ids ?? [id]))
+            report({ _tag: 'PressedMark', ids: current.annotations.flatMap(({ id }) => (together.has(id) ? [id] : [])), line: first.line })
+            return
+          }
+          const sent = (current.sent ?? []).find(mark => {
+            const range = sentRanges.get(sentKey(mark))
+            if (range === undefined) return false
+            return QuoteMarks.lines(range).some(
+              box => event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom,
+            )
+          })
+          if (sent !== undefined) report({ _tag: 'PressedSent', messageId: sent.messageId, index: sent.index })
         }
         // The layer knows whether a popover is open: `current` learns it only after the popover is drawn, and a key pressed
         // in between was dropped.
@@ -201,6 +255,7 @@ export const Surface = Mount.makeStream(
         document.addEventListener('keydown', onKey)
         scroller.addEventListener('scroll', place, { passive: true })
         window.addEventListener('resize', schedule)
+        ensureSentStyle(scroller.ownerDocument)
         paint()
         // A selection made while the layer's chunk was still loading is offered as soon as the layer is up.
         if (window.getSelection()?.isCollapsed === false) select()
@@ -220,6 +275,7 @@ export const Surface = Mount.makeStream(
             QuoteMarks.paint({ name: QuoteMarks.names.drafts, owner, ranges: [] })
             QuoteMarks.paint({ name: QuoteMarks.names.saving, owner, ranges: [] })
             QuoteMarks.paint({ name: QuoteMarks.names.active, owner, ranges: [] })
+            QuoteMarks.paint({ name: sentHighlight, owner, ranges: [] })
           }),
         )
 

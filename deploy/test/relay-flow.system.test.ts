@@ -112,7 +112,7 @@ describe('Cloudflare relay flow control: a slow consumer through the Durable Obj
             Effect.provide(RelaySocket.layer(credentials)),
             Effect.provide(sockets),
           )
-          assert.strictEqual(yield* client.protocol, 4)
+          assert.strictEqual(yield* client.protocol, 5)
 
           const total = 400
           const lags = yield* Queue.unbounded<StreamLag>()

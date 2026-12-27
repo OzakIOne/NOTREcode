@@ -1,7 +1,9 @@
-import { contribute } from '@notrecode/kernel/contribution'
+import { contribute, Verdict } from '@notrecode/kernel/contribution'
+import { callerIsPerson, callerRootedAtOwner } from '@notrecode/kernel/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
+import { secretsSet } from '@notrecode/runtime-contracts/secret-backends'
 import type { WebServer } from '@notrecode/runtime-contracts/servers'
 import { type Duration, Effect, Layer, Option, Schema, Stream } from 'effect'
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
@@ -9,6 +11,7 @@ import type { Socket } from 'effect/socket'
 import {
   serversAdd,
   serversCheck,
+  serverInvokeWrites,
   serversSuggest,
   WebServerFailure,
   webOpen,
@@ -74,6 +77,17 @@ const linkToThread = (link: string, thread: string) => {
   const fragment = at === -1 ? '' : link.slice(at)
   return `${head}${head.includes('?') ? '&' : '?'}thread=${encodeURIComponent(thread)}${fragment}`
 }
+
+/** The thread's plain address: it opens for a person whose browser is already signed in there. */
+const addressOfThread = (server: WebServer, thread: string) => linkToThread(`${server.url.replace(/\/+$/u, '')}/`, thread)
+
+/** A paired server knows this installation's owner, so what is opened or started there is the owner's to ask for. */
+const ownerRooted = Effect.map(callerRootedAtOwner, owner =>
+  owner ? Verdict.allow : Verdict.deny("a paired server is the owner's to open. Ask the owner to invite you on that server."),
+)
+const ownerOnly = { name: 'owner-only', guard: () => ownerRooted }
+
+const changesServer = (operation: typeof webServerInvoke.input.Type.operation) => serverInvokeWrites.some(write => write === operation)
 
 const exposures = exposeTools({
   name: 'paired-servers',
@@ -268,34 +282,60 @@ export const pairedServersPlugin = (options: PairedServersPluginOptions = {}) =>
           return { link: answer.link, expiresAt: answer.expiresAt }
         }).pipe(Effect.withSpan('web server open'))
 
+      /**
+       * Calls that change something on a paired server, under the caller's own name: a person's go with the token, anyone
+       * else's over a connection that names them. Fails before anything is sent when that server does not take the name.
+       */
+      const actingOn = Effect.fn('paired server act')(function* (server: WebServer) {
+        const named = (yield* callerIsPerson) ? undefined : yield* links.acting(server)
+        const say = (operation: string, body: Schema.Json) =>
+          named === undefined
+            ? callServer(server, operation, body)
+            : named
+                .invokeById(operation, body)
+                .pipe(
+                  Effect.mapError(error =>
+                    failure(`${server.name} refused ${operation}: ${error.message}`, `Ask the user to do it on ${server.name} themselves.`),
+                  ),
+                )
+
+        return { person: named === undefined, say }
+      })
+
       /** `web.serverInvoke`: one allowlisted read or pick on a paired server, for the new-thread page's start bar. */
       const invokeOnServer = (input: typeof webServerInvoke.input.Type) =>
-        Effect.flatMap(pairedServer(input.server), server => callServer(server, input.operation, input.input)).pipe(
-          Effect.withSpan('web server invoke', { attributes: { operation: input.operation } }),
-        )
+        Effect.gen(function* () {
+          const server = yield* pairedServer(input.server)
+          if (!changesServer(input.operation)) return yield* callServer(server, input.operation, input.input)
+          const { say } = yield* actingOn(server)
+
+          return yield* say(input.operation, input.input).pipe(Effect.flatMap(decodeAnswer(Schema.Json, server, input.operation)))
+        }).pipe(Effect.scoped, Effect.withSpan('web server invoke', { attributes: { operation: input.operation } }))
 
       /**
        * `web.serverStart`: a thread started on a paired server, as the new-thread page starts one here — created (with its
-       * own workspace when asked), its first message posted, its default agent run — and the link that opens it there.
+       * own workspace when asked), its first message posted, its default agent run — and the link that opens it there,
+       * signed in for the person who asked and plain for anyone acting for them.
        */
       const startOnServer = (input: typeof webServerStart.input.Type) =>
         Effect.gen(function* () {
           const server = yield* pairedServer(input.server)
+          // Before the thread is made: a server that cannot take an agent's own message gets no empty thread either.
+          const { person, say } = yield* actingOn(server)
           const request: ServerThreadRequest = { title: input.title }
           if (input.project !== undefined) request.project = input.project
           if (input.workspace?.base !== undefined) request.base = input.workspace.base
           const thread =
             input.workspace === undefined
-              ? (yield* callServer(server, 'threads.create', request).pipe(Effect.flatMap(decodeAnswer(CreatedThread, server, 'threads.create')))).id
-              : (yield* callServer(server, 'workspaces.startThread', request).pipe(
-                  Effect.flatMap(decodeAnswer(StartedThread, server, 'workspaces.startThread')),
-                )).thread.id
-          if (input.text.trim() !== '') yield* callServer(server, 'messages.send', { thread, parts: [{ _tag: 'Text', text: input.text }] })
-          yield* callServer(server, 'agent.run', { threadId: thread })
+              ? (yield* say('threads.create', request).pipe(Effect.flatMap(decodeAnswer(CreatedThread, server, 'threads.create')))).id
+              : (yield* say('workspaces.startThread', request).pipe(Effect.flatMap(decodeAnswer(StartedThread, server, 'workspaces.startThread')))).thread.id
+          if (input.text.trim() !== '') yield* say('messages.send', { thread, parts: [{ _tag: 'Text', text: input.text }] })
+          yield* say('agent.run', { threadId: thread })
+          if (!person) return { thread, link: addressOfThread(server, thread) }
           const login = yield* callServer(server, 'web.login', {}).pipe(Effect.flatMap(decodeAnswer(LoginAnswer, server, 'web.login')))
 
           return { thread, link: linkToThread(login.link, thread) }
-        }).pipe(Effect.withSpan('web server start'))
+        }).pipe(Effect.scoped, Effect.withSpan('web server start'))
 
       const store = yield* makeServerRowsStore
       const initial = settings.serverThreads === false ? new Map() : yield* store.load
@@ -325,9 +365,16 @@ export const pairedServersPlugin = (options: PairedServersPluginOptions = {}) =>
         // Each binds only when the plugin that defines the operation is loaded: a home without runs or the agent loop still opens threads.
         ...(settings.serverThreads === false
           ? routes
-          : [...serverThreadContributions({ servers, links, listBudget: options.links?.listBudget, store, initial }), ...routes]
+          : [...serverThreadContributions({ servers, links, listBudget: options.links?.listBudget, redial: options.links?.redial, store, initial }), ...routes]
         ).map(whenLoaded),
+        whenLoaded(contribute(secretsSet).finalize({ name: 'server-token', map: output => Effect.as(links.tokenStored(output.alias), output) })),
         contribute(webServers).impl({ name: 'config', strength: 'default', run: listServers }),
+        contribute(webOpen).admit(ownerOnly),
+        contribute(webServerStart).admit(ownerOnly),
+        contribute(webServerInvoke).admit({
+          name: 'owner-only-writes',
+          guard: input => (changesServer(input.operation) ? ownerRooted : Effect.succeed(Verdict.allow)),
+        }),
         contribute(webOpen).impl({ name: 'web', strength: 'default', run: openOnServer }),
         contribute(webServerInvoke).impl({ name: 'web', strength: 'default', run: invokeOnServer }),
         contribute(webServerStart).impl({ name: 'web', strength: 'default', run: startOnServer }),

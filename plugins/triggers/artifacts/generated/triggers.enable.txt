@@ -2,7 +2,7 @@
 
 $ notre triggers enable --help
 DESCRIPTION
-  Enables a trigger (triggers.disable reverses it). Runs only when the user asked.
+  Enables a trigger (triggers.disable reverses it). Refused while the thread it wakes is archived: restore the thread first. Runs only when the user asked.
 
 Calls triggers.enable (changes state).
 

@@ -195,6 +195,17 @@ export const projectsSetImage = defineOperation({
   error: Schema.Union([ProjectUnavailable, ProjectImageRejected, ThreadsStorageFailure]),
 })
 
+export const projectsDetectedImage = defineOperation({
+  id: 'projects.detectedImage',
+  kind: 'query',
+  exposure: ['ui'],
+  description:
+    "The picture found in a project's folder (a logo or favicon, as a base64 data URL), even when the project already has a picture set; null when the folder holds none. Read-only.",
+  input: Schema.Struct({ path: ProjectPath }),
+  output: Schema.Struct({ path: Schema.String, image: Schema.NullOr(ProjectImage) }),
+  error: Schema.Union([ProjectUnavailable, ThreadsStorageFailure]),
+})
+
 export const projectsBrowse = defineOperation({
   id: 'projects.browse',
   kind: 'query',
@@ -220,4 +231,4 @@ export const projectsBrowse = defineOperation({
   error: Schema.Union([ProjectUnavailable, ProjectBrowseRefused, ThreadsStorageFailure]),
 })
 
-export const projectOperations = [projectsList, projectsAdd, projectsRemove, projectsMove, projectsSetImage, projectsBrowse] as const
+export const projectOperations = [projectsList, projectsAdd, projectsRemove, projectsMove, projectsSetImage, projectsDetectedImage, projectsBrowse] as const

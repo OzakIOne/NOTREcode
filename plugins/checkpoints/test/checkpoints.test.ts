@@ -80,6 +80,23 @@ describe.concurrent('per-turn checkpoints and rewind (blob fallback)', () => {
     ),
   )
 
+  it.live('a thread whose server recorded no folder is refused in words, never snapshotted by a defect', () =>
+    withScratch({}, scratch =>
+      Effect.gen(function* () {
+        const kernel = scratch.kernel
+        // The server records no project of its own, so a thread created here names none: `workspace.root` dies for it, and
+        // a capture says which folder to pick instead of failing with that defect.
+        const thread = yield* createThread(kernel, 'No folder')
+        assert.deepStrictEqual({ project: thread.project, folder: thread.folder }, { project: null, folder: undefined })
+        yield* scratch.write('server.txt', 'not this thread’s file')
+        const refused = yield* Effect.flip(create(kernel, thread.id, 'before the turn'))
+        assert.strictEqual(refused._tag, 'CheckpointWorkspaceUnavailable')
+        if (refused._tag === 'CheckpointWorkspaceUnavailable') assert.include(refused.hint, 'workspace.root')
+        assert.deepStrictEqual(yield* list(kernel, thread.id), [])
+      }),
+    ),
+  )
+
   it.live('a turn still completes when its non-VCS workspace exceeds the automatic snapshot budget', () =>
     withScratch({ blobs: { maxTotalBytes: 8 } }, scratch =>
       Effect.gen(function* () {
@@ -135,8 +152,10 @@ describe.concurrent('per-turn checkpoints and rewind (blob fallback)', () => {
           assert.strictEqual(earlier.messageSeq, 2)
 
           const diff = yield* kernel.invoke(checkpointsDiff, { checkpointId: turnCheckpoint.id })
-          assert.deepStrictEqual(diff.files, [{ path: 'notes.txt', change: 'modified', additions: null, deletions: null }])
-          assert.strictEqual(diff.patch, '', 'a blob checkpoint carries no unified patch')
+          assert.deepStrictEqual(diff.files, [{ path: 'notes.txt', change: 'modified', additions: 1, deletions: 1 }])
+          assert.include(diff.patch, '-C')
+          assert.include(diff.patch, '+D')
+          assert.isFalse(diff.patchTruncated)
           assert.isFalse(diff.truncated)
           assert.deepStrictEqual(diff.conversation, { newMessages: 0, latestSeq: null, truncated: false })
 

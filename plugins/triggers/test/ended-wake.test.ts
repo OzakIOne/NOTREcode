@@ -182,9 +182,10 @@ describe('a wait that nothing can end any more', () => {
       const source = { type: 'timer', config: { after: '30m' } }
       const where = [{ path: 'data.none', equals: 'x' }]
       yield* as(kernel.invoke(triggersCreate, { name: 'live', source, where, action: { _tag: 'Wake', threadId: live.id } }))
+      // Archived first: archiving turns off the wakes it finds, so only one armed afterwards still meets an archived thread.
+      yield* as(kernel.invoke(threadsArchive, { thread: archived.id }))
       yield* as(kernel.invoke(triggersCreate, { name: 'sent', source, where, action: { _tag: 'Wake', threadId: archived.id } }))
       yield* as(kernel.invoke(triggersCreate, { name: 'queued', source, where, action: { _tag: 'Wake', threadId: archived.id, queue: true } }))
-      yield* as(kernel.invoke(threadsArchive, { thread: archived.id }))
       const fires = yield* supervise(kernel)
 
       const ended = yield* Effect.forEach([1, 2, 3], () => Effect.map(nextWithin(fires.next, '40 minutes'), Option.getOrThrow))

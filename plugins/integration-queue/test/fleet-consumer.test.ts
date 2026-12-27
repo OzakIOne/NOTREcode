@@ -377,6 +377,37 @@ describe('the landing consumer', () => {
     }).pipe(Effect.scoped, Effect.provide(platform)),
   )
 
+  it.live('never starts a line withdrawn while its lander is asked, and still lands the rest of the batch', () =>
+    Effect.gen(function* () {
+      const t = yield* fixture
+      yield* t.ledger.enqueue('a', 'me')
+      yield* t.ledger.enqueue('b', 'me')
+      const consumer = yield* t.consumer({
+        chooseFirst: () => Effect.orDie(Effect.as(t.ledger.cancel('a', 'lead'), Option.some({ lander: 'm1', driftOk: true }))),
+      })
+      yield* consumer.run()
+      assert.deepStrictEqual(yield* t.details('a'), ['queued by=me', 'cancelled by lead'])
+      assert.deepStrictEqual(yield* t.details('b'), ['queued by=me', 'running batch of 1 on m1 (lane 1) mode=selected', 'pushed abc'])
+      assert.isTrue((yield* Ref.get(t.calls)).includes('lane 1 m1 b'))
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  )
+
+  it.live('starts no gate when the only line of a batch is withdrawn while its lander is asked', () =>
+    Effect.gen(function* () {
+      const t = yield* fixture
+      yield* t.ledger.enqueue('a', 'me')
+      const consumer = yield* t.consumer({
+        chooseFirst: () => Effect.orDie(Effect.as(t.ledger.cancel('a', 'lead'), Option.some({ lander: 'm1', driftOk: true }))),
+      })
+      yield* consumer.run()
+      assert.deepStrictEqual(yield* t.details('a'), ['queued by=me', 'cancelled by lead'])
+      assert.deepStrictEqual(
+        Array.filter(yield* Ref.get(t.calls), call => call.startsWith('lane ')),
+        [],
+      )
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  )
+
   it.live('sends a lone line to the lander its last refusal gated on, and logs it', () =>
     Effect.gen(function* () {
       const t = yield* fixture

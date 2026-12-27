@@ -1,6 +1,6 @@
 import { type HostShape, ParsedCommand } from '@notrecode/host'
 import { type InvokeError } from '@notrecode/kernel/errors'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import type { ChildProcessSpawner } from 'effect/process'
 import { Clock, Effect, FileSystem, Option, Path, Stream } from 'effect'
@@ -443,7 +443,7 @@ export const ownedReap = (deps: OwnedDeps) => (input: { readonly ids: ReadonlyAr
       Effect.gen(function* () {
         if (held.length > 0)
           return { id, removed: false, message: `Not released: ${held.join(', ')} could not be released first, and it runs before this. Nothing was removed.` }
-        if (isReleasedThroughOwner(id) && caller.kind !== 'human')
+        if (isReleasedThroughOwner(id) && !Participants.actsAsPerson(caller))
           return { id, removed: false, message: 'Only a person’s leftovers.remove releases a thread’s declared resource: nothing was removed.' }
         if (!listed.has(id))
           return {

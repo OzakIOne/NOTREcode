@@ -1,10 +1,7 @@
 import { Command } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
-import { pagePart } from '@notrecode/web-plugin/page-part'
-import { loadChunk } from '@notrecode/web-plugin/chunk-load'
-import { toasts } from '@notrecode/web-plugin/toast'
+import { pageCode, pagePart } from '@notrecode/web-plugin/page-part'
 import { Effect, Schema } from 'effect'
-import { describeError } from '../errors.ts'
 import { KernelClient } from '../kernel-client.ts'
 import { RegionLayout, type RegionPrefs, ShellMessage, type ShellModel } from './shell-model.ts'
 
@@ -16,8 +13,6 @@ import { RegionLayout, type RegionPrefs, ShellMessage, type ShellModel } from '.
  * hidden (`SlotItem.hiddenByDefault`, a host reading) included. Borrowed from VS Code's status bar menu (one checked row
  * per item) and from this page's own rail, whose views drag into a new order.
  */
-
-const configContracts = loadChunk(() => import('@notrecode/config/contracts'))
 
 /** The HTML drag data type a status item carries: its id. */
 const statusDrag = 'application/x-notrecode-status-item'
@@ -69,10 +64,15 @@ class SaveRegionLayout extends Command.Service<SaveRegionLayout>()('shell/SaveRe
       const client = yield* KernelClient
 
       return ({ layout }) =>
-        configContracts.pipe(
-          Effect.flatMap(contracts => client.invoke(contracts.configSet, { key: 'web.regions', value: Schema.encodeSync(RegionLayout)(layout) })),
-          Effect.catch(error =>
-            Effect.sync(() => toasts.show({ message: `The arrangement was not saved: ${describeError(error)} Arrange it again once the server answers.` })),
+        pageCode(() => import('./save-setting.ts')).pipe(
+          Effect.flatMap(({ saveSetting }) =>
+            saveSetting({
+              client,
+              key: 'web.regions',
+              value: Schema.encodeSync(RegionLayout)(layout),
+              lost: 'The arrangement was not saved',
+              next: 'Arrange it again',
+            }),
           ),
           Effect.as(ShellMessage.MovedFocus()),
         )

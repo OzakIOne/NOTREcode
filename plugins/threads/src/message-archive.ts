@@ -65,6 +65,8 @@ export interface MessageArchive {
   readonly freeze: (thread: string) => Effect.Effect<FrozenMessages | null, ThreadsStorageFailure>
   /** Writes a thread's moved messages back and forgets its segment; nothing when none moved. */
   readonly thaw: (thread: string) => Effect.Effect<void, ThreadsStorageFailure>
+  /** Those of `threads` whose older messages are in a segment. Restores none. */
+  readonly away: (threads: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, ThreadsStorageFailure>
   /** A page read with the thread's messages back in place, also when they are moved away between two steps of the read. */
   readonly page: (input: PageAsked, read: PageRead) => PageRead
   /** `store` with a thread's messages restored before a page reads them or it is unarchived, and counted while they are away. */
@@ -249,6 +251,8 @@ export const makeMessageArchive = Effect.fn('thread message archive make')(funct
           Effect.mapError(failed('cold counts')),
         )
 
+  const away = (threads: ReadonlyArray<string>) => Effect.map(coldCounts(threads), counts => threads.filter(thread => counts.has(thread)))
+
   const thawing = (store: ThreadsStore): ThreadsStore => ({
     ...store,
     listMessages: input => page(input, store.listMessages(input)),
@@ -267,6 +271,8 @@ export const makeMessageArchive = Effect.fn('thread message archive make')(funct
 
         return new Map([...hot].map(([thread, counts]) => [thread, { messages: counts.messages + (cold.get(thread) ?? 0), lastSeq: counts.lastSeq }] as const))
       }),
+    // A fork that took a copy does not keep its source out of the archive, and may be there itself.
+    copiesFor: input => Effect.andThen(Effect.andThen(thaw(input.source), thaw(input.fork)), store.copiesFor(input)),
     purge: (thread, at, inOrder) =>
       Effect.gen(function* () {
         const purged = yield* store.purge(thread, at, inOrder)
@@ -278,7 +284,7 @@ export const makeMessageArchive = Effect.fn('thread message archive make')(funct
       }),
   })
 
-  const made: MessageArchive = { freezable, measure, freeze, thaw, page, thawing }
+  const made: MessageArchive = { freezable, measure, freeze, thaw, away, page, thawing }
 
   return Option.some(made)
 })

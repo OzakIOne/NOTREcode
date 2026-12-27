@@ -137,7 +137,7 @@ export const makeBrowserSupervisor = Effect.fn('browser supervisor make')(functi
               error =>
                 new BrowserRefused({
                   message: `the browser sidecar (${sidecar.join(' ')}) could not start: ${describe(error)}`,
-                  hint: 'Install the Chromium Playwright uses with `pnpm exec playwright install chromium`, then retry.',
+                  hint: 'Run `notre upgrade`, then restart the server.',
                 }),
             ),
           )
@@ -278,7 +278,7 @@ export const makeBrowserSupervisor = Effect.fn('browser supervisor make')(functi
                 `the browser sidecar answered request ${reply.id} while waiting for ${id}`,
                 "Close this thread's browser with `browser.close` and retry: the sidecar lost its place.",
               )
-            if (!reply.ok) return yield* refused(reply.error, readHint)
+            if (!reply.ok) return yield* refused(reply.error, reply.hint ?? readHint)
 
             return reply.value
           }),

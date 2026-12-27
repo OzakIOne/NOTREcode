@@ -310,6 +310,7 @@ const coreCommandTable: ReadonlyArray<CommandEntry> = [
     summary:
       "Show this home's `notre serve` without starting anything: its address, pid, priority when it is lowered, build and whether a terminal, an agent, a service unit or the guard started it. On a Mac also the guard: installed or not, its last check, its last start and why. A pid the record names but the lock does not is reported, never trusted.",
     target: local('reads <home>/servers/served.json and serve.lock'),
+    replaces: ['serve.status'],
     json: '{home, guard, _tag: "Stopped"} | {home, guard, _tag: "Serving", pid, niceness, idleClass, url, build, version, unit, startedBy, answers} | {home, guard, _tag: "Unverified", pid, lockPid}; guard is null outside macOS, else {installed, lastCheckAt, stale, broken, lastStart, unanswered, paused, unknown}',
     repl: false,
   },
@@ -404,6 +405,7 @@ const coreCommandTable: ReadonlyArray<CommandEntry> = [
   {
     path: 'lkg status',
     summary: 'The current last known good build: version, source revision, gate checks, whether the data is newer, launcher and fallback.',
+    replaces: ['lkg.status'],
     target: local('LKG store under $NOTRECODE_HOME/lkg (works without a kernel, so it works when the main build does not)'),
     json: '{root, current: LkgManifest | null, data: {database, migrations, newer} | null, settings, shim: {path, installed}, versions}',
   },

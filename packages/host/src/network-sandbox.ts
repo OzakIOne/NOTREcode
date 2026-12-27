@@ -47,6 +47,9 @@ const restrictedHint = (binary: string) =>
  */
 const verdicts = new Map<string, Option.Option<NetworkSandboxRefused>>()
 
+/** Does nothing and exits 0. An absolute path every Linux has, NixOS too: a bare `true` is not found where PATH is empty. */
+const probeCommand = ['/bin/sh', '-c', ':']
+
 export const refusedWrapper = (binary: string, symptom: string) =>
   new NetworkSandboxRefused({
     reason: `${binary} exists on this host and cannot create a user namespace here: ${symptom}`,
@@ -61,7 +64,7 @@ const saidSo = (stderr: string) => {
 }
 
 /**
- * Runs the prefix on `true` once per process: a wrapper that runs exits 0, and anything else (a non-zero exit, a
+ * Runs the prefix on `probeCommand` once per process: a wrapper that runs exits 0, and anything else (a non-zero exit, a
  * missing binary, a hang) is a `NetworkSandboxRefused`, cached instead of handed to a child. Where unprivileged user
  * namespaces are restricted the binary is there and every child dies at once, which is the failure this refuses.
  * Nothing sleeps here but a probe: the fast path is a map lookup.
@@ -75,7 +78,7 @@ export const probeNetworkWrapper = Effect.fn('network-deny probe')(function* (pr
   // No spawner (a host that never runs children) means nothing to probe: the caller's existence check stands.
   if (Option.isNone(spawner) || program === undefined) return Option.none<NetworkSandboxRefused>()
   const attempt = Effect.scoped(
-    Effect.flatMap(spawner.value.spawn(ChildProcess.make(program, [...rest, 'true'], { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe' })), child =>
+    Effect.flatMap(spawner.value.spawn(ChildProcess.make(program, [...rest, ...probeCommand], { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe' })), child =>
       Effect.all([child.exitCode, Stream.mkString(Stream.decodeText(child.stderr))], { concurrency: 'unbounded' }),
     ),
   )
@@ -85,7 +88,8 @@ export const probeNetworkWrapper = Effect.fn('network-deny probe')(function* (pr
     onNone: () => refusedWrapper(program, 'the probe did not finish within 5 seconds'),
     onSome: Option.match({
       onNone: () => refusedWrapper(program, 'the probe could not start a process'),
-      onSome: ([code, stderr]) => (Number(code) === 0 ? undefined : refusedWrapper(program, `\`${key} true\` exited ${Number(code)}${saidSo(stderr)}`)),
+      onSome: ([code, stderr]) =>
+        Number(code) === 0 ? undefined : refusedWrapper(program, `\`${key} ${probeCommand.join(' ')}\` exited ${Number(code)}${saidSo(stderr)}`),
     }),
   })
   const verdict = refusal === undefined ? Option.none<NetworkSandboxRefused>() : Option.some(refusal)

@@ -2,7 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem } from 'effect'
 import { Toolchain, type ToolRequirement } from '../../../plugins/toolchain/src/toolchain.ts'
-import { pinDrift } from '../check.ts'
+import { flakeDrift, pinDrift } from '../check.ts'
 
 /**
  * `.github/workflows/ci.yml` installs jj by hand from a release tarball, while `Toolchain.requirements` holds the jj
@@ -146,4 +146,33 @@ describe('toolchain-pin', () => {
       assert.deepStrictEqual(pinDrift({ workflow, requirements: Toolchain.requirements }), [])
     }).pipe(Effect.provide(NodeServices.layer)),
   )
+})
+
+describe('the Nix shell', () => {
+  const pins = { nodeVersion: '24.22.3\n', packageManager: 'pnpm@12.23.0', requirements: [jjFloor('0.46.0')] }
+  const flake = (versions: { readonly node?: string; readonly pnpm?: string; readonly jj?: string }) =>
+    `      nodeVersion = "${versions.node ?? '24.22.3'}";\n      pnpmVersion = "${versions.pnpm ?? '12.23.0'}";\n      jjVersion = "${versions.jj ?? '0.48.0'}";\n`
+
+  it('passes with the pinned Node and pnpm and a jj above the floor', () => {
+    assert.deepStrictEqual(flakeDrift({ ...pins, flake: flake({}) }), [])
+  })
+
+  it('names both versions when one tool is behind', () => {
+    const cases = [
+      { versions: { node: '24.20.0' }, given: '24.20.0', wanted: '24.22.3' },
+      { versions: { pnpm: '12.9.0' }, given: '12.9.0', wanted: '12.23.0' },
+      { versions: { jj: '0.40.0' }, given: '0.40.0', wanted: '0.46.0' },
+    ]
+    for (const { versions, given, wanted } of cases) {
+      const drift = flakeDrift({ ...pins, flake: flake(versions) })
+      assert.lengthOf(drift, 1)
+      assert.include(drift[0]?.problem, given)
+      assert.include(drift[0]?.problem, wanted)
+      assert.include(drift[0]?.fix, 'tooling/nix/flake.nix')
+    }
+  })
+
+  it('fails for each version it cannot find', () => {
+    assert.lengthOf(flakeDrift({ ...pins, flake: '{ }' }), 3)
+  })
 })

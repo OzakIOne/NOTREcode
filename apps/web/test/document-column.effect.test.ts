@@ -84,21 +84,20 @@ const widthApplied = (host: Element, width: number) =>
     return Effect.sync(() => observer.disconnect())
   })
 
-const drag = (host: Element, width: number) => {
+/** Presses the column's own left edge, `centre` being the middle of the panel, and drags it to `clientX`. */
+const dragEdge = (host: Element, centre: number, clientX: number) => {
   const handle = handleOf(host)
-  handle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 0, button: 0 }))
+  handle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: centre - widthOf(host) / 2, button: 0 }))
   // The pointer leaves the 24 px strip: the drag keeps resizing until it is released.
-  window.dispatchEvent(new PointerEvent('pointermove', { clientX: Math.round(width / 2) }))
-  window.dispatchEvent(new PointerEvent('pointerup', { clientX: Math.round(width / 2) }))
-}
-
-/** The same drag, with the pointer at a given x: a laid-out panel's width is twice the pointer's distance from its centre. */
-const dragTo = (host: Element, clientX: number) => {
-  const handle = handleOf(host)
-  handle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 0, button: 0 }))
   window.dispatchEvent(new PointerEvent('pointermove', { clientX }))
   window.dispatchEvent(new PointerEvent('pointerup', { clientX }))
 }
+
+/** A panel with no layout has its centre at 0. */
+const drag = (host: Element, width: number) => dragEdge(host, 0, -Math.round(width / 2))
+
+/** The same drag in a laid-out panel, to a given x: its width is twice the pointer's distance from its centre. */
+const dragTo = (host: Element, clientX: number) => dragEdge(host, host.getBoundingClientRect().width / 2, clientX)
 
 const press = (host: Element, key: string, shift = false) =>
   handleOf(host).dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey: shift, bubbles: true, cancelable: true }))

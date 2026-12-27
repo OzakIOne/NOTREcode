@@ -9,7 +9,7 @@ import { runsList } from '@notrecode/runs/contracts'
 import { WorkspaceRootMissing, workspaceReadRoots, workspaceRoot } from '@notrecode/tools-core/contracts'
 import { Clock, Config, Effect, Exit, FileSystem, Match, Option, Path } from 'effect'
 import type { HttpClient } from 'effect/http'
-import type { ChildProcessSpawner } from 'effect/process'
+import { ChildProcessSpawner } from 'effect/process'
 import { removeFolder } from './folder-removal.ts'
 import {
   GitCommandFailed,
@@ -62,6 +62,7 @@ import {
   workspaceRepos,
 } from './contracts.ts'
 import { JjBase } from './base.ts'
+import { forgetBookmarks } from './bookmark-removal.ts'
 import { FolderProcesses } from './folder-processes.ts'
 import { workspaceLeftovers } from './leftovers.ts'
 import { checkout } from './checkout.ts'
@@ -72,7 +73,7 @@ import type { Jj } from './jj.ts'
 import { projectValue, resolveProject, type ResolvedProject, type ResolvedRepo } from './project.ts'
 import { WorkspaceRecipes, type RecipeDefinition, type RecipeRefusal } from './recipe.ts'
 import { runSetupCommands } from './provision.ts'
-import { branchOf, makeForgeInspection, pullRequestContributions } from './pull-requests.ts'
+import { branchOf, type ForgeSettings, makeForgeInspection, pullRequestContributions } from './pull-requests.ts'
 import type { RecipeStore, WorkspaceStore } from './store.ts'
 import { withTrailers } from './trailers.ts'
 import type { VcsBackend } from './vcs-backend.ts'
@@ -130,12 +131,11 @@ export interface WorkspaceDependencies {
   readonly setupTimeoutMs: number
   /** The landed-copy answers this installation keeps; without them they last as long as the plugin. */
   readonly landedVerdicts?: LandedVerdicts | undefined
-  /** `thread.pullRequest.*`: absent keeps publishing off; a `secret:ALIAS` and the transport publish through. */
+  /** `thread.pullRequest.*`: absent keeps publishing off; each forge's own `secret:ALIAS` and the transport publish through. */
   readonly pullRequests?:
     | {
-        readonly secret: string | undefined
+        readonly forges: ForgeSettings
         readonly http: HttpClient.HttpClient
-        readonly apiBase: string | undefined
       }
     | undefined
 }
@@ -1614,12 +1614,8 @@ export const workspaceContributions = ({
             yield* jj.text(['rebase', '-r', `${anchor(index)}..(${heads[index]?.head ?? repo.base})`, '-d', repo.base], {
               cwd: units[index]?.repo.path ?? repo.project,
             })
-          const bookmarks = (yield* jj.text(['bookmark', 'list', '-T', 'name ++ "\n"'], { cwd: repo.project, ignoreWorkingCopy: true }))
-            .split('\n')
-            .map(line => line.trim())
-            .filter(line => line.length > 0)
-          if (bookmarks.includes(input.bookmark)) yield* jj.text(['bookmark', 'delete', input.bookmark], { cwd: repo.project })
-          yield* jj.text(['bookmark', 'create', input.bookmark, '-r', repo.base], { cwd: repo.project })
+          // Set, not deleted and made again: a removal makes git rewrite all its refs under the lock every jj command waits for.
+          yield* jj.text(['bookmark', 'set', '--allow-backwards', '-r', repo.base, '--', input.bookmark], { cwd: repo.project })
           let destination = baseCommit
           let topCommit = baseCommit
           let topChangeId: string | null = null
@@ -1811,7 +1807,9 @@ export const workspaceContributions = ({
             .map(line => line.trim())
             .filter(line => line.length > 0)
           if (!bookmarks.includes(input.bookmark)) return { bookmark: input.bookmark, dropped: false }
-          yield* jj.text(['bookmark', 'delete', input.bookmark], { cwd: repo.project })
+          yield* forgetBookmarks({ cwd: repo.project, names: [input.bookmark], jj: args => jj.text(args, { cwd: repo.project }) }).pipe(
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          )
 
           return { bookmark: input.bookmark, dropped: true }
         }),
@@ -2020,6 +2018,6 @@ export const workspaceContributions = ({
     ),
     // Always registered, so an installation that never configured a token still gets a refusal naming the command that
     // turns publishing on instead of a missing implementation.
-    ...pullRequestContributions({ load, requireDirectory, jj, git, secret: pullRequests?.secret, http: pullRequests?.http, apiBase: pullRequests?.apiBase }),
+    ...pullRequestContributions({ load, requireDirectory, jj, git, forges: pullRequests?.forges ?? {}, http: pullRequests?.http }),
   ]
 }

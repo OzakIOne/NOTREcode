@@ -1,6 +1,6 @@
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
@@ -119,7 +119,7 @@ export const policiesPlugin = (options: PoliciesOptions = {}) =>
 
       const humanOnly = Effect.gen(function* () {
         const invocation = yield* CurrentInvocation
-        if (invocation.participant.kind === 'human') return
+        if (Participants.actsAsPerson(invocation.participant)) return
         return yield* new PolicyChangeDenied({
           message: `${invocation.participant.id} may not change policies`,
           hint: 'Only a person can change policies. Ask the user to run `notre policies save` or `notre policies remove` themselves.',

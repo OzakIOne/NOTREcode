@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page, WebSocketRoute } from '@playwright/test'
 import { Effect } from 'effect'
 import { composerValue, platform, pressKey, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
-import { liveTimeout } from '@notrecode/web-testing/live'
+import { inBrowser, liveTimeout } from '@notrecode/web-testing/live'
 import { openLiveSession } from './fixtures/live-app.ts'
 
 /**
@@ -128,6 +128,19 @@ describe('the shell across a dropped connection and around the palette', () => {
           yield* Effect.promise(() => page.setViewportSize({ width: 390, height: 844 }))
           yield* disconnect(page, true)
           yield* seeVisible(page, '#connection-notice[data-status="reconnecting"]')
+          if (inBrowser) {
+            yield* seeVisible(page, '#phone-nav')
+            yield* Effect.promise(async () => {
+              const box = async (selector: string) => {
+                const bounds = await page.locator(selector).boundingBox()
+                if (bounds === null) return assert.fail(selector)
+                return bounds
+              }
+              const card = await box('#connection-notice')
+              assert.isBelow(card.y + card.height, (await box('[data-part="composer-card"]')).y, 'the notice clears the composer')
+              assert.isBelow(card.y + card.height, (await box('#phone-nav')).y, 'the notice clears phone navigation')
+            })
+          }
           yield* paths.shoot(page, 'messages-chrome/reconnect-phone-01-reconnecting.png')
           yield* disconnect(page, false)
           yield* seeAttached(page, '#connection[data-status="connected"]')

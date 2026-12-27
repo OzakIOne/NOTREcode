@@ -81,11 +81,18 @@ describe('backlog.sync replays a recorded gh issue list', () => {
             yield* fs.writeFileString(path.join(dir, 'issue-list.json'), recorded.list)
             yield* fs.writeFileString(path.join(dir, 'issue-comment.txt'), recorded.comment)
             const script = yield* path.fromFileUrl(new URL('./fixtures/fake-gh-replay.mjs', import.meta.url))
-            const source: TrackerSource = { id: 'gh', kind: 'github', repo, command: globalThis.process.execPath, args: [script, '--recorded', dir] }
+            const source: TrackerSource = {
+              id: 'gh',
+              kind: 'github',
+              push: true,
+              repo,
+              command: globalThis.process.execPath,
+              args: [script, '--recorded', dir],
+            }
             return { source, calls: path.join(dir, 'calls.jsonl') }
           }
 
-          const source: TrackerSource = { id: 'gh', kind: 'github', repo }
+          const source: TrackerSource = { id: 'gh', kind: 'github', push: true, repo }
           return { source, calls: null }
         })
 

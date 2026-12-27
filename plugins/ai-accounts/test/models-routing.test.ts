@@ -17,7 +17,7 @@ import { modelsUnserved } from '@notrecode/models/contracts/serving'
 import { Effect, Redacted, Stream, Tracer } from 'effect'
 import { AiError, LanguageModel, type Response } from 'effect/ai'
 import { HttpClient, HttpClientResponse } from 'effect/http'
-import { accountsAdd, accountsList, accountsMarkRefused, accountsQuota } from '../src/contracts.ts'
+import { accountsAdd, accountsDisable, accountsList, accountsMarkRefused, accountsQuota } from '../src/contracts.ts'
 import { accountsUpdate } from '../src/panel-contracts.ts'
 import { aiAccountsModelsPlugin } from '../src/models-routing.ts'
 import { accountsKernel, recordingTracer, sentinel, withEnv } from './harness.ts'
@@ -599,6 +599,41 @@ describe('agent routes across providers', () => {
       )
       yield* call
       assert.deepStrictEqual(hits, ['mistral-1'])
+    }),
+  )
+})
+
+describe('a model a CLI runs', () => {
+  /** A CLI with no program behind it: nothing here may start the real one. */
+  const claude = (only?: ReadonlyArray<string>) =>
+    accountsKernel({
+      accounts: { cli: { claude: { binary: '/nonexistent/claude', ...(only === undefined ? {} : { only: [...only] }) } } },
+      plugins: [modelsPlugin({ usage: false }), aiAccountsModelsPlugin()],
+    })
+
+  it.effect('is served unless the list of allowed models leaves it out, and the answer names that list', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* claude(['claude-opus-5-6'])
+      assert.isNull(yield* kernel.invoke(modelsUnserved, { model: 'claude-code/claude-opus-5-6' }))
+      const refused = yield* kernel.invoke(modelsUnserved, { model: 'claude-code/claude-haiku-5-5' })
+      assert.strictEqual(refused?.provider, 'claude-code')
+      assert.include(refused?.message, 'ai-accounts.cli.claude.only')
+    }),
+  )
+
+  it.effect('is not served while every account of that CLI is off; one that is on, or no account at all, serves it', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* claude()
+      const asked = kernel.invoke(modelsUnserved, { model: 'claude-code/claude-opus-5-6' })
+      assert.isNull(yield* asked, 'the CLI runs on its own login')
+      yield* kernel.invoke(accountsAdd, { id: 'first', kind: 'claude' })
+      yield* kernel.invoke(accountsAdd, { id: 'second', kind: 'claude' })
+      yield* kernel.invoke(accountsDisable, { account: 'first' })
+      assert.isNull(yield* asked, 'the second account is on')
+      yield* kernel.invoke(accountsDisable, { account: 'second' })
+      const refused = yield* asked
+      assert.strictEqual(refused?.provider, 'claude-code')
+      assert.include(refused?.hint, 'notre accounts enable first')
     }),
   )
 })

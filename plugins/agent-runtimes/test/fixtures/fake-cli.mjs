@@ -1,7 +1,7 @@
 // A stand-in for `claude -p` / `codex exec --json`: it prints recorded event lines so the adapter, its parsing,
 // message posting, usage and resume path are tested without the real CLIs (they spend the user's subscription).
 // Mode comes from argv (`--fake-codex`, `--fake-hang`); the protocol's own flags are still passed through.
-import { forget, recordTurn, turnsIn } from './codex-rollout.mjs'
+import { answerWithoutSize, forget, recordTurn, turnsIn } from './codex-rollout.mjs'
 import { promptOf } from './prompt-file.mjs'
 
 const argv = process.argv.slice(2)
@@ -129,8 +129,11 @@ const claude = prompt => {
     setInterval(() => {}, 1_000)
     return
   }
-  // A prompt asking for it reports no model, as a warm session's wake turn does: it prints no init line.
-  if (!prompt.includes('silent-model')) write({ type: 'system', subtype: 'init', session_id: sessionId, model: 'claude-sonnet-4-5' })
+  // A prompt asking for it reports no model, as a warm session's wake turn does: it prints no init line. A prompt naming
+  // `switch-model:<id>` reports that model instead, as a CLI that moved its own session does (Claude Code's fast mode
+  // switches a model that takes no fast mode to one that takes it).
+  const switched = /switch-model:([A-Za-z0-9._-]+)/u.exec(prompt)?.[1]
+  if (!prompt.includes('silent-model')) write({ type: 'system', subtype: 'init', session_id: sessionId, model: switched ?? 'claude-sonnet-4-5' })
   // The CLI shortens its conversation before it answers (2.1.314): the start, its 30 s repeat, then the end.
   if (prompt.includes('COMPACTS')) {
     write({ type: 'system', subtype: 'status', status: 'compacting', session_id: sessionId })
@@ -277,8 +280,14 @@ const claude = prompt => {
       usage: { input_tokens: 120, cache_read_input_tokens: 20, output_tokens: 30 },
     })
   }
-  // FAKE_CLI_GATE=<file>: stop mid-turn, after the first answer, until a test creates <file>; `<file>.started` says the
-  // CLI got there and names its pid. A turn that must outlive its server waits here.
+  whenOpen(rest)
+}
+
+/**
+ * FAKE_CLI_GATE=<file>: stop mid-turn, after the first answer, until a test creates <file>; `<file>.started` says the
+ * CLI got there and names its pid. A turn that must outlive its server waits here.
+ */
+const whenOpen = rest => {
   const gate = process.env.FAKE_CLI_GATE
   if (gate === undefined || gate === '') return rest()
   const fs = process.getBuiltinModule('fs')
@@ -300,7 +309,15 @@ const codex = () => {
     type: 'item.completed',
     item: { id: 'item-1', type: 'command_execution', command: 'ls', aggregated_output: 'README.md', exit_code: 0, status: 'completed' },
   })
-  write({ type: 'item.completed', item: { id: 'item-2', type: 'agent_message', text: `prompt:${prompt} resume:${flag('resume') ?? 'none'}${echoes()}` } })
+  whenOpen(() => {
+    codexAnswer(prompt, resumed)
+    process.exit(0)
+  })
+}
+
+const codexAnswer = (prompt, resumed) => {
+  const answer = `prompt:${prompt} resume:${flag('resume') ?? 'none'}${echoes()}`
+  write({ type: 'item.completed', item: { id: 'item-2', type: 'agent_message', text: answer } })
   // A prompt asking for it exits cleanly before its `turn.completed` line, as a CLI whose answer never came does.
   if (prompt.includes('stop-early')) return
   // A turn that spent and then failed (recorded, codex-cli 0.179 at its usage limit): `turn.failed` carries no usage, the
@@ -319,11 +336,17 @@ const codex = () => {
     write({ type: 'turn.failed', error: { message: 'stream disconnected before completion' } })
     return
   }
+  // The session's file gets the answer and never the size of its request.
+  if (prompt.includes('size-never-comes')) {
+    answerWithoutSize(resumed, answer)
+    write({ type: 'turn.completed', usage: { input_tokens: 100, cached_input_tokens: 10, output_tokens: 25 } })
+    return
+  }
   // `turn.completed.usage` is the whole session's so far (recorded, codex-cli 0.174 `exec resume`): a resumed turn reports
   // the first turn's spend again plus its own.
   if (flag('resume') === null) forget(resumed)
   const before = turnsIn(resumed)
-  recordTurn(resumed, `turn_${(before?.length ?? 0) + 1}`, { input_tokens: 100, cached_input_tokens: 10, output_tokens: 25 })
+  recordTurn(resumed, `turn_${(before?.length ?? 0) + 1}`, { input_tokens: 100, cached_input_tokens: 10, output_tokens: 25 }, answer)
   // Of a session the home holds, the total its rollout says; of any other, the second turn's.
   const turns = (turnsIn(resumed)?.at(-1)?.total.input_tokens ?? (flag('resume') === null ? 100 : 200)) / 100
   write({
@@ -344,7 +367,6 @@ if (mode === 'codex' && argv.includes('app-server')) {
   await import('./codex-app-server/fake-app-server.mjs')
 } else if (mode === 'codex') {
   codex()
-  process.exit(0)
 } else if (mode === 'hang') {
   write({ type: 'system', subtype: 'init', session_id: 'sess-hang', model: 'claude-sonnet-4-5' })
   write({ type: 'assistant', session_id: 'sess-hang', message: { content: [{ type: 'text', text: 'working' }] } })
@@ -419,6 +441,65 @@ if (mode === 'codex' && argv.includes('app-server')) {
       request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', tool_use_id: 'toolu-q', input },
     })
   }
+  const askForm = (request_id, message, properties) =>
+    write({
+      type: 'control_request',
+      request_id,
+      request: {
+        subtype: 'elicitation',
+        mcp_server_name: 'notes',
+        message,
+        mode: 'form',
+        requested_schema: { type: 'object', properties, required: Object.keys(properties) },
+        property_order: Object.keys(properties),
+      },
+    })
+  /** An MCP server's form as Claude Code passes it on: the reply the CLI receives comes back in the assistant text. */
+  const passForm = properties => {
+    write({ type: 'system', subtype: 'init', session_id: session, model: 'claude-sonnet-4-5' })
+    pending = response => {
+      const text = `form:${JSON.stringify(response.response?.response ?? null)}`
+      write({ type: 'assistant', session_id: session, message: { content: [{ type: 'text', text }] } })
+      write({ type: 'result', subtype: 'success', is_error: false, result: 'done', session_id: session, usage: { input_tokens: 10, output_tokens: 5 } }, () =>
+        process.exit(0),
+      )
+    }
+    askForm('req-form', 'Approve this call?', properties)
+  }
+  /**
+   * `--fake-parked-call=<directory>`: the turn made a NOTREcode call over MCP that needs a person, and the CLI passes the
+   * MCP server's form on, as the fake Codex app-server does with the same files: the test, which plays that server, writes
+   * the call's id to `call`; what the CLI was told goes to `answer`, and the turn goes on until `end` exists.
+   */
+  const parkedDirectory = argv.find(arg => arg.startsWith('--fake-parked-call='))?.slice('--fake-parked-call='.length)
+  const passParked = () => {
+    const fs = process.getBuiltinModule('fs')
+    write({ type: 'system', subtype: 'init', session_id: session, model: 'claude-sonnet-4-5' })
+    let asked = 0
+    let told
+    const look = () => {
+      if (told !== undefined && fs.existsSync(`${parkedDirectory}/end`)) {
+        watcher.close()
+        write({ type: 'result', subtype: 'success', is_error: false, result: told, session_id: session, usage: { input_tokens: 10, output_tokens: 5 } }, () =>
+          process.exit(0),
+        )
+        return
+      }
+      const file = `${parkedDirectory}/call`
+      const id = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+      if (id === '') return
+      fs.rmSync(file)
+      pending = response => {
+        told = JSON.stringify(response.response?.response ?? null)
+        fs.writeFileSync(`${parkedDirectory}/answer`, told)
+        // After the caller cleared `pending`: a second call can already wait.
+        queueMicrotask(look)
+      }
+      askForm(`req-parked-${asked++}`, 'waits for approval', { approval: { type: 'string', enum: [id] } })
+    }
+    const watcher = fs.watch(parkedDirectory, look)
+    look()
+  }
   const batchQuestions = [
     {
       question: 'Which database?',
@@ -441,8 +522,11 @@ if (mode === 'codex' && argv.includes('app-server')) {
         const { text, prompt } = received([line])
         read(line.uuid)
         // Only this prompt asks; any other turn plays the recorded one, with its stdin still open until the result.
-        if (text.includes('ask batch')) ask(batchQuestions)
+        if (parkedDirectory !== undefined) passParked()
+        else if (text.includes('ask batch')) ask(batchQuestions)
         else if (text.includes('ask single')) ask(singleQuestions)
+        else if (text.includes('one-field form')) passForm({ approve: { type: 'boolean' } })
+        else if (text.includes('two-field form')) passForm({ name: { type: 'string' }, age: { type: 'integer' } })
         else if (text.includes('write hello')) start()
         else claude(prompt)
       }

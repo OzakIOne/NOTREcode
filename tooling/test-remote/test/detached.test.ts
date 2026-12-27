@@ -6,6 +6,7 @@ import {
   hasPlace,
   heldBy,
   joins,
+  lacksVersion,
   ownRuns,
   parseReport,
   parseStatus,
@@ -52,6 +53,35 @@ describe('the runs of one owner that wait', () => {
     assert.deepStrictEqual(older('older r1 waiting yes 2 4', ['older r1 running yes 2 4']), [])
     assert.deepStrictEqual(older('older r1 waiting yes 2 4'), [], 'the host with the other part did not answer')
     assert.deepStrictEqual(older('older r1 waiting no 2 2'), [])
+  })
+})
+
+describe('a host with another version of a tool', () => {
+  const needs = [{ tool: 'jj', version: '0.48.0', files: ['b.test.ts'] }]
+  const old = ['tool jj 0.47.1']
+
+  it('gets none of the files that run the tool, and still its share of the others', () => {
+    const hosts = [status('old', 3, [...times, ...old]), status('same', 1, [...times, 'tool jj 0.48.0'])]
+    const refuses = (host: (typeof hosts)[number], file: string) => lacksVersion(host, needs, file)
+    const parts = planParts({ files, hosts, refuses })
+    assert.include(parts.find(part => part.workerId === 'same')?.files ?? [], 'b.test.ts')
+    assert.isAbove(parts.find(part => part.workerId === 'old')?.files.length ?? 0, 0)
+    assert.deepStrictEqual(parts.flatMap(part => part.files).sort(), files)
+    // One short file, for which the free host would be the only one looked at.
+    const busy = [status('old', 3, old), status('same', 0, ['tool jj 0.48.0', ...waits(20, 20)])]
+    assert.deepStrictEqual(
+      planParts({ files: ['b.test.ts'], hosts: busy, refuses }).map(part => part.workerId),
+      ['same'],
+    )
+  })
+
+  it('gets none of them by a move either, and a host that says no version is not judged', () => {
+    const to = (lines: ReadonlyArray<string>, file = 'b.test.ts') =>
+      freerHost({ from: 'here', files: [file], hosts: [status('here', 0, waits(400, 400)), status('there', 2, lines)], needs })?.workerId
+    assert.deepStrictEqual(
+      [to(old), to(old, 'a.test.ts'), to(['tool jj 0.48.0']), to(['tool jj none']), to([])],
+      [undefined, 'there', 'there', undefined, 'there'],
+    )
   })
 })
 
@@ -131,8 +161,8 @@ describe('a run that still waits', () => {
     assert.isUndefined(from([here(600), status('gated', 0, [...waits(400, 400), 'gate yes'])]))
   })
 
-  it('leaves a host that is closed since a restart only for one that starts it at once, and a landing run for any open one', () => {
-    const closed = 'closed 2026-12-25 07:34'
+  it('leaves a closed host only for one that starts it at once, and a landing run for any open one', () => {
+    const closed = 'closed its hours are 08:00 to 20:00'
     const here = status('here', 0, [...waits(400, 400), closed])
     const line = status('line', 0, waits(5, 5))
     assert.isUndefined(from([here, line]))
@@ -144,7 +174,7 @@ describe('a run that still waits', () => {
 
   it('stays when the other host is closed, has no disk, no flock or a part of this same run', () => {
     const here = status('here', 0, waits(90, 90))
-    assert.isUndefined(from([here, status('shut', 2, ['closed 2026-12-25 07:34'])]))
+    assert.isUndefined(from([here, status('shut', 2, ['closed its hours are 08:00 to 20:00'])]))
     assert.isUndefined(from([here, status('full', 2, ['free-disk-mb 1'])]))
     assert.isUndefined(from([here, status('bare', 2, ['lacks flock'])]))
     assert.isUndefined(from([here, status('holds', 2, ['known waiting', 'joinable yes', 'known-attempt 1', 'known-files 1'])]))

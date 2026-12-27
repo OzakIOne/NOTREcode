@@ -1,7 +1,7 @@
 import { draftsAppend, draftsOpen } from '@notrecode/drafts/contracts'
 import { contribute } from '@notrecode/kernel/contribution'
 import { ParticipantSchema } from '@notrecode/kernel/delegation'
-import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { OperationDenied } from '@notrecode/kernel/errors'
 import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
@@ -15,6 +15,7 @@ import { SqlClient } from 'effect/sql'
 import { agentRun, agentSteer, deliveryUncertain, turnRunKind } from './contracts.ts'
 import { postOnce } from './engine.ts'
 import { LastTurn, nextTurnOf } from './last-turn.ts'
+import { joinsTurn, turnClosedTo } from './own-turn.ts'
 import {
   agentQueueAdd,
   agentQueueList,
@@ -36,6 +37,7 @@ import { participantIdOf } from './settings.ts'
 import { QuotaWait } from '@notrecode/runtime-contracts/quota-wait'
 import { ThreadSettings } from './thread-settings.ts'
 import { drainGateContribution } from '@notrecode/runtime-contracts/serve-restart'
+import { PairedCaller } from '@notrecode/runtime-contracts/servers'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /**
@@ -155,7 +157,7 @@ const decodeStepRead = Schema.decodeUnknownOption(StepRead)
  * message it never read, answers nothing.
  */
 const answers = (message: Message, seq: number) => {
-  if (message.author.kind !== 'agent' || message.seq <= seq) return false
+  if (message.author.kind !== 'agent' || message.seq <= seq || PairedCaller.is(message.author.id)) return false
   const stamps = message.parts.flatMap(part => (part._tag === 'Extension' && part.kind === 'agent.step' ? Option.toArray(decodeStepRead(part.data)) : []))
   return Array.isReadonlyArrayEmpty(stamps) || stamps.some(stamp => stamp.promptThrough >= seq)
 }
@@ -194,6 +196,8 @@ interface Started {
 interface HeldBack {
   readonly heldBy: string
   readonly copy: string | undefined
+  /** Why the turn could not take it, when that is not the runtime's doing. */
+  readonly why?: string
 }
 
 interface Row {
@@ -237,11 +241,15 @@ const encodeAttachments = Schema.encodeSync(Schema.fromJsonString(Schema.Array(M
 const encodeParts = Schema.encodeSync(Schema.Array(Schema.toCodecJson(MessagePart)))
 const attachmentsOf = (row: Row): ReadonlyArray<MessagePart> => (row.attachments === null ? [] : Option.getOrElse(decodeAttachments(row.attachments), () => []))
 
+/** Who queued a row; undefined for one queued before senders were kept. */
+const senderOf = (row: Row) => (row.sender === null || row.sender === undefined ? undefined : Option.getOrUndefined(decodeSender(row.sender)))
+
 /** Who queued a row, when that was an automation: an agent's mail, a trigger's reminder. A person's row has none. */
-const automationOf = (row: Row) =>
-  row.sender === null || row.sender === undefined
-    ? undefined
-    : Option.getOrUndefined(Option.filter(decodeSender(row.sender), sender => sender.kind === 'automation'))
+const automationOf = (row: Row) => {
+  const sender = senderOf(row)
+
+  return sender?.kind === 'automation' ? sender : undefined
+}
 
 /** A wake run's input (agent-runtimes): it reads a background task's late output, never the thread's new input. */
 const decodeWakeTurn = Schema.decodeUnknownOption(Schema.Struct({ wake: Schema.Struct({ keeperId: Schema.String }) }))
@@ -266,6 +274,7 @@ const toMessage = (row: Row): QueuedMessage => ({
   id: row.id,
   threadId: row.thread_id,
   text: row.text,
+  sender: senderOf(row) ?? null,
   createdAt: row.created_at,
   attachments: attachmentsOf(row),
   state: isQueuedState(row.state) ? row.state : 'queued',
@@ -274,6 +283,8 @@ const toMessage = (row: Row): QueuedMessage => ({
   retryAt: row.retry_at ?? null,
   posted: row.posted_seq !== null && row.posted_seq !== undefined,
 })
+
+const ownTurnWhy = 'the running turn was started by someone who may do more here, so this message starts its own turn'
 
 const reasonLimit = 240
 
@@ -585,13 +596,17 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
       const invocation = yield* CurrentInvocation
       // Posted as the person who queued it, not the follower that sends it (owner 2026-12-11: a queued message showed as
       // "project" and left its annotations behind in the composer).
-      const sender = row.sender === null || row.sender === undefined ? Option.none() : decodeSender(row.sender)
-      const participant = Option.match(sender, { onNone: () => invocation.participant, onSome: found => found })
+      const participant = senderOf(row) ?? invocation.participant
       const posted = withInvocation({ ...invocation, participant, correlationId: row.id })
       const attachments = attachmentsOf(row)
       const parts: ReadonlyArray<MessagePart> = row.text === '' ? attachments : [{ _tag: 'Text', text: row.text }, ...attachments]
       const last = yield* LastTurn.of(row.thread_id)
       const steers = row.steers ?? undefined
+      const closed =
+        row.posted_seq === null || row.posted_seq === undefined
+          ? yield* turnClosedTo({ threadId: row.thread_id, writer: participant, runId: steers })
+          : Option.none()
+      if (Option.isSome(closed)) return { heldBy: closed.value.runId, copy: undefined, why: ownTurnWhy }
       // Only Send now reaches a turn that waits for its account: it holds no session to steer, so a turn of its own starts.
       const refilling = steers === undefined ? Option.getOrUndefined(Option.filter(last, waitsForAccount))?.runId : undefined
       const target = refilling === undefined ? (steers ?? Option.getOrUndefined(last)?.runId) : undefined
@@ -669,8 +684,8 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
         return yield* stillQueued({
           row,
           claimed,
-          ...sent,
           why: 'the running turn reads a new message only when it ends, so Send now cannot reach it',
+          ...sent,
         })
       // Its turn started, so the row goes, also when this send outlived its claim; one another server sends now is its own.
       yield* sql`DELETE FROM message_queue WHERE id = ${row.id} AND thread_id = ${row.thread_id} AND (state != 'sending' OR sending_until = ${claimed.until})`
@@ -885,6 +900,13 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
   /** Whether a row may share a turn: automatic, text only, and not posted by an earlier try. */
   const shares = (row: Row) => automationOf(row) !== undefined && row.attachments === null && !toMessage(row).posted
 
+  /** Whether a row's words may be read by a turn that `starter` starts. */
+  const mayJoin = (row: Row, starter: Participant | undefined) => {
+    const writer = senderOf(row)
+
+    return writer === undefined || starter === undefined ? Effect.succeed(true) : joinsTurn({ threadId: row.thread_id, writer, user: starter })
+  }
+
   /**
    * What to do with the claimed head of a thread's queue, given what waits behind it. A person's message has a turn of its
    * own (owner 2026-12-12). Automatic ones that follow each other are read by one turn, while their text fits
@@ -901,6 +923,8 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
     const next = behind[0]
     if (next === undefined || !shares(next) || (next.retry_at ?? 0) > now) return 'send' as const
     if (gathered + head.text.length + next.text.length > combineChars) return 'send' as const
+    // The turn that reads both runs for the one behind.
+    if (!(yield* mayJoin(head, senderOf(next)))) return 'send' as const
     // A turn that started meanwhile takes the message as its steer.
     const last = yield* LastTurn.of(head.thread_id)
 
@@ -934,7 +958,12 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
     if (rows.some(row => row.state === 'sending')) return
     const last = yield* LastTurn.of(threadId)
     if (Option.isNone(last) || (last.value.state !== 'cancelled' && last.value.state !== 'failed')) return
-    const waiting = rows.filter(row => row.id !== before && shares(row))
+    // Whoever sends the newer message starts the turn that reads these.
+    const starter = (yield* CurrentInvocation).participant
+    const waiting = yield* Effect.filter(
+      rows.filter(row => row.id !== before && shares(row)),
+      row => mayJoin(row, starter),
+    )
     const limit = combineChars === 0 ? defaultCombineChars : combineChars
     let gathered = 0
     for (const row of waiting) {
@@ -1081,8 +1110,10 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
       const kernel = yield* Kernel
       const named = yield* kernel.invoke(runsGet, { runId: row.steers ?? '' })
       if (activeStates.includes(named.state)) return row
+      const writer = senderOf(row)
+      const closed = writer === undefined ? Option.none() : yield* turnClosedTo({ threadId: row.thread_id, writer, runId: last.value.runId })
       const [moved] =
-        yield* sql<Row>`UPDATE message_queue SET steers = ${last.value.runId}, steer_mode = NULL WHERE id = ${row.id} AND state = 'queued' AND steers = ${row.steers ?? null} RETURNING ${columns}`
+        yield* sql<Row>`UPDATE message_queue SET steers = ${Option.isSome(closed) ? null : last.value.runId}, steer_mode = NULL WHERE id = ${row.id} AND state = 'queued' AND steers = ${row.steers ?? null} RETURNING ${columns}`
 
       return moved ?? row
     },
@@ -1110,8 +1141,16 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
       const turns = yield* (yield* Kernel).invoke(runsList, { kinds: yield* LastTurn.kinds, threadId: run.threadId, limit: 20 })
       /** The agent whose turn the message waited behind: the newest one started before it. */
       const waitedBehind = (row: Row) => turns.filter(turn => turn.createdAt <= row.created_at).toSorted((a, b) => b.createdAt - a.createdAt)[0]?.kind
-      yield* Effect.forEach(
+      const aimed = yield* Effect.filter(
         waiting.filter(row => ![undefined, run.kind].includes(waitedBehind(row))),
+        row => {
+          const writer = senderOf(row)
+
+          return writer === undefined ? Effect.succeed(true) : Effect.map(turnClosedTo({ threadId: run.threadId, writer, runId: run.runId }), Option.isNone)
+        },
+      )
+      yield* Effect.forEach(
+        aimed,
         row => sql`UPDATE message_queue SET steers = ${run.runId}, steer_mode = NULL WHERE id = ${row.id} AND state = 'queued' AND steers IS NULL`,
         { discard: true },
       )
@@ -1427,6 +1466,10 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
             }
             const attachmentsJson = Array.isReadonlyArrayEmpty(attachments) ? null : encodeAttachments(attachments)
             const caller = (yield* CurrentInvocation).participant
+            // A turn that may not take the sender's words is not named: the message waits for a turn of its own.
+            const named = input.steers
+            const steers =
+              named !== undefined && Option.isNone(yield* turnClosedTo({ threadId: input.threadId, writer: caller, runId: named.runId })) ? named : undefined
             const senderJson = encodeSender(caller)
             // The row carries the sender's own id, so its message does too (`deliver`): a press sent again after its row left
             // the queue finds that message instead of queueing the words a second time.
@@ -1456,7 +1499,7 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
                 const [taken] = clientId === null ? [] : yield* sql`SELECT 1 AS taken FROM message_queue WHERE id = ${clientId}`
                 const id = clientId === null || taken !== undefined ? WallClock.randomId() : clientId
                 const seq = yield* seqFor(input.threadId, input.place)
-                yield* sql`INSERT INTO message_queue (id, thread_id, text, created_at, seq, client_id, state, attachments, sender, steers, steer_mode, posted_seq, posted_for) VALUES (${id}, ${input.threadId}, ${input.text}, ${now}, ${seq}, ${clientId}, 'queued', ${attachmentsJson}, ${senderJson}, ${input.steers?.runId ?? null}, ${input.steers?.mode ?? null}, ${input.posted?.seq ?? null}, ${input.posted?.agent ?? null})`
+                yield* sql`INSERT INTO message_queue (id, thread_id, text, created_at, seq, client_id, state, attachments, sender, steers, steer_mode, posted_seq, posted_for) VALUES (${id}, ${input.threadId}, ${input.text}, ${now}, ${seq}, ${clientId}, 'queued', ${attachmentsJson}, ${senderJson}, ${steers?.runId ?? null}, ${steers?.mode ?? null}, ${input.posted?.seq ?? null}, ${input.posted?.agent ?? null})`
 
                 const row: Row = {
                   id,

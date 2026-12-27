@@ -122,6 +122,26 @@ const filesAt = Effect.fn('workstream files read')(function* (input: {
   )
 })
 
+/**
+ * The markdown files under `roots` on trunk, in one jj process that fetches nothing, kept until the repository moves:
+ * what a checkout behind main does not hold yet.
+ */
+const trunkFiles = Effect.fn('workstream trunk files read')(function* (input: {
+  readonly root: string
+  readonly roots: ReadonlyArray<string>
+  readonly unmoved: UnmovedJj
+}) {
+  const filesets = input.roots.map(each => `root:${JSON.stringify(each)}`)
+  const read = jj({ root: input.root, args: ['file', 'show', '-r', trunk, '-T', '"\\x1e" ++ path ++ "\\x1f"', ...filesets] })
+  const output = yield* input.unmoved({ root: input.root, name: 'trunk files', asked: filesets.join(' '), read })
+
+  return output.split(recordSeparator).flatMap(record => {
+    const at = record.indexOf(fieldSeparator)
+    const path = record.slice(0, Math.max(at, 0))
+    return isMarkdownUnder(input.roots)(path) ? [{ path, text: record.slice(at + 1) }] : []
+  })
+})
+
 /** The markdown files under `roots` as the working copy holds them, sorted by path (what `plans:check` reads). */
 const workingFiles = Effect.fn('workstream working files read')(
   function* (input: { readonly root: string; readonly roots: ReadonlyArray<string> }) {
@@ -540,6 +560,7 @@ const workDiffs = Effect.fn('workstream work diffs read')(function* (input: {
 export const WorkstreamRepo = {
   workspaceBookmarks,
   filesAt,
+  trunkFiles,
   workingFiles,
   history,
   pending,

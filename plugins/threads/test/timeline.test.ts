@@ -1,3 +1,4 @@
+import { usedYes } from '@notrecode/runtime-contracts/used-yes'
 import { assert, describe, it } from '@effect/vitest'
 import type { Message as ThreadMessage, MessagePart, ModelChange, ParticipantRef } from '../src/contracts.ts'
 import { parseBlocks } from '@notrecode/runtime-contracts/markdown'
@@ -633,6 +634,46 @@ describe('timeline model changes', () => {
     assert.deepStrictEqual(rowsOf, ['fold:1 call, 1 failed', 'c2:stopped'])
   })
 
+  it('counts a refused change as refused, not as failed', () => {
+    const messages = [
+      message(1, me, [{ _tag: 'Text', text: 'Write it' }]),
+      message(2, agent, [
+        { _tag: 'ToolCall', callId: 'c1', tool: 'fs.write', input: { path: 'a.txt' } },
+        { _tag: 'ToolResult', callId: 'c1', output: { error: 'this thread only reads', refused: true }, isError: true },
+        { _tag: 'ToolCall', callId: 'c2', tool: 'fs.read', input: { path: 'gone.txt' } },
+        { _tag: 'ToolResult', callId: 'c2', output: { error: 'no such file' }, isError: true },
+        { _tag: 'Extension', kind: 'agent.step', data: { runId: 'r1', step: 1, promptThrough: 1 } },
+      ]),
+      stamped(3, 'r1', 2, 'It was refused.'),
+    ]
+    const folds = rows(input({ messages })).flatMap(item => (item._tag === 'Fold' ? [`${item.failed} failed, ${item.refused} refused`] : []))
+    assert.deepStrictEqual(folds, ['1 failed, 1 refused'])
+  })
+
+  it('keeps a change that failed after the yes was used outside the fold, with the whole sentence, from every kind of agent', () => {
+    const sentence = `${'a long reason '.repeat(10)}. Nothing was changed. ${usedYes}`
+    const messages = [
+      message(1, me, [{ _tag: 'Text', text: 'Make a preset' }]),
+      message(2, agent, [
+        { _tag: 'Extension', kind: 'agent.step', data: { runId: 'r1', step: 1, promptThrough: 1 } },
+        { _tag: 'ToolCall', callId: 'c1', tool: 'shell.run', input: { command: 'false' } },
+        { _tag: 'ToolResult', callId: 'c1', output: 'exit 1', isError: true },
+        { _tag: 'ToolCall', callId: 'c2', tool: 'agentPresets.create', input: {} },
+        { _tag: 'ToolResult', callId: 'c2', output: { _tag: 'ChangeNotApproved', id: 'x', message: sentence, hint: 'Ask again.' }, isError: true },
+        { _tag: 'ToolCall', callId: 'c3', tool: 'mcp__notrecode__agentPresets_create', input: {} },
+        { _tag: 'ToolResult', callId: 'c3', output: { text: `${sentence}\nnext: Ask again.` }, isError: true },
+        { _tag: 'Text', text: 'It could not be made.' },
+      ]),
+    ]
+    const drawn = rows(input({ messages }))
+    assert.deepStrictEqual(
+      drawn.flatMap(item =>
+        item._tag === 'Fold' ? [`fold:${item.count}`] : item._tag === 'Tool' ? [`${item.callId}:${TimelineRead.usedYesError(item)}`] : [],
+      ),
+      ['fold:1', `c2:${sentence}`, `c3:${sentence}`],
+    )
+  })
+
   it('draws a silent remote turn as a notice that names the worker and the next step', () => {
     const messages = [
       message(1, me, [{ _tag: 'Text', text: 'Hi' }]),
@@ -1175,7 +1216,7 @@ describe('a CLI turn’s tool rows', () => {
         unshown: {},
         sizes: {},
       },
-      { _tag: 'Fold', key: 'f', runId: 'r1', count: 3, failed: 0, ms: 10, open: false },
+      { _tag: 'Fold', key: 'f', runId: 'r1', count: 3, failed: 0, refused: 0, ms: 10, open: false },
       { _tag: 'Thought', key: 't', text: 'hmm', open: false },
       {
         _tag: 'Prose',

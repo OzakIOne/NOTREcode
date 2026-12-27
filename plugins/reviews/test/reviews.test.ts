@@ -11,7 +11,7 @@ import { toolsList } from '@notrecode/runtime-contracts/exposure'
 import type { ScriptedStep } from '@notrecode/models'
 import type { ModelRequest } from '@notrecode/models/contracts'
 import { runsGet, runsSignal, runsWatch } from '@notrecode/runs'
-import { messagesList, messagesSend } from '@notrecode/threads/contracts'
+import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, Stream, type Scope } from 'effect'
 import {
   type Review,
@@ -41,6 +41,7 @@ const zeroFileReview = (threadId: string): Review => ({
   runId: 'legacy-run',
   threadId,
   agent: 'builder',
+  project: null,
   mode: 'human',
   status: 'pending',
   round: 1,
@@ -191,6 +192,100 @@ describe('review gates', () => {
     }),
   )
 
+  live('list filters by project', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* session(
+        { home: dirs.home, workspace: dirs.workspace, reviews: { mode: 'human' }, turns: [] },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const threadId = yield* startThread('projects')
+          const review = (id: string, project: string | null): Review => ({
+            ...zeroFileReview(threadId),
+            id,
+            project,
+          })
+          yield* Effect.gen(function* () {
+            const store = yield* makeReviewStore
+            yield* store.save(review('review-a', 'project-a'))
+            yield* store.save(review('review-b', 'project-b'))
+            yield* store.save(review('review-none', null))
+          }).pipe(Effect.provide(SqliteClient.layer({ filename: `${dirs.home}/data/notrecode.sqlite`, busyTimeout: '5 seconds' })))
+
+          const alpha = yield* kernel.invoke(reviewsList, { threadId, project: 'project-a' })
+          assert.deepStrictEqual(
+            alpha.map(summary => [summary.id, summary.project]),
+            [['review-a', 'project-a']],
+          )
+          const beta = yield* kernel.invoke(reviewsList, { threadId, project: 'project-b' })
+          assert.deepStrictEqual(
+            beta.map(summary => summary.id),
+            ['review-b'],
+          )
+          const all = yield* kernel.invoke(reviewsList, { threadId })
+          assert.deepStrictEqual(all.map(summary => summary.id).toSorted(), ['review-a', 'review-b', 'review-none'])
+        }),
+      )
+    }),
+  )
+
+  live('summary carries stats and tests', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const fixedChanges = definePlugin({
+        id: 'fixed-reviews-changes',
+        version: '1.0.0',
+        operations: [reviewsChanges],
+        setup: Effect.succeed([
+          contribute(reviewsChanges).impl({
+            name: 'fixed',
+            strength: 'force',
+            run: () =>
+              Effect.succeed({
+                source: 'tool-calls' as const,
+                truncated: false,
+                files: [{ path: 'a.txt', oldPath: null, status: 'modified' as const, additions: 4, deletions: 2, binary: false, hunks: [] }],
+              }),
+          }),
+        ]),
+      })
+      yield* session(
+        {
+          home: dirs.home,
+          workspace: dirs.workspace,
+          reviews: { mode: 'human' },
+          plugins: [fixedChanges],
+          turns: [{ toolCalls: [{ name: 'shell_run', params: { command: ': vitest run' } }] }, { text: ['done'] }],
+        },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'stats', project: dirs.workspace })
+          yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'go' }] })
+          const held = yield* kernel.invoke(agentRun, { threadId: thread.id, wait: true })
+          assert.strictEqual(held.state, 'waiting', 'the gate holds the turn')
+          const [summary] = yield* kernel.invoke(reviewsList, { threadId: thread.id })
+          if (summary === undefined) return yield* Effect.die('no review listed')
+          assert.strictEqual(summary.project, dirs.workspace)
+          assert.strictEqual(summary.files, 1)
+          assert.strictEqual(summary.additions, 4)
+          assert.strictEqual(summary.deletions, 2)
+          assert.deepStrictEqual(summary.tests, { count: 1, passed: true })
+          assert.isNull(summary.decidedAt)
+          assert.isNull(summary.decidedBy)
+
+          yield* kernel.invoke(reviewsAccept, { reviewId: summary.id })
+          yield* untilState(held.runId, 'completed')
+          const [decided] = yield* kernel.invoke(reviewsList, { threadId: thread.id })
+          if (decided === undefined) return yield* Effect.die('no decided review listed')
+          assert.strictEqual(decided.status, 'accepted')
+          assert.isNumber(decided.decidedAt)
+          assert.strictEqual(decided.decidedBy, 'local')
+          assert.deepStrictEqual(decided.tests, { count: 1, passed: true })
+        }),
+      )
+    }),
+  )
+
   live('a stored zero-file review stays hidden from the context card query', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
@@ -204,6 +299,29 @@ describe('review gates', () => {
             yield* store.save(zeroFileReview(threadId))
           }).pipe(Effect.provide(SqliteClient.layer({ filename: `${dirs.home}/data/notrecode.sqlite`, busyTimeout: '5 seconds' })))
           assert.deepStrictEqual(yield* kernel.invoke(reviewsWaiting, { threadId }), { review: null })
+        }),
+      )
+    }),
+  )
+
+  live('an agent participant calling reviews.accept is still denied', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* session(
+        {
+          home: dirs.home,
+          workspace: dirs.workspace,
+          reviews: { mode: 'human' },
+          turns: [{ toolCalls: [{ name: 'fs_write', params: { path: 'g.txt', content: 'hello\n' } }] }, { text: ['wrote g.txt'] }],
+        },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const threadId = yield* startThread('write g.txt')
+          const held = yield* kernel.invoke(agentRun, { threadId, wait: true })
+          assert.strictEqual(held.state, 'waiting')
+          const review = yield* pendingReview(threadId)
+          const denied = yield* Effect.flip(kernel.invoke(reviewsAccept, { reviewId: review.id }).pipe(asAgent(threadId)))
+          assert.strictEqual(denied._tag, 'OperationDenied')
         }),
       )
     }),

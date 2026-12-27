@@ -82,8 +82,9 @@ describe('web: picked @ references are chips', () => {
                   path.join(skill, 'SKILL.md'),
                   '---\nname: release-notes\ndescription: Write release notes by area.\n---\nGroup by area.\n',
                 )
-                // No version control pane: on a phone the dock's view can take the one pane while the person types.
-                yield* notreCli(home, ['plugins', 'disable', 'workspace'])
+                // No version control pane: on a phone the dock's view can take the one pane while the person types. The
+                // dependents go with it, as they must: the landing queue requires the workspace plugin and is on by default.
+                yield* notreCli(home, ['plugins', 'disable', 'workspace', '--with-dependents'])
                 const other = Schema.decodeUnknownSync(Schema.fromJsonString(Created))(yield* notreCli(home, ['threads', 'new', otherTitle, '--json']))
                 // The person's own thread in that project, opened by its address: a phone's New thread page turning into the thread's
                 // tab is the shell's, not what this proves.

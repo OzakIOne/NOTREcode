@@ -5,7 +5,7 @@ import { TextKit } from '@notrecode/runtime-contracts/text'
 import { makeRowKey, IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { classes, phoneTargets, truncate } from '@notrecode/web-plugin/design'
 import { hoverIntent, LeftAt } from '@notrecode/web-plugin/hover-intent'
-import { HoveredRow } from '@notrecode/web-plugin/hovered-row'
+import { HoveredRow, waitingWords } from '@notrecode/web-plugin/hovered-row'
 import { providerIcon } from '@notrecode/web-plugin/provider-icon'
 import { Clock, Effect, Option, Schema, Stream } from 'effect'
 import { TurnChild } from '../contracts.ts'
@@ -118,7 +118,10 @@ const styles = {
     backgroundColor: 'accent',
   }),
   waiting: css.class({ justifySelf: 'center', width: '7px', height: '7px', borderRadius: 'full', backgroundColor: 'fg-subtle' }),
-  wait: css.class({ color: 'fg-muted', fontSize: 'xs' }),
+  // The name gives way first: a line whose state read "Waiti…" said nothing (orchestrator 2026-12-24).
+  named: css.class({ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }),
+  name: css.class({ flex: '0 9999 auto', minWidth: '40px' }),
+  wait: css.class({ flex: '0 1 auto', color: 'fg-muted', fontSize: 'xs' }),
   model: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0, maxWidth: '120px', color: 'fg-subtle', fontSize: 'xs' }),
   age: css.class({ minWidth: '26px', color: 'fg-muted', fontSize: 'xs', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }),
 }
@@ -138,7 +141,7 @@ const Model = Schema.Struct({
   pointed: Schema.NullOr(HoveredRow),
 })
 
-const waitOf = (row: TurnChild) => (row.waitingOn === undefined ? '' : `Waiting · ${row.waitingOn}`)
+const waitOf = (row: TurnChild) => (row.waitingOn === undefined ? '' : waitingWords({ on: row.waitingOn, detail: row.waitDetail }))
 
 /** The id the list knows the line by: its thread's, else its own. */
 const rowId = (row: TurnChild) => row.threadId ?? row.id
@@ -154,6 +157,7 @@ const hovered = (row: TurnChild, rowKey: string): HoveredRow => ({
   task: row.task === row.name ? '' : row.task,
   doing: row.current ?? '',
   waitsFor: row.waitingOn ?? '',
+  ...(row.waitDetail === undefined ? {} : { waitDetail: row.waitDetail }),
   model: row.model ?? '',
   account: row.account ?? '',
   startedAt: row.startedAt,
@@ -260,14 +264,12 @@ export const RowSubagentsNoDeps = Def.make({
                   .on('blur', RowSubagentsMessage.Left({ id: rowId(row), at: null }))
                   .children(
                     h.span.class(row.waitingOn === undefined ? styles.running : styles.waiting).attr('aria-hidden', 'true'),
-                    h.span.class(truncate).children(
-                      row.name,
-                      row.waitingOn !== undefined &&
-                        h.span
-                          .class(styles.wait)
-                          .attr('data-part', 'wait')
-                          .children(` · ${waitOf(row)}`),
-                    ),
+                    h.span
+                      .class(styles.named)
+                      .children(
+                        h.span.class(classes(styles.name, truncate)).children(row.name),
+                        row.waitingOn !== undefined && h.span.class(classes(styles.wait, truncate)).attr('data-part', 'wait').children(waitOf(row)),
+                      ),
                     row.model === null
                       ? h.span.attr('aria-hidden', 'true')
                       : h.span

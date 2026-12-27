@@ -27,6 +27,9 @@ const tipDelay = (input: { readonly now: number; readonly lastHiddenAt: number |
 /** A finger has no hover to rest on: a tap would flash the bubble over what it pressed. */
 const tipHovers = (pointerType: string) => pointerType !== 'touch'
 
+/** A touch screen, where nothing leaves a control to hide its tip again: focus alone never shows one there. */
+const touchScreen = () => globalThis.matchMedia?.('(hover: none)').matches === true
+
 /** The gap between the control and the bubble, and to the window's edge. */
 const gap = 6
 
@@ -152,7 +155,8 @@ export const Tips = Mount.makeStream('ShellTips', { args: {} }, (host: Element) 
           if (!tipHovers(event.pointerType)) return
           const target = targetOf(event)
           hovered = target
-          if (target === shownFor) return
+          // With no tip shown yet, leaving for a place without one must still end the wait of the control it left.
+          if (target !== null && target === shownFor) return
           hide()
           if (target === null) return
           const delay = tipDelay({ now: globalThis.performance.now(), lastHiddenAt })
@@ -163,7 +167,7 @@ export const Tips = Mount.makeStream('ShellTips', { args: {} }, (host: Element) 
           const target = targetOf(event)
           // A keyboard's focus shows the tip at once; a click's focus does not (the pointer already saw it). A touch
           // screen shows none: a sheet that hands its first row the focus on open drew a bubble over the next row.
-          if (target === null || !target.matches(':focus-visible') || globalThis.matchMedia?.('(hover: none)').matches === true) return
+          if (target === null || !target.matches(':focus-visible') || touchScreen()) return
           hide()
           // A popover that closes or opens hands the focus over inside its own show: the bubble shows once that is done.
           queueMicrotask(() => (document.activeElement === target ? show(target) : undefined))
@@ -178,7 +182,7 @@ export const Tips = Mount.makeStream('ShellTips', { args: {} }, (host: Element) 
           for (const record of records) {
             const target = record.target
             if (!(target instanceof HTMLElement) || target.dataset['tip'] === record.oldValue) continue
-            if (target === hovered || target === document.activeElement || target === pressed) {
+            if (target === hovered || target === pressed || (target === document.activeElement && !touchScreen())) {
               hide()
               show(target)
               // A touch has no pointer leaving to hide it: the answer stays long enough to read.

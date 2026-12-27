@@ -50,7 +50,7 @@ const marker = 'data-landed'
 let unmark: (() => void) | undefined
 
 /**
- * The mark of the message a jump landed on (a search result, a link, the turn rail, the Messages list): the whole message
+ * The mark of the message a jump from elsewhere landed on (a search result, a link; not a step inside the thread): the whole message
  * tinted and framed, with a bar at its side so it does not rest on colour alone. It is an attribute the design preset
  * draws, not an animation, so a picture holds it. One mark at a time: the next jump takes the last one's away.
  */

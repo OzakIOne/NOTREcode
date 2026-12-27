@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { type ConfigChange, configChanges, configGet, type EffectiveSetting } from '@notrecode/config/contracts'
 import { contribute } from '@notrecode/kernel/contribution'
 import { makeKernel } from '@notrecode/kernel/kernel'
-import { type KernelShape } from '@notrecode/kernel/kernel-service'
+import { type GenerationInfo, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import type { TransportClient } from '@notrecode/transport/client'
 import { Deferred, Effect, PubSub, Queue, Ref, type Schema, Stream } from 'effect'
@@ -31,6 +31,14 @@ const setting = (key: string, value: Schema.Json): EffectiveSetting => ({
   secret: false,
   description: key,
   note: null,
+})
+
+const generation = (id: number): GenerationInfo => ({
+  id,
+  identity: `g${String(id)}`,
+  plugins: [],
+  changes: { added: [], removed: [], changed: [] },
+  diagnostics: [],
 })
 
 /** `config.get` and `config.changes` over a map the test writes, as the config plugin answers them. */
@@ -74,16 +82,14 @@ const configFixture = Effect.gen(function* () {
       }),
     ]),
   })
+  const rewrite = (key: string, value: Schema.Json) => Ref.update(values, current => new Map([...current, [key, value]]))
   const write = (key: string, value: Schema.Json) =>
-    Effect.andThen(
-      Ref.update(values, current => new Map([...current, [key, value]])),
-      PubSub.publish<ConfigChange>(changes, { key, scope: 'installation', value }),
-    )
-  return { plugin, write, subscribed }
+    Effect.andThen(rewrite(key, value), PubSub.publish<ConfigChange>(changes, { key, scope: 'installation', value }))
+  return { plugin, write, rewrite, subscribed }
 })
 
 /** The page's client over a real kernel, recording every call it makes. */
-const counting = (kernel: KernelShape, calls: Ref.Ref<ReadonlyArray<string>>): TransportClient => ({
+const counting = (kernel: KernelShape, calls: Ref.Ref<ReadonlyArray<string>>, generations: TransportClient['generations'] = Stream.empty): TransportClient => ({
   participant: { id: 'local', kind: 'human' },
   invoke: (operation, input) =>
     Effect.andThen(
@@ -98,7 +104,7 @@ const counting = (kernel: KernelShape, calls: Ref.Ref<ReadonlyArray<string>>): T
         kernel.stream(operation, input),
       ),
     ),
-  generations: Stream.empty,
+  generations,
   status: Stream.empty,
   nextAttempt: Stream.empty,
   retryNow: Effect.void,
@@ -149,6 +155,27 @@ describe("the page's web settings", () => {
       assert.strictEqual(countOf(after, 'config.changes'), 1, 'one change stream for every follower')
       assert.strictEqual(yield* Queue.size(placement), 0, 'a follower whose key did not change hears nothing')
       assert.strictEqual(yield* Queue.size(theme), 0)
+    }),
+  )
+
+  // A preset, a pack or an edited file writes the configuration whole and reloads the plugins: no key is announced.
+  it.effect('a plugin reload reads the settings again', () =>
+    Effect.gen(function* () {
+      const config = yield* configFixture
+      const kernel = yield* makeKernel([config.plugin])
+      const calls = yield* Ref.make<ReadonlyArray<string>>([])
+      const reloads = yield* Queue.unbounded<GenerationInfo>()
+      const client = counting(kernel, calls, Stream.fromQueue(reloads))
+      yield* Queue.offer(reloads, generation(1))
+      const values = yield* Queue.unbounded<ReadonlyArray<Schema.Json | undefined>>()
+      yield* Effect.forkScoped(
+        Stream.runForEach(followWebSettings(['web.toolCalls']), value => Queue.offer(values, value)).pipe(Effect.provideService(KernelClient, client)),
+      )
+      assert.deepStrictEqual(yield* Queue.take(values), ['folded'])
+      yield* config.rewrite('web.toolCalls', 'open')
+      yield* Queue.offer(reloads, generation(2))
+      const passing = Effect.repeat(TestClock.adjust('1 second'), { times: 20 }).pipe(Effect.as('nothing was read again'))
+      assert.deepStrictEqual(yield* Effect.raceFirst(Queue.take(values), passing), ['open'])
     }),
   )
 })

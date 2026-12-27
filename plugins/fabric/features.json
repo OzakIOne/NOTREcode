@@ -1,0 +1,140 @@
+{
+  "plugin": "fabric",
+  "features": [
+    {
+      "id": "look",
+      "title": "What a Fabric app offers, from its address alone",
+      "summary": "fabric.look finds an app that speaks the Fabric protocol from any page of it and says its live version, whether it offers source and shared data, whether it takes changes and questions, and whether it states a licence. fabric.files lists the files of a version with their checksums. \"Not offered\" is the app's answer; \"could not check\" means nothing is known.",
+      "surfaces": ["cli", "agent", "mcp"],
+      "operations": ["fabric.look", "fabric.files"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/fabric/test/fabric.test.ts",
+          "test": "says what an app offers, its live version and its licence, and sends nothing about the caller"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/fabric/test/fabric.test.ts",
+          "test": "tells \"not offered\" from \"could not check\""
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/fabric/test/fabric.test.ts",
+          "test": "never reaches this machine or a private network, also not through a redirect"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/fabric/test/fabric.test.ts",
+          "test": "does not follow an app that sends its description or its files to another site"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/fabric/test/fabric-cli.test.ts",
+          "test": "looks at an app, lists its files, refuses a copy without a licence and makes one when told to"
+        },
+        {
+          "kind": "cli",
+          "recording": "plugins/fabric/artifacts/fabric-look.txt"
+        },
+        {
+          "kind": "cli",
+          "recording": "plugins/fabric/artifacts/fabric-files.txt"
+        }
+      ],
+      "evidence": {
+        "cli": {
+          "scenes": [],
+          "screenshots": [],
+          "recordings": ["plugins/fabric/artifacts/fabric-look.txt", "plugins/fabric/artifacts/fabric-files.txt"]
+        }
+      }
+    },
+    {
+      "id": "copy",
+      "title": "A checked copy of an app in a new folder",
+      "summary": "fabric.copy writes the source and the shared data of one version into a new folder of the workspace, every source file checked against its SHA-256, and records where it came from. A copy that fails leaves nothing. Names that leave the folder stop it, limits on files, size and time hold, and what an agent or a tool would pick up by itself is saved under another name. Nothing in it is run.",
+      "surfaces": ["cli", "agent", "mcp"],
+      "operations": ["fabric.copy"],
+      "settings": ["fabric.maxFiles", "fabric.maxFileMegabytes", "fabric.maxMegabytes", "fabric.maxSeconds"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/fabric/test/fabric.test.ts",
+          "test": "writes a checked copy with its data and where it came from, into a new folder"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/fabric/test/fabric.test.ts",
+          "test": "keeps nothing when a file does not match its checksum"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/fabric/test/fabric.test.ts",
+          "test": "refuses a file name that leaves the folder, and a target outside the workspace"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/fabric/test/fabric.test.ts",
+          "test": "saves what an agent or a tool would pick up by itself under another name"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/fabric/test/fabric.test.ts",
+          "test": "stops at the limits on files and size"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/fabric/test/fabric.test.ts",
+          "test": "stops at the time limit and keeps nothing"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/fabric/test/fabric-cli.test.ts",
+          "test": "looks at an app, lists its files, refuses a copy without a licence and makes one when told to"
+        },
+        {
+          "kind": "cli",
+          "recording": "plugins/fabric/artifacts/fabric-copy.txt"
+        }
+      ],
+      "evidence": {
+        "cli": {
+          "scenes": [],
+          "screenshots": [],
+          "recordings": ["plugins/fabric/artifacts/fabric-copy.txt"]
+        }
+      }
+    },
+    {
+      "id": "licence",
+      "title": "No stated licence is said before anything is copied",
+      "summary": "An app that states no licence is refused before any of its source is copied, with what to do next; acceptNoLicence makes a copy for reading.",
+      "surfaces": ["cli", "agent", "mcp"],
+      "operations": ["fabric.copy"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/fabric/test/fabric.test.ts",
+          "test": "stops before the download when no licence is stated, until the person accepts that"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/fabric/test/fabric-cli.test.ts",
+          "test": "looks at an app, lists its files, refuses a copy without a licence and makes one when told to"
+        },
+        {
+          "kind": "cli",
+          "recording": "plugins/fabric/artifacts/fabric-copy-no-licence.txt"
+        }
+      ],
+      "evidence": {
+        "cli": {
+          "scenes": [],
+          "screenshots": [],
+          "recordings": ["plugins/fabric/artifacts/fabric-copy-no-licence.txt"]
+        }
+      }
+    }
+  ]
+}

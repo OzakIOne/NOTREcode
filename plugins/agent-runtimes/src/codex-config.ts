@@ -49,8 +49,10 @@ export const codexConfigArgs = (input: {
   readonly onlyReads?: boolean
   /** The thread's own mode, which a hold leaves as it is. */
   readonly fullAccess?: boolean
+  /** The thread itself opens with the server (`CodexOwnServer`), so no flag names it. */
+  readonly opensWithServer?: boolean
 }) => [
-  ...codexGatewayArgs(input.gateway),
+  ...(input.opensWithServer === true ? [] : codexGatewayArgs(input.gateway)),
   ...codexHookArgs(input.gateway, input.onlyReads === true),
   // Codex searches the live web only without a sandbox: its tool would read otherwise than the parent's, and the fork would
   // lose the parent's cached context.

@@ -262,11 +262,11 @@ export class McpGatewayServers {
 
   /**
    * The gateway one turn hands its CLI: its calls run in the turn's thread (`notre mcp serve` reads `NOTRE_THREAD_ID`), under
-   * that thread's approval mode and settings, and name the run, as a native turn's shell commands do. A turn whose CLI
+   * that thread's approval mode and settings, for its agent (`NOTRE_AGENT_ID`), and name the run, as a native turn's shell commands do. A turn whose CLI
    * outlives it (a warm session) passes no run: the gateway then stays the same from one turn to the next.
    */
-  static forTurn(gateway: McpGatewayServer, turn: { readonly threadId: string; readonly runId?: string }): McpGatewayServer {
-    const env = { ...gateway.env, NOTRE_THREAD_ID: turn.threadId }
+  static forTurn(gateway: McpGatewayServer, turn: { readonly threadId: string; readonly agent: string; readonly runId?: string }): McpGatewayServer {
+    const env = { ...gateway.env, NOTRE_THREAD_ID: turn.threadId, NOTRE_AGENT_ID: `agent:${turn.agent}` }
     return { ...gateway, env: turn.runId === undefined ? env : { ...env, NOTRE_RUN_ID: turn.runId } }
   }
 
@@ -279,7 +279,7 @@ export class McpGatewayServers {
    */
   static reach(
     gateway: McpGatewayServer,
-    turn: { readonly served: string | undefined; readonly project: string; readonly threadId: string },
+    turn: { readonly served: string | undefined; readonly project: string; readonly threadId: string; readonly agent: string },
   ): McpGatewayServer {
     const home = gateway.env.NOTRECODE_HOME
     if (gateway.overHttp !== true || turn.served === undefined || home === undefined) return gateway
@@ -288,7 +288,13 @@ export class McpGatewayServers {
     const url = new URL(served.value.url)
     if (url.hostname === '0.0.0.0' || url.hostname === '[::]') url.hostname = '127.0.0.1'
     const claim = encodeURIComponent(
-      JSON.stringify({ scope: { project: turn.project, thread: turn.threadId }, include: gatewayExposed, exclude: gatewayExcluded, core: gatewayCore }),
+      JSON.stringify({
+        scope: { project: turn.project, thread: turn.threadId },
+        agent: `agent:${turn.agent}`,
+        include: gatewayExposed,
+        exclude: gatewayExcluded,
+        core: gatewayCore,
+      }),
     )
     const headersHelper = [
       `t=$${mcpPassVariable}`,
@@ -304,14 +310,16 @@ export class McpGatewayServers {
   static reachFrom(
     fileSystem: FileSystem.FileSystem,
     gateway: McpGatewayServer,
-    turn: { readonly project: string; readonly threadId: string },
+    turn: { readonly project: string; readonly threadId: string; readonly agent: string },
   ): Effect.Effect<McpGatewayServer> {
     if (gateway.overHttp !== true) return Effect.succeed(gateway)
     return Effect.all({
       served: fileSystem.readFileString(`${gateway.env.NOTRECODE_HOME}/servers/served.json`).pipe(Effect.option),
       project: fileSystem.realPath(turn.project).pipe(Effect.orElseSucceed(() => turn.project)),
     }).pipe(
-      Effect.map(read => McpGatewayServers.reach(gateway, { served: Option.getOrUndefined(read.served), project: read.project, threadId: turn.threadId })),
+      Effect.map(read =>
+        McpGatewayServers.reach(gateway, { served: Option.getOrUndefined(read.served), project: read.project, threadId: turn.threadId, agent: turn.agent }),
+      ),
     )
   }
 }

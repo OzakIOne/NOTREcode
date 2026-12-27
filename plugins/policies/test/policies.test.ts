@@ -5,7 +5,7 @@ import { withInvocation } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { agent as agentCaller } from '@notrecode/kernel-test/invocation'
+import { agent as agentCaller, human } from '@notrecode/kernel-test/invocation'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Clock, Effect, FileSystem, Path, Schema, Tracer } from 'effect'
 import { policiesCheck, policiesList, policiesPlugin, policiesRemove, policiesSave } from '../src/index.ts'
@@ -137,6 +137,10 @@ describe('policies', () => {
         const kernel = yield* makeKernel([demo, policiesPlugin()])
         const refused = yield* Effect.flip(kernel.invoke(policiesSave, { name: 'x', tool: '*' }).pipe(withInvocation(agent)))
         assert.strictEqual(refused._tag, 'PolicyChangeDenied')
+        const relayed = yield* Effect.flip(
+          kernel.invoke(policiesSave, { name: 'x', tool: '*' }).pipe(withInvocation(human('bob', { onBehalfOf: { id: 'alice', kind: 'human' } }))),
+        )
+        assert.strictEqual(relayed._tag, 'PolicyChangeDenied', 'someone acting for a person is not that person')
         const invalid = yield* Effect.flip(kernel.invoke(policiesSave, { name: 'bad', tool: 'demo.run', match: '[' }))
         assert.strictEqual(invalid._tag, 'PolicyPatternInvalid')
 

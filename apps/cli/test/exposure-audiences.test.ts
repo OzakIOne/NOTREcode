@@ -77,6 +77,22 @@ describe('the exposure audiences', () => {
       })
   })
 
+  // Orchestrator decision 2026-12-26: the page alone follows them. A guest, also one of a paired server, carries `@guest` as its ceiling.
+  for (const signal of ['chrome.watch', 'threads.personWaits'])
+    it(`${signal}: a full client is served, a smaller device, a client token and a guest are refused`, () => {
+      const served = (expose: ReadonlyArray<string>) => expand(expose).includes(signal)
+      assert.deepStrictEqual(
+        {
+          ui: served(PairOptions.exposeOf('ui')),
+          drive: served(PairOptions.exposeOf('drive')),
+          view: served(PairOptions.exposeOf('view')),
+          token: served(['@default']),
+          guest: served(['@guest']),
+        },
+        { ui: true, drive: false, view: false, token: false, guest: false },
+      )
+    })
+
   it('serves the Profile tab reads to a full client and keeps switching profiles on @admin', () => {
     for (const operation of ['profiles.list', 'profiles.get']) {
       assert.notInclude(expand(['@default']), operation, `${operation} is a page read, not a @default client read`)

@@ -1,26 +1,18 @@
 import { makeGithubGh } from '@notrecode/backlog/trackers/github'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { defineWorkBackend } from '@notrecode/workstream'
-import { Config, Effect, FileSystem, Option, Path, Schema, Semaphore } from 'effect'
+import { Effect, FileSystem, Path, Schema } from 'effect'
 import { makeGit } from '@notrecode/workspace/git'
+import { pullRequestLedger } from '@notrecode/workspace/pull-request-fetch'
 import { GithubWorkBackend } from './backend.ts'
 import { defaultRepo, WorkstreamGithubOptions } from './contracts.ts'
 import { pullRequestRefsContributions } from './pull-request-refs.ts'
 
-/** `NOTRECODE_HOME`, else `$HOME/.notrecode`: where the pull request refs ledger lives, as the leftovers ledger does. */
-const resolveHome = Effect.gen(function* () {
-  const explicit = yield* Config.option(Config.String('NOTRECODE_HOME'))
-  if (Option.isSome(explicit)) return explicit.value
-  const userHome = yield* Config.option(Config.String('HOME'))
-
-  return Option.isSome(userHome) ? `${userHome.value}/.notrecode` : undefined
-})
-
 /**
  * The GitHub plugin (plans/work/workstream-backends.md B9, plans/work/code-viewer.md slice 5): it registers one tracker
  * backend on the workstream seam, so `workstream.sync --backend github:<repo>` reads and writes Issues, and answers
- * `vcs.pullRequest.refs` for GitHub remotes, so the code viewer reads a pull request. Off by default, because it writes to
- * a real repository: a person turns it on and names the repository.
+ * `vcs.pullRequest.refs` and `vcs.pullRequest.list` for GitHub remotes through `gh`, so the code viewer and the Pull
+ * requests page read without a token. Off by default, because it writes to a real repository: a person turns it on and names the repository.
  */
 export const workstreamGithubPlugin = (options: WorkstreamGithubOptions = {}) =>
   definePlugin({
@@ -34,7 +26,6 @@ export const workstreamGithubPlugin = (options: WorkstreamGithubOptions = {}) =>
       const backend = yield* GithubWorkBackend({ repo, command: settings.command, args: settings.args })
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
-      const home = yield* resolveHome.pipe(Effect.orElseSucceed(() => undefined))
 
       return [
         ...defineWorkBackend({
@@ -42,19 +33,17 @@ export const workstreamGithubPlugin = (options: WorkstreamGithubOptions = {}) =>
           pull: input => backend.pull(input),
           write: input => backend.write(input.request),
         }),
-        ...pullRequestRefsContributions({
+        ...(yield* pullRequestRefsContributions({
           fs,
           path,
-          // A fetch must never wait on a password prompt nobody sees.
-          git: yield* makeGit({ environment: { GIT_TERMINAL_PROMPT: '0' }, timeoutMs: 120_000 }),
+          git: yield* makeGit(),
+          ledgerFile: yield* pullRequestLedger,
           gh: yield* makeGithubGh(),
           source: {
             ...(settings.command === undefined ? {} : { command: settings.command }),
             ...(settings.args === undefined ? {} : { args: settings.args }),
           },
-          ledgerFile: home === undefined ? undefined : path.join(home, 'github', 'pull-request-refs.json'),
-          ledgerLock: yield* Semaphore.make(1),
-        }),
+        })),
       ]
     }),
   })

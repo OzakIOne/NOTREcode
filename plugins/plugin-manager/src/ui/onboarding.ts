@@ -3,6 +3,7 @@ import { Html } from '@effect/ui/html'
 import { Button } from '@effect/ui-kit'
 import { SelectField } from '@notrecode/web-plugin/select-field'
 import { MarketEntry, OnboardingReport, type OnboardingStepStatus, onboardingPlace, onboardingSkip, onboardingStatus, pluginsCatalog } from '../contracts.ts'
+import { stepWords } from '../step-words.ts'
 import { Effect, Option, Record, Schema, Stream } from 'effect'
 import { classes, inlineError, phoneTargets, settingsNote, srOnly } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
@@ -1008,7 +1009,7 @@ const featureLines = (model: Model, step: Step, h: H) => {
 const runsHere = (step: Step) => step.status === 'todo' && step.action !== null
 
 const stepDetails = (model: Model, step: Step, h: H) => [
-  h.p.class(styles.hint).children(step.hint),
+  h.p.class(styles.hint).children(stepWords(step)),
   ...featureLines(model, step, h),
   // An account step draws the same Accounts view Settings does, so adopting a login never leaves the card. Keyed: the
   // feature lines above it arrive with the catalog after the first paint, and by position the view would mount again.
@@ -1244,7 +1245,7 @@ const stepScreen = (h: H, model: Model, step: Step, inline = false) => {
   if (step.status === 'done') return [h.p.class(page.lead).children(step.hint), doneLine(h, 'Done')]
   const action = step.action
   return [
-    h.p.class(page.lead).children(step.hint),
+    h.p.class(page.lead).children(stepWords(step)),
     ...featureLines(model, step, h),
     ...(action === null
       ? step.command === null
@@ -1351,7 +1352,7 @@ const pluginsScreen = (h: H, model: Model, step: Step | undefined) => {
   if (step === undefined) return []
   if (step.status === 'done') return [h.p.class(page.lead).children('Discover lists every other plugin: press ⌘K and pick Discover.'), doneLine(h, 'Done')]
   // The checkboxes only: the footer's one primary button enables the ticked ones and moves on (owner round 37).
-  return [h.p.class(page.lead).children(step.hint), h.div.class(styles.prompts).children(...promptsView(model, step, h))]
+  return [h.p.class(page.lead).children(stepWords(step)), h.div.class(styles.prompts).children(...promptsView(model, step, h))]
 }
 
 /** How many recommended plugins are ticked: the multiple prompt's answer, else its default (every choice). */

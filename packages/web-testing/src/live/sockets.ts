@@ -15,6 +15,12 @@ export interface PageSocket extends Pick<EventTarget, 'addEventListener' | 'remo
   readonly readyState: number
   readonly send: (data: Payload) => void
   readonly close: (code?: number, reason?: string) => void
+  /**
+   * Cuts the page from its connection as a browser's reload does: nothing it sends from now on reaches the server (its
+   * teardown's `Cancel` among them). The frames it wrote before are in the socket already, in order, and leave as they
+   * always do; the close goes out after them, which the socket itself orders.
+   */
+  readonly cut: () => Promise<void>
 }
 
 export interface SocketRoute {
@@ -44,19 +50,44 @@ export class Heard {
   }
 }
 
-const dialed = (url: string, protocols: ReadonlyArray<string>, heard: (socket: Heard) => void): WebSocket => {
+const dialed = (url: string, protocols: ReadonlyArray<string>, heard: (socket: Heard) => void): PageSocket => {
   const socket = new WebSocket(url, [...protocols])
   const frames = new Heard(url)
   heard(frames)
-  socket.addEventListener('message', event => frames.tell('framereceived', { payload: event.data }))
+  socket.addEventListener('message', (event: MessageEvent) => frames.tell('framereceived', { payload: event.data }))
   socket.addEventListener('close', () => frames.tell('close', frames))
-  const send = socket.send.bind(socket)
-  socket.send = data => {
-    frames.tell('framesent', { payload: data })
-    send(data)
-  }
+  /** Once the page is gone: what it still sends reaches nothing, as a browser's dead page sends nothing. */
+  let gone: Promise<void> | undefined
+  const forward = socket.send.bind(socket)
+  const closeSocket = socket.close.bind(socket)
 
-  return socket
+  return {
+    get readyState() {
+      return socket.readyState
+    },
+    addEventListener: socket.addEventListener.bind(socket),
+    removeEventListener: socket.removeEventListener.bind(socket),
+    send: data => {
+      if (gone !== undefined) return
+      frames.tell('framesent', { payload: data })
+      forward(data)
+    },
+    // A page's own close is a close: it reaches the socket at once, as it always did.
+    close: (code?: number, reason?: string) => {
+      if (gone !== undefined) return
+      gone = Promise.resolve()
+      closeSocket(code, reason)
+    },
+    // A cut is a close without the frames a live page would still write: the page is gone first, so its teardown reaches
+    // nothing, and the socket closes with what it already holds (`page-socket-cut.test.ts` shows every frame arriving, in
+    // order, in front of the close).
+    cut: () => {
+      if (gone !== undefined) return gone
+      closeSocket(1000, 'the page went away')
+
+      return (gone = Promise.resolve())
+    },
+  }
 }
 
 /** A connection a test answers for: open at once unless the test joins it to the server, whose own opening it then has. */
@@ -66,7 +97,7 @@ class RoutedSocket implements PageSocket {
   readonly addEventListener: PageSocket['addEventListener'] = (...listener) => this.#heard.addEventListener(...listener)
   readonly removeEventListener: PageSocket['removeEventListener'] = (...listener) => this.#heard.removeEventListener(...listener)
   #state = 0
-  #server: WebSocket | undefined
+  #server: PageSocket | undefined
   #fromPage: ((data: Payload) => void) | undefined
   #fromServer: ((data: Payload) => void) | undefined
 
@@ -78,7 +109,7 @@ class RoutedSocket implements PageSocket {
     readonly url: string
     readonly protocols: ReadonlyArray<string>
     readonly handle: SocketRoute['handle']
-    readonly dial: () => WebSocket
+    readonly dial: () => PageSocket
   }) {
     const { url, protocols, handle, dial } = options
     const toServer = (data: Payload) => {
@@ -105,8 +136,11 @@ class RoutedSocket implements PageSocket {
         this.#fromPage ??= toServer
         this.#fromServer ??= toPage
         server.addEventListener('open', () => this.#opened())
-        server.addEventListener('message', event => this.#fromServer?.(event.data))
-        server.addEventListener('close', event => this.#end(event.code, event.reason))
+        // SAFETY: the page's socket is a WebSocket, which dispatches a MessageEvent for 'message' and a CloseEvent for
+        // 'close'; the page socket type only carries the plain EventTarget signature.
+        server.addEventListener('message', (event: Event) => this.#fromServer?.((event as MessageEvent).data))
+        // SAFETY: as above: the 'close' listener of a WebSocket always receives a CloseEvent.
+        server.addEventListener('close', (event: Event) => this.#end((event as CloseEvent).code, (event as CloseEvent).reason))
         return {
           url: () => url,
           send: toServer,
@@ -133,13 +167,20 @@ class RoutedSocket implements PageSocket {
     this.#state = 3
     this.#heard.dispatchEvent(closed(code, reason))
   }
+  #cut = false
   send(data: Payload): void {
+    if (this.#cut) return
     this.#fromPage?.(data)
   }
   close(code?: number, reason?: string): void {
     if (this.#state === 3) return
     this.#server?.close(code, reason)
     this.#end(code ?? 1005, reason ?? '')
+  }
+  async cut(): Promise<void> {
+    this.#cut = true
+    await Promise.resolve()
+    this.close(1000, 'the page went away')
   }
 }
 
@@ -151,7 +192,7 @@ export const dial = (options: {
   readonly heard: (socket: Heard) => void
 }): PageSocket => {
   const { url, protocols, routes, heard } = options
-  const real = () => dialed(url, protocols, heard)
+  const real = (): PageSocket => dialed(url, protocols, heard)
   const route = routes.findLast(at => matches(at, url))
 
   return route === undefined ? real() : new RoutedSocket({ url, protocols, handle: route.handle, dial: real })

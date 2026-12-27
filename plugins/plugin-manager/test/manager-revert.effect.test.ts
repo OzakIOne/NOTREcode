@@ -156,6 +156,31 @@ describe('Settings › Plugins: a plugin file version list, and its revert, on E
     }),
   )
 
+  it.effect('scene: a helper edit is a version of its own, and the question names the other plugin the helper changes', () =>
+    Effect.gen(function* () {
+      const files = { [PLUGIN_FILE]: older, [OTHER_FILE]: 'ccc3333beefa' }
+      const s = yield* opened()
+      s.resolve(LoadPlugins, loaded)
+        .click(openedRow)
+        .resolve(managerUrl.writing, undefined)
+        .resolve(LoadPluginDetail, PluginManagerMessage.ReceivedDetail({ detail }))
+        .resolve(
+          LoadPluginVersions,
+          PluginManagerMessage.LoadedVersions({
+            entries: [
+              { ...version(1, older, 'good'), files, imports: { [PLUGIN_FILE]: 'fff6666beefd', [OTHER_FILE]: 'abc7777beefe' } },
+              { ...version(2, older, 'active'), files, imports: { [PLUGIN_FILE]: serving, [OTHER_FILE]: 'def8888beeff' } },
+            ],
+          }),
+        )
+        .expect(Locator.text('fff6666 · 2026-11-29 08:01'))
+        .toExist()
+        .click(Locator.attr('id', 'plugin-revert-1'))
+        .expectExact(AskRevert.make({ id: 'greeter', to: 1, also: ` That also changes ${OTHER_FILE} through the helper files written back.` }))
+        .resolve(AskRevert, PluginManagerMessage.DeclinedConfirm())
+    }),
+  )
+
   it.effect('story: a no runs nothing, and the change re-reads the versions the revert came from', () =>
     Effect.gen(function* () {
       const s = yield* Story.make(PluginManagerNoDeps, {})

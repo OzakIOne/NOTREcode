@@ -4,7 +4,7 @@
     {
       "id": "signals",
       "title": "See what keeps failing and what keeps being slow",
-      "summary": "The plugin records friction from the call path: failed mutations keyed by operation and error tag (queries only with `collectors.queries`), calls slower than `self-improve.slowMs`, rejected approvals, retried runs, and a human correction right after an agent message. `improve.signals` ranks the keys by hits and threads and opens with `notre improve signals`; successes and the plugin's own operations are never recorded.",
+      "summary": "The plugin records friction from the call path: failed mutations keyed by operation and error tag (queries only with `collectors.queries`), calls slower than `self-improve.slowMs`, rejected approvals, retried runs, and a human correction or complaint after an agent message, looking past mails and wakes. `improve.signals` ranks the keys by hits and threads and opens with `notre improve signals`; successes and the plugin's own operations are never recorded.",
       "surfaces": ["cli", "agent"],
       "operations": ["improve.record", "improve.signals"],
       "settings": ["self-improve.slowMs", "self-improve.collectors", "self-improve.ignoreErrors"],

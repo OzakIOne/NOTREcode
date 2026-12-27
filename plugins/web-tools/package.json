@@ -11,7 +11,8 @@
     "./config": "./src/config.ts",
     "./markdown": "./src/html-markdown.ts",
     "./address-guard": "./src/address-guard.ts",
-    "./pinned-lookup": "./src/pinned-lookup.ts"
+    "./pinned-lookup": "./src/pinned-lookup.ts",
+    "./video-links": "./src/video-links.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",
@@ -25,6 +26,11 @@
   },
   "notrecode": {
     "id": "web-tools",
+    "extends": [
+      "./address-guard",
+      "./pinned-lookup",
+      "./video-links"
+    ],
     "name": "Web search and fetch",
     "description": "web.fetch (URL to readable markdown, SSRF-guarded, cached by ETag) and web.search over pluggable providers (Brave, Tavily, Exa, SearXNG, DuckDuckGo HTML).",
     "capabilities": {

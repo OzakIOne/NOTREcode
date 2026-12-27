@@ -241,6 +241,25 @@ describe('the pages a thread tab holds', () => {
     assert.strictEqual(sent.model.ownSend?.after, 1_000, 'and is told apart from every message before it')
   })
 
+  it('stay on the line being read after a send when `web.afterSend` says so, near the newest message or far from it', () => {
+    const far = new Reader(1_000)
+    far.toTop()
+    for (const model of [far.model, { ...new Reader(1_000).model, following: false }]) {
+      const sent = ThreadViewPart.update({ ...model, afterSend: 'stay', draft: 'And the tests?' }, ThreadViewMessage.Submitted({}))
+      assert.isNotNull(sent.model.sending)
+      assert.notInclude(names(sent.commands), 'LoadTail')
+      assert.notInclude(names(sent.commands), 'LandOnNewest')
+      assert.deepStrictEqual(seqs(sent.model), seqs(model))
+    }
+  })
+
+  it('go to a message sent a little above the newest one, and stay put when the reader is already there', () => {
+    const sentFrom = (following: boolean) =>
+      names(ThreadViewPart.update({ ...new Reader(1_000).model, following, draft: 'And the tests?' }, ThreadViewMessage.Submitted({})).commands)
+    assert.include(sentFrom(false), 'LandOnNewest')
+    assert.notInclude(sentFrom(true), 'LandOnNewest')
+  })
+
   it('reach a linked message below the window, and one above it', () => {
     const reader = new Reader(1_000)
     reader.toTop()

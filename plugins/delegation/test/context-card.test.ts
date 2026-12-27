@@ -20,4 +20,12 @@ describe('subagents move from the context card to the thread and its turns', () 
     assert.deepStrictEqual(said(0, 1), ['live', '1 subagent waiting'])
     assert.isNull(said(0, 0))
   })
+
+  it('stands in the jump row as one static button only while subagents run: singular or plural, never when only waiting', () => {
+    const edge = (running: number, waiting: number) => ThreadBands.view(subagentsBand, { rows: [], count: 3, running, waiting })?.edge
+    assert.deepStrictEqual(edge(1, 2), { icon: 'users', text: '1 subagent', strip: 'subagents' })
+    assert.deepStrictEqual(edge(3, 2), { icon: 'users', text: '3 subagents', strip: 'subagents' })
+    assert.isUndefined(edge(0, 2))
+    assert.isUndefined(edge(0, 0))
+  })
 })

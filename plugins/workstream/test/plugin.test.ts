@@ -4,11 +4,12 @@ import { uiHostPlugin } from '@notrecode/runtime-contracts/ui-host'
 import { contribute } from '@notrecode/kernel/contribution'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
+import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { toolsExposed } from '@notrecode/runtime-contracts/exposure'
 import { uiContextCards } from '@notrecode/runtime-contracts/context-cards'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
-import { Effect, Exit, FileSystem, Path } from 'effect'
+import { Effect, Exit, FileSystem, Path, Schema } from 'effect'
 import { TestClock } from 'effect/testing'
 import { workstreamBoard, workstreamLink, workstreamThread, workstreamUnlink } from '../src/contracts.ts'
 import { workstreamPlugin } from '../src/plugin.ts'
@@ -164,6 +165,46 @@ describe('workstream thread links', () => {
         const unlinked = yield* kernel.invoke(workstreamBoard, { threadId: 't9' })
         assert.deepStrictEqual([unlinked.projects, unlinked.rows], [[], []])
       }).pipe(Effect.provide(SqlitePlatform.node({ filename: one.database })))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('a thread that works on nothing asks for no thread list; one with a link asks once', () =>
+    Effect.gen(function* () {
+      const scratch = yield* scratchRepository
+      const asked = { count: 0 }
+      const threadsList = defineOperation({
+        id: 'threads.list',
+        kind: 'query',
+        description: 'Stands in for the threads plugin and counts its reads.',
+        input: Schema.Struct({ includeArchived: Schema.optional(Schema.Boolean), limit: Schema.optional(Schema.Number) }),
+        output: Schema.Struct({ threads: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String })) }),
+      })
+      const threads = definePlugin({
+        id: 'counted-threads',
+        version: '1.0.0',
+        operations: [threadsList],
+        setup: Effect.succeed([
+          contribute(threadsList).impl({
+            name: 'counted',
+            strength: 'default',
+            run: () =>
+              Effect.sync(() => {
+                asked.count++
+
+                return { threads: [{ id: 't1', title: 'Files work' }] }
+              }),
+          }),
+        ]),
+      })
+      yield* Effect.gen(function* () {
+        const kernel = yield* makeKernel([exposureBase, uiHostPlugin(), threads, workstreamPlugin()])
+        yield* kernel.invoke(workstreamLink, { threadId: 't1', root: scratch.root, nodes: ['aaaa0001'] })
+        asked.count = 0
+        const unlinked = yield* kernel.invoke(workstreamBoard, { threadId: 't9' })
+        assert.deepStrictEqual([unlinked.rows.length, asked.count], [0, 0])
+        const linked = yield* kernel.invoke(workstreamBoard, { threadId: 't1' })
+        assert.deepStrictEqual([linked.rows.length, asked.count], [1, 1])
+      }).pipe(Effect.provide(SqlitePlatform.node({ filename: scratch.database })))
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 })

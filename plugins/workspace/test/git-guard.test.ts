@@ -1,5 +1,14 @@
+import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
+import { withInvocation } from '@notrecode/kernel/invocation'
+import { makeKernel } from '@notrecode/kernel/kernel'
+import { temporaryDatabase } from '@notrecode/kernel-test/database'
+import { human } from '@notrecode/kernel-test/invocation'
+import { ShellJobs, toolsCorePlugin, Workspace } from '@notrecode/tools-core'
+import { shellRun } from '@notrecode/tools-core/contracts'
+import { Effect, Layer } from 'effect'
 import { destructiveGitOf } from '../src/git-guard.ts'
+import { workspacePlugin } from '../src/index.ts'
 
 /**
  * The git verbs that change files or the index are recognized in the command text `shell.run` is handed, before
@@ -50,4 +59,27 @@ describe('destructiveGitOf', () => {
     assert.isDefined(named)
     assert.strictEqual(named?.length, 120)
   })
+})
+
+describe('the guard of a thread with no folder', () => {
+  /**
+   * A thread with no folder has no checkout to look at, and `workspace.root` says so by dying: the guard cannot check
+   * where the command runs, so it refuses the command in words — as it does when the check fails — instead of failing
+   * the call with that defect. The installation names no project here, as the dev app's proofs run; nothing spawns.
+   */
+  it.live('refuses a destructive git command, naming why it could not check', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernel([workspacePlugin(), toolsCorePlugin()])
+      const refused = yield* Effect.flip(
+        kernel
+          .invoke(shellRun, { command: 'git reset --hard' })
+          .pipe(withInvocation(human('alice', { scope: { thread: 'no-folder' }, correlationId: 'corr-no-folder' }))),
+      )
+      assert.strictEqual(refused._tag, 'OperationDenied')
+      const reason = refused._tag === 'OperationDenied' ? refused.reason : ''
+      assert.include(reason, 'the git guard could not check where this command runs')
+      assert.include(reason, 'Thread no-folder has no folder')
+      assert.include(reason, 'nothing ran')
+    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, temporaryDatabase('git-guard.db'), Workspace.layer(null), ShellJobs.layer))),
+  )
 })

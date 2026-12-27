@@ -85,6 +85,7 @@ const installation = Effect.gen(function* () {
         served: '{"url":"http://127.0.0.1:1"}',
         project: home,
         threadId: runId,
+        agent: 'claude-code',
       })
       const launched = gateway.http?.url ?? ''
       const { record, printed } = yield* launch({

@@ -158,9 +158,10 @@ export const entries: ReadonlyArray<Exposure> = [
       lines: [
         {
           each: 'threads',
-          lines: ['{thread.id}\t{thread.archivedAt|time}\t{messages} msg\t{thread.title}'],
+          lines: ['{thread.id}\t{thread.archivedAt|time}\t{messages} msg\t{forks} fork(s)\t{thread.title}'],
           empty: 'nothing archived long enough; archive first with notre threads archive',
         },
+        { when: '{warning}', lines: ['{warning}'] },
       ],
     },
   },
@@ -169,7 +170,22 @@ export const entries: ReadonlyArray<Exposure> = [
     _tag: 'Tool',
     operation: 'threads.purge',
     cli: { capabilities: ['sessions'], positional: ['threads'] },
-    render: { _tag: 'Text', lines: ['purged {purged|count}[[, skipped {skipped|count}]]'] },
+    render: {
+      _tag: 'Text',
+      lines: [
+        {
+          each: 'preview',
+          lines: [
+            'would purge {thread}\t{messages} msg\t{title}',
+            { when: '{forkCount|unless:0}', lines: ['  {forkCount} fork(s) keep every message they show; delete one too with --forks <id>:'] },
+            { each: 'forks', lines: ['  {thread}\t{kind|default:fork}\t{title}'] },
+          ],
+        },
+        { when: '{purged|count|unless:0}', lines: ['purged {purged|count}'] },
+        { each: 'skipped', lines: ['skipped {thread}: {reason}'] },
+        { when: '{warning}', lines: ['{warning}'] },
+      ],
+    },
   },
 
   {
@@ -249,6 +265,13 @@ export const entries: ReadonlyArray<Exposure> = [
     // The picture is a data URL: `--image "data:image/png;base64,$(base64 -w0 logo.png)"`; `--image null` clears it.
     cli: { capabilities: [], path: ['projects', 'set-image'], positional: ['path'] },
     render: { _tag: 'Text', lines: ["updated {path}'s picture; the project bubbles show it, or its initials once cleared"] },
+  },
+
+  {
+    _tag: 'Tool',
+    operation: 'projects.detectedImage',
+    cli: { capabilities: [], path: ['projects', 'detected-image'], positional: ['path'] },
+    render: { _tag: 'Text', lines: ['{path}\t{image|default:no detected picture}'] },
   },
 
   { _tag: 'Tool', operation: 'threads.export', cli: { capabilities: [], flags: { threadId: 'thread' }, positional: [threadArgument('threadId')] } },
@@ -365,6 +388,12 @@ export const entries: ReadonlyArray<Exposure> = [
 
   {
     _tag: 'Internal',
+    operation: 'threads.messagesAway',
+    reason: 'asked by a reader of many old threads, so it restores none of them; threads.archiveMessages is the exposed way to move them',
+  },
+
+  {
+    _tag: 'Internal',
     operation: 'threads.adopt',
     reason: 'hosting seam: a server move takes an exported thread over keeping its ids; threads.import is the user-facing copy',
   },
@@ -381,8 +410,31 @@ export const entries: ReadonlyArray<Exposure> = [
     reason: 'subscription: internal to threads.countsWatch, which merges the changes that move the counts',
   },
 
+  {
+    _tag: 'Internal',
+    operation: 'threads.personWaits',
+    reason: 'subscription: the thread list moves a row at once when a plugin’s question holds its turn; threads.facts is the exposed read',
+  },
+
+  {
+    _tag: 'Internal',
+    operation: 'threads.factsNotify',
+    reason: 'seam: a plugin whose state fills threads.facts (reviews) tells live lists that a thread’s facts moved',
+  },
+
+  {
+    _tag: 'Internal',
+    operation: 'threads.factsChanges',
+    reason: 'subscription: the thread list reads the drawn rows’ facts again when a review opened or was decided',
+  },
+
   { _tag: 'Internal', operation: 'threads.link', reason: 'lineage seam: delegation and handoff record a thread’s parent; threads.tree is the exposed read' },
 
+  {
+    _tag: 'Internal',
+    operation: 'threads.unlistedKinds',
+    reason: 'Internal to the thread lists, which ask it for the kinds they leave out; threads.list with linkKind is the exposed read',
+  },
   {
     _tag: 'Internal',
     operation: 'threads.ancestry',
@@ -391,9 +443,34 @@ export const entries: ReadonlyArray<Exposure> = [
 
   {
     _tag: 'Internal',
+    operation: 'threads.keepForForks',
+    reason:
+      'Internal to `threads.purge`: each plugin copies what the forks still need before a message goes; threads.purgeable is the exposed read of what they would lose',
+  },
+
+  {
+    _tag: 'Internal',
+    operation: 'threads.purged',
+    reason: 'Internal to the reads of a fork, which follow a deleted thread to where it began; threads.get on the fork is the exposed read',
+  },
+
+  {
+    _tag: 'Internal',
     operation: 'threads.placementFacts',
     reason:
       'Internal to `threads.counts`: every unarchived thread’s placement facts in one read per plugin; threads.counts and threads.facts are the exposed reads',
+  },
+
+  {
+    _tag: 'Internal',
+    operation: 'threads.readable',
+    reason: 'Internal to the counts of threads: which of these ids the caller may read; threads.list is the exposed read',
+  },
+
+  {
+    _tag: 'Internal',
+    operation: 'threads.atWork',
+    reason: 'the rows of the status bar’s list; threads.counts, threads.facts and notre status are the exposed reads',
   },
 
   {

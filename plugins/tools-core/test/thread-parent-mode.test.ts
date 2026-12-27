@@ -8,8 +8,9 @@ import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { threadsPlugin } from '@notrecode/threads'
-import { messagesSend, threadsCreate, threadsFork, threadsLink } from '@notrecode/threads/contracts'
+import { messagesSend, threadsArchive, threadsCreate, threadsFork, threadsLink, threadsPurge } from '@notrecode/threads/contracts'
 import { Effect, Schema } from 'effect'
+import { SqlClient } from 'effect/sql'
 import { type ApprovalMode, approvalsGetMode, approvalsSetMode } from '../src/contracts.ts'
 import { approvalsPlugin } from '../src/index.ts'
 import { agentIn, alice } from './harness.ts'
@@ -35,7 +36,10 @@ const cliIn = (thread: string): Invocation => ({
 })
 
 /** An installation that asks for nothing, with one thread a person started. */
-const scene = <A, E>(installation: ApprovalMode, body: (made: { readonly kernel: KernelShape; readonly lead: string }) => Effect.Effect<A, E>) =>
+const scene = <A, E>(
+  installation: ApprovalMode,
+  body: (made: { readonly kernel: KernelShape; readonly lead: string }) => Effect.Effect<A, E, SqlClient.SqlClient>,
+) =>
   Effect.gen(function* () {
     const kernel = yield* makeKernelWithBus([threadsPlugin, processes, approvalsPlugin({ defaultMode: installation })])
     const lead = yield* kernel.invoke(threadsCreate, { title: 'lead' }).pipe(withInvocation(alice))
@@ -72,6 +76,37 @@ describe('the approval mode of a thread started from another', () => {
 
         yield* set(kernel, lead, null)
         assert.isFalse(yield* asks(kernel, agentIn(grandchild)), 'the parent asks no more')
+      }),
+    ),
+  )
+
+  it.live('still asks what the threads above it ask when one of them is deleted, and nothing runs once the way up breaks off', () =>
+    scene('full-access', ({ kernel, lead }) =>
+      Effect.gen(function* () {
+        const remove = (thread: string) =>
+          Effect.gen(function* () {
+            yield* kernel.invoke(threadsArchive, { thread })
+            assert.deepStrictEqual((yield* kernel.invoke(threadsPurge, { threads: [thread], confirm: true })).purged, [thread])
+          }).pipe(withInvocation(alice))
+        const child = yield* startedBy(kernel, lead)
+        const grandchild = yield* startedBy(kernel, child)
+        const other = yield* Effect.map(kernel.invoke(threadsCreate, { title: 'other' }).pipe(withInvocation(alice)), thread => thread.id)
+        const below = yield* startedBy(kernel, other)
+        const fresh = yield* Effect.map(kernel.invoke(threadsCreate, { title: 'fresh' }).pipe(withInvocation(alice)), thread => thread.id)
+        yield* set(kernel, lead, 'ask')
+        yield* remove(child)
+        assert.isTrue(yield* asks(kernel, agentIn(grandchild)), 'the thread between them is gone')
+        yield* remove(lead)
+        assert.isTrue(yield* asks(kernel, agentIn(grandchild)), 'both are gone')
+        yield* remove(other)
+        assert.isFalse(yield* asks(kernel, agentIn(below)), 'nobody above it asked')
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`DELETE FROM thread_parents_kept WHERE thread_id = ${other}`
+        const refused = yield* Effect.flip(kernel.invoke(processesStart, { command: 'serve' }).pipe(withInvocation(agentIn(below))))
+        assert.include(JSON.stringify(refused), `nothing is known any more of thread ${other}`)
+        assert.strictEqual((yield* kernel.invoke(approvalsGetMode, { thread: below }).pipe(withInvocation(alice))).mode, 'ask')
+        yield* kernel.invoke(threadsLink, { threadId: below, parentId: fresh, kind: 'subagent' }).pipe(withInvocation(alice))
+        assert.isFalse(yield* asks(kernel, agentIn(below)), 'a person put it below another thread')
       }),
     ),
   )

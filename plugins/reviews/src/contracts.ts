@@ -1,5 +1,5 @@
 import { defineOperation } from '@notrecode/kernel/operation'
-import { Schema } from 'effect'
+import { Effect, Schema } from 'effect'
 
 const humansOnly = 'Runs only when the user asked; agents and automations are refused.'
 
@@ -50,8 +50,8 @@ export const DiffFile = Schema.Struct({
 export type DiffFile = typeof DiffFile.Type
 
 export const ChangeSet = Schema.Struct({
-  /** `jj`: the thread workspace against its base; `tool-calls`: the files the run's tool calls wrote (no hunks); `none`. */
-  source: Schema.Literals(['jj', 'tool-calls', 'none']),
+  /** `jj`: the thread workspace against its base; `checkpoint`: the checkpoint recorded at this run's turn; `tool-calls`: the files the run's tool calls wrote (no hunks); `none`. */
+  source: Schema.Literals(['jj', 'checkpoint', 'tool-calls', 'none']),
   files: Schema.Array(DiffFile),
   /** The patch was larger than the plugin keeps; the files after the cut are missing. */
   truncated: Schema.Boolean,
@@ -109,12 +109,33 @@ const Integration = Schema.Struct({
   repos: Schema.optionalKey(Schema.Array(RepoIntegration)),
 })
 
+/**
+ * The test commands the run started, each counted once and judged by its last run: `passed` is false when one ended
+ * red, null when none ran or an exit code is unknown.
+ */
+const ReviewTests = Schema.Struct({
+  count: Schema.Int,
+  passed: Schema.NullOr(Schema.Boolean),
+})
+
+/**
+ * The totals computed when the review opened, kept in its document so `reviews.list` reads them without its hunks;
+ * absent on a review stored before they were kept, whose summary reads null.
+ */
+const ReviewStats = Schema.Struct({
+  additions: Schema.Int,
+  deletions: Schema.Int,
+  tests: ReviewTests,
+})
+
 export const Review = Schema.Struct({
   id: Schema.String,
   runId: Schema.String,
   threadId: Schema.String,
   /** The agent whose work is reviewed. */
   agent: Schema.String,
+  /** The project the run acts on when the review opened; null for one stored before this field or with no project. */
+  project: Schema.optionalKey(Schema.NullOr(Schema.String)),
   mode: ReviewMode,
   status: ReviewStatus,
   /** 1 for the first review of a run; +1 after each request for changes. */
@@ -128,6 +149,7 @@ export const Review = Schema.Struct({
   summary: Schema.String,
   changes: ChangeSet,
   commands: Schema.Array(CommandRun),
+  stats: Schema.optionalKey(ReviewStats),
   comments: Schema.Array(ReviewComment),
   reviewer: Schema.NullOr(Schema.Struct({ agent: Schema.String, threadId: Schema.String, runId: Schema.NullOr(Schema.String) })),
   agentVerdict: Schema.NullOr(AgentVerdict),
@@ -142,12 +164,18 @@ export const ReviewSummary = Schema.Struct({
   runId: Schema.String,
   threadId: Schema.String,
   agent: Schema.String,
+  project: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   mode: ReviewMode,
   status: ReviewStatus,
   round: Schema.Int,
   createdAt: Schema.Number,
   files: Schema.Int,
+  additions: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  deletions: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   comments: Schema.Int,
+  tests: Schema.NullOr(ReviewTests).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  decidedAt: Schema.NullOr(Schema.Number).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  decidedBy: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type ReviewSummary = typeof ReviewSummary.Type
 
@@ -178,11 +206,12 @@ export const reviewsList = defineOperation({
   id: 'reviews.list',
   kind: 'query',
   exposure: ['default'],
-  description: 'Reviews of agent work, newest first: what waits for a decision (`status: "pending"`), per thread or run.',
+  description: 'Reviews of agent work, newest first: what waits for a decision (`status: "pending"`), per thread, run or project.',
   input: Schema.Struct({
     status: Schema.optionalKey(ReviewStatus),
     threadId: Schema.optionalKey(Schema.String),
     runId: Schema.optionalKey(Schema.String),
+    project: Schema.optionalKey(Schema.String).annotate({ description: "Only this project's reviews (the project the thread worked in)." }),
     limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 }))),
   }),
   output: Schema.Array(ReviewSummary),
@@ -319,7 +348,7 @@ export const reviewsChanges = defineOperation({
   id: 'reviews.changes',
   kind: 'query',
   description:
-    'What a run changed in its thread: the JJ workspace diff against its base when the thread has one (workspaces.diff), else the files its tool calls wrote. Replace the impl to review another VCS.',
+    "What a run changed in its thread: the JJ workspace diff against its base when the thread has one (workspaces.diff), else the diff since the checkpoint recorded at this run's turn (checkpoints.diff), else the files its tool calls wrote. Replace the impl to review another VCS.",
   input: Schema.Struct({ threadId: Schema.String, runId: Schema.String }),
   output: ChangeSet,
   error: ReviewsFailure,

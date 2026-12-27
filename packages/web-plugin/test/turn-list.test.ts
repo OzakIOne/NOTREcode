@@ -7,7 +7,7 @@ import { type TurnRef, turnList, turnName } from '../src/turn-list.ts'
  */
 
 const turn = (over: Partial<TurnRef> = {}): TurnRef => ({
-  elementId: 'msg-1',
+  seq: 1,
   title: 'Fix the login',
   preview: 'Fixing it now',
   kind: 'Answered',
@@ -16,23 +16,23 @@ const turn = (over: Partial<TurnRef> = {}): TurnRef => ({
 
 describe('turnList', () => {
   it('keeps one list per thread, so two thread tabs never read each other’s turns', () => {
-    turnList.publish({ thread: 'a', turns: [turn({ elementId: 'msg-a' })] })
-    turnList.publish({ thread: 'b', turns: [turn({ elementId: 'msg-b' }), turn({ elementId: 'msg-c' })] })
+    turnList.publish({ thread: 'a', turns: [turn({ seq: 1 })] })
+    turnList.publish({ thread: 'b', turns: [turn({ seq: 2 }), turn({ seq: 3 })] })
     assert.deepStrictEqual(
-      turnList.of('a').map(each => each.elementId),
-      ['msg-a'],
+      turnList.of('a').map(each => each.seq),
+      [1],
     )
     assert.deepStrictEqual(
-      turnList.of('b').map(each => each.elementId),
-      ['msg-b', 'msg-c'],
+      turnList.of('b').map(each => each.seq),
+      [2, 3],
     )
     // A thread no panel drew yet has none: the jump list draws nothing until the rail does.
     assert.deepStrictEqual(turnList.of('never-shown'), [])
   })
 
   it('takes the panel’s next draw in place of the last', () => {
-    turnList.publish({ thread: 'c', turns: [turn({ elementId: 'msg-1' })] })
-    turnList.publish({ thread: 'c', turns: [turn({ elementId: 'msg-2', title: 'And then' })] })
+    turnList.publish({ thread: 'c', turns: [turn({ seq: 1 })] })
+    turnList.publish({ thread: 'c', turns: [turn({ seq: 2, title: 'And then' })] })
     assert.deepStrictEqual(
       turnList.of('c').map(each => each.title),
       ['And then'],

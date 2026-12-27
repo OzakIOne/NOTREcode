@@ -46,12 +46,14 @@ export interface HostStatus {
   readonly gated: boolean
   /** Seconds this host's part of the request has waited, while a gate keeps the host. */
   readonly behindGate: number
-  /** When the machine restarted, while nobody has opened its queue since: nothing starts there. */
+  /** Why nothing starts there now, in words: a restart nobody has opened it after, its hours, or a disk that is short. */
   readonly closed: string | undefined
   /** Under its free-disk floor: a run would wait there until somebody makes room. */
   readonly diskFull: boolean
   /** The tool this host is without; the queue needs it, so nothing may be sent there. */
   readonly lacks: string | undefined
+  /** The version of each tool it was asked about, `none` when it has no such tool. */
+  readonly tools: ReadonlyMap<string, string>
   /** This host's part of the same request, when it holds one. */
   readonly known: KnownPart | undefined
   readonly hasBase: boolean
@@ -69,6 +71,7 @@ export interface HostStatus {
 export const parseStatus = (workerId: string, text: string): HostStatus => {
   const fields = new Map<string, string>()
   const durations = new Map<string, number>()
+  const tools = new Map<string, string>()
   const waiting: Array<{ readonly id: string; readonly request: string }> = []
   const older: Array<OlderPart> = []
   const sameTree: Array<HostStatus['sameTree'][number]> = []
@@ -78,6 +81,7 @@ export const parseStatus = (workerId: string, text: string): HostStatus => {
     if (key === 'mine') waiting.push({ id, request: second })
     else if (key === 'older') older.push({ id, waiting: second === 'waiting', covered: covered === 'yes', files: Number(files), whole: Number(whole) })
     else if (key === 'same') sameTree.push({ id, attempt: Number(second), files: Number(covered) })
+    else if (key === 'tool') tools.set(id, second)
     else if (key === 'ms') durations.set(rest.slice(1).join(' '), Number(rest[0]))
     else fields.set(key, rest.join(' '))
   }
@@ -95,6 +99,7 @@ export const parseStatus = (workerId: string, text: string): HostStatus => {
     closed: fields.get('closed'),
     diskFull: count('free-disk-mb') < count('min-disk-mb'),
     lacks: fields.get('lacks'),
+    tools,
     known: fields.has('known')
       ? {
           attempt: count('known-attempt'),
@@ -176,6 +181,17 @@ export const heldBy = (input: { readonly hosts: ReadonlyArray<HostStatus>; reado
   })
 }
 
+/** A tool that some of a run's files start, with the version the machine that sends them has. */
+export interface Need {
+  readonly tool: string
+  readonly version: string
+  readonly files: ReadonlyArray<string>
+}
+
+/** Whether this file runs a tool of which the host has another version: its result there says nothing about the sender's. */
+export const lacksVersion = (host: HostStatus, needs: ReadonlyArray<Need>, file: string): boolean =>
+  needs.some(need => (host.tools.get(need.tool) ?? need.version) !== need.version && need.files.includes(file))
+
 export interface Part {
   readonly workerId: string
   readonly files: ReadonlyArray<string>
@@ -207,9 +223,11 @@ export const freerHost = (input: {
   readonly hosts: ReadonlyArray<HostStatus>
   /** A landing run waits wherever it starts first. */
   readonly landing?: boolean | undefined
+  readonly needs?: ReadonlyArray<Need> | undefined
 }): HostStatus | undefined => {
   const here = input.hosts.find(host => host.workerId === input.from)
   if (here === undefined) return undefined
+  const needs = input.needs ?? []
   const seconds = Math.max(...input.hosts.map(host => secondsOf(host, input.files)))
   const candidates = input.hosts
     .filter(
@@ -219,6 +237,7 @@ export const freerHost = (input: {
         !host.diskFull &&
         host.closed === undefined &&
         host.lacks === undefined &&
+        !input.files.some(file => lacksVersion(host, needs, file)) &&
         (input.landing === true || hasPlace(host, [])),
     )
     .sort((left, right) => waitOn(left, seconds) - waitOn(right, seconds) || right.room - left.room)
@@ -246,7 +265,10 @@ export const planParts = (input: {
   readonly hosts: ReadonlyArray<HostStatus>
   /** Seconds a host needs for one recorded second; 1 when unknown. */
   readonly slowness?: ReadonlyMap<string, number> | undefined
+  /** The host may not get this file. */
+  readonly refuses?: ((host: HostStatus, file: string) => boolean) | undefined
 }): ReadonlyArray<Part> => {
+  const refuses = input.refuses ?? (() => false)
   const mean = (file: string) => {
     const known = input.hosts.flatMap(host => host.durations.get(file) ?? [])
     return known.length === 0 ? unknownFileSeconds : known.reduce((sum, ms) => sum + ms, 0) / known.length / 1000
@@ -265,7 +287,7 @@ export const planParts = (input: {
   // A host with no room still takes work, later. One lane's own work decides between hosts that are equally free.
   const wait = (host: HostStatus) => waitOn(host, total)
   const own = (host: HostStatus) => sized.reduce((sum, entry) => sum + secondsOn(host, entry), 0) / wanted
-  const lanes = input.hosts
+  const every = input.hosts
     .flatMap(host =>
       Array.from({ length: Math.min(maxWorkersPerHost, Math.max(1, host.room)) }, (_, index) => ({
         host,
@@ -276,10 +298,14 @@ export const planParts = (input: {
       })),
     )
     .sort((left, right) => left.end + own(left.host) - right.end - own(right.host) || left.index - right.index || right.host.room - left.host.room)
-    .slice(0, wanted)
+  const lanes = every.slice(0, wanted)
+  // A file none of these may take brings the best lane that may.
+  for (const { file } of sized) if (lanes.every(lane => refuses(lane.host, file))) lanes.push(...every.filter(lane => !refuses(lane.host, file)).slice(0, 1))
   for (const entry of sized) {
-    let best = lanes[0]
-    for (const lane of lanes) if (best === undefined || lane.end + secondsOn(lane.host, entry) < best.end + secondsOn(best.host, entry)) best = lane
+    let best: (typeof lanes)[number] | undefined
+    for (const lane of lanes)
+      if (!refuses(lane.host, entry.file) && (best === undefined || lane.end + secondsOn(lane.host, entry) < best.end + secondsOn(best.host, entry)))
+        best = lane
     if (best === undefined) return []
     best.files.push(entry.file)
     best.end += secondsOn(best.host, entry)
@@ -341,7 +367,7 @@ export interface PartReport {
   readonly repeated: string
   /** Seconds it has waited on a host that a landing gate holds now; `undefined` when none keeps it. */
   readonly behindGate: number | undefined
-  /** When its host restarted, while nobody has opened the queue there since; `undefined` on an open host. */
+  /** Why its host is closed, in words; `undefined` on an open one. */
   readonly closed: string | undefined
   /** Its memory limit beside a gate ended it, and its repeat waits there for a moment without one: the seconds until it gives up. */
   readonly endsIn: number | undefined

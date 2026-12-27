@@ -1,5 +1,5 @@
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
-import { CallerGrant, callerRootedAtOwner, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CallerGrant, callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Effect } from 'effect'
 import { agentCodexGuardHook } from './accounts.ts'
 
@@ -13,7 +13,7 @@ export const guardHookCaller = Effect.fn('codex guard hook caller check')(functi
   const refused = Verdict.deny(
     `only a person at this installation may change which hooks Codex trusts (${participant.kind} ${participant.id} asked). Run \`notre accounts guard-hook ${action} <account>\` yourself, or press ${action === 'trust' ? 'Trust' : 'Revoke'} in Settings › AI accounts.`,
   )
-  if (participant.kind !== 'human') return refused
+  if (!Participants.actsAsPerson(participant)) return refused
   if (yield* callerRootedAtOwner) return Verdict.allow
 
   return (yield* CallerGrant)?.has(`accounts.guardHook.${action}`) === true ? Verdict.allow : refused

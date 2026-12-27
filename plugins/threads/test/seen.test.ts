@@ -2,6 +2,7 @@ import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { Effect } from 'effect'
+import { threadsCounts, threadsFacts } from '../src/facts-contracts.ts'
 import { threadsSee, threadsSeen, threadsSeenMany } from '../src/seen-contracts.ts'
 import { threadsPlugin } from '../src/index.ts'
 import { alice, bob, createThread, database } from './harness.ts'
@@ -54,4 +55,9 @@ describe("a reader's place in a thread", () => {
       assert.strictEqual((yield* kernel.invoke(threadsSee, { thread: thread.id, seq: 9 }).pipe(onPage)).seq, 9, "the person's own page still moves it")
     }).pipe(Effect.provide(database)),
   )
+
+  // A page reports the place while it opens a thread: a write that names nothing makes it ask again for all it just read.
+  it('names the reads a moved place can change, and only those', () => {
+    assert.deepStrictEqual(threadsSee.invalidates, [threadsSeen.id, threadsSeenMany.id, threadsFacts.id, threadsCounts.id, 'catchUp.*'])
+  })
 })

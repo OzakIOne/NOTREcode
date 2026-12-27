@@ -2,7 +2,7 @@ import { contribute, Verdict } from '@notrecode/kernel/contribution'
 import { type InvokeError } from '@notrecode/kernel/errors'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { shellRun, workspaceRoot } from '@notrecode/tools-core/contracts'
+import { orNoFolder, shellRun, workspaceRoot, type WorkspaceRootMissing } from '@notrecode/tools-core/contracts'
 import { Effect, type FileSystem, type Path, type PlatformError } from 'effect'
 
 /**
@@ -114,10 +114,12 @@ const unchecked = (message: string): string =>
   `the git guard could not check where this command runs (${message}); nothing ran. Run the jj equivalent instead (jj restore, jj abandon, jj new).`
 
 /**
- * What a failure says, whichever error it is: a platform error and a kernel input error carry a message, and one that
- * carries none is named by its tag rather than printed as an empty pair of parentheses.
+ * What a failure says, whichever error it is: a platform error, a kernel input error and the missing root of a thread
+ * with no folder carry a message, and one that carries none is named by its tag rather than printed as an empty pair of
+ * parentheses.
  */
-const describeFailure = (failure: InvokeError | PlatformError.PlatformError): string => (failure.message === '' ? failure._tag : failure.message)
+const describeFailure = (failure: InvokeError | PlatformError.PlatformError | WorkspaceRootMissing): string =>
+  failure.message === '' ? failure._tag : failure.message
 
 export interface GitGuardOptions {
   readonly fs: FileSystem.FileSystem
@@ -154,7 +156,11 @@ export const gitGuardContributions = (options: GitGuardOptions) => {
       const root = yield* kernel.invoke(workspaceRoot, {})
 
       return (yield* colocatedAt(options.path.resolve(root.root, input.cwd ?? '.'))) ? Verdict.deny(refusal(segment)) : Verdict.allow
-    }).pipe(Effect.catch(failure => Effect.succeed(Verdict.deny(unchecked(describeFailure(failure))))))
+    }).pipe(
+      Effect.catch(failure => Effect.succeed(Verdict.deny(unchecked(describeFailure(failure))))),
+      // A thread with no folder has no checkout to look at, and its root dies: nothing runs, as when the check fails.
+      orNoFolder(defect => Effect.succeed(Verdict.deny(unchecked(describeFailure(defect))))),
+    )
 
   return [
     whenLoaded(

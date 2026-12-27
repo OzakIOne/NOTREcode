@@ -6,11 +6,12 @@ import { afterEach, assert, describe, it, vi } from '@effect/vitest'
 import { browserStore, LayoutStore } from '@notrecode/docklayout'
 import { createRegistry } from '@notrecode/docklayout/ui/body'
 import { LayoutMessage } from '@notrecode/docklayout/ui/model'
-import { Effect, Layer, Stream } from 'effect'
+import { Effect, Layer, Option, Stream } from 'effect'
 import type { SceneReply } from '@notrecode/web-testing/scenes/contracts'
 import { SceneKernel } from '@notrecode/web-testing/scenes/kernel'
 import { KernelClient } from '../src/web/kernel-client.ts'
 import { newThreadRouteKey, readNewThreadRoute } from '@notrecode/threads/web/new-thread-route'
+import { ThreadPanelMessage } from '@notrecode/threads/web/thread-panel-part'
 import { ThreadViewMessage } from '@notrecode/threads/web/thread-view-part'
 import { lastThreadPanelKey } from '../src/web/shell/last-thread.ts'
 import { railOfferedKey } from '@notrecode/web-plugin/rail-offers'
@@ -20,10 +21,14 @@ import { pageRegistry } from '../src/web/shell/page-registry.ts'
 import { type ShellBodyRequirements, ShellLayout } from '../src/web/shell/shell-layout.ts'
 import { ShellMessage, type ShellModel } from '../src/web/shell/shell-model.ts'
 import { ShellRead } from '../src/web/shell/shell-read.ts'
+import { OpenSideChat, sideChatColumnKey, SideChatColumnStore, SideChatKey } from '../src/web/shell/side-chat-state.ts'
 import { makePlaceWriter } from '../src/web/shell/shell-subscriptions.ts'
 import { makeShellActions, makeShellUpdate, shellCommands } from '../src/web/shell/shell-update.ts'
 import { pageActions } from '../src/web/shell-actions.ts'
 import { PageUrl } from '../src/web/url-state.ts'
+import { applyThreadUrl } from '../src/web/layout-url.ts'
+import { DrawnLayout } from '../src/web/shell/drawn-layout.ts'
+import { documentVersion, emptyLayout, type LayoutDocument, Layouts } from '@notrecode/runtime-contracts/layout'
 import { LoadThreadsPage, ReadClock, SearchThreads, ThreadListMessage, ThreadListNoDeps } from '@notrecode/threads/ui/thread-list'
 // @vitest-environment happy-dom
 
@@ -158,6 +163,35 @@ describe('the Effect UI shell writes one entry per place, and Back returns to it
       const forward = yield* page.pressForward(back)
       assert.strictEqual(shownThread(forward), 'tB')
       assert.strictEqual(shownPanel(forward)?.id, panelB)
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('a link drawn from the browser copy keeps its tab when the store answers, and Back and Forward still reach it', () =>
+    Effect.gen(function* () {
+      fresh()
+      yield* Effect.addFinalizer(() => Effect.sync(() => void (DrawnLayout.atBoot.document = null)))
+      const url = { ...PageUrl.initial, thread: 'tL' }
+      const layout = Layouts.openPanel(emptyLayout, { kind: 'thread', params: { threadId: 'tA' } })
+      const stored: LayoutDocument = { version: documentVersion, layout, states: {} }
+      const ahead = { ...stored, layout: Layouts.openPanel(layout, { kind: 'thread', params: { threadId: 'tC' } }) }
+      const drawn = applyThreadUrl(ahead, url)
+      DrawnLayout.atBoot.document = drawn
+      globalThis.history.replaceState(null, '', '/?thread=tL')
+      const page = yield* harness
+      const painted = yield* page.step(shell.init('thread=tL').model, ShellMessage.ReceivedStatus({ status: 'connected' }))
+      const panel = shownPanel(painted)?.id
+      assert.isDefined(panel)
+      const answer = LayoutMessage.Restored({ document: applyThreadUrl(stored, url, { drawn }), notice: '' })
+      const answered = yield* page.step(painted, ShellMessage.GotPanelsMessage({ message: answer }))
+      assert.strictEqual(shownPanel(answered)?.id, panel, 'the answer keeps the tab on screen')
+
+      const second = yield* page.openSecondThread(yield* page.step(answered, ShellMessage.SyncedThreadPanels()))
+      assert.strictEqual(shownThread(second), 'tB')
+      const back = yield* page.pressBack(second)
+      assert.strictEqual(shownThread(back), 'tL')
+      assert.strictEqual(shownPanel(back)?.id, panel)
+      const forward = yield* page.pressForward(back)
+      assert.strictEqual(shownThread(forward), 'tB')
     }).pipe(Effect.scoped),
   )
 
@@ -591,6 +625,144 @@ describe('a thread opened in another tab for one of its messages shows that mess
   )
 })
 
+describe('a side chat is one more live thread, drawn beside the thread it belongs to', () => {
+  /** The server's answer to `threads.side.open`: a side chat of the asked thread, made after its fourth message. */
+  const opens =
+    (threadId: string, leftOut = false) =>
+    (operation: string) =>
+      operation === 'threads.side.open'
+        ? {
+            ok: true as const,
+            output: {
+              sideChat: { threadId, parentThreadId: 'tA', title: 'A question', created: true, parentSeq: 4, createdAt: 1_796_490_000_000 },
+              messages: [],
+              leftOut,
+            },
+          }
+        : undefined
+  const ask = (more: Partial<{ side: string; fresh: boolean; draft: string; send: boolean }> = {}) =>
+    ShellMessage.AskedSideChat({ main: 'tA', side: '', fresh: false, draft: '', send: false, ...more })
+  const clean = () => {
+    fresh()
+    globalThis.localStorage.removeItem(sideChatColumnKey)
+  }
+  const typed = (key: string, value: string) =>
+    ShellMessage.GotThreadsMessage({ key, message: ThreadPanelMessage.GotThreadViewMessage({ message: ThreadViewMessage.UpdatedDraft({ value }) }) })
+  const enabled = (model: ShellModel): ShellModel => ({ ...model, enabledPlugins: [...model.enabledPlugins, 'side-chat'] })
+
+  it.effect('opens under what it shares, takes the cursor, and leaves its thread and the address as they were', () =>
+    Effect.gen(function* () {
+      clean()
+      const page = yield* harnessWith(opens('s1', true))
+      const start = enabled(yield* page.withThreadA)
+      const before = search()
+      const open = yield* page.step(start, ask())
+      const key = SideChatKey.of('p1')
+      assert.strictEqual(open.threads[key]?.threadView.threadId, 's1')
+      assert.strictEqual(open.threads[key]?.threadView.after, 4, 'it starts under the four messages it shares')
+      assert.strictEqual(open.threads['p1']?.threadView.threadId, 'tA')
+      assert.strictEqual(open.currentPanel, key)
+      assert.strictEqual(ShellRead.sideOf(open, 'p1')?.leftOut, true)
+      assert.strictEqual(ShellRead.tabThreadId(open), 'tA', 'the thread list and the views that follow the focus stay on its thread')
+      assert.strictEqual(search(), before, 'a side chat is no place of its own')
+      assert.strictEqual(ShellRead.threadSyncDue(open), '')
+      assert.strictEqual(SideChatColumnStore.openOf(SideChatColumnStore.read(), 'tA')?.threadId, 's1', 'this device keeps it open')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('closing it gives the cursor back to its thread; with the plugin off it is not drawn, and it comes back with it', () =>
+    Effect.gen(function* () {
+      clean()
+      const page = yield* harnessWith(opens('s1'))
+      const open = yield* page.step(enabled(yield* page.withThreadA), ask())
+      const off = yield* page.step({ ...open, enabledPlugins: ['usage'] }, ShellMessage.SyncedThreadPanels())
+      assert.isUndefined(off.threads[SideChatKey.of('p1')])
+      assert.strictEqual(off.currentPanel, 'p1')
+      const on = yield* page.step(enabled(off), ShellMessage.SyncedThreadPanels())
+      assert.strictEqual(on.threads[SideChatKey.of('p1')]?.threadView.threadId, 's1')
+
+      const stale = yield* page.step(open, ShellMessage.ClosedSideChat({ main: 'tA', side: 'another' }))
+      assert.isDefined(ShellRead.sideOf(stale, 'p1'), 'a late answer about another side chat closes nothing')
+      const closed = yield* page.step(open, ShellMessage.ClosedSideChat({ main: 'tA', side: 's1' }))
+      assert.isUndefined(closed.threads[SideChatKey.of('p1')])
+      assert.strictEqual(closed.currentPanel, 'p1')
+      assert.isUndefined(SideChatColumnStore.openOf(SideChatColumnStore.read(), 'tA'))
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('one opened again at once reads its messages anew, not on from where its last view stopped', () =>
+    Effect.gen(function* () {
+      clean()
+      const page = yield* harnessWith(opens('s1'))
+      const key = SideChatKey.of('p1')
+      const open = yield* page.step(enabled(yield* page.withThreadA), ask())
+      const closed = yield* page.step(open, ShellMessage.ClosedSideChat({ main: 'tA', side: 's1' }))
+      const again = yield* page.step(closed, ask())
+      assert.strictEqual(again.threads[key]?.threadView.threadId, 's1')
+      // `opened` names the message stream, which outlives its view by some seconds and hands the next one only what is new.
+      assert.isAbove(again.threads[key]?.threadView.opened ?? 0, open.threads[key]?.threadView.opened ?? 0)
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('a new one takes the draft along, out of the message box it was typed in', () =>
+    Effect.gen(function* () {
+      clean()
+      const page = yield* harnessWith(opens('s2'))
+      const key = SideChatKey.of('p1')
+      const first = OpenSideChat.make({ main: 'tA', threadId: 's1', after: 2, at: 1, leftOut: false, title: 'First' })
+      const open = yield* page.step(enabled(yield* page.withThreadA), ShellMessage.OpenedSideChat({ chat: first, draft: '', send: false }))
+      const drafted = yield* page.step(open, typed(key, 'And why?'))
+      const next = yield* page.step(drafted, ask({ fresh: true, draft: 'And why?' }))
+      assert.strictEqual(next.threads[key]?.threadView.threadId, 's2')
+      assert.strictEqual(next.threads[key]?.threadView.after, 4)
+      assert.strictEqual(next.threads[key]?.threadView.draft, 'And why?')
+      const back = yield* page.step(next, ShellMessage.OpenedSideChat({ chat: first, draft: '', send: false }))
+      assert.strictEqual(back.threads[key]?.threadView.draft, '', 'the first one no longer holds it')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('two threads each keep their own side chat: a draft and the shared messages of one never touch the other', () =>
+    Effect.gen(function* () {
+      clean()
+      const page = yield* harnessWith(opens('s1'))
+      const one = yield* page.step(enabled(yield* page.withThreadA), ask())
+      const second = yield* page.openSecondThread(one)
+      const tabB = ShellRead.threadPanelsOf(second.panels.layout).find(panel => ShellLayout.threadOf(panel) === 'tB')?.id ?? ''
+      const chatB = OpenSideChat.make({ main: 'tB', threadId: 's9', after: 7, at: 2, leftOut: false, title: 'Other' })
+      const both = yield* page.step(second, ShellMessage.OpenedSideChat({ chat: chatB, draft: '', send: false }))
+      const keyA = SideChatKey.of('p1')
+      const keyB = SideChatKey.of(tabB)
+      assert.strictEqual(both.currentPanel, keyB)
+      const drafted = yield* page.step(both, typed(keyB, 'Only here'))
+      const shared = yield* page.step(
+        drafted,
+        ShellMessage.GotThreadsMessage({
+          key: keyB,
+          message: ThreadPanelMessage.GotThreadViewMessage({ message: ThreadViewMessage.SharedHistory({ after: 0 }) }),
+        }),
+      )
+      assert.deepInclude(shared.threads[keyB]?.threadView, { threadId: 's9', draft: 'Only here', after: 0 })
+      assert.deepInclude(shared.threads[keyA]?.threadView, { threadId: 's1', draft: '', after: 4 })
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('the key between them moves the cursor there and back, and closing its tab ends its live view', () =>
+    Effect.gen(function* () {
+      clean()
+      const page = yield* harnessWith(opens('s1'))
+      const open = yield* page.step(enabled(yield* page.withThreadA), ask())
+      const key = SideChatKey.of('p1')
+      const main = yield* page.step(open, ShellMessage.MovedToThreadView({ key: 'p1' }))
+      assert.strictEqual(main.currentPanel, 'p1')
+      assert.strictEqual((yield* page.step(main, ShellMessage.MovedToThreadView({ key }))).currentPanel, key)
+      assert.strictEqual((yield* page.step(main, ShellMessage.FocusedThreadView({ key }))).currentPanel, key, 'a click into it does the same')
+      const second = yield* page.openSecondThread(open)
+      const gone = yield* page.step(second, ShellMessage.GotPanelsMessage({ message: LayoutMessage.ClosedTab({ panel: 'p1' }) }))
+      assert.isUndefined((yield* page.step(gone, ShellMessage.SyncedThreadPanels())).threads[key])
+    }).pipe(Effect.scoped),
+  )
+})
+
 describe('the model seat keeps its pick in the page, never through a page command named after it', () => {
   /** A pick the composer's model seat kept, as the panel's own item event hands it over (`picker.applied`). */
   const pickOpus = (key: string) =>
@@ -898,6 +1070,25 @@ it.effect('warns when a closed New thread draft exceeds two MiB and still reopen
   }).pipe(Effect.scoped),
 )
 
+it.effect('a draft written into a box that holds unsent text follows that text, and sends nothing', () =>
+  Effect.gen(function* () {
+    fresh()
+    const page = yield* harness
+    const opened = yield* page.step(
+      yield* page.withThreadA,
+      ShellMessage.RequestedThreadPanel({ request: { threadId: '', title: '', newTab: true, panel: '' } }),
+    )
+    const synced = yield* page.step(opened, ShellMessage.SyncedThreadPanels())
+    const draftOf = (model: ShellModel) => model.threads[model.currentPanel]?.threadView.draft
+    const first = shell.update(synced, ShellMessage.WroteDraft({ text: 'My own words' })).model
+    const second = shell.update(first, ShellMessage.WroteDraft({ text: 'Review pull request #12' })).model
+    assert.strictEqual(draftOf(second), 'My own words\n\nReview pull request #12')
+    assert.isNull(second.threads[second.currentPanel]?.threadView.sending, 'nothing was sent')
+    const cleared = shell.update(second, ShellMessage.WroteDraft({ text: '' })).model
+    assert.strictEqual(draftOf(cleared), '')
+  }).pipe(Effect.scoped),
+)
+
 it.effect('recovers a closed New thread draft when this window reloads', () =>
   Effect.gen(function* () {
     fresh()
@@ -920,3 +1111,51 @@ it.effect('recovers a closed New thread draft when this window reloads', () =>
     shell.update(back, ShellMessage.WroteDraft({ text: '' }))
   }).pipe(Effect.scoped),
 )
+
+/**
+ * A stored layout holds thread A on its panel; the address the browser lands on names thread B on that same panel (a
+ * reload on a link, Back to another thread). The layout takes B in one update, so the panel's own model must follow in
+ * that same update: a draw in between is the empty `aria-busy` box `panelView` paints, which unmounts the panel and
+ * starts every island inside it over — a composer's `⋯` menu shuts itself and the keyboard's focus goes to the body
+ * (`plans/work/web-load-and-fetch.md`, finding 14). The row that menus offer must act on B, so the panel's own thread is
+ * B before any draw; and nothing of A — its draft — may show under the new address.
+ */
+describe('a thread panel retargeted by the address follows it in one update', () => {
+  it.effect('takes the address’s thread in the update that moves the layout, so no draw sees the two disagree', () =>
+    Effect.gen(function* () {
+      fresh()
+      const page = yield* harness
+      const stored = yield* page.withThreadA
+      assert.strictEqual(shownThread(stored), 'tA', 'the stored layout shows thread A')
+      const typed = yield* page.step(stored, ShellMessage.WroteDraft({ text: 'still about A' }))
+      assert.strictEqual(typed.threads['p1']?.threadView.draft, 'still about A', 'A holds a draft')
+
+      const landed = yield* page.step(typed, ShellMessage.ChangedUrl({ search: '?panel=p1&view=thread&thread=tB' }))
+      assert.strictEqual(shownThread(landed), 'tB', 'the panel has taken the address’s thread')
+      assert.strictEqual(landed.threads['p1']?.threadView.threadId, 'tB', 'and the panel shows it in the same update: its rows act on B')
+      assert.strictEqual(ShellRead.threadSyncDue(landed), '', 'so no draw paints the empty busy panel in between')
+      assert.notStrictEqual(landed.threads['p1']?.threadView.draft, 'still about A', 'and the new address shows its own draft, never A’s')
+      shell.update(landed, ShellMessage.WroteDraft({ text: '' }))
+    }).pipe(Effect.scoped),
+  )
+})
+
+describe('web.phoneBar and web.search in the shell model', () => {
+  it('start unset (today’s bar, the palette) and ReceivedPhoneBar stores both values', () => {
+    const initial = shell.init('').model
+    assert.isTrue(Option.isNone(initial.phoneBar))
+    assert.strictEqual(initial.search, 'palette')
+    const phoneBar = {
+      places: ['threads', 'new', 'projects', 'search'],
+      badges: { threads: { operation: 'threads.counts', field: 'needsYou', watch: 'threads.countsWatch' } },
+      current: { threads: ['thread'] },
+      hides: 'scroll',
+    } as const
+    const updated = shell.update(initial, ShellMessage.ReceivedPhoneBar({ phoneBar: Option.some(phoneBar), search: 'screen' })).model
+    assert.deepStrictEqual(updated.phoneBar, Option.some(phoneBar))
+    assert.strictEqual(updated.search, 'screen')
+    const reset = shell.update(updated, ShellMessage.ReceivedPhoneBar({ phoneBar: Option.none(), search: 'palette' })).model
+    assert.isTrue(Option.isNone(reset.phoneBar))
+    assert.strictEqual(reset.search, 'palette')
+  })
+})

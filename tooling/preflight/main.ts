@@ -28,8 +28,9 @@ const generators = new Set(['fmt', 'regen', 'map'])
 
 /**
  * The findings of a red `features:check` that no generator repairs. The lander's `map --fix` writes one kind: an operation
- * the feature map does not list yet, which a red `map` names as unmapped. Everything else (a renamed test title, a missing
- * file, a cap) stays the line's own. An empty list with a red step means it printed no finding, which excuses nothing.
+ * the feature map does not list yet, which a red `map` names as unmapped (one it cannot write is `by-hand`). Everything
+ * else (a renamed test title, a missing file, a cap) stays the line's own. An empty list with a red step means it printed
+ * no finding, which excuses nothing.
  */
 const brokenFeatures = (outcomes: ReadonlyArray<StepOutcome>) => {
   const findings = (name: string) =>
@@ -47,13 +48,23 @@ const brokenFeatures = (outcomes: ReadonlyArray<StepOutcome>) => {
   return { own, excused: all.length > 0 && own.length === 0 }
 }
 
+/** The findings of a red `map`, each with its fix, that `map --fix` leaves unwritten: the landing would refuse them. */
+const unwritten = (outcomes: ReadonlyArray<StepOutcome>): ReadonlyArray<string> =>
+  outcomes
+    .filter(outcome => outcome.name === 'map' && outcome.code !== 0)
+    .flatMap(outcome => {
+      const lines = `${outcome.stdout}\n${outcome.stderr}`.split('\n')
+      return lines.flatMap((line, index) => (line.startsWith('✗ by-hand: ') ? [line.slice(2), (lines[index + 1] ?? '').trim()] : []))
+    })
+
 /** Which red steps fail the preflight and which the lander repairs, with the features findings that are the line's own. */
 const judge = (outcomes: ReadonlyArray<StepOutcome>) => {
   const red = outcomes.filter(outcome => outcome.code !== 0).map(outcome => outcome.name)
   const features = brokenFeatures(outcomes)
-  const repaired = red.filter(name => generators.has(name) || (name === 'features' && features.excused))
+  const byHand = unwritten(outcomes)
+  const repaired = red.filter(name => (generators.has(name) && !(name === 'map' && byHand.length > 0)) || (name === 'features' && features.excused))
   const failing = red.filter(name => !repaired.includes(name))
-  return { failing, repaired, features: features.own }
+  return { failing, repaired, features: features.own, map: byHand }
 }
 
 const seconds = (millis: number) => `${(millis / 1000).toFixed(1)} s`
@@ -79,7 +90,7 @@ const report = (outcomes: ReadonlyArray<StepOutcome>): ReadonlyArray<string> => 
   const lines = outcomes.flatMap(outcome => {
     const state = outcome.code === 0 ? 'ok  ' : verdict.repaired.includes(outcome.name) ? 'fix ' : 'red '
     // The check prints hundreds of advisory lines, so the excerpt above can cut the ones that made it red.
-    const findings = outcome.name === 'features' ? verdict.features.map(finding => `    ${finding}`) : []
+    const findings = (outcome.name === 'features' ? verdict.features : outcome.name === 'map' ? verdict.map : []).map(finding => `    ${finding}`)
     return [`${state}${outcome.name} ${seconds(outcome.millis)}${ownSummary(outcome)}`, ...findings]
   })
   const failing = Array.isReadonlyArrayEmpty(verdict.failing)

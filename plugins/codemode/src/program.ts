@@ -4,11 +4,14 @@ import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { type AnyOperation } from '@notrecode/kernel/operation'
 import { AwaitedResult } from '@notrecode/runtime-contracts/awaited-result'
+import { toolsExposed } from '@notrecode/runtime-contracts/exposure'
 import { Effect, Match, Option, Schema } from 'effect'
 import { allowedOperations } from './allowlist.ts'
 import { codeRun, type CodeRunInput, type CodeRunOutput, type ProgramCall } from './contracts.ts'
+import { declarationsCache } from './declarations.ts'
 import { type JournalEntry, makeJournal, makeReplay, type ProgramKey } from './journal.ts'
 import type { CallReply, ResolvedLimits, Sandbox } from './sandbox.ts'
+import { searchCall, searchDeclarations, searchProgram } from './search-inside.ts'
 
 type Json = typeof Schema.Json.Type
 
@@ -46,30 +49,48 @@ const grantInputOf = (operation: AnyOperation, input: Json) =>
   Schema.decodeUnknownEffect(Schema.toCodecJson(operation.input))(input).pipe(Effect.orElseSucceed((): Json => input))
 
 /**
+ * An agent is narrowed to its own tools already. Any other caller (an MCP client) finds and calls what plugins expose,
+ * the tools it would be offered one by one, and no internal operation.
+ */
+const exposedTo = Effect.fn('exposed to')(function* (caller: string, operations: ReadonlyArray<AnyOperation>) {
+  const kernel = yield* Kernel
+  if (caller === 'agent' || Option.isNone(yield* Effect.option(kernel.operation(toolsExposed.id)))) return operations
+  const exposed = new Set((yield* kernel.invoke(toolsExposed, {})).flatMap(entry => (entry._tag === 'Tool' ? [entry.operation] : [])))
+
+  return operations.filter(operation => exposed.has(operation.id))
+})
+
+/**
  * Runs `codemode.run`: resolves the caller's API, replays a paused run of the same program, runs the program in the
  * sandbox and calls each operation as the caller. A call that needs approval saves the journal and fails the whole
  * program with `ApprovalRequired` on `codemode.run`, so an agent turn parks exactly as for a direct tool call; the re-run
  * under the approval grant answers the completed calls from the journal and runs the approved call under its own grant.
  */
 export const makeProgramRunner = (options: {
+  /** Programs get `search` and promise-aware `tools`; the calls, their guards and their approvals are the same. */
+  readonly searchInside: boolean
   readonly sandbox: Sandbox
   readonly journal: Effect.Success<ReturnType<typeof makeJournal>>
   readonly limits: ResolvedLimits
   /** The issuer the kernel trusts this plugin with; without it an approved program cannot resume its pending call. */
   readonly approvals: ApprovalIssuerShape | undefined
 }) => {
+  const declarations = declarationsCache()
+
   const run = (input: CodeRunInput) =>
     Effect.gen(function* () {
       const kernel = yield* Kernel
       const invocation = yield* CurrentInvocation
       const grant = yield* CurrentApproval
-      const allowed = yield* allowedOperations(undefined)
+      const reachable = yield* allowedOperations(undefined)
+      const allowed = options.searchInside ? { operations: yield* exposedTo(invocation.participant.kind, reachable.operations) } : reachable
       const byId = new Map(allowed.operations.map(operation => [operation.id, operation]))
+      const code = options.searchInside ? searchProgram(input.code) : input.code
       const key: ProgramKey = { participant: invocation.participant.id, correlation: invocation.correlationId, code: input.code }
       const paused = yield* options.journal.load(key)
       const replay = makeReplay(paused)
       // Only a genuine grant for this exact program counts: a hand-built one in context must not unlock its pending call.
-      const approver = options.approvals?.approverOf(grant, { operationId: codeRun.id, input })
+      const approver = options.approvals?.approverOf(grant, { operationId: codeRun.id, input, change: Option.getOrUndefined(paused)?.pending.change })
       let approved = approver === undefined ? undefined : Option.getOrUndefined(Option.map(paused, program => program.pending))
       const completed: Array<JournalEntry> = []
       const calls: Array<ProgramCall> = []
@@ -99,6 +120,15 @@ export const makeProgramRunner = (options: {
             calls.push({ operationId, ok: replayed.ok, replayed: true })
             return replayed
           }
+          if (options.searchInside && operationId === searchCall) {
+            const reply: CallReply = {
+              ok: true,
+              value: yield* searchDeclarations(operationInput, allowed.operations, declarations).pipe(Effect.provideService(Kernel, kernel)),
+            }
+            completed.push({ operationId, input: inputText, reply })
+            calls.push({ operationId, ok: true, replayed: false })
+            return reply
+          }
           const operation = byId.get(operationId)
           if (operation === undefined)
             return { ok: false, error: { tag: 'NotAllowed', operationId, message: `${operationId} is not allowed`, data: null } } satisfies CallReply
@@ -110,17 +140,28 @@ export const makeProgramRunner = (options: {
             approved.operationId === operationId &&
             approved.input === inputText
           ) {
+            const { change } = approved
             approved = undefined
-            grantFor = options.approvals.issue({ operationId, input: yield* grantInputOf(operation, operationInput), by: approver })
+            grantFor = options.approvals.issue({
+              operationId,
+              input: yield* grantInputOf(operation, operationInput),
+              change,
+              by: approver,
+              person: grant?.person === true,
+            })
           }
           const reply = yield* live(operation, operationInput, grantFor).pipe(
             Effect.catchTag('ApprovalRequired', error =>
               Effect.gen(function* () {
-                yield* options.journal.save(key, { entries: [...completed], pending: { operationId, input: inputText } }).pipe(Effect.orDie)
+                const { change } = error
+                yield* options.journal
+                  .save(key, { entries: [...completed], pending: { operationId, input: inputText, ...(change === undefined ? {} : { change }) } })
+                  .pipe(Effect.orDie)
                 return yield* new ApprovalRequired({
                   operationId: codeRun.id,
                   reason: `the program calls ${operationId}: ${error.reason}`,
                   by: error.by,
+                  change,
                   hint: 'Approve the parked code run (runs.approve); the program resumes from its journal and calls the operation with the grant.',
                 })
               }),
@@ -134,8 +175,8 @@ export const makeProgramRunner = (options: {
 
       const timeoutMs = Math.min(input.timeoutMs ?? options.limits.timeoutMs, options.limits.timeoutMs)
       const outcome = yield* options.sandbox.execute({
-        code: input.code,
-        operations: allowed.operations.map(operation => operation.id),
+        code,
+        operations: [...allowed.operations.map(operation => operation.id), ...(options.searchInside ? [searchCall] : [])],
         limits: { ...options.limits, timeoutMs },
         call,
       })

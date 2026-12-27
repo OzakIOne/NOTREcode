@@ -226,7 +226,7 @@ export const catalogEntries: ReadonlyArray<Exposure> = [
     render: {
       _tag: 'Text',
       lines: [
-        'changes ({source|map:jj=the thread workspace,none=nothing to review,tool-calls=the files its tool calls wrote}): {files|count} {files|count|map:1=file,*=files}{truncated|yes: (truncated)}',
+        'changes ({source|map:jj=the thread workspace,checkpoint=the checkpoint at the start of the run,none=nothing to review,tool-calls=the files its tool calls wrote}): {files|count} {files|count|map:1=file,*=files}{truncated|yes: (truncated)}',
         { each: 'files', lines: ['{status|map:added=A,modified=M,deleted=D,renamed=R}  [[{oldPath} → ]]{path}  +{additions} -{deletions}'] },
         { when: '{files|count|map:0=1,*=}', lines: ['no file changed; `notre threads changes <thread>` reads a workspace diff.'] },
       ],

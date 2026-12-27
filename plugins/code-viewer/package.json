@@ -10,7 +10,8 @@
     "./contracts": "./src/contracts.ts",
     "./ui-metadata": "./src/ui-metadata.ts",
     "./ui/viewer": "./src/ui/viewer.ts",
-    "./ui/opener": "./src/ui/opener.ts"
+    "./ui/opener": "./src/ui/opener.ts",
+    "./ui/see-diff": "./src/ui/see-diff.ts"
   },
   "dependencies": {
     "@effect/ui": "catalog:",

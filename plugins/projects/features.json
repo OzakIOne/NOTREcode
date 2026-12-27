@@ -1,0 +1,105 @@
+{
+  "plugin": "projects",
+  "features": [
+    {
+      "id": "summary",
+      "title": "One project's threads, reviews, pull requests and history",
+      "summary": "projects.summary answers one part of a project's overview for up to 50 projects at once: its threads (working, waiting, failed and up to three needing attention), reviews waiting for a decision with whether the read was capped, open pull requests with failing checks and the newest three, or its last revision and last fetch. A source whose plugin is off, whose operation the caller may not call, or that fails answers Unknown with the reason and one next step; one project's failure never fails the answer.",
+      "surfaces": ["server"],
+      "operations": ["projects.summary"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/projects/test/summary.test.ts",
+          "test": "counts a project's threads from placement facts, names up to three that need you with their titles"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/projects/test/summary.test.ts",
+          "test": "reads reviews through the project filter and marks a full page as capped"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/projects/test/summary.test.ts",
+          "test": "answers Unknown off for a part whose plugin is not loaded"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/projects/test/summary.test.ts",
+          "test": "answers Unknown denied when the caller's grant lacks a part's read"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/projects/test/summary.test.ts",
+          "test": "keeps one project's failure as that project's Unknown failed with the source hint"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/projects/test/order.test.ts",
+          "test": "puts waiting reviews, stopped threads, failing pull requests and working threads ahead of the rail's placement"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/projects/test/builtin.test.ts",
+          "test": "is on by default and exposes projects.summary on every channel"
+        }
+      ]
+    },
+    {
+      "id": "panel",
+      "title": "Projects panel and project page",
+      "summary": "The Projects list sorted by what needs you first with each project's four lines painted as they arrive, a calm line, short Unknown facts with notices above the list, and failing pull requests; a project page with a roving tablist from the project.tabs slot, project actions and an Overview tab whose pull request rows open repository-pull-request, whose loading sections read separately, and whose URL follows browser Back and Forward while each part follows its own change signals.",
+      "surfaces": ["web"],
+      "operations": ["projects.summary"],
+      "evidence": {
+        "web": {
+          "scenes": ["projects-populated", "projects-phone", "projects-empty", "projects-loading", "projects-error"],
+          "screenshots": ["apps/web/artifacts/scene-projects-populated-1280-dark.webp", "apps/web/artifacts/scene-projects-phone-390-dark.webp"],
+          "recordings": []
+        }
+      },
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/projects/test/ui/projects.test.ts",
+          "test": "two panel instances keep their own project and their own tab"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/projects/test/ui/projects.test.ts",
+          "test": "a project row opens its page, a tab click selects its body, and back returns to the list"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/projects/test/ui/projects.test.ts",
+          "test": "an Unknown part shows one notice above the list per distinct message and hint, and rows say the short fact"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/projects/test/ui/projects.test.ts",
+          "test": "shows Reading projects… until the list answers, then No projects yet only for an empty answer, and a failed read names its message and hint"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/projects/test/ui/projects.test.ts",
+          "test": "the project tabs are a roving tablist reachable with Left, Right, Home and End"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/projects/test/ui/projects.test.ts",
+          "test": "pull request rows are buttons that open the repository pull request panel, and say the check words"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/projects/test/ui/projects.test.ts",
+          "test": "a runs.watch event reads threads again and never calls the pull requests part again"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/projects/artifacts/project-page-desktop.png",
+          "phone": "plugins/projects/artifacts/project-page-phone.png"
+        }
+      ]
+    }
+  ]
+}

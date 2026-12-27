@@ -1,5 +1,6 @@
-import { CallerGrant, CallerOwner, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CallerGrant, CallerOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { callerDecides } from '@notrecode/runtime-contracts/person-only'
 import type { Secrets } from '@notrecode/runtime-contracts/secrets'
 import { type Context, Effect, Option, Redacted, Schema } from 'effect'
 import { Digest, SecureRandom } from 'effect/crypto'
@@ -244,7 +245,7 @@ export const makeProvision = (deps: ProvisionDeps) => {
       ),
     )
     if (Option.isSome(me) && me.value.installationOwner) return
-    if (Option.isNone(me) && invocation.participant.id === 'local' && invocation.participant.kind === 'human') return
+    if (Option.isNone(me) && invocation.participant.id === 'local' && Participants.actsAsPerson(invocation.participant)) return
     return yield* failure(
       'not-owner',
       'only the installation owner may approve or read provisionings',
@@ -252,17 +253,22 @@ export const makeProvision = (deps: ProvisionDeps) => {
     )
   })
 
-  /** No agent ever approves, sends or revokes a credential, whatever its exposure. */
-  const refuseAgent = (what: string) =>
+  const refused = (what: string) =>
     Effect.gen(function* () {
-      const invocation = yield* CurrentInvocation
-      if (invocation.participant.kind !== 'agent') return
+      const { participant } = yield* CurrentInvocation
       return yield* failure(
         'agent-refused',
-        `an agent may not ${what}`,
-        'Ask the person who owns this installation to run it themselves: a credential leaves a machine only through their decision.',
+        `${participant.kind === 'agent' ? 'an agent' : `${participant.kind} ${participant.id}`} may not ${what}`,
+        'Ask the person who owns this installation, with a question, to run it themselves: a credential leaves a machine only through their decision.',
       )
     })
+
+  /** Only a person acting for themselves approves, sends or revokes a credential, whatever the exposure. */
+  const requirePerson = (what: string) => Effect.flatMap(callerDecides, person => (person ? Effect.void : refused(what)))
+
+  /** An arrival is called by the other installation, whose grant the transport checked; no agent calls it. */
+  const refuseAgent = (what: string) =>
+    Effect.flatMap(Effect.service(CurrentInvocation), ({ participant }) => (participant.kind === 'agent' ? refused(what) : Effect.void))
 
   const plan = (input: ProvisionPlanInput) =>
     Effect.gen(function* () {
@@ -371,7 +377,7 @@ export const makeProvision = (deps: ProvisionDeps) => {
 
   const approve = (input: { readonly receipt: string; readonly digest: string }) =>
     Effect.gen(function* () {
-      yield* refuseAgent('approve a provisioning')
+      yield* requirePerson('approve a provisioning')
       yield* requireOwner
       const invocation = yield* CurrentInvocation
       const receipt = yield* fresh(yield* byReceipt(input.receipt))
@@ -604,7 +610,7 @@ export const makeProvision = (deps: ProvisionDeps) => {
 
   const send = (input: { readonly receipt: string }) =>
     Effect.gen(function* () {
-      yield* refuseAgent('send a credential to another machine')
+      yield* requirePerson('send a credential to another machine')
       yield* requireOwner
       const receipt = yield* fresh(yield* byReceipt(input.receipt))
       if (receipt.state === 'expired')
@@ -678,7 +684,7 @@ export const makeProvision = (deps: ProvisionDeps) => {
 
   const revoke = (input: { readonly receipt: string; readonly reason?: string | undefined }) =>
     Effect.gen(function* () {
-      yield* refuseAgent('revoke a provisioning')
+      yield* requirePerson('revoke a provisioning')
       yield* requireOwner
       const receipt = yield* byReceipt(input.receipt)
       if (receipt.state === 'received')

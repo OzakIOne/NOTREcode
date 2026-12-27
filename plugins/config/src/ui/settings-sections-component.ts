@@ -118,7 +118,9 @@ const styles = {
     font: 'inherit',
     fontSize: 'sm',
     _placeholder: { color: 'fg-subtle' },
-    _focusVisible: { borderColor: 'accent', outline: 'none' },
+    // The ring a Tab stop is drawn with (`packages/design`'s `:focus-visible`, as `controlBase` keeps it): the accent
+    // border alone is a 1 px hint a keyboard user cannot see.
+    _focusVisible: { borderColor: 'accent', outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '0' },
     phone: { minHeight: '44px', fontSize: 'base' },
   }),
   scroll: css.class({ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', phone: { paddingBottom: 2 } }),

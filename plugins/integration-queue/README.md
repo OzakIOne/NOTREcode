@@ -31,7 +31,7 @@ All four are exposed: agent tool, MCP tool, generated `notre integrations …` c
 | Id                     | Kind         | What                                                                                                                                                                                                                                                                                                                     |
 | ---------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `integrations.enqueue` | mutation     | Queues a thread for integration. Idempotent: a thread already queued or running returns that entry. Runs only when the user asked. A landing enqueued without a `description` lands under the thread's title.                                                                                                            |
-| `integrations.list`    | query        | Queued and settled entries in queue order (`enqueuedAt`, then insertion), filtered by `thread`, `target` or `status`.                                                                                                                                                                                                    |
+| `integrations.list`    | query        | Queued and settled entries in queue order (`enqueuedAt`, then insertion), filtered by `id`, `thread`, `target` or `status`.                                                                                                                                                                                              |
 | `integrations.cancel`  | mutation     | Takes the full id or any unique prefix of at least 8 characters (what `integrations.list` prints); a queued entry becomes `cancelled` at once, a running one is cancelled through `runs.cancel` and settles `cancelled` at its next step boundary. A settled entry is refused, an ambiguous prefix names its candidates. |
 | `integrations.watch`   | subscription | The matching entries now, then every change (a new entry, a status move).                                                                                                                                                                                                                                                |
 
@@ -337,10 +337,6 @@ hooks, mirror). Every `host` line is a candidate, in order; there is no last res
 (`~/.ssh/landq-*`), closed two minutes after its last use and dropped when it is silent for about 20 seconds. The
 consumer inside `notre serve` starts without the launcher and shares the same connection
 (`src/landing-git-connection.ts`).
-
-A line that lost its push to the other lane pushes next (`src/next-push.ts`). The other lane keeps checking and holds
-its green line back until that line pushed or was refused, 15 minutes at most. A line moved to the front of the queue
-does not wait. The ledger notes both ends of a wait: `push held: …`, then `push held <N>s: …`.
 
 The later lane gates on top of the other lane's batch (`src/lane-candidates.ts`), so that main is exactly what it gated on
 once that batch is pushed, and it pushes without a second gate. Its row says so: `on top of 3387, 3389`.

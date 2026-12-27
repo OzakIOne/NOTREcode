@@ -4,7 +4,7 @@ import { type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { human } from '@notrecode/kernel-test/invocation'
+import { callersBesides, human } from '@notrecode/kernel-test/invocation'
 import type { ScriptedStep } from '@notrecode/models'
 import { toolsList } from '@notrecode/runtime-contracts/exposure'
 import { usageReport } from '@notrecode/runtime-contracts/usage'
@@ -188,6 +188,53 @@ describe('claims', () => {
           const released = yield* kernel.invoke(backlogRelease, { id: item.id })
           assert.isNull(released.claim, 'a person can release anyone’s claim')
           assert.strictEqual((yield* kernel.invoke(backlogClaim, { id: item.id }).pipe(as(bob))).claim?.holder.id, bob.id)
+        }),
+      )
+    }),
+  )
+
+  live('whoever started an item may give its claim up again; nobody else but a person, and renewing a claim is not taking it', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      // A client over MCP is asked before each change otherwise; this test is about who may release.
+      yield* fs.makeDirectory(dirs.home, { recursive: true })
+      yield* fs.writeFileString(path.join(dirs.home, 'config.json'), JSON.stringify({ approvals: { mode: 'full-access' } }))
+      yield* session(
+        { home: dirs.home, workspace: dirs.workspace },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const starter: Participant = { id: 'mcp:starter', kind: 'mcp', onBehalfOf: { id: 'local', kind: 'human' } }
+          const started = yield* kernel.invoke(backlogCreate, { title: 'Started for another', status: 'todo' })
+          yield* kernel.invoke(backlogStart, { route: scriptedRoute, id: started.id }).pipe(as(starter))
+          const held = (yield* kernel.invoke(backlogGet, { id: started.id })).item.claim
+          assert.notStrictEqual(held?.holder.id, starter.id, 'the agent that works on it holds it')
+          const outcomes = yield* Effect.forEach(callersBesides('local'), caller =>
+            kernel.invoke(backlogRelease, { id: started.id }).pipe(
+              as(caller),
+              Effect.match({
+                onSuccess: () => ({ caller: caller.id, outcome: 'released', hint: '' }),
+                onFailure: error => ({ caller: caller.id, outcome: error._tag, hint: error._tag === 'ClaimConflict' ? error.hint : '' }),
+              }),
+            ),
+          )
+          assert.deepStrictEqual(
+            outcomes.map(({ caller, outcome }) => [caller, outcome]),
+            callersBesides('local').map(({ id }) => [id, 'ClaimConflict']),
+            'neither the holder, nor who took it, nor a person: refused',
+          )
+          const still = (yield* kernel.invoke(backlogGet, { id: started.id })).item.claim
+          assert.strictEqual(still?.holder.id, held?.holder.id, 'the claim stands')
+          for (const { caller, hint } of outcomes) assert.include(hint, 'ask the person with a question', caller)
+          assert.isNull((yield* kernel.invoke(backlogRelease, { id: started.id }).pipe(as(starter))).claim)
+
+          const other = yield* kernel.invoke(backlogCreate, { title: 'Held by alice', status: 'todo' })
+          yield* kernel.invoke(backlogClaim, { id: other.id }).pipe(as(alice))
+          yield* kernel.invoke(backlogClaim, { id: other.id, holder: { id: alice.id, kind: 'agent' } }).pipe(as(starter))
+          const refused = yield* Effect.flip(kernel.invoke(backlogRelease, { id: other.id }).pipe(as(starter)))
+          assert.strictEqual(refused._tag, 'ClaimConflict', 'a renewal for the holder does not make the claim yours')
+          assert.isNull((yield* kernel.invoke(backlogRelease, { id: other.id }).pipe(as(alice))).claim)
         }),
       )
     }),
@@ -756,6 +803,32 @@ describe('done governance', () => {
           const plain = yield* Effect.flip(kernel.invoke(backlogMove, { id: other.id, status: 'done' }).pipe(as(alice)))
           assert.deepInclude(plain, { _tag: 'TransitionRefused' }, 'and an agent moving to done directly is still refused')
           assert.strictEqual((yield* kernel.invoke(backlogGet, { id: other.id })).item.status, 'todo', 'nothing moved')
+        }),
+      )
+    }),
+  )
+  live('nobody marks an item done for a person, by a move or in their name; the person does', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      // Full access answers the approval question of a changing call, so what refuses here is the done rule itself.
+      yield* fs.makeDirectory(dirs.home, { recursive: true })
+      yield* fs.writeFileString(path.join(dirs.home, 'config.json'), JSON.stringify({ approvals: { mode: 'full-access' } }))
+      yield* session(
+        { home: dirs.home, workspace: dirs.workspace },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const item = yield* kernel.invoke(backlogCreate, { title: 'Mine to close', status: 'todo' })
+          for (const participant of callersBesides('local')) {
+            const { id, kind } = participant
+            const moved = yield* Effect.flip(kernel.invoke(backlogMove, { id: item.id, status: 'done' }).pipe(as(participant)))
+            const named = yield* Effect.flip(
+              kernel.invoke(backlogDone, { id: item.id, status: 'done', onBehalfOf: { id, kind }, reason: 'because' }).pipe(as(alice)),
+            )
+            assert.deepStrictEqual([moved._tag, named._tag], ['TransitionRefused', 'TransitionRefused'], id)
+          }
+          assert.strictEqual((yield* kernel.invoke(backlogMove, { id: item.id, status: 'done' })).status, 'done')
         }),
       )
     }),

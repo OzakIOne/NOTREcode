@@ -53,11 +53,41 @@ const railGeometry = (page: Page, side: 'left' | 'right') =>
     }, side),
   )
 
+/**
+ * The rail once its items stop arriving: the page reads its height twice, 250 ms apart, and the two agree. A plugin's view
+ * can land after the page's first draw on a loaded host, and one more item moves the foot: the 2026-12-27 red measured the
+ * foot 151 px tall and, one read later, 181 px with its bottom in the same place, so nothing had scrolled.
+ */
+const steadyRail = (page: Page, side: 'left' | 'right') =>
+  Effect.gen(function* () {
+    yield* Effect.promise(() =>
+      page.waitForFunction(
+        side => {
+          const group = document.querySelector(`[data-wb-rail="${side}"] [data-wb-rail-group]`)
+          // A side with no rail answers at once: the caller reads nothing there, as before.
+          if (group === null) return true
+          const height = String(group.getBoundingClientRect().height)
+          const held = `data-rail-held-${side}`
+          const previous = document.body.getAttribute(held)
+          document.body.setAttribute(held, height)
+          return previous === height
+        },
+        side,
+        { polling: 250, timeout: 30_000 },
+      ),
+    )
+    return yield* railGeometry(page, side)
+  })
+
+/**
+ * Scrolls the rail's views to its last one, in the rail's own scroller: `scrollIntoView` may scroll the window on a short
+ * one instead, and then every box of the rail moves with it.
+ */
 const scrollToLastView = (page: Page, side: 'left' | 'right') =>
   Effect.promise(() =>
     page.evaluate(side => {
-      const items = document.querySelectorAll(`[data-wb-rail="${side}"] [data-wb-rail-group] > *`)
-      items[items.length - 1]?.scrollIntoView({ block: 'end' })
+      const scroll = document.querySelector(`[data-wb-rail="${side}"] [data-wb-rail-scroll]`)
+      if (scroll !== null) scroll.scrollTop = scroll.scrollHeight
     }, side),
   )
 
@@ -115,7 +145,9 @@ describe('rail round 31', () => {
           const short = yield* open({ name: 'short', width: 1280, height: 360 })
           yield* seeVisible(short, '[data-wb-rail-foot-zone="left"]', 30_000)
           for (const side of ['left', 'right'] as const) {
-            const before = yield* railGeometry(short, side)
+            // On a loaded host a plugin's view lands after the page's first draw, and one more item moves the foot: the
+            // rail is measured once its items hold still.
+            const before = yield* steadyRail(short, side)
             if (before === undefined) continue
             assert.isAbove(before.items + before.foot.height, before.viewport, `${side}: the views overflow the rail`)
             assert.isAtMost(before.foot.bottom, before.viewport, `${side}: the foot is in view`)

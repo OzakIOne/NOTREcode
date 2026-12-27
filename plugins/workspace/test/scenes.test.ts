@@ -17,9 +17,20 @@ describe('the Workspaces board scenes', () => {
     assert.deepStrictEqual(SceneIndex.ids([{ file: 'plugins/workspace/ui/scenes.ts', scenes }]), [
       'workspace-empty',
       'workspace-error',
+      'workspace-history-phone',
+      'workspace-history-populated',
       'workspace-loading',
       'workspace-phone',
       'workspace-populated',
+      'workspace-project-pull-requests-phone',
+      'workspace-project-pull-requests-populated',
+      'workspace-pull-request-phone',
+      'workspace-pull-request-populated',
+      'workspace-pull-requests-empty',
+      'workspace-pull-requests-error',
+      'workspace-pull-requests-loading',
+      'workspace-pull-requests-phone',
+      'workspace-pull-requests-populated',
     ])
   })
 

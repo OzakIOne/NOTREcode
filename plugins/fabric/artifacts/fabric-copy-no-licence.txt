@@ -1,0 +1,3 @@
+$ notre fabric copy http://<app>/notes/
+error: http://<app>/notes/ has no licence we could find, so nothing was copied
+hint: Ask its author before you reuse anything. To copy it for reading only, repeat with --accept-no-licence (acceptNoLicence: true).

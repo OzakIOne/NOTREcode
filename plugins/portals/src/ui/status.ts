@@ -11,6 +11,7 @@ import { Clock, Effect, Layer, Predicate, Schema, Stream } from 'effect'
 import { PortalListed, portalsClose, portalsList, portalsTicket } from '../contracts.ts'
 import { openTab, timeLeft } from './portal-rows.ts'
 import { statusChip } from '@notrecode/web-plugin/status-chip'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 
 /**
  * "2 portals" in the status bar (`statusbar.items`): how many of the focused thread's portals are reachable right now,
@@ -303,14 +304,7 @@ export const PortalsStatusNoDeps = PortalsStatusDef.make({
   subscriptions: ({ model }) => [
     Subscription.make('focused', Stream.unwrap(FocusedThread.use(focused => Effect.succeed(focused.switches(() => PortalsStatusMessage.Refreshed()))))),
     // A denied read stops the poll: retrying cannot help a page that may not read the list.
-    !model.denied &&
-      Subscription.make(
-        'poll',
-        Stream.tick(pollEvery).pipe(
-          Stream.drop(1),
-          Stream.map(() => PortalsStatusMessage.Refreshed()),
-        ),
-      ),
+    !model.denied && Subscription.make('poll', PageVisibility.rereads(pollEvery).pipe(Stream.map(() => PortalsStatusMessage.Refreshed()))),
   ],
   view: (h, model) => {
     if (model.denied || model.portals.length === 0) return h.span.attr('data-portals-status', 'hidden').attr('role', 'status')

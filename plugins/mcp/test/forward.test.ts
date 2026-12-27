@@ -6,6 +6,7 @@ import { makeKernel } from '@notrecode/kernel/kernel'
 import type { KernelShape } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { TurnAgent } from '@notrecode/runtime-contracts/calling-agent'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { layerStaticTokens } from '@notrecode/transport'
 import { Deferred, Effect, Fiber, Option, Queue, Redacted, Schema, Sink, Stream } from 'effect'
@@ -34,7 +35,7 @@ const tokens = layerStaticTokens(
 const probeTouch = defineOperation({ id: 'probe.touch', kind: 'query', input: Schema.Struct({}), output: Schema.Int })
 
 /** One exposed tool that records the invocation of every call it runs, on whichever kernel runs it. */
-const probePlugin = (seen: Array<Invocation>) =>
+const probePlugin = (seen: Array<Invocation>, agents: Array<string | undefined> = []) =>
   definePlugin({
     id: 'probe',
     version: '1.0.0',
@@ -45,6 +46,7 @@ const probePlugin = (seen: Array<Invocation>) =>
         run: () =>
           Effect.gen(function* () {
             seen.push(yield* CurrentInvocation)
+            agents.push(yield* TurnAgent)
 
             return seen.length
           }),
@@ -480,15 +482,30 @@ describe('the forwarded caller claim on the serve endpoint', () => {
       return (await post(call(2, 'probe.touch'), session)).status
     })
 
-  const claimed = (scope: Record<string, string>) => encodeURIComponent(JSON.stringify({ scope }))
+  const claimed = (scope: Record<string, string>, agent?: string) => encodeURIComponent(JSON.stringify({ scope, agent }))
 
   const setup = Effect.gen(function* () {
     const seen: Array<Invocation> = []
-    const kernel = yield* makeKernel([mcpPlugin({ defaultExposures: false }), probePlugin(seen)])
+    const agents: Array<string | undefined> = []
+    const kernel = yield* makeKernel([mcpPlugin({ defaultExposures: false }), probePlugin(seen, agents)])
     const app = yield* makeHttpApp({ kernel, onBehalfOf: owner, path: '/mcp' }).pipe(Effect.provide(tokens))
 
-    return { seen, handler: HttpEffect.toWebHandler(app) }
+    return { seen, agents, handler: HttpEffect.toWebHandler(app) }
   })
+
+  it.live('a call knows the agent whose turn the runtime named, and none from a client that only names itself', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { seen, agents, handler } = yield* setup
+        const scope = { project: '/p', thread: 't1' }
+        yield* touch({ handler, token: projectOwnerToken, claim: claimed(scope, 'agent:claude-code') })
+        yield* touch({ handler, token: projectOwnerToken, claim: claimed(scope) })
+        yield* touch({ handler, token: projectOwnerToken })
+        assert.deepStrictEqual(agents, ['agent:claude-code', undefined, undefined])
+        assert.strictEqual(seen[0]?.participant.id, 'mcp:claude-code', 'the caller stays the client')
+      }),
+    ).pipe(Effect.provide(services())),
+  )
 
   it.live("the owner's token narrows to a thread inside its own scope", () =>
     Effect.scoped(

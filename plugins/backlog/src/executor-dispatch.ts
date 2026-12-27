@@ -1,5 +1,5 @@
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { fleetWorkers } from '@notrecode/fleet/contracts'
 import { type OrdersPreview, plansPreviewOrders, OrdersRequest } from '@notrecode/plans/contracts'
@@ -167,7 +167,7 @@ const makeExecutorDispatch = (options: { readonly lanes: ReadonlyArray<DispatchL
       const invocation = yield* CurrentInvocation
 
       return (
-        (invocation.participant.kind === 'human' && invocation.participant.id === 'local') ||
+        (Participants.actsAsPerson(invocation.participant) && invocation.participant.id === 'local') ||
         (invocation.participant.kind === 'automation' && invocation.participant.id === `automation:backlog-dispatch:${lane}`)
       )
     })

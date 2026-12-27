@@ -62,7 +62,7 @@
     {
       "id": "stops",
       "title": "When the server answered nobody, and why",
-      "summary": "traces.stops lists each stretch of 250 ms or more in which the server's one thread was held, with the machine's load and the operations and database statements that held it, timed without their waiting and counted by name with the longest one, and its likely cause: computing, collecting memory, the disk, or no core given or blocked; the totals say how much of each minute that was, which work took most and how much had no name. Each stop also names the programs that used most of the machine around it, names and shares only. It is kept for the last 20,000 stops, so it outlives the trace store. With stops.nameBlockedCall on (off by default), a second thread takes one picture during a stop with no known cause on macOS and names the system calls it stood in, and says whether the whole machine stood still; it ends by itself after ten pictures or 24 hours.",
+      "summary": "traces.stops lists each stretch of 250 ms or more in which the server's one thread was held, with the machine's load and the operations and database statements that held it, timed without their waiting and counted by name with the longest one, and its likely cause: computing, collecting memory, the disk, or no core given or blocked; the totals say how much of each minute that was, which work took most and how much had no name. Each stop also names the programs that used most of the machine around it, names and shares only. It is kept for the last 20,000 stops, so it outlives the trace store.",
       "surfaces": ["cli", "agent", "mcp"],
       "operations": ["traces.stops"],
       "settings": ["tracing.stops"],
@@ -94,21 +94,6 @@
           "kind": "unit",
           "file": "plugins/tracing/test/stops.test.ts",
           "test": "keeps the largest programs of the half minute a stop ended in, and asks for them only while a stop waits"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/tracing/test/stop-sampler.test.ts",
-          "test": "keeps names of functions only: no address, path, argument or name of a thread"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/tracing/test/stop-sampler.test.ts",
-          "test": "writes it with its stop, counts it, and reads no stop for that, neither at the start nor after a picture"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/tracing/test/stop-sampler.test.ts",
-          "test": "watches the server alone: a command on the same database starts no second thread"
         },
         {
           "kind": "cli",

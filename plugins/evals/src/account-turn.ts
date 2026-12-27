@@ -1,5 +1,6 @@
 import { agentInterrupt, agentRun } from '@notrecode/agent-loop/contracts'
 import type { KernelShape } from '@notrecode/kernel/kernel-service'
+import { ownCleanup } from '@notrecode/runtime-contracts/force-stop'
 import type { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 import type { TurnIsolation } from '@notrecode/runtime-contracts/turn-isolation'
 import { usageReport } from '@notrecode/runtime-contracts/usage'
@@ -86,7 +87,7 @@ export const accountTurn = Effect.fn('eval account turn')(function* (input: {
       ),
   )
   const runId = `eval-${globalThis.crypto.randomUUID()}`
-  const interrupt = (force: boolean) => kernel.invoke(agentInterrupt, { runId, reason: 'the eval stopped this turn', force }).pipe(Effect.ignore)
+  const interrupt = (force: boolean) => kernel.invoke(agentInterrupt, { runId, reason: 'the eval stopped this turn', force }).pipe(ownCleanup, Effect.ignore)
   // Also when the turn parked or the whole eval was cancelled: nothing may go on spending in a folder about to go.
   yield* Effect.addFinalizer(() => interrupt(true))
   const turn = yield* Effect.forkScoped(

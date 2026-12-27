@@ -227,6 +227,7 @@ const restingRows = () =>
       object: null,
       before: null,
       rowActions: null,
+      actionPin: null,
       loading: false,
       error: '',
       tools: [notesAdd],
@@ -1013,6 +1014,34 @@ describe("the palette's generated forms", () => {
       )
       s.resolve(HtmlCommand.Focus, { found: true })
       s.expect(Locator.attr('id', 'tool-result')).toHaveText('goal done')
+    }),
+  )
+
+  it.effect('a row is pinned from its pin button and from its actions page, and the palette stays open', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.resolve(FocusInput, PaletteMessage.Focused())
+      const row = restingRows().find(candidate => candidate.key === 'action:thread.new')
+      assert.isDefined(row)
+      const button = Locator.attr('data-palette-pin', 'action:thread.new')
+      s.expect(button).toHaveAttribute('aria-pressed', 'false')
+      s.expect(button).toHaveAttribute('aria-label', `Pin to the top: ${row?.label ?? ''}`)
+      const pin = {
+        key: 'action:thread.new',
+        label: row?.label ?? '',
+        command: { id: 'page.thread.new', input: {} },
+        ...(row?.kind === undefined || row.kind === '' ? {} : { kind: row.kind }),
+        ...(row?.icon === undefined || row.icon === '' ? {} : { icon: row.icon }),
+        ...(row?.tone === undefined || row.tone === '' ? {} : { tone: row.tone }),
+      }
+      s.click(button).emitted(PaletteEvents.RowPinned({ pin, pinned: true }))
+      s.resolve(HtmlCommand.Focus, { found: true })
+
+      const index = restingRows().findIndex(candidate => candidate.key === 'action:thread.new')
+      for (let press = 0; press < index; press += 1) s.keydown(input, 'ArrowDown').resolve(RevealListRow, undefined)
+      s.keydown(input, 'k', { meta: true })
+      s.click(Locator.attr('data-value', 'row-action:palette.pin')).emitted(PaletteEvents.RowPinned({ pin, pinned: true }))
+      s.resolve(HtmlCommand.Focus, { found: true }).resolve(ReadScopes, found(''))
     }),
   )
 })

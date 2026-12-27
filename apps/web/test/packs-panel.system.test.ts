@@ -72,56 +72,62 @@ describe('Packs panel', () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
-          const { paths, open, pageErrors, home } = yield* openSession('[]')
-          yield* fs.makeDirectory(path.join(home, 'packs'), { recursive: true })
-          yield* fs.writeFileString(path.join(home, 'packs', 'proof-pack.json'), JSON.stringify(proofPack, null, 2))
 
-          for (const viewport of viewports) {
-            const page = yield* open(viewport)
-            yield* openPacks(page)
-            // The saved pack beside the built-in ones, each with where it comes from and what it holds.
-            yield* seeAttached(page, '[data-pack="proof-pack"]')
-            yield* seeText(page, '[data-pack="proof-pack"]', 'installation · v0.1.0 · applied')
-            yield* seeAttached(page, '[data-pack="coding-default"]')
-            yield* seeAttached(page, '[data-pack="multiplayer-server"]')
+          for (const viewport of viewports)
+            yield* Effect.scoped(
+              Effect.gen(function* () {
+                // One installation per viewport: installing records the pack (`<home>/packs/installed/proof-pack.json`), so a
+                // second width on the same home would meet it already installed and find no Install to press. Each width
+                // proves the same flow from the same fresh start.
+                const { paths, open, pageErrors, home } = yield* openSession('[]')
+                yield* fs.makeDirectory(path.join(home, 'packs'), { recursive: true })
+                yield* fs.writeFileString(path.join(home, 'packs', 'proof-pack.json'), JSON.stringify(proofPack, null, 2))
+                const page = yield* open(viewport)
+                yield* openPacks(page)
+                // The saved pack beside the built-in ones, each with where it comes from and what it holds.
+                yield* seeAttached(page, '[data-pack="proof-pack"]')
+                yield* seeText(page, '[data-pack="proof-pack"]', 'installation · v0.1.0 · applied')
+                yield* seeAttached(page, '[data-pack="coding-default"]')
+                yield* seeAttached(page, '[data-pack="multiplayer-server"]')
 
-            // Preview draws the diff and asks nothing: no confirmation step, and nothing was written.
-            yield* clickOn(page, '[data-pack="proof-pack"] [data-pack-action="preview"]')
-            yield* seeAttached(page, '[data-plan="proof-pack"] [data-plan-item]')
-            assert.isTrue(yield* absent(page, '[data-confirm="proof-pack"]'), 'a preview installs nothing')
-            yield* paths.shoot(page, `packs-panel-${viewport.name}-01-preview.png`)
+                // Preview draws the diff and asks nothing: no confirmation step, and nothing was written.
+                yield* clickOn(page, '[data-pack="proof-pack"] [data-pack-action="preview"]')
+                yield* seeAttached(page, '[data-plan="proof-pack"] [data-plan-item]')
+                assert.isTrue(yield* absent(page, '[data-confirm="proof-pack"]'), 'a preview installs nothing')
+                yield* paths.shoot(page, `packs-panel-${viewport.name}-01-preview.png`)
 
-            // Install is a person's press: the step appears, and Cancel leaves nothing to run.
-            yield* clickOn(page, '[data-pack="proof-pack"] [data-pack-action="install"]')
-            yield* seeAttached(page, '[data-confirm="proof-pack"]')
-            if (viewport.touch === true) yield* seeTouchTarget(page, '[data-confirm="proof-pack"] [data-action="confirm"]')
-            yield* scrollTo(page, '[data-confirm="proof-pack"] [data-action="confirm"]')
-            yield* paths.shoot(page, `packs-panel-${viewport.name}-02-confirm.png`)
-            yield* clickOn(page, '[data-confirm="proof-pack"] [data-action="cancel"]')
-            yield* Effect.promise(() => page.locator('[data-confirm="proof-pack"]').waitFor({ state: 'detached', timeout: 5_000 }))
-            assert.isTrue(yield* absent(page, '#packs-notice'), 'cancelling installed nothing')
+                // Install is a person's press: the step appears, and Cancel leaves nothing to run.
+                yield* clickOn(page, '[data-pack="proof-pack"] [data-pack-action="install"]')
+                yield* seeAttached(page, '[data-confirm="proof-pack"]')
+                if (viewport.touch === true) yield* seeTouchTarget(page, '[data-confirm="proof-pack"] [data-action="confirm"]')
+                yield* scrollTo(page, '[data-confirm="proof-pack"] [data-action="confirm"]')
+                yield* paths.shoot(page, `packs-panel-${viewport.name}-02-confirm.png`)
+                yield* clickOn(page, '[data-confirm="proof-pack"] [data-action="cancel"]')
+                yield* Effect.promise(() => page.locator('[data-confirm="proof-pack"]').waitFor({ state: 'detached', timeout: 5_000 }))
+                assert.isTrue(yield* absent(page, '#packs-notice'), 'cancelling installed nothing')
 
-            // The confirmation's own press applies it, and the list is read again with the pack it recorded.
-            yield* clickOn(page, '[data-pack="proof-pack"] [data-pack-action="install"]')
-            yield* clickOn(page, '[data-confirm="proof-pack"] [data-action="confirm"]')
-            yield* seeText(page, '#packs-notice', 'Installed proof-pack')
-            yield* seeText(page, '[data-pack="proof-pack"]', 'installed from')
+                // The confirmation's own press applies it, and the list is read again with the pack it recorded.
+                yield* clickOn(page, '[data-pack="proof-pack"] [data-pack-action="install"]')
+                yield* clickOn(page, '[data-confirm="proof-pack"] [data-action="confirm"]')
+                yield* seeText(page, '#packs-notice', 'Installed proof-pack')
+                yield* seeText(page, '[data-pack="proof-pack"]', 'installed from')
 
-            // Export returns the document: the string a person copies or saves under <home>/packs.
-            yield* fill(page, '#packs-export-name', 'packs-panel-proof')
-            yield* clickOn(page, '[data-action="export"]')
-            yield* seeAttached(page, '#packs-export-text')
-            const document = yield* Effect.promise(() => page.locator('#packs-export-text').inputValue())
-            assert.include(document, '"format": "notrecode.pack"', 'the export is a pack document')
-            assert.include(document, '"name": "packs-panel-proof"', 'the export carries the name a person typed')
-            assert.include(document, '"plugins"', 'the export carries the enabled plugins')
-            yield* scrollTo(page, '#packs-export-text')
-            yield* paths.shoot(page, `packs-panel-${viewport.name}-03-export.png`)
-            if (viewport.touch === true) yield* seeTouchTarget(page, '[data-action="copy"]')
-          }
-          assert.deepStrictEqual(pageErrors, [], 'no page errors')
+                // Export returns the document: the string a person copies or saves under <home>/packs.
+                yield* fill(page, '#packs-export-name', 'packs-panel-proof')
+                yield* clickOn(page, '[data-action="export"]')
+                yield* seeAttached(page, '#packs-export-text')
+                const document = yield* Effect.promise(() => page.locator('#packs-export-text').inputValue())
+                assert.include(document, '"format": "notrecode.pack"', 'the export is a pack document')
+                assert.include(document, '"name": "packs-panel-proof"', 'the export carries the name a person typed')
+                assert.include(document, '"plugins"', 'the export carries the enabled plugins')
+                yield* scrollTo(page, '#packs-export-text')
+                yield* paths.shoot(page, `packs-panel-${viewport.name}-03-export.png`)
+                if (viewport.touch === true) yield* seeTouchTarget(page, '[data-action="copy"]')
+                assert.deepStrictEqual(pageErrors, [], `no page errors at ${viewport.name}`)
+              }),
+            )
         }).pipe(Effect.scoped),
-      // Justified: one dev process, Chromium, and two viewports on the same installation.
+      // Justified: one dev process and one Chromium per viewport, in turn, each on its own installation.
       120_000,
     )
   })

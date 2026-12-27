@@ -23,7 +23,7 @@ export const KeyCommand = Schema.Literals([
   'toggleLeft',
   'toggleRight',
   'toggleBottom',
-  'zen',
+  'focus',
 ])
 export type KeyCommand = typeof KeyCommand.Type
 
@@ -43,7 +43,7 @@ export const GroupAction = Schema.Literals([
   'toBottom',
   'toMain',
   'openCopy',
-  'zen',
+  'focus',
 ])
 export type GroupAction = typeof GroupAction.Type
 
@@ -121,8 +121,8 @@ export const LayoutModel = Schema.Struct({
   prompts: Schema.Record(Schema.String, Schema.String),
   /** A close waiting on its question: the panels it closes once confirmed (VS Code's terminal kill confirmation). */
   closing: Schema.NullOr(Schema.Struct({ panels: Schema.Array(Schema.String), question: Schema.String })),
-  /** The panel zen mode shows alone (not saved: the layout is untouched while it shows, so leaving restores it). */
-  zen: Schema.NullOr(Schema.String),
+  /** The panel Focus panel shows alone (not saved: the layout is untouched while it shows, so leaving restores it). */
+  focused: Schema.NullOr(Schema.String),
   /**
    * The panel a drag just dropped: the browser's click that follows the release (the moved item now under the pointer)
    * is not a click on it. The next press clears it, since a real click always starts with one.
@@ -211,6 +211,11 @@ export const LayoutMessage = UiSchema.TaggedEnum({
   /** Close other tabs (`others`) or Close tabs to the right (`right`) of this tab; pinned tabs stay. */
   ClosedTabs: { panel: Schema.String, which: Schema.Literals(['others', 'right']) },
   PinnedTab: { panel: Schema.String, pinned: Schema.Boolean },
+  /**
+   * Pins a view (`kind`) to the top of the left rail: a hidden view shows again, an open one moves there, an absent one
+   * opens there. `pinned: false` hides it from the rail.
+   */
+  PinnedView: { kind: Schema.String, pinned: Schema.Boolean },
   /** Keeps a preview tab as a normal tab: clears its `preview` flag. */
   KeptTab: { panel: Schema.String },
   /** Sets `web.maxTabs`: the most tabs the main area keeps open. */

@@ -1,17 +1,19 @@
-import { contribute, type Contribution } from '@notrecode/kernel/contribution'
+import { contribute, type Contribution, type EachContribution } from '@notrecode/kernel/contribution'
 import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { type OperationDef } from '@notrecode/kernel/operation'
+import { JjState } from '@notrecode/runtime-contracts/jj-state'
 import { threadsGet } from '@notrecode/threads/contracts'
 import { projectsList } from '@notrecode/threads/projects'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
-import { Array, Clock, Effect, Exit, type FileSystem, Option, type Path, Schema } from 'effect'
+import { Array, Clock, Effect, Exit, FileSystem, Option, Path, Schema } from 'effect'
 import { GitCommandFailed } from './command-errors.ts'
 import { FileChanges } from './file-changes.ts'
 import type { Git } from './git.ts'
 import type { Jj } from './jj.ts'
 import { makeBaseTitles, makeLandedCopies } from './landed-copies.ts'
 import type { LandedVerdicts } from './landed-verdicts.ts'
+import type { ForgeReads } from './pull-request-forge.ts'
 import { layoutGraph } from './vcs-graph.ts'
 import { vcsSourceContributions } from './vcs-source.ts'
 import {
@@ -24,6 +26,7 @@ import {
   type VcsRevision,
   type VcsWorkspace,
   VcsUnsupported,
+  VcsWorkspaceRemoved,
   vcsFetch,
   vcsLog,
   vcsPush,
@@ -50,6 +53,8 @@ import { workspaceLabels } from './workspace-labels.ts'
 const logOutputBytes = 4 * 1024 * 1024
 
 const defaultLimit = 200
+/** How many `recordedOnly` answers are kept while their repository does not move; the Branch map asks two per repository. */
+const keptLogs = 8
 
 /** Names a repository calls its trunk, in the order several are picked: the panel's main landmarks and the graph's straight lane. */
 const trunkNames: ReadonlyArray<string> = ['main', 'master', 'trunk']
@@ -328,6 +333,10 @@ export interface VcsHistoryDependencies {
   readonly snapshotDirectory?: string | undefined
   /** The landed-copy answers this installation keeps; without them they last as long as the plugin. */
   readonly landedVerdicts?: LandedVerdicts | undefined
+  /** The forges this installation reads pull requests from with a token. */
+  readonly pullRequests?: ForgeReads | undefined
+  /** Where the refs fetched for pull requests are recorded (`pullRequestLedger`). */
+  readonly pullRequestLedgerFile: string | undefined
 }
 
 /**
@@ -344,7 +353,9 @@ export const vcsHistoryContributions = ({
   jjBackend,
   snapshotDirectory,
   landedVerdicts,
-}: VcsHistoryDependencies): ReadonlyArray<Contribution> => {
+  pullRequests,
+  pullRequestLedgerFile,
+}: VcsHistoryDependencies): ReadonlyArray<Contribution | EachContribution> => {
   const notFound = (target: string, message: string, hint: string) => new VcsRepositoryNotFound({ path: target, message, hint })
 
   /** An absolute project folder the thread was started in, or undefined (no thread, no folder, a label). */
@@ -370,9 +381,14 @@ export const vcsHistoryContributions = ({
    * The directory a call names: its root, else the thread's workspace, else the folder the thread was started in, else
    * the installation's workspace root, else (a server started without a project) the project folder used last. A
    * thread's folder needs no `--project`: a server without one reads it the same.
+   *
+   * A recorded workspace whose folder was removed keeps `workspace.root`, so the file and shell tools refuse instead of
+   * writing into the project. The graph then reads the thread's project folder, and `removed` carries the gone folder so
+   * the panel can name it (owner ask00050).
    */
   const startOf = Effect.fn('vcs start resolve')(function* (input: { readonly root?: string | undefined; readonly thread?: string | undefined }) {
-    if (input.root !== undefined) return path.resolve(input.root)
+    const named = (start: string, removed: string | null) => ({ start, removed })
+    if (input.root !== undefined) return named(path.resolve(input.root), null)
     const kernel = yield* Kernel
     const invocation = yield* CurrentInvocation
     const thread = input.thread ?? invocation.scope.thread
@@ -380,10 +396,19 @@ export const vcsHistoryContributions = ({
     const threadScope = thread === undefined ? invocation.scope : { ...invocation.scope, thread }
     const scope = folder === undefined ? threadScope : { ...threadScope, project: folder }
     const answer = yield* kernel.invoke(workspaceRoot, {}).pipe(withInvocation({ ...invocation, scope }), Effect.exit)
-    if (Exit.isSuccess(answer)) return answer.value.root
-    if (folder !== undefined) return folder
+    if (Exit.isSuccess(answer)) {
+      const root = answer.value.root
+      if (yield* fs.exists(root).pipe(Effect.orElseSucceed(() => false))) return named(root, null)
+      if (folder !== undefined) return named(folder, root)
+      return yield* notFound(
+        root,
+        `The workspace folder of this thread is gone (${root}).`,
+        'Recreate the workspace (the thread notice’s Recreate workspace), then retry.',
+      )
+    }
+    if (folder !== undefined) return named(folder, null)
     const recent = thread === undefined ? yield* newestProject : undefined
-    if (recent !== undefined) return recent
+    if (recent !== undefined) return named(recent, null)
     return yield* notFound(
       '(none)',
       'No repository to read: this thread has no project folder, and the server was started without one.',
@@ -420,19 +445,34 @@ export const vcsHistoryContributions = ({
    * The repository the directory is in, asked of the CLIs themselves so a workspace's subfolder finds its root: jj first
    * when its backend is on, because a colocated checkout is Jujutsu's, then git. The commands run in the checkout the
    * folder is in, so `@` and HEAD are that workspace's or worktree's.
+   *
+   * `workspaceRemoved` names the thread workspace whose folder is gone when the repository read is its project's instead.
    */
   const locate = Effect.fn('vcs locate')(function* (input: { readonly root?: string | undefined; readonly thread?: string | undefined }) {
-    const start = yield* startOf(input)
+    const { start, removed } = yield* startOf(input)
     // No `jj` on this machine fails the probe the same way: the repository reads through git.
     const jjRoot = jjBackend ? yield* jj.root({ cwd: start }).pipe(Effect.option) : Option.none()
-    if (Option.isSome(jjRoot)) return { root: jjRoot.value, vcs: 'jj' as const }
+    if (Option.isSome(jjRoot)) return { root: jjRoot.value, vcs: 'jj' as const, workspaceRemoved: removed }
     const gitRoot = yield* git.text(['rev-parse', '--show-toplevel'], { cwd: start }).pipe(Effect.option)
-    if (Option.isSome(gitRoot)) return { root: gitRoot.value, vcs: 'git' as const }
+    if (Option.isSome(gitRoot)) return { root: gitRoot.value, vcs: 'git' as const, workspaceRemoved: removed }
     return yield* notFound(
       start,
       `${start} is not inside a git or jj repository.`,
       `Run \`git init\` (or \`jj git init\`) in ${start}, or pick another repository (\`--root <path>\`).`,
     )
+  })
+
+  /**
+   * A write runs only in the workspace the thread holds: the project's checkout stands in for reads alone, so a Fetch, a
+   * Push, an Undo or a rewrite refuses rather than changing the person's own work.
+   */
+  const writable = Effect.fn('vcs write guard')(function* (located: { readonly workspaceRemoved: string | null }) {
+    if (located.workspaceRemoved === null) return
+    return yield* new VcsWorkspaceRemoved({
+      path: located.workspaceRemoved,
+      message: `The workspace folder of this thread is gone (${located.workspaceRemoved}): this write would change the project's checkout instead.`,
+      hint: 'Recreate the workspace (the thread notice’s Recreate workspace), then retry.',
+    })
   })
 
   const jjLog = Effect.fn('vcs log jj')(function* (root: string, revset: string, limit: number, recordedOnly: boolean) {
@@ -516,6 +556,39 @@ export const vcsHistoryContributions = ({
       readLimit = Math.min(readLimit * 4, landedReadBound)
     }
   })
+
+  /** Everything one jj `vcs.log` asks the repository: the revisions, which checkout this is, and how many landed ones it leaves out. */
+  const jjRead = Effect.fn('vcs log jj read')(function* (asked: {
+    readonly root: string
+    readonly revset: string | undefined
+    readonly paths: ReadonlyArray<string>
+    readonly limit: number
+    readonly hideLanded: boolean
+    readonly recordedOnly: boolean
+  }) {
+    const { root, revset, paths, limit, recordedOnly } = asked
+    // A path filter reads the full view: the work view's landed-copy pass has no path-aware read.
+    const workView = asked.hideLanded && revset === undefined && paths.length === 0
+    const read = workView ? yield* jjWorkLog(root, limit, recordedOnly) : yield* jjLog(root, jjPathRevset(revset ?? jjFullRevset, paths), limit, recordedOnly)
+    const checkout = yield* jjCheckout(root)
+    const landedHidden = workView ? Math.min(read.landedHidden + (yield* jjLandedHidden(root, limit)), limit + 1) : read.landedHidden
+
+    return { ...read, checkout, landedHidden }
+  })
+  const unmovedJj = JjState.makeUnmovedReads<Effect.Success<ReturnType<typeof jjRead>>, Effect.Error<ReturnType<typeof jjRead>>>({ atMost: keptLogs })
+
+  /**
+   * A `recordedOnly` read depends on recorded operations alone, so it answers from the last one until the repository
+   * moves: the Branch map's card lists a thousand revisions every 30 seconds, and a third of these found nothing new.
+   * A revset with a date in it can mean "two days ago", which moves on its own, and is always read.
+   */
+  const jjReadOnceMoved = (asked: Parameters<typeof jjRead>[0]) =>
+    asked.recordedOnly && !(asked.revset ?? '').includes('_date(')
+      ? unmovedJj({ root: asked.root, name: JSON.stringify([asked.revset ?? null, asked.paths, asked.limit, asked.hideLanded]), read: jjRead(asked) }).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
+        )
+      : jjRead(asked)
 
   /** Every worktree of a git repository: its folder name and the commit its HEAD is at. */
   const gitWorktrees = (root: string) =>
@@ -861,6 +934,7 @@ export const vcsHistoryContributions = ({
       run: input =>
         Effect.gen(function* () {
           const located = yield* locate(input)
+          yield* writable(located)
           if (located.vcs === 'jj') return written(located, yield* jj.report([...backends.jj(input)], { cwd: located.root }))
           const gitArgs = backends.git
           if (gitArgs === undefined)
@@ -884,7 +958,7 @@ export const vcsHistoryContributions = ({
   const written = (located: { readonly root: string; readonly vcs: VcsKind }, output: string) => ({ root: located.root, vcs: located.vcs, output })
 
   return [
-    ...vcsSourceContributions({ jj, git, fs, path, locate, snapshotDirectory }),
+    ...vcsSourceContributions({ jj, git, fs, path, locate, snapshotDirectory, pullRequests, pullRequestLedgerFile }),
     contribute(vcsLog).impl({
       name: 'vcs-log',
       run: input =>
@@ -896,16 +970,10 @@ export const vcsHistoryContributions = ({
           const hideLanded = input.hideLanded ?? true
           const paths = input.paths ?? []
           const recordedOnly = input.recordedOnly ?? false
-          // A path filter reads the full view: the work view's landed-copy pass has no path-aware read.
-          const jjWorkView = located.vcs === 'jj' && hideLanded && input.revset === undefined && paths.length === 0
           const read =
             located.vcs === 'git'
-              ? yield* gitLog(located.root, input.revset, limit, hideLanded, paths)
-              : jjWorkView
-                ? yield* jjWorkLog(located.root, limit, recordedOnly)
-                : yield* jjLog(located.root, jjPathRevset(input.revset ?? jjFullRevset, paths), limit, recordedOnly)
-          const checkout = located.vcs === 'jj' ? yield* jjCheckout(located.root) : yield* gitCheckout(located.root)
-          const landedHidden = jjWorkView ? Math.min(read.landedHidden + (yield* jjLandedHidden(located.root, limit)), limit + 1) : read.landedHidden
+              ? { ...(yield* gitLog(located.root, input.revset, limit, hideLanded, paths)), checkout: yield* gitCheckout(located.root) }
+              : yield* jjReadOnceMoved({ root: located.root, revset: input.revset, paths, limit, hideLanded, recordedOnly })
           // Git's uncommitted row comes on top of the `limit` commits, never in place of one.
           const listed = read.revisions.slice(0, limit + read.extra)
           const landmarks = landmarksOf(listed, read.defaultWorkspace)
@@ -932,9 +1000,10 @@ export const vcsHistoryContributions = ({
               workspaces: revision.workspaces.map(workspace => labels.get(workspace.name) ?? workspace),
             })),
             truncated: read.revisions.length > limit + read.extra,
-            landedHidden,
+            landedHidden: read.landedHidden,
             landmarks,
-            checkout,
+            checkout: read.checkout,
+            workspaceRemoved: located.workspaceRemoved,
           }
         }),
     }),
@@ -973,7 +1042,7 @@ export const vcsHistoryContributions = ({
           const at = yield* atRevision(located, input)
           const present = yield* filesAt(located, at.commitId, input.paths)
 
-          return { ...located, ...at, present }
+          return { root: located.root, vcs: located.vcs, ...at, present }
         }),
     }),
     contribute(vcsFile).impl({
@@ -1009,7 +1078,7 @@ export const vcsHistoryContributions = ({
           const truncated = new TextEncoder().encode(text).length > fileBytes
           const binary = !truncated && text.includes('\u0000')
 
-          return { ...located, ...at, path: input.path, text: truncated || binary ? '' : text, binary, truncated }
+          return { root: located.root, vcs: located.vcs, ...at, path: input.path, text: truncated || binary ? '' : text, binary, truncated }
         }),
     }),
     contribute(vcsFetch).impl({
@@ -1017,6 +1086,7 @@ export const vcsHistoryContributions = ({
       run: input =>
         Effect.gen(function* () {
           const located = yield* locate(input)
+          yield* writable(located)
           const remote = input.remote === undefined ? [] : [input.remote]
           if (located.vcs === 'jj') {
             const output = yield* jj.report(['git', 'fetch', ...(input.remote === undefined ? [] : ['--remote', input.remote])], {
@@ -1033,6 +1103,7 @@ export const vcsHistoryContributions = ({
       run: input =>
         Effect.gen(function* () {
           const located = yield* locate(input)
+          yield* writable(located)
           if (located.vcs === 'jj') {
             const output = yield* jj.report(['git', 'push', ...(input.bookmark === undefined ? [] : ['--bookmark', input.bookmark])], {
               cwd: located.root,
@@ -1065,6 +1136,7 @@ export const vcsHistoryContributions = ({
       run: input =>
         Effect.gen(function* () {
           const located = yield* locate(input)
+          yield* writable(located)
           if (located.vcs === 'git')
             return yield* new VcsUnsupported({
               vcs: 'git',

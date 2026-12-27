@@ -16,7 +16,11 @@ const message = (seq: number, author: 'user' | 'self', parts: ReadonlyArray<Mess
   at: seq,
 })
 
-const step = (promptThrough: number): MessagePart => ({ _tag: 'Extension', kind: partKinds.step, data: { runId: 'r', step: 1, promptThrough } })
+const step = (promptThrough: number, unread?: ReadonlyArray<number>): MessagePart => ({
+  _tag: 'Extension',
+  kind: partKinds.step,
+  data: { runId: 'r', step: 1, promptThrough, ...(unread === undefined ? {} : { unread: [...unread] }) },
+})
 const text = (value: string): MessagePart => ({ _tag: 'Text', text: value })
 const call = (callId: string): MessagePart => ({ _tag: 'ToolCall', callId, tool: 'fs.read', input: { path: 'a' } })
 const result = (callId: string): MessagePart => ({ _tag: 'ToolResult', callId, output: { content: 'x' }, isError: false })
@@ -40,6 +44,35 @@ describe('history', () => {
     assert.deepStrictEqual(
       Conversation.toModelMessages(history).map(entry => entry.role),
       ['user', 'assistant', 'tool', 'user'],
+    )
+  })
+
+  it('places a message a turn left unread after the last answer that passed it by, and no summary stands for it', () => {
+    const history = Conversation.of(
+      [
+        message(1, 'user', [text('old')]),
+        message(2, 'self', [step(1), text('old answer')]),
+        message(3, 'user', [text('left waiting')]),
+        message(4, 'user', [text('read at once')]),
+        message(5, 'self', [step(4, [3]), text('answer')]),
+        message(6, 'user', [text('next')]),
+        message(7, 'self', [step(6), text('next answer')]),
+      ],
+      self,
+    )
+    assert.deepStrictEqual(
+      history.entries.map(entry => entry.seq),
+      [1, 2, 4, 5, 3, 6, 7],
+    )
+    const read = history.entries.filter(entry => entry.seq !== 3)
+    assert.deepStrictEqual(
+      Conversation.split(read, 1).head.map(entry => entry.seq),
+      [1, 2, 4, 5],
+    )
+    assert.deepStrictEqual(
+      Conversation.split(read, 1, 3).head.map(entry => entry.seq),
+      [1, 2],
+      'a summary ends before the first message that still waits',
     )
   })
 

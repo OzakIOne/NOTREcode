@@ -98,6 +98,7 @@ const itemOf = (id: string, links: ReadonlyArray<Link> = []): Item => ({
   tags: [],
   assignee: null,
   parent: null,
+  project: null,
   attention: 'none',
   attentionNote: null,
   links: [...links],
@@ -405,6 +406,12 @@ describe('backlog.dispatchOrder', () => {
     },
     { name: 'an unknown order key holds', reason: 'carries no order', setup: () => Effect.void, orderKey: 'missing' },
     { name: 'a peer holds', reason: 'installation owner', setup: () => Effect.void, caller: peer },
+    {
+      name: 'someone acting for a person holds',
+      reason: 'installation owner',
+      setup: () => Effect.void,
+      caller: { ...owner, participant: { id: 'local', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } } },
+    },
     { name: 'another lane’s timer holds', reason: 'installation owner', setup: () => Effect.void, caller: timer('other') },
   ]
 

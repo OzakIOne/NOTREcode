@@ -1,4 +1,5 @@
 import { defineOperation } from '@notrecode/kernel/operation'
+import { Quote } from '@notrecode/threads/contracts'
 import { Schema } from 'effect'
 
 /**
@@ -92,6 +93,30 @@ export class AnnotationStorageFailure extends Schema.TaggedError<AnnotationStora
   message: Schema.String,
   hint: Schema.String,
 }) {}
+
+/** One message the caller sent with quote parts, and the agent reply that answered it when one can be told for sure. */
+export const SentAnnotation = Schema.Struct({
+  /** The message that carried the quotes. */
+  messageId: Schema.String,
+  seq: Schema.Int,
+  /** Epoch milliseconds. */
+  at: Schema.Number,
+  /** The quotes it carried, in order; each names the message it quoted in its own `messageId` (`''` for unknown). */
+  quotes: Schema.Array(Quote),
+  reply: Schema.NullOr(
+    Schema.Struct({
+      messageId: Schema.String,
+      /** The start of the agent's answer, at most 160 characters. */
+      excerpt: Schema.String,
+    }),
+  ).annotate({
+    description: 'The first later agent message, when it can be told for sure to answer this message; null when no answer exists or it cannot be told.',
+  }),
+})
+export type SentAnnotation = typeof SentAnnotation.Type
+
+/** What `annotations.sent` answers: the caller's own sent annotations, oldest first. */
+const AnnotationSent = Schema.Struct({ items: Schema.Array(SentAnnotation) })
 
 export const annotationsList = defineOperation({
   id: 'annotations.list',
@@ -199,6 +224,24 @@ export const annotationsSend = defineOperation({
   error: Schema.Union([AnnotationNotFound, AnnotationThreadUnknown, AnnotationSendFailed, AnnotationStorageFailure]),
 })
 
+export const annotationsSent = defineOperation({
+  id: 'annotations.sent',
+  kind: 'query',
+  exposure: ['default', 'guest'],
+  description:
+    'The annotations the caller already sent in a thread, oldest first: each sending message with its quotes and, when it can be told for sure, the agent message that answered it. Only the caller’s own messages are listed, through the caller’s own read of the thread. Read-only.',
+  input: Schema.Struct({
+    threadId: ThreadId,
+    limit: Schema.optionalKey(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 })).annotate({
+        description: 'The newest this many sending messages with quotes (default 100).',
+      }),
+    ),
+  }),
+  output: AnnotationSent,
+  error: Schema.Union([AnnotationThreadUnknown, AnnotationStorageFailure]),
+})
+
 export const annotationsDiscuss = defineOperation({
   id: 'annotations.discuss',
   kind: 'mutation',
@@ -238,6 +281,7 @@ export const operations = [
   annotationsRemove,
   annotationsReveal,
   annotationsSend,
+  annotationsSent,
   annotationsDiscuss,
   annotationsWatch,
 ] as const

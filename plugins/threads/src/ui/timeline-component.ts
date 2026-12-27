@@ -27,7 +27,17 @@ import { Link } from '@notrecode/web-plugin/link'
 import { PageAddress } from '@notrecode/web-plugin/page-address'
 import { pagePathOpeners } from '@notrecode/web-plugin/path-openers'
 import { pageCodeBlockActions } from '@notrecode/web-plugin/code-block-actions'
-import { type AuthorName, CallGroups, type Coauthor, type FileRef, type Item, MessageLines, TimelineRead, type ToolRow } from '@notrecode/threads/timeline'
+import {
+  type AuthorName,
+  CallGroups,
+  type Coauthor,
+  type FileRef,
+  type Item,
+  MessageLines,
+  timelinePage,
+  TimelineRead,
+  type ToolRow,
+} from '@notrecode/threads/timeline'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { copyRich, copyText } from '@notrecode/web-plugin/clipboard'
 import { CommandLines } from '@notrecode/web-plugin/command-line'
@@ -52,6 +62,7 @@ import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { sinceFactsChannels } from '@notrecode/web-plugin/since-facts'
 import { ScrollPlace } from '@notrecode/web-plugin/scroll-place'
 import { pagePart } from '@notrecode/web-plugin/page-part'
+import { scrollMotion } from './scroll-motion.ts'
 
 /** Loaded with the first turn that waits in line for a slot. */
 const SlotWait = pagePart('SlotWait', () => import('@notrecode/runs/web/slot-wait-component').then(module => module.SlotWait))
@@ -73,6 +84,10 @@ const TimelineProps = Schema.Struct({
       open: Schema.Boolean,
       asks: Schema.optionalKey(Schema.Boolean),
       own: Schema.optionalKey(OwnCount),
+      /** What a card in the transcript's foot already shows: the line leaves those facts out (`thread-line.ts`). */
+      omit: Schema.optionalKey(Schema.Array(Schema.String)),
+      /** Band ids that stand as buttons in the jump row while live (`threads.edgeBands`): the line leaves them out too. */
+      edgeBands: Schema.optionalKey(Schema.Array(Schema.String)),
       version: Schema.String,
       id: Schema.String,
       controls: Schema.String,
@@ -101,6 +116,10 @@ export const TimelineMessage = UiSchema.TaggedEnum({
   /** The reader nears the last row loaded, with newer messages after it. */
   ShowedLater: {},
   LeftLater: {},
+  /** The reader's scroll rested: the pages and rows it held land now. */
+  ScrollRested: {},
+  /** The top reserve measured itself: its room left, its full height, one page's height, and whether a page just landed. */
+  HistoryMeasured: { room: Schema.Number, capacity: Schema.Number, page: Schema.Number, landed: Schema.Boolean },
   /** Retry pressed on a page of messages that did not come. */
   RetriedPage: { edge: PageEdge },
   /** The reader went straight to the end of the space the newer messages keep. */
@@ -150,8 +169,9 @@ export const TimelineMessage = UiSchema.TaggedEnum({
   SentCommand: {},
   /** A quote of a sent message was pressed: the passage it quotes scrolls into view, washed for a moment. */
   RevealedQuote: { root: Schema.String, text: Schema.String, messageId: Schema.String },
-  /** Whether the quoted passage is still drawn: a quote of a message the timeline no longer holds says so. */
-  QuoteShown: { found: Schema.Boolean },
+  QuoteShown: {},
+  /** The quoted message is not drawn here: an older page, or what a side chat shares with its thread and keeps folded. */
+  QuoteNotDrawn: { root: Schema.String, messageId: Schema.String },
   /** What the references the person's messages name turned out to be: their chips redraw with it. */
   LabeledMentions: { labels: MentionLabels },
   /** What the threads the chips name are doing now, by resolved id. */
@@ -203,7 +223,11 @@ export const RevealQuote = Command.make(
     pageCode(() => import('@notrecode/web-plugin/quote-marks')).pipe(
       Effect.map(({ QuoteMarks }) => {
         const scroller = document.getElementById(root)
-        return TimelineMessage.QuoteShown({ found: scroller !== null && QuoteMarks.reveal({ root: scroller, text, messageId }) })
+        // The words alone would be found in the sent quote itself, so a message that is not drawn is gone to instead.
+        if (scroller === null || (messageId !== '' && scroller.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`) === null))
+          return TimelineMessage.QuoteNotDrawn({ root, messageId })
+        QuoteMarks.reveal({ root: scroller, text, messageId })
+        return TimelineMessage.QuoteShown()
       }),
     ),
 )
@@ -214,6 +238,8 @@ export const TimelineEvents = UiSchema.TaggedEnum({
   ToggledCalls: { callId: Schema.String },
   /** `root`: the id of this tab's scroller, where the opened row is looked for. */
   RevealedTool: { callId: Schema.String, root: Schema.String },
+  /** A quoted message that is not drawn: the thread view loads or unfolds it, then shows it. */
+  SoughtMessage: { messageId: Schema.String, root: Schema.String },
   /** A queued steering message's Send now: the thread view takes the message the turn already holds, now. */
   DeliverSteer: { messageId: Schema.String, all: Schema.optionalKey(Schema.Literal(true)) },
   /** Send again, Edit or Delete on a message the server has not confirmed: `id` is its press's. */
@@ -224,6 +250,17 @@ export const TimelineEvents = UiSchema.TaggedEnum({
   /** The reader nears the last row loaded, with newer messages after it. */
   ShowedLater: {},
   LeftLater: {},
+  /** The reader's scroll rested: the pages and rows it held land now. */
+  ScrollRested: {},
+  /** The top reserve measured itself: its room left, its full height, one page's height, and whether a page just landed. */
+  HistoryMeasured: {
+    threadId: Schema.String,
+    opened: Schema.Number,
+    room: Schema.Number,
+    capacity: Schema.Number,
+    page: Schema.Number,
+    landed: Schema.Boolean,
+  },
   /** Retry pressed on a page of messages that did not come. */
   RetriedPage: { edge: PageEdge },
   /** The reader went straight to the end of the space the newer messages keep. */
@@ -252,10 +289,12 @@ export const TimelineEvents = UiSchema.TaggedEnum({
  * its end (column-reverse), so rows drawn above keep the one under the reader's eye where it was. The row is keyed by the
  * oldest row it sits above, so each page mounts a fresh observer.
  */
-const reachTop = ReachEdge({ edge: 'start' }).pipe(Mount.map(() => TimelineMessage.ShowedEarlier()))
+const timelineScreens = 4
+
+const reachTop = ReachEdge({ edge: 'start', screens: timelineScreens }).pipe(Mount.map(() => TimelineMessage.ShowedEarlier()))
 
 /** The same read-ahead at the other end, for a window that stops before the newest message. */
-const reachEnd = ReachEdge({ edge: 'end' }).pipe(Mount.map(() => TimelineMessage.ShowedLater()))
+const reachEnd = ReachEdge({ edge: 'end', screens: timelineScreens }).pipe(Mount.map(() => TimelineMessage.ShowedLater()))
 
 /** What the grey rows wait for, in the reader's words; each of these pages is asked for again without a press. */
 const lateLine = (late: NonNullable<TimelineFacts['late']>) => {
@@ -301,69 +340,246 @@ const unanchored = (box: HTMLElement | null, work: () => void) => {
 /** About what one message takes, in pixels: only the height of the grey rows for a handful of messages comes from it. */
 const messageRoom = 160
 
-/** How tall the grey rows for `count` messages not loaded may be: never more than half the pane, so words stay beside them. */
-const greyRoom = (box: HTMLElement, count: string | undefined) => Math.min(Number(count ?? 0) * messageRoom, box.clientHeight / 2)
+/** How many panes of older history the top reserve may hold at once: enough to absorb several pages during one glide. */
+const historyPanes = 8
+
+/** How tall the grey rows for `count` messages not loaded may be: an estimate, never more than `historyPanes` panes. */
+const greyRoom = (box: HTMLElement, count: string | undefined) => Math.min(Number(count ?? 0) * messageRoom, box.clientHeight * historyPanes)
+
+/** How tall the grey rows after the newest drawn one may be: half a pane at most, so words stay beside them. */
+const laterRoom = (box: HTMLElement, count: string | undefined) => Math.min(Number(count ?? 0) * messageRoom, box.clientHeight / 2)
 
 /**
- * The grey rows above the first drawn one, for the pages before it: at most half a pane, whatever the thread still holds,
- * so a reader who throws the scroll to its end keeps words in view (Telegram Web and Element keep less than a pane too).
- * The box scrolls from its end (column-reverse): a page that lands above moves nothing the reader sees, and the thumb
- * gives way instead. The whole thread's length is the turn rail's to show.
+ * The grey rows above the first drawn one, for the pages before it: up to `historyPanes` panes or what the messages still
+ * to come are estimated to take. While the scroll moves the block gives its height to a page that lands above (exact to
+ * the pixel, row gaps included) so the total stays still and WebKit does not move the text; at rest it fills back up. A
+ * rest inside it cuts it to half a pane (as `LaterReserve` does), and a page that lands while the reader is inside cuts
+ * it so words come back into view before it fills again.
  *
  * It also reads the page before while the reader is inside it: a thumb held at the top reads page after page, where the
  * read-ahead mark says it only once.
  */
-export const HistoryReserve = Mount.makeStream('TimelineHistoryReserve', { args: { scroller: Schema.String } }, (node: HTMLElement, { scroller }) => {
-  const box = node.ownerDocument.getElementById(scroller)
-  if (box === null) return Stream.empty
-  const inside = () => {
-    const viewport = box.getBoundingClientRect()
-    const reserved = node.getBoundingClientRect()
-    return reserved.height > 0 && reserved.bottom > viewport.top && reserved.top < viewport.bottom
-  }
-  const resize = () => {
-    const height = `${String(greyRoom(box, node.dataset.above))}px`
-    if (node.style.height !== height) node.style.height = height
-  }
-  // In the task that drew the rows, before the browser lays them out.
-  const resized = Stream.callback<void>(queue =>
+export const HistoryReserve = Mount.makeStream('TimelineHistoryReserve', { args: { scroller: Schema.String } }, (node: HTMLElement, { scroller }) =>
+  Stream.callback<typeof TimelineMessage.Type>(queue =>
     measuredFrame(node, () => undefined).pipe(
       Effect.andThen(
         Effect.acquireRelease(
           Effect.sync(() => {
-            const changed = () => {
-              resize()
-              Queue.offerUnsafe(queue, undefined)
+            const box = node.ownerDocument.getElementById(scroller)
+            const column = node.parentElement
+            if (box === null || column === null) return { stop: () => undefined }
+            const capacity = () => greyRoom(box, node.dataset.above)
+            const inside = () => {
+              const viewport = box.getBoundingClientRect()
+              const reserved = node.getBoundingClientRect()
+              return reserved.height > 0 && reserved.bottom > viewport.top && reserved.top < viewport.bottom
             }
-            const counted = new MutationObserver(changed)
-            counted.observe(node, { attributes: true, attributeFilter: ['data-above', 'data-opened'] })
-            const paned = new ResizeObserver(resize)
+            const rowsExist = () => MessageWindow.firstRow(column) !== undefined
+            const columnHeight = () => column.getBoundingClientRect().height
+            /** How tall the rows currently drawn are, estimated for one page of `timelinePage` messages. */
+            const pageEstimate = () => {
+              const rows = [...column.querySelectorAll<HTMLElement>('[data-message-id]')].filter(row => row.getBoundingClientRect().height > 0)
+              const first = rows[0]
+              const last = rows.at(-1)
+              if (first === undefined || last === undefined) return 0
+              const span = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top
+              return (span * timelinePage) / rows.length
+            }
+            let space = capacity()
+            let known = columnHeight()
+            let lastAbove = node.dataset.above
+            let lastOpened = node.dataset.opened
+            let landedSinceRest = false
+            let anchor: { readonly row: Element; readonly offset: number } | undefined
+            const settleAnchor = () => {
+              const pane = box.getBoundingClientRect()
+              const row = MessageWindow.rowAt(column, pane.top + pane.height / 2)
+              anchor = row === undefined ? undefined : { row, offset: column.getBoundingClientRect().bottom - row.getBoundingClientRect().top }
+            }
+            const setSpace = (value: number) => {
+              const next = Math.max(0, value)
+              const height = `${String(next)}px`
+              space = next
+              if (node.style.height === height) return
+              unanchored(box, () => {
+                node.style.height = height
+              })
+            }
+            const report = (page: number, landed: boolean) => {
+              Queue.offerUnsafe(queue, TimelineMessage.HistoryMeasured({ room: space, capacity: capacity(), page, landed }))
+            }
+            /** Whether the facts just drew an earlier page: the count above went down (or the tab opened another one). */
+            const pageLanded = () => {
+              const above = node.dataset.above
+              const opened = node.dataset.opened
+              const page = opened !== lastOpened || Number(above ?? 0) < Number(lastAbove ?? 0)
+              lastAbove = above
+              lastOpened = opened
+              return page
+            }
+            /** Whether a change in the column sits above the row under the reader's eye (or on it). */
+            const aboveReader = (records: ReadonlyArray<MutationRecord>) => {
+              if (anchor === undefined) return false
+              const { row, offset } = anchor
+              if (row.isConnected) {
+                const now = column.getBoundingClientRect().bottom - row.getBoundingClientRect().top
+                if (Math.abs(now - offset) < 0.5) return true
+              }
+              return records.some(record => {
+                const target = record.target instanceof Element ? record.target : record.target.parentElement
+                if (target === null || target === node || node.contains(target)) return false
+                if (target === row || row.contains(target)) return true
+                if ((target.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0) return true
+                return [...record.addedNodes].some(
+                  added =>
+                    added instanceof Element &&
+                    !node.contains(added) &&
+                    (added === row || (added.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0),
+                )
+              })
+            }
+            /** Gives `delta` pixels of the column to the reserve (or takes them back) so the total does not change. */
+            const absorb = (delta: number) => {
+              if (delta === 0) return false
+              setSpace(space - delta)
+              known = columnHeight()
+              return true
+            }
+            const fillAtRest = (cut: boolean) => {
+              const target = capacity()
+              if (cut && space > 0) {
+                setSpace(0)
+                // Lays out the shorter column so the browser clamps the offset off the grey space, then lets the reserve
+                // stand above the words again: the reader stays at the words.
+                const minTop = -(box.scrollHeight - box.clientHeight)
+                if (box.scrollTop < minTop) box.scrollTop = minTop
+                settleAnchor()
+              }
+              if (Math.abs(space - target) > 0.01) setSpace(target)
+              known = columnHeight()
+              settleAnchor()
+              report(0, false)
+            }
+            /** A rest inside the grey rows cuts the block to half a pane: the words below stay in view (`LaterReserve`'s cut). */
+            const trimInside = () => {
+              if (scrollMotion.isMoving() || !inside() || !rowsExist()) return
+              const limit = Math.min(capacity(), box.clientHeight / 2)
+              if (space <= limit + 0.5) return
+              setSpace(limit)
+              const minTop = -(box.scrollHeight - box.clientHeight)
+              if (box.scrollTop < minTop) box.scrollTop = minTop
+              known = columnHeight()
+              settleAnchor()
+              report(0, false)
+            }
+            const observeChanges = (records: ReadonlyArray<MutationRecord>) => {
+              const page = pageLanded()
+              const total = columnHeight()
+              const delta = total - known
+              if (scrollMotion.isMoving()) {
+                if (delta !== 0 && (page || aboveReader(records))) {
+                  absorb(delta)
+                  if (page) {
+                    landedSinceRest = true
+                    report(delta, true)
+                  } else report(0, false)
+                } else {
+                  known = total
+                  if (page) {
+                    landedSinceRest = true
+                    report(0, true)
+                  }
+                }
+                return
+              }
+              if (page) landedSinceRest = true
+              if (page || records.some(record => record.target === node && record.attributeName === 'data-opened')) {
+                fillAtRest(landedSinceRest && inside() && rowsExist())
+                landedSinceRest = false
+              } else known = total
+            }
+            const measuredBeforeChange = () => {
+              known = columnHeight()
+              lastAbove = node.dataset.above
+              lastOpened = node.dataset.opened
+              settleAnchor()
+            }
+            beforeRowChange.add(measuredBeforeChange)
+            const counted = new MutationObserver(observeChanges)
+            counted.observe(column, {
+              childList: true,
+              subtree: true,
+              attributes: true,
+              attributeFilter: ['style', 'class', 'hidden', 'open', 'aria-expanded', 'data-above', 'data-opened'],
+            })
+            const resizedColumn = new ResizeObserver(() => {
+              const total = columnHeight()
+              const delta = total - known
+              if (scrollMotion.isMoving()) {
+                if (delta !== 0) {
+                  if (aboveReader([])) {
+                    absorb(delta)
+                    report(0, false)
+                  } else known = total
+                }
+                return
+              }
+              known = total
+            })
+            resizedColumn.observe(column)
+            const paned = new ResizeObserver(() => {
+              if (scrollMotion.isMoving()) return
+              if (inside()) trimInside()
+              else fillAtRest(false)
+            })
             paned.observe(box)
-            changed()
-            return () => {
-              counted.disconnect()
-              paned.disconnect()
+            // Asked once per page and open of the thread, not once per entry: an open drops what the one before asked for.
+            let asked = ''
+            const wanted = () => {
+              const page = inside() ? `${node.dataset.opened ?? ''}:${node.dataset.above ?? ''}` : ''
+              const fresh = page !== '' && page !== asked
+              asked = page
+              return fresh
+            }
+            const scrolled = () => {
+              if (wanted()) Queue.offerUnsafe(queue, TimelineMessage.ShowedEarlier())
+              trimInside()
+            }
+            const stopWatch = scrollMotion.watch(box, moved => {
+              if (!moved) return
+              const cut = landedSinceRest && inside() && rowsExist()
+              landedSinceRest = false
+              if (cut) fillAtRest(true)
+              else if (inside() && rowsExist()) trimInside()
+              else fillAtRest(false)
+            })
+            // After the watch, so the first scroll of a gesture already counts as moving: a block cut in that very frame
+            // sends Safari, which scrolls on its own thread, to the wrong end of the thread.
+            box.addEventListener('scroll', scrolled, { passive: true })
+            setSpace(capacity())
+            known = columnHeight()
+            lastAbove = node.dataset.above
+            lastOpened = node.dataset.opened
+            settleAnchor()
+            report(pageEstimate(), false)
+            return {
+              stop: () => {
+                stopWatch()
+                beforeRowChange.delete(measuredBeforeChange)
+                counted.disconnect()
+                resizedColumn.disconnect()
+                paned.disconnect()
+                box.removeEventListener('scroll', scrolled)
+              },
             }
           }),
-          stop => Effect.sync(stop),
+          ({ stop }) => Effect.sync(stop),
         ),
       ),
       Effect.andThen(Effect.never),
     ),
-  )
-  // Asked once per page and open of the thread, not once per entry: an open drops what the one before asked for.
-  let asked = ''
-  const wanted = () => {
-    const page = inside() ? `${node.dataset.opened ?? ''}:${node.dataset.above ?? ''}` : ''
-    const fresh = page !== '' && page !== asked
-    asked = page
-    return fresh
-  }
-  return Stream.merge(resized, Stream.fromEventListener<Event>(box, 'scroll', { passive: true })).pipe(
-    Stream.filter(wanted),
-    Stream.map(() => TimelineMessage.ShowedEarlier()),
-  )
-})
+  ),
+)
 
 /** The height the space below takes while the rows are measured, in pixels: more than a window of messages. */
 const measuringRoom = 4_000_000
@@ -375,8 +591,20 @@ interface Anchor {
   readonly under: number
 }
 
+/** The height the page has to draw in: a phone's keyboard takes from it. */
+const pageHeight = () => globalThis.visualViewport?.height ?? globalThis.innerHeight
+
 /** How long the scroll rests before the space below is cut to its limit, in milliseconds: writing the offset ends a phone's glide. */
 const restAfter = 200
+
+/**
+ * Called before a change of the timeline's rows is drawn: the mounted reserves measure their anchors while the rows they
+ * count from still stand where they did. Anchors are measured here, before a change, never on each scroll event.
+ */
+const beforeRowChange = new Set<() => void>()
+const measureBeforeRowChange = () => {
+  for (const hook of beforeRowChange) hook()
+}
 
 /** How near the pane the space below may come before it is cut at once, in panes. */
 const cutWithin = 2
@@ -400,30 +628,59 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
             const box = node.ownerDocument.getElementById(scroller)
             const column = node.parentElement
             if (box === null || column === null) return { box: null, rested: () => undefined, stop: () => undefined }
+            // Whether the browser anchors the box itself; Safari before 27 does not and `follow` keeps the anchor then.
+            const browserAnchors = getComputedStyle(box).overflowAnchor === 'auto'
             let through = node.dataset.later
             let space = 0
             let anchors: ReadonlyArray<Anchor> = []
             /** The scroll offset the anchors were measured at. */
             let offset = box.scrollTop
             let asked = ''
-            const gap = () => Number.parseFloat(getComputedStyle(column).rowGap) || 0
-            const settle = () => {
+            let gapValue = 0
+            const gap = () => gapValue
+            const measureGap = () => {
+              gapValue = Number.parseFloat(getComputedStyle(column).rowGap) || 0
+            }
+            /** A sticky header moves against the scroll: hold the box that holds it, whose place follows the scroll. */
+            const stableRow = (row: Element | undefined): Element | undefined => {
+              if (row === undefined) return undefined
+              return getComputedStyle(row).position === 'sticky' ? (row.parentElement ?? row) : row
+            }
+            /** The pane's and the page's height the offset was read at. */
+            let pane = box.clientHeight
+            let page = pageHeight()
+            const read = () => {
               offset = box.scrollTop
-              const pane = box.getBoundingClientRect()
+              pane = box.clientHeight
+              page = pageHeight()
+            }
+            /**
+             * What the message box gave the pane since, as it shrinks once a long draft is sent: the offset counts from the
+             * pane's foot, so the text would move by as much. A page that itself changed, as when a phone's keyboard opens,
+             * moves its text with its foot.
+             */
+            const grown = () => (page === pageHeight() ? box.clientHeight - pane : 0)
+            const settle = () => {
+              read()
+              const shown = box.getBoundingClientRect()
               // The column's end, not the last row's: the thread's one line stands under the rows, or comes with the change.
               const end = column.getBoundingClientRect().bottom
-              const starting = end - pane.top
+              const starting = end - shown.top
               // A row that crosses the pane's top edge may gain or lose height out of sight, as a turn does once its start
               // is read: held by its top, it would move all the reader sees. Rows that start in the pane come first.
               anchors = [0, 0.5, 1]
                 .flatMap(share => {
-                  const row = MessageWindow.rowAt(column, pane.top + share * pane.height)
+                  const row = stableRow(MessageWindow.rowAt(column, shown.top + share * shown.height))
                   if (row === undefined) return []
                   const { top, bottom } = row.getBoundingClientRect()
                   return [{ row, above: end - top, under: end - bottom }]
                 })
                 .toSorted((one, other) => Number(one.above > starting) - Number(other.above > starting))
             }
+            const measuredBeforeChange = () => {
+              if (!scrollMotion.isMoving()) settle()
+            }
+            beforeRowChange.add(measuredBeforeChange)
             /**
              * The one write that keeps the text in place: `by` counts from where the anchors were measured, never from the
              * offset now. Something that reads the layout while a page is drawn makes the browser follow the rows drawn so
@@ -431,13 +688,16 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
              * not a move: writing the offset would cut a phone's momentum.
              */
             const keep = (by: number) => {
-              if (Math.abs(offset + by - box.scrollTop) > 1) box.scrollTop = offset + by
+              if (scrollMotion.isMoving()) return
+              const to = offset + by + grown()
+              if (Math.abs(to - box.scrollTop) > 1) box.scrollTop = to
             }
             /**
              * What the rows under the reader gained or lost as a page landed above: that page tells more of the turns
              * below, so their rows change too. The anchor's own growth is above its end, where it moves nothing.
              */
             const hold = () => {
+              if (scrollMotion.isMoving()) return
               const anchor = anchors.find(({ row }) => column.contains(row))
               // At the newest message the end itself is what stays in view, as an answer grows.
               if (anchor === undefined || offset > -1) return
@@ -450,11 +710,13 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
              * place to keep.
              */
             const follow = () => {
+              if (scrollMotion.isMoving()) return
               offset = box.scrollTop
-              const anchor = getComputedStyle(box).overflowAnchor === 'auto' || offset > -1 ? undefined : anchors.find(({ row }) => column.contains(row))
-              if (anchor !== undefined) keep(anchor.above - (column.getBoundingClientRect().bottom - anchor.row.getBoundingClientRect().top))
+              const anchor = browserAnchors || offset > -1 ? undefined : anchors.find(({ row }) => column.contains(row))
+              if (anchor === undefined) read()
+              else keep(anchor.above - (column.getBoundingClientRect().bottom - anchor.row.getBoundingClientRect().top))
             }
-            const limit = () => (node.dataset.later === undefined ? 0 : Math.max(greyRoom(box, node.dataset.below), gap() + 1))
+            const limit = () => (node.dataset.later === undefined ? 0 : Math.max(laterRoom(box, node.dataset.below), gap() + 1))
             /** The block takes `wanted`, or no more than its limit (`cut`); the scroll offset takes what the block does not. */
             const resize = (wanted: number, cut: boolean) => {
               space = cut || node.dataset.later === undefined ? limit() : Math.max(wanted, limit())
@@ -462,9 +724,7 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
               node.style.height = `${String(space > 0 ? space - gap() : 0)}px`
               keep(wanted - space)
             }
-            const ask = () => {
-              const pane = box.getBoundingClientRect()
-              const reserved = node.getBoundingClientRect()
+            const ask = (pane = box.getBoundingClientRect(), reserved = node.getBoundingClientRect()) => {
               if (space === 0 || reserved.top >= pane.bottom || reserved.bottom <= pane.top) {
                 if (asked !== '' && space > 0) Queue.offerUnsafe(queue, TimelineMessage.LeftLater())
                 asked = ''
@@ -480,9 +740,12 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
             /** The reader's scroll has not rested yet. */
             let moving = false
             const cut = () => {
+              if (scrollMotion.isMoving()) return
               if (space <= limit() + 1) return
-              offset = box.scrollTop
+              read()
               unanchored(box, () => resize(space, true))
+              // The block is part of the column, so cutting it moved the column's end the anchors count from.
+              settle()
             }
             const near = () => node.getBoundingClientRect().top < box.getBoundingClientRect().bottom + cutWithin * box.clientHeight
             const pressed = (event: KeyboardEvent) => {
@@ -492,13 +755,15 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
             /** The rows after the last drawn one may be others than before. */
             const changed = () => {
               if (node.dataset.later === through) return
+              if (scrollMotion.isMoving()) return
               through = node.dataset.later
+              measureGap()
               const anchor = anchors.find(({ row }) => column.contains(row))
               // The range must not be too short for the offset meanwhile: a block taller than any window, up to the layout
               // with the real height.
               unanchored(box, () => {
                 if (anchor === undefined) {
-                  offset = box.scrollTop
+                  read()
                   resize(0, true)
                 } else {
                   node.style.display = ''
@@ -530,18 +795,28 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
               }
             }
             const scrolled = () => {
+              if (scrollMotion.isMoving()) return
               // Heights are fractions of a pixel, so a scroll to the end can rest one past it. Only at 0 does the browser
-              // keep the end in view as the answer grows.
+              // keep the end in view as the answer grows. A positive offset during iOS's rubber-banding is left alone
+              // there; `rested` clamps it once the bounce ends.
               if (box.scrollTop > 0) box.scrollTop = 0
               moving = true
               follow()
-              // In the frame of the scroll itself, before it is painted.
-              if (near()) cut()
-              settle()
-              ask()
+              // In the frame of the scroll itself, before it is painted: one read of the layout, no anchors measured
+              // (they move only with a change of the rows, where `settle` takes them).
+              const pane = box.getBoundingClientRect()
+              const reserved = node.getBoundingClientRect()
+              if (reserved.top < pane.bottom + cutWithin * box.clientHeight) {
+                cut()
+                ask()
+              } else ask(pane, reserved)
             }
             let first = MessageWindow.firstRow(column)
             const windowed = new MutationObserver(() => {
+              if (scrollMotion.isMoving()) {
+                jumped()
+                return
+              }
               changed()
               // A page landing above keeps the column's height, so no resize tells: without this the rows measured against
               // stay the old ones, and are gone when the window moves up. Its space is not given up yet, so unanchored: what
@@ -562,23 +837,39 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
             // Down to the boxes' rows: an older page of a turn already drawn lands inside its box.
             windowed.observe(column, { childList: true, subtree: true })
             const resized = new ResizeObserver(() => {
+              if (scrollMotion.isMoving()) return
               follow()
               settle()
             })
             resized.observe(column)
+            resized.observe(box)
+            measureGap()
             box.addEventListener('scroll', scrolled, { passive: true })
             box.addEventListener('keydown', pressed)
             // A thread opened again on an older window: the messages after it are still to read.
+            measureGap()
             if (through !== undefined) unanchored(box, () => resize(0, true))
             settle()
             jumped()
             const rested = () => {
+              if (scrollMotion.isMoving()) return
               moving = false
+              measureGap()
+              // A fractional offset past the end is put back only now: during iOS rubber-banding a write stops the bounce.
+              if (box.scrollTop > 0) box.scrollTop = 0
+              settle()
               follow()
               cut()
               settle()
             }
+            const stopWatch = scrollMotion.watch(box, moved => {
+              if (!moved) return
+              rested()
+              Queue.offerUnsafe(queue, TimelineMessage.ScrollRested())
+            })
             const stop = () => {
+              stopWatch()
+              beforeRowChange.delete(measuredBeforeChange)
               windowed.disconnect()
               resized.disconnect()
               box.removeEventListener('scroll', scrolled)
@@ -618,6 +909,7 @@ const statusWords = {
   approval: 'Waiting for approval',
   done: 'Done',
   failed: 'Failed',
+  refused: 'Refused',
   stopped: 'Stopped',
   interrupted: 'Interrupted',
   idle: 'Not run',
@@ -628,10 +920,16 @@ const statusWords = {
  * and a row whose turn was stopped before it answered. The other states keep the dot alone, with the word for screen
  * readers.
  */
-const labelled = { idle: false, done: false, running: false, approval: true, failed: true, stopped: true, interrupted: true } satisfies Record.ReadonlyRecord<
-  ToolRow['status'],
-  boolean
->
+const labelled = {
+  idle: false,
+  done: false,
+  running: false,
+  approval: true,
+  failed: true,
+  refused: true,
+  stopped: true,
+  interrupted: true,
+} satisfies Record.ReadonlyRecord<ToolRow['status'], boolean>
 
 /** A 14 px mask glyph of a group's head and lines: they load with the timeline, not with the page's own icons. */
 const glyphBase = {
@@ -649,6 +947,7 @@ const glyphs = {
   /** DSH's process group: a list with checks (lucide `list-checks`). */
   listChecks: css.class(glyphBase, {
     maskImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 5h8'/%3E%3Cpath d='M13 12h8'/%3E%3Cpath d='M13 19h8'/%3E%3Cpath d='M3 17l2 2 4-4'/%3E%3Cpath d='M3 7l2 2 4-4'/%3E%3C/svg%3E")`,
+    '[data-phone-header="project"] &': { display: 'none' },
   }),
   /** A step's thinking (lucide `lightbulb`): the Thought rows' glyph. */
   lightbulb: css.class(glyphBase, {
@@ -854,6 +1153,9 @@ const styles = {
     flexDirection: 'column',
     gap: 0.5,
     minWidth: 0,
+    // The turn's width is definite: a wide table would otherwise size the card past the turn's end edge.
+    maxWidth: '100%',
+    boxSizing: 'border-box',
     paddingLeft: 1.5,
     borderLeftWidth: '2px',
     borderLeftStyle: 'solid',
@@ -989,6 +1291,7 @@ const styles = {
     fontWeight: 'medium',
     '&[data-status="failed"]': { color: 'danger-ink' },
     '&[data-status="approval"]': { color: 'warning-ink' },
+    '&[data-status="refused"]': { color: 'fg-muted' },
     '&[data-status="stopped"]': { color: 'fg-muted' },
     '&[data-status="interrupted"]': { color: 'fg-muted' },
   }),
@@ -1025,6 +1328,7 @@ const styles = {
     wordBreak: 'break-word',
   }),
   toolError: css.class({ color: 'danger-ink' }),
+  usedYes: css.class({ marginTop: 0.5, marginRight: 0, marginBottom: 1, marginLeft: 0, color: 'danger-ink', fontSize: 'sm', overflowWrap: 'anywhere' }),
   /** Under a message on its way: as high as the actions that take its place, so nothing moves when it is confirmed. */
   sending: css.class({
     display: 'flex',
@@ -1086,9 +1390,9 @@ const styles = {
    * remeasured and resized as pages land, and anchoring on it would move the rows it stands for.
    */
   // `clip`, not `hidden`: a hidden overflow is a scroll box of its own, and the placeholder would stick to it, off screen.
-  // `greyRoom` before it is measured: 160 px a message (`messageRoom`), at most half the screen. Literals, because the
-  // compiler reads no `${…}` in a style.
-  historyReserve: css.class({ flex: 'none', overflowAnchor: 'none', overflow: 'clip', height: 'min(calc(var(--messages-above, 0) * 160px), 50vh)' }),
+  // `greyRoom` before it is measured: 160 px a message (`messageRoom`), at most 8 screens (`historyPanes`). Literals, because
+  // the compiler reads no `${…}` in a style.
+  historyReserve: css.class({ flex: 'none', overflowAnchor: 'none', overflow: 'clip', height: 'min(calc(var(--messages-above, 0) * 160px), 800vh)' }),
   /**
    * Slack's and Vercel's placeholder for history still arriving, filling the pane (owner, 2026-12-22: "scrolling too fast
    * still gives me a white screen"). It is as tall as its bars, or as the reserved height when that is shorter, and sticks to
@@ -1334,6 +1638,18 @@ const styles = {
     _groupHover: { opacity: 1 },
     // A slot item that must stay readable without hover (a count of open comments) marks itself `data-meta-pinned`.
     '&:focus-within, &[data-last="true"], &:has([aria-expanded="true"]), &:has([data-meta-pinned])': { opacity: 1 },
+    // On a phone under the project header, a message's time and Copy take no height until the message is touched,
+    // focused or holds its keyboard (an open menu), and the newest answer keeps them; focus reveals them in place, so
+    // Tab still reaches Copy and the ⋯.
+    '[data-phone-header="project"] &': { opacity: 0, minHeight: 0, maxHeight: 0, marginTop: 0, overflow: 'hidden' },
+    '[data-phone-header="project"] &:focus-within, [data-phone-header="project"] &[data-last="true"], [data-phone-header="project"] &:active, [data-phone-header="project"] &:has([aria-expanded="true"]), [data-phone-header="project"] &:has([data-meta-pinned]), [data-phone-header="project"] [data-turn]:is(:active, :focus-within) &':
+      {
+        opacity: 1,
+        minHeight: '24px',
+        maxHeight: 'none',
+        marginTop: 0.5,
+        overflow: 'visible',
+      },
     // A slot item that belongs at the row's right end (a reading mark, `data-meta-end`) goes last, at the right on either side.
     '[data-turn="user"] > &': { justifyContent: 'flex-end', '& > :has([data-meta-end])': { marginLeft: 0 } },
     '& > :has([data-meta-end])': { order: 1, marginLeft: 'auto' },
@@ -1448,6 +1764,8 @@ const styles = {
     fontVariantNumeric: 'tabular-nums',
     '&::before, &::after': { content: '""', flex: 1, height: '1px', backgroundColor: 'border' },
   }),
+  /** The one rule that parts two threads, not two times: it reads before the quiet ones around it. */
+  sideStart: css.class({ color: 'fg', fontWeight: 'medium', '&::before, &::after': { backgroundColor: 'border-strong' } }),
   // The divider in the accent: where the reader stopped reading, not a time.
   since: css.class({
     display: 'flex',
@@ -1477,7 +1795,12 @@ const styles = {
   workingLine: css.class({ flex: '1 1 100%', order: 1, minWidth: 0 }),
   // The line's place under the last message, held whether it has something to say or not: opencode's lane, so a line
   // that comes or goes never moves the text.
-  lane: css.class({ height: '32px', phone: { height: '44px' } }),
+  lane: css.class({
+    height: '32px',
+    phone: { height: '44px' },
+    // Under the project header the line is often empty, since the review card says its own state: an empty one takes no room.
+    '[data-phone-header="project"] &': { '&:has(> [hidden]:only-child)': { height: 0 } },
+  }),
   /** A turn that has not started, in the reading colour: it is the one thing the thread has to say now. */
   inLine: css.class({ minWidth: 0, margin: 0, color: 'fg', fontSize: 'sm', fontWeight: 'medium' }),
   turnLive: css.class({
@@ -1596,6 +1919,7 @@ const styles = {
   }),
   triggerLead: css.class({ margin: 0, color: 'fg-subtle' }),
   triggerText: css.class({ margin: 0, marginTop: 1, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }),
+  foldRefused: css.class({ '&::before': { content: '"· "', color: 'fg-subtle' } }),
   foldFailed: css.class({ color: 'danger-ink', '&::before': { content: '"· "', color: 'fg-subtle' } }),
   /** DSH's group head: quiet, its words underlined (r11-img3), the same height as a tool row. */
   callsHead: css.class({
@@ -1616,12 +1940,34 @@ const styles = {
     lineHeight: 'none',
     textAlign: 'left',
     cursor: 'pointer',
-    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
+    _hover: { backgroundColor: 'bg-hover', color: 'fg', '& > [data-part="calls-label"]': { textDecoration: 'underline' } },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    '& > [data-part="calls-icon"]': { color: 'fg-subtle' },
-    '&[data-status="running"] > [data-part="calls-icon"]': { color: 'accent' },
+    '&:focus-visible > [data-part="calls-label"]': { textDecoration: 'underline' },
+    '& > [data-part="calls-icon"], & > [data-part="calls-chevron"]': { color: 'fg-subtle' },
+    '&[data-status="running"] > [data-part="calls-icon"], &[data-status="running"] > [data-part="calls-chevron"]': { color: 'accent' },
+    '&[aria-expanded="true"] > [data-part="calls-chevron"]': { transform: 'rotate(90deg)' },
   }),
-  callsLabel: css.class({ textDecoration: 'underline', textDecorationColor: 'border-strong', textUnderlineOffset: '3px' }),
+  callsChevron: css.class({
+    display: 'none',
+    flex: 'none',
+    width: '16px',
+    height: '16px',
+    backgroundColor: 'currentColor',
+    maskRepeat: 'no-repeat',
+    maskPosition: 'center',
+    maskSize: 'contain',
+    maskImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E")`,
+    transitionProperty: 'transform',
+    transitionDuration: 'fast',
+    '[data-phone-header="project"] &': { display: 'inline-flex' },
+  }),
+  callsLabel: css.class({
+    textDecoration: 'underline',
+    textDecorationColor: 'border-strong',
+    textUnderlineOffset: '3px',
+    // Under a phone's project header the tool line is quiet at rest; `callsHead` underlines it on hover or keyboard focus.
+    '[data-phone-header="project"] &': { textDecoration: 'none' },
+  }),
   /** The running call the head names, in mono like a call line; the head stays one line, so a long command is cut. */
   callsRunning: css.class({ minWidth: 0, fontFamily: 'mono', fontSize: 'xs', color: 'fg' }),
   callsDone: css.class({ flex: 'none', '&::before': { content: '"· "', color: 'fg-subtle' } }),
@@ -1729,6 +2075,16 @@ const TimelineModel = Schema.Struct({
   /** Each anchored answer's files at its revision, by message id (`vcs.paths`). */
   anchors: Schema.Record(Schema.String, AnchorRead),
   sinceFacts: SinceRead,
+  /**
+   * Answers that change how drawn rows read (chips, path tabs, the since line) while the reader's scroll moves: the
+   * rows drawn may not change until it rests (`scroll-motion.ts`), so they wait here and apply on `ScrollRested`.
+   */
+  held: Schema.Struct({
+    mentionLabels: MentionLabels,
+    threadStates: Schema.Record(Schema.String, Schema.String),
+    anchors: Schema.Record(Schema.String, AnchorRead),
+    since: Schema.NullOr(SinceRead),
+  }),
 })
 
 /** The posted answers stamped with a revision whose files nobody has read yet, each with its whole text. */
@@ -1990,6 +2346,7 @@ export const Timeline = TimelineDef.make({
       threadStates: {},
       anchors: {},
       sinceFacts: sinceFactsChannels.of($.props.panel).current(),
+      held: { mentionLabels: {}, threadStates: {}, anchors: {}, since: null },
     }),
   subscriptions: $ => {
     const unread = unlabelled($.model)
@@ -2043,8 +2400,9 @@ export const Timeline = TimelineDef.make({
     ]
   },
   update: {
-    Received: ($, { facts }) =>
-      $.model.facts.threadId === facts.threadId
+    Received: ($, { facts }) => {
+      measureBeforeRowChange()
+      return $.model.facts.threadId === facts.threadId
         ? $.evolve({ facts })
         : $.evolve({
             facts,
@@ -2054,10 +2412,18 @@ export const Timeline = TimelineDef.make({
             mentionLabels: {},
             threadStates: {},
             anchors: {},
-          }),
+          })
+    },
     Ticked: ($, { now }) => $.evolve({ now }),
-    SinceRead: ($, { since }) => $.evolve({ sinceFacts: since }),
-    RegistryChanged: ($, { version }) => $.evolve({ registry: version }),
+    SinceRead: ($, { since }) => {
+      if (scrollMotion.isMoving()) return $.evolve({ held: { ...$.model.held, since } })
+      measureBeforeRowChange()
+      return $.evolve({ sinceFacts: since })
+    },
+    RegistryChanged: ($, { version }) => {
+      measureBeforeRowChange()
+      return $.evolve({ registry: version })
+    },
     Copied: ($, { key, text, image, message }) => $.run(CopyMessage.make({ key, text, image, message })),
     CopyAnswered: ($, { key, copied }) => $.evolve({ copied: copied ? key : '' }),
     ToggledMessageMenu: ($, { key }) => $.evolve({ menu: $.model.menu === key ? '' : key }),
@@ -2072,6 +2438,20 @@ export const Timeline = TimelineDef.make({
     Discard: ($, { id }) => $.emit(TimelineEvents.Discard({ id })),
     ShowedEarlier: $ => $.emit(TimelineEvents.ShowedEarlier()),
     ShowedLater: $ => $.emit(TimelineEvents.ShowedLater()),
+    ScrollRested: $ => {
+      const { mentionLabels, threadStates, anchors, since } = $.model.held
+      if (since !== null || Object.keys(mentionLabels).length > 0 || Object.keys(threadStates).length > 0 || Object.keys(anchors).length > 0)
+        measureBeforeRowChange()
+      return $.evolve({
+        mentionLabels: { ...$.model.mentionLabels, ...mentionLabels },
+        threadStates: { ...$.model.threadStates, ...threadStates },
+        anchors: { ...$.model.anchors, ...anchors },
+        ...(since === null ? {} : { sinceFacts: since }),
+        held: { mentionLabels: {}, threadStates: {}, anchors: {}, since: null },
+      }).emit(TimelineEvents.ScrollRested())
+    },
+    HistoryMeasured: ($, { room, capacity, page, landed }) =>
+      $.emit(TimelineEvents.HistoryMeasured({ threadId: $.model.facts.threadId, opened: $.model.facts.opened, room, capacity, page, landed })),
     LeftLater: $ => $.emit(TimelineEvents.LeftLater()),
     RetriedPage: ($, { edge }) => $.emit(TimelineEvents.RetriedPage({ edge })),
     ReturnedToNewest: $ => $.emit(TimelineEvents.ReturnedToNewest()),
@@ -2112,9 +2492,22 @@ export const Timeline = TimelineDef.make({
     SentCommand: $ => $.evolve({}),
     RevealedQuote: ($, { root, text, messageId }) => $.run(RevealQuote.make({ root, text, messageId })),
     QuoteShown: $ => $.evolve({}),
-    LabeledMentions: ($, { labels }) => $.evolve({ mentionLabels: { ...$.model.mentionLabels, ...labels } }),
-    ReadThreadStates: ($, { states }) => $.evolve({ threadStates: { ...$.model.threadStates, ...states } }),
-    ReadAnchors: ($, { reads }) => $.evolve({ anchors: { ...$.model.anchors, ...reads } }),
+    QuoteNotDrawn: ($, { root, messageId }) => (messageId === '' ? $.evolve({}) : $.emit(TimelineEvents.SoughtMessage({ messageId, root }))),
+    LabeledMentions: ($, { labels }) => {
+      if (scrollMotion.isMoving()) return $.evolve({ held: { ...$.model.held, mentionLabels: { ...$.model.held.mentionLabels, ...labels } } })
+      measureBeforeRowChange()
+      return $.evolve({ mentionLabels: { ...$.model.mentionLabels, ...labels } })
+    },
+    ReadThreadStates: ($, { states }) => {
+      if (scrollMotion.isMoving()) return $.evolve({ held: { ...$.model.held, threadStates: { ...$.model.held.threadStates, ...states } } })
+      measureBeforeRowChange()
+      return $.evolve({ threadStates: { ...$.model.threadStates, ...states } })
+    },
+    ReadAnchors: ($, { reads }) => {
+      if (scrollMotion.isMoving()) return $.evolve({ held: { ...$.model.held, anchors: { ...$.model.held.anchors, ...reads } } })
+      measureBeforeRowChange()
+      return $.evolve({ anchors: { ...$.model.anchors, ...reads } })
+    },
     ToldLine: ($, { told }) => $.emit(TimelineEvents.ToldLine({ told })),
   },
   view: (h, model) => {
@@ -2626,7 +3019,9 @@ export const Timeline = TimelineDef.make({
       // so the row keeps its one-line state and names the call only to a screen reader.
       const waiting = row.status === 'approval'
       // A failed call says why in one line: the command is the summary, the error follows it without a press.
-      const failedLine = row.status === 'failed' ? TimelineRead.shortError(row.result?.output) : ''
+      // A change that failed after the person's yes says all of it under the row: they have to read it to the end.
+      const usedYesError = TimelineRead.usedYesError(row)
+      const failedLine = (row.status === 'failed' || row.status === 'refused') && usedYesError === '' ? TimelineRead.shortError(row.result?.output) : ''
       const head = h.button
         .attr('type', 'button')
         .class(styles.toolHead)
@@ -2665,7 +3060,7 @@ export const Timeline = TimelineDef.make({
             ? []
             : [
                 h.span
-                  .class(classes(styles.toolResult, styles.toolError, truncate))
+                  .class(classes(styles.toolResult, row.status === 'failed' && styles.toolError, truncate))
                   .attr('data-part', 'tool-error')
                   .attr('data-tip', failedLine)
                   .children(failedLine),
@@ -2729,6 +3124,7 @@ export const Timeline = TimelineDef.make({
                   .attr('data-part', 'tool-meta')
                   .children(...meta),
               ),
+          ...(usedYesError === '' ? [] : [h.p.class(styles.usedYes).attr('data-part', 'used-yes').children(usedYesError)]),
           open
             ? h.div
                 .attr('id', bodyId)
@@ -2774,6 +3170,7 @@ export const Timeline = TimelineDef.make({
     const callsView = (group: Extract<Item, { _tag: 'Calls' }>, sole = false) => {
       const bodyId = id(`calls-${group.key}`)
       const failed = group.calls.filter(call => call.status === 'failed').length
+      const refused = group.calls.filter(call => call.status === 'refused').length
       const lineOf = (call: (typeof group.calls)[number]) => {
         const view = pageRegistry.of().toolView(TimelineRead.kernelTool(call.tool))
         const summary = view === undefined ? Format.summarizeInput(call.input) : ToolViews.summary(view, call)
@@ -2781,7 +3178,8 @@ export const Timeline = TimelineDef.make({
         const titled = view?.title === 'summary' && summary !== ''
         const command = commandOf(view, call.input)
         const metaSlot = TimelineTools.metaSlot(call.tool)
-        const failedError = call.status === 'failed' ? TimelineRead.shortError(call.result?.output) : ''
+        const unmet = call.status === 'failed' || call.status === 'refused'
+        const failedError = unmet ? TimelineRead.shortError(call.result?.output) : ''
         const meta = slotItems(h, {
           slot: metaSlot,
           params: { threadId: facts.threadId, callId: call.callId, tool: call.tool, at: String(call.at), status: call.status, place: 'line' },
@@ -2816,13 +3214,13 @@ export const Timeline = TimelineDef.make({
                             .children(command === undefined ? summary : CommandLines.inline(h, command.command)),
                         ]),
                   ]),
-              ...(call.status === 'failed' && view?.outcome !== 'meta'
+              ...(unmet && view?.outcome !== 'meta'
                 ? [
                     h.span
-                      .class(classes(styles.callFailed, truncate))
+                      .class(classes(call.status === 'failed' ? styles.callFailed : styles.callText, truncate))
                       .attr('data-part', 'call-failed')
-                      .attr('data-tip', failedError === '' ? 'Failed' : failedError)
-                      .children(failedError === '' ? 'Failed' : `Failed · ${failedError}`),
+                      .attr('data-tip', failedError === '' ? statusWords[call.status] : failedError)
+                      .children(failedError === '' ? statusWords[call.status] : `${statusWords[call.status]} · ${failedError}`),
                   ]
                 : []),
               ...(meta.length === 0
@@ -2899,6 +3297,7 @@ export const Timeline = TimelineDef.make({
               .attr('aria-controls', bodyId)
               .on('click', TimelineMessage.ToggledCalls({ callId: group.calls[0]?.callId ?? '' }))
               .children(
+                h.span.class(styles.callsChevron).attr('data-part', 'calls-chevron').attr('aria-hidden', 'true'),
                 h.span.class(glyphs.listChecks).attr('data-part', 'calls-icon').attr('aria-hidden', 'true'),
                 ...(running === undefined
                   ? [h.span.class(styles.callsLabel).children(callsLabel(group.calls))]
@@ -2909,6 +3308,7 @@ export const Timeline = TimelineDef.make({
                         .children(h.span.class(textShimmer).attr('data-shimmer', '').children('Running'), ` ${runningWords}`),
                       settled.length === 0 ? null : h.span.class(styles.callsDone).children(`${String(settled.length)} done`),
                     ]),
+                ...(refused === 0 ? [] : [h.span.class(styles.foldRefused).children(`${refused} refused`)]),
                 ...(failed === 0 ? [] : [h.span.class(styles.foldFailed).children(`${failed} failed`)]),
               ),
             group.open
@@ -3395,6 +3795,14 @@ export const Timeline = TimelineDef.make({
           if (item.after !== undefined && !TimelineRead.divides(item.after, at)) return []
           return [h.p.key(item.key).class(styles.divider).attr('data-part', 'divider').children(dividerOf(at, model.now))]
         },
+        SideStart: item => [
+          h.p
+            .key(item.key)
+            .class(classes(styles.divider, styles.sideStart))
+            .attr('data-part', 'side-start')
+            .attr('role', 'separator')
+            .children('Side chat starts here'),
+        ],
         Since: item => [
           h.p
             .key(item.key)
@@ -3496,6 +3904,7 @@ export const Timeline = TimelineDef.make({
                 `Worked for ${TextKit.duration({ millis: item.ms })}`,
                 ...(item.count === 0 ? [] : [TextKit.plural({ count: item.count, one: 'tool call' })]),
               ].join(' · '),
+              ...(item.refused === 0 ? [] : [h.span.class(styles.foldRefused).attr('data-part', 'fold-refused').children(`${item.refused} refused`)]),
               ...(item.failed === 0 ? [] : [h.span.class(styles.foldFailed).attr('data-part', 'fold-failed').children(`${item.failed} failed`)]),
             ),
         ],
@@ -3700,16 +4109,20 @@ export const Timeline = TimelineDef.make({
                   ),
               ]
             }),
-            ...(facts.later === null || facts.landing
+            // While a jump lands, the mark holds its line without watching for the end: a mark that came in after the
+            // landing would push every row above it, the one the reader jumped to included.
+            ...(facts.later === null
               ? []
-              : [
-                  h.div
-                    .key(`later:${String(facts.opened)}:${String(facts.later)}`)
-                    .attr('data-part', 'timeline-later')
-                    .attr('aria-hidden', 'true')
-                    .class(styles.earlier)
-                    .onMount(reachEnd),
-                ]),
+              : facts.landing
+                ? [h.div.key('later:landing').attr('data-part', 'timeline-later').attr('aria-hidden', 'true').class(styles.earlier)]
+                : [
+                    h.div
+                      .key(`later:${String(facts.opened)}:${String(facts.later)}`)
+                      .attr('data-part', 'timeline-later')
+                      .attr('aria-hidden', 'true')
+                      .class(styles.earlier)
+                      .onMount(reachEnd),
+                  ]),
             // Always there, empty: it measures the rows before the first ones below the reader are let go.
             h.div
               .key(`later-reserve:${facts.threadId}`)

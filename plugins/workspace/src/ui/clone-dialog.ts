@@ -3,6 +3,7 @@ import { Html } from '@effect/ui/html'
 import { Popover } from '@effect/ui-kit'
 import { css } from '@notrecode/design/css'
 import { anchoredPanel } from '@notrecode/web-plugin/anchored-panel'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, inlineError, phoneTargets, truncate } from '@notrecode/web-plugin/design'
@@ -97,7 +98,7 @@ const progressOf = (host: string, destination: string) =>
   Stream.unwrap(
     KernelClient.use(client =>
       Effect.succeed(
-        Stream.tick('500 millis').pipe(
+        PageVisibility.poll('500 millis').pipe(
           Stream.mapEffect(() =>
             HostCall.typed(client, host, projectsCloneProgress, { destination }).pipe(
               Effect.map(answer => CloneDialogMessage.Progressed({ progress: answer.progress })),

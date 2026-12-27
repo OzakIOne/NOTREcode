@@ -48,6 +48,8 @@ import { patchView } from './patch-view.ts'
 import { dragTypes, RevisionRow } from './revision-rows.ts'
 import { Rewrite, RewriteConfirm, type RewritePreview } from './rewrite-confirm.ts'
 import { TextKit } from '@notrecode/runtime-contracts/text'
+import { PullRequestRow as PullRequestRowSchema, vcsLastFetch, vcsPullRequestOverview } from '../repository-pull-request-contracts.ts'
+import { pullRequestNumberOf } from './revision-pull-requests.ts'
 
 /**
  * The VCS graph (owner round 4, item 11; named for no one tool in round 12): DSH's Jujutsu page for a git or jj
@@ -99,6 +101,8 @@ const Log = Schema.Struct({
   landedHidden: Schema.optionalKey(Schema.Int),
   landmarks: Schema.Array(VcsLandmark),
   checkout: VcsCheckout,
+  /** The thread's workspace folder when it was removed and the graph read its project instead; null otherwise. */
+  workspaceRemoved: Schema.NullOr(Schema.String),
 })
 type Log = typeof Log.Type
 
@@ -135,6 +139,14 @@ type Write = typeof Write.Type
 export const VcsHistoryMessage = UiSchema.TaggedEnum({
   Loaded: { log: Log, now: Schema.Number },
   LoadFailed: { problem: Problem },
+  /** `vcs.lastFetch` answered for `root`; `at` is null when the repository never fetched. */
+  LastFetchLoaded: { root: Schema.String, at: Schema.NullOr(Schema.Int) },
+  /** `vcs.lastFetch` failed for `root`: the graph stays and the fetch line stays unknown (absent unless one was known). */
+  LastFetchFailed: { root: Schema.String },
+  /** `vcs.pullRequest.overview` answered for `root`: the rows that carry a `#N` chip on their revisions. */
+  PullRequestsLoaded: { root: Schema.String, rows: Schema.Array(PullRequestRowSchema) },
+  /** `vcs.pullRequest.overview` failed for `root`: the graph stays and no chip is claimed. */
+  PullRequestsFailed: { root: Schema.String },
   RootsLoaded: { roots: Schema.Array(RootOption), serverProject: Schema.NullOr(Schema.String) },
   ClickedRefresh: {},
   /** A pick in the repository picker: a root, or `follow` to follow the thread again. */
@@ -184,6 +196,8 @@ export const VcsHistoryMessage = UiSchema.TaggedEnum({
     focused: Schema.String,
     /** The page's project scope as the panel opened (`ScopedProject`): absent while it is off. */
     scoped: Schema.optionalKey(Schema.String),
+    /** Opened on a project page's History tab (`params.project`): the root is pinned and page scope is ignored. */
+    pinned: Schema.optionalKey(Schema.Boolean),
     /** The layout's bubble projects as the panel opened (`data-layout-projects`): absent while it names none. */
     view: Schema.optionalKey(Schema.Array(Schema.String)),
   },
@@ -276,6 +290,57 @@ export class LoadLog extends Command.Service<LoadLog>()('vcs-history/LoadLog', {
   )
 }
 
+/** How long a log's pull request chips may reuse the forge answer, so re-reading the same root does not call it again. */
+const pullRequestsMaxAge = 60_000
+
+/**
+ * When the repository last fetched (`vcs.lastFetch`), as its own read: a slow or failing fetch read never holds up or
+ * drops the revision graph. `root` answers whose read it was, so a stale answer for another root is ignored.
+ */
+export class LoadLastFetch extends Command.Service<LoadLastFetch>()('vcs-history/LoadLastFetch', {
+  args: { root: Schema.String },
+  success: VcsHistoryMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ root }: { readonly root: string }) =>
+        client.invoke(vcsLastFetch, { root }).pipe(
+          Effect.match({
+            onSuccess: answer => VcsHistoryMessage.LastFetchLoaded({ root: answer.root, at: answer.at }),
+            onFailure: () => VcsHistoryMessage.LastFetchFailed({ root }),
+          }),
+        )
+    }),
+  )
+}
+
+/**
+ * The repository's pull requests, for the `#N` chip on their revisions, as its own read: a refusal or failure leaves
+ * the graph and claims no chip. The answer may come from the forge cache while it is fresh.
+ */
+export class LoadLogPullRequests extends Command.Service<LoadLogPullRequests>()('vcs-history/LoadLogPullRequests', {
+  args: { root: Schema.String },
+  success: VcsHistoryMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ root }: { readonly root: string }) =>
+        client.invoke(vcsPullRequestOverview, { root, state: 'all', maxAge: pullRequestsMaxAge }).pipe(
+          Effect.match({
+            onSuccess: answer => VcsHistoryMessage.PullRequestsLoaded({ root: answer.root, rows: [...answer.rows] }),
+            onFailure: () => VcsHistoryMessage.PullRequestsFailed({ root }),
+          }),
+        )
+    }),
+  )
+}
+
 /** The page's project scope as `Opened` carries it: absent while scope is off. */
 const scopedField = (scoped: string | undefined) => (scoped === undefined ? {} : { scoped })
 
@@ -292,17 +357,17 @@ export class ReadOpening extends Command.Service<ReadOpening>()('vcs-history/Rea
       const instance = yield* instanceId
 
       const opened = vcsUrl.read.pipe(Effect.provideService(IslandInstance, IslandInstance.of({ id: instance })))
+      const project = params['project'] ?? ''
       return () =>
         Effect.map(opened, url =>
           VcsHistoryMessage.Opened({
             revision: params['revision'] ?? '',
             thread: params['threadId'] ?? '',
-            pick: url.root,
+            pick: project === '' ? url.root : project,
             query: url.q,
             landed: url.landed,
             focused: focused.current(),
-            ...scopedField(scope.current()),
-            ...viewField(pageScope.layoutProjects()),
+            ...(project === '' ? { ...scopedField(scope.current()), ...viewField(pageScope.layoutProjects()) } : { pinned: true }),
           }),
         )
     }),
@@ -388,29 +453,36 @@ export class ReadPatch extends Command.Service<ReadPatch>()('vcs-history/ReadPat
   )
 }
 
+interface Place {
+  readonly root: string
+  readonly thread?: string
+}
+/** The repository a write goes to, and the thread the panel reads it for: whoever may steer that thread may write there. */
+const placeOf = (root: string, thread: string): Place => (thread === '' ? { root } : { root, thread })
+
 /** A menu pick or a drop, run as its `vcs.*` write; the answer is what jj printed, or why it refused. */
 export class RunRewrite extends Command.Service<RunRewrite>()('vcs-history/RunRewrite', {
-  args: { root: Schema.String, rewrite: Rewrite },
+  args: { root: Schema.String, thread: Schema.String, rewrite: Rewrite },
   success: VcsHistoryMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
 
-      const run = (root: string, rewrite: Rewrite) =>
+      const run = (place: Place, rewrite: Rewrite) =>
         Match.valueTags(rewrite, {
-          Describe: describe => client.invoke(vcsDescribe, { root, revision: describe.revision, message: describe.message }),
-          Edit: edit => client.invoke(vcsEdit, { root, revision: edit.revision }),
-          New: created => client.invoke(vcsNew, { root, revision: created.revision }),
-          Duplicate: duplicate => client.invoke(vcsDuplicate, { root, revision: duplicate.revision }),
-          Revert: revert => client.invoke(vcsRevert, { root, revision: revert.revision }),
-          Abandon: abandon => client.invoke(vcsAbandon, { root, revision: abandon.revision, confirm: true }),
-          Rebase: rebase => client.invoke(vcsRebase, { root, revision: rebase.revision, onto: rebase.onto, what: rebase.what }),
-          Bookmark: bookmark => client.invoke(vcsBookmarkSet, { root, name: bookmark.name, revision: bookmark.revision }),
-          Tag: tag => client.invoke(vcsTagSet, { root, name: tag.name, revision: tag.revision }),
+          Describe: describe => client.invoke(vcsDescribe, { ...place, revision: describe.revision, message: describe.message }),
+          Edit: edit => client.invoke(vcsEdit, { ...place, revision: edit.revision }),
+          New: created => client.invoke(vcsNew, { ...place, revision: created.revision }),
+          Duplicate: duplicate => client.invoke(vcsDuplicate, { ...place, revision: duplicate.revision }),
+          Revert: revert => client.invoke(vcsRevert, { ...place, revision: revert.revision }),
+          Abandon: abandon => client.invoke(vcsAbandon, { ...place, revision: abandon.revision, confirm: true }),
+          Rebase: rebase => client.invoke(vcsRebase, { ...place, revision: rebase.revision, onto: rebase.onto, what: rebase.what }),
+          Bookmark: bookmark => client.invoke(vcsBookmarkSet, { ...place, name: bookmark.name, revision: bookmark.revision }),
+          Tag: tag => client.invoke(vcsTagSet, { ...place, name: tag.name, revision: tag.revision }),
         })
-      return ({ root, rewrite }: { readonly root: string; readonly rewrite: Rewrite }) =>
-        run(root, rewrite).pipe(
+      return ({ root, thread, rewrite }: { readonly root: string; readonly thread: string; readonly rewrite: Rewrite }) =>
+        run(placeOf(root, thread), rewrite).pipe(
           Effect.map(written => VcsHistoryMessage.Rewrote({ output: written.output })),
           Effect.catch(error => Effect.succeed(VcsHistoryMessage.RewriteFailed({ problem: problemOf(error) }))),
         )
@@ -436,18 +508,21 @@ export class CopyId extends Command.Service<CopyId>()('vcs-history/CopyId', { ar
 }
 
 /** Fetch, Push or Undo, on the repository the log read: each a write the person asked for by pressing its button. */
-export class RunWrite extends Command.Service<RunWrite>()('vcs-history/RunWrite', { args: { write: Write, root: Schema.String }, success: VcsHistoryMessage }) {
+export class RunWrite extends Command.Service<RunWrite>()('vcs-history/RunWrite', {
+  args: { write: Write, root: Schema.String, thread: Schema.String },
+  success: VcsHistoryMessage,
+}) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
 
-      const invoke = (write: Write, root: string) => {
-        if (write === 'fetch') return client.invoke(vcsFetch, { root })
-        if (write === 'push') return client.invoke(vcsPush, { root, confirm: true })
-        return client.invoke(vcsUndo, { root })
+      const invoke = (write: Write, place: Place) => {
+        if (write === 'fetch') return client.invoke(vcsFetch, place)
+        if (write === 'push') return client.invoke(vcsPush, { ...place, confirm: true })
+        return client.invoke(vcsUndo, place)
       }
-      return ({ write, root }: { readonly write: Write; readonly root: string }) =>
-        invoke(write, root).pipe(
+      return ({ write, root, thread }: { readonly write: Write; readonly root: string; readonly thread: string }) =>
+        invoke(write, placeOf(root, thread)).pipe(
           Effect.map(written => VcsHistoryMessage.Wrote({ write, output: written.output })),
           Effect.catch(error => Effect.succeed(VcsHistoryMessage.WriteFailed({ problem: problemOf(error) }))),
         )
@@ -698,6 +773,7 @@ const styles = {
     overflowWrap: 'anywhere',
   }),
   hint: css.class({ margin: 0, paddingInline: 1.5, fontFamily: 'mono', fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
+  fetched: css.class({ margin: 0, paddingInline: 1.5, paddingBlock: 0.25, color: 'fg-muted', fontSize: 'xs' }),
   list: css.class({ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', margin: 0, padding: 0, listStyle: 'none' }),
   item: css.class({ display: 'flex', flexDirection: 'column' }),
   row: css.class({
@@ -863,6 +939,8 @@ const VcsHistoryModel = Schema.Struct({
    * the picker; `''` (All) names no one repository, so the panel follows its thread with the picker hidden.
    */
   scoped: Schema.NullOr(Schema.String),
+  /** Opened on a project page's History tab: its `project` param pins the root and page scope is ignored. */
+  pinned: Schema.Boolean,
   /** The layout's bubble projects (VP12, VP18): the picker offers only these; `null` when the layout names none. */
   layoutProjects: Schema.NullOr(Schema.Array(Schema.String)),
   /** The panel's own thread (`threadId`), `''` for one that follows the focused thread. */
@@ -876,6 +954,11 @@ const VcsHistoryModel = Schema.Struct({
   log: Schema.NullOr(Log),
   /** When the log was read: every row's age is measured from it, so a redraw never changes one. */
   now: Schema.Number,
+  /** When the repository last fetched (`vcs.lastFetch`), `null` when it never did; `fetchedKnown` is false before one read. */
+  fetchedAt: Schema.NullOr(Schema.Int),
+  fetchedKnown: Schema.Boolean,
+  /** The repository's pull requests, for the `#N` chip on their revisions. */
+  pulls: Schema.Array(PullRequestRowSchema),
   roots: Schema.Array(RootOption),
   loading: Schema.Boolean,
   problem: Schema.NullOr(Problem),
@@ -1145,6 +1228,7 @@ const detailView = VcsHistoryDef.fragment((h, model: VcsHistoryModel, revision: 
 const rowView = VcsHistoryDef.fragment((h, model: VcsHistoryModel, revision: VcsRevision, tabbable: boolean) => {
   const movable = model.log?.vcs === 'jj' && !revision.immutable
   const selected = model.selected === revision.changeId
+  const pullRequest = pullRequestNumberOf(revision, model.pulls)
   return h.li
     .key(revision.commitId)
     .attr('data-vcs-revision', revision.changeId)
@@ -1187,7 +1271,11 @@ const rowView = VcsHistoryDef.fragment((h, model: VcsHistoryModel, revision: Vcs
           RevisionRow.graph(h, revision, { stubs: model.showLanded || model.revset.trim() !== '' }),
           h.span.class(styles.body).children(
             // Local bookmarks (git: branches) and tags drag onto another row on either tool.
-            RevisionRow.badges(h, revision, { draggable: model.log !== null, noun: refNoun(model.log?.vcs ?? 'jj') }),
+            RevisionRow.badges(h, revision, {
+              draggable: model.log !== null,
+              noun: refNoun(model.log?.vcs ?? 'jj'),
+              ...(pullRequest === undefined ? {} : { pullRequest }),
+            }),
             RevisionRow.summary(h, revision),
             h.span
               .attr('data-age', '')
@@ -1263,6 +1351,12 @@ interface MenuEntry {
  */
 const rowMenuEntries = (log: Log, revision: VcsRevision): ReadonlyArray<ReadonlyArray<MenuEntry>> => {
   const entry = (value: string, label: string, disabled = false): MenuEntry => ({ value, label, disabled })
+  // The project stands in for a removed workspace's reads alone: it is never rewritten from here.
+  if (standsInForReads(log))
+    return [
+      [entry('full-diff', 'Show full diff'), entry('focus', 'Focus history leading here')],
+      [entry('copy', log.vcs === 'git' ? 'Copy commit ID' : 'Copy revision ID')],
+    ]
   if (log.vcs === 'git') {
     if (revision.changeId === uncommittedId) return [[entry('full-diff', 'Show full diff')]]
     return [
@@ -1356,7 +1450,14 @@ const rowMenu = VcsHistoryDef.fragment((h, model: VcsHistoryModel) => {
 })
 
 const writeLabel = { fetch: 'Fetch', push: 'Push', undo: 'Undo' } satisfies Record<Write, string>
-const writesFor = (vcs: VcsKind | undefined): ReadonlyArray<Write> => (vcs === 'git' ? ['fetch', 'push'] : ['fetch', 'push', 'undo'])
+
+/**
+ * The graph reads the thread's project because its workspace folder was removed (owner ask00050): the project stands in
+ * for reads alone, so no write is offered here and the server refuses one aimed at it.
+ */
+const standsInForReads = (log: Log | null): boolean => log !== null && log.workspaceRemoved !== null
+
+const writesFor = (log: Log | null): ReadonlyArray<Write> => (standsInForReads(log) ? [] : log?.vcs === 'git' ? ['fetch', 'push'] : ['fetch', 'push', 'undo'])
 const isWrite = Schema.is(Write)
 
 /**
@@ -1377,7 +1478,7 @@ interface ActionItem {
 }
 
 const actionsMenu = VcsHistoryDef.fragment((h, model: VcsHistoryModel) => {
-  const writes = writesFor(model.log?.vcs)
+  const writes = writesFor(model.log)
   const disabled = model.writing !== null || model.log === null
   const hidden = landedHiddenLabel(model)
   const landedLabel = model.showLanded ? 'Hide landed revisions' : `Show landed revisions${hidden === '' ? '' : ` (${hidden} hidden)`}`
@@ -1525,6 +1626,7 @@ const toolbar = VcsHistoryDef.fragment((h, model: VcsHistoryModel) => {
     h.div.class(styles.scope).children(
       // While the page's project scope is on, the rail's bubbles choose the repository: no picker of its own (VP7).
       model.scoped === null &&
+        !model.pinned &&
         h.span
           .class(styles.picker)
           .attr('data-vcs-source', picked !== null ? 'pick' : onServerProject(model) ? 'server-project' : 'thread')
@@ -1553,7 +1655,7 @@ const toolbar = VcsHistoryDef.fragment((h, model: VcsHistoryModel) => {
           .children(log.vcs),
     ),
     h.div.class(styles.actions).children(
-      ...writesFor(log?.vcs).map(writeButton),
+      ...writesFor(log).map(writeButton),
       Button(h, { props: { type: 'button', disabled: model.loading }, onPress: VcsHistoryMessage.ClickedRefresh() })
         .attr('data-vcs-action', 'refresh')
         .attr('aria-label', 'Refresh')
@@ -1761,7 +1863,9 @@ const droppedChange = (log: Log, onto: string, data: Readonly<Record<string, str
 
 /** Runs one rewrite, once at a time: a second pick while jj works waits for its answer. */
 const rewrite = (step: Step, root: string, change: Rewrite): Step =>
-  step.model.rewriting ? step : step.evolve({ rewriting: true, notice: '', problem: null }).run(RunRewrite.make({ root, rewrite: change }))
+  step.model.rewriting
+    ? step
+    : step.evolve({ rewriting: true, notice: '', problem: null }).run(RunRewrite.make({ root, thread: targetOf(step.model)?.thread ?? '', rewrite: change }))
 
 /**
  * A rewrite that moves history waits under its row as DSH's inline confirm, its verb focused so Enter confirms and
@@ -1839,6 +1943,7 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
     $.set({
       root: null,
       scoped: null,
+      pinned: false,
       layoutProjects: null,
       ownThread: '',
       followed: '',
@@ -1846,6 +1951,9 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
       opened: false,
       log: null,
       now: 0,
+      fetchedAt: null,
+      fetchedKnown: false,
+      pulls: [],
       roots: [],
       loading: true,
       problem: null,
@@ -1879,17 +1987,32 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
   update: {
     Loaded: ($, { log, now }) => {
       const selected = log.revisions.some(revision => revision.changeId === $.model.selected) ? $.model.selected : null
+      const rootChanged = $.model.log?.root !== log.root
       // The tab keeps the kind's own title (VCS graph): the header's badge names the tool. A layout saved while this panel
       // named its tab "Jujutsu" (before owner round 12) still holds that title: the first read hands the kind's back.
-      const evolved = $.evolve({ log, now, loading: false, problem: null, selected, detail: selected === null ? null : $.model.detail })
+      const evolved = $.evolve({
+        log,
+        now,
+        ...(rootChanged ? { fetchedAt: null, fetchedKnown: false, pulls: [] } : {}),
+        loading: false,
+        problem: null,
+        selected,
+        detail: selected === null ? null : $.model.detail,
+      })
       const next = $.model.log === null ? evolved.emit(IslandEvents.TitleChanged({ title: '' })) : evolved
-      return $.model.focus === '' ? next : focusOn(next, $.model.focus)
+      const after = $.model.focus === '' ? next : focusOn(next, $.model.focus)
+      return after.run(LoadLastFetch.make({ root: log.root }), LoadLogPullRequests.make({ root: log.root }))
     },
-    Opened: ($, { revision, thread, pick, query, landed, focused, scoped, view }) =>
+    LastFetchLoaded: ($, { root, at }) => (root === $.model.log?.root ? $.evolve({ fetchedAt: at, fetchedKnown: true }) : $.evolve({})),
+    LastFetchFailed: $ => $.evolve({}),
+    PullRequestsLoaded: ($, { root, rows }) => (root === $.model.log?.root ? $.evolve({ pulls: [...rows] }) : $.evolve({})),
+    PullRequestsFailed: $ => $.evolve({}),
+    Opened: ($, { revision, thread, pick, query, landed, focused, scoped, pinned, view }) =>
       reading(
         $.evolve({
           opened: true,
           scoped: scoped ?? null,
+          pinned: pinned === true,
           layoutProjects: view ?? null,
           focus: revision,
           ownThread: thread,
@@ -1908,6 +2031,7 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
       return reading(next.evolve(moved))
     },
     ScopedProject: ($, { project }) => {
+      if ($.model.pinned) return $.evolve({})
       const scoped = project ?? null
       if (scoped === $.model.scoped) return $.evolve({})
       const next = $.evolve({ scoped })
@@ -1933,6 +2057,7 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
       const landedChanged = showLanded !== $.model.showLanded
       const searched = $.evolve({ query: q, searching: q !== '' || $.model.searching, showLanded })
       if (!$.model.opened) return searched
+      if ($.model.pinned) return landedChanged ? reading(searched) : searched
       if (picked !== $.model.root) return reading(searched.evolve({ ...moved, root: picked }))
       return landedChanged ? reading(searched) : searched
     },
@@ -1974,7 +2099,9 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
       if (root === undefined || $.model.writing !== null) return $.evolve({ actionsOpen: false })
       // Push reaches everyone with access to the remote: it asks once before anything leaves the machine.
       if (write === 'push' && !$.model.confirmingPush) return $.evolve({ actionsOpen: false, confirmingPush: true, notice: '' })
-      return $.evolve({ actionsOpen: false, writing: write, confirmingPush: false, notice: '', problem: null }).run(RunWrite.make({ write, root }))
+      return $.evolve({ actionsOpen: false, writing: write, confirmingPush: false, notice: '', problem: null }).run(
+        RunWrite.make({ write, root, thread: targetOf($.model)?.thread ?? '' }),
+      )
     },
     CancelledPush: $ => $.evolve({ confirmingPush: false }),
     Wrote: ($, { write, output }) => reading($.evolve({ writing: null, notice: output === '' ? `${writeLabel[write]} done` : output })),
@@ -2017,6 +2144,8 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
       const closed = $.evolve({ rowMenu: null })
       const revision = log?.revisions.find(each => each.changeId === changeId)
       if (log === null || revision === undefined) return closed
+      // A removed workspace leaves the project to reads: a write never starts on what stands in for it.
+      if (standsInForReads(log) && !['full-diff', 'focus', 'copy'].includes(action)) return closed
       const added = revisionEntries(log, revision).find(entry => entry.value === action)
       if (added !== undefined) return closed.emit(IslandEvents.RunCommand(pageMenuItems.runArgs(added)))
       return rowAction(closed, log.root, revision, action)
@@ -2041,7 +2170,7 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
     Dropped: ($, { changeId, data }) => {
       const log = $.model.log
       const step = $.evolve({ dropOver: null })
-      if (log === null) return step
+      if (log === null || standsInForReads(log)) return step
       const change = droppedChange(log, changeId, data)
       return change === null ? step : ask(step, log.root, change)
     },
@@ -2130,6 +2259,19 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
               problem.hint === '' ? false : h.p.attr('data-vcs-hint', '').class(styles.hint).children(problem.hint),
             ],
         model.notice === '' ? [] : h.p.attr('role', 'status').attr('data-vcs-notice', '').class(styles.status).children(model.notice),
+        // One plain line, no button: the project's graph instead of an error about a folder that is gone (ask00050).
+        log === null || log.workspaceRemoved === null
+          ? []
+          : h.p
+              .attr('role', 'status')
+              .attr('data-vcs-removed', log.workspaceRemoved)
+              .class(styles.status)
+              .children("This thread's workspace folder was removed, so this is the project's graph."),
+        model.fetchedKnown &&
+          h.p
+            .attr('data-vcs-fetched', model.fetchedAt === null ? 'never' : 'fetched')
+            .class(styles.fetched)
+            .children(model.fetchedAt === null ? 'never fetched' : `Fetched ${TextKit.age({ now: model.now, at: model.fetchedAt, style: 'detail' })}`),
         chipsRow(h, model),
         fields(h, model),
         model.picking !== null &&
@@ -2209,6 +2351,8 @@ export const VcsHistory = VcsHistoryNoDeps.pipe(
   Component.provide(
     [
       LoadLog.layer,
+      LoadLastFetch.layer,
+      LoadLogPullRequests.layer,
       LoadRoots.layer,
       ReadOpening.layer.pipe(Layer.provide([FocusedThread.layer, ScopedProject.layer])),
       ShowRevision.layer,

@@ -10,8 +10,10 @@ import type { KernelClient } from './client.ts'
 export interface PageSettings {
   /** The values of `keys` now and after each change to one of them; an unset key is its default. */
   readonly follow: (keys: ReadonlyArray<string>) => Stream.Stream<ReadonlyArray<Schema.Json | undefined>, never, KernelClient>
-  /** One thread-scoped setting (`config.get`), `undefined` when the thread never set it. */
+  /** One setting as it holds for a thread (`config.get`): its own value, else the installation's, else the default. */
   readonly thread: (options: { readonly thread: string; readonly key: string }) => Effect.Effect<Schema.Json | undefined, unknown, KernelClient>
+  /** Whether the thread itself sets it, rather than taking the installation's value or the default. */
+  readonly threadSets: (options: { readonly thread: string; readonly key: string }) => Effect.Effect<boolean, unknown, KernelClient>
   /** Writes one thread-scoped setting (`config.set`). */
   readonly setThread: (options: { readonly thread: string; readonly key: string; readonly value: Schema.Json }) => Effect.Effect<void, unknown, KernelClient>
   /** Takes one thread-scoped setting back out (`config.unset`), so the thread reads the default again. */
@@ -23,6 +25,7 @@ export interface PageSettings {
 const empty: PageSettings = {
   follow: () => Stream.empty,
   thread: () => Effect.succeed(undefined),
+  threadSets: () => Effect.succeed(false),
   setThread: () => Effect.void,
   unsetThread: () => Effect.void,
   setInstallation: () => Effect.void,

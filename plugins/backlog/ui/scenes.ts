@@ -55,6 +55,7 @@ const item = (input: {
   readonly estimate?: number
   readonly dueOn?: string
   readonly parent?: string
+  readonly project?: string
   readonly assignee?: Item['assignee']
   readonly updatedAt?: number
   readonly createdAt?: number
@@ -67,6 +68,7 @@ const item = (input: {
   tags: [...(input.tags ?? [])],
   assignee: input.assignee ?? (input.claim === undefined || input.claim === null ? null : input.claim.holder),
   parent: input.parent ?? null,
+  project: input.project ?? null,
   attention: input.attention ?? 'none',
   attentionNote: input.attentionNote ?? null,
   links: [...(input.links ?? [])],

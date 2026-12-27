@@ -22,7 +22,10 @@ export const followSettingReads = (client: TransportClient) =>
     Effect.ignore,
   )
 
-/** One read now and one after each `web.*` change; another plugin's setting reads nothing. */
+/**
+ * One read now, one after each `web.*` change and one when the plugins are reloaded: a preset, a pack or an edited file
+ * writes the configuration whole and announces no key. Another plugin's announced setting reads nothing.
+ */
 const follow = (client: TransportClient): Stream.Stream<WebSettings> =>
   Stream.unwrap(
     configContracts.pipe(
@@ -30,7 +33,7 @@ const follow = (client: TransportClient): Stream.Stream<WebSettings> =>
         const read = client
           .invoke(contracts.configGet, { plugin: 'web' })
           .pipe(Effect.map((result): WebSettings => new Map(result.settings.map(setting => [setting.key, setting.value]))))
-        const webChanges = changeSignals({ settings: key => key.startsWith('web.') }).pipe(Stream.provideService(KernelClient, client))
+        const webChanges = changeSignals({ settings: key => key.startsWith('web.'), reloads: true }).pipe(Stream.provideService(KernelClient, client))
         // A failed read keeps the last values.
         return Stream.concat(Stream.make(undefined), webChanges).pipe(Stream.flatMap(() => Stream.fromEffect(read).pipe(Stream.catch(() => Stream.empty))))
       }),
@@ -100,13 +103,16 @@ export const followWebSettings = (keys: ReadonlyArray<string>): Stream.Stream<Re
 // What a plugin's panel reads of the same settings (`@notrecode/web-plugin/page-settings`): the `web.*` values it follows,
 // and one thread's setting (a thread's model route) as Settings stores it. A plugin may not depend on `config`
 // (`config → plugin-manager → threads` is a cycle), and the panel moves into `plugins/threads` (`4f-panel`).
+const threadSetting = (options: { readonly thread: string; readonly key: string }) =>
+  configContracts.pipe(
+    Effect.flatMap(contracts => KernelClient.use(client => client.invoke(contracts.configGet, { thread: options.thread, key: options.key }))),
+    Effect.map(result => result.settings[0]),
+  )
+
 pageSettings.provide({
   follow: followWebSettings,
-  thread: options =>
-    configContracts.pipe(
-      Effect.flatMap(contracts => KernelClient.use(client => client.invoke(contracts.configGet, { thread: options.thread, key: options.key }))),
-      Effect.map(result => result.settings[0]?.value),
-    ),
+  thread: options => Effect.map(threadSetting(options), setting => setting?.value),
+  threadSets: options => Effect.map(threadSetting(options), setting => setting?.source === 'thread'),
   setThread: options =>
     configContracts.pipe(
       Effect.flatMap(contracts =>

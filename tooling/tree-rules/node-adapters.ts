@@ -44,6 +44,9 @@ export const adapters: ReadonlyArray<string> = [
   "packages/runtime/test/boot-closure-probe.ts: from 'node:module",
   // The same module load hook under the SDK's in-process client, to list what a client without the agent loop evaluates.
   "packages/sdk/test/local-closure-probe.ts: from 'node:module",
+  // The growth guard counts the rows every plugin's statements return and multiplies a home's tables: the driver's own
+  // prototype is the one place all of them pass, and no Effect service sees them.
+  "packages/sdk/test/fixtures-read-cost.ts: from 'node:sqlite",
   // Cold segments are zstd files: the Web `CompressionStream` has no zstd format and no Effect service compresses.
   "packages/storage/src/cold-segments.ts: from 'node:zlib",
   // The database's log is copied on a thread of its own: no Effect service starts a worker from text, and the thread loads
@@ -83,6 +86,9 @@ export const adapters: ReadonlyArray<string> = [
   // The archive's gzip level: the Web `CompressionStream` ignores `level` in Node (measured: the same bytes at 1, 6 and 9),
   // and no Effect service compresses. Loaded lazily, so a host with no zlib keeps the Web encoder and its default.
   "plugins/backup/src/compression.ts: import('node:zlib",
+  // The fake `browse` answers what the real one printed, from the page a test writes, and records what it was asked: a plain
+  // child script with no Effect runtime in its process.
+  "plugins/browser-use/test/fixtures/fake-browse.mjs: from 'node:fs",
   // The disk scan's child reads folders synchronously: one Effect per file costs several times the read, and Effect's
   // `FileSystem` has no synchronous call. Only that child loads it.
   "plugins/disk/src/folder-sync.ts: from 'node:fs",
@@ -242,11 +248,11 @@ export const adapters: ReadonlyArray<string> = [
   ].flatMap(file => [`${file}: from 'node:assert/strict`, `${file}: from 'node:test`]),
   // The hand-run carry bench undoes each commit with `git apply -R` on a scratch copy, synchronously between replays.
   "verification/bench/test-select/carry.ts: from 'node:child_process",
-  // The server's one thread is looked at from a second one while it is held: no Effect service starts a worker from text,
-  // and the thread itself starts the system's sampler with nothing but Node loaded.
-  "plugins/tracing/src/stop-sampler.ts: from 'node:worker_threads",
-  "plugins/tracing/src/stop-sampler.ts: require('node:child_process",
-  "plugins/tracing/src/stop-sampler.ts: require('node:worker_threads",
+  // The page socket's own test: it has to read the WebSocket wire the page writes — the handshake's accept key and each
+  // frame, masked, in order — because the question is what bytes leave the socket. Effect's `ws` server hides frames.
+  "packages/web-testing/test/page-socket-cut.test.ts: from 'node:crypto",
+  "packages/web-testing/test/page-socket-cut.test.ts: from 'node:http",
+  "packages/web-testing/test/page-socket-cut.test.ts: from 'node:net",
 ]
 
 /**
@@ -276,6 +282,9 @@ export const processReaders: ReadonlyArray<string> = [
   // The web build pins `NODE_ENV=production` around Vite, which decides `isProduction` from that variable and not from
   // `mode`; a test runner's `NODE_ENV=test` would otherwise build a bundle (and a budget) nobody downloads.
   'apps/web/src/build.ts',
+  // The size report names the zlib that measured it (`process.versions.zlib`): two versions differ by some 500 B on the
+  // same build, and no Effect service or Host adapter tells it.
+  'apps/web/src/bundle-size.ts',
   // A test worker's dev server serves one session after another: each session's environment becomes the process's own, which
   // the children it starts inherit, and Effect reads the environment (`Config`) but has no way to set it. It also reports
   // its resident memory, so the worker replaces a server that grew.
@@ -442,27 +451,29 @@ export const processReaders: ReadonlyArray<string> = [
   'tooling/test-remote/main.ts',
   // Started again by hold.pl: when the client itself does not load, no Effect runtime is there to set the exit code.
   'tooling/test-remote/again.ts',
-  // The server's thread and the one that watches it compare one time: `process.hrtime` has the same zero in both, while
-  // `performance.now` starts anew in each thread. The watching thread is text without an Effect runtime, and ends itself.
-  'plugins/tracing/src/stop-sampler.ts',
 ]
 
 /**
- * The host adapters: `@notrecode/host` carries what Effect has no service for, and [AGENTS.md](../../AGENTS.md) names
- * each one so the allowlist above cannot grow undocumented.
+ * The host adapters: `@notrecode/host` carries what Effect has no service for, and these files are its whole surface.
+ * Each is named here with what it gives, so the lists above cannot grow undocumented; Effect rule 5 of
+ * [AGENTS.md](../../AGENTS.md) sends its reader here.
  */
 export const hostAdapters: ReadonlyArray<string> = [
-  // `enableCompileCache`: the runtime's own V8 compile cache, and the build directories it prunes.
+  // `enableCompileCache`: the runtime's own V8 compile cache, and the listing and pruning of earlier builds' cache
+  // directories, which no Effect service reaches before the first chunk of a CLI start.
   'packages/host/src/compile-cache.ts',
-  // `FileStamp`: a file's change stamp (ctime and mtime in nanoseconds), which Effect's file info lacks.
+  // `FileStamp`: a file's change stamp (ctime and mtime in nanoseconds), which Effect's file info lacks. A
+  // browser or worker provides `FileStamps.layerNone`.
   'packages/host/src/file-stamp.ts',
   // `capHeapGrowth`: V8's heap flags of a running process.
   'packages/host/src/heap-growth.ts',
-  // `Host.networkAddresses`, `Host.totalMemory`, `Host.freeMemory`, `Host.cpuTimes` and `Host.loadAverage`: the machine's interfaces, memory and CPU counters.
+  // `Host.networkAddresses`, `Host.totalMemory`, `Host.freeMemory`, `Host.cpuTimes`, `Host.loadAverage` and
+  // `Host.niceness`: the machine's interfaces, memory and CPU counters, and a process's priority.
   'packages/host/src/node.ts',
   // `titleProcess`: a process's own name, written to `/proc/self/comm` on Linux.
   'packages/host/src/process-name.ts',
-  // `pinModules`: the module load hook that keeps a process on the revision it started from.
+  // `pinModules`: the module load hook that keeps a process on the revision it started from. Node asks it synchronously,
+  // before any Effect runtime loads.
   'packages/host/src/source-revision.ts',
 ]
 

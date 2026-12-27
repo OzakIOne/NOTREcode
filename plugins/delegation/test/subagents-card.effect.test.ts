@@ -6,7 +6,7 @@ import { cardTabsChild } from '@notrecode/web-plugin/card-tabs'
 import { Effect } from 'effect'
 import type { ThreadSubagent } from '../src/contracts.ts'
 import { subagentsCardBody } from '../src/ui-metadata.ts'
-import subagentsCardIsland, { LoadCard, RecallCard, SubagentsCard, SubagentsCardMessage, SubagentsCardNoDeps } from '../src/ui/subagents-card.ts'
+import subagentsCardIsland, { RecallCard, SubagentsCard, SubagentsCardMessage, SubagentsCardNoDeps } from '../src/ui/subagents-card.ts'
 
 /**
  * The Subagents card's body in the right context column (owner 2026-12-16): the same compact rows the composer's
@@ -48,7 +48,7 @@ const loaded = (threadId: string, rows: ReadonlyArray<ThreadSubagent>, finished:
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(SubagentsCardNoDeps, {})
     s.expectHas(RecallCard.make()).resolve(RecallCard, SubagentsCardMessage.Missed({ threadId }))
-    s.expectHas(LoadCard.make()).resolve(LoadCard, SubagentsCardMessage.Loaded({ threadId, rows: [...rows], finished, now }))
+    s.subscription('rows', SubagentsCardMessage.Loaded({ threadId, rows: [...rows], finished, now }))
 
     return s
   })
@@ -60,12 +60,12 @@ describe('the Subagents card body', () => {
       const s = yield* HtmlScene.make(SubagentsCardNoDeps, {})
       s.expectHas(RecallCard.make()).resolve(RecallCard, SubagentsCardMessage.Recalled({ threadId: 'parent', rows: [row('a')], finished: 2, now: 10_000 }))
       s.expect(Locator.attr('data-part', 'subagent-row')).toHaveCount(1)
-      s.expectHas(LoadCard.make()).resolve(LoadCard, SubagentsCardMessage.Loaded({ threadId: 'parent', rows: [], finished: 3, now: 11_000 }))
+      s.subscription('rows', SubagentsCardMessage.Loaded({ threadId: 'parent', rows: [], finished: 3, now: 11_000 }))
       s.expect(Locator.attr('data-part', 'subagent-row')).toHaveCount(0)
       s.expect(Locator.attr('data-part', 'subagents-card')).toHaveAttribute('data-subagents-finished', '3')
 
       const late = yield* HtmlScene.make(SubagentsCardNoDeps, {})
-      late.resolve(LoadCard, SubagentsCardMessage.Loaded({ threadId: 'parent', rows: [], finished: 3, now: 11_000 }))
+      late.keepPending(RecallCard).subscription('rows', SubagentsCardMessage.Loaded({ threadId: 'parent', rows: [], finished: 3, now: 11_000 }))
       late.resolve(RecallCard, SubagentsCardMessage.Recalled({ threadId: 'parent', rows: [row('a')], finished: 2, now: 10_000 }))
       late.expect(Locator.attr('data-part', 'subagent-row')).toHaveCount(0)
     }),

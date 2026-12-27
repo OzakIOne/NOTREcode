@@ -35,7 +35,7 @@ describe('maintenance consent on this machine', () => {
       Effect.scoped(
         Effect.gen(function* () {
           const work = yield* workspace()
-          const { kernel } = yield* accountsKernel({ accounts: { cli: {}, machineId: 'machine-consent' } })
+          const { kernel } = yield* accountsKernel({ onlyNamedCli: true, accounts: { machineId: 'machine-consent' } })
           // No grant yet: a transport-authenticated caller is refused, and the hint names the command that would allow it.
           const refused = yield* Effect.exit(asTransport(invoke(kernel, harnessUpdatePlan, {}, work.env)))
           assert.isTrue(Exit.isFailure(refused))
@@ -77,7 +77,7 @@ describe('maintenance consent on this machine', () => {
       Effect.scoped(
         Effect.gen(function* () {
           const work = yield* workspace()
-          const { kernel } = yield* accountsKernel({ accounts: { cli: {}, machineId: 'machine-consent' } })
+          const { kernel } = yield* accountsKernel({ onlyNamedCli: true, accounts: { machineId: 'machine-consent' } })
           const asGuest = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
             Effect.provideService(
               withInvocation({ participant: { id: 'installation:guest', kind: 'human' }, scope: {}, correlationId: 'guest' })(effect),

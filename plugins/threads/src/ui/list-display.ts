@@ -3,37 +3,11 @@ import { deviceStore } from '@notrecode/web-plugin/device-store'
 import { Effect, Schema } from 'effect'
 
 /**
- * How the thread list draws its rows on this device (the View menu's Display): one line per row or a second line with
- * what the run does or asks, the maker's logo of the model (on unless turned off), the model's name beside it, every parent's subagents drawn under it, who started a row, who is on it now and Here now
- * under the list (People: a shared installation's faces, which some people would rather not see), and its project's mark
- * or name.
- * Device-local presentation, kept like the list's folds (`list-folds.ts`), never the URL: a shared link carries what is
- * listed, not how dense the reader likes it.
+ * How the thread list draws its rows: one line per row or a second line with what the run does or asks, the maker's
+ * logo and name of the model, every parent's subagents drawn under it, who started a row, who is on it now and Here now
+ * under the list (People: a shared installation's faces, which some people would rather not see), its project's mark or
+ * name, and a phone's row of one-tap filters over the list.
  */
-const ListDisplay = Schema.Struct({
-  dense: Schema.Boolean,
-  /** Optional so a display kept before the option existed still reads: absent means on. */
-  modelLogos: Schema.optionalKey(Schema.Boolean),
-  modelNames: Schema.Boolean,
-  expandSubagents: Schema.Boolean,
-  /** Under a parent opened because it runs, only its running subagents; absent (kept before the option existed) means on. */
-  runningSubagentsOnly: Schema.optionalKey(Schema.Boolean),
-  /** Who started a row beside its title (`mcp:claude-code`, a teammate); absent (kept before the option existed) means on. */
-  creators: Schema.optionalKey(Schema.Boolean),
-  /** Who is on a row now (`presence.row-avatars`, their faces and who types); absent (kept before the option existed) means on. */
-  presence: Schema.optionalKey(Schema.Boolean),
-  /** Here now under the list (`presence.here-now`); absent (kept before the option existed) means on. */
-  hereNow: Schema.optionalKey(Schema.Boolean),
-  /** The project's mark between a row's state and its title; absent (kept before the option existed) means off. */
-  projectIcon: Schema.optionalKey(Schema.Boolean),
-  /** A line under a row with its project's mark and name; absent (kept before the option existed) means off. */
-  projectName: Schema.optionalKey(Schema.Boolean),
-  /** A phone's row of one-tap filters over the list; absent (kept before the option existed) means on. */
-  filterRow: Schema.optionalKey(Schema.Boolean),
-})
-export type ListDisplay = typeof ListDisplay.Type
-
-/** One option the View menu flips. */
 export const DisplayOption = Schema.Literals([
   'dense',
   'modelLogos',
@@ -46,10 +20,16 @@ export const DisplayOption = Schema.Literals([
   'projectIcon',
   'projectName',
   'filterRow',
+  'largeIcon',
+  'quietHead',
 ])
 export type DisplayOption = typeof DisplayOption.Type
 
-const store = deviceStore('notrecode.thread-list.display', ListDisplay, {
+/** Every switch of the Display menu, as the list draws it. */
+export type ListDisplay = { readonly [K in DisplayOption]: boolean }
+
+/** Today's list: the defaults before the installation or the person says otherwise. */
+const displayDefaults: ListDisplay = {
   dense: true,
   modelLogos: true,
   modelNames: false,
@@ -58,26 +38,67 @@ const store = deviceStore('notrecode.thread-list.display', ListDisplay, {
   creators: true,
   presence: true,
   hereNow: true,
-  projectIcon: false,
+  projectIcon: true,
   projectName: false,
   filterRow: true,
-})
-
-export const readListDisplay = (): Required<ListDisplay> => {
-  const display = store.read()
-  return {
-    ...display,
-    modelLogos: display.modelLogos ?? true,
-    runningSubagentsOnly: display.runningSubagentsOnly ?? true,
-    creators: display.creators ?? true,
-    presence: display.presence ?? true,
-    hereNow: display.hereNow ?? true,
-    projectIcon: display.projectIcon ?? false,
-    projectName: display.projectName ?? false,
-    filterRow: display.filterRow ?? true,
-  }
+  largeIcon: false,
+  quietHead: false,
 }
 
-export const RememberListDisplay = Command.make('RememberThreadListDisplay', { args: { display: ListDisplay } }, ({ display }) =>
+/**
+ * What the installation's `threads.listDisplay` or this device chose, field by field: a field is present only once it
+ * was set, so a field left out keeps the default beneath it.
+ */
+export const DisplayChoice = Schema.Struct({
+  dense: Schema.optionalKey(Schema.Boolean),
+  modelLogos: Schema.optionalKey(Schema.Boolean),
+  modelNames: Schema.optionalKey(Schema.Boolean),
+  expandSubagents: Schema.optionalKey(Schema.Boolean),
+  runningSubagentsOnly: Schema.optionalKey(Schema.Boolean),
+  creators: Schema.optionalKey(Schema.Boolean),
+  presence: Schema.optionalKey(Schema.Boolean),
+  hereNow: Schema.optionalKey(Schema.Boolean),
+  projectIcon: Schema.optionalKey(Schema.Boolean),
+  projectName: Schema.optionalKey(Schema.Boolean),
+  filterRow: Schema.optionalKey(Schema.Boolean),
+  largeIcon: Schema.optionalKey(Schema.Boolean),
+  quietHead: Schema.optionalKey(Schema.Boolean),
+})
+export type DisplayChoice = typeof DisplayChoice.Type
+
+/** What `threads.listDisplay` holds: a device's switches, and `'phone'` for a large icon on phones only. */
+export const InstallationDisplay = Schema.Struct({
+  ...DisplayChoice.fields,
+  largeIcon: Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Literal('phone')])),
+})
+export type InstallationDisplay = typeof InstallationDisplay.Type
+
+/** One switch: what this device chose, else the installation's default (`phone`: this screen is one), else today's list. */
+export const resolveListDisplay = (installation: InstallationDisplay, chosen: DisplayChoice, phone: boolean): ListDisplay => ({
+  dense: chosen.dense ?? installation.dense ?? displayDefaults.dense,
+  modelLogos: chosen.modelLogos ?? installation.modelLogos ?? displayDefaults.modelLogos,
+  modelNames: chosen.modelNames ?? installation.modelNames ?? displayDefaults.modelNames,
+  expandSubagents: chosen.expandSubagents ?? installation.expandSubagents ?? displayDefaults.expandSubagents,
+  runningSubagentsOnly: chosen.runningSubagentsOnly ?? installation.runningSubagentsOnly ?? displayDefaults.runningSubagentsOnly,
+  creators: chosen.creators ?? installation.creators ?? displayDefaults.creators,
+  presence: chosen.presence ?? installation.presence ?? displayDefaults.presence,
+  hereNow: chosen.hereNow ?? installation.hereNow ?? displayDefaults.hereNow,
+  projectIcon: chosen.projectIcon ?? installation.projectIcon ?? displayDefaults.projectIcon,
+  projectName: chosen.projectName ?? installation.projectName ?? displayDefaults.projectName,
+  filterRow: chosen.filterRow ?? installation.filterRow ?? displayDefaults.filterRow,
+  largeIcon: chosen.largeIcon ?? (installation.largeIcon === 'phone' ? phone : installation.largeIcon) ?? displayDefaults.largeIcon,
+  quietHead: chosen.quietHead ?? installation.quietHead ?? displayDefaults.quietHead,
+})
+
+/**
+ * Only what this device chose, never a default: the store tells "never chosen" from "chosen", so a default set by the
+ * installation reaches every switch nobody touched. Kept like the list's folds (`list-folds.ts`), never the URL: a
+ * shared link carries what is listed, not how dense the reader likes it.
+ */
+const store = deviceStore('notrecode.thread-list.display', DisplayChoice, {})
+
+export const readDisplayChoice = (): DisplayChoice => store.read()
+
+export const RememberListDisplay = Command.make('RememberThreadListDisplay', { args: { display: DisplayChoice } }, ({ display }) =>
   Effect.sync(() => store.write(display)).pipe(Effect.as(Component.noop)),
 )

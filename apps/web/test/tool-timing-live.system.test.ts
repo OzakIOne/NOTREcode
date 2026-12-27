@@ -117,10 +117,13 @@ describe('web: the tool timing while a call runs', () => {
             yield* fill(page, '#message-draft', `Hold the ${viewport.name} call`)
             yield* press(page, '#message-draft', 'Enter')
 
-            // The row the call adds, drawn while the call has not come back: the state AD4 says nothing proved.
-            yield* seeVisible(page, '[data-part="tool"][data-status="running"]', 30_000)
-            yield* seeVisible(page, '[data-part="tool"] [data-tool-timing="running"]', 30_000)
-            const running = yield* labels(page, '[data-part="tool"] [data-tool-timing]')
+            // A lone running call draws as a group of one (`groupCalls`, owner 2026-12-11): the head names the call while
+            // it is out, and the line with its timing is one press away. The head is what a person sees first.
+            yield* seeVisible(page, '[data-part="calls-head"][data-status="running"]', 30_000)
+            yield* Effect.promise(() => page.locator('[data-part="calls-head"]').first().click())
+            yield* seeVisible(page, '[data-part="call-line"][data-status="running"]', 30_000)
+            yield* seeVisible(page, '[data-part="tool-meta"] [data-tool-timing="running"]', 30_000)
+            const running = yield* labels(page, '[data-part="tool-meta"] [data-tool-timing]')
             assert.strictEqual(running.length, 1, 'one timing beside the one held call')
             assert.strictEqual(running[0]?.state, 'running', 'the call is out, so the label is not `done`')
             assert.strictEqual(running[0]?.text, 'running', `the label says the call still runs: ${running[0]?.text ?? ''}`)
@@ -177,9 +180,12 @@ describe('web: the tool timing with its slot item filtered out', () => {
 
           yield* fill(page, '#message-draft', 'Hold the call with the timing UI off')
           yield* press(page, '#message-draft', 'Enter')
-          // The row is the product's, drawn and running: only the timing beside it is gone.
-          yield* seeVisible(page, '[data-part="tool"][data-status="running"]', 30_000)
-          assert.strictEqual(yield* Effect.promise(() => page.locator('[data-part="tool"] [data-tool-timing]').count()), 0, 'no timing beside the running row')
+          // The row is the product's, drawn and running, and opened as a person opens it: only the timing beside it is
+          // gone (a lone running call draws as a group of one, `groupCalls`).
+          yield* seeVisible(page, '[data-part="calls-head"][data-status="running"]', 30_000)
+          yield* Effect.promise(() => page.locator('[data-part="calls-head"]').first().click())
+          yield* seeVisible(page, '[data-part="call-line"][data-status="running"]', 30_000)
+          assert.strictEqual(yield* Effect.promise(() => page.locator('[data-tool-timing]').count()), 0, 'no timing beside the running row')
 
           // The assertion the case above makes must fail here: there is no `running` label to find. Bounded, because
           // finding one would be the defect.

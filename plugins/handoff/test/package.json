@@ -10,6 +10,7 @@
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@notrecode/agent-loop": "workspace:*",
+    "@notrecode/agent-runtime-contracts": "workspace:*",
     "@notrecode/agent-runtimes": "workspace:*",
     "@notrecode/handoff": "workspace:*",
     "@notrecode/kernel-test": "workspace:*",

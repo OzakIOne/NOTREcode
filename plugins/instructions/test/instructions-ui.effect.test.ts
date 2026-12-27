@@ -138,7 +138,7 @@ describe('the Instructions panel is the instructions plugin’s own panel, and S
   })
 
   it('exposes the instruction options as the built-in config, so Settings › Instructions lists that form', () => {
-    assert.deepStrictEqual(Object.keys(instructionsBuiltin.config.fields), ['nativeRules', 'globalRules'])
+    assert.deepStrictEqual(Object.keys(instructionsBuiltin.config.fields), ['nativeRules', 'globalRules', 'environment'])
   })
 
   it.effect('draws the shared panel page: the Instructions header above its files', () =>

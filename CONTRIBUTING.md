@@ -8,6 +8,13 @@ before an architectural change; [plans/README.md](plans/README.md) indexes the d
 pnpm 12, Node 24 (`.node-version`), TypeScript 7, Effect 4, oxlint + oxfmt, tsrs for type checking. Versions are pinned
 exactly.
 
+With [Nix](https://nixos.org/download/), one command opens a shell that has the pinned Node and pnpm, and jj (Linux and
+Apple silicon). Keep the `path:`: without it Nix copies the whole repository into its store.
+
+```sh
+nix --extra-experimental-features 'nix-command flakes' develop path:tooling/nix
+```
+
 ```sh
 pnpm install
 node apps/cli/src/main.ts                 # `notre` from source

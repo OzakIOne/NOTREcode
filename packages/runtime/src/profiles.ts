@@ -81,6 +81,8 @@ import {
 } from './config.ts'
 import { makeLockAdmit } from './content-hash.ts'
 import { bootScope } from './boot-scope.ts'
+import { approvedChangesLayer } from './approved-changes.ts'
+import { makeApprovalIssuer } from '@notrecode/kernel/approval'
 import { ConfigStores } from './config-store.ts'
 import { requiredPlugins } from './manifest.ts'
 import { installedNotificationKinds, KindDeclarations, notificationInstallationLayer } from './notification-installation.ts'
@@ -98,6 +100,7 @@ import type { RestartAsk } from './restart-asks.ts'
 import { type Profile, type RuntimeInfo, runtimePlugin } from './runtime-plugin.ts'
 import { layerEnvSecrets, Secrets, secretsUsed } from './secrets.ts'
 import { backendSecretsLookup } from '@notrecode/runtime-contracts/secret-backends'
+import type { InstallationReads } from '@notrecode/runtime-contracts/installation-reads'
 import type { HotUpdatePatch, ServeRestarted, ServeRestartFailed } from '@notrecode/runtime-contracts/serve-restart'
 import { makeHotGate } from './hot-gate.ts'
 import { hotIdle, makeHotUpdates } from './hot-state.ts'
@@ -173,6 +176,8 @@ export interface ProfileOptions {
     /** A takeover's successor under `--hot`: when it was started, so it serves the saves made while it booted. */
     readonly hotSince?: number | undefined
   }
+  /** What `serve.status` and `lkg.status` read with; omitted, they name the command that does. */
+  readonly installationReads?: InstallationReads
   /**
    * Storage drivers this profile adds beside `sqlite` (`@notrecode/storage/platform-sqlite`), selected by `storage.driver`: an
    * in-memory driver in a test, a second engine in a distribution.
@@ -512,10 +517,11 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
           ),
         resolve: LiveConfigRules.resolver({ catalog, state: Ref.get(live), store }),
         holdReads: threadId => LiveConfigRules.holdReads({ store, threadId }),
+        copySettings: input => LiveConfigRules.copySettings({ ...input, store, catalog }),
         applied: Stream.fromPubSub(appliedHub),
       }
 
-      const ownPlugin = runtimePlugin(infoNow, paths.project, options.server?.restart, SubscriptionRef.changes(hotState.updates))
+      const ownPlugin = runtimePlugin(infoNow, paths.project, options.server?.restart, SubscriptionRef.changes(hotState.updates), options.installationReads)
       const extraPlugins = (options.plugins ?? []).map(servicesOf)
       const baseOf = (resolved: ReadonlyArray<Plugin<RuntimeServices>>): ReadonlyArray<Plugin<RuntimeServices>> => [
         ownPlugin,
@@ -534,7 +540,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       // The plugin manager's view of this composition root; `apply` is bound once the kernel (and host) exist.
       const platform = yield* Effect.context<FileSystem.FileSystem | Path.Path>()
       const ownIds = () => [ownPlugin.id, ...extraPlugins.map(plugin => plugin.id)]
-      const activeRef = yield* Ref.make<Omit<ActivePlugins, 'reverted'>>({
+      const activeRef = yield* Ref.make<Omit<ActivePlugins, 'reverted' | 'importsFallback'>>({
         builtin: builtins.ids,
         members: builtins.members,
         definitions: builtins.definitions,
@@ -593,8 +599,13 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
         active: Effect.gen(function* () {
           const active = yield* Ref.get(activeRef)
           const probation = yield* Ref.get(probationRef)
+          const hosting = yield* Ref.get(hostRef)
 
-          return { ...active, reverted: Option.isSome(probation) ? yield* probation.value.reverted : {} }
+          return {
+            ...active,
+            reverted: Option.isSome(probation) ? yield* probation.value.reverted : {},
+            importsFallback: Option.isSome(hosting) ? yield* hosting.value.importsFallback : null,
+          }
         }),
         settingsOf: id => Effect.map(Ref.get(installedSettings), settings => settings[id]?.config),
         prepareSource: directory => Effect.asVoid(preparePluginApiSource(directory)),
@@ -655,6 +666,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       const pluginFileKinds = yield* KindDeclarations.makePluginFileKinds({
         builtin: Effect.promise(() => installedNotificationKinds(KindDeclarations.declaringEntries({ catalog, distribution }))),
       })
+      const issuer = makeApprovalIssuer()
       const services = Layer.mergeAll(
         Layer.succeed(RuntimeConfig, config),
         ...providedLayers,
@@ -698,6 +710,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
             requested: Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_PROFILE'))),
           }),
         ),
+        approvedChangesLayer(issuer),
         Layer.succeed(LiveConfig, liveConfig),
         // The notification kinds this build's producers declare, the channels installed now, and the mention writers.
         notificationInstallationLayer({ currentConfig, catalog, distribution, pluginFiles: pluginFileKinds.kinds }),
@@ -716,6 +729,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
         planCacheCapacity: config.planCacheCapacity,
         scopes: coreScopeModel,
         approvalIssuers,
+        approvalIssuer: issuer,
         arrangers: contributionArrangers,
         onObserverFailure: reportObserverFailure,
         ...(scoped === undefined ? {} : { watch: scoped.watch }),

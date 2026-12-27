@@ -8,7 +8,6 @@ import { toasts } from '@notrecode/web-plugin/toast'
 import { ThreadModelRoute } from '@notrecode/web-plugin/agent-reads'
 import { PageCommandRuns } from '@notrecode/runtime-contracts/ui'
 import { describeError } from '../errors.ts'
-import { isNotExposed } from '@notrecode/web-plugin/client'
 import type { DialogHost } from '@notrecode/ui-control/dialog'
 import type { Registry } from '@notrecode/docklayout/ui/body'
 import { LayoutMessage, LayoutModel, needsReload } from '@notrecode/docklayout/ui/model'
@@ -29,6 +28,8 @@ import type { RowObject } from '../views/row-object.ts'
 import { ChromeParts, type IslandHostMessage, SettingsDialogMessage } from './chrome-parts.ts'
 import { type Layout, type Panel, Layouts } from '@notrecode/runtime-contracts/layout'
 import { RememberContextColumn, ContextColumnStore } from './context-column-state.ts'
+import { SideChatPart } from './side-chat-part.ts'
+import { type OpenSideChat, RememberSideChatColumn, SideChatColumnStore, SideChatKey } from './side-chat-state.ts'
 import { HistoryMenu } from './history-menu.ts'
 import { readBadges, RememberBadges } from './badge-cache.ts'
 import { KindCache } from './kind-cache.ts'
@@ -50,12 +51,12 @@ import {
   isCommandQuickAction,
 } from './quick-actions.ts'
 import { SaveQuickActions } from './quick-actions-store.ts'
+import { SaveSearchPins } from './search-pins-store.ts'
+import { SearchPins } from '../views/search-pins.ts'
 import { railToOffer, readRailOffered, RememberRailOffered } from '@notrecode/web-plugin/rail-offers'
 import { SettingsSectionsMessage, SettingsSectionsPart } from '@notrecode/web-plugin/settings-sections-part'
 import { type ShellBodyRequirements, ShellLayout, shellKinds } from './shell-layout.ts'
 import { askedOf, RunAsked, RunAskedEvent, ShellMessage, type ShellModel } from './shell-model.ts'
-import { type AskedOperation, type AskedOperations, askedOperationOf } from '@notrecode/web-plugin/asked-operations'
-import { askedOperationModules } from '../asked-operations.gen.ts'
 import { ShellToast } from './shell-toast.ts'
 import { ShellRead } from './shell-read.ts'
 import { pageRegistry as registry } from './page-registry.ts'
@@ -66,7 +67,7 @@ import { contextCardsRegion } from '../views/context-arrangement.ts'
 import { ClosedTabs } from './closed-tabs.ts'
 import { TabMenu } from './tab-menu.ts'
 import { ThemePart } from './theme-part.ts'
-import { showThread, ThreadPanelMessage, type ThreadPanelOut, ThreadPanelPart } from '@notrecode/threads/web/thread-panel-part'
+import { showThread, ThreadPanelMessage, type ThreadPanelModel, type ThreadPanelOut, ThreadPanelPart } from '@notrecode/threads/web/thread-panel-part'
 import { ThreadViewMessage } from '@notrecode/threads/web/thread-view-part'
 import { ThreadReplayEvent } from '@notrecode/threads/web/thread-replay'
 
@@ -138,27 +139,9 @@ class RunHint extends Command.Service<RunHint>()('RunHint', {
 }
 
 /**
- * What a question may run (`IslandEvents.RunAsked.operation`): the operations the plugins declared for one
- * (`./asked-operations` exports, `asked-operations.gen.ts`), loaded once, when the first question is answered — never with
- * the page. The page names no plugin and holds no operation of one, and a name no module declares runs nothing.
- */
-let askedModuleLoad: Promise<ReadonlyArray<AskedOperations>> | undefined
-
-const askedDeclarations = () =>
-  (askedModuleLoad ??= Promise.all(Object.values(askedOperationModules).map(load => load())).then(modules =>
-    modules.map(module => module.askedOperations),
-  )).catch(() => {
-    // A chunk that failed to load is asked for again by the next question.
-    askedModuleLoad = undefined
-
-    return []
-  })
-
-/**
  * The operation a question named, run once the person confirmed it: the page holds the run, not the control that asked
  * and not the subscription that asked it, so a second question arriving meanwhile reports itself and lets this one finish.
- * The words are the declaring plugin's (`said` once it answered, `refused` for the one refusal a person fixes in
- * Settings); every other reason says itself. A name no plugin declared runs nothing, and says that instead.
+ * A name no plugin declared runs nothing, and says that instead (`asked-run.ts`, loaded with the first answer).
  */
 class RunAnsweredAsk extends Command.Service<RunAnsweredAsk>()('RunAnsweredAsk', {
   args: { asked: RunAsked },
@@ -169,18 +152,8 @@ class RunAnsweredAsk extends Command.Service<RunAnsweredAsk>()('RunAnsweredAsk',
       const client = yield* KernelClient
 
       return ({ asked }) =>
-        Effect.promise(askedDeclarations).pipe(
-          Effect.flatMap(modules => {
-            const target: AskedOperation | undefined = askedOperationOf(modules, asked.operation)
-            // No plugin declared it: nothing is invoked with the page's own rights, and the page says so.
-            if (target === undefined) return Effect.sync(() => toasts.show({ message: 'Nothing ran: no plugin declares that operation.' }))
-            return target.run(client, asked.input).pipe(
-              Effect.match({
-                onSuccess: () => toasts.show({ message: target.said }),
-                onFailure: error => toasts.show({ message: isNotExposed(error) ? target.refused : describeError(error) }),
-              }),
-            )
-          }),
+        pageCode(() => import('./asked-run.ts')).pipe(
+          Effect.flatMap(module => module.runAsked(client, asked)),
           Effect.as(Component.noop),
         )
     }),
@@ -220,8 +193,10 @@ export const shellCommands = Layer.mergeAll(
   ThreadPanelPart.layer,
   ThemePart.layer,
   TabMenu.layer,
+  SideChatPart.layer,
   StatusItems.save.layer,
   SaveQuickActions.layer,
+  SaveSearchPins.layer,
   layoutCommands,
   RetryConnection.layer,
   ReadInstallationRoute.layer,
@@ -354,7 +329,6 @@ const ReloadPage = Command.make('ReloadPage', { args: {} }, () =>
  */
 const ReloadWhenQuiet = Command.make('ReloadWhenQuiet', { args: { nothingDrawn: Schema.Boolean } }, ({ nothingDrawn }) =>
   Effect.gen(function* () {
-    const { ReloadMoment } = yield* pageCode(() => import('../reload-moment.ts'))
     ReloadMoment.followInput()
     const startedAt = globalThis.performance.now()
     const moment = yield* Clock.currentTimeMillis.pipe(
@@ -370,8 +344,8 @@ const ReloadWhenQuiet = Command.make('ReloadWhenQuiet', { args: { nothingDrawn: 
   }),
 )
 const ReloadOntoUpdate = Command.make('ReloadOntoUpdate', { args: {} }, () =>
-  Effect.all([pageCode(() => import('../reload-moment.ts')), Clock.currentTimeMillis]).pipe(
-    Effect.map(([module, wallClockMs]) => module.ReloadMoment.reload({ wallClockMs })),
+  Clock.currentTimeMillis.pipe(
+    Effect.map(wallClockMs => ReloadMoment.reload({ wallClockMs })),
     Effect.as(Component.noop),
   ),
 )
@@ -658,6 +632,9 @@ const quickActionRan = (action: QuickAction): ShellMessage => {
   }
 }
 const focusComposer = (model: ShellModel): ReadonlyArray<ShellCommand> => (model.panels.phone ? [] : [MoveFocus.make({ selector: composerFallback(model) })])
+/** The same for a message box that gets its place or its ids with the next draw: a side chat that opens, closes or hands the cursor over. */
+const focusDrawnComposer = (model: ShellModel): ReadonlyArray<ShellCommand> =>
+  model.panels.phone ? [] : [FocusOnceDrawn.make({ selector: composerFallback(model) })]
 /** Where the caret goes as the composer popover closes: back to the draft. */
 const closedPopoverFocus = (model: ShellModel): ReadonlyArray<ShellCommand> => (model.composerPopover === '' ? [] : focusComposer(model))
 
@@ -677,9 +654,25 @@ const threadPanelAsked = (model: ShellModel, out: ThreadPanelOut, key: string): 
     OpenPanel: (): ShellModel => model,
     // A thread's title edited in its own bar: `GotThreadsMessage` runs `page.thread.rename` for it.
     RenameThread: (): ShellModel => model,
+    // `GotThreadsMessage` runs the page's own command for it too.
+    LeaveMissing: (): ShellModel => model,
     // The panel created its thread: its tab follows, and the new tab reads the thread's own route and agent.
     Created: (out): ShellModel => ({ ...model, threadPanelRequest: { threadId: out.threadId, title: out.title, newTab: false, panel: key } }),
   })
+}
+
+/** A side chat's view starts under what it shares with its thread (`thread-view-part.ts`, `after`). */
+const withFloor = (item: ThreadPanelModel, side: OpenSideChat | undefined): ThreadPanelModel =>
+  side === undefined ? item : { ...item, threadView: { ...item.threadView, after: side.after, shares: side.after, sharesUntil: side.at } }
+
+/** The page with an open side chat's new title; the same page for any other thread. */
+const withSideTitle = (model: ShellModel, threadId: string, title: string): ShellModel => {
+  if (!model.sideChats.open.some(chat => chat.threadId === threadId)) return model
+  return {
+    ...model,
+    sideChats: SideChatColumnStore.renamed(model.sideChats, threadId, title),
+    threads: Record.map(model.threads, item => (item.threadView.threadId === threadId ? { ...item, threadView: { ...item.threadView, title } } : item)),
+  }
 }
 
 const toThreads = (key: string) => (message: ThreadPanelMessage) => ShellMessage.GotThreadsMessage({ key, message })
@@ -739,15 +732,19 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
 
   /**
    * Matches the live thread panels to the layout's thread tabs: a new tab gets a panel, a closed one loses it, and a
-   * tab retargeted to another thread shows that thread. The focused thread tab becomes the one the chrome acts on.
+   * tab retargeted to another thread shows that thread. A side chat open beside a tab's thread is one more. The focused
+   * thread tab becomes the one the chrome acts on.
    */
   const syncThreads = (model: ShellModel, asked?: string): ShellStep => {
-    const panels = ShellRead.threadPanelsOf(model.panels.layout)
-    const open = new Set(panels.map(panel => panel.id))
+    const slots = ShellRead.threadSlotsOf(model)
+    const open = new Set(slots.map(slot => slot.key))
     const threads = Record.filter(model.threads, (_, key) => open.has(key))
+    const viewsOpened = Object.entries(model.threads).reduce(
+      (most, [key, item]) => (open.has(key) ? most : Math.max(most, item.threadView.opened)),
+      model.viewsOpened,
+    )
     const commands: Array<ShellCommand> = []
-    for (const panel of panels) {
-      const threadId = ShellLayout.threadOf(panel)
+    for (const { key, panel, threadId, side } of slots) {
       // A launcher's own route (a backlog item's Start agent names one); a thread reads its own, and a new one where this
       // browser last picked (`new-thread-route.ts`, inside the panel).
       const choice = threadId === '' ? ShellLayout.agentOf(panel) : undefined
@@ -756,7 +753,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       const draftKey =
         threadId !== ''
           ? ''
-          : (threads[panel.id]?.threadView.draftKey ??
+          : (threads[key]?.threadView.draftKey ??
             (model.panels.closed.some(entry => entry.draftKey === '') ||
             Object.entries(threads).some(([id, other]) => id !== panel.id && other.threadView.threadId === '' && !other.threadView.draftKey) ||
             ThreadPanelPart.drafts.read(tabKey) !== null
@@ -765,27 +762,31 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       const thread = {
         draftKey,
         threadId,
-        title: ShellRead.panelTitle(model, panel) ?? '',
+        title: side === undefined ? (ShellRead.panelTitle(model, panel) ?? '') : ShellRead.sideTitle(model, side),
         choice,
         runId: model.runFollow[threadId] ?? '',
         project: ShellLayout.projectOf(panel),
         // The launcher's New project: a new-thread tab that opens on its Clone a repository… form.
         cloning: panel.params['add'] === 'clone',
       }
-      const item = threads[panel.id]
+      const item = threads[key]
       if (item === undefined) {
         const opened = ThreadPanelPart.init()
-        threads[panel.id] = showThread(opened.model, thread)
-        commands.push(...lifted(opened.commands, toThreads(panel.id)))
-      } else if (model.threadSync[panel.id] !== threadId && item.threadView.threadId !== threadId) threads[panel.id] = showThread(item, thread)
+        const counted = { ...opened.model, threadView: { ...opened.model.threadView, opened: viewsOpened } }
+        threads[key] = withFloor(showThread(counted, thread), side)
+        commands.push(...lifted(opened.commands, toThreads(key)))
+      } else if (model.threadSync[key] !== threadId && item.threadView.threadId !== threadId) threads[key] = withFloor(showThread(item, thread), side)
       // New thread pressed on the new-thread page already open, with a project chosen (VP24): the tab keeps its draft and
       // starts on that project's folder; with none chosen it stays as it is.
-      else if (panel.id === asked && threadId === '' && thread.project !== '' && item.threadView.threadId === '' && item.threadView.project !== thread.project)
-        threads[panel.id] = showThread(item, thread)
+      else if (key === asked && threadId === '' && thread.project !== '' && item.threadView.threadId === '' && item.threadView.project !== thread.project)
+        threads[key] = showThread(item, thread)
     }
     const focused = ShellRead.focusedPanel(model.panels.layout)
-    const currentPanel =
-      focused?.kind === shellKinds.thread ? focused.id : ([model.lastThreadPanel, model.currentPanel].find(panel => open.has(panel)) ?? panels[0]?.id ?? '')
+    const following =
+      focused?.kind === shellKinds.thread ? focused.id : ([model.lastThreadPanel, model.currentPanel].find(key => open.has(key)) ?? slots[0]?.key ?? '')
+    // The side chat stays the one the chrome acts on while its tab is.
+    const inSide = SideChatKey.of(SideChatKey.panel(following))
+    const currentPanel = model.currentPanel === inSide && open.has(inSide) ? inSide : following
     // The default layout a page boots with is not the person's choice: only a restored layout's thread tab is remembered.
     const remember = model.panels.restored && focused?.kind === shellKinds.thread && focused.id !== model.lastThreadPanel
     if (remember) commands.push(RememberLastThreadPanel.make({ panel: focused.id }))
@@ -793,7 +794,8 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       {
         ...model,
         threads,
-        threadSync: Object.fromEntries(panels.map(panel => [panel.id, ShellLayout.threadOf(panel)])),
+        threadSync: Object.fromEntries(slots.map(slot => [slot.key, slot.threadId])),
+        viewsOpened,
         landings: Record.filter(model.landings, (_, key) => open.has(key)),
         currentPanel,
         lastThreadPanel: remember ? focused.id : model.lastThreadPanel,
@@ -954,11 +956,25 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
   }
 
   /**
+   * A `panel.open` naming a kind the plugins have not registered yet, while they are still loading: the press waits for
+   * them (`LoadedPluginUi` asks again) instead of being refused as a view that is gone. A phone's bar draws its Threads
+   * and Inbox places from the first frame, before their plugins are here (`phone-nav.ts`), so a press can land that early.
+   */
+  const holdsForKind = (model: ShellModel, command: PaletteCommand): boolean => {
+    if (model.pluginsLoaded || command.id !== pageCommandId('panel.open')) return false
+    // `input` is any JSON: only an object with a `kind` in it names a panel kind.
+    const input = command.input
+    if (input === null || typeof input !== 'object' || !('kind' in input)) return false
+    return options.registry.kind(String(input['kind'])) === undefined
+  }
+
+  /**
    * The command waiting on the actions' chunk runs once it is here. A palette the person opened after asking for it is the
    * newer wish: the command runs behind it, and neither closes it nor takes its caret.
    */
   const ranPage = (model: ShellModel, loaded: LoadedShellActions): ShellStep => {
     if (model.pageRun === null) return step(model)
+    if (holdsForKind(model, model.pageRun)) return step(model)
     const asked = model.pageRun.id
     // A plugin's own command is known once the plugins' UI is here (`LoadedPluginUi` asks again): too early is not unknown.
     if (!model.pluginsLoaded && !loaded.actions().some(action => pageCommandId(action.name) === asked)) return step(model)
@@ -997,10 +1013,12 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
     return step(closed, [...ended.commands, ReturnFocus.make({ launcher: ended.model.paletteFocus, fallback: composerFallback(ended.model) })])
   }
 
-  /** A command now when the actions' chunk is here, or once it arrives (`page-run` loads it). */
+  /** A command now when the actions' chunk is here, or once it arrives (`page-run` loads it, or the plugins do). */
   const runCommand = (model: ShellModel, command: PaletteCommand): ShellStep => {
     const loaded = options.shellActions.loaded()
-    return loaded === undefined ? step({ ...model, pageRun: command, pageRunBehind: false }) : ranCommand(model, command, loaded)
+    return loaded === undefined || holdsForKind(model, command)
+      ? step({ ...model, pageRun: command, pageRunBehind: false })
+      : ranCommand(model, command, loaded)
   }
 
   /**
@@ -1323,6 +1341,13 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         const quickActions = { ...model.quickActions, bound, last, ...(bound.length < 2 ? { open: false, hovered: -1 } : {}) }
         return step({ ...model, quickActions })
       },
+      ReceivedSearchPins: (message): ShellStep => step({ ...model, searchPins: message.pins }),
+      PinnedSearchResult: (message): ShellStep => {
+        const before = model.searchPins
+        const pins = SearchPins.with(before, message.pin, message.pinned)
+        return step({ ...model, searchPins: pins }, [SaveSearchPins.make({ pins, before })])
+      },
+      ReceivedPhoneBar: (message): ShellStep => step({ ...model, phoneBar: message.phoneBar, search: message.search }),
       OpenedQuickActions: (message): ShellStep => {
         if (model.quickActions.bound.length < 2) return step(model)
         const quickActions = { ...model.quickActions, open: true, hovered: -1 }
@@ -1478,6 +1503,64 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         const contextColumn = ContextColumnStore.resized(model.contextColumn, message.width)
         return step({ ...model, contextColumn }, [RememberContextColumn.make({ state: contextColumn })])
       },
+      AskedSideChat: (message): ShellStep => {
+        const { main, side, fresh, draft, send } = message
+        return step(model, [SideChatPart.open.make({ main, side, fresh, draft, send })])
+      },
+      OpenedSideChat: (message): ShellStep => {
+        const { chat, draft, send } = message
+        const sideChats = SideChatColumnStore.opened(model.sideChats, chat)
+        const remembered = RememberSideChatColumn.make({ state: sideChats })
+        const drafted = (from: ShellModel, key: string, value: string): ShellStep =>
+          update(from, toThreads(key)(ThreadPanelMessage.GotThreadViewMessage({ message: ThreadViewMessage.UpdatedDraft({ value }) })))
+        const beside = (from: ShellModel) => {
+          const slots = ShellRead.threadSlotsOf(from).filter(slot => slot.side?.main === chat.main)
+          return (slots.find(slot => slot.panel.id === ShellRead.currentTab(from)) ?? slots[0])?.key
+        }
+        // A draft that moves to the new side chat leaves the one it was typed in.
+        const left = beside(model)
+        const cleared = draft === '' || send || left === undefined ? step(model) : drafted(model, left, '')
+        const synced = syncThreads({ ...cleared.model, sideChats })
+        const key = beside(synced.model)
+        if (key === undefined) return step(synced.model, [...cleared.commands, ...synced.commands, remembered])
+        const shown = { ...synced.model, currentPanel: key }
+        const filled = draft === '' ? step(shown) : drafted(shown, key, draft)
+        const sent = send ? update(filled.model, toThreads(key)(ThreadPanelMessage.GotThreadViewMessage({ message: ThreadViewMessage.Submitted({}) }))) : filled
+
+        return step(sent.model, [
+          ...cleared.commands,
+          ...synced.commands,
+          remembered,
+          ...(draft === '' ? [] : filled.commands),
+          ...(send ? sent.commands : []),
+          ...focusDrawnComposer(sent.model),
+        ])
+      },
+      ClosedSideChat: (message): ShellStep => {
+        // Another one took its place while it was being discarded.
+        if (SideChatColumnStore.openOf(model.sideChats, message.main)?.threadId !== message.side) return step(model)
+        const sideChats = SideChatColumnStore.closed(model.sideChats, message.main)
+        const inSide = SideChatKey.is(model.currentPanel)
+        const synced = syncThreads({ ...model, sideChats })
+
+        return step(synced.model, [...synced.commands, RememberSideChatColumn.make({ state: sideChats }), ...(inSide ? focusDrawnComposer(synced.model) : [])])
+      },
+      DiscardedSideChat: (message): ShellStep => step(model, [SideChatPart.discard.make({ main: message.main, side: message.side })]),
+      NamedSideChat: (message): ShellStep => {
+        const named = withSideTitle(model, message.threadId, message.title)
+        return step(named, [RememberSideChatColumn.make({ state: named.sideChats })])
+      },
+      ResizedSideChat: (message): ShellStep => {
+        const sideChats = SideChatColumnStore.resized(model.sideChats, message.width)
+        return step({ ...model, sideChats }, [RememberSideChatColumn.make({ state: sideChats })])
+      },
+      FocusedThreadView: (message): ShellStep =>
+        step(model.threads[message.key] === undefined || model.currentPanel === message.key ? model : { ...model, currentPanel: message.key }),
+      MovedToThreadView: (message): ShellStep => {
+        if (model.threads[message.key] === undefined) return step(model)
+        const moved = { ...model, currentPanel: message.key }
+        return step(moved, focusDrawnComposer(moved))
+      },
       RanStatusMenu: (message): ShellStep => runCommand({ ...model, statusMenu: false }, message.command),
       ReceivedPanelNames: (message): ShellStep => rememberKinds(step({ ...model, panelNames: message.names })),
       RenamedPanel: (message): ShellStep => {
@@ -1607,12 +1690,16 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         }),
       PaletteRan: (message): ShellStep => paletteRan(model, message.action),
       // A New thread asked for in the same command opens first, so the text lands in its message box, not the old tab's.
+      // New thread may reuse a tab whose box already holds unsent text: that text stays, and the draft follows it.
       WroteDraft: (message): ShellStep => {
         const shown = shownNow(step(model))
         const key = shown.model.currentPanel
+        const typed = shown.model.threads[key]?.threadView.draft ?? ''
+        const kept = message.text !== '' && typed.trim() !== '' && typed !== message.text
+        const value = kept ? `${typed.trimEnd()}\n\n${message.text}` : message.text
         const drafted = update(
           shown.model,
-          ShellMessage.GotThreadsMessage({ key, message: { _tag: 'GotThreadViewMessage', message: { _tag: 'UpdatedDraft', value: message.text } } }),
+          ShellMessage.GotThreadsMessage({ key, message: { _tag: 'GotThreadViewMessage', message: { _tag: 'UpdatedDraft', value } } }),
         )
         return step(drafted.model, [...shown.commands, ...drafted.commands])
       },
@@ -1636,7 +1723,11 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       // A thread opened in the same command is shown first, so what follows the open (its found message) reaches that tab.
       PressedCommand: (message): ShellStep => {
         const shown = shownNow(step(model))
-        const ran = runCommand({ ...shown.model, sidebarOpen: false }, message.command)
+        // A phone bar press while the Search screen is open goes there and puts the screen away first.
+        const base = model.palette.open
+          ? { ...shown.model, palette: paletteInitial, paletteFocus: '', sidebarOpen: false }
+          : { ...shown.model, sidebarOpen: false }
+        const ran = runCommand(base, message.command)
         return step(ran.model, [...shown.commands, ...ran.commands])
       },
       GotThreadsMessage: (message): ShellStep => {
@@ -1654,6 +1745,14 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         const out = next.model.outbox
         const renamed =
           out?._tag === 'RenameThread' ? runCommand(asked, { id: pageCommandId('thread.rename'), input: { threadId: out.threadId, title: out.title } }) : null
+        // The way on from a thread that is not there: this tab's new-thread page, or the thread list.
+        const left =
+          out?._tag === 'LeaveMissing'
+            ? runCommand(
+                asked,
+                out.to === 'new-thread' ? { id: pageCommandId('thread.new'), input: {} } : { id: pageCommandId('panel.open'), input: { kind: 'threads' } },
+              )
+            : null
         // Typing or sending in a preview tab's composer keeps the tab (VS Code).
         const typed =
           message.message._tag === 'GotThreadViewMessage' &&
@@ -1662,13 +1761,14 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
             message.message.message._tag === 'Submitted' ||
             message.message.message._tag === 'SubmittedNow' ||
             message.message.message._tag === 'SubmittedQueue')
-        const base = renamed?.model ?? asked
+        const base = renamed?.model ?? left?.model ?? asked
         const kept =
           typed && model.panels.layout.panels[message.key]?.preview === true ? update(base, toPanels(LayoutMessage.KeptTab({ panel: message.key }))) : null
         return step(kept?.model ?? base, [
           ...lifted(next.commands, toThreads(message.key)),
           ...opening,
           ...(renamed?.commands ?? []),
+          ...(left?.commands ?? []),
           ...(kept?.commands ?? []),
         ])
       },
@@ -1715,7 +1815,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         // browser kept its copy, so that arrangement is what the page draws, and the one save this page issued before the
         // answer is dropped with the copy (`DrawnLayout.keep`), so screen and store say the same thing. Only what makes
         // `Restored` keep what this page drew is dropped (`revision`, and `saved` with it so the next change is saved): the
-        // live part stays, so the phone or wide layout, zen, a measured size and an open menu survive the answer.
+        // live part stays, so the phone or wide layout, focus, a measured size and an open menu survive the answer.
         if (message.message._tag !== 'Restored') return afterRestore(model, message)
         // New pressed on the default arrangement, before anything was known, is not a wish to replace the stored layout.
         const onlyNew = !model.panels.restored && model.earlyNewThread === model.panels.revision
@@ -1733,7 +1833,10 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
           tabs.find(panel => model.panels.layout.panels[panel.id] === undefined) ??
           tabs.find(panel => panel.id === ShellRead.focusedPanel(next.model.panels.layout)?.id) ??
           tabs[0]
-        return tab === undefined ? next : { ...next, model: { ...next.model, landings: { ...next.model.landings, [tab.id]: message.message } } }
+        if (tab === undefined) return next
+        // The message is the thread's own: with the focus in the side chat beside it, the thread takes it back.
+        const currentPanel = next.model.currentPanel === SideChatKey.of(tab.id) ? tab.id : next.model.currentPanel
+        return { ...next, model: { ...next.model, currentPanel, landings: { ...next.model.landings, [tab.id]: message.message } } }
       },
       LandedTab: (): ShellStep => {
         const messageId = ShellRead.landingDue(model)
@@ -1793,7 +1896,9 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
           act._tag === 'Rename'
             ? model.threadTitles.map(thread => (thread.threadId === message.threadId ? { ...thread, title: act.title } : thread))
             : model.threadTitles
-        return step({ ...model, threadTitles }, [TabMenu.act.make({ threadId: message.threadId, act })])
+        // A side chat is in no list: its own view and what this device kept of it carry the name.
+        const renamed = act._tag === 'Rename' ? withSideTitle(model, message.threadId, act.title) : model
+        return step({ ...renamed, threadTitles }, [TabMenu.act.make({ threadId: message.threadId, act })])
       },
       GotIslandHostMessage: (message): ShellStep => islandAsked(model, message.message),
       GotSettingsSectionsMessage: (message): ShellStep => {
@@ -1939,6 +2044,9 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       webmcpMenuOpen: false,
       sidebarOpen: false,
       quickActions: { bound: defaultQuickActions, last: rememberedOf(defaultQuickActions, readRememberedQuickAction()), open: false, hovered: -1 },
+      searchPins: [],
+      phoneBar: Option.none(),
+      search: 'palette',
       quickActionReplace: null,
       settingsTab: state.settings === '' ? 'general' : state.settings,
       palette: paletteInitial,
@@ -1954,6 +2062,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       earlyNewThread: null,
       closedThreads: [],
       threadSync: {},
+      viewsOpened: 0,
       landings: {},
       currentPanel: '',
       lastThreadPanel: readLastThreadPanel(),
@@ -1972,6 +2081,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       regionLayout: {},
       statusMenu: false,
       contextColumn: ContextColumnStore.read(),
+      sideChats: SideChatColumnStore.read(),
       panelNames: {},
       settingsOpensIn: 'tab',
       settingsRestoring: false,
@@ -2028,10 +2138,29 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
     return step(offered.model, [...result.commands, ...offered.commands])
   }
 
+  /**
+   * The one exit every message leaves by: the thread panels follow the layout in the update that moved it, before any
+   * draw sees the two disagree. A message that opens, closes, focuses or retargets a thread tab (the address's thread at
+   * load among them) otherwise leaves `threads` and `threadSync` one update behind, and `panelView`'s guard paints the
+   * empty `aria-busy` box for that update: the panel is unmounted and mounted again, so every island inside it starts
+   * over — an open `⋯` menu shuts itself, losing its rows and the keyboard's focus (work finding 14, `plans/work/
+   * web-load-and-fetch.md`).
+   *
+   * Only a message that *makes* the panels stale is caught here: a page that has not read its panels yet (a boot before
+   * `SyncedThreadPanels`, a test's bare model) stays as it was, so `SyncedThreadPanels` and the guard still own the first
+   * read and a panel that is really new. Most messages read `threadSyncDue` twice over the open thread tabs and build
+   * nothing.
+   */
+  const threaded = (before: ShellModel, done: ShellStep): ShellStep => {
+    if (ShellRead.threadSyncDue(before) !== '' || ShellRead.threadSyncDue(done.model) === '') return done
+    const synced = syncThreads(done.model)
+    return step(synced.model, [...done.commands, ...synced.commands])
+  }
+
   return {
     init,
     update: (model: ShellModel, message: ShellMessage) => {
-      const next = shownNow(offeredOnRestore(model, message, update(model, message)))
+      const next = threaded(model, shownNow(offeredOnRestore(model, message, update(model, message))))
       const panels = next.model.panels
       if (panels.closed === model.panels.closed) return next
       const notice = closedTabs.save(panels.closed)

@@ -61,11 +61,6 @@ const send = (run: ReturnType<typeof session>['run'], thread: string, text: stri
     assert.isTrue(sent.success, sent.output)
   })
 
-/** The message ids in seq order, from an export document. */
-const threadMessages = (document: string) =>
-  // SAFETY: the document came from `notre threads export`, whose every message carries an id.
-  (JSON.parse(document) as { messages: ReadonlyArray<{ id: string }> }).messages.map(message => message.id)
-
 describe('notre threads: search, export/import, archive and purge', () => {
   live(
     'search finds a title and a message, leaves an archived thread out until asked, and says when nothing matches',
@@ -201,11 +196,10 @@ describe('notre threads: search, export/import, archive and purge', () => {
         // SAFETY: `threads import --json` prints the created thread, whose provenance the assertions below check.
         const copy = JSON.parse(imported.stdout) as {
           id: string
-          importedFrom: { threadId: string; exportedAt: number; messageIds: ReadonlyArray<string> } | null
+          importedFrom: { threadId: string; exportedAt: number } | null
         }
         assert.notStrictEqual(copy.id, thread, 'the import gets a new id')
         assert.strictEqual(copy.importedFrom?.threadId, thread, 'and keeps the source id as provenance')
-        assert.deepStrictEqual(copy.importedFrom?.messageIds, threadMessages(exported.stdout), 'including the ids each message had')
 
         const listed = yield* transcript.run(['threads', 'list'])
         assert.include(listed.stdout, 'zebra migration')
@@ -251,6 +245,8 @@ describe('notre threads: search, export/import, archive and purge', () => {
         assert.include(preview.stdout, thread)
         assert.include(preview.stdout, '1 msg')
 
+        assert.notInclude((yield* transcript.run(['threads', 'purge', thread])).stdout, 'fork(s)', 'it has none')
+
         const purged = yield* transcript.run(['threads', 'purge', thread, '--yes'])
         assert.isTrue(purged.success, purged.output)
         assert.include(purged.stdout, 'purged 1')
@@ -260,11 +256,22 @@ describe('notre threads: search, export/import, archive and purge', () => {
         const empty = yield* transcript.run(['threads', 'list', '--all'])
         assert.include(empty.stdout, 'no threads yet')
 
+        const source = yield* newThread(transcript.run, 'has a fork')
+        yield* send(transcript.run, source, 'Try it both ways.')
+        const forked = yield* transcript.run(['threads', 'fork', source])
+        assert.isTrue(forked.success, forked.output)
+        yield* transcript.run(['threads', 'archive', source])
+        const asked = yield* transcript.run(['threads', 'purge', source])
+        assert.include(asked.stdout, 'would purge')
+        assert.include(asked.stdout, '1 fork(s) keep every message they show')
+        assert.notInclude(asked.stdout, 'not copied', 'the agent loop is on')
+        assert.notInclude(asked.stdout, 'purged 0', 'a preview deleted nothing and says nothing of it')
+
         const text = transcript.text()
         yield* recordOutput({
           directory: 'plugins/threads/artifacts',
           name: 'threads-archive-purge',
-          command: 'notre threads new|send|archive|list|purgeable|purge (one session)',
+          command: 'notre threads new|send|fork|archive|list|purgeable|purge (one session)',
           text,
           replace: placeholders(text, dirs),
         })

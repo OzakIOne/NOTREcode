@@ -11,12 +11,14 @@ import {
   queueBand,
   rejectCommand,
   rememberCommand,
+  reviewOpenCommand,
+  reviewOpenerItem,
   runningToolItem,
   turnWorkItem,
 } from '../ui-metadata.ts'
 import type { ContributionDomain } from './sources.ts'
 
-/** The loop's own web islands: the reminder row, the Working row with the tool it runs, the context status item, and the commands that answer its run (approve, reject, interrupt). */
+/** The loop's own web islands: the reminder row, the Working row with the tool it runs, the context status item, the opener a visual review asked for from elsewhere loads, and the commands that answer its run (approve, reject, interrupt) or open one of its reviews. */
 export const viewsDomain: ContributionDomain = {
   file: 'views.ts',
   order: 2,
@@ -30,5 +32,7 @@ export const viewsDomain: ContributionDomain = {
       contributeUi({ plugin: 'agent-loop', part: 'composer', entries: [liveWorkItem, runningToolItem, queueBand, onlyReadsDockItem] }),
       contributeUi({ plugin: 'agent-loop', part: 'status', entries: [contextStatusItem] }),
       contributeUi({ plugin: 'agent-loop', part: 'run-control', entries: [approveCommand, rememberCommand, rejectCommand, interruptCommand] }),
+      // A review asked for from elsewhere (an inbox row's Open, a notification) opens over its own thread.
+      contributeUi({ plugin: 'agent-loop', part: 'review', entries: [reviewOpenCommand, reviewOpenerItem] }),
     ]),
 }

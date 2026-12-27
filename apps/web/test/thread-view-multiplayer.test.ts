@@ -96,6 +96,17 @@ describe('Queue for the agent while anyone’s turn runs', () => {
     const sent = send(idle, ThreadViewMessage.Submitted({}))
     assert.deepInclude(argsOf(sent.commands[0]), { agentId: '' }, 'the server runs the thread’s own agent')
   })
+
+  it('a guest’s page keeps the thread agent’s name when the agent list it may not read answers last', () => {
+    const opened = openThread(ThreadViewPart.init().model, 't1', 'Pairing', undefined)
+    const guest = send(opened, ThreadViewMessage.ReceivedContext({ me: 'guest:i1:1', agentId: '', model: '', agents: {}, profiles: [] })).model
+    const named = send(guest, ThreadViewMessage.ReceivedThreadAgent({ thread: 't1', id: 'default', name: 'NOTREcode' })).model
+    // The list a guest may not read answers after `agents.ofThread` and names nobody: the seat keeps the name it has,
+    // never the agent's id.
+    const late = send(named, ThreadViewMessage.ReceivedContext({ me: 'guest:i1:1', agentId: '', model: '', agents: {}, profiles: [] })).model
+    const busy = { ...late, busy: true, runId: 'run-9', draft: 'and the docs' }
+    assert.strictEqual(ComposerBar.queueLabel(busy), 'Queue for NOTREcode (Enter)', 'the refused list drops no name')
+  })
 })
 
 describe('the inline steer guard', () => {

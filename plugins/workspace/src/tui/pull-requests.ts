@@ -14,7 +14,7 @@ import { PullRequestSummary } from '../pull-request-contracts.ts'
  * thread's title is the pull request's title, so opening one asks nothing the reader has to retype.
  *
  * Every refusal is the operation's own, and it names one next step: an installation with no token reference reads
- * `workspace.pullRequests.secret` and the `notre config set` that turns publishing on, a workspace with no GitHub origin
+ * `workspace.pullRequests.github.secret` and the `notre config set` that turns publishing on, a workspace with no GitHub origin
  * names the `git remote add origin` it needs, and an empty list says which key opens the first pull request.
  */
 

@@ -76,6 +76,8 @@ const patchStats = (patch: string): ReadonlyMap<string, PatchStats> => {
     else sections.at(-1)?.push(line)
   }
   for (const section of sections) {
+    // A binary section carries no hunk: its line counts stay unknown rather than zero.
+    if (section.some(line => line.startsWith('Binary files ') || line.startsWith('GIT binary patch'))) continue
     // The file markers live in the metadata before the first hunk; from there on, only `@@` is a header and every
     // `+`/`-` line is payload, even one that reads like `+++ ` or `--- `.
     const hunkAt = section.findIndex(line => line.startsWith('@@'))

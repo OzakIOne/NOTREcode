@@ -2,7 +2,7 @@ import { type InvokeError } from '@notrecode/kernel/errors'
 import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { messagesList, ThreadNotFound, ThreadsStorageFailure } from '@notrecode/threads/contracts'
-import { workspaceRoot } from '@notrecode/tools-core/contracts'
+import { orNoFolder, workspaceRoot } from '@notrecode/tools-core/contracts'
 import { type WorkspaceRepo, workspacesGet, workspaceRepos } from '@notrecode/workspace/contracts'
 import { Effect, Option } from 'effect'
 import { type BlobDeps, captureTree } from './blobs.ts'
@@ -166,13 +166,15 @@ export const makeRecorder = (deps: RecorderDeps) => {
         return checkpoint
       }
 
-      // A plain chat has no folder to cover (the threads plugin refuses its root): the refusal says so, never the server's.
+      // A thread with no folder has none to cover: the refusal says so, never the server's. A plain chat is refused by
+      // the threads plugin, and one a server recorded no folder for makes the root die.
       const caller = yield* CurrentInvocation
       const root = yield* kernel.invoke(workspaceRoot, {}).pipe(
         withInvocation({ ...caller, scope: { ...caller.scope, thread: input.threadId } }),
         Effect.mapError(error =>
           error._tag === 'OperationDenied' ? new CheckpointWorkspaceUnavailable({ threadId: input.threadId, hint: error.reason }) : noRoot(input.threadId),
         ),
+        orNoFolder(() => Effect.fail(noRoot(input.threadId))),
       )
       const tree = yield* captureTree(deps.blobs, root.root, { requireComplete: automatic })
       const checkpoint: Checkpoint = {

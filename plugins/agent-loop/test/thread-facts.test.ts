@@ -9,7 +9,7 @@ import { runsStatusLines } from '@notrecode/runs/contracts'
 import { runsStatusItem } from '@notrecode/runs/ui-metadata'
 import { StatusItems } from '@notrecode/runtime-contracts/status-items'
 import { messagesList, messagesSend, threadsCreate, threadsLink, threadsList } from '@notrecode/threads/contracts'
-import { type ThreadCounts, threadsCounts, threadsFacts, threadsMark, threadsPlacementFacts } from '@notrecode/threads/facts'
+import { type ThreadCounts, threadsAtWork, threadsCounts, threadsFacts, threadsMark, threadsPlacementFacts } from '@notrecode/threads/facts'
 import { threadsSee } from '@notrecode/threads/seen'
 import { ThreadTally } from '@notrecode/threads/thread-counts'
 import { Context, Deferred, Effect, FileSystem, Queue, Ref, Schema, type Scope } from 'effect'
@@ -114,17 +114,20 @@ describe('threads.facts', () => {
             done: 0,
             unread: 2,
             answered: 1,
+            needsYou: 0,
             working: 1,
             inLine: 0,
             waiting: 0,
             elsewhere: [],
             attention: 0,
             settleAfter: 21_600_000,
-            sections: { 'needs-you': 0, pinned: 0, active: 1, failed: 0, idle: 1, done: 0 },
+            waitingAfter: 2 * 60_000,
+            sections: { 'needs-you': 0, pinned: 0, active: 1, waiting: 0, failed: 0, idle: 1, done: 0 },
             activeSubagents: [],
+            runningThreads: [{ thread: held.id, ancestors: [] }],
             subagents: [],
           })
-          assert.strictEqual((yield* kernel.invoke(runsStatusLines, {})).working, 1, 'the bar says the number the Working filter says')
+          assert.strictEqual((yield* kernel.invoke(runsStatusLines, {})).working, 1, 'the bar says the number the Running filter says')
           // Reading the finished thread's reply clears it; the working one stays unread, never answered.
           const [reply] = (yield* kernel.invoke(messagesList, { thread: quick.id, order: 'desc', limit: 1 })).messages
           yield* kernel.invoke(threadsSee, { thread: quick.id, seq: reply?.seq ?? 0 })
@@ -220,7 +223,7 @@ describe('threads.facts', () => {
 
           const counts = yield* kernel.invoke(threadsCounts, {})
           assert.strictEqual(counts.all, 7)
-          assert.deepStrictEqual(counts.sections, { 'needs-you': 0, pinned: 1, active: 0, failed: 0, idle: 2, done: 1 })
+          assert.deepStrictEqual(counts.sections, { 'needs-you': 0, pinned: 1, active: 0, waiting: 0, failed: 0, idle: 2, done: 1 })
           assert.deepInclude((yield* kernel.invoke(threadsCounts, { open: [opened.id] })).sections, { idle: 3 }, 'an open empty thread is a row')
           assert.deepInclude((yield* kernel.invoke(threadsCounts, { project: '/no/such/project' })).sections, { idle: 0, pinned: 0, done: 0 })
         }),
@@ -669,6 +672,11 @@ describe('threads.facts', () => {
           })
           const placed = (yield* kernel.invoke(threadsPlacementFacts, {})).facts.find(each => each.thread === thread.id)
           assert.deepInclude(placed, { state: 'waiting', waitReason: 'Run the unit tests and 1 more background job' })
+          assert.deepStrictEqual(
+            (yield* kernel.invoke(threadsAtWork, {})).groups.map(group => [group.title, group.rows.map(row => row.detail)]),
+            [['Waiting', ['Waits for: Run the unit tests and 1 more background job']]],
+            'the job alone would read as what the thread does now',
+          )
           // Owner 2026-12-25: the background run is written last and hid the turn, so the row had no time of its own.
           const turn = yield* kernel.invoke(runsGet, { runId: 'fixture-bg-turn' })
           for (const read of [facts[0], placed]) assert.deepInclude(read, { startedAt: turn.createdAt, endedAt: turn.updatedAt })
@@ -687,9 +695,9 @@ describe('threads.facts', () => {
 
   /**
    * Orchestrator 2026-12-23: one count, one place. The bar, the list's numbers and a folded parent's words read the same
-   * scene: 2 at work, 3 in line for a slot, 4 waiting on their children, a timer or a person, and 1 on a paired server.
+   * scene: 2 running, 3 in line for a slot, 4 waiting on their children, a timer or a person, and 1 on a paired server.
    */
-  live('the bar, the list and a folded parent say the same numbers: at work, in line, waiting, and a paired server apart', () =>
+  live('the bar, the list and a folded parent say the same numbers: running, in line, waiting, and a paired server apart', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
       const fs = yield* FileSystem.FileSystem
@@ -721,7 +729,10 @@ describe('threads.facts', () => {
             map: own =>
               Effect.succeed(
                 ThreadTally.merge(own, [
-                  { name: 'build-box', counts: { ...ThreadTally.ofShared({ threads: [], facts: [], open: [], now: 0, settleAfter: 0 }), all: 1, working: 1 } },
+                  {
+                    name: 'build-box',
+                    counts: { ...ThreadTally.ofShared({ threads: [], facts: [], open: [], now: 0, settleAfter: 0, waitingAfter: 0 }), all: 1, working: 1 },
+                  },
                 ]),
               ),
           }),
@@ -775,7 +786,7 @@ describe('threads.facts', () => {
           assert.deepStrictEqual(counts.subagents, [{ thread: lead, working: 1, inLine: 2, waiting: 1, asks: 1 }])
           const bar = yield* kernel.invoke(runsStatusLines, {})
           assert.deepInclude(bar, { working: 2, inLine: 3 })
-          assert.strictEqual(StatusItems.text({ item: runsStatusItem, answer: bar }), '2 at work · 3 in line')
+          assert.strictEqual(StatusItems.text({ item: runsStatusItem, answer: bar }), '2 running · 3 in line')
           const { facts } = yield* kernel.invoke(threadsFacts, { threads: inLine })
           assert.deepStrictEqual(
             facts.map(fact => [fact.state, fact.inLine]),
@@ -785,6 +796,47 @@ describe('threads.facts', () => {
             facts.map(fact => fact.activity),
             ['Waiting to start, next', 'Waiting to start, 1 ahead', 'Waiting to start, 2 ahead'],
             'each row says its place',
+          )
+          // The list behind the bar's number: the same threads by name, a subagent under its parent when both are in the group.
+          const list = yield* kernel.invoke(threadsAtWork, {})
+          assert.deepStrictEqual(
+            list.groups.map(group => [group.title, group.rows.length]),
+            [
+              ['Needs you', 1],
+              ['Working', 2],
+              ['In line', 3],
+              ['Waiting', 3],
+            ],
+          )
+          const rowsOf = (id: string) => list.groups.find(group => group.id === id)?.rows ?? []
+          assert.deepStrictEqual(
+            rowsOf('asks').map(row => [row.title, row.detail, row.parent, row.command?.input]),
+            [['asks for an approval', 'Asks to write a file', 'lead', { threadId: asking, title: 'asks for an approval' }]],
+          )
+          assert.sameMembers(
+            rowsOf('working').map(row => row.title),
+            ['works under the lead', 'works alone'],
+          )
+          assert.deepStrictEqual(
+            rowsOf('inLine').map(row => [row.title, row.detail]),
+            [
+              ['first in line', 'Next to start'],
+              ['second in line', '1 ahead'],
+              ['third in line', '2 ahead'],
+            ],
+          )
+          const waiting = rowsOf('waiting').map(row => [row.title, row.depth] as const)
+          assert.sameDeepMembers(
+            [...waiting],
+            [
+              ['lead', 0],
+              ['waits under the lead', 1],
+              ['waits alone', 0],
+            ],
+          )
+          assert.strictEqual(
+            waiting.findIndex(([title]) => title === 'waits under the lead'),
+            waiting.findIndex(([title]) => title === 'lead') + 1,
           )
           yield* Deferred.succeed(release, undefined)
           yield* Effect.forEach(inLine, id => settled(`turn-${id}`))

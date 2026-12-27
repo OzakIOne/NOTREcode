@@ -48,13 +48,33 @@ const notrecode = await connect('wss://notrecode.example.com', { token })
 const { threads } = await notrecode.threads.list({})
 ```
 
-The initial browser chunk is 221 466 B minified, 69 803 B gzip (Rolldown, 2026-11-27). The JSON Schema compiler loads only when a call needs a local contract fingerprint. [The bundle test](test/browser-bundle-size.test.ts) keeps the initial download under 73 000 B gzip and checks every chunk for XState.
+The initial browser chunk is ~83 900 B gzip (Rolldown, 2026-12-27). The JSON Schema compiler loads only when a call needs a local contract fingerprint. [The bundle test](test/browser-bundle-size.test.ts) keeps the initial download under 84 600 B gzip and checks every chunk for XState. NOTREcode's own page builds it without the help texts of operations and their fields (`apps/web/src/pure-contract-calls.ts`): 73 713 B, kept under 74 400.
 
 Effect programs use `client.effect` (or `localConnection` / `remoteConnection`): the same calls as `Effect` and `Stream` with the operation's typed error, plus `chatEffect`.
 
 ### Bundled local mode: `@notrecode/sdk/bundled`
 
 `pnpm --filter @notrecode/sdk run build` writes `dist/index.mjs`: the Promise API (`connectLocal`, `connect`, `errorHint`, the error classes) as one self-contained Node bundle, Effect included. A script's first `connectLocal()` call retires ~1.9 G instructions from it against ~8.8 G from the sources (2026-11-25, Apple M4, [plans/20-build.md](../../plans/20-build.md)); keeping `effect` as an import would leave ~6.5 G, because most of the startup is Effect's module graph, not type stripping. Because the bundle carries its own Effect, its `connectLocal` takes no Effect values (`platform`, `plugins`, `builtins`), and `client.effect` values belong to that copy: Effect programs import `@notrecode/sdk`. In the workspace, types come from `src/bundled.ts`. The build also writes `dist/index.d.mts` (`build-types.ts`, oxc isolated declarations of that file and the generated registry), so a project outside the repository types a script with `dist/` alone: `call` and `stream` by operation id, `close`, `errorHint` and the error classes. The namespaced calls and `chat` work at runtime but are not declared yet. Build before running, as `dist/` is not checked in.
+
+### Hand it to someone without the repository: `node --run sdk:pack`
+
+`node --run sdk:pack` builds that bundle and packs it with the manifest an outsider's package manager reads: one `.tgz` a person hands over (`--out <dir>` writes it elsewhere; the default is the ignored `.tmp/sdk-pack/`). Nothing is published: the manifest keeps `"private": true`, no registry is reached and no release is uploaded. In an empty project:
+
+```sh
+npm install ./notrecode-sdk-0.0.0.tgz    # or: pnpm add ./notrecode-sdk-0.0.0.tgz
+```
+
+```ts
+import { connectLocal, errorHint } from '@notrecode/sdk'
+
+const client = connectLocal({ project: null })
+const { threads } = await client.call('threads.list', {})
+await client.close()
+```
+
+The archive is `package.json`, `README.md`, `LICENSE` and `dist/` (173 files, 1316 KiB at 2026-12-27). Inside it `@notrecode/sdk` and `@notrecode/sdk/bundled` both resolve to `dist/index.mjs`, with `dist/index.d.mts` for types, and the manifest lists no dependency, because the bundle carries Effect. In this workspace `.` stays the sources: only the packed manifest points at the bundle. [test/pack.system.test.ts](test/pack.system.test.ts) packs, installs with npm and with pnpm in an empty project outside the workspace, typechecks those imports, and fails when a declaration reaches a package the archive does not carry.
+
+Isolated declarations cover the declared surface alone: `build-types.ts` runs oxc's `isolatedDeclarationSync` on `src/bundled.ts`, `src/registry.ts` and `src/generated/operations.ts`, no type checker and no per-package build. Turning the TypeScript option on for the whole package would need 44 annotations in three files, 42 of them in `src/surfaces.ts` (measured 2026-12-27, `tsc --isolatedDeclarations` over `packages/sdk/src`, 3.2 s); every other file of the package is already clean.
 
 ## API
 
@@ -114,9 +134,10 @@ The `--augment` file adds the operations to `OperationRegistry` (`declare module
 3. `test/codegen.test.ts`: sorting, hoisting, optional keys and quoting; augment mode and the skipped-ids header note; the checked-in registry equals the generator's output from a fresh installation, twice in a row.
 4. `test/augment-compile.system.test.ts`: an `--augment` file generated **without `--only`** compiles in a temp consumer project with tsrs and types `client.call('notes.list', …)` while the ids the SDK already exposes are skipped (a re-declaration would be `TS2430`); a wrong input fails the compile.
 5. `test/browser-entry.test.ts`: the `/client` entry's import graph (walked with `oxc-parser`) has no `node:` specifier, no Node-only package and no Node global, and every bare import is on the reviewed browser-safe list. XState is not on it: a contract that reaches a state machine fails here. `pnpm run verify:periodic --only sdk/browser-bundle` bundles the same entry with rolldown for the browser.
-6. `test/browser-bundle-size.test.ts`: the `/client` entry bundled and minified by rolldown for the browser is one initial chunk under 73 000 B gzip. Contract compilation and the insecure-context SHA-256 fallback load on demand. No chunk includes `xstate` or `run-machine.ts`.
+6. `test/browser-bundle-size.test.ts`: the `/client` entry bundled and minified by rolldown for the browser is one initial chunk under 84 600 B gzip, and under 74 400 B the way NOTREcode's page builds it. Contract compilation and the insecure-context SHA-256 fallback load on demand. No chunk includes `xstate` or `run-machine.ts`.
 7. `test/bundle.system.test.ts`: `build.ts --out-dir` writes `@notrecode/sdk/bundled`; no chunk imports `effect`, `@effect/*` or `@notrecode/*`, and a script run from a temp directory with no `node_modules` creates and lists a thread through it. Leaving `effect` external fails it.
 8. `test/bundled-types.system.test.ts`: `build-types.ts` emits declarations that import nothing outside `dist/`; a consumer in a temp directory with no `node_modules` compiles against them, and a wrong input to a registered id fails the compile. Before the façade was annotated, the emit failed with `TS9007`.
+9. `test/pack.system.test.ts`: `node --run sdk:pack` writes one `.tgz` holding the manifest (`private`, no dependency, no `workspace:` specifier), the README, the LICENSE and `dist/` — and nothing of the machine that built it (no source map, no local path, no credential shape). A project outside the workspace installs it with npm and with pnpm and compiles `@notrecode/sdk`; a wrong input fails; a declaration that reaches a package the archive does not carry fails too.
 
 ## Open
 

@@ -1,7 +1,8 @@
 import { captureProcess } from '@notrecode/kernel/bounded-output'
 import { Array, Clock, Effect, FileSystem, Option, Order, Path, Schema } from 'effect'
 import { type OpenCommit, OpenLandingLine } from './contracts.ts'
-import type { LedgerRow } from './landing-ledger.ts'
+import { LandingQueueFiles } from './landing-fleet.ts'
+import { LedgerFormat, type LedgerRow } from './landing-ledger.ts'
 
 /**
  * The stopped lines main does not have yet. Between 23 and 25 December 2026, 28 finished commits were lost this way: a
@@ -59,6 +60,9 @@ interface SeqLine {
   readonly reason: string
   readonly by: string | null
 }
+
+/** The longest one comparison takes: a lock older than this was left by a run that was killed. */
+const comparisonSeconds = 600
 
 export class OpenLinesRules {
   static readonly file = 'open-lines.json'
@@ -168,6 +172,32 @@ export class OpenLinesRules {
     })
   }
 
+  /**
+   * The withdrawn lines (`rows`, one per name) that nothing waits for: each commit is on main or in a line that is queued,
+   * or was dropped with a reason. One on `hold` comes back, so it is none. A comparison says nothing about a line withdrawn
+   * after it began: it takes ten minutes at most (its lock's age), so only a file written that long after counts.
+   */
+  static settled<Row extends Pick<LedgerRow, 'seq' | 'at' | 'branch' | 'state'>>(input: {
+    readonly rows: ReadonlyArray<Row>
+    readonly found: Pick<OpenLinesFile, 'through' | 'lines'>
+    readonly comparedAt: number
+    readonly drops: ReadonlyArray<DropNote>
+  }): ReadonlyArray<Row> {
+    const wanted = new Set(
+      OpenLinesRules.standing(input.found.lines, input.drops).flatMap(line =>
+        line.commits.length === 0 || line.commits.some(commit => commit.carriedBy === null) ? [line.bookmark] : [],
+      ),
+    )
+
+    return input.rows.filter(
+      row =>
+        row.state === 'cancelled' &&
+        row.seq <= input.found.through &&
+        input.comparedAt - LedgerFormat.seconds(row.at) >= comparisonSeconds &&
+        !wanted.has(row.branch),
+    )
+  }
+
   /** The rows `landq.sh status` prints below its entries. */
   static text(lines: ReadonlyArray<OpenLandingLine>): ReadonlyArray<string> {
     if (lines.length === 0) return []
@@ -194,6 +224,31 @@ export const readOpenLines = Effect.fn('open lines read')(function* (directory: 
   const text = yield* fs.readFileString(path.join(directory, OpenLinesRules.file)).pipe(Effect.option)
 
   return Option.flatMap(text, decodeFile)
+})
+
+/** The withdrawn lines among `rows` that nothing waits for (`OpenLinesRules.settled`); none while no comparison can say so. */
+export const settledLines = Effect.fn('settled lines read')(function* <Row extends Pick<LedgerRow, 'seq' | 'at' | 'branch' | 'state'>>(input: {
+  readonly directory: string
+  readonly ledger: string
+  readonly rows: ReadonlyArray<Row>
+}) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  // The time first: a file written between the two reads then only looks older than it is.
+  const written = yield* fs.stat(path.join(input.directory, OpenLinesRules.file)).pipe(
+    Effect.map(info => info.mtime),
+    Effect.orElseSucceed(() => Option.none<Date>()),
+  )
+  const found = yield* readOpenLines(input.directory)
+  const text = yield* fs.readFileString(input.ledger).pipe(Effect.option)
+  if (Option.isNone(written) || Option.isNone(found) || Option.isNone(text)) return []
+
+  return OpenLinesRules.settled({
+    rows: input.rows,
+    found: found.value,
+    comparedAt: Math.floor(written.value.getTime() / 1000),
+    drops: OpenLinesRules.drops(LandingQueueFiles.notes(text.value)),
+  })
 })
 
 class OpenLinesFailed extends Schema.TaggedError<OpenLinesFailed>()('OpenLinesFailed', { message: Schema.String, hint: Schema.String }) {}
@@ -413,7 +468,7 @@ export const makeOpenLines = (input: OpenLinesInput) => {
     const lock = (yield* Path.Path).join(input.directory, 'open-lines.lock')
     const now = yield* Clock.currentTimeMillis
     const old = yield* fs.stat(lock).pipe(
-      Effect.map(info => Option.match(info.mtime, { onNone: () => false, onSome: at => now - at.getTime() > 600_000 })),
+      Effect.map(info => Option.match(info.mtime, { onNone: () => false, onSome: at => now - at.getTime() > comparisonSeconds * 1000 })),
       Effect.orElseSucceed(() => false),
     )
     if (old) yield* fs.remove(lock, { recursive: true }).pipe(Effect.ignore)

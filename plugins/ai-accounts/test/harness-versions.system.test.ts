@@ -29,7 +29,7 @@ const fixtureRoot = Effect.gen(function* () {
 
 const inventory = (options: { readonly path: string; readonly accounts?: AiAccountsOptions }) =>
   Effect.gen(function* () {
-    const { kernel } = yield* accountsKernel({ accounts: { cli: {}, ...options.accounts } })
+    const { kernel } = yield* accountsKernel({ onlyNamedCli: true, accounts: { ...options.accounts } })
     return yield* kernel.invoke(harnessVersions, {}).pipe(withEnv({ HOME: options.path, PATH: options.path, TMPDIR: options.path }))
   })
 
@@ -48,7 +48,7 @@ describe('harness versions', () => {
         yield* file(path.join(first, 'claude'), script({ pre: record, body: "printf '2.1.314 (Claude Code)\n'" }))
         yield* file(path.join(first, 'codex'), script({ pre: record, body: "printf 'codex-cli 0.159.2\n'" }))
         const env = { HOME: first, PATH: first, TMPDIR: first }
-        const kernel = yield* accountsKernel({ accounts: { cli: {} } }).pipe(Effect.map(accounts => accounts.kernel))
+        const kernel = yield* accountsKernel({ onlyNamedCli: true }).pipe(Effect.map(accounts => accounts.kernel))
         const read = kernel.invoke(harnessVersions, {}).pipe(withEnv(env))
         const fs = yield* FileSystem.FileSystem
         const first1 = yield* read
@@ -127,12 +127,18 @@ describe('harness versions', () => {
         yield* mkdir(path.join(first, 'copilot'))
         // 9: an executable with the execute bit cleared is not a CLI either.
         yield* file(path.join(first, 'vibe'), script({ body: "printf 'vibe 3.1.5\\n'" }), 0o644)
-        const rows = yield* inventory({ path: first, accounts: { versionProbeTimeoutMs: 300 } })
+        // A short limit belongs to the one CLI that never answers: a shell that prints at once can still be started
+        // slower than that on a loaded machine, and its row then says `timeout` instead of what it printed.
+        const waiting = yield* inventory({ path: first, accounts: { versionProbeTimeoutMs: 300 } })
+        assert.include(row(waiting, 'opencode'), { installedState: 'timeout' })
+        // Everything else is read with the plugin's own limit, with the CLI that never answers taken out of the way.
+        const fs = yield* FileSystem.FileSystem
+        yield* fs.remove(path.join(first, 'opencode'))
+        const rows = yield* inventory({ path: first })
         assert.include(row(rows, 'claude'), { installedState: 'probe-failed' })
         // `boom` names no version, so the row carries no `rawVersion` rather than echoing CLI output.
         assert.isUndefined(row(rows, 'claude')?.rawVersion)
         assert.include(row(rows, 'codex'), { installedState: 'parse-failed' })
-        assert.include(row(rows, 'opencode'), { installedState: 'timeout' })
         assert.include(row(rows, 'copilot'), { installedState: 'missing' })
         assert.include(row(rows, 'vibe'), { installedState: 'missing' })
         // `version` stays absent unless a grammar matched: never `unknown` dressed as an installed version.
@@ -228,7 +234,7 @@ describe('harness versions', () => {
         const configured = path.join(store, 'runner')
         yield* file(configured, script({ pre: '[ "$1" = "secret-mode" ] || exit 9', body: "printf 'codex-cli 0.159.2\\n'" }))
         const { kernel } = yield* accountsKernel({
-          accounts: { cli: {} },
+          onlyNamedCli: true,
           plugins: [
             definePlugin({
               id: 'fixture-runtime',
@@ -262,7 +268,7 @@ describe('harness versions', () => {
         yield* file(path.join(first, 'opencode'), script({ body: "printf 'opencode v2.4.2\\n'" }))
         const target = (protocol: string, tested: ReadonlyArray<string>) => ({ agent: protocol, protocol, binary: protocol, args: [], tested })
         const { kernel } = yield* accountsKernel({
-          accounts: { cli: {} },
+          onlyNamedCli: true,
           plugins: [
             definePlugin({
               id: 'fixture-runtime',
@@ -304,7 +310,7 @@ describe('harness versions', () => {
         // `notre doctor` compares nothing on a CLI no runtime recorded: its cold `--version` (seconds for some) is pure cost.
         yield* file(path.join(first, 'copilot'), script({ pre: record('copilot'), body: "printf '1.0.0\\n'" }))
         const { kernel } = yield* accountsKernel({
-          accounts: { cli: {} },
+          onlyNamedCli: true,
           plugins: [
             definePlugin({
               id: 'fixture-runtime',

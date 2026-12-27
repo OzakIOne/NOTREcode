@@ -1,5 +1,5 @@
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { messagesList, threadsGet } from '@notrecode/threads/contracts'
+import { messagesList, threadsGet, threadsPurged } from '@notrecode/threads/contracts'
 import { Effect, Option } from 'effect'
 import { registered } from './registry.ts'
 
@@ -12,7 +12,7 @@ export interface ForkOrigin {
 /**
  * The threads a fork was copied from, nearest first: empty for a thread nobody forked. A fork repeats the prompt of its
  * source up to the copied message, so the provider's cache serves it; this is where that prompt is looked up. A source
- * that cannot be read any more is still named (its id stays the cache key), and ends the chain.
+ * deleted for good is still named and the chain goes on past it, so the cache key stays the first thread's id.
  */
 const originsOf = Effect.fn('fork origins')(function* (threadId: string) {
   const kernel = yield* Kernel
@@ -22,7 +22,8 @@ const originsOf = Effect.fn('fork origins')(function* (threadId: string) {
   let current = threadId
   while (true) {
     const thread = Option.getOrUndefined(yield* Effect.option(kernel.invoke(threadsGet, { thread: current })))
-    const source = thread?.importedFrom === null ? thread.forkedFrom : null
+    const purged = thread === undefined ? Option.getOrNull(yield* Effect.option(kernel.invoke(threadsPurged, { thread: current }))) : null
+    const source = thread === undefined ? (purged?.forkedFrom ?? null) : thread.importedFrom === null ? thread.forkedFrom : null
     if (source === null || seen.has(source.threadId)) return origins
     seen.add(source.threadId)
     origins.push({ threadId: source.threadId, seq: Math.min(source.seq, origins.at(-1)?.seq ?? source.seq) })

@@ -8,6 +8,7 @@ import { Console, Duration, Effect, FileSystem, Option, Path, Schedule, Schema, 
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import type { Socket } from 'effect/socket'
 import { WebTraffic } from '../../src/traffic/analyze.ts'
+import { SocketRepeats, TrafficRepeats } from '../../src/traffic/repeats.ts'
 
 /**
  * `run`: one side of the web sync engine's before/after table. It builds the checkout's shipped bundle
@@ -16,16 +17,19 @@ import { WebTraffic } from '../../src/traffic/analyze.ts'
  * run sees what an earlier one wrote. The browser reaches the server through a TCP proxy that counts the bytes on the wire
  * (HTTP and WebSocket, compressed as shipped) and cuts the connection for the reconnect scenario. `--only <run>` repeats one
  * run, for example one that overlapped a landing gate, and replaces it in `results.json`. `table`: the two sides' medians
- * and spreads, raw numbers first.
+ * and spreads, raw numbers first. `repeats`: what each scenario asked or received more than once, from the same
+ * `results.json` or from a HAR file Chrome exported.
  *
- * Only counts, sizes and timings are written: no header, cookie, body or login link.
+ * Only counts, sizes and timings are written: no header, cookie, body or login link. `--har <dir>` is the exception: it
+ * keeps one HAR file per tab, with every message and the scratch server's login in it.
  */
 
 const usage = `usage:
-  node verification/bench/web-traffic/compare.ts run --checkout <dir> --label <name> --out <dir> [--runs 3] [--idle-minutes 5] [--long 60] [--only <run>] [--scenarios <name,…>]
-  node verification/bench/web-traffic/compare.ts table <before results.json> <after results.json>`
+  node verification/bench/web-traffic/compare.ts run --checkout <dir> --label <name> --out <dir> [--runs 3] [--idle-minutes 5] [--long 60] [--threads 48] [--only <run>] [--scenarios <name,…>] [--har <dir>]
+  node verification/bench/web-traffic/compare.ts table <before results.json> <after results.json>
+  node verification/bench/web-traffic/compare.ts repeats <results.json | export.har>`
 
-const scenarios = ['cold', 'warm-reload', 'open-long-thread', 'switch-5-threads', 'stream-turn', 'reconnect', 'idle', 'idle-thread'] as const
+const scenarios = ['cold', 'warm-reload', 'open-long-thread', 'switch-5-threads', 'stream-turn', 'reconnect', 'idle', 'idle-thread', 'idle-busy'] as const
 const ScenarioName = Schema.Literals(scenarios)
 type ScenarioName = typeof ScenarioName.Type
 
@@ -53,6 +57,7 @@ const ScenarioRun = Schema.Struct({
   operations: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
   /** Every HTTP request by path, to name what a run fetched that the other side did not. */
   requests: Schema.optional(Schema.Array(Schema.Struct({ path: Schema.String, kb: Schema.Number }))),
+  repeats: Schema.optional(TrafficRepeats),
   pageErrors: Schema.Number,
 })
 type ScenarioRun = typeof ScenarioRun.Type
@@ -81,6 +86,13 @@ const settleMs = 5_000
 const replyMarker = 'bench-done'
 const scriptedTurns = Array.from({ length: 400 }, () => ({
   text: [...Array.from({ length: 24 }, (_, chunk) => `Chunk ${String(chunk + 1)} of a scripted benchmark reply, streamed as its own delta. `), replyMarker],
+}))
+
+/** A working agent: one shell call after another, a few seconds each, past the longest idle window. `threads send` runs no agent, so the seed plays none of them. */
+const busyTurns = Array.from({ length: 240 }, (_, step) => ({
+  match: 'Bench busy',
+  text: [`Step ${String(step + 1)} of the scripted work.`],
+  toolCalls: [{ name: 'shell_run', params: { command: 'sleep 4', description: 'Work for a moment' } }],
 }))
 
 const kb = (bytes: number) => Math.round(bytes / 102.4) / 10
@@ -123,24 +135,31 @@ const Seeded = Schema.Struct({
   longLast: Schema.String,
   others: Schema.Array(Schema.Struct({ id: Schema.String, last: Schema.String })),
   streamId: Schema.String,
+  busyId: Schema.String,
   seedMs: Schema.Number,
 })
 type Seeded = typeof Seeded.Type
 
 const decodeSeeded = Schema.decodeUnknownEffect(Schema.fromJsonString(Seeded))
 
-/** The same threads on both sides, written by that side's own CLI: one long thread, five short ones, one with a single exchange for the streamed turn. */
+/**
+ * The same threads on both sides, written by that side's own CLI: one long thread, five short ones, one with a single
+ * exchange for the streamed turn, one whose agent works through `idle-busy`, and older ones that only fill the sidebar.
+ */
 const seed = Effect.fn('compare seed')(function* (options: {
   readonly cli: string
   readonly project: string
   readonly env: Readonly<Record<string, string>>
   readonly long: number
+  readonly threads: number
 }) {
   const started = performance.now()
   const thisProcess = yield* Host
   const notre = (args: ReadonlyArray<string>) =>
     runCommand({ command: thisProcess.execPath, args: [options.cli, ...args], cwd: options.project, env: options.env })
   const create = (title: string) => Effect.flatMap(notre(['threads', 'new', title, '--json']), threadIdOf)
+  for (let index = 1; index <= options.threads; index++)
+    yield* notre(['threads', 'send', yield* create(`Bench sidebar thread ${String(index)}`), `Bench sidebar question ${String(index)}`])
   const longId = yield* create('Bench long thread')
   for (let index = 1; index <= options.long; index++) yield* notre(['threads', 'send', longId, `Bench long question ${String(index)}`])
   const others: Array<{ readonly id: string; readonly last: string }> = []
@@ -152,8 +171,13 @@ const seed = Effect.fn('compare seed')(function* (options: {
   const streamId = yield* create('Bench stream thread')
   // A thread with no message is not listed, and the scenario opens it from its row.
   yield* notre(['threads', 'send', streamId, 'Bench stream question 0'])
+  // The working agent's shell calls run without a person to allow them.
+  yield* notre(['config', 'set', 'approvals.mode', 'full-access'])
+  const busyId = yield* create('Bench busy thread')
+  yield* notre(['threads', 'send', busyId, 'Bench busy question 0'])
+  const longLast = `Bench long question ${String(options.long)}`
 
-  return { longId, longLast: `Bench long question ${String(options.long)}`, others, streamId, seedMs: Math.round(performance.now() - started) } satisfies Seeded
+  return { longId, longLast, others, streamId, busyId, seedMs: Math.round(performance.now() - started) } satisfies Seeded
 })
 
 /** `notre serve` on its own port for the scope's life, and the one-use login link it prints; the link never leaves this process. */
@@ -258,6 +282,7 @@ const collector = async (page: Page, extensions: Set<string>, proxy: WireProxy) 
     requests: new Map<string, { readonly path: string; bytes: number }>(),
   })
   let counts = zero()
+  const repeats = SocketRepeats.counter()
   page.on('pageerror', () => {
     counts.errors += 1
   })
@@ -275,7 +300,9 @@ const collector = async (page: Page, extensions: Set<string>, proxy: WireProxy) 
   cdp.on('Network.webSocketHandshakeResponseReceived', event => {
     extensions.add(Object.entries(event.response.headers).find(([name]) => name.toLowerCase() === 'sec-websocket-extensions')?.[1] ?? 'none')
   })
-  const frame = (direction: 'sent' | 'received') => (event: { readonly response: { readonly opcode: number; readonly payloadData: string } }) => {
+  type SocketEvent = { readonly timestamp: number; readonly response: { readonly opcode: number; readonly payloadData: string } }
+  const frame = (direction: 'sent' | 'received') => (event: SocketEvent) => {
+    if (event.response.opcode === 1) repeats.add({ atMs: event.timestamp * 1000, direction, payload: event.response.payloadData })
     const [message, ...joined] = WebTraffic.classifyMessage({ atMs: 0, direction, opcode: event.response.opcode, payload: event.response.payloadData, page: 0 })
     if (message === undefined) return
     if (direction === 'received') {
@@ -299,6 +326,7 @@ const collector = async (page: Page, extensions: Set<string>, proxy: WireProxy) 
   return {
     reset: () => {
       counts = zero()
+      repeats.take()
       since = performance.now()
       wireStart = proxy.bytes()
     },
@@ -319,6 +347,7 @@ const collector = async (page: Page, extensions: Set<string>, proxy: WireProxy) 
       } satisfies Metrics,
       operations: Object.fromEntries(counts.operations),
       requests: [...counts.requests.values()].map(request => ({ path: request.path, kb: kb(request.bytes) })),
+      repeats: repeats.take(),
       pageErrors: counts.errors,
     }),
   }
@@ -371,8 +400,10 @@ const sideRun = async (options: {
   readonly idleMs: number
   readonly extensions: Set<string>
   readonly scenarios: ReadonlySet<ScenarioName>
+  readonly har: string | undefined
 }): Promise<ReadonlyArray<ScenarioRun>> => {
   const results: Array<ScenarioRun> = []
+  let tabs = 0
   const wants = (...names: ReadonlyArray<ScenarioName>) => names.some(name => options.scenarios.has(name))
   const record = (scenario: ScenarioName, taken: { readonly metrics: Metrics; readonly pageErrors: number }) => {
     if (!wants(scenario)) return
@@ -380,7 +411,13 @@ const sideRun = async (options: {
     console.error(`${options.label} run ${String(options.run + 1)} ${scenario}: ${JSON.stringify(taken.metrics)}`)
   }
   const inTab = async (walk: (tab: { readonly page: Page; readonly counts: Awaited<ReturnType<typeof collector>> }) => Promise<void>) => {
-    const context = await options.browser.newContext({ viewport: { width: 1280, height: 800 }, storageState: options.storage })
+    tabs += 1
+    const context = await options.browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      storageState: options.storage,
+      // The messages of a WebSocket are in the file only when it embeds content.
+      ...(options.har === undefined ? {} : { recordHar: { path: `${options.har}/run-${String(options.run + 1)}-tab-${String(tabs)}.har`, content: 'embed' } }),
+    })
     try {
       const page = await context.newPage()
       await walk({ page, counts: await collector(page, options.extensions, options.proxy) })
@@ -477,6 +514,24 @@ const sideRun = async (options: {
       record('reconnect', tab.counts.take(visibleReconnect))
     })
 
+  if (wants('idle-busy'))
+    await inTab(async tab => {
+      const page = tab.page
+      const reading = options.seeded.others[0]
+      if (reading === undefined) throw new Error('the seed has no short thread to read')
+      await load(page)
+      await connected(page)
+      await openRow(page, options.seeded.busyId)
+      await page.locator(`[data-thread-panel="${options.seeded.busyId}"]`).first().waitFor({ state: 'visible', timeout: 30_000 })
+      const composer = page.getByRole('combobox', { name: 'Message' })
+      await composer.fill('Go on with the work')
+      await composer.press('Enter')
+      await panelText(page, options.seeded.busyId, 'Step 2 of the scripted work')
+      await openRow(page, reading.id)
+      await panelText(page, reading.id, reading.last)
+      await idleFor(tab, 'idle-busy')
+    })
+
   if (wants('idle-thread'))
     await inTab(async tab => {
       await load(tab.page)
@@ -509,6 +564,7 @@ const oneRun = Effect.fn('compare one run')(function* (options: {
   readonly idleMs: number
   readonly extensions: Set<string>
   readonly scenarios: ReadonlySet<ScenarioName>
+  readonly har: string | undefined
 }) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -543,6 +599,7 @@ const oneRun = Effect.fn('compare one run')(function* (options: {
       idleMs: options.idleMs,
       extensions: options.extensions,
       scenarios: options.scenarios,
+      har: options.har,
     })
   })
   const loadEnd = yield* loadNow({ cwd: side.out, env: side.hostEnv })
@@ -566,6 +623,7 @@ const runSide = Effect.fn('compare run')(function* (flags: Map<string, string>) 
   const runs = Number(flags.get('--runs') ?? 3)
   const idleMs = Number(flags.get('--idle-minutes') ?? 5) * 60_000
   const long = Number(flags.get('--long') ?? 60)
+  const threads = Number(flags.get('--threads') ?? 48)
   const scenarioNames = yield* Schema.decodeUnknownEffect(Schema.Array(ScenarioName))(flags.get('--scenarios')?.split(',') ?? scenarios)
   const chosen = new Set(scenarioNames)
   const build = path.join(out, 'build')
@@ -592,7 +650,7 @@ const runSide = Effect.fn('compare run')(function* (flags: Map<string, string>) 
       cwd: checkout,
       env: hostEnv,
     })
-  yield* fs.writeFileString(turns, JSON.stringify(scriptedTurns))
+  yield* fs.writeFileString(turns, JSON.stringify([...busyTurns, ...scriptedTurns]))
   const seededFile = path.join(out, 'seed', 'seeded.json')
   const seeded = (yield* fs.exists(seededFile))
     ? yield* decodeSeeded(yield* fs.readFileString(seededFile))
@@ -601,7 +659,7 @@ const runSide = Effect.fn('compare run')(function* (flags: Map<string, string>) 
           yield* fs.remove(directory, { recursive: true, force: true })
           yield* fs.makeDirectory(directory, { recursive: true })
         }
-        const fresh = yield* seed({ cli, project, env, long })
+        const fresh = yield* seed({ cli, project, env, long, threads })
         for (const directory of [home, project]) yield* fs.copy(directory, path.join(out, 'seed', path.basename(directory)))
         yield* fs.writeFileString(seededFile, JSON.stringify(fresh))
         yield* Console.error(`${label}: seeded in ${String(fresh.seedMs)} ms`)
@@ -609,6 +667,9 @@ const runSide = Effect.fn('compare run')(function* (flags: Map<string, string>) 
         return fresh
       })
   const extensions = new Set<string>()
+  const harFlag = flags.get('--har')
+  const har = harFlag === undefined ? undefined : path.resolve(harFlag)
+  if (har !== undefined) yield* fs.makeDirectory(har, { recursive: true })
   const file = path.join(out, 'results.json')
   const previous = only === undefined || !(yield* fs.exists(file)) ? undefined : yield* decodeResults(yield* fs.readFileString(file))
   const indexes = only === undefined ? Array.from({ length: runs }, (_, index) => index) : [only]
@@ -619,7 +680,7 @@ const runSide = Effect.fn('compare run')(function* (flags: Map<string, string>) 
   const byRun = (left: { readonly run: number }, right: { readonly run: number }) => left.run - right.run
   // Written after every run, so a failure late in the side keeps the runs already taken.
   for (const run of indexes) {
-    done.push(yield* oneRun({ side, seeded, run, label, idleMs, extensions, scenarios: chosen }))
+    done.push(yield* oneRun({ side, seeded, run, label, idleMs, extensions, scenarios: chosen, har }))
     const results: Results = {
       label,
       commit,
@@ -696,11 +757,27 @@ const table = Effect.fn('compare table')(function* (files: { readonly before: st
   yield* Console.log(lines.join('\n'))
 })
 
+/** One table per scenario, from its first run: which call repeats is the same in every run, its times are not. */
+const printRepeats = Effect.fn('compare repeats')(function* (file: string) {
+  const fs = yield* FileSystem.FileSystem
+  const text = yield* fs.readFileString(file)
+  if (file.endsWith('.har')) {
+    const page = SocketRepeats.counter()
+    for (const message of yield* SocketRepeats.messagesOfHar(text)) page.add(message)
+    yield* Console.log(SocketRepeats.render('HAR export', page.take()))
+    return
+  }
+  const results = yield* decodeResults(text)
+  const first = scenarios.flatMap(scenario => results.runs.find(run => run.scenario === scenario && run.repeats !== undefined) ?? [])
+  yield* Console.log(first.flatMap(run => (run.repeats === undefined ? [] : SocketRepeats.render(run.scenario, run.repeats))).join('\n\n'))
+})
+
 const program = Effect.gen(function* () {
   const [command, ...rest] = yield* (yield* Stdio.Stdio).args
   if (command === 'run') return yield* runSide(flagsOf(rest))
   const [before, after] = rest
   if (command === 'table' && before !== undefined && after !== undefined) return yield* table({ before, after })
+  if (command === 'repeats' && before !== undefined) return yield* printRepeats(before)
   yield* Console.error(usage)
   yield* (yield* Host).setExitCode(2)
 })

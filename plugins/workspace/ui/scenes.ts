@@ -1,11 +1,16 @@
-import { defineScenes } from '@notrecode/ui-scenes/contracts'
+import { defineScenes, type PluginScenes } from '@notrecode/ui-scenes/contracts'
 import type { LandingProject, LandingRow, LandingState } from '../src/contracts.ts'
 import { LandingModel } from '../src/landing-model.ts'
+import type { PullRequestListItem } from '../src/vcs-source-contracts.ts'
+import type { PullRequestRow } from '../src/repository-pull-request-contracts.ts'
+import type { VcsRevision } from '../src/vcs-contracts.ts'
+import { layoutGraph } from '../src/vcs-graph.ts'
 
 /**
  * The Workspaces landing board's scenes (`plugins/workspace/src/ui/workspaces.ts`, owner round 50): no workspace yet,
  * the first read in flight, a read that failed, and the board a person meets — two projects, one waiting on the person,
  * ready, blocked and stale rows, one with nothing to land. Each answers `workspaces.landing` with the output it sends.
+ * Then the Pull requests page (`src/ui/pull-requests.ts`): its list, the GitHub plugin off, a sign-in to make, none open.
  */
 
 const now = 1_766_000_000_000
@@ -51,6 +56,390 @@ const projects: ReadonlyArray<LandingProject> = [
 
 const board = (list: ReadonlyArray<LandingProject>) => ({ ok: true as const, output: { projects: list, activity: 'known' } })
 
+const pull = (number: number, title: string, author: string, extra: Partial<PullRequestListItem> = {}): PullRequestListItem => ({
+  number,
+  title,
+  url: `https://github.com/acme/storefront/pull/${number}`,
+  state: 'open',
+  draft: false,
+  author,
+  headName: `change-${number}`,
+  review: null,
+  updatedAt: now - number * 60_000,
+  ...extra,
+})
+
+const pulls = [
+  pull(148, 'Keep the cart after a sign-in', 'mona', { review: 'review-required', headName: 'cart/keep-after-sign-in' }),
+  pull(146, 'Show the delivery date on the order page, with the time zone of the shop and not of the visitor', 'octocat', { review: 'approved' }),
+  pull(141, 'Checkout: one address form', 'hubot', { review: 'changes-requested' }),
+  pull(139, 'Try the new search index', 'mona', { draft: true }),
+  pull(132, 'Update the payment library', 'dependabot'),
+]
+
+const server = {
+  operation: 'runtime.info',
+  reply: {
+    ok: true as const,
+    output: {
+      profile: 'server',
+      home: '/home/dev/.notrecode',
+      project: '/home/dev/storefront',
+      participant: { id: 'local', kind: 'human' },
+      sqlite: '/home/dev/.notrecode/notrecode.sqlite',
+      plugins: { load: 'watch', sources: [], builtin: ['workspace', 'workstream-github'] },
+      approvals: 'ask',
+      trust: null,
+      bootMillis: 420,
+      server: { url: 'http://127.0.0.1:7340', wsUrl: 'ws://127.0.0.1:7340' },
+      uptime: { since: now - 60_000, restarts: 0, reloads: 0 },
+      pendingRestart: [],
+      hot: null,
+    },
+  },
+}
+
+const listed = (list: ReadonlyArray<PullRequestListItem>) => [
+  server,
+  {
+    operation: 'vcs.pullRequest.list',
+    reply: { ok: true as const, output: { repository: 'acme/storefront', pullRequests: [...list], truncated: false, readAt: now } },
+  },
+]
+
+/**
+ * The project page's Pull requests tab, pull request detail panel and History tab (mockups 34, 35 and 38): one
+ * repository's open and merged pull requests, one pull request with its checks and files, and the revision graph with
+ * its last fetch age and pull request chips. Their paths name a repository on no machine: the fake kernel answers
+ * every read from the fixtures, never a file or the network.
+ */
+
+const scRoot = '/dev/potager'
+/** The instant the capture runner freezes the page at (`sceneClock`), so every age in the picture stays the same. */
+const scNow = 1_796_490_000_000
+const minuteMs = 60_000
+const hourMs = 3_600_000
+const dayMs = 86_400_000
+
+const pullRequest = (
+  fields: Pick<PullRequestRow, 'number' | 'title' | 'state' | 'head' | 'headCommit' | 'updatedAt'> & Partial<PullRequestRow>,
+): PullRequestRow => ({
+  url: `https://github.com/example/potager/pull/${fields.number}`,
+  draft: false,
+  author: 'Claude Work',
+  base: 'main',
+  mergeCommit: null,
+  additions: 12,
+  deletions: 4,
+  checks: 'passing',
+  failingChecks: [],
+  reviewDecision: 'REVIEW_REQUIRED',
+  mergedAt: null,
+  ...fields,
+})
+
+const openPullRequests: ReadonlyArray<PullRequestRow> = [
+  pullRequest({
+    number: 42,
+    title: 'Count tax once in the cart',
+    state: 'open',
+    head: 'cart-tax',
+    headCommit: 'commit-42',
+    additions: 22,
+    deletions: 4,
+    updatedAt: scNow - 4 * minuteMs,
+  }),
+  pullRequest({
+    number: 41,
+    title: 'Seed calendar in French',
+    state: 'open',
+    head: 'calendar-fr',
+    headCommit: 'commit-41',
+    additions: 31,
+    deletions: 31,
+    updatedAt: scNow - hourMs,
+  }),
+  pullRequest({
+    number: 39,
+    title: 'Update the payment library',
+    state: 'open',
+    author: 'Codex 1',
+    head: 'payment-lib',
+    headCommit: 'commit-39',
+    additions: 8,
+    deletions: 8,
+    checks: 'failing',
+    failingChecks: ['Build'],
+    reviewDecision: null,
+    updatedAt: scNow - 2 * dayMs,
+  }),
+]
+
+const mergedPullRequests: ReadonlyArray<PullRequestRow> = [
+  pullRequest({
+    number: 38,
+    title: 'Resize product photos on upload',
+    state: 'merged',
+    head: 'photos',
+    headCommit: 'head-38',
+    mergeCommit: 'commit-38',
+    checks: 'passing',
+    reviewDecision: 'APPROVED',
+    updatedAt: scNow - dayMs,
+    mergedAt: scNow - dayMs,
+  }),
+  pullRequest({
+    number: 36,
+    title: 'Show stock on the product page',
+    state: 'merged',
+    head: 'stock',
+    headCommit: 'head-36',
+    mergeCommit: 'commit-36',
+    checks: 'passing',
+    reviewDecision: 'APPROVED',
+    updatedAt: scNow - 2 * dayMs,
+    mergedAt: scNow - 2 * dayMs,
+  }),
+]
+
+const pullRequestList = (rows: ReadonlyArray<PullRequestRow>) => ({
+  ok: true as const,
+  output: { root: scRoot, readAt: scNow - minuteMs, slug: 'example/potager', rows: [...rows] },
+})
+
+const pullRequestsFixtures: Scene['fixtures'] = [
+  {
+    operation: 'vcs.pullRequest.overview',
+    input: { root: scRoot, state: 'open' },
+    reply: pullRequestList(openPullRequests),
+  },
+  {
+    operation: 'vcs.pullRequest.overview',
+    input: { root: scRoot, state: 'closed' },
+    reply: pullRequestList(mergedPullRequests),
+  },
+  {
+    operation: 'vcs.pullRequest.overview',
+    input: { root: scRoot, state: 'all' },
+    reply: pullRequestList([...openPullRequests, ...mergedPullRequests]),
+  },
+]
+
+/** #42, the pull request of mockup 35: its description, three checks with durations and three changed files. */
+const pullRequestDetail = {
+  row: openPullRequests[0]!,
+  body: 'Each line already had its tax and the total added it again. Tax now has its own line.',
+  files: [
+    { path: 'src/cart/cart-total.ts', status: 'modified', additions: 3, deletions: 2 },
+    { path: 'src/cart/cart-summary.ts', status: 'modified', additions: 5, deletions: 2 },
+    { path: 'test/cart-total.test.ts', status: 'added', additions: 14, deletions: 0 },
+  ],
+  filesCapped: false,
+  checks: [
+    { name: 'Unit tests', state: 'passing', startedAt: scNow - 41_000, completedAt: scNow, url: null },
+    { name: 'Type check', state: 'passing', startedAt: scNow - 18_000, completedAt: scNow, url: null },
+    { name: 'Build', state: 'passing', startedAt: scNow - 52_000, completedAt: scNow, url: null },
+  ],
+}
+
+interface HistorySeed {
+  readonly changeId: string
+  readonly commitId: string
+  readonly description: string
+  readonly bookmarks: ReadonlyArray<{ readonly name: string; readonly remote: string | null }>
+  readonly timestamp: number
+  readonly pullRequest: number | null
+  readonly open?: boolean
+}
+
+const historySeeds: ReadonlyArray<HistorySeed> = [
+  {
+    changeId: 'qzkmovnw',
+    commitId: 'commit-42',
+    description: 'Count tax once in the cart',
+    bookmarks: [{ name: 'cart-tax', remote: null }],
+    timestamp: scNow - 4 * minuteMs,
+    pullRequest: 42,
+    open: true,
+  },
+  {
+    changeId: 'tnlqrwpm',
+    commitId: 'commit-41',
+    description: 'Seed calendar in French',
+    bookmarks: [{ name: 'calendar-fr', remote: null }],
+    timestamp: scNow - hourMs,
+    pullRequest: 41,
+    open: true,
+  },
+  {
+    changeId: 'mkysuxnv',
+    commitId: 'commit-38',
+    description: 'Resize product photos on upload',
+    bookmarks: [{ name: 'main', remote: null }],
+    timestamp: scNow - dayMs,
+    pullRequest: 38,
+  },
+  {
+    changeId: 'hxovndqr',
+    commitId: 'commit-39',
+    description: 'Update the payment library',
+    bookmarks: [{ name: 'payment-lib', remote: null }],
+    timestamp: scNow - 2 * dayMs,
+    pullRequest: 39,
+    open: true,
+  },
+  { changeId: 'pvzoqkmt', commitId: 'commit-36', description: 'Show stock on the product page', bookmarks: [], timestamp: scNow - 2 * dayMs, pullRequest: 36 },
+  { changeId: 'lywmntqr', commitId: 'commit-35', description: 'Move prices to cents', bookmarks: [], timestamp: scNow - 3 * dayMs, pullRequest: 35 },
+  { changeId: 'sorkxumv', commitId: 'commit-33', description: 'Checkout works offline', bookmarks: [], timestamp: scNow - 5 * dayMs, pullRequest: 33 },
+  { changeId: 'ukmqvznt', commitId: 'commit-30', description: 'First version of the shop', bookmarks: [], timestamp: scNow - 14 * dayMs, pullRequest: null },
+]
+
+const historyRows = layoutGraph(
+  historySeeds.map((seed, index) => ({
+    commitId: seed.commitId,
+    parents: index + 1 < historySeeds.length ? [historySeeds[index + 1]!.commitId] : [],
+    bookmarks: seed.bookmarks.filter(bookmark => bookmark.remote === null).map(bookmark => bookmark.name),
+  })),
+)
+
+const historyRevisions: ReadonlyArray<VcsRevision> = historySeeds.flatMap((seed, index) => {
+  const row = historyRows.find(found => found.commitId === seed.commitId)
+  const next = historySeeds[index + 1]
+  return row === undefined
+    ? []
+    : [
+        {
+          changeId: seed.changeId,
+          shortId: seed.changeId.slice(0, 4),
+          uniquePrefix: seed.changeId.slice(0, 2),
+          commitId: seed.commitId,
+          description: seed.description,
+          empty: false,
+          author: 'Claude Work',
+          timestamp: seed.timestamp,
+          parents: next === undefined ? [] : [next.commitId],
+          bookmarks: [...seed.bookmarks],
+          tags: [],
+          workspaces: [],
+          workingCopy: false,
+          conflict: false,
+          immutable: false,
+          graph: row.graph,
+        },
+      ]
+})
+
+const historyLog = {
+  root: scRoot,
+  vcs: 'jj',
+  workspaceRemoved: null,
+  revset: '',
+  revisions: historyRevisions,
+  truncated: false,
+  landedHidden: 0,
+  landmarks: [
+    { id: 'current', label: 'Current', changeId: 'qzkmovnw' },
+    { id: 'trunk-remote', label: 'main@origin', changeId: null },
+    { id: 'trunk', label: 'main', changeId: 'mkysuxnv' },
+    { id: 'default', label: 'Default', changeId: 'qzkmovnw' },
+  ],
+  checkout: { kind: 'root', name: 'potager', repository: scRoot },
+}
+
+const historyPullRequests: ReadonlyArray<PullRequestRow> = historySeeds.flatMap(seed =>
+  seed.pullRequest === null
+    ? []
+    : [
+        pullRequest({
+          number: seed.pullRequest,
+          title: seed.description,
+          state: seed.open === true ? 'open' : 'merged',
+          head: seed.bookmarks.find(bookmark => bookmark.remote === null)?.name ?? 'topic',
+          headCommit: seed.commitId,
+          mergeCommit: seed.open === true ? null : seed.commitId,
+          updatedAt: seed.timestamp,
+          mergedAt: seed.open === true ? null : seed.timestamp,
+        }),
+      ],
+)
+
+const historyFixtures: Scene['fixtures'] = [
+  {
+    operation: 'vcs.log',
+    input: { root: scRoot, hideEmpty: true, hideLanded: true, limit: 200 },
+    reply: { ok: true as const, output: historyLog },
+  },
+  {
+    operation: 'vcs.lastFetch',
+    input: { root: scRoot },
+    reply: { ok: true as const, output: { root: scRoot, vcs: 'jj', at: scNow - 2 * minuteMs, source: 'jj-op-log' } },
+  },
+  {
+    operation: 'vcs.pullRequest.overview',
+    input: { root: scRoot, state: 'all', maxAge: 60_000 },
+    reply: pullRequestList(historyPullRequests),
+  },
+]
+
+type Scene = PluginScenes['scenes'][number]
+
+const projectScenes: ReadonlyArray<Scene> = [
+  {
+    id: 'workspace-project-pull-requests-populated',
+    label: 'A project’s open and merged pull requests',
+    state: 'populated',
+    viewport: 'desktop',
+    fixtures: pullRequestsFixtures,
+  },
+  {
+    id: 'workspace-project-pull-requests-phone',
+    label: 'A project’s pull requests on a phone',
+    state: 'phone',
+    viewport: 'phone',
+    fixtures: pullRequestsFixtures,
+  },
+  {
+    id: 'workspace-pull-request-populated',
+    label: 'One pull request with its checks and files',
+    state: 'populated',
+    viewport: 'desktop',
+    fixtures: [
+      {
+        operation: 'vcs.pullRequest.get',
+        input: { root: scRoot, number: 42 },
+        reply: { ok: true as const, output: pullRequestDetail },
+      },
+    ],
+  },
+  {
+    id: 'workspace-pull-request-phone',
+    label: 'One pull request on a phone',
+    state: 'phone',
+    viewport: 'phone',
+    fixtures: [
+      {
+        operation: 'vcs.pullRequest.get',
+        input: { root: scRoot, number: 42 },
+        reply: { ok: true as const, output: pullRequestDetail },
+      },
+    ],
+  },
+  {
+    id: 'workspace-history-populated',
+    label: 'A project’s history with its fetch age and pull request chips',
+    state: 'populated',
+    viewport: 'desktop',
+    fixtures: historyFixtures,
+  },
+  {
+    id: 'workspace-history-phone',
+    label: 'A project’s history on a phone',
+    state: 'phone',
+    viewport: 'phone',
+    fixtures: historyFixtures,
+  },
+]
+
 export default defineScenes({
   plugin: 'workspace',
   scenes: [
@@ -83,5 +472,23 @@ export default defineScenes({
       viewport: 'phone',
       fixtures: [{ operation: 'workspaces.landing', reply: board(projects) }],
     },
+    { id: 'workspace-pull-requests-empty', label: 'No open pull request', state: 'empty', viewport: 'desktop', fixtures: listed([]) },
+    { id: 'workspace-pull-requests-loading', label: 'Reading the pull requests', state: 'loading', viewport: 'desktop', fixtures: [server] },
+    {
+      id: 'workspace-pull-requests-error',
+      label: 'The list could not be read',
+      state: 'error',
+      viewport: 'desktop',
+      fixtures: [server, { operation: 'vcs.pullRequest.list', reply: { ok: false, error: 'GitHub did not answer: check the network, then press Retry.' } }],
+    },
+    {
+      id: 'workspace-pull-requests-populated',
+      label: 'Open pull requests with where each stands',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: listed(pulls),
+    },
+    { id: 'workspace-pull-requests-phone', label: 'The same list on a phone', state: 'phone', viewport: 'phone', fixtures: listed(pulls) },
+    ...projectScenes,
   ],
 })

@@ -90,6 +90,8 @@ export const OnboardingStep = Schema.Struct({
   ),
   /** The shell command doing the same, for people who prefer the terminal. */
   command: Schema.optionalKey(Schema.String),
+  /** What to know about the command (what it needs, which version is accepted), said after it so that `hint` stays short. */
+  note: Schema.optionalKey(Schema.NonEmptyString),
   /** An optional step never blocks `onboarding.status.complete`. */
   optional: Schema.optionalKey(Schema.Boolean),
   /**

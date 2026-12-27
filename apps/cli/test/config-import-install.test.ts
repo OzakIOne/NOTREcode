@@ -52,18 +52,18 @@ it.live(
       }
       const notre = (dirs: typeof source, args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args })
       const installed = yield* notre(source, ['plugins', 'install', plugin, '--yes'])
-      assert.isTrue(installed.success, installed.output)
+      assert.isTrue(installed.success, `${installed.output}${JSON.stringify(installed.failure)}`)
       assert.isTrue((yield* notre(source, ['plugins', 'configure', 'trophy', '{"label":"gold"}'])).success)
       const file = path.join(source.root, 'setup.json')
       assert.isTrue((yield* notre(source, ['config', 'export', '--out', file])).success)
 
       const preview = yield* notre(target, ['config', 'import', file, '--install'])
-      assert.isTrue(preview.success, preview.output)
+      assert.isTrue(preview.success, `${preview.output}${JSON.stringify(preview.failure)}`)
       assert.include(preview.stdout, `install trophy 1.0.0 from ${plugin}`)
       assert.notInclude((yield* notre(target, ['plugins', 'list'])).stdout, 'trophy', 'a preview installs nothing')
 
       const applied = yield* notre(target, ['config', 'import', file, '--install', '--apply', '--yes'])
-      assert.isTrue(applied.success, applied.output)
+      assert.isTrue(applied.success, `${applied.output}${JSON.stringify(applied.failure)}`)
       assert.match(applied.stdout, /installed trophy 1\.0\.0 \(sha256-[0-9a-f]+\)/)
       assert.include(applied.stdout, 'set    trophy.config')
       const written = Schema.decodeUnknownSync(Schema.fromJsonString(InstalledConfig))(yield* fs.readFileString(path.join(target.home, 'config.json')))

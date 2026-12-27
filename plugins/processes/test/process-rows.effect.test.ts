@@ -6,7 +6,14 @@ import { IslandEvents } from '@notrecode/web-plugin'
 import { Effect } from 'effect'
 import { processRowsItem } from '../src/ui-metadata.ts'
 import { LoadLogs, ProcessesMessage, ProcessesNoDeps, Stop } from '../src/ui/processes.ts'
-import processRowsIsland, { ProcessRows, ProcessRowsMessage, ProcessRowsNoDeps, RestartSupervisor, StopProcessRow } from '../src/ui/process-rows.ts'
+import processRowsIsland, {
+  ProcessRows,
+  ProcessRowsMessage,
+  ProcessRowsNoDeps,
+  ReadRowsAgain,
+  RestartSupervisor,
+  StopProcessRow,
+} from '../src/ui/process-rows.ts'
 
 /**
  * DSH's process rows in the stack above the composer (owner round 6, r6-img4/5), the processes plugin's slot item: one
@@ -58,7 +65,7 @@ describe('the process rows of the composer stack', () => {
       s.expect(row('plan-edit')).toHaveText(/^Process/u)
       s.expect(part('plan-edit', 'duration')).toHaveText('1m 00s')
       // Neither a message of the thread nor a timer reads the list: a turn writes a message per step, a process starts now and then.
-      assert.sameMembers([...s.subscriptions], [rowsKey(), 'tick'])
+      assert.sameMembers([...s.subscriptions], [rowsKey(), 'trouble', 'tick'])
       s.subscription('tick', ProcessRowsMessage.Ticked({ now: 66_000 }))
       s.expect(part('plan-edit', 'duration')).toHaveText('1m 05s')
       s.expect(part('plan-edit', 'output')).toBeAbsent()
@@ -98,7 +105,7 @@ describe('the process rows of the composer stack', () => {
       s.expect(row('plan-edit')).toBeAbsent()
       s.expect(Locator.attr('data-process-rows', '0')).toHaveAttribute('data-empty', 'true')
       // Nothing running: no clock, only the next change to wake it.
-      assert.deepStrictEqual([...s.subscriptions], [rowsKey(1)])
+      assert.deepStrictEqual([...s.subscriptions], [rowsKey(1), 'trouble'])
     }),
   )
 
@@ -169,7 +176,22 @@ describe('the process rows of the composer stack', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(ProcessRowsNoDeps, {})
       s.subscription(rowsKey(), ProcessRowsMessage.Loaded({ rows: [{ name: 'far', command, startedAt: 1_000, elsewhere: true }], now: 61_000 }))
-      assert.sameMembers([...s.subscriptions], [rowsKey(0, true), 'tick'])
+      assert.sameMembers([...s.subscriptions], [rowsKey(0, true), 'trouble', 'tick'])
+    }),
+  )
+
+  it.effect('reads that fail for a while keep the rows under one quiet line; with nothing running it says nothing', () =>
+    Effect.gen(function* () {
+      const line = Locator.attr('data-stale-line', 'waits')
+      const s = yield* loaded
+      s.subscription('trouble', ProcessRowsMessage.TroubleChanged({ state: 'waits' }))
+      s.expect(line).toHaveText('Processes may be out of date. Trying again.Retry')
+      s.expect(part('plan-edit', 'command')).toHaveText(command)
+      s.expect(Locator.attr('role', 'alert')).toBeAbsent()
+      s.click(Locator.attr('aria-label', 'Retry: Processes')).expectHas(ReadRowsAgain.make())
+      s.resolve(ReadRowsAgain, ProcessRowsMessage.Asked())
+      s.subscription(rowsKey(), ProcessRowsMessage.Loaded({ rows: [], now: 62_000 }))
+      s.expect(line).toBeAbsent()
     }),
   )
 })

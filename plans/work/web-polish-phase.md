@@ -34,6 +34,7 @@ phase". Written so any model can pick a slice and execute it without this conver
 | PP10 | Browser tests red on main | ✓ `r14-e` (3 outdated tests, 1 phone header bug); integ14 adds PP10b: thread-regions reads the new-thread page, an empty thread is a draft from `threads.list`'s `empty` on the first draw, tab-strip types by `#message-draft` | — |
 | PP11 | Inline HTML cards in the transcript and HTML previews in agent questions, plus the nudge that makes agents use them | ◐ `r14-d` (cards existed; added theme + full screen, the nudge, question previews; open: live theme repaint, open in tab, copy HTML) | — |
 | PP12 | Composer ↑ recalls earlier messages (per-thread history) | ✓ integ14 (↑ in an empty box recalls; the composer follows its timeline behind a skip link) | — |
+| PP14 | The Status box the composer's own button opened stays open saying “Nothing is running, waiting or queued.” once its last row goes (seen 2026-12-26 in `desktop-10-thread`, right after a visual review is answered) | ◐ open, and main's rule rather than the review's: only a box opened from the thread's line folds when empty (`EmptiedStatus`, `plugins/threads/src/ui/thread-panel-part.ts:879`); starts again from that picture in `plugins/agent-loop/test/visual-review.system.test.ts` | — |
 
 ### PP1 — drag from anywhere (r14-img1, img2, img3)
 

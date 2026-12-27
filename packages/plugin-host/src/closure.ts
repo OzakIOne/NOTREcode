@@ -11,7 +11,7 @@ class ClosureUnreadable extends Schema.TaggedError<ClosureUnreadable>()('Closure
 }
 
 /** What one plugin file imports, transitively: the code a plugin version is made of. */
-interface ImportClosure {
+export interface ImportClosure {
   /** Content hash of every file in the graph, so an edit anywhere in it is a new plugin version. */
   readonly hash: string
   /** The files read, relative to the plugin file's directory, sorted: the plugin file itself and its whole graph. */
@@ -21,6 +21,10 @@ interface ImportClosure {
    * `files`, sorted: a file that was deleted, or one that is still to be written. One of them appearing changes the graph.
    */
   readonly missing: ReadonlyArray<string>
+  /** What `hash` is the hash of: one `<path>:<content hash>` line per file, the plugin file itself as `.`. */
+  readonly tree: string
+  /** The text of every file but the plugin file, by content hash. */
+  readonly texts: ReadonlyMap<string, string>
 }
 
 /** A plugin's import graph is source a person wrote, not a data tree: past this many files it is not followed. */
@@ -44,7 +48,7 @@ const isRelative = (name: string) => name.startsWith('./') || name.startsWith('.
 export const relativeSpecifiers = (source: string): ReadonlyArray<string> => importSpecifiers(source).filter(isRelative)
 
 /** What a relative specifier may name on disk: the file itself, then the extension a TypeScript import may leave out. */
-const candidates = (name: string): ReadonlyArray<string> => [
+const importCandidates = (name: string): ReadonlyArray<string> => [
   name,
   name.endsWith('.js') ? `${name.slice(0, -'.js'.length)}.ts` : name,
   `${name}.ts`,
@@ -70,6 +74,19 @@ export interface ImportClosureOptions {
    */
   readonly own?: (specifier: string) => string | undefined
 }
+
+/** The plugin file's own line in a tree; the whole tree of a plugin that imports no file of its own. */
+const ownLine = (contentHash: string) => `.:${contentHash}`
+
+/** The files a tree names beside the plugin file: path relative to the plugin file's directory → content hash. */
+const helpersIn = (tree: string): ReadonlyMap<string, string> =>
+  new Map(
+    tree.split('\n').flatMap(line => {
+      const at = line.lastIndexOf(':')
+      const name = line.slice(0, at)
+      return at < 0 || name === '.' ? [] : [[name, line.slice(at + 1)] as const]
+    }),
+  )
 
 /** The files under `ui/` that `ui.module` serves (`@notrecode/runtime-contracts/ui-host`). */
 const servedUi = /\.(?:js|mjs|css|html)$/u
@@ -100,7 +117,8 @@ export const importClosure = Effect.fn('import closure')(function* (options: Imp
   const root = path.dirname(options.entry)
   const seen = new Set<string>([options.entry])
   const missing = new Set<string>()
-  const lines: Array<string> = [`.:${yield* options.hash(first)}`]
+  const lines: Array<string> = [ownLine(yield* options.hash(first))]
+  const texts = new Map<string, string>()
   /** Breadth-first, so a wide graph is bounded before a deep one. */
   let level: ReadonlyArray<Reached> = [{ file: options.entry, source: first, depth: 0 }]
   while (level.length > 0 && seen.size < maxFiles) {
@@ -108,13 +126,14 @@ export const importClosure = Effect.fn('import closure')(function* (options: Imp
     // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- a graph walk is ordered, and its hash covers the order
     for (const current of level) {
       if (current.depth >= maxDepth) continue
+      // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- the same ordered walk
       for (const name of importSpecifiers(current.source)) {
         if (seen.size >= maxFiles) break
         const target = isRelative(name) ? name : options.own?.(name)
         if (target === undefined) continue
         const directory = path.dirname(current.file)
         let found: { readonly file: string; readonly source: string } | undefined
-        for (const candidate of candidates(target)) {
+        for (const candidate of importCandidates(target)) {
           // The first candidate that exists is the file: the order is the resolution order.
           const text = yield* Effect.option(options.read(path.resolve(directory, candidate)))
           if (Option.isSome(text)) {
@@ -123,12 +142,14 @@ export const importClosure = Effect.fn('import closure')(function* (options: Imp
           }
         }
         if (found === undefined) {
-          for (const candidate of candidates(target)) missing.add(path.relative(root, path.resolve(directory, candidate)))
+          for (const candidate of importCandidates(target)) missing.add(path.relative(root, path.resolve(directory, candidate)))
           continue
         }
         if (seen.has(found.file)) continue
         seen.add(found.file)
-        lines.push(`${path.relative(root, found.file)}:${yield* options.hash(found.source)}`)
+        const contentHash = yield* options.hash(found.source)
+        texts.set(contentHash, found.source)
+        lines.push(`${path.relative(root, found.file)}:${contentHash}`)
         next.push({ ...found, depth: current.depth + 1 })
       }
     }
@@ -143,10 +164,20 @@ export const importClosure = Effect.fn('import closure')(function* (options: Imp
       const text = yield* Effect.option(options.read(file))
       if (Option.isNone(text) || seen.has(file)) continue
       seen.add(file)
-      lines.push(`${path.relative(root, file)}:${yield* options.hash(text.value)}`)
+      const contentHash = yield* options.hash(text.value)
+      texts.set(contentHash, text.value)
+      lines.push(`${path.relative(root, file)}:${contentHash}`)
     }
   }
 
   const files = [...seen].map(file => path.relative(root, file)).sort()
-  return { hash: yield* options.hash(lines.sort().join('\n')), files, missing: [...missing].sort() } satisfies ImportClosure
+  const tree = lines.sort().join('\n')
+  return { hash: yield* options.hash(tree), files, missing: [...missing].sort(), tree, texts } satisfies ImportClosure
 })
+
+/** How a version's import graph is written down: the lines its hash covers, and what a relative import may name. */
+export class ImportTree {
+  static readonly candidates = importCandidates
+  static readonly ownLine = ownLine
+  static readonly helpersIn = helpersIn
+}

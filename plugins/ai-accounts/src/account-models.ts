@@ -1,6 +1,6 @@
 import { agentExternalModels } from '@notrecode/agent-runtime-contracts/cli'
 import { Verdict } from '@notrecode/kernel/contribution'
-import { CallerGrant, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CallerGrant, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import type { Exposure } from '@notrecode/runtime-contracts/exposure'
 import { type Duration, Effect, Option } from 'effect'
@@ -119,7 +119,7 @@ export const modelsCaller: Effect.Effect<Verdict, never, Kernel> = Effect.gen(fu
   if (grant !== undefined) return grant.has(accountsModels.id) ? Verdict.allow : Verdict.deny(refusal)
   const caller = yield* CurrentInvocation
 
-  return caller.participant.kind === 'human' ? Verdict.allow : Verdict.deny(refusal)
+  return Participants.actsAsPerson(caller.participant) ? Verdict.allow : Verdict.deny(refusal)
 })
 
 /** The tool an agent, the MCP server and the palette see; `accounts.models` stays out of @default and @guest. */

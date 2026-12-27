@@ -39,6 +39,16 @@ export const startDownload = (url: string): Effect.Effect<boolean> =>
     return true
   })
 
+/** Whether this page's browser saves this address from a link of its own: its own origin's, or bytes it holds. */
+const onThisPage = (url: string): boolean => {
+  if (url.startsWith('data:') || url.startsWith('blob:')) return true
+  try {
+    return new URL(url, location.href).origin === location.origin
+  } catch {
+    return false
+  }
+}
+
 /** Saves bytes the page already holds (a `data:` URL, a picture it draws) under `name`. */
 export const saveData = (input: { readonly src: string; readonly name: string }): Effect.Effect<void> =>
   Effect.sync(() => {
@@ -46,5 +56,12 @@ export const saveData = (input: { readonly src: string; readonly name: string })
     link.href = input.src
     link.download = input.name
     link.rel = 'noopener'
+    // Another origin's address is never saved by a link: the browser follows it in the tab it was pressed in, which
+    // replaces the page a person was reading. It gets a tab of its own, where its own name carries no weight either.
+    if (!onThisPage(input.src)) link.target = '_blank'
+    link.style.display = 'none'
+    // In the page while it is clicked: a browser saves a link it has a page for, and follows any other address instead.
+    document.body.append(link)
     link.click()
+    link.remove()
   })

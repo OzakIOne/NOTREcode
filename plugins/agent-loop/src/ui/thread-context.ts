@@ -5,11 +5,13 @@ import { agentEvents, isAgentProgress } from '../contracts.ts'
 import { agentContext } from '../context-contracts.ts'
 import { agentMode, agentPlanApprove } from '../mode-contracts.ts'
 import { Effect, Schema, Stream } from 'effect'
+import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
 import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { changeSignals } from '@notrecode/web-plugin/change-signals'
 import { pageSettings } from '@notrecode/web-plugin/page-settings'
 import { makePanelChannels } from '@notrecode/web-plugin/panel-channel'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
@@ -201,11 +203,14 @@ class SetQuotaResume extends Command.Service<SetQuotaResume>()('thread-context/S
   )
 }
 
-/** `/plan` from the composer's menu switched this thread's mode: the chip reads the context again. */
-const commandsRan = (threadId: string) =>
-  composerRequests.pipe(
-    Stream.filter(request => request._tag === 'Ran' && request.threadId === threadId && request.operation === 'agent.mode'),
-    Stream.map(() => ThreadContextMessage.Refresh()),
+/** This thread's mode was switched, by `/plan` from the composer's menu or anywhere else (the CLI, another tab): the chip reads the context again. */
+const modeChanges = (threadId: string) =>
+  Stream.merge(
+    composerRequests.pipe(
+      Stream.filter(request => request._tag === 'Ran' && request.threadId === threadId && request.operation === 'agent.mode'),
+      Stream.map(() => ThreadContextMessage.Refresh()),
+    ),
+    changeSignals({ watch: [], settings: key => key === OnlyReads.planKey }).pipe(Stream.map(() => ThreadContextMessage.Refresh())),
   )
 
 const finishedTurns = (threadId: string) =>
@@ -297,9 +302,13 @@ const styles = {
   anchor: css.class({ position: 'relative', display: 'inline-flex' }),
   // DSH's round `+`: 32 px, quiet until hovered.
   plus: css.class({
+    // A narrow row takes the room from the chips beside it.
+    flexShrink: 0,
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
+    // Round in every pane: a full row takes its room from the model's name.
+    flex: 'none',
     width: '32px',
     height: '32px',
     padding: 0,
@@ -312,6 +321,12 @@ const styles = {
     '&[data-popup-open]': { backgroundColor: 'bg-active' },
     phone: { width: '44px', height: '44px' },
     touch: { width: '44px', height: '44px' },
+    // Under either phone setting the plus is bare: no fill, no border, a 20 px glyph in its 44 px target.
+    ':is([data-phone-header="project"], [data-new-page-choosers]) &': {
+      backgroundColor: 'transparent',
+      color: 'fg-muted',
+      '& > span': { width: '20px', height: '20px' },
+    },
   }),
   // While planning: a quiet accent chip in the row, its × leaving plan mode.
   planChip: css.class({
@@ -324,7 +339,16 @@ const styles = {
     backgroundColor: 'accent-subtle',
     color: 'accent-ink',
     fontSize: 'sm',
+    // Without its × the chip is its glyph alone; beside every send on the narrowest phones not even that has room.
+    phone: {
+      gap: 0.25,
+      paddingLeft: 0.5,
+      composerSends: { paddingRight: 0.5, '@container (inline-size < 21rem)': { display: 'none' } },
+      '@container (inline-size < 21rem)': { paddingLeft: 1, paddingRight: 1 },
+    },
+    composerPaneSendsTight: { paddingRight: 1 },
   }),
+  // A phone's row without room for the × leaves plan mode from ⋯ (its Plan mode entry).
   chipClose: css.class({
     display: 'inline-flex',
     alignItems: 'center',
@@ -338,8 +362,11 @@ const styles = {
     color: 'inherit',
     cursor: 'pointer',
     _hover: { backgroundColor: 'accent-subtle' },
+    phone: { composerSends: { display: 'none' }, '@container (inline-size < 21rem)': { display: 'none' } },
+    composerPaneSendsTight: { display: 'none' },
   }),
-  approve: css.class({ gap: 0.5 }),
+  // Beside every send a phone or a pane as narrow folds Approve into ⋯ (`composer-more-component.ts`), which presses it from there.
+  approve: css.class({ gap: 0.5, phone: { composerSends: { display: 'none' } }, composerPaneSendsTight: { display: 'none' } }),
   // The kit's portal and positioner: the popover sits in the top layer, so no pane clips it.
   floating: css.class({ margin: 0, padding: 0, border: 0, backgroundColor: 'transparent', overflow: 'visible', outline: 'none' }),
   popover: css.class({
@@ -374,8 +401,11 @@ const styles = {
   compactionHead: css.class({ display: 'flex', alignItems: 'center', gap: 1, margin: 0, color: 'fg' }),
   note: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
   toggle: css.class({ gap: 0.5, color: 'fg-muted', '&[aria-pressed="true"]': { backgroundColor: 'accent-subtle', color: 'accent-ink' } }),
-  // A phone's row holds attach, plan, the model, the ring and Send: Plan keeps its glyph, its word is for screen readers.
-  planWord: css.class({ phone: { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)' } }),
+  // A phone's row holds attach, plan, the model, the ring and Send: Plan and Approve keep their glyphs, their words are for screen readers.
+  planWord: css.class({
+    phone: { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)' },
+    composerPaneTight: { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)' },
+  }),
   // The auto-retry chip (owner: a tick in the chat, no fixed window: the follow-up runs as soon as the limit the account
   // names expires): quiet and unlit while this thread does not resume after a reset, accented while it does.
   quotaChip: css.class({
@@ -576,7 +606,7 @@ const ThreadContextNoDeps = ThreadContextDef.make({
       Subscription.make('facts', threadHeaderChannels.of($.props.panel).changes.pipe(Stream.map(facts => ThreadContextMessage.Received({ facts })))),
       threadId === '' ? false : Subscription.make('reports', threadId, reportsOf),
       threadId === '' || $.props.part !== 'meter' ? false : Subscription.make('turns', threadId, finishedTurns),
-      threadId === '' || $.props.part !== 'meter' ? false : Subscription.make('commands', threadId, commandsRan),
+      threadId === '' || $.props.part !== 'meter' ? false : Subscription.make('mode', threadId, modeChanges),
     ]
   },
   update: {
@@ -672,9 +702,10 @@ const ThreadContextNoDeps = ThreadContextDef.make({
         ),
         Button(h, { props: { type: 'button', disabled: model.busy }, onPress: ThreadContextMessage.ApprovedPlan() })
           .attr('id', id('plan-approve'))
+          .attr('data-plan-approve', '')
           .attr('data-tip', 'Approve the plan and build it')
           .class(classes(buttonClasses.ghostSm, styles.approve, phoneTargets))
-          .children(h.span.class(iconMasks.check).attr('aria-hidden', 'true'), 'Approve'),
+          .children(h.span.class(iconMasks.check).attr('aria-hidden', 'true'), h.span.class(styles.planWord).children('Approve')),
         !(model.error === '' || model.open) && h.span.attr('id', id('mode-error')).class(inlineError).attr('role', 'alert').children(model.error),
       )
   },

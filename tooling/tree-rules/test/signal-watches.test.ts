@@ -34,13 +34,17 @@ describe('signal watches', () => {
     assert.deepStrictEqual(scan('client.stream(newWatch, {})'), { direct: 0, unmarked: ['newWatch'] })
   })
 
-  it('refuses an unmarked watch, a view nobody listed, one more in a listed file, and a listed file that moved', () => {
-    const left = new Map([['a.ts', 1]])
-    const files = (found: ReadonlyMap<string, { direct: number; unmarked: ReadonlyArray<string> }>) =>
-      judgeSignalWatches(found, left).map(offense => offense.message.split(' ', 1)[0])
-    const follows = (direct: number, ...unmarked: ReadonlyArray<string>) => ({ direct, unmarked })
-    assert.deepStrictEqual(files(new Map([['a.ts', follows(1)]])), [])
-    assert.deepStrictEqual(files(new Map([['a.ts', follows(2)], ['b.ts', follows(1)], ['c.ts', follows(0, 'newWatch')]])), ['a.ts', 'b.ts', 'c.ts']) // prettier-ignore
-    assert.deepStrictEqual(files(new Map()), ['stale'])
+  it('refuses an unmarked watch and a direct follow', () => {
+    const refused = judgeSignalWatches(
+      new Map([
+        ['a.ts', { direct: 1, unmarked: [] }],
+        ['b.ts', { direct: 0, unmarked: ['newWatch'] }],
+      ]),
+    )
+    assert.deepStrictEqual(
+      refused.map(offense => offense.message.split(' ', 3).join(' ')),
+      ['a.ts follows 1', 'b.ts follows newWatch,'],
+    )
+    assert.deepStrictEqual(judgeSignalWatches(new Map()), [])
   })
 })

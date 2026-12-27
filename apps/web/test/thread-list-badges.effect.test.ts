@@ -44,8 +44,10 @@ const counts = {
   subagents: [],
   attention: 0,
   settleAfter: 21_600_000,
-  sections: { 'needs-you': 0, pinned: 0, active: 0, failed: 0, idle: 2, done: 0 },
+  waitingAfter: 2 * 60_000,
+  sections: { 'needs-you': 0, pinned: 0, active: 0, waiting: 0, failed: 0, idle: 2, done: 0 },
   activeSubagents: [],
+  runningThreads: [],
 }
 
 const fact = (each: Thread) => ({

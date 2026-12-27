@@ -1,5 +1,5 @@
 import { contribute } from '@notrecode/kernel/contribution'
-import { callerRootedAtOwner, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { callerRootedAtOwner, CurrentInvocation, Participants, withInvocation } from '@notrecode/kernel/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { makeResolver } from '@notrecode/tools-core/workspace'
@@ -199,7 +199,7 @@ export const makeHostOpenPlugin = (options: HostOpenPluginOptions = {}) =>
                   hint: 'Open the address in the browser of the machine you are reading this on.',
                 })
               // An address can carry data out, and this browser holds the person's sessions: an agent has its own (`browser.*`).
-              if (caller.kind !== 'human')
+              if (!Participants.actsAsPerson(caller))
                 return yield* new OpenRefused({
                   reason: 'not-a-person',
                   message: `${caller.kind} caller ${caller.id} may not open an address in the person's own browser`,

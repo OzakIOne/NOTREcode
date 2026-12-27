@@ -13,11 +13,13 @@ import {
   layoutAppsAttribute,
   layoutProjectsAttribute,
   layoutProjectScopeAttribute,
+  phoneNavAttribute,
   scopedProjectAttribute,
   shownPanelKindsAttribute,
 } from '@notrecode/web-plugin/page-focus'
 import { HintActions } from '@notrecode/web-plugin/hint-actions'
 import { pageLayout } from '@notrecode/web-plugin/page-sources'
+import { pageShown, PageVisibility } from '@notrecode/web-plugin/visibility'
 import { viewer } from '@notrecode/web-plugin/viewer'
 import { threadOrderChannel, threadPinsChannel } from '@notrecode/web-plugin/shell-channel'
 import { Clock, Duration, Effect, Option, Queue, Schema, Stream } from 'effect'
@@ -46,17 +48,50 @@ import { composerSeat } from '@notrecode/web-plugin/composer-route'
 import { changeSignals } from '@notrecode/web-plugin/change-signals'
 import { RegionLayout, ShellMessage, type ShellMessages, type ShellModel } from './shell-model.ts'
 import { ShellToast } from './shell-toast.ts'
-import { threadListChanges } from './thread-titles.ts'
 import { type Place, ShellRead } from './shell-read.ts'
 import type { ShellActions, ShellUpdate } from './shell-update.ts'
+import { sideChatLabel } from './side-chat-state.ts'
+import { loadSideThreads } from './side-threads.ts'
 import { TabMenu } from './tab-menu.ts'
 import { ThemeMessage, ThemePart } from './theme-part.ts'
 import { ThreadPanelPart } from '@notrecode/threads/web/thread-panel-part'
 import { PaletteChild } from './children.ts'
 import { boundOf, isCommandQuickAction } from './quick-actions.ts'
+import { SearchPins } from '../views/search-pins.ts'
+import { decodePhoneBar, PhonePlaces, resolvePhonePlaces } from './phone-places.ts'
+
+/** The names the server gave these side chats (`ShellRead.unnamedSides`), without one that still has none. */
+const sideChatNames = (unnamed: string) =>
+  Stream.fromIterable(unnamed.split(',').map(each => each.slice(0, each.lastIndexOf('@')))).pipe(
+    Stream.mapEffect(threadId =>
+      Effect.gen(function* () {
+        const client = yield* KernelClient
+        const threads = yield* pageCode(loadSideThreads)
+
+        return { threadId, title: yield* threads.titleOf({ client, threadId }) }
+      }),
+    ),
+    Stream.filter(named => named.title !== '' && named.title !== sideChatLabel),
+    Stream.map(named => ShellMessage.NamedSideChat(named)),
+  )
+
+/**
+ * The newest threads' titles. Their code (the feed's ordering, the guesses drawn over it) is fetched beside the connection,
+ * not with the page: nothing it draws is there before the server answered.
+ */
+const threadTitles = Stream.unwrap(pageCode(() => import('./thread-titles.ts')).pipe(Effect.map(chunk => chunk.threadListChanges)))
 
 /** The setting a route lives in (`models.route.set` writes a thread's, or what new threads start on). */
 const routeSetting = 'agent-loop.modelRoute'
+
+// A background outage was never on screen. Give the socket a fresh grace period when the tab returns.
+export const offlineGrace = PageVisibility.follow(Stream.fromEffect(Effect.as(Effect.sleep('2 seconds'), ShellMessage.OfflineLasted())))
+
+// A long absence leaves up to six seconds before the next attempt, longer than the grace: whoever comes back does not wait it out.
+const dialOnReturn = pageShown.pipe(
+  Stream.mapEffect(() => KernelClient.use(client => client.retryNow)),
+  Stream.drain,
+)
 
 const connectionClock = Stream.tick('1 second').pipe(Stream.mapEffect(() => Effect.map(Clock.currentTimeMillis, now => ShellMessage.ConnectionTicked({ now }))))
 
@@ -400,6 +435,14 @@ const reloadOnUpdate = followWebSettings(['web.reloadOnUpdate']).pipe(Stream.map
 /** `web.quickActions`, followed live: the actions the phone corner button holds. */
 const quickActions = followWebSettings(['web.quickActions']).pipe(Stream.map(([value]) => ShellMessage.ReceivedQuickActions({ bound: boundOf(value) })))
 
+/** `web.searchPins`, followed live: the results pinned to the top of Search. */
+const searchPins = followWebSettings(['web.searchPins']).pipe(Stream.map(([value]) => ShellMessage.ReceivedSearchPins({ pins: SearchPins.of(value) })))
+
+/** `web.phoneBar` and `web.search`, followed live: the phone bar's places (absent is today's bar) and where Search opens on a phone. */
+const phoneBar = followWebSettings(['web.phoneBar', 'web.searchOpensIn']).pipe(
+  Stream.map(([value, search]) => ShellMessage.ReceivedPhoneBar({ phoneBar: decodePhoneBar(value), search: search === 'screen' ? 'screen' : 'palette' })),
+)
+
 /** The main area's tab cap (`web.maxTabs`), followed live. */
 const maxTabs = followWebSettings(['web.maxTabs']).pipe(
   Stream.map(([max]) => ShellMessage.GotPanelsMessage({ message: LayoutMessage.SetMaxTabs({ max: typeof max === 'number' ? max : 8 }) })),
@@ -517,7 +560,7 @@ export const makeShellSubscriptions = (options: ShellSubscriptionOptions) => {
     overlays.replay = (model.threads[model.currentPanel]?.threadView.scrub ?? null) !== null
     overlays.following = model.follow !== null
     // The thread the chrome acts on, for the views that follow it (`FocusedThread`): focusing another kind keeps it.
-    document.documentElement.setAttribute(focusedThreadAttribute, ShellRead.currentThreadId(model))
+    document.documentElement.setAttribute(focusedThreadAttribute, ShellRead.tabThreadId(model))
     // Project scope (views-and-projects VP4, VP9): whether the layout turns it on, and the folder a focused new-thread tab
     // opens in, which has no thread to read its project from. The bubblify plugin reads both; nothing else does.
     // With no project column drawn (its plugin off, its item hidden) or the layout keeping scope off, no view follows a
@@ -539,18 +582,28 @@ export const makeShellSubscriptions = (options: ShellSubscriptionOptions) => {
       document.documentElement.removeAttribute(scopedProjectAttribute)
     }
     const draft =
-      ShellRead.currentThreadId(model) === '' ? ShellRead.threadPanelsOf(model.panels.layout).find(panel => panel.id === model.currentPanel) : undefined
+      ShellRead.tabThreadId(model) === '' ? ShellRead.threadPanelsOf(model.panels.layout).find(panel => panel.id === ShellRead.currentTab(model)) : undefined
     document.documentElement.setAttribute(focusedDraftProjectAttribute, ShellLayout.projectOf(draft))
     // The views shown now (the focused tab's, each side dock's unless folded), for the project's apps to mark theirs (VP8).
     document.documentElement.setAttribute(shownPanelKindsAttribute, ShellLayout.shownKinds(model.panels.layout).join(' '))
     // Who the page follows, for the watching chip's avatars (owner round 40): the followed one is marked, a press stops.
     document.documentElement.setAttribute(followingAttribute, model.follow?.participant ?? '')
+    // The bottom bar is on screen (the condition `core:phone-nav` draws it under), for the blur behind a phone's open menu.
+    document.documentElement.toggleAttribute(phoneNavAttribute, model.panels.phone && model.panels.focused === null)
     const connected = model.status === 'connected'
     const place = ShellRead.placeOf(model)
     const webmcpOn = model.enabledPlugins.includes('webmcp') && connected
     const pageAgentOn = webmcpOn && model.webmcpRequested
     const autoPairCheck = webmcpOn && model.pluginsLoaded && model.webmcpAuto === 'unchecked' && !model.webmcpRequested
-    const badgeSources = connected ? PanelBadgeCounts.sourcesOf(options.registry.kinds()) : []
+    const phoneBarSetting = Option.getOrUndefined(model.phoneBar)
+    const phoneBadgeSourcesHere =
+      connected && model.panels.phone && phoneBarSetting !== undefined
+        ? PhonePlaces.badgeSources(
+            phoneBarSetting,
+            resolvePhonePlaces(phoneBarSetting, { known: kind => options.registry.kind(kind) !== undefined, guest: viewer.guest() }),
+          )
+        : []
+    const badgeSources = connected ? [...PanelBadgeCounts.sourcesOf(options.registry.kinds()), ...phoneBadgeSourcesHere] : []
     return [
       Subscription.make(
         'status',
@@ -573,9 +626,8 @@ export const makeShellSubscriptions = (options: ShellSubscriptionOptions) => {
       // The reconnect countdown's clock runs only while an attempt waits; a connected page costs no timer.
       Subscription.make('connection-clock', model.nextAttempt !== null, on => (on ? connectionClock : Stream.empty)),
       // A drop says so only once it lasted two seconds (Discord, Linear): a blip never draws a card.
-      Subscription.make('offline-grace', model.status !== 'connected' && !model.offlineShown, on =>
-        on ? Stream.fromEffect(Effect.as(Effect.sleep('2 seconds'), ShellMessage.OfflineLasted())) : Stream.empty,
-      ),
+      Subscription.make('offline-grace', model.status !== 'connected' && !model.offlineShown, on => (on ? offlineGrace : Stream.empty)),
+      Subscription.make('dial-on-return', model.status === 'reconnecting', on => (on ? dialOnReturn : Stream.empty)),
       // "Back online" shows for a moment after a drop the page showed, then the card goes.
       Subscription.make('reconnected', model.reconnected, on =>
         on ? Stream.fromEffect(Effect.as(Effect.sleep('2200 millis'), ShellMessage.SettledReconnect())) : Stream.empty,
@@ -619,13 +671,15 @@ export const makeShellSubscriptions = (options: ShellSubscriptionOptions) => {
         ),
       ),
       // Open through a drop: the transport resumes it from its cursor, where a new watch would start from a snapshot.
-      Subscription.make('thread-titles', model.status !== 'closed', on => (on ? threadListChanges : Stream.empty)),
+      Subscription.make('thread-titles', model.status !== 'closed', on => (on ? threadTitles : Stream.empty)),
       Subscription.make('thread-order', threadOrderChannel.changes.pipe(Stream.map(threads => ShellMessage.ReceivedThreadOrder({ threads: [...threads] })))),
       Subscription.make('thread-pins', threadPinsChannel.changes.pipe(Stream.map(pins => ShellMessage.ReceivedThreadPins({ pins: { ...pins } })))),
       Subscription.make('settings-placement', connected, on => (on ? settingsPlacement : Stream.empty)),
       Subscription.make('max-tabs', connected, on => (on ? maxTabs : Stream.empty)),
       Subscription.make('reload-on-update', connected, on => (on ? reloadOnUpdate : Stream.empty)),
       Subscription.make('quick-actions', connected, on => (on ? quickActions : Stream.empty)),
+      Subscription.make('search-pins', connected, on => (on ? searchPins : Stream.empty)),
+      Subscription.make('phone-bar', connected, on => (on ? phoneBar : Stream.empty)),
       Subscription.make('hot', connected, on => (on ? hotUpdates : Stream.empty)),
       Subscription.make('region-layout', connected, on => (on ? regionLayout : Stream.empty)),
       Subscription.make('panel-names', connected, on => (on ? panelNames(options.registry) : Stream.empty)),
@@ -710,6 +764,8 @@ export const makeShellSubscriptions = (options: ShellSubscriptionOptions) => {
       ),
       // The layout opened, closed, retargeted or focused a thread tab: the live panels follow it.
       Subscription.make('thread-panels', ShellRead.threadSyncDue(model), due => once(due === '' ? null : ShellMessage.SyncedThreadPanels())),
+      // A side chat is in no list: its name is read back until its first message gave it one.
+      Subscription.make('side-chat-names', connected ? ShellRead.unnamedSides(model) : '', unnamed => (unnamed === '' ? Stream.empty : sideChatNames(unnamed))),
       // A tab opened at a message (a search result in a new tab or beside) shows it once the tab is the one looked at.
       Subscription.make('thread-landing', ShellRead.landingDue(model), due => once(due === '' ? null : ShellMessage.LandedTab())),
       // A page that shows no thread has no messages for its chips and badges to wait for.
@@ -872,6 +928,7 @@ export const makeShellSubscriptions = (options: ShellSubscriptionOptions) => {
           message => ShellMessage.GotThreadsMessage({ key: panel, message }),
           panel,
           Object.entries(model.threads).flatMap(([id, tab]) => (tab.threadView.threadId === '' ? [] : [id])),
+          !ShellRead.panelCovered(model.panels.layout, panel),
         ),
       ),
       ...ThemePart.subscriptions(model.theme, message => ShellMessage.GotThemeMessage({ message })),

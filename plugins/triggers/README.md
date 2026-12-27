@@ -32,6 +32,7 @@ coalesced wakes (PC3), Symphony's tracker-driven runs (SY1–SY3) and Grok/OpenA
 | `triggers.run`                                 | subscription | The supervisor: runs every enabled trigger while subscribed and streams fires. One per process; a second subscriber only follows. `notre serve`, the REPL (while open) and `notre triggers run` keep it open.                                                                                                          |
 | `triggers.webhook`                             | mutation     | One HTTP delivery (`POST /hooks/<id>` on the server profile): verifies the HMAC with the trigger's `secret:ALIAS`, refuses replays, fires.                                                                                                                                                                             |
 | `triggers.admit`                               | query        | Internal, not exposed: asked once per live or test fire, as the trigger's participant, before the action runs. The default admits; a guard (`@notrecode/budgets`) refuses and the fire is `skipped` with its reason.                                                                                                   |
+| `triggers.wakeWords`                           | query        | Internal, not exposed: asked by a wake whose words the trigger writes itself (no message, an ended wait, a thread of its own). The default says the trigger’s name and event as they are; `members` leaves a command and what it printed to `triggers.history` once there is an organization.                          |
 | `wake.me`                                      | mutation     | Sugar for agents and the CLI: `{ threadId?, on, target?, event?, match?, every?, secret?, message?, agent?, once? }` → a trigger whose action wakes the thread's agent.                                                                                                                                                |
 | `triggers.source`, `triggers.check` (internal) | sub./query   | The source registry (an `impl` per type, matched on `type`).                                                                                                                                                                                                                                                           |
 
@@ -40,23 +41,23 @@ default agent's allowlist.
 
 ### Sources
 
-| Type        | Config                                                                                                                | Event key (dedup)                     |
-| ----------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| `timer`     | exactly one of `after` (`30m`), `at` (ISO / epoch ms), `every` (`1h`)                                                 | `timer:<due>`                         |
-| `cron`      | `expression`, `tz?` (Effect `Cron`; only the latest missed occurrence fires)                                          | `timer:<due>`                         |
-| `run`       | `runIds?` + `all?` (one batched "all done" event), `kind?`, `threadId?`, `states?` (default terminal)                 | `run:<id>:<state>`, `runs:all:<ids>`  |
-| `thread`    | `threadId`, `authors?` (default `human`, `mail`), `match?`, `mention?`                                                | `message:<id>`                        |
-| `process`   | `name`, `on: exit \| output`, `match?` (`processes.follow`)                                                           | `process:<name>:<startedAt>:<status>` |
-| `operation` | `operation`, `outcome?` — any operation call finished (tapped only while watched)                                     | `op:<id>:<correlation>:<at>`          |
-| `tests`     | `outcome?` (`passed`/`failed`/`any`) — `tests.run` finished                                                           | `tests:<correlation>:<at>`            |
-| `event`     | `sources?` (`mcp:*`, `mcp:github`), `types?` — `events.watch`                                                         | `event:<source>:<at>:<seq>`           |
-| `webhook`   | `preset: github \| linear \| generic`, `secret: secret:ALIAS`, `events?`, `toleranceSeconds?`                         | `delivery:<id>`                       |
-| `poll`      | `command` or `operation` (+`input`), `every`, `select?` (JSON path), `fireOnStart?`                                   | `poll:<fingerprint>`                  |
-| `script`    | `command` (long-running; each stdout line is an event, JSON lines keep `key`/`summary`)                               | `script:<key>` or none                |
-| `github.pr` | `repo`, `number`, `every?`, `events?` (merged, closed, reopened, review, checks, comment, push), `gh?`                | `pr:<repo>#<n>:<event>:<detail>`      |
-| `plugin`    | `on` (`Reloaded`/`Kept`/`Reverted`, at least one), `plugin?` (one plugin id)                                          | `plugin:<seq>`                        |
-| `vcs.ref`   | `ref` (a jj revset naming one revision, or a git ref), `tool?` (`jj` default, `git`), `cwd?`, `every?`, `executable?` | `vcs:<ref>:<commit>`                  |
-| `guard`     | `guardId`, `to?` (`met`/`unmet`), `every?` (`1m`), `stable?` (2..10 agreeing reads, default 2)                        | `guard:<id>:r<revision>:<at>`         |
+| Type        | Config                                                                                                                             | Event key (dedup)                     |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `timer`     | exactly one of `after` (`30m`), `at` (ISO / epoch ms), `every` (`1h`)                                                              | `timer:<due>`                         |
+| `cron`      | `expression`, `tz?` (Effect `Cron`; only the latest missed occurrence fires)                                                       | `timer:<due>`                         |
+| `run`       | `runIds?` + `all?` (one batched "all done" event), `kind?`, `threadId?`, `states?` (default terminal)                              | `run:<id>:<state>`, `runs:all:<ids>`  |
+| `thread`    | `threadId`, `authors?` (default `human`, `mail`), `match?`, `mention?`                                                             | `message:<id>`                        |
+| `process`   | `name`, `on: exit \| output`, `match?` (`processes.follow`)                                                                        | `process:<name>:<startedAt>:<status>` |
+| `operation` | `operation`, `outcome?` — any operation call finished (tapped only while watched); no `input` or `output` for a `confidential` one | `op:<id>:<correlation>:<at>`          |
+| `tests`     | `outcome?` (`passed`/`failed`/`any`) — `tests.run` finished                                                                        | `tests:<correlation>:<at>`            |
+| `event`     | `sources?` (`mcp:*`, `mcp:github`), `types?` — `events.watch`                                                                      | `event:<source>:<at>:<seq>`           |
+| `webhook`   | `preset: github \| linear \| generic`, `secret: secret:ALIAS`, `events?`, `toleranceSeconds?`                                      | `delivery:<id>`                       |
+| `poll`      | `command` or `operation` (+`input`), `every`, `select?` (JSON path), `match?`, `fireOnStart?`                                      | `poll:<fingerprint>`                  |
+| `script`    | `command` (long-running; each stdout line is an event, JSON lines keep `key`/`summary`)                                            | `script:<key>` or none                |
+| `github.pr` | `repo`, `number`, `every?`, `events?` (merged, closed, reopened, review, checks, comment, push), `gh?`                             | `pr:<repo>#<n>:<event>:<detail>`      |
+| `plugin`    | `on` (`Reloaded`/`Kept`/`Reverted`, at least one), `plugin?` (one plugin id)                                                       | `plugin:<seq>`                        |
+| `vcs.ref`   | `ref` (a jj revset naming one revision, or a git ref), `tool?` (`jj` default, `git`), `cwd?`, `every?`, `executable?`              | `vcs:<ref>:<commit>`                  |
+| `guard`     | `guardId`, `to?` (`met`/`unmet`), `every?` (`1m`), `stable?` (2..10 agreeing reads, default 2)                                     | `guard:<id>:r<revision>:<at>`         |
 
 `github.pr` names its events in `events?`. A `checks` event is keyed by the head it settled for
 (`pr:acme/app#12:checks:b2:passing`), so a push whose checks finish before the next poll fires it even when the result
@@ -68,6 +69,13 @@ check run's `conclusion`.
 <ref>^{commit}` when `tool: git`) in the local checkout and fires when the commit it names moves; it never fetches, so a
 ref another machine pushed fires once a `jj git fetch` or `git fetch` brought it in. A revset that names no revision, or
 several, fails with that reason and is observed again next interval.
+
+A `poll` with `match` fires when the output starts to match, an answer already there at the first look included, and again
+only after it stopped matching. It tests a command on what it prints, or the `select`ed part. `wake.me` arms it for one
+wake and refuses `match` on a source without a text to test.
+
+A `run` with `runIds` answers at once for a state the run stands in, an ended run included. A state the run had left before
+the automation was made does not count.
 
 Every source watches as its automation, on behalf of whoever created it, the way the action runs. A `poll` on an
 `operation` takes only a read that is not kept for a person: anything else is refused when the trigger is saved, and
@@ -101,12 +109,19 @@ rendering empty. A hand-fired trigger is checked against the `--data` it is give
 inverts one condition. `triggers.history` records the first failing test as the reason a fire was filtered, and a test fire
 reports what `where` would have skipped.
 
+A `matches` pattern is matched in time that grows with the text only ([re2js](https://github.com/le0pard/re2js)), so no pattern can hold
+up the server. In return it cannot look ahead or behind (`(?!…)`, `(?<=…)`) or repeat an earlier group (`\1`): saving one is
+refused, naming that part and what to write instead (often a second condition with `not: true`). A leading `(?i)` ignores
+case. A trigger saved earlier with such a pattern stays in the list, switched on, with the reason in `problem`: it cannot
+fire until its `where` is changed.
+
 ## Use
 
 ```sh
 notre wake <thread> on timer 30m --message 'Check the deploy.'
 notre wake <thread> on pr astahmer/notrecode#12 --event merged     # gh pr view, polled every minute
 notre wake <thread> on script ./check.sh                         # each stdout line wakes the agent
+notre wake <thread> on poll 'gh run view 12' --match 'completed'   # once, when the output matches; without --match, on every change
 notre wake <thread> on run <runId>                               # when that run completes/fails
 notre wake <thread> on landing <bookmark or commit>              # queue the next verdict of that change
 notre wake <thread> on thread <other thread>                     # when a person, that thread's agent or a mail posts there
@@ -204,6 +219,20 @@ nothing), `quietLimitMillis` (86400000, a day: how long a one-time wait may see 
     is told once: as the wake it waited for while the trigger is younger than the quiet limit, else as a message that
     starts no turn. A standing poll never ends, and an open pull request is waited for however long.
     An archived thread gets neither a turn nor a message: the row says it is archived, and to restore it and arm a new wake.
+11. **Arming a command asks what running it asks.** `wake.me`, `triggers.create` and `triggers.update` ask the guards of
+    `shell.run` about the command their source holds (`kernel.judge`), and those of the operation an `Invoke` action
+    names, as the same caller in the same thread: same mode, same kept approvals, same answer when nobody can approve.
+    It is asked once, and the approval says that the command runs again and again, how often, and shows it to its end. A
+    trigger that is stored keeps running, and a change that leaves the command alone does not ask. "Allow for this
+    thread" given for `shell.run` covers arming a command too. Given for arming one, it covers arming others in that
+    thread, and no command run and no plain wake; given for a plain wake it covers no command. Nobody is asked when a
+    trigger fires, so an operation that would be stopped there is refused when it is armed, with what to do instead.
+12. **Archiving a thread turns its wakes off.** Each is marked `offBy: "archive"` and kept; one a file declares stays as the
+    file says. The answer of `threads.archive` says how many (`also`), and the page's toast repeats it. Restoring the
+    thread leaves them off and offers them: its line reads "2 automations off", and the Automations strip above the
+    composer turns on each or all, or dismisses one. In a terminal it is `notre triggers enable <id>`, refused while the
+    thread is archived. Enabling or disabling one clears its mark. The side chats archived and restored with it
+    get the same. Automatic archiving skips a thread an armed trigger will still wake, and says which one.
 
 ## Tests
 
@@ -230,6 +259,11 @@ nothing), `quietLimitMillis` (86400000, a day: how long a one-time wait may see 
 8. `ended-wake.test.ts`: an archived thread and the same one restored, a spent timer, a cancelled run, an unknown run after its hour and a one-time poll with nothing new
    for the quiet limit each end and tell their thread once; a standing poll beside it goes on and a moving one stays
    armed.
+9. Arming a command: `plugins/agent-loop/test/armed-commands.test.ts` (asks by all three calls, a no, a yes that then
+   fires, a mode that does not ask, an unchanged command, kept approvals, a stored trigger).
+10. `archive-wakes.test.ts`: archiving turns a thread's wakes off and says how many, restoring offers them back.
+    `archived-wakes.system.test.ts` does the same in the page, desktop and phone
+    ([pictures](artifacts/archived-wakes/)).
 
 ## Open
 

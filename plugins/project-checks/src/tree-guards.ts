@@ -32,7 +32,9 @@ const guardedLists: ReadonlyArray<string> = [
 export const recordedLists: ReadonlyArray<string> = [
   'apps/cli/test/command-budget.test.ts',
   'apps/cli/test/exposure-audiences.test.ts',
+  'apps/cli/test/person-only.test.ts',
   'apps/web/test/setting-kinds.test.ts',
+  'packages/runtime/test/reads-without-programs.test.ts',
   'packages/sdk/test/codegen.test.ts',
   'plugins/agent-loop/test/contributions-snapshot.test.ts',
   'plugins/agent-runtimes/test/contributions-snapshot.test.ts',

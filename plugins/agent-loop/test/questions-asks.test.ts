@@ -8,11 +8,20 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { agent, human } from '@notrecode/kernel-test/invocation'
 import { temporaryDatabase } from '@notrecode/kernel-test/database'
 import { threadsPlugin } from '@notrecode/threads'
-import { threadsCreate } from '@notrecode/threads/contracts'
+import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { workstreamPlugin } from '@notrecode/workstream'
-import { workstreamBoard } from '@notrecode/workstream/contracts'
+import { workstreamAsksCapture, workstreamBoard } from '@notrecode/workstream/contracts'
 import { Effect, Fiber, FileSystem, Path, type Scope } from 'effect'
-import { questionOperations, questionsAsk, questionsAnswer, questionsBoard, questionsList, type QuestionsOptions } from '../src/question-contracts.ts'
+import { type GivenAnswer, QuestionAnswers } from '../src/question-answers.ts'
+import {
+  questionOperations,
+  questionsAsk,
+  questionsAnswer,
+  questionsBoard,
+  questionsLink,
+  questionsList,
+  type QuestionsOptions,
+} from '../src/question-contracts.ts'
 import { questionContributions } from '../src/questions.ts'
 
 /**
@@ -159,6 +168,41 @@ describe('questions.board: the asks the workstream contributes', () => {
         assert.strictEqual(board.counts.total, 1)
         assert.deepStrictEqual((yield* kernel.invoke(questionsBoard, { direction: 'me-asked' }).pipe(withInvocation(alice))).rows, [])
       }),
+    ),
+  )
+})
+
+describe('workstream.asks.capture: an answer to a question', () => {
+  it.live('decides the open ask its question is linked to, and leaves one the person closed', () =>
+    withKernel({ withWorkstream: true }, (kernel, root) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const file = (yield* Path.Path).join(root, 'plans', 'work', 'asks.md')
+        yield* fs.writeFileString(file, `${asks}\n- [ ] Keep backups for longer ^ak000004 state:closed-by-owner reason:"enough"\n`)
+        const question = yield* seededQuestion(kernel, root)
+        for (const value of ['ak000003', 'ak000004']) yield* kernel.invoke(questionsLink, { id: question.id, kind: 'ask', value }).pipe(withInvocation(alice))
+        const thread = (yield* kernel.invoke(threadsCreate, { title: 'Notes', project: root }).pipe(withInvocation(alice))).id
+        const answer: GivenAnswer = { questionId: question.id, question: question.question, selected: ['yes'], custom: null, how: 'answered' }
+        const sent = yield* kernel
+          .invoke(messagesSend, {
+            thread,
+            parts: [
+              { _tag: 'Extension', kind: QuestionAnswers.partKind, data: { answers: [{ ...answer }] } },
+              { _tag: 'Text', text: QuestionAnswers.text([answer]) },
+            ],
+          })
+          .pipe(withInvocation(alice))
+        const capture = (apply: boolean) => kernel.invoke(workstreamAsksCapture, { root, thread, apply }).pipe(withInvocation(agentIn(thread, 'run-capture')))
+
+        const preview = yield* capture(false)
+        assert.deepStrictEqual([preview.proposed, preview.decided], [[], ['ak000003']])
+        assert.include(yield* fs.readFileString(file), '^ak000003 state:open', 'a preview changes nothing')
+        assert.deepStrictEqual((yield* capture(true)).decided, ['ak000003'])
+        const after = yield* fs.readFileString(file)
+        assert.include(after, `^ak000003 state:decided answer:#${String(sent.seq)}`)
+        assert.include(after, '^ak000004 state:closed-by-owner reason:"enough"')
+        assert.deepStrictEqual((yield* capture(true)).decided, [], 'a second read changes nothing')
+      }).pipe(Effect.provide(NodeServices.layer)),
     ),
   )
 })

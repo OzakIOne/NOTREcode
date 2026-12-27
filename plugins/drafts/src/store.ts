@@ -121,6 +121,33 @@ export const migrations: ReadonlyArray<Migration> = [
       ),
     ),
   },
+  {
+    id: '006-drafts-kept',
+    // One person's unsent text per thread, for all their devices (`kept-store.ts`). The row outlives its text, so a
+    // device that was away learns that the words were sent.
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(
+        Effect.all([
+          sql`CREATE TABLE draft_kept (
+            participant TEXT NOT NULL,
+            installation TEXT NOT NULL,
+            thread TEXT NOT NULL,
+            text TEXT NOT NULL,
+            seq INTEGER NOT NULL,
+            write_id TEXT,
+            emptied TEXT,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (participant, installation, thread)
+          )`,
+          sql`CREATE INDEX draft_kept_by_thread ON draft_kept (thread)`,
+          // Threads deleted for good, by id alone: a page still open on one must not write its words back.
+          sql`CREATE TABLE draft_kept_purged (thread TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
+          // Threads whose deletion was asked for and whose drafts are not settled yet: a stopped server goes on with them.
+          sql`CREATE TABLE draft_kept_purging (thread TEXT PRIMARY KEY)`,
+        ]),
+      ),
+    ),
+  },
 ]
 
 /** How long a claimed revision is remembered: a double press or a simultaneous Send lands within seconds. */
@@ -176,7 +203,7 @@ const decodeInserted = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ i
 
 const failStorage = (cause: { readonly message: string }) => Effect.fail(storageFailure(cause))
 
-const storageFailure = (cause: { readonly message: string }) =>
+export const storageFailure = (cause: { readonly message: string }) =>
   new DraftStorageFailure({
     message: `the drafts could not be read or written: ${cause.message}`,
     hint: 'check that the SQLite database file is writable and not locked by another process, then retry; the stored drafts are unchanged',

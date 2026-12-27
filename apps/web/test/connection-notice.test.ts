@@ -4,7 +4,10 @@ import { createRegistry } from '@notrecode/docklayout/ui/body'
 import { pluginsList } from '@notrecode/plugin-manager/contracts'
 import { uiOperations } from '@notrecode/runtime-contracts/ui'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
-import { Effect } from 'effect'
+import { Effect, Stream } from 'effect'
+import { TestClock } from 'effect/testing'
+import { KernelClient } from '../src/web/kernel-client.ts'
+import { makeShellSubscriptions, offlineGrace } from '../src/web/shell/shell-subscriptions.ts'
 import { type ShellBodyRequirements, ShellLayout } from '../src/web/shell/shell-layout.ts'
 import { ShellRead } from '../src/web/shell/shell-read.ts'
 import { ShellMessage, type ShellModel } from '../src/web/shell/shell-model.ts'
@@ -20,7 +23,10 @@ import { pageActions } from '../src/web/shell-actions.ts'
 
 const registry = createRegistry<ShellBodyRequirements>()
 ShellLayout.registerKinds(registry)
-const shell = makeShellUpdate({ registry, shellActions: makeShellActions(Effect.succeed(pageActions)), dialogs: makeDialogHost() })
+const shellActions = makeShellActions(Effect.succeed(pageActions))
+const dialogs = makeDialogHost()
+const shell = makeShellUpdate({ registry, shellActions, dialogs })
+const subscriptions = makeShellSubscriptions({ shell, registry, shellActions, dialogs, loadPluginUi: () => Effect.die('no plugin UI in this test') })
 
 const through = (model: ShellModel, ...messages: ReadonlyArray<ShellMessage>) =>
   messages.reduce((current, message) => shell.update(current, message).model, model)
@@ -33,6 +39,74 @@ describe('the connection card', () => {
   const runs = (name: string) => (model: ShellModel, message: ShellMessage) =>
     shell.update(model, message).commands.some(command => command._tag === 'Effect' && command.name === name)
   const reloads = runs('ReloadPage')
+
+  it.effect('only continuous visible time counts towards the reconnect notice', () =>
+    Effect.gen(function* () {
+      const visibility = (value: DocumentVisibilityState) => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value })
+        document.dispatchEvent(new Event('visibilitychange'))
+      }
+      const previous = document.visibilityState
+      try {
+        visibility('visible')
+        const seen: ShellMessage[] = []
+        yield* offlineGrace.pipe(
+          Stream.take(1),
+          Stream.runForEach(message => Effect.sync(() => seen.push(message))),
+          Effect.forkChild,
+        )
+        yield* TestClock.adjust('1 second')
+        visibility('hidden')
+        yield* TestClock.adjust('30 seconds')
+        assert.deepStrictEqual(seen, [])
+        visibility('visible')
+        yield* TestClock.adjust('1999 millis')
+        assert.deepStrictEqual(seen, [])
+        yield* TestClock.adjust('1 millis')
+        assert.deepStrictEqual(seen, [ShellMessage.OfflineLasted()])
+      } finally {
+        visibility(previous)
+      }
+    }),
+  )
+
+  it.effect('coming back to a page that is reconnecting dials at once instead of waiting out a long pause', () =>
+    Effect.gen(function* () {
+      let dials = 0
+      const client = KernelClient.of({
+        participant: { id: 'alice', kind: 'human' },
+        invoke: () => Effect.never,
+        invokeById: () => Effect.never,
+        stream: () => Stream.never,
+        generations: Stream.empty,
+        status: Stream.never,
+        nextAttempt: Stream.never,
+        retryNow: Effect.sync(() => {
+          dials += 1
+        }),
+        protocol: Effect.succeed(2),
+        backlog: Effect.succeed({ streams: 0, queued: 0 }),
+      })
+      const listens = (model: ShellModel) =>
+        Stream.runDrain(subscriptions(model).find(each => each.name === 'dial-on-return')?.stream ?? Stream.empty).pipe(
+          Effect.provideService(KernelClient, client),
+          Effect.forkChild,
+        )
+      const returned = Effect.andThen(
+        Effect.sync(() => document.dispatchEvent(new Event('visibilitychange'))),
+        TestClock.adjust('1 millis'),
+      )
+      yield* listens(connected)
+      yield* TestClock.adjust('1 millis')
+      yield* returned
+      assert.strictEqual(dials, 0, 'a connected page has nothing to dial')
+      yield* listens(through(connected, ShellMessage.ReceivedStatus({ status: 'reconnecting' })))
+      yield* TestClock.adjust('1 millis')
+      assert.strictEqual(dials, 0, 'dropping alone leaves the pause to the transport')
+      yield* returned
+      assert.strictEqual(dials, 1)
+    }),
+  )
 
   it('a blip shorter than the grace draws nothing, going or coming back', () => {
     const dropped = through(connected, ShellMessage.ReceivedStatus({ status: 'reconnecting' }))

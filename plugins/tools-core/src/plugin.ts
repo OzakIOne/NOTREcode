@@ -2,6 +2,7 @@ import { Host } from '@notrecode/host'
 import { contributeHttpStream } from '@notrecode/runtime-contracts/http-streams'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import {
+  approvalModeChip,
   approvalModePanel,
   filesGoToFileCommand,
   filesMentionSource,
@@ -28,6 +29,7 @@ import {
   fsDownloadRoute,
   shellEnvironment,
   shellGuardOperations,
+  shellThreadOperations,
   toolOperations,
   workspaceReadRoots,
   WorkspaceRootMissing,
@@ -104,7 +106,7 @@ export const toolsCorePlugin = (options: ToolsCoreOptions = {}) =>
   definePlugin({
     id: 'tools-core',
     version: '1.0.0',
-    operations: [...toolOperations, ...anyPathOperations, ...downloadOperations, ...shellGuardOperations],
+    operations: [...toolOperations, ...anyPathOperations, ...downloadOperations, ...shellGuardOperations, ...shellThreadOperations],
     setup: Effect.gen(function* () {
       const workspace = yield* Workspace
       const limits = { ...defaultLimits, ...options.limits }
@@ -158,9 +160,9 @@ export const toolsCorePlugin = (options: ToolsCoreOptions = {}) =>
           : Effect.succeed(options.home)
       const files = yield* fsContributions({ resolve, ledger, limits, home, grepChild: yield* makeGrepChild() })
       const reveal = yield* revealFile({ resolve, localParticipant: options.localParticipant })
-      const shell = yield* shellContributions({ resolve, limits, shell: options.shell })
       const guard = yield* shellGuardContribution({ leaseMs: options.shellGuardLeaseMs })
       const sandbox: ResolvedSandbox = resolveSandbox(options.sandbox)
+      const shell = yield* shellContributions({ resolve, limits, shell: options.shell, sandboxed: sandbox.mode !== 'off' })
       const reading = yield* readingSandbox({ sandbox })
       const sandboxed = yield* sandboxContributions({ resolve, sandbox, reading })
       const readingProgram = yield* readingProgramContribution(reading)
@@ -208,6 +210,7 @@ export const toolsCorePlugin = (options: ToolsCoreOptions = {}) =>
             ...toolBodies,
             folderAsk,
             approvalModePanel,
+            approvalModeChip,
             filesPanel,
             filesOpenCommand,
             filesGoToFileCommand,

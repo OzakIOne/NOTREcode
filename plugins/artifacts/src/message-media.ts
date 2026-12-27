@@ -3,7 +3,7 @@ import { type InvokeError } from '@notrecode/kernel/errors'
 import { CurrentInvocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { invoke, type Kernel } from '@notrecode/kernel/kernel-service'
 import { type MessagePart, messagesList, messagesSend } from '@notrecode/threads/contracts'
-import { workspaceRoot } from '@notrecode/tools-core/contracts'
+import { orNoFolder, workspaceRoot } from '@notrecode/tools-core/contracts'
 import { type Access, makeResolver } from '@notrecode/tools-core/workspace'
 import { InlineRefs } from '@notrecode/web-plugin/inline-refs'
 import { Config, Effect, FileSystem, Option, Path, Result, Schema, Stream, Struct } from 'effect'
@@ -58,6 +58,8 @@ type Store = (input: {
 
 /** `TimelineRead.isNoFile` reads these words on a message posted before, so they stay. */
 const noFile = 'This file does not exist on the server.'
+/** A thread with no folder has nothing to look in, whether its root is refused or missing. */
+const noFolder = 'This thread has no folder to find this file in.'
 
 const MiB = 1024 * 1024
 const megabytes = (bytes: number) => `${Math.ceil((bytes / MiB) * 10) / 10} MB`
@@ -148,7 +150,8 @@ export const namedMedia = Effect.fn('artifacts named media setup')(function* (op
   /**
    * The file a named path really is, when the agent may have it copied; otherwise why not, in the reader's words. Read in
    * the thread's own scope: the poster's call (an MCP agent, a page) may name no thread, and `workspace.root` would then
-   * answer the server's checkout.
+   * answer the server's checkout. A thread with no folder has no root to search in — the resolver dies for it, as
+   * `workspace.root` does — so its name is refused in words rather than failing the message.
    */
   const locate = (named: string, thread: string, access: Access): Effect.Effect<{ readonly file: string } | { readonly refused: string }, never, Kernel> =>
     Effect.gen(function* () {
@@ -178,7 +181,7 @@ export const namedMedia = Effect.fn('artifacts named media setup')(function* (op
         }
       }
       const absolute = path.isAbsolute(placed) ? path.normalize(placed) : root === undefined ? undefined : path.resolve(root, placed)
-      if (absolute === undefined) return { refused: 'This thread has no folder to find this file in.' }
+      if (absolute === undefined) return { refused: noFolder }
       const real = yield* fs.realPath(absolute).pipe(Effect.option)
       if (Option.isNone(real)) return { refused: noFile }
       for (const extra of options.extraRoots) {
@@ -190,7 +193,7 @@ export const namedMedia = Effect.fn('artifacts named media setup')(function* (op
       if (options.anyFolder && !hidden(real.value)) return { file: real.value }
 
       return { refused: 'This file is outside the folders this project shows.' }
-    })
+    }).pipe(orNoFolder(() => Effect.succeed({ refused: noFolder })))
 
   /** The bytes of one located file, bounded by the copy limit before anything is read. */
   const read = (named: string, file: string) =>

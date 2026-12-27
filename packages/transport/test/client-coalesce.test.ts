@@ -5,7 +5,8 @@ import { makeKernel } from '@notrecode/kernel/kernel'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { Deferred, Effect, Fiber, Layer, PubSub, Queue, Ref, Schema, Stream } from 'effect'
+import { Socket } from 'effect/socket'
+import { Deferred, Effect, Fiber, Layer, Option, PubSub, Queue, Ref, Schema, Stream } from 'effect'
 import { type ConnectOptions, connect, type StreamOptions } from '../src/client.ts'
 import { type Authenticated, type Exposure, layerStaticTokens, serve } from '../src/index.ts'
 
@@ -45,8 +46,16 @@ const log = defineOperation({
   resume: { cursor: String, from: (input, cursor) => ({ ...input, after: Number(cursor) }) },
 })
 
+/** An operation of a plugin the server gets later. */
+const added = defineOperation({ id: 'coalesce.added', kind: 'query', input: Schema.Struct({ key: Schema.String }), output: Schema.String })
+const addedFeed = defineOperation({ id: 'coalesce.addedFeed', kind: 'subscription', input: Schema.Struct({ key: Schema.String }), output: Schema.String })
+
 const alice: Authenticated = { participant: { id: 'alice', kind: 'human' }, scope: { project: 'p1' } }
-const tokens = new Map([['alice-token', alice]])
+const owner: Authenticated = { participant: { id: 'owner', kind: 'human' }, scope: {}, owner: true }
+const tokens = new Map([
+  ['alice-token', alice],
+  ['owner-token', owner],
+])
 const exposed: Exposure = [
   'coalesce.read',
   'coalesce.write',
@@ -55,10 +64,12 @@ const exposed: Exposure = [
   'coalesce.feed',
   'coalesce.events',
   'coalesce.log',
+  'coalesce.added',
+  'coalesce.addedFeed',
 ]
 
 /** Counts every run the server makes; reads wait on `release` so the test decides when they answer. */
-const startWith = (connectOptions: Omit<ConnectOptions, 'token'>) =>
+const startWith = (connectOptions: Partial<ConnectOptions>) =>
   Effect.gen(function* () {
     const reads = yield* Ref.make(0)
     const writes = yield* Ref.make(0)
@@ -158,7 +169,7 @@ const startWith = (connectOptions: Omit<ConnectOptions, 'token'>) =>
     })
     const kernel = yield* makeKernel([plugin])
     const server = yield* serve({ expose: exposed, port: 0 }).pipe(Effect.provideService(Kernel, kernel), Effect.provide(layerStaticTokens(tokens)))
-    const client = yield* connect(server.wsUrl, { ...connectOptions, token: 'alice-token' })
+    const client = yield* connect(server.wsUrl, { token: 'alice-token', ...connectOptions })
 
     return { client, kernel, plugin, reads, writes, feeds, readStarted, readCancelled, feedStarted, feedEnded, release, firstLate, bus, held }
   })
@@ -772,6 +783,54 @@ describe('the client merges identical calls in flight', () => {
         yield* t.client.invoke(writeRead, { key: 'a' })
         yield* t.client.invoke(read, { key: 'a' })
         assert.strictEqual(yield* Ref.get(t.reads), 4, 'a write that names it reads it again')
+      }),
+    )
+
+    // A page asked `threads.access` for every thread it opened, of a server without the members plugin (2026-12-26).
+    it.effect('a read or a watch of an operation the server does not have is asked once, and again when a reload may have added it', () =>
+      Effect.gen(function* () {
+        const dial = yield* Socket.WebSocketConstructor
+        const asked: Array<string> = []
+        // The owner alone hears that an operation is not there; anyone else hears it is not served (`ensureExposed`).
+        const t = yield* startWith({ token: 'owner-token' }).pipe(
+          Effect.provideService(Socket.WebSocketConstructor, (url, protocols) => {
+            const socket = dial(url, protocols)
+            const send = socket.send.bind(socket)
+            socket.send = data => {
+              if (typeof data === 'string' && data.includes('coalesce.added')) asked.push(data)
+              send(data)
+            }
+            return socket
+          }),
+        )
+        const ask = (key: string) => t.client.invokeById('coalesce.added', { key }, { readOnly: true }).pipe(Effect.catch(error => Effect.succeed(error._tag)))
+        for (const key of ['a', 'b', 'a']) assert.strictEqual(yield* ask(key), 'ResolutionError')
+        assert.strictEqual(asked.length, 1, 'whatever the input, the operation is not there')
+        const follow = (key: string) =>
+          t.client.stream(addedFeed, { key }).pipe(
+            Stream.runHead,
+            Effect.map(Option.getOrNull),
+            Effect.catch(error => Effect.succeed(error._tag)),
+          )
+        for (const key of ['a', 'b', 'a']) assert.strictEqual(yield* follow(key), 'ResolutionError')
+        assert.strictEqual(asked.length, 2, 'and one watch asked for')
+
+        const later = definePlugin({
+          id: 'coalesce-later',
+          version: '1.0.0',
+          operations: [added, addedFeed],
+          setup: Effect.succeed([
+            contribute(added).impl({ name: 'impl', run: input => Effect.succeed(`added ${input.key}`) }),
+            contribute(addedFeed).impl({ name: 'impl', run: input => Stream.make(`fed ${input.key}`) }),
+          ]),
+        })
+        const reloaded = yield* t.kernel.reload([t.plugin, later])
+        yield* t.client.generations.pipe(
+          Stream.filter(generation => generation.id === reloaded.id),
+          Stream.runHead,
+        )
+        assert.strictEqual(yield* ask('a'), 'added a')
+        assert.strictEqual(yield* follow('a'), 'fed a')
       }),
     )
 

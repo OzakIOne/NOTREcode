@@ -44,7 +44,7 @@ export interface SessionOptions {
   readonly workspace: string
   readonly turns: ReadonlyArray<ScriptedStep>
   readonly agentLoop?: AgentLoopSettings
-  readonly reviews?: Omit<ReviewsPluginOptions, 'threadMode'>
+  readonly reviews?: Omit<ReviewsPluginOptions, 'threadMode'> | false
   readonly approvals?: ApprovalsOptions
   readonly plugins?: ReadonlyArray<Plugin<RuntimeServices>>
 }
@@ -55,6 +55,7 @@ export interface SessionOptions {
  */
 export const session = <A, E>(options: SessionOptions, use: Effect.Effect<A, E, Kernel | Runtime>) => {
   const tools = withSetupServices(toolsCorePlugin(), Layer.mergeAll(NodeServices.layer, Workspace.layer(options.workspace), ShellJobs.layer))
+  const reviews = options.reviews
   const extra = [
     builtin({
       id: 'models',
@@ -84,13 +85,17 @@ export const session = <A, E>(options: SessionOptions, use: Effect.Effect<A, E, 
       config: NoConfig,
       plugins: () => [agentLoopPlugin({ defaultModel: 'scripted/default', ...options.agentLoop })],
     }),
-    builtin({
-      id: 'reviews',
-      description: 'Review gates and approval envelopes.',
-      enabledByDefault: true,
-      config: NoConfig,
-      plugins: () => [reviewsPlugin(options.reviews ?? {}), envelopesPlugin],
-    }),
+    ...(reviews === false
+      ? []
+      : [
+          builtin({
+            id: 'reviews',
+            description: 'Review gates and approval envelopes.',
+            enabledByDefault: true,
+            config: NoConfig,
+            plugins: () => [reviewsPlugin(reviews ?? {}), envelopesPlugin],
+          }),
+        ]),
   ]
   const runtime = local({
     project: options.workspace,

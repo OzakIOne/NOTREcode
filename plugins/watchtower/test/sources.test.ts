@@ -54,6 +54,14 @@ describe('watchtower sources', () => {
     assert.isUndefined(row.help, 'Tern is never executed: no --help capture, no product run')
   })
 
+  it('reads Fabric from its public pages only: no repository and no licence was found for it', () => {
+    const rows = rowsOf('fabric')
+    assert.strictEqual(rows.length, 1, 'one row, so the column is stable')
+    assert.strictEqual(rows[0]?.cohort, 'App platforms', 'apps that publish their own source, not a harness')
+    assert.isUndefined(rows[0]?.repo)
+    assert.isUndefined(rows[0]?.help, 'Fabric is never executed')
+  })
+
   it('watches devlanes from its product repository only, and never runs its CLI', () => {
     const rows = rowsOf('devlanes')
     assert.strictEqual(rows.length, 1, 'one row, so the column and the cache directory are stable')

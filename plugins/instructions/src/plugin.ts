@@ -6,11 +6,13 @@ import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { entries as catalogRows } from './exposures.ts'
 import { instructionsPanel } from './ui-metadata.ts'
 import { contribute } from '@notrecode/kernel/contribution'
+import { ContentHash } from '@notrecode/kernel/hash'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { Config, Effect, Option, Path, Schema } from 'effect'
 import { type InstructionDocument, InstructionsError, instructionsList, instructionsResolve, type ResolveInput } from './contracts.ts'
 import { type DiscoveryOptions, type DiscoveryView, makeDiscovery, type ProjectTrust } from './discovery.ts'
+import { environmentBlock } from './environment.ts'
 import { nativeHarnessOf, nativeRulesFile } from './native-rules.ts'
 
 export interface InstructionsOptions extends Partial<Omit<DiscoveryOptions, 'nativeRules' | 'globalRules'>> {
@@ -27,6 +29,11 @@ export interface InstructionsOptions extends Partial<Omit<DiscoveryOptions, 'nat
   readonly nativeRules?: boolean | undefined
   /** The shared rules file every agent reads. Default `~/.agents/AGENTS.md`; another path moves it; `false` turns it off. */
   readonly globalRules?: string | false | undefined
+  /**
+   * Whether every turn also carries the environment block: the model, the CLI, the reasoning effort and the thread's
+   * workspace root, in at most five lines. Default `false`: it adds text to every turn.
+   */
+  readonly environment?: boolean | undefined
 }
 
 const defaults: Omit<DiscoveryOptions, 'home' | 'globalRoots' | 'globalRules' | 'nativeRules'> = {
@@ -139,12 +146,49 @@ export const instructionsPlugin = (options: InstructionsOptions = {}) =>
       const { discover } = yield* makeDiscovery(settings)
 
       /**
+       * The environment block, contributed last like every plugin's own text, so it reads after the rules. Turned off it
+       * contributes nothing at all: the documents, and so the prompt built from them, are byte for byte what they are
+       * without the setting. The facts are the caller's — the resolution's own workspace root, and the model and effort
+       * the turn named — so two turns on the same ones send the same bytes.
+       */
+      const environmentContribution =
+        options.environment === true
+          ? [
+              contribute(instructionsResolve).finalize({
+                name: 'environment',
+                map: (output, input) => {
+                  const block = environmentBlock({ workspace: output.workspaceRoot, model: input.model, reasoningEffort: input.reasoningEffort })
+
+                  return Effect.succeed(
+                    block === null
+                      ? output
+                      : {
+                          ...output,
+                          documents: [
+                            ...output.documents,
+                            {
+                              path: 'notrecode:environment',
+                              scope: 'global' as const,
+                              content: block,
+                              reason: { _tag: 'Contributed' as const, plugin: 'instructions' },
+                              hash: ContentHash.short(block),
+                            },
+                          ],
+                        },
+                  )
+                },
+              }),
+            ]
+          : []
+
+      /**
        * One discovery. `externalImports: 'trusted'` asks the runtime's trust floor first; the other policies never reach
        * the kernel, and discovery asks the thunk it gets at most once, only when an import leaves the workspace.
        */
       const run = (input: ResolveInput): Effect.Effect<DiscoveryView, InstructionsError, Kernel> =>
         settings.externalImports === 'trusted' ? Effect.flatMap(projectTrust(), trust => discover(input, trust)) : discover(input)
       return [
+        ...environmentContribution,
         whenLoaded(exposeTools({ name: 'instructions-catalog', defaults: true, entries: catalogRows })),
         contributeUi({ plugin: 'instructions', entries: [instructionsPanel] }),
         contribute(instructionsResolve).impl({

@@ -75,6 +75,13 @@ describe('host.openUrl', () => {
       assert.deepInclude(phone, { _tag: 'OpenRefused', reason: 'remote-caller' })
       const agent = yield* as({ id: 'default', kind: 'agent' }).pipe(Effect.flip)
       assert.deepInclude(agent, { _tag: 'OpenRefused', reason: 'not-a-person' })
+      const relayed = yield* kernel
+        .invoke(hostOpenUrl, { url: 'https://x.dev/' })
+        .pipe(
+          withInvocation({ participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } }, scope: {}, correlationId: 'relayed' }),
+          Effect.flip,
+        )
+      assert.deepInclude(relayed, { _tag: 'OpenRefused', reason: 'not-a-person' })
       for (const url of ['file:///etc/passwd', 'javascript:alert(1)', '--help', 'x.dev']) {
         const refused = yield* kernel.invoke(hostOpenUrl, { url }).pipe(Effect.flip)
         assert.deepInclude(refused, { _tag: 'OpenRefused', reason: 'not-a-web-address' }, url)

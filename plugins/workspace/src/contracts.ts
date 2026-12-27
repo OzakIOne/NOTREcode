@@ -3,6 +3,7 @@ import { Thread, ThreadNotFound, ThreadParentRefused, ThreadProjectUnavailable, 
 import { Schema } from 'effect'
 import { GitCommandFailed, JjCommandFailed } from './command-errors.ts'
 import { threadPullRequestList, threadPullRequestOpen } from './pull-request-contracts.ts'
+import { repositoryPullRequestOperations } from './repository-pull-request-contracts.ts'
 import { Trailer } from './trailers.ts'
 import { cloneOperations } from './clone-contracts.ts'
 import { VcsFileChange, vcsOperations } from './vcs-contracts.ts'
@@ -1096,6 +1097,7 @@ export const workspaceOperations = [
   workspacesStartOptions,
   workspacesStartDefault,
   workspacesStartThread,
+  ...repositoryPullRequestOperations,
   ...cloneOperations,
   ...vcsOperations,
   ...vcsSourceOperations,

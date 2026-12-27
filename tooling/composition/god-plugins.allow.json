@@ -307,6 +307,12 @@
       "reason": "One browser driver with the sidecar process that hosts it; the protocol file is the wire between the two halves of one concern."
     },
     {
+      "plugin": "plugins/browser-use",
+      "verdict": "keep",
+      "concerns": ["the person's rules over a Chrome session", "thread card"],
+      "reason": "Seventeen named actions over one program (`browse`), all through the same check of site, stop and yes; that check is the plugin, and an action outside it would be a way around it. The driver is one small file, and the card draws the one session the check keeps."
+    },
+    {
       "plugin": "plugins/best-of",
       "verdict": "keep",
       "concerns": ["batch of attempts", "evidence ranking"],
@@ -551,6 +557,18 @@
       "verdict": "keep",
       "concerns": ["match and its statistics", "skill lint and task drafts"],
       "reason": "It has no runner, judge route or account of its own: a match is one plan for `evals.run` and its judge calls are `evals.ask`. What stays is the match (pairing, intervals, ranking, one table) and the two steps before it. About half of the source is the arena panel, which draws that one stored record."
+    },
+    {
+      "plugin": "plugins/side-chat",
+      "verdict": "keep",
+      "concerns": ["side chats"],
+      "reason": "One thread beside another: where the fork ends, its rules and its name on the server, and the bar and first line the page draws over the threads plugin's own view. Two older panels (web and TUI) are about a quarter of the source, and leave when answers are added to the thread from the new view."
+    },
+    {
+      "plugin": "plugins/projects",
+      "verdict": "keep",
+      "concerns": ["project summary read", "Projects panel and overview"],
+      "reason": "One bounded read joins the four sources each project's list and overview show; the panel and its Overview tab only lay out that answer and take their other tabs from other plugins' slots, so there is no second lifecycle waiting behind the line threshold."
     }
   ]
 }

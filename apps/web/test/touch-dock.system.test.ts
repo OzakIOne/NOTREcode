@@ -120,10 +120,12 @@ const dragging = (page: Page) =>
 
 /**
  * Threads and the plugins' rail views (`PanelKind.rail`) make up the rail: tracing is off by default, so these sessions
- * turn it on. The plugins offer theirs in no fixed order, so the rail is complete once every one of them is drawn.
+ * turn it on. The plugins offer theirs in no fixed order, so the rail is complete once every one of them is drawn. Each
+ * name is one panel a person sees there; Past sessions, Decisions and History joined on 2026-12-21 (each commit gave a
+ * Settings section its own rail panel), and a new view added to the rail belongs in this list by name.
  */
 const railViews = { env: { NOTRECODE_WEB_ENABLE: 'tracing' } }
-const railTips = ['Threads', 'VCS', 'Usage', 'Triggers', 'Traces', 'Skills', 'Improve', 'Memory', 'Storage']
+const railTips = ['Threads', 'VCS', 'Usage', 'Triggers', 'Traces', 'Skills', 'Past sessions', 'Improve', 'Memory', 'Storage', 'Decisions', 'History']
 const railComplete = (page: Page) =>
   Effect.forEach(railTips, tip => wait(page.locator(`[data-wb-rail="left"] [data-wb-rail-item][data-tip="${tip}"]`)), { discard: true })
 
@@ -239,8 +241,17 @@ describe('touch pointers on the dock', () => {
           const tab = yield* pointIn(page, '[data-wb-center] [data-wb-tab]', 0.5, 0.5, 0)
           const railPlace = yield* pointIn(page, '[data-wb-rail="left"] [data-wb-rail-item]', 0.5, 0.9, 1)
           yield* touchDrag(page, tab, railPlace, paths.shoot(page, 'touch-dock-tablet-04-docking.png'))
-          assert.isTrue(yield* attachedWithin(page, '[data-wb-rail="left"] [data-wb-rail-item]', 4), 'the finger docked the tab')
-          assert.strictEqual(yield* count(page, '[data-wb-rail="left"] [data-wb-rail-item]'), railTips.length + 1, 'the tab is a rail item')
+          // The docked item itself is the signal: a read taken straight from the release races the frame it is drawn on
+          // (the count used to wait by accident, on a rail short enough for a fourth item to be missing).
+          assert.isTrue(yield* attachedWithin(page, '[data-wb-rail="left"] [data-wb-rail-item]', railTips.length), 'the finger docked the tab')
+          const dockedTips = yield* Effect.promise(() =>
+            page.locator('[data-wb-rail="left"] [data-wb-rail-item]').evaluateAll(items => items.map(item => item.getAttribute('data-tip') ?? '')),
+          )
+          assert.strictEqual(
+            yield* count(page, '[data-wb-rail="left"] [data-wb-rail-item]'),
+            railTips.length + 1,
+            `the tab is a rail item: ${dockedTips.join(' | ')}`,
+          )
           assert.strictEqual(yield* count(page, '[data-wb-center] [data-wb-tab]'), 1, 'the main area kept its other tab')
           yield* paths.shoot(page, 'touch-dock-tablet-05-docked.png')
 

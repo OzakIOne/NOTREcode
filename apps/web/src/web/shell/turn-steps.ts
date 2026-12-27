@@ -1,6 +1,7 @@
 import { agentEvents, isAgentProgress, type AgentEvent } from '@notrecode/agent-loop/contracts'
 import { type RunEvent, RunStates, runsGet, runsWatch } from '@notrecode/runs/contracts'
 import { webServerTurns } from '@notrecode/paired-servers/contracts'
+import { threadsPersonWaits } from '@notrecode/threads/facts'
 import { Connection, KernelClient } from '@notrecode/web-plugin/client'
 import { pageTurns, type TurnStep } from '@notrecode/web-plugin/page-sources'
 import { Effect, Result, Stream } from 'effect'
@@ -47,6 +48,12 @@ interface RunStep {
   readonly step: TurnStep
 }
 
+/** A plugin's question that starts or stops holding a thread's turn, which goes on running meanwhile (`threads.personWaits`). */
+interface PersonWait {
+  readonly threadId: string
+  readonly waits: boolean
+}
+
 /** The connection is back after a drop: a turn may have ended meanwhile, and a paired server's turns are not said again. */
 const returned = 'returned' as const
 
@@ -54,20 +61,29 @@ const returned = 'returned' as const
  * The steps as the rows take them: a run that ends clears its row only when no other run on that thread moved it since.
  * A CLI session's background run that ends mid-turn would otherwise drop a working lead to Idle until its next step.
  * When the connection is back every held row is let go: its row reads the facts again, which say what still works.
+ * While a plugin's question holds the turn, a step told late or by a second tool leaves the row waiting; once it is
+ * answered the row reads the facts again.
  */
-const heldSteps = <E, R>(steps: Stream.Stream<RunStep | typeof returned, E, R>): Stream.Stream<TurnStep, E, R> =>
+const heldSteps = <E, R>(steps: Stream.Stream<RunStep | PersonWait | typeof returned, E, R>): Stream.Stream<TurnStep, E, R> =>
   Stream.suspend(() => {
     const movedBy = new Map<string, string>()
-    const taken = (entry: RunStep | typeof returned): ReadonlyArray<TurnStep> => {
+    const asking = new Set<string>()
+    const taken = (entry: RunStep | PersonWait | typeof returned): ReadonlyArray<TurnStep> => {
       if (entry === returned) {
-        const held = [...movedBy.keys()]
+        const held = new Set([...movedBy.keys(), ...asking])
         movedBy.clear()
-        return held.map(threadId => ({ threadId, state: null }))
+        asking.clear()
+        return [...held].map(threadId => ({ threadId, state: null }))
+      }
+      if ('waits' in entry) {
+        if (entry.waits) asking.add(entry.threadId)
+        else asking.delete(entry.threadId)
+        return [{ threadId: entry.threadId, state: entry.waits ? 'waiting' : null }]
       }
       const threadId = entry.step.threadId
       if (entry.step.state !== null) {
         movedBy.set(threadId, entry.runId)
-        return [entry.step]
+        return asking.has(threadId) ? [] : [entry.step]
       }
       if ((movedBy.get(threadId) ?? entry.runId) !== entry.runId) return []
       movedBy.delete(threadId)
@@ -162,8 +178,9 @@ export const turnSteps = Stream.unwrap(
         Stream.map(event => ({ runId: event.runId, step: turnStepOf(event) })),
         Stream.catch(() => Stream.empty),
       )
+      const waits = client.stream(threadsPersonWaits, {}).pipe(Stream.catch(() => Stream.empty))
       const returns = Connection.returns(client).pipe(Stream.as(returned))
-      return Stream.merge(heldSteps(Stream.merge(Stream.merge(Stream.merge(turns, answers), fleet), returns)), pageTurns.answeredHere)
+      return Stream.merge(heldSteps(Stream.merge(Stream.merge(Stream.merge(Stream.merge(turns, answers), fleet), waits), returns)), pageTurns.answeredHere)
     }),
   ),
 )

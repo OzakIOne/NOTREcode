@@ -351,6 +351,15 @@ describe('accounts.importFrom dsh: DSH account metadata, imported onto the offic
         // The refusal lands before the store is read and before any account changes.
         assert.notInclude(text, planted)
         assert.deepStrictEqual(yield* listedAccounts(kernel), [])
+        const relayed = yield* Effect.exit(
+          kernel
+            .invoke(accountsImportFrom, { source: 'dsh', from: dshHome })
+            .pipe(
+              withInvocation({ participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } }, scope: {}, correlationId: 'relayed' }),
+              Effect.provideService(CallerGrant, new Set(['accounts.importFrom'])),
+            ),
+        )
+        assert.include(failureOf(relayed), 'only a person at this installation may import DSH accounts')
         // A person at this installation is served.
         const asHuman = yield* kernel
           .invoke(accountsImportFrom, { source: 'dsh', from: dshHome })

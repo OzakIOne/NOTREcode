@@ -28,7 +28,7 @@ message names those items (`b:<id>`), and the same claim works once they are don
 
 `doneWhen`: `review` (default) or `verified` (opt-in, people only, like backlog's `doneWhen: integrated`): a pass moves
 the item straight to done, for the person who published the task (the backlog's done rule asks for a person; that person
-chose this when publishing). An agent publishing with `verified` is refused `notAPerson`. The move goes through
+chose this when publishing). Anyone but a person publishing with `verified` is refused `notAPerson`. The move goes through
 `backlog.done`, the done rule's attributed branch: the activity names the agent that ran the verification as the actor,
 the publisher as `onBehalfOf`, and the reason (`verified task b:<id>`), so the log no longer pretends the person clicked it
 or forgets who did (see [the backlog README](../backlog/README.md#lifecycle)).

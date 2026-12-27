@@ -13,6 +13,7 @@ import {
 import { historyHint } from '@notrecode/threads/history-hint'
 import { withoutRepeats } from '@notrecode/threads/message-repeats'
 import { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
+import { PairedCaller } from '@notrecode/runtime-contracts/servers'
 import { MessagePages } from '@notrecode/threads/message-pages'
 import { Effect, Option, Schema, Stream } from 'effect'
 import { sessionMarkerKind, sessionSpentKind, unreadNoticeKind } from '@notrecode/agent-runtime-contracts/ids'
@@ -255,6 +256,7 @@ interface HistoryRange {
  * decides whether there is anything to run) and the journaled body apply the same rules.
  */
 export class ExternalThreadHistory {
+  static readonly participantIdOf = participantIdOf
   /** Visits the thread's messages past `after` (all of them without it) a page at a time, holding no more than one page. */
   static readonly each = (input: HistoryRange & { readonly visit: (message: Message) => void }) =>
     Effect.gen(function* () {
@@ -455,11 +457,16 @@ export class ExternalThreadHistory {
       return Math.max(highest, answeredThrough(message))
     }, 0)
 
-  /** Highest seq another agent answered: the input before it was read by the agent the thread moved on to. */
+  /**
+   * Highest seq another agent answered: the input before it was read by the agent the thread moved on to. An agent that
+   * writes from a paired server answers nothing here: its message is input.
+   */
   static readonly lastOtherAnswerSeq = (messages: ReadonlyArray<Message>, agent: string): number =>
     messages.reduce(
       (highest, message) =>
-        message.author.kind !== 'agent' || message.author.id === participantIdOf(agent) || isNoticeOnly(message) ? highest : Math.max(highest, message.seq),
+        message.author.kind !== 'agent' || message.author.id === participantIdOf(agent) || PairedCaller.is(message.author.id) || isNoticeOnly(message)
+          ? highest
+          : Math.max(highest, message.seq),
       0,
     )
 
@@ -508,14 +515,17 @@ export class ExternalThreadHistory {
   /**
    * Whether a stored session belongs to the thread this one was copied from (a fork, an import): resumed as it is, this
    * thread's turns would be written into the other thread's conversation. A marker that names no thread is older than the
-   * field: it was copied when it is not past the fork point, or was written before the import's export.
+   * field: it was copied when it is older than the thread itself (all that tells once the origin is forgotten), when it is
+   * not past the fork point, or when it was written before the import's export.
    */
   static readonly isInherited = (
     session: { readonly thread: string | null; readonly seq: number; readonly at: number },
-    thread: Pick<Thread, 'id' | 'forkedFrom' | 'importedFrom'>,
+    thread: Pick<Thread, 'id' | 'createdAt' | 'forkedFrom' | 'importedFrom'>,
   ): boolean =>
     session.thread === null
-      ? (thread.forkedFrom !== null && session.seq <= thread.forkedFrom.seq) || (thread.importedFrom !== null && session.at <= thread.importedFrom.exportedAt)
+      ? session.at < thread.createdAt ||
+        (thread.forkedFrom !== null && session.seq <= thread.forkedFrom.seq) ||
+        (thread.importedFrom !== null && session.at <= thread.importedFrom.exportedAt)
       : session.thread !== thread.id
 
   /**

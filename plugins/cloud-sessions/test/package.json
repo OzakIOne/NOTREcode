@@ -1,0 +1,20 @@
+{
+  "name": "@notrecode/cloud-sessions-test",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@notrecode/ai-accounts": "workspace:*",
+    "@notrecode/cli-testing": "workspace:*",
+    "@notrecode/cloud-sessions": "workspace:*",
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/storage": "workspace:*",
+    "@notrecode/tools-core": "workspace:*",
+    "@notrecode/workspace": "workspace:*",
+    "effect": "catalog:"
+  }
+}

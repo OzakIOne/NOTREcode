@@ -1,6 +1,6 @@
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle, type KernelHandleShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -299,7 +299,7 @@ const DeviceRevokeFailure = Schema.decodeUnknownOption(Schema.Struct({ message: 
 /** Ending or revoking someone's access is a person's decision: an agent or a service asking is refused, never queued. */
 const personOnly = Effect.fn('clients caller check')(function* (options: { readonly session: string; readonly action: string }) {
   const caller = (yield* CurrentInvocation).participant
-  if (caller.kind === 'human') return
+  if (Participants.actsAsPerson(caller)) return
   return yield* new ClientActionRefused({
     session: options.session,
     reason: 'not-a-person',

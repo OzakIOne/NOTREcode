@@ -25,6 +25,7 @@ import {
   localHost,
   type LoginInstructions,
   type ManualAccount,
+  type NextPick,
   NoAccountAvailable,
   type ObservedWindow,
   type Quota,
@@ -34,6 +35,7 @@ import {
   type SelectInput,
   type Selection,
   type Skipped,
+  type SpentAccount,
 } from './contracts.ts'
 import { type RecoveryEntry } from './panel-contracts.ts'
 import { AccountSlug } from './account-slug.ts'
@@ -47,6 +49,7 @@ import type { AccountState, Store, StoredAccount } from './store.ts'
 import { quotaResetLabel } from './quota-reset-label.ts'
 import { PlanGuard } from './plan-guard.ts'
 import { QuotaLanes } from './quota-lanes.ts'
+import { QuotaSummary } from './quota-summary.ts'
 import { noLocalProfileReading, readVibeAccountStatus } from './vibe-account-status.ts'
 import { CopilotSignIn } from './copilot-account-status.ts'
 import { AccountNames } from './account-names.ts'
@@ -134,6 +137,25 @@ const quotaLeft = (quota: Quota | null, now: number): QuotaLeft | undefined =>
           now,
         ),
       }
+
+/** Why `accounts.select` found no account, saying what the caller can do next. */
+const noAccountHint = (reason: 'empty' | 'unusable' | 'strategy', kind: AccountKind, host: string) => {
+  if (reason === 'strategy') return 'The strategy returned no account; use another strategy.'
+  if (reason === 'unusable') return 'Sign the skipped accounts in (accounts.login), enable one (accounts.enable), wait for a reset, or add another account.'
+  return `Add a ${kind} account with accounts.add${host === localHost ? '' : ` on host ${host}`}.`
+}
+
+/** What `choose` reads: a selection's input, with the kind and thread optional for a preview across kinds. */
+type ChooseInput = Omit<SelectInput, 'kind' | 'thread'> & {
+  readonly kind?: AccountKind | undefined
+  readonly thread?: string | undefined
+  readonly awaitReads?: boolean
+  readonly only?: ReadonlyArray<string> | undefined
+  /** The model a CLI turn runs on, null when nobody named one: its own full week is billed like the plan's. */
+  readonly turnModel?: string | null
+  /** The account whose prompt cache still holds the thread's conversation. */
+  readonly warm?: string | undefined
+}
 
 /**
  * The stored quota evaluated at `now`, with the runtime's own exhaustion folded in. A spent window holds the account
@@ -1848,30 +1870,31 @@ export const makeAccounts = (deps: AccountsDeps) => {
     const lanes = named.length === 0 ? '' : ` for ${named.join(', ')}`
     const spent = blocked === null || blocked.windows.length === 0 ? null : `plan spent: ${blocked.windows.join(', ')}`
     const detail = effective?.reason ?? spent ?? input.state.exhaustedReason
-    return `quota exhausted${lanes}${reset}${detail ? ` (${detail})` : ''}`
+    return { reason: `quota exhausted${lanes}${reset}${detail ? ` (${detail})` : ''}`, until }
   }
+
+  /** The account a person pinned for `thread`, in whatever kind's row it is, among `accounts`. */
+  const pinnedForAnyKind = (thread: string, accounts: ReadonlyArray<StoredAccount>) =>
+    Effect.gen(function* () {
+      const kinds = [...new Set(accounts.map(stored => stored.account.kind))]
+      const pinned = new Set(yield* Effect.forEach(kinds, kind => deps.store.pinnedFor(thread, kind)))
+
+      return accounts.find(stored => pinned.has(stored.account.id))?.account.id ?? null
+    })
 
   const councilLabel = 'council'
 
   /**
-   * `awaitReads: false` (a turn's admission): the recorded readings decide, and the caller re-reads stale ones in the background.
-   * `only`: the accounts an agent is pinned to; the others are no candidates, so a refusal does not list them.
+   * The one ordering `accounts.select` and `accounts.next` share: the person's pin for `thread`, then `warm`, then the
+   * routing strategy over the usable accounts. `record: true` (a selection) refreshes stale readings through the CLIs
+   * and records the pick (`touch`, `stick`); `record: false` (a preview) reads only what is recorded and writes nothing.
    */
-  const select = Effect.fn('accounts select')(function* (
-    input: SelectInput & {
-      readonly awaitReads?: boolean
-      readonly only?: ReadonlyArray<string> | undefined
-      /** The model a CLI turn runs on, null when nobody named one: its own full week is billed like the plan's. */
-      readonly turnModel?: string | null
-      /** The account whose prompt cache still holds the thread's conversation. */
-      readonly warm?: string | undefined
-    },
-  ) {
+  const choose = Effect.fn('accounts choose')(function* (input: ChooseInput, options: { readonly record: boolean }) {
     const kernel = yield* Kernel
     const strategy = input.strategy ?? deps.settings.strategy
     const host = input.host ?? localHost
     const exclude = new Set(input.exclude ?? [])
-    const all = yield* deps.store.list({ kind: input.kind, host })
+    const all = yield* deps.store.list({ ...(input.kind === undefined ? {} : { kind: input.kind }), host })
     /** What a call for this select asks one account to serve: its own provider's lane, or the kind its CLI runs as. */
     const routeOf = (account: Account) => QuotaLanes.routeOf({ kind: account.kind, provider: account.provider, model: input.model })
     const skipped: Array<Skipped> = []
@@ -1896,7 +1919,7 @@ export const makeAccounts = (deps: AccountsDeps) => {
       else considered.push(stored)
     }
     const started = yield* Clock.currentTimeMillis
-    if (deps.settings.probeOnSelect && input.awaitReads !== false) {
+    if (options.record && deps.settings.probeOnSelect && input.awaitReads !== false) {
       const pending = yield* startDueReads(considered, started, false)
       const settled = pending.length === 0 ? true : Option.isSome(yield* awaitAll(pending).pipe(Effect.timeoutOption(deps.settings.probeDeadline)))
       yield* Effect.annotateCurrentSpan({ 'reads.count': pending.length, 'reads.settled': settled })
@@ -1906,17 +1929,18 @@ export const makeAccounts = (deps: AccountsDeps) => {
     for (const account of tried) {
       const state = prior?.get(account)
       const stored = all.find(entry => entry.account.id === account)
-      const reason =
+      const refusal =
         state === undefined || stored === undefined
           ? null
-          : quotaRefusal({ state, effective: effectiveQuota(state, now), now, kind: input.kind, route: routeOf(stored.account) })
-      skipped.push({ account, reason: reason ?? 'already tried for this request' })
+          : quotaRefusal({ state, effective: effectiveQuota(state, now), now, kind: stored.account.kind, route: routeOf(stored.account) })
+      skipped.push({ account, reason: refusal?.reason ?? 'already tried for this request' })
     }
     const classify = (readings: ReadonlyMap<string, AccountState>, at: number) => {
       const usable: Array<Candidate> = []
       const why: Array<Skipped> = []
       /** Their plan could have filled since the last reading, and the provider would bill it: a read decides. */
       const unproven: Array<string> = []
+      const spent: Array<SpentAccount> = []
       for (const stored of considered) {
         const state = readings.get(stored.account.id)
         if (state === undefined) continue
@@ -1925,9 +1949,10 @@ export const makeAccounts = (deps: AccountsDeps) => {
           continue
         }
         const effective = effectiveQuota(state, at)
-        const reason = quotaRefusal({ state, effective, now: at, kind: input.kind, route: routeOf(stored.account) })
-        if (reason !== null) {
-          why.push({ account: stored.account.id, reason })
+        const refusal = quotaRefusal({ state, effective, now: at, kind: stored.account.kind, route: routeOf(stored.account) })
+        if (refusal !== null) {
+          why.push({ account: stored.account.id, reason: refusal.reason })
+          spent.push({ account: stored.account.id, name: stored.account.displayName, kind: stored.account.kind, resetsAt: refusal.until })
           continue
         }
         const guard =
@@ -1952,43 +1977,50 @@ export const makeAccounts = (deps: AccountsDeps) => {
           expiring: expiringOf(state, at),
         })
       }
-      return { usable, why, unproven }
+      return { usable, why, unproven, spent }
     }
-    let reading = classify(yield* deps.store.states(considered.map(stored => stored.account.id)), now)
+    let readings = yield* deps.store.states(considered.map(stored => stored.account.id))
+    let at = now
+    let reading = classify(readings, at)
     // A person's choice for this thread leads under every strategy while it is a usable candidate; spent or signed out,
     // the ranking stands in and the choice holds for when it is usable again.
-    const chosenForThread = input.thread === undefined ? null : yield* deps.store.pinnedFor(input.thread, input.kind)
+    const thread = input.thread
+    const chosenForThread =
+      thread === undefined ? null : input.kind !== undefined ? yield* deps.store.pinnedFor(thread, input.kind) : yield* pinnedForAnyKind(thread, all)
     // Then the account whose cache holds the conversation: elsewhere the whole prompt is paid for again.
     const leads = [chosenForThread, input.warm ?? null].filter(id => id !== null)
-    if (reading.unproven.length > 0 && (reading.usable.length === 0 || reading.unproven.includes(leads[0] ?? ''))) {
+    if (options.record && reading.unproven.length > 0 && (reading.usable.length === 0 || reading.unproven.includes(leads[0] ?? ''))) {
       yield* readNow(reading.unproven)
-      reading = classify(yield* deps.store.states(considered.map(stored => stored.account.id)), yield* Clock.currentTimeMillis)
+      readings = yield* deps.store.states(considered.map(stored => stored.account.id))
+      at = yield* Clock.currentTimeMillis
+      reading = classify(readings, at)
     }
     /**
      * A recorded sign-out can be older than the person's fix: they exported the key, or signed the CLI in again in
      * another shell, and only `accounts.status` would say so today. A turn is about to be refused on that record, so it
      * is re-probed once first: the refusal then names what is true now, and a turn that would work is not dead-ended.
      */
-    if (reading.usable.length === 0) {
+    if (options.record && reading.usable.length === 0) {
       const recorded = yield* deps.store.states(considered.map(stored => stored.account.id))
       const signedOut = considered.filter(stored => recorded.get(stored.account.id)?.auth?.state === 'unauthenticated')
       if (signedOut.length > 0) {
         yield* Effect.forEach(signedOut, stored => Effect.ignore(status(stored.account.id)), { concurrency: 'unbounded', discard: true })
-        reading = classify(yield* deps.store.states(considered.map(stored => stored.account.id)), yield* Clock.currentTimeMillis)
+        readings = yield* deps.store.states(considered.map(stored => stored.account.id))
+        at = yield* Clock.currentTimeMillis
+        reading = classify(readings, at)
       }
     }
     skipped.push(...reading.why)
     const candidates = reading.usable
-    if (candidates.length === 0)
-      return yield* new NoAccountAvailable({
-        kind: input.kind,
+    const [firstCandidate] = candidates
+    if (firstCandidate === undefined)
+      return {
+        _tag: 'none' as const,
+        reason: all.length === 0 ? ('empty' as const) : ('unusable' as const),
         skipped,
-        hint:
-          all.length === 0
-            ? `Add a ${input.kind} account with accounts.add${host === localHost ? '' : ` on host ${host}`}.`
-            : 'Sign the skipped accounts in (accounts.login), enable one (accounts.enable), wait for a reset, or add another account.',
-      })
-    const ranked = yield* kernel.invoke(accountsRank, { strategy, kind: input.kind, thread: input.thread ?? null, candidates }).pipe(
+        spent: reading.spent,
+      }
+    const ranked = yield* kernel.invoke(accountsRank, { strategy, kind: input.kind ?? firstCandidate.account.kind, thread: thread ?? null, candidates }).pipe(
       Effect.catchTag('ResolutionError', () =>
         Effect.fail(
           new InvalidAccount({
@@ -2004,13 +2036,83 @@ export const makeAccounts = (deps: AccountsDeps) => {
     ]
     const chosen = candidates.find(candidate => candidate.account.id === order[0])
     if (chosen === undefined)
-      return yield* new NoAccountAvailable({ kind: input.kind, skipped, hint: 'The strategy returned no account; use another strategy.' })
-    yield* deps.store.touch(chosen.account.id, now)
-    if (input.thread !== undefined) yield* deps.store.stick(input.thread, input.kind, chosen.account.id)
-    yield* Effect.annotateCurrentSpan({ 'account.id': chosen.account.id, 'account.kind': input.kind, strategy, 'candidates.count': candidates.length })
+      return {
+        _tag: 'none' as const,
+        reason: 'strategy' as const,
+        skipped,
+        spent: reading.spent,
+      }
+    if (options.record) {
+      yield* deps.store.touch(chosen.account.id, now)
+      if (thread !== undefined) yield* deps.store.stick(thread, input.kind ?? chosen.account.kind, chosen.account.id)
+    }
+    yield* Effect.annotateCurrentSpan({ 'account.id': chosen.account.id, 'account.kind': chosen.account.kind, strategy, 'candidates.count': candidates.length })
 
-    const selection: Selection = { account: chosen.account, strategy, alternatives: order.slice(1), skipped }
+    const accountsById = new Map(candidates.map(candidate => [candidate.account.id, candidate.account] as const))
+    const ordered = order.flatMap(id => {
+      const account = accountsById.get(id)
+      return account === undefined ? [] : [account]
+    })
+    return {
+      _tag: 'chosen' as const,
+      account: chosen.account,
+      ordered,
+      strategy,
+      skipped,
+      spent: reading.spent,
+      states: readings,
+      at,
+    }
+  })
+
+  const select = Effect.fn('accounts select')(function* (
+    input: SelectInput & {
+      readonly awaitReads?: boolean
+      readonly only?: ReadonlyArray<string> | undefined
+      /** The model a CLI turn runs on, null when nobody named one: its own full week is billed like the plan's. */
+      readonly turnModel?: string | null
+      /** The account whose prompt cache still holds the thread's conversation. */
+      readonly warm?: string | undefined
+    },
+  ) {
+    const host = input.host ?? localHost
+    const outcome = yield* choose(input, { record: true })
+    if (outcome._tag === 'none')
+      return yield* new NoAccountAvailable({ kind: input.kind, skipped: outcome.skipped, hint: noAccountHint(outcome.reason, input.kind, host) })
+    const selection: Selection = {
+      account: outcome.account,
+      strategy: outcome.strategy,
+      alternatives: outcome.ordered.slice(1).map(account => account.id),
+      skipped: outcome.skipped,
+    }
+
     return selection
+  })
+
+  /** The account the next turn would use, from recorded readings only: it touches, sticks and probes nothing. */
+  const next = Effect.fn('accounts next')(function* (input: { readonly thread?: string | undefined; readonly kind?: AccountKind | undefined }) {
+    const outcome = yield* choose(input, { record: false })
+    if (outcome._tag === 'none') return { next: null, others: [], spent: outcome.spent }
+    const pick = (account: Account): NextPick => {
+      const state = outcome.states.get(account.id)
+      const effective = state === undefined ? null : effectiveQuota(state, outcome.at)
+      const window = effective === null ? undefined : QuotaSummary.bindingWindow(effective.windows, outcome.at)
+      return {
+        account: account.id,
+        name: account.displayName,
+        kind: account.kind,
+        usedPercent: window?.usedPercent ?? null,
+        resetsAt: window?.resetsAt ?? null,
+        window: window?.label ?? null,
+      }
+    }
+    const [first, ...others] = outcome.ordered
+
+    return {
+      next: first === undefined ? null : pick(first),
+      others: others.map(pick),
+      spent: outcome.spent,
+    }
   })
 
   return {
@@ -2036,6 +2138,7 @@ export const makeAccounts = (deps: AccountsDeps) => {
     planCheck,
     login,
     select,
+    next,
     environmentOf,
     leaseEnvironmentOf,
     makePrivateDirectory,

@@ -1,6 +1,7 @@
+import type { SearchPin } from '@notrecode/runtime-contracts/search-pin'
 import type { PaletteFallback, PaletteScope, RowKind } from '@notrecode/runtime-contracts/ui'
 import { Record, type Schema } from 'effect'
-import { fuzzyRank } from '@notrecode/threads/web/fuzzy'
+import { fuzzyRank } from '@notrecode/web-plugin/fuzzy'
 import type { PaletteEntry, PaletteQuery, ShellAction } from '../shell-actions.ts'
 import type { PaletteContext, PaletteRow, PaletteRowAction } from './palette.ts'
 import { QuickActionBinding } from './quick-action-binding.ts'
@@ -19,7 +20,7 @@ import { rowActions } from './row-actions.ts'
  * The headings of the palette's own rows: at rest, the scopes' recent rows under Recent and every verb under Commands
  * (council 2026-12-14); a typed query is one flat ranked list with no headings at all, so a group only breaks the tie.
  */
-const groups = { context: 'This thread', actions: 'Actions', tools: 'Operations', recent: 'Recent', commandKind: 'Command' } as const
+const groups = { pinned: 'Pinned', context: 'This thread', actions: 'Actions', tools: 'Operations', recent: 'Recent', commandKind: 'Command' } as const
 
 /** Rows per scope in Everything: a glance; the scope's own tab lists all it read. */
 const everythingPerScope = 4
@@ -152,11 +153,16 @@ const actionRows = (input: {
   readonly queried: Record.ReadonlyRecord<string, Schema.Json>
   /** The nested page open (`page:<action>`): its action's rows alone, every one of them. */
   readonly page?: string | undefined
+  /** Every row, the ones a query must name included: what a pin is looked up in. */
+  readonly every?: boolean
 }): ReadonlyArray<PaletteRow> =>
   input.actions.flatMap(action => {
     const listedEntries = [...action.palette(input.query), ...(action.rows?.listed(input.query, input.queried[action.name]) ?? [])]
     // Two rows of one action with no key of their own would share one, and the list cannot draw two siblings alike.
     const entries = listedEntries.map((entry, index) => (entry.key !== undefined || listedEntries.length === 1 ? entry : { ...entry, key: String(index) }))
+    // A position is no identity: a pin of such a row is kept by its label, so a shifted list never runs another command.
+    const own = new Set(listedEntries)
+    const identityOf = (entry: PaletteEntry<Schema.Json>) => (own.has(entry) ? entry.key : `=${entry.label}`)
     const bindable = QuickActionBinding.actionOf(action)
     const row = (entry: PaletteEntry<Schema.Json>, group: string): PaletteRow => {
       const built: PaletteRow = {
@@ -165,6 +171,7 @@ const actionRows = (input: {
         description: entry.description ?? '',
         keywords: entry.keywords,
         action: { _tag: 'Page', name: action.name, input: entry.input },
+        pin: `action:${action.name}${identityOf(entry) === undefined ? '' : `:${identityOf(entry)}`}`,
         group,
         // A command has no identity of its own unless its contributor names one: the plate stays neutral, and the right
         // column names the verb's noun.
@@ -182,7 +189,7 @@ const actionRows = (input: {
     const typed = input.query.query.trim()
     const listed = entries
       .filter(entry => entry.pageParent !== true)
-      .filter(entry => entry.onQuery !== true || (typed !== '' && wordsStart(typed, `${entry.label} ${entry.keywords}`)))
+      .filter(entry => input.every === true || entry.onQuery !== true || (typed !== '' && wordsStart(typed, `${entry.label} ${entry.keywords}`)))
       .map(entry => row(entry, entry.contextual === true ? groups.context : groups.actions))
     // The ways into a page: the ones an action declares (`Change theme…`, `Appearance`), or its first row's page under the
     // page's own name. At rest, or for a query whose words start the page's own: a letter-by-letter match lists every page.
@@ -196,6 +203,7 @@ const actionRows = (input: {
         ...listed,
         // One way in keeps the page's own key; several name themselves (`Change theme…`, `Appearance`).
         key: `action:${action.name}:page${aliases.length > 1 ? `:${entry.key ?? String(index)}` : ''}`,
+        pin: `action:${action.name}:page${aliases.length > 1 ? `:${identityOf(entry) ?? String(index)}` : ''}`,
         label: entry.pageParent === true ? entry.label : (entry.page ?? entry.label),
         description: '',
         opens: pageOf(action.name),
@@ -255,6 +263,7 @@ const buildToolRows = (tools: ReadonlyArray<PaletteTool>): ReadonlyArray<Palette
     description: toolDescription(tool),
     keywords: readableWords(tool.operation),
     action: { _tag: 'OpenTool', operation: tool.operation },
+    pin: `tool:${tool.operation}`,
     group: groups.tools,
     kind: 'Operation',
     icon: 'terminal',
@@ -298,6 +307,7 @@ const scopeRows = (scope: PaletteScope, rows: ReadonlyArray<ScopeRow>, group: st
     description: row.detail,
     keywords: '',
     action: { _tag: 'Page', name: scope.open.command.replace(/^page\./u, ''), input: { ...openInput(scope.open.input, row.target), ...row.open } },
+    pin: `scope:${scope.id}:${row.target}`,
     group,
     // The plugin that produced the row owns its identity: its noun, its glyph, its plate's tone.
     kind: scope.kind ?? scope.title,
@@ -451,11 +461,71 @@ const captureActions = (scopes: ReadonlyArray<PaletteScope>, query: string): Rea
         tone: scope.tone ?? '',
         keywords: `${scope.title} add create capture new`,
         action: { _tag: 'Page' as const, name: 'palette.open', input: { query: '' } },
+        pin: `capture:${scope.id}:page`,
         group: groups.actions,
         opens: capturePage(scope.id),
       },
     ]
   })
+
+/** The row a pin remembers, while the page has not read the live one; nothing for a row that is not on offer now. */
+const rememberedRow = (
+  pin: SearchPin,
+  input: { readonly actions: ReadonlyArray<ShellAction>; readonly scopes: ReadonlyArray<PaletteScope> },
+): ReadonlyArray<PaletteRow> => {
+  // A command's rows are all known at once, except the ones a query's answer adds (a contributed theme, a saved layout).
+  const known = pin.key.startsWith('scope:')
+    ? input.scopes.some(scope => pin.key.startsWith(`scope:${scope.id}:`))
+    : input.actions.some(
+        action => action.rows !== undefined && pin.key.startsWith(`action:${action.name}:`) && !pin.key.startsWith(`action:${action.name}:page`),
+      )
+  if (!known) return []
+  return [
+    {
+      key: pin.key,
+      label: pin.label,
+      description: '',
+      keywords: '',
+      action: { _tag: 'Page', name: pin.command.id.replace(/^page\./u, ''), input: pin.command.input },
+      pin: pin.key,
+      group: groups.pinned,
+      kind: pin.kind ?? groups.commandKind,
+      icon: pin.icon ?? '',
+      tone: pin.tone ?? '',
+      ...(pin.object === undefined ? {} : { object: pin.object }),
+    },
+  ]
+}
+
+/**
+ * The pinned results in the order they were pinned (Raycast's Favorites lead its root search). The live row wins, so a
+ * renamed thread or a command's current wording reads right; one that is not on offer now (its plugin is off, it does not
+ * apply to this thread) is left out and comes back with it.
+ */
+const pinnedRows = (input: {
+  readonly context: PaletteContext
+  readonly tools: ReadonlyArray<PaletteTool>
+  readonly actions: ReadonlyArray<ShellAction>
+  readonly queried: Record.ReadonlyRecord<string, Schema.Json>
+  readonly scoped: ScopedRows
+}): ReadonlyArray<PaletteRow> => {
+  const pins = input.context.searchPins ?? []
+  if (pins.length === 0) return []
+  const scopes = input.scoped.scopes
+  const pinnedActions = input.actions.filter(action => pins.some(pin => `${pin.key}:`.startsWith(`action:${action.name}:`)))
+  const live = new Map(
+    [
+      ...actionRows({ actions: pinnedActions, query: { ...input.context, query: '' }, queried: input.queried, every: true }),
+      ...captureActions(scopes, ''),
+      ...toolRows(input.tools),
+      ...scopes.flatMap(scope => scopeRows(scope, input.scoped.rows[scope.id] ?? [], '')),
+    ].map(row => [row.pin, row]),
+  )
+  return pins.flatMap(pin => {
+    const row = live.get(pin.key)
+    return row === undefined ? rememberedRow(pin, { actions: input.actions, scopes }) : [{ ...row, group: groups.pinned }]
+  })
+}
 
 /** One row's heading: its kind and its first line (`Thread: Fix the login`). */
 const objectHeading = (kind: RowKind, object: RowObject) => (object.label === '' ? `${kind.title} ${object.id}` : `${kind.title}: ${object.label}`)
@@ -652,6 +722,8 @@ export class PaletteRows {
     readonly object?: ReadonlyArray<PaletteRow>
     /** The command row's own actions (`PaletteRow.actions`), when its actions page is open. */
     readonly rowActions?: ReadonlyArray<PaletteRowAction>
+    /** The pin the open actions page offers for the row it was opened from (`pinAction`). */
+    readonly pinAction?: PaletteRowAction
     /** A read is in flight: no fallback block yet (its rows are drawn after the read settles). */
     readonly loading?: boolean
     /** What a scope's create made at this open (`PaletteAction.Capture`): its rows confirm and open each item. */
@@ -676,8 +748,13 @@ export class PaletteRows {
     const actionsOf = (page?: string) =>
       rankRows(actionRows({ actions: input.actions ?? [], query: { ...input.context, query: input.query }, queried: input.queried ?? {}, page }), query)
     const object = input.object ?? []
-    if (tab === objectPage) return fuzzyRank(object, query, row => `${row.label} ${row.keywords}`)
-    if (tab === rowActionsPage) return fuzzyRank(rowActionRows(input.rowActions ?? []), query, row => `${row.label} ${row.keywords}`)
+    const pinRow = rowActionRows(input.pinAction === undefined ? [] : [input.pinAction])
+    if (tab === objectPage) {
+      // Under the reversible verbs, above the one that takes something away.
+      const reversible = object.filter(row => row.danger !== true)
+      return fuzzyRank([...reversible, ...pinRow, ...object.filter(row => row.danger === true)], query, row => `${row.label} ${row.keywords}`)
+    }
+    if (tab === rowActionsPage) return fuzzyRank([...rowActionRows(input.rowActions ?? []), ...pinRow], query, row => `${row.label} ${row.keywords}`)
     if (tab.startsWith('page:')) return actionsOf(tab)
     // ⌘K on a row: its curated actions (eight at most) lead Everything, as This thread leads, the query ranking them too.
     const leading = query === '' ? object : fuzzyRank(object, query, row => `${row.label} ${row.keywords}`)
@@ -743,11 +820,26 @@ export class PaletteRows {
       return [...rankedRows, ...captureActions(scoped.scopes, query), ...creates]
     }
     const context = actions.filter(row => row.group === groups.context)
-    // A row's curated actions lead Everything (⌘K on a focused row), then the scopes' recent rows and every verb.
-    return [...capturedRows, ...leading, ...scopes, ...context, ...actions.filter(row => row.group !== groups.context), ...captureActions(scoped.scopes, query)]
+    const pinned = pinnedRows({ context: input.context, tools: input.tools ?? [], actions: input.actions ?? [], queried: input.queried ?? {}, scoped })
+    // A pinned row is listed once, in the Pinned section.
+    const pinnedKeys = new Set(pinned.map(row => row.pin))
+    const others = [...scopes, ...context, ...actions.filter(row => row.group !== groups.context), ...captureActions(scoped.scopes, query)]
+    // A row's curated actions lead Everything (⌘K on a focused row), then the pins, the scopes' recent rows and every verb.
+    return [...capturedRows, ...leading, ...pinned, ...others.filter(row => row.pin === undefined || !pinnedKeys.has(row.pin))]
   }
 
   static readonly objectRows = objectRows
+
+  /** The key of the actions page's pin row. */
+  static readonly pinActionKey = 'row-action:palette.pin'
+
+  /** A row's Pin or Unpin on its actions page: the same command its pin button stands for. */
+  static readonly pinAction = (pin: SearchPin, pinned: boolean): PaletteRowAction => ({
+    key: 'palette.pin',
+    label: pinned ? 'Unpin' : 'Pin to the top',
+    icon: 'pin',
+    command: { id: 'page.palette.pin', input: { ...pin, pinned: !pinned } },
+  })
 
   static readonly objectHeading = objectHeading
 

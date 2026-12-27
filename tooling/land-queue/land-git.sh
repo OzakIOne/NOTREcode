@@ -1308,7 +1308,16 @@ lines_in_tip() {
   have=$(line_commits "$STAGED_ON..HEAD") || have=""
   for b in "${MEMBERS[@]}"; do
     lost="(never recorded at staging)"
-    if [ -n "${WANTED[$i]:-}" ]; then
+    # The merge line keeps its exact tip, including repairs above the resolution. A list of
+    # non-merge subjects alone could accept a flattened copy that lost the resolution.
+    if [ "$i" = 0 ] && [ -n "$STAGED_MERGE" ]; then
+      if ! git merge-base --is-ancestor "$STAGED_MERGE" HEAD || ! git merge-base --is-ancestor "${WANTED[$i]}" HEAD; then
+        FAILGATE=host
+        FAILLINE="lost merge $STAGED_MERGE or its repairs from $b, nothing of this batch is pushed"
+        return 1
+      fi
+      lost=""
+    elif [ -n "${WANTED[$i]:-}" ]; then
       lost=$(LC_ALL=C comm -23 <(printf '%s\n' "${WANTED[$i]}") <(printf '%s\n' "$have" "$DROPPED" | LC_ALL=C sort)) || lost="(comm died)"
     fi
     if [ -n "$lost" ]; then
@@ -1335,63 +1344,87 @@ stack_base() {
   [ -z "$STACK" ] || echo "STACKED ${LANDQ_TOKEN:-direct} $STACK"
 }
 
-stage() { # stage <branch>... → sets MEMBERS (and WANTED, each one's commits), TESTS; prints CONFLICTS/NO_TIP verdicts for the ones it drops
+stage() { # stage <branch>... → sets MEMBERS (and WANTED, each line's commits or exact merge-line tip), TESTS; prints CONFLICTS/NO_TIP verdicts for the ones it drops
   MEMBERS=()
   cd "$R" && git fetch -q origin
   ensure_worktree "$W" origin/main 'gate worktree' || { host_failure "the gate worktree $W is not a usable git checkout" "$@"; return 0; }
   cd "$W" && git rebase --abort >/dev/null 2>&1; stack_base; git checkout -q -f -B _lander "$MAINREF" && clean_checkout
   drop_generated
-  MEMBERS=(); WANTED=(); DROPPED=""; STAGED_ON=$(git rev-parse "$MAINREF"); TESTS=""; REGEN=0; LOCKFILE=0; LOCKWHY=""; LTOUCH=0; BUDGETS=0; BTOUCH=0
+  MEMBERS=(); WANTED=(); STAGED_MERGE=""; DROPPED=""; STAGED_ON=$(git rev-parse "$MAINREF"); TESTS=""; REGEN=0; LOCKFILE=0; LOCKWHY=""; LTOUCH=0; BUDGETS=0; BTOUCH=0
   # A lockfile or a budget file the batch underneath changed counts as one more line that changed it.
   if [ -n "$STACK" ]; then
     git diff --name-only origin/main "$STACK" | grep -qx pnpm-lock.yaml && LTOUCH=1
     git diff --name-only origin/main "$STACK" | grep -qxF "$(echo $BUDGET_FILES | tr ' ' '\n')" && BTOUCH=1
   fi
-  local base from tip commits own replayed at=0
+  local base from tip commits own replayed merge parents at=0
   for b in "$@"; do
     at=$((at + 1))
-    if ! git rev-parse -q --verify "origin/$b" >/dev/null; then echo "VERDICT agent-imp-$b NOT_PUSHED no origin/$b"; continue; fi
+    if ! tip=$(git rev-parse -q --verify "origin/$b"); then echo "VERDICT agent-imp-$b NOT_PUSHED no origin/$b"; continue; fi
     n=$(git rev-list --count "origin/main..origin/$b")
     if [ "$n" = 0 ]; then echo "VERDICT agent-imp-$b NO_TIP agent-imp-$b (already on main)"; continue; fi
-    ok=1 base=$(git rev-parse _lander) from=$(stacked_on "$b")
-    git rebase -q --onto _lander "$from" "origin/$b" >/tmp/land-git-pick.log 2>&1 || ok=0
-    # Routine conflicts resolve exactly as land-line resolves them: tooling/land-line/classify.ts is the one list (take
-    # main's side, regenerate, take the line's side, word-level Markdown merge), so a plans/docs conflict where both sides
-    # only added rows lands instead of stopping the queue. Anything classify calls unhandled stays a real conflict.
-    classify=$W/tooling/land-line/classify.ts
-    [ -f "$classify" ] || classify=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/classify.ts
-    [ -f "$classify" ] || classify=$(cd "$(dirname "${BASH_SOURCE[0]}")/../land-line" 2>/dev/null && pwd)/classify.ts
-    [ -f "$classify" ] || { echo "land-git: no classify.ts (looked in $W/tooling/land-line and beside $0); deploy it with land-git.sh" >&2; classify=""; }
-    # classify.ts imports effect: a fresh gate worktree has no node_modules yet (the same retry the merge tool makes).
-    [ "$classify" != "$W/tooling/land-line/classify.ts" ] || [ -d node_modules/effect ] || timeout 600 pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1
-    while [ $ok = 0 ]; do
-      out=$(lander rebase-resolve "$classify" "$W/tooling/land-line/merge-tool.ts" $BUDGET_FILES); rc=$?
-      case $out in *REGEN=1*) REGEN=1 ;; esac
-      case $out in *LOCKFILE=1*) LOCKFILE=1 LOCKWHY=conflicted ;; esac
-      case $out in *BUDGETS=1*) BUDGETS=1 ;; esac
-      [ "$rc" = 0 ] || break
-      GIT_EDITOR=true git rebase --continue >>/tmp/land-git-pick.log 2>&1 && ok=1
-    done
-    if [ $ok = 0 ]; then
-      files=$(git diff --name-only --diff-filter=U)
-      git rebase --abort >/dev/null 2>&1; git checkout -q -f _lander
-      # On top of the other lane's batch a conflict may be that batch's: only main decides whether this line conflicts.
-      if [ -n "$STACK" ]; then unstack "$b conflicts on top of it"; stage ${MEMBERS[@]+"${MEMBERS[@]}"} "${@:$at}"; return; fi
-      # Every file clashing only with lines staged before it: the queue requeues it to stage on main once they land.
-      peers=$(conflict_peers "$b" $files) kind=CONFLICTS
-      [ -n "$files" ] && [[ $peers != *"(with main "* ]] && kind=PEER_CONFLICT
-      echo "VERDICT agent-imp-$b $kind $(cut -c1-300 <<<"$peers")"
+    # A resolved merge is the unit of review. Neither rebase nor carry_change_ids keeps its parents.
+    if ! merge=$(git rev-list --first-parent --merges -1 "origin/main..$tip"); then
+      host_failure "cannot read the history of $b" "$b"
       continue
     fi
-    rm -f "$G/stage.host"
-    if ! { commits=$(line_commits "$STAGED_ON..origin/$b") && own=$(line_commits "$from..origin/$b") && replayed=$(line_commits "$base..HEAD") \
-      && tip=$(carry_change_ids "$base" "origin/$b" "$b") && git checkout -q -B _lander "$tip"; }; then
-      git checkout -q -f _lander
-      host_failure "$(cat "$G/stage.host" 2>/dev/null || echo "$b could not be staged on $(host_state): git failed after the replay")" "$b"
-      continue
+    if [ -n "$merge" ]; then
+      if [ ${#MEMBERS[@]} -gt 0 ]; then
+        echo "VERDICT agent-imp-$b PEER_CONFLICT merge $merge must stage first on main"
+        continue
+      fi
+      if [ -n "$STACK" ]; then unstack "$b holds merge $merge"; stage "${@:$at}"; return; fi
+      parents=$(git show -s --format=%P "$merge")
+      if [[ ! $parents =~ ^$STAGED_ON[[:space:]][0-9a-f]+$ ]]; then
+        echo "VERDICT agent-imp-$b CONFLICTS rebuild merge $merge with main $STAGED_ON first and the PR head second"
+        continue
+      fi
+      from=$STAGED_ON
+      if ! git checkout -q -B _lander "$tip"; then
+        host_failure "cannot stage $b with merge $merge" "$b"
+        continue
+      fi
+      STAGED_MERGE=$merge commits=$tip
+    else
+      ok=1 base=$(git rev-parse _lander) from=$(stacked_on "$b")
+      git rebase -q --onto _lander "$from" "origin/$b" >/tmp/land-git-pick.log 2>&1 || ok=0
+      # Routine conflicts resolve exactly as land-line resolves them: tooling/land-line/classify.ts is the one list (take
+      # main's side, regenerate, take the line's side, word-level Markdown merge), so a plans/docs conflict where both sides
+      # only added rows lands instead of stopping the queue. Anything classify calls unhandled stays a real conflict.
+      classify=$W/tooling/land-line/classify.ts
+      [ -f "$classify" ] || classify=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/classify.ts
+      [ -f "$classify" ] || classify=$(cd "$(dirname "${BASH_SOURCE[0]}")/../land-line" 2>/dev/null && pwd)/classify.ts
+      [ -f "$classify" ] || { echo "land-git: no classify.ts (looked in $W/tooling/land-line and beside $0); deploy it with land-git.sh" >&2; classify=""; }
+      # classify.ts imports effect: a fresh gate worktree has no node_modules yet (the same retry the merge tool makes).
+      [ "$classify" != "$W/tooling/land-line/classify.ts" ] || [ -d node_modules/effect ] || timeout 600 pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1
+      while [ $ok = 0 ]; do
+        out=$(lander rebase-resolve "$classify" "$W/tooling/land-line/merge-tool.ts" $BUDGET_FILES); rc=$?
+        case $out in *REGEN=1*) REGEN=1 ;; esac
+        case $out in *LOCKFILE=1*) LOCKFILE=1 LOCKWHY=conflicted ;; esac
+        case $out in *BUDGETS=1*) BUDGETS=1 ;; esac
+        [ "$rc" = 0 ] || break
+        GIT_EDITOR=true git rebase --continue >>/tmp/land-git-pick.log 2>&1 && ok=1
+      done
+      if [ $ok = 0 ]; then
+        files=$(git diff --name-only --diff-filter=U)
+        git rebase --abort >/dev/null 2>&1; git checkout -q -f _lander
+        # On top of the other lane's batch a conflict may be that batch's: only main decides whether this line conflicts.
+        if [ -n "$STACK" ]; then unstack "$b conflicts on top of it"; stage ${MEMBERS[@]+"${MEMBERS[@]}"} "${@:$at}"; return; fi
+        # Every file clashing only with lines staged before it: the queue requeues it to stage on main once they land.
+        peers=$(conflict_peers "$b" $files) kind=CONFLICTS
+        [ -n "$files" ] && [[ $peers != *"(with main "* ]] && kind=PEER_CONFLICT
+        echo "VERDICT agent-imp-$b $kind $(cut -c1-300 <<<"$peers")"
+        continue
+      fi
+      rm -f "$G/stage.host"
+      if ! { commits=$(line_commits "$STAGED_ON..origin/$b") && own=$(line_commits "$from..origin/$b") && replayed=$(line_commits "$base..HEAD") \
+        && tip=$(carry_change_ids "$base" "origin/$b" "$b") && git checkout -q -B _lander "$tip"; }; then
+        git checkout -q -f _lander
+        host_failure "$(cat "$G/stage.host" 2>/dev/null || echo "$b could not be staged on $(host_state): git failed after the replay")" "$b"
+        continue
+      fi
+      DROPPED="$DROPPED"$'\n'"$(LC_ALL=C comm -23 <(printf '%s\n' "$own") <(printf '%s\n' "$replayed"))"
     fi
     MEMBERS+=("$b"); WANTED+=("$commits")
-    DROPPED="$DROPPED"$'\n'"$(LC_ALL=C comm -23 <(printf '%s\n' "$own") <(printf '%s\n' "$replayed"))"
     git diff --name-only "$from...origin/$b" | grep -qxF "$(echo $BUDGET_FILES | tr ' ' '\n')" && BTOUCH=$((BTOUCH + 1))
     [ "$BTOUCH" -ge 2 ] && BUDGETS=1
     # Two lines that both change the lockfile can merge without a conflict into one that names a package neither tree

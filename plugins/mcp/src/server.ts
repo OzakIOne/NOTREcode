@@ -1,9 +1,10 @@
 import { withApproval } from '@notrecode/kernel/approval'
-import { OperationDenied, WireError } from '@notrecode/kernel/errors'
+import { OperationDenied, type ProposedChange, WireError } from '@notrecode/kernel/errors'
 import { CallerGrant, CallerOwner, type Invocation, type Participant, type ScopeChain, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
-import { threadsAncestry } from '@notrecode/threads/ancestry'
+import { lockedThreads } from '@notrecode/threads/ancestry'
 import { Authenticate, type Authenticated } from '@notrecode/transport'
+import { TurnAgent } from '@notrecode/runtime-contracts/calling-agent'
 import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
 import { errorHint } from '@notrecode/runtime-contracts/error-hints'
 import { Cause, Context, Effect, Layer, Match, Option, Predicate, Result, Schedule, Schema, Scope, Semaphore, Sink, Stream } from 'effect'
@@ -24,6 +25,8 @@ export interface McpServeOptions {
    */
   readonly onBehalfOf: Participant
   readonly scope?: ScopeChain
+  /** The agent whose turn started this stdio server, as `agent:<id>` (`TurnAgent`). */
+  readonly agent?: string
   /** Extra operation ids or `prefix.*` patterns to serve beyond the marked ones (`notre mcp serve --expose`). */
   readonly include?: ReadonlyArray<string>
   readonly exclude?: ReadonlyArray<string>
@@ -61,6 +64,8 @@ interface Caller {
   readonly granted: ReadonlySet<string> | undefined
   /** The credential is the installation owner's own (`Authenticated.owner`), never a client's claim. */
   readonly owner: boolean
+  /** The agent whose turn the client serves, as the runtime that started it said; absent for any other client. */
+  readonly agent: string | undefined
 }
 
 /** The invocation one MCP request runs as: the bearer token's participant over HTTP, the stdio caller otherwise. */
@@ -75,6 +80,7 @@ const invocationOf = Effect.fn('invocation of')(function* (options: McpServeOpti
       granted: undefined,
       // A client that spawns the server is never the owner: no credential was authenticated, so nothing claims it.
       owner: false,
+      agent: options.agent,
     } satisfies Caller
   const authenticate = options.authenticate
   if (authenticate === undefined) return yield* new McpSchema.InvalidParams({ message: 'this MCP endpoint does not accept bearer tokens' })
@@ -96,6 +102,7 @@ const invocationOf = Effect.fn('invocation of')(function* (options: McpServeOpti
       // The claim narrows who the call runs as, never what the key may use: its restriction list stays.
       granted: callerGrantOf(authenticated),
       owner: false,
+      agent: forwarded.success.value.agent,
     } satisfies Caller
 
   return {
@@ -103,6 +110,7 @@ const invocationOf = Effect.fn('invocation of')(function* (options: McpServeOpti
     // The token's grant travels with the call: an operation that starts work on the owner's behalf (runs.start) checks it.
     granted: callerGrantOf(authenticated),
     owner: authenticated.owner === true,
+    agent: undefined,
   } satisfies Caller
 })
 
@@ -124,6 +132,12 @@ const granted = <A, E, R>(caller: Caller, effect: Effect.Effect<A, E, R>): Effec
 /** The owner flag, for the reads that only the installation owner at their own machine may have (the transport's `ownerEffect`). */
 const ownerEffect = <A, E, R>(caller: Caller, effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
   caller.owner ? Effect.provideService(effect, CallerOwner, true) : effect
+
+/** Runs a call as the MCP caller, with everything its transport vouched for. */
+const asCaller =
+  (caller: Caller) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    granted(caller, ownerEffect(caller, effect)).pipe(Effect.provideService(TurnAgent, caller.agent), withInvocation(caller.invocation))
 
 /** A tool the caller's own credential leaves out: refused here, before anything runs, with the way to fix the credential. */
 const notGranted = (operationId: string) =>
@@ -260,6 +274,7 @@ const cardApproval = Effect.fn('mcp card approval ask')(function* (options: {
   readonly operation: string
   readonly input: Schema.Json
   readonly reason: string
+  readonly change: ProposedChange | undefined
 }) {
   const reverse = yield* Effect.serviceOption(McpSchema.McpServerClient)
   const context = yield* McpSchema.McpRequestContext
@@ -270,7 +285,13 @@ const cardApproval = Effect.fn('mcp card approval ask')(function* (options: {
       const operation = yield* options.kernel.operation(options.operation)
       const input = yield* Schema.decodeUnknownEffect(Schema.toCodecJson(operation.input))(options.input)
 
-      return { operationId: options.operation, input, shown: options.input, reason: options.reason }
+      return {
+        operationId: options.operation,
+        input,
+        shown: options.input,
+        reason: options.reason,
+        ...(options.change === undefined ? {} : { change: options.change }),
+      }
     }).pipe(Effect.orDie),
     ask: tellTurn(reverse.value, options.operation),
   })
@@ -294,7 +315,7 @@ const callTool = (options: McpServeOptions, tool: ToolDescriptor, payload: Schem
       operationId: tool.operation,
       input: payload,
       apart: { sandboxed: 'shell.run', forwards: toolsCall.id },
-      above: threadsAncestry,
+      threads: lockedThreads,
     }).pipe(Effect.provideService(Kernel, options.kernel))
     if (onlyReads !== undefined)
       return errorResult(
@@ -306,7 +327,7 @@ const callTool = (options: McpServeOptions, tool: ToolDescriptor, payload: Schem
         }),
         deferred,
       )
-    const call = granted(caller, ownerEffect(caller, options.kernel.invokeEncoded(tool.operation, payload ?? {}))).pipe(withInvocation(invocation))
+    const call = options.kernel.invokeEncoded(tool.operation, payload ?? {}).pipe(asCaller(caller))
     const first = yield* Effect.result(call)
     const approval =
       first._tag === 'Failure' && first.failure._tag === 'ApprovalRequired'
@@ -316,6 +337,7 @@ const callTool = (options: McpServeOptions, tool: ToolDescriptor, payload: Schem
             operation: tool.operation,
             input: payload ?? {},
             reason: first.failure.reason,
+            change: first.failure.change,
           })
         : undefined
     const ran = approval === undefined ? first : yield* Effect.result(call.pipe(withApproval(approval)))
@@ -330,8 +352,8 @@ const readResource = Effect.fn('resource read')(function* (options: McpServeOpti
     return yield* new McpSchema.InternalError({
       message: `${resource.uri} reads ${resource.read}, which this credential’s grant does not include.\nnext: ask the installation’s owner for a credential whose grant includes ${resource.read}, then reconnect.`,
     })
-  const output = yield* granted(caller, ownerEffect(caller, options.kernel.invokeEncoded(resource.read, resource.readInput))).pipe(
-    withInvocation(caller.invocation),
+  const output = yield* options.kernel.invokeEncoded(resource.read, resource.readInput).pipe(
+    asCaller(caller),
     Effect.mapError(error => new McpSchema.InternalError({ message: `${resource.read}: ${error._tag}` })),
   )
 

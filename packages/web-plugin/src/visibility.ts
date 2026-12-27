@@ -6,8 +6,11 @@ import { Clock, Duration, Effect, Queue, Ref, Stream } from 'effect'
  */
 const pageVisible = (): boolean => globalThis.document?.visibilityState !== 'hidden'
 
+/** `source` without what it emits while the tab is hidden: the subscription stays open, and what it missed is not kept. */
+const onlyVisible = <A, E, R>(source: Stream.Stream<A, E, R>): Stream.Stream<A, E, R> => Stream.filter(source, pageVisible)
+
 /** A `Stream.tick` that emits only while the page is visible: the first tick is immediate, as `Stream.tick`'s is. */
-const visibleTick = (every: Duration.Input): Stream.Stream<void> => Stream.tick(every).pipe(Stream.filter(pageVisible))
+const visibleTick = (every: Duration.Input): Stream.Stream<void> => onlyVisible(Stream.tick(every))
 
 /** Each time the person comes back to this page: its tab shown again or its window focused. Nothing outside a browser. */
 export const pageShown: Stream.Stream<void> = Stream.callback<void>(queue =>
@@ -50,6 +53,12 @@ const pageVisibility: Stream.Stream<boolean> = Stream.callback<boolean>(queue =>
 const whileVisible = <A, E, R>(source: Stream.Stream<A, E, R>): Stream.Stream<A, E, R> =>
   pageVisibility.pipe(Stream.switchMap(visible => (visible ? source : Stream.empty)))
 
+/**
+ * When a view reads the server again: now and every `every` while its tab is shown, never while it is hidden, and at once
+ * when the person is back, so what they find is fresh.
+ */
+const visiblePoll = (every: Duration.Input): Stream.Stream<void> => whileVisible(Stream.tick(every))
+
 /** Done at once while the page is shown, else when the person is back. */
 const shown: Effect.Effect<void> = Effect.suspend(() =>
   pageVisible() ? Effect.void : pageVisibility.pipe(Stream.filter(Boolean), Stream.take(1), Stream.runDrain),
@@ -76,6 +85,12 @@ const whenShown = <A, E, R>(changes: Stream.Stream<A, E, R>): Stream.Stream<A, E
       return Stream.fromEffectRepeat(next)
     }),
   )
+
+/**
+ * When a reader that already read at opening reads again: every `every` while the page is shown, nothing while the tab is
+ * hidden, and once as soon as it is shown again, for all it missed.
+ */
+const rereads = (every: Duration.Input): Stream.Stream<void> => Stream.suspend(() => whileVisible(Stream.tick(every)).pipe(Stream.drop(pageVisible() ? 1 : 0)))
 
 const inputEvents = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const
 
@@ -148,8 +163,11 @@ const whileInUse = <A, E, R>(
 export class PageVisibility {
   static readonly now = pageVisible
   static readonly tick = visibleTick
+  static readonly poll = visiblePoll
   static readonly followInUse = whileInUse
   static readonly follow = whileVisible
   static readonly shown = shown
   static readonly whenShown = whenShown
+  static readonly only = onlyVisible
+  static readonly rereads = rereads
 }

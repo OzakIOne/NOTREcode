@@ -134,6 +134,7 @@ const styles = {
     whiteSpace: 'nowrap',
   }),
   unique: css.class({ fontWeight: 'semibold', color: 'fg' }),
+  pullRequest: css.class(badge, { borderColor: 'border-strong', color: 'fg-muted' }),
   italic: css.class({ fontStyle: 'italic', color: 'fg-subtle' }),
   label: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }),
   text: css.class({ flex: '1 1 0', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
@@ -340,6 +341,8 @@ interface BadgeOptions {
   readonly draggable?: boolean
   /** Default `bookmark`. */
   readonly noun?: RefNoun
+  /** The pull request this revision belongs to (`#42`): drawn as a chip beside the bookmarks. */
+  readonly pullRequest?: number
 }
 
 /**
@@ -359,6 +362,17 @@ const badges = <M>(h: Html.H<M>, revision: VcsRevision, options: BadgeOptions = 
         .children(h.span.attr('aria-hidden', 'true').class(styles.monitor), h.span.class(styles.label).children(workspace.label)),
     ),
     ...groupBookmarks(revision.bookmarks).map(group => bookmarkBadge(h, group, options.draggable === true, options.noun ?? 'bookmark')),
+    ...(options.pullRequest === undefined
+      ? []
+      : [
+          h.span
+            .key(`pr-${options.pullRequest}`)
+            .attr('data-pull-request', String(options.pullRequest))
+            .attr('data-tip', `Pull request #${options.pullRequest}`)
+            .attr('data-tip-side', 'bottom')
+            .class(styles.pullRequest)
+            .children(`#${options.pullRequest}`),
+        ]),
     ...revision.tags.map(tag =>
       options.draggable === true
         ? h.span

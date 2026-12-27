@@ -87,6 +87,28 @@ const VisualReviewProps = Schema.Struct({
   next: Schema.String,
 })
 
+/**
+ * One review as the window draws it, from the question it is: the thread's card and the Questions panel open the same
+ * component with it, so a review reads and answers the same wherever it is opened from.
+ */
+export const reviewProps = (options: {
+  readonly id: string
+  readonly title: string
+  readonly threadId: string | null
+  readonly callId: string | null
+  readonly review: { readonly changes: ReadonlyArray<ReviewChange> }
+  readonly open: boolean
+  readonly next: string
+}): typeof VisualReviewProps.Type => ({
+  id: options.id,
+  title: options.title,
+  threadId: options.threadId,
+  callId: options.callId,
+  changes: options.review.changes,
+  open: options.open,
+  next: options.next,
+})
+
 export const VisualReviewMessage = UiSchema.TaggedEnum({
   Closed: {},
   Next: {},
@@ -239,8 +261,11 @@ const readUnsaved = (id: string, changes: ReadonlyArray<ReviewChange>): VisualRe
     }),
   )
 
-/** A phone shows one picture at a time: side by side each would be a thumbnail. */
-const onPhone = () => globalThis.matchMedia?.('(max-width: 767px)').matches ?? false
+/**
+ * The preset's phone condition, as the layout reads it (`docklayout`'s `phoneQuery`): one panel at a time, and the
+ * keyboard stays down unless the person asks for it. A phone shows one picture at a time, side by side being thumbnails.
+ */
+export const onPhone = () => globalThis.matchMedia?.('(max-width: 767px)').matches ?? false
 
 /** What `artifacts.get` answers for a stored picture: read by id, so this needs no contract of the store's plugin. */
 const StoredPicture = Schema.Struct({ artifact: Schema.Struct({ mediaType: Schema.String }), base64: Schema.NullOr(Schema.String) })
@@ -1365,7 +1390,9 @@ export const VisualReviewNoDeps = VisualReviewDef.make({
                 : `${plural(changes.length - wanted, 'change is', 'changes are')} good, ${String(wanted)} to change.`,
             ),
           next !== '' && press('primary', VisualReviewMessage.Next()).attr('data-review-next', '').children('Next review'),
-          press(next === '' ? 'primary' : 'secondary', VisualReviewMessage.Closed()).children('Close'),
+          press(next === '' ? 'primary' : 'secondary', VisualReviewMessage.Closed())
+            .attr('data-review-close', '')
+            .children('Close'),
         )
     }
 
@@ -1375,7 +1402,7 @@ export const VisualReviewNoDeps = VisualReviewDef.make({
       view: (dialog: AlertDialogParts) =>
         h.div.attr('data-visual-review', h.props.id).children(
           dialog.portal(h.dialog)?.children(
-            dialog.viewport(h.div.class(styles.viewport)).children(
+            dialog.viewport(h.div.class(styles.viewport).attr('data-review-viewport', '')).children(
               dialog.popup(h.div.class(styles.popup)).children(
                 h.header.class(styles.bar).children(
                   closeButton(h, { onPress: VisualReviewMessage.Closed(), label: 'Close, and go on later' }),

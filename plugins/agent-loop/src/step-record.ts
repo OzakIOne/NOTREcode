@@ -105,11 +105,11 @@ export const makeStepRecorder = () => {
  */
 export const replayModelStep =
   (options: Parameters<typeof assemblePrompt>[0]) =>
-  (committed: { readonly promptThrough: number; readonly toolCalls: ReadonlyArray<{ readonly toolName: string }> }) =>
+  (committed: { readonly promptThrough: number; readonly unread?: ReadonlyArray<number>; readonly toolCalls: ReadonlyArray<{ readonly toolName: string }> }) =>
     Effect.gen(function* () {
       const messages = (yield* threadMessages(options.threadId)).filter(message => message.seq <= committed.promptThrough)
       // Not the frozen prefix: the replay reads memory and instructions as they are now.
-      const { prompt, toolset } = yield* assemblePrompt({ ...options, messages, frozen: undefined })
+      const { prompt, toolset } = yield* assemblePrompt({ ...options, messages, unread: committed.unread ?? [], frozen: undefined })
 
       return stepInputs(prompt, toolset, committed.toolCalls)
     })

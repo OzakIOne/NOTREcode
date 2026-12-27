@@ -2,7 +2,7 @@
 
 $ notre threads purge --help
 DESCRIPTION
-  Deletes archived threads for good, with their messages, search entries and lineage links. A thread unarchived since the preview is skipped. Runs, workspaces, artifacts and memory notes that name it stay. Cannot be undone: requires `confirm: true` and runs only when the user asked.
+  Deletes archived threads for good, with their messages, search entries and lineage links. Without `confirm: true` it deletes nothing and previews what would go and which forks came from each thread. A fork keeps every message it shows; the forks named in `forks` are deleted too, archived or not, except one with unfinished work. A thread unarchived since the preview is skipped. Runs, workspaces, artifacts and memory notes that name it stay. Cannot be undone: runs only when the user asked.
 
 Calls threads.purge (destructive: asks first, or pass --yes).
 
@@ -21,6 +21,7 @@ FLAGS
   --remote-url string    Like --remote, at this `notre serve` address (e.g. after `notre serve --port 0`).
   --server string        Like --remote, at a server `notre servers add` paired: its address and its own token, never this installation’s first one.
   --threads string       (required) Repeat the flag for each value.
+  --forks string         Forks of these threads to delete too, by the ids the preview names. Any fork left out is kept. Repeat the flag for each value.
 
 GLOBAL FLAGS
   --help, -h       Show help information

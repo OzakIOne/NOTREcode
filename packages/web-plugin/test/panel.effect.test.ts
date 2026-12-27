@@ -77,7 +77,7 @@ describe('the shared panel parts', () => {
       const s = yield* HtmlScene.make(Failing, {})
       const alert = Locator.attr('role', 'alert')
       s.expect(alert).toHaveAttribute('data-tone', 'danger')
-      s.expect(alert).toHaveText(/^Couldn’t read the samples\. They are kept\.\s*The plugin is off: run `notre plugins enable samples`\./u)
+      s.expect(alert).toHaveText(/^Couldn’t read the samples\. They are kept\.\s*The plugin is off: run notre plugins enable samples\./u)
       s.expect(HtmlLocator.role('button', { name: 'Enable samples' })).toExist()
       s.click(HtmlLocator.role('button', { name: 'Retry' }))
       s.expect(alert).toBeAbsent()

@@ -1,0 +1,3 @@
+{
+  "test/fabric-cli.test.ts": ["config.set","health.list","integrations.watch","plugins.enable","runs.recover","runs.watch","web.request","workspace.root"]
+}

@@ -6,7 +6,7 @@ import { type Plugin } from '@notrecode/kernel/plugin'
 import { human } from '@notrecode/kernel-test/invocation'
 import { modelsPlugin, scriptedModels, type ScriptedTurn } from '@notrecode/models'
 import type { ModelRequest } from '@notrecode/models/contracts'
-import { builtin, local } from '@notrecode/runtime'
+import { builtin, local, type RuntimeServices } from '@notrecode/runtime'
 import { withoutToolingBuiltins } from '@notrecode/runtime/testing'
 import { type Message, messagesList } from '@notrecode/threads/contracts'
 import { ConfigProvider, Deferred, type Duration, Effect, FileSystem, Layer, Path, Queue, Schema, type Scope, Stream } from 'effect'
@@ -225,7 +225,7 @@ export interface SessionOptions {
   /** Null exercises the shipped bridge profile instead of the default scripted profile. */
   readonly profile?: string | null
   /** More plugins loaded beside the bridge: the operations an agent's tools call. */
-  readonly plugins?: ReadonlyArray<Plugin>
+  readonly plugins?: ReadonlyArray<Plugin<RuntimeServices>>
   /** How many posts fail with ChatAdapterFailed before the platform accepts one. */
   readonly failPosts?: number
   /** How long the bridge waits before retrying a failed post (default its own 1 second). */

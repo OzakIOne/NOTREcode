@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Message, type MessagePart } from '@notrecode/threads/contracts'
 import { Option, Schema } from 'effect'
-import { lastStoredLine } from '../src/finished-lines.ts'
+import { holdsLastLine, lastStoredLine } from '../src/finished-lines.ts'
 
 const text = (words: string): MessagePart => ({ _tag: 'Text', text: words })
 const call = (callId: string): MessagePart => ({ _tag: 'ToolCall', callId, tool: 'Bash', input: {} })
@@ -57,4 +57,17 @@ describe('where a turn taken over goes on', () => {
 
   it('an edited earlier message changes nothing', () =>
     assert.deepStrictEqual(found({ messages: [message('run:11.0/1', step(1), text('edited')), ...stored.slice(1)] }), { seq: 13, step: 3 }))
+
+  it('needs the newest messages back to one of an earlier line, not the whole turn', () => {
+    const marker = message('run:14.0/1', { _tag: 'Extension', kind: 'agent.external.session', data: {} })
+    const lastInTwo = [...stored.slice(0, 2), message('run:13.0/2', step(3), text('two')), message('run:13.1/2', step(4), text('two'))]
+    const holds = (messages: ReadonlyArray<Message>) => holdsLastLine({ runId: 'run', prefix: '', messages })
+    assert.isFalse(holds([]))
+    assert.isFalse(holds([...stored.slice(2), marker]), 'only the last line, and a marker that names no words')
+    assert.isFalse(holds(lastInTwo.slice(2)), 'the last line may have begun before these')
+    assert.isFalse(holds([message('other:12.0/1', call('a')), message('run:retry:12.0/1', call('a')), ...stored.slice(2)]), 'messages of other runs')
+    assert.isTrue(holds(lastInTwo.slice(1)))
+    assert.deepStrictEqual(found({ messages: lastInTwo.slice(1) }), found({ messages: lastInTwo }))
+    assert.deepStrictEqual(found({ messages: stored.slice(1) }), found({}))
+  })
 })

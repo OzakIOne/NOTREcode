@@ -308,6 +308,8 @@ describe('web: the Messages list', () => {
             const words = yield* Effect.promise(() => page.locator('#messages [data-turn="agent"]').last().boundingBox())
             const buttons = yield* boxOf(page, '[data-part="messages-open"]')
             assert.isAtMost((words?.y ?? 0) + (words?.height ?? 0), buttons.y + 1, 'the last message ends above the buttons')
+            const row = yield* boxOf(page, '[data-part="jumps"]')
+            assert.closeTo(buttons.x + buttons.width, row.x + row.width, 1, 'alone in the row, it stands at its end')
             if (phone) assert.isTrue(yield* reached(page, '[data-part="messages-open"]'), 'a 44 px target')
             if (!phone) yield* still(page)
             yield* paths.shoot(page, `message-list/${viewport.name}-01-thread.png`)

@@ -19,6 +19,7 @@ import { StripFold } from '@notrecode/web-plugin/strip-fold'
 import { statusDot } from '@notrecode/web-plugin/status-dot'
 import { threadStarts } from '@notrecode/web-plugin/thread-starts'
 import { textShimmer } from '@notrecode/web-plugin/text-shimmer'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Clock, Duration, Effect, Option, Schema, Stream } from 'effect'
 import { agentEvents, agentInterrupt, isAgentProgress } from '../contracts.ts'
 import { RunningWork } from './running-work.ts'
@@ -399,7 +400,7 @@ const workChanges = (client: KernelClient['Service'], threadId: string) =>
         Stream.as(undefined),
         Stream.catch(() => Stream.empty),
       ),
-      Stream.tick(hostProcessesEvery).pipe(Stream.drop(1)),
+      PageVisibility.rereads(hostProcessesEvery),
     ],
     { concurrency: 'unbounded' },
   )
@@ -491,6 +492,8 @@ const workStyles = {
     touch: { minHeight: '44px' },
     phone: { minHeight: '44px' },
   }),
+  /** One that opens nothing: the same line, with nothing to press. */
+  still: css.class({ cursor: 'default', _hover: { backgroundColor: 'transparent', color: 'fg-muted' }, _active: { backgroundColor: 'transparent' } }),
   name: css.class({ flex: '0 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   time: css.class({ flex: 'none', color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
   icon: css.class({ flex: 'none', width: '12px', height: '12px', color: 'fg-subtle' }),
@@ -630,14 +633,28 @@ const workRow = (h: Html.H<typeof LiveWorkMessage.Type>, model: LiveWorkModel) =
     .class(workStyles.row)
     .attr('data-part', 'turn-work')
     .children(
-      ...model.work.map(item =>
-        h.button
+      ...model.work.map(item => {
+        const words = [
+          h.span.class(classes(workStyles.name, textShimmer)).attr('data-part', 'work-name').attr('data-shimmer', '').children(item.name),
+          h.span.class(workStyles.time).attr('data-part', 'work-time').children(RunningWork.elapsed(item, model.now)),
+        ]
+        const tip = item.detail === '' ? undefined : item.detail
+        if (item.open === null)
+          return h.span
+            .key(item.id)
+            .class(classes(workStyles.item, workStyles.still))
+            .attr('data-work-item', item.id)
+            .attr('data-work-kind', item.kind)
+            .attr('data-tip', tip)
+            .children(...words)
+
+        return h.button
           .key(item.id)
           .attr('type', 'button')
           .class(workStyles.item)
           .attr('data-work-item', item.id)
           .attr('data-work-kind', item.kind)
-          .attr('data-tip', item.detail === '' ? undefined : item.detail)
+          .attr('data-tip', tip)
           .attr('aria-label', `${item.name}, ${RunningWork.elapsed(item, model.now)}`)
           .on(
             'click',
@@ -645,12 +662,8 @@ const workRow = (h: Html.H<typeof LiveWorkMessage.Type>, model: LiveWorkModel) =
               ? LiveWorkMessage.PressedPanel({ kind: item.open.kind, params: item.open.params })
               : LiveWorkMessage.PressedCommand({ command: item.open.command, input: item.open.input }),
           )
-          .children(
-            h.span.class(classes(workStyles.name, textShimmer)).attr('data-part', 'work-name').attr('data-shimmer', '').children(item.name),
-            h.span.class(workStyles.time).attr('data-part', 'work-time').children(RunningWork.elapsed(item, model.now)),
-            h.span.class(classes(stackIcons.external, workStyles.icon)).attr('aria-hidden', 'true'),
-          ),
-      ),
+          .children(...words, h.span.class(classes(stackIcons.external, workStyles.icon)).attr('aria-hidden', 'true'))
+      }),
     )
 }
 
@@ -704,52 +717,55 @@ const workingView = (h: Html.H<typeof LiveWorkMessage.Type>, model: LiveWorkMode
     .attr('data-run', model.runId)
     .attr('data-dock-approval', current?.status === 'approval' ? '' : undefined)
     .children(
-      h.div.class(stackRow.line).children(
-        h.button
-          .attr('type', 'button')
-          .class(stackRow.toggle)
-          .attr('data-part', 'working-toggle')
-          .attr('aria-expanded', model.working ? 'true' : 'false')
-          .attr('aria-label', model.working ? 'Fold the steps' : `Show the steps so far (${steps.length})`)
-          .attr('data-tip', model.working ? 'Fold the steps' : 'Show the steps so far')
-          .on('click', LiveWorkMessage.ToggledWorking())
-          .children(h.span.class(stackIcons.chevron).attr('aria-hidden', 'true')),
-        h.span
-          .class(classes(stackBanner.mark, current?.status === 'approval' ? statusDot.warning : statusDot.accent))
-          .attr('data-part', 'working-mark')
-          .attr('aria-hidden', 'true'),
-        h.span
-          .class(stackRow.word)
-          .attr('role', 'status')
-          .attr('data-banner-title', '')
-          .children(
-            h.span
-              .class(textShimmer)
-              .attr('data-shimmer', '')
-              .attr('data-part', 'working-word')
-              .children(current?.status === 'approval' ? 'Waiting for your approval' : 'Working'),
-          ),
-        h.span.class(classes(stackRow.duration, styles.clock)).attr('data-part', 'working-duration').children(duration),
-        current?.status === 'running' && h.span.class(styles.leaving).attr('data-part', 'working-leaving').children('not waiting for'),
-        h.span
-          .class(classes(stackRow.detail, stackText, styles.left))
-          .attr('data-part', 'working-detail')
-          .attr('data-tip', tip)
-          .attr('data-tip-when', described === undefined ? 'cut' : undefined)
-          .children(current?.command === undefined || described !== undefined ? line : CommandLines.inline(h, current.command)),
-        current?.command !== undefined && h.span.class(styles.copy).children(CommandLines.copyButton(h, current.command)),
-        others > 0 && h.span.class(styles.more).attr('data-part', 'working-more').children(`+${others} running`),
-        stop?.failed === true &&
-          h.span.class(styles.failed).attr('role', 'alert').attr('data-part', 'working-stop-failed').children('Not stopped. Press Stop again.'),
-        h.button
-          .attr('type', 'button')
-          .class(stackBanner.button)
-          .attr('data-live-action', 'stop')
-          .attr('data-tip', 'Stop the turn at its next step')
-          .attr('disabled', stopping ? '' : undefined)
-          .on('click', LiveWorkMessage.PressedStop())
-          .children(stopping ? 'Stopping…' : 'Stop'),
-      ),
+      h.div
+        .class(stackRow.line)
+        .attr('data-row-fold', '')
+        .children(
+          h.button
+            .attr('type', 'button')
+            .class(stackRow.toggle)
+            .attr('data-part', 'working-toggle')
+            .attr('aria-expanded', model.working ? 'true' : 'false')
+            .attr('aria-label', model.working ? 'Fold the steps' : `Show the steps so far (${steps.length})`)
+            .attr('data-tip', model.working ? 'Fold the steps' : 'Show the steps so far')
+            .on('click', LiveWorkMessage.ToggledWorking())
+            .children(h.span.class(stackIcons.chevron).attr('aria-hidden', 'true')),
+          h.span
+            .class(classes(stackBanner.mark, current?.status === 'approval' ? statusDot.warning : statusDot.accent))
+            .attr('data-part', 'working-mark')
+            .attr('aria-hidden', 'true'),
+          h.span
+            .class(stackRow.word)
+            .attr('role', 'status')
+            .attr('data-banner-title', '')
+            .children(
+              h.span
+                .class(textShimmer)
+                .attr('data-shimmer', '')
+                .attr('data-part', 'working-word')
+                .children(current?.status === 'approval' ? 'Waiting for your approval' : 'Working'),
+            ),
+          h.span.class(classes(stackRow.duration, styles.clock)).attr('data-part', 'working-duration').children(duration),
+          current?.status === 'running' && h.span.class(styles.leaving).attr('data-part', 'working-leaving').children('not waiting for'),
+          h.span
+            .class(classes(stackRow.detail, stackText, styles.left))
+            .attr('data-part', 'working-detail')
+            .attr('data-tip', tip)
+            .attr('data-tip-when', described === undefined ? 'cut' : undefined)
+            .children(current?.command === undefined || described !== undefined ? line : CommandLines.inline(h, current.command)),
+          current?.command !== undefined && h.span.class(styles.copy).children(CommandLines.copyButton(h, current.command)),
+          others > 0 && h.span.class(styles.more).attr('data-part', 'working-more').children(`+${others} running`),
+          stop?.failed === true &&
+            h.span.class(styles.failed).attr('role', 'alert').attr('data-part', 'working-stop-failed').children('Not stopped. Press Stop again.'),
+          h.button
+            .attr('type', 'button')
+            .class(stackBanner.button)
+            .attr('data-live-action', 'stop')
+            .attr('data-tip', 'Stop the turn at its next step')
+            .attr('disabled', stopping ? '' : undefined)
+            .on('click', LiveWorkMessage.PressedStop())
+            .children(stopping ? 'Stopping…' : 'Stop'),
+        ),
       model.working &&
         h.div
           .class(stackBanner.rows)

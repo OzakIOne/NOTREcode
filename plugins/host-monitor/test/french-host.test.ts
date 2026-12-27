@@ -19,7 +19,7 @@ const recorded = {
       '  361     1   0,8  15168   9:05.08 Ss   /usr/libexec/logd',
       '  397     1   0,0   1712   0:12.56 Ss   /usr/sbin/syslogd',
     ],
-    sysctl: ['10', '17179869184', 'mac-1', '{ 15,11 20,20 21,11 }'],
+    sysctl: ['10', '17179869184', '{ 15,11 20,20 21,11 }'],
   },
   neutral: {
     ps: [
@@ -27,7 +27,7 @@ const recorded = {
       '  361     1   0.8  15168   9:05.08 Ss   /usr/libexec/logd',
       '  397     1   0.0   1712   0:12.56 Ss   /usr/sbin/syslogd',
     ],
-    sysctl: ['10', '17179869184', 'mac-1', '{ 15.11 20.20 21.11 }'],
+    sysctl: ['10', '17179869184', '{ 15.11 20.20 21.11 }'],
   },
   either: {
     vm_stat: [
@@ -83,6 +83,7 @@ const samplerOf = (platform: string) =>
       spawner: yield* ChildProcessSpawner.ChildProcessSpawner,
       fs: yield* FileSystem.FileSystem,
       platform,
+      hostname: Effect.succeed('mac-1'),
       selfPid: 1,
       home: Effect.succeed(null),
       diskPath: '/',
@@ -120,6 +121,7 @@ describe('a machine set to French', () => {
       )
       assert.closeTo(reading.metrics.cpuPercent ?? -1, 0.25, 0.001)
       assert.deepStrictEqual(reading.metrics.load, { one: 15.11, five: 20.2, fifteen: 21.11 })
+      assert.strictEqual(reading.metrics.host.name, 'mac-1')
       assert.deepStrictEqual(reading.metrics.unavailable, [])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )

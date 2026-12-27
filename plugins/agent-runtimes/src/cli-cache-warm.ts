@@ -1,5 +1,5 @@
 import { Clock, Duration, Effect, FiberMap, Semaphore } from 'effect'
-import { Spend } from './spend.ts'
+import { Spend } from '@notrecode/agent-runtime-contracts/spend'
 
 /** What one ping read and wrote; undefined when the CLI reported no usage. */
 export interface PingUsage {

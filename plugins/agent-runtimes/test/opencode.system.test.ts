@@ -116,7 +116,7 @@ describe.concurrent('opencode run --format json', () => {
               notrecode: {
                 type: 'local',
                 command: ['/opt/notre', ...gateway.args],
-                environment: { NOTRECODE_HOME: dirs.home, NOTRE_THREAD_ID: seen.threadId, NOTRE_RUN_ID: seen.runId },
+                environment: { NOTRECODE_HOME: dirs.home, NOTRE_THREAD_ID: seen.threadId, NOTRE_AGENT_ID: 'agent:opencode', NOTRE_RUN_ID: seen.runId },
                 timeout: { startup: 60_000 },
               },
             },

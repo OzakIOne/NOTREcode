@@ -60,13 +60,30 @@ const slowRoute: Plugin = {
   },
 }
 
+/** A page that sends its reader to another host, by a redirect, a link and a script. Chromium resolves `*.localhost` to this machine. */
+const elsewhere = (host: string | undefined) => `http://elsewhere.localhost:${host?.split(':')[1]}/`
+const leavingRoute: Plugin = {
+  name: 'leaving-fixture-route',
+  configureServer: server => {
+    server.middlewares.use('/redirect', (request, response) => {
+      response.writeHead(302, { location: elsewhere(request.headers.host) })
+      response.end()
+    })
+    server.middlewares.use('/links', (request, response) => {
+      const target = elsewhere(request.headers.host)
+      response.setHeader('content-type', 'text/html; charset=utf-8')
+      response.end(`<!doctype html><title>Links</title><a href="${target}">Away</a><a href="/">Home</a>`)
+    })
+  },
+}
+
 const fixtureServer = Effect.acquireRelease(
   Effect.promise(async () => {
     const server = await createServer({
       root: `${import.meta.dirname}/fixture`,
       configFile: false,
       logLevel: 'silent',
-      plugins: [slowRoute],
+      plugins: [slowRoute, leavingRoute],
       server: { host: '127.0.0.1', port: 0 },
     })
     await server.listen()
@@ -135,6 +152,48 @@ describe('thread browser', () => {
             assert.isFalse(yield* alive(session.pid), 'closing a thread leaves no sidecar process behind')
             assert.isFalse(yield* fs.exists(session.profileDir), 'closing a thread removes its profile')
             assert.isTrue(yield* alive(second.pid), 'the other thread keeps its browser')
+          } finally {
+            yield* driver.closeAll
+          }
+        }),
+      ).pipe(Effect.provide(NodeServices.layer)),
+    { timeout: 120_000 },
+  )
+
+  it.effect(
+    'checks where a redirect and a click end up, and stays on a host a person approved',
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fixture = yield* fixtureServer
+          const driver = yield* makeSidecarDriver()
+          const url = new URL(fixture.url).origin
+          const other = `http://elsewhere.localhost:${new URL(url).port}/`
+          const threadId = 'thread-f'
+          const follow = (name: string) =>
+            Effect.gen(function* () {
+              yield* driver.navigate({ threadId, url: `${url}/links` })
+              const link = (yield* driver.snapshot(threadId)).nodes.find(node => node.name === name)
+              yield* driver.click({ threadId, ref: link?.ref ?? 'missing' })
+
+              return (yield* driver.snapshot(threadId)).url
+            })
+          try {
+            for (const leaves of [driver.navigate({ threadId, url: `${url}/redirect` }), follow('Away')]) {
+              const refused = yield* Effect.flip(leaves)
+              assert.include(refused.message, other, 'the refusal names where the page went')
+              assert.include(refused.hint, 'browser.navigate', 'the hint names the next step')
+              assert.strictEqual((yield* driver.snapshot(threadId)).url, 'about:blank', 'the page is not shown')
+            }
+            assert.strictEqual(yield* follow('Home'), `${url}/`)
+
+            const scheme = yield* Effect.flip(driver.navigate({ threadId, url: `file://${import.meta.dirname}/fixture/index.html` }))
+            assert.include(scheme.message, 'file:')
+
+            // The guard asks a person before the driver sees an address off this machine: from then on its host is approved.
+            yield* driver.navigate({ threadId, url: other })
+            assert.strictEqual((yield* driver.snapshot(threadId)).url, other)
+            assert.strictEqual(yield* follow('Away'), other)
           } finally {
             yield* driver.closeAll
           }

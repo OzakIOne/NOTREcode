@@ -50,6 +50,11 @@ describe('redactToolContent', () => {
     assert.include(JSON.stringify(redactToolContent(prompt)), 'shell_run', 'the tool name stays')
   })
 
+  it('reads a text that names what tool calls ran as its other words', () => {
+    const page = { messages: [{ parts: [{ _tag: 'Text', text: `Ended: ${planted}.`, redacted: 'Ended 1 command.' }] }] }
+    assert.deepStrictEqual(redactToolContent(page), { messages: [{ parts: [{ _tag: 'Text', text: 'Ended 1 command.' }] }] })
+  })
+
   it('returns the same value when nothing is tool-shaped', () => {
     const page = { messages: [{ parts: [{ _tag: 'Text', text: 'hi' }] }] }
     assert.strictEqual(redactToolContent(page), page)

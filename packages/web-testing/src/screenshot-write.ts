@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { Console, Effect, FileSystem, Path } from 'effect'
+import { takePicture } from './picture.ts'
 
 /**
  * A committed screenshot is evidence (golden rule 9), not a build output: a `NOTRECODE_SCREENSHOTS=1` run must not rewrite
@@ -98,6 +99,6 @@ export const shootInto = (options: { readonly directory: string }) => (page: Pag
   Effect.gen(function* () {
     if (globalThis.process?.env.NOTRECODE_SCREENSHOTS !== '1') return
     const path = yield* Path.Path
-    const bytes = yield* Effect.promise(() => page.screenshot({ fullPage: true, animations: 'disabled' }))
+    const bytes = yield* takePicture(page)
     yield* writeScreenshotReported({ file: path.join(options.directory, name), bytes })
   })

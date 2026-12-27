@@ -8,6 +8,7 @@ import { stubParts } from './stub-parts.ts'
  */
 describe.concurrent('land-git stage', () => {
   stubParts('./stacked-batch-stub.sh', {
+    'preserves a merge only as the first line on current main': { part: 'merge', checks: 9 },
     'takes a linear stack as one batch, each commit once': { part: 'stack', checks: 6 },
     'stages a line between two of a stack, and one already contained': { part: 'between', checks: 2 },
     'still splits lines that conflict': { part: 'clash', checks: 2 },

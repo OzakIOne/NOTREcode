@@ -60,7 +60,7 @@ export const pageSlotSource = (registry: ShellRegistry): SlotSource => {
   const settled = (slot: string, params: Readonly<Record<string, string>>) =>
     ordered(slot)
       .filter(item => slotWhenHolds({ when: item.when, params }))
-      .map(item => ({ id: item.id, requires: item.requires, fallback: item.fallback }))
+      .map(item => ({ id: item.id, title: item.title, requires: item.requires, fallback: item.fallback, ...(item.silent === true ? { silent: true } : {}) }))
   return {
     ordered: (slot, params) => settled(slot, params).filter(item => pageOperations.serves(item.requires)),
     declared: settled,
@@ -85,6 +85,7 @@ pluginPageRegistry.provide({
     return slot?.startsWith(partSlot) === true ? slot.slice(partSlot.length) : undefined
   },
   toolView: pageRegistry.toolView,
+  composerCommand: pageRegistry.composerCommand,
   settingsSections: pageRegistry.settingsSections,
   kinds: pageRegistry.kinds,
   registerSlotItem: item => pageRegistry.registerSlotItem(item),
@@ -132,6 +133,7 @@ agentReads.provide({
   prompt: (client, input, options) => views(loaded => loaded.prompt(client, input, options)),
   steer: (client, input, options) => views(loaded => loaded.steer(client, input, options)),
   interrupt: (client, input) => views(loaded => loaded.interrupt(client, input)),
+  backgroundCommands: (client, input) => views(loaded => loaded.backgroundCommands(client, input)),
   deliver: (client, input) => views(loaded => loaded.deliver(client, input)),
   events: (client, input, options) => Stream.unwrap(Effect.map(agentReadViews, loaded => loaded.events(client, input, options))),
   agents: (client, input) => views(loaded => loaded.agents(client, input)),

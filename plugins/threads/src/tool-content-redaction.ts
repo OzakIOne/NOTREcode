@@ -34,7 +34,7 @@ const markerOf = (tag: string, key: string): string | undefined => {
  * One redaction for every read and stream path that hands thread content to a caller who may not approve its tool
  * calls: walks an output in its JSON form (a message page, a watch event, an export, an agent delivery, a prompt
  * report) and replaces the arguments and results of each tool-shaped value with the markers, keeping tool names, ids
- * and everything else. Returns the same value when nothing changed, so a page without tool calls costs no copy.
+ * and everything else. A `Text` part that carries `redacted` words is read as those words. Returns the same value when nothing changed, so a page without tool calls costs no copy.
  */
 export const redactToolContent = (value: Schema.Json): Schema.Json => {
   if (typeof value !== 'object' || value === null) return value
@@ -44,6 +44,9 @@ export const redactToolContent = (value: Schema.Json): Schema.Json => {
   }
   const entries = Object.entries(value)
   const tag = entries.find(([key]) => key === '_tag')?.[1]
+  const words = tag === 'Text' ? entries.find(([key]) => key === 'redacted')?.[1] : undefined
+  if (typeof words === 'string')
+    return Object.fromEntries(entries.flatMap(([key, entry]) => (key === 'redacted' ? [] : [[key, key === 'text' ? words : entry]])))
   const redacted = entries.map(([key, entry]): readonly [string, Schema.Json] => [
     key,
     (typeof tag === 'string' ? markerOf(tag, key) : undefined) ?? redactToolContent(entry),

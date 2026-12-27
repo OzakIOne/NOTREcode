@@ -27,7 +27,7 @@ describe('Mermaid fences and code block actions in the web app', () => {
             artifacts: new URL('../artifacts', import.meta.url).pathname,
           })
           for (const viewport of viewports) {
-            const page = yield* open(viewport)
+            const page = yield* open(viewport, { serviceWorkers: 'block' })
             const origin = new URL(page.url()).origin
             const external: Array<string> = []
             const pele: Array<string> = []
@@ -38,7 +38,10 @@ describe('Mermaid fences and code block actions in the web app', () => {
                   external.push(url.origin)
                   return route.abort()
                 }
-                if (/\/node_modules\/(?:\.pnpm\/pele@|pele\/|\.vite(?:-worker-\d+)?\/deps\/pele(?:_|\.))/u.test(url.pathname)) pele.push(url.pathname)
+                // The page is the run's production build, so Pele is a chunk of its own named after the module the frame
+                // imports, `pele/dist/esm/lazy.js` (`vite-config.ts` chunkFileNames): `/assets/lazy-<hash>.js`. Nothing
+                // else in the build is a `lazy.js`, so this path is Pele and only Pele.
+                if (/\/assets\/lazy-[A-Za-z0-9_-]+\.js$/u.test(url.pathname)) pele.push(url.pathname)
                 return route.continue()
               }),
             )

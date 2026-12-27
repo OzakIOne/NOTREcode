@@ -129,6 +129,16 @@ export const migrations: ReadonlyArray<Migration> = [
     id: '009-triggers-off-repeating',
     run: statements(`CREATE INDEX triggers_off_repeating ON triggers (created_at) WHERE enabled = 0 AND once = 0`),
   },
+  {
+    id: '010-triggers-off-by',
+    run: statements(`ALTER TABLE triggers ADD COLUMN off_by TEXT`),
+  },
+  {
+    // The wakes a restored thread offers back are found without reading the ones that fired.
+    // migration-guard-allow: triggers holds one row per configured trigger, and only those archiving turned off are indexed
+    id: '011-triggers-off-archived',
+    run: statements(`CREATE INDEX triggers_off_archived ON triggers (wake_thread) WHERE off_by = 'archive'`),
+  },
 ]
 
 const json = <A, I>(schema: Schema.Codec<A, I>) => Schema.fromJsonString(Schema.toCodecJson(schema))
@@ -144,6 +154,7 @@ const TriggerRow = Schema.Struct({
   on_missed: MissedPolicy,
   once: Schema.Number,
   enabled: Schema.Number,
+  off_by: Schema.NullOr(Schema.Literal('archive')),
   origin: TriggerOrigin,
   file: Schema.NullOr(Schema.String),
   created_by: Schema.String,
@@ -222,7 +233,11 @@ const toTrigger = (row: TriggerRow): Trigger => {
     fires: row.fires,
     lastFiredAt: row.last_fired_at,
   }
-  return row.creator === null ? trigger : { ...trigger, creator: row.creator }
+  return {
+    ...trigger,
+    ...(row.off_by === null ? {} : { offBy: row.off_by }),
+    ...(row.creator === null ? {} : { creator: row.creator }),
+  }
 }
 
 const toFire = (row: typeof FireRow.Type): Fire => ({
@@ -291,16 +306,19 @@ export const makeStore = Effect.gen(function* () {
     /**
      * What `triggers.list` shows: every trigger that is on or repeats, whatever its age, and the newest `spentLimit`
      * one-shots that are off. Those pile up (one per wake), so they alone are bounded, and the rest are found by index.
+     * A one-shot that archiving its thread turned off is not spent: it is listed whatever its age.
      */
     listed: (filter: { readonly enabled?: boolean | undefined; readonly threadId?: string | undefined; readonly spentLimit: number }) => {
       // Each part names its index: without table statistics SQLite walks every wake that fired to find the few that repeat.
       const byThread = sql`triggers INDEXED BY triggers_wake_thread WHERE wake_thread = ${filter.threadId ?? null} AND`
       const byEnabled = filter.threadId === undefined ? sql`triggers INDEXED BY triggers_enabled WHERE` : byThread
       const byRepeating = filter.threadId === undefined ? sql`triggers INDEXED BY triggers_off_repeating WHERE` : byThread
+      const ofThread = filter.threadId === undefined ? sql`` : sql` AND wake_thread = ${filter.threadId}`
       const on = sql`SELECT rowid FROM ${byEnabled} enabled = 1`
       const off = sql`SELECT rowid FROM ${byRepeating} enabled = 0 AND once = 0
-        UNION ALL SELECT rowid FROM (SELECT rowid FROM ${byEnabled} enabled = 0 AND once = 1
-          ORDER BY created_at DESC, rowid DESC LIMIT ${filter.spentLimit})`
+        UNION ALL SELECT rowid FROM (SELECT rowid FROM ${byEnabled} enabled = 0 AND once = 1 AND off_by IS NULL
+          ORDER BY created_at DESC, rowid DESC LIMIT ${filter.spentLimit})
+        UNION ALL SELECT rowid FROM triggers INDEXED BY triggers_off_archived WHERE off_by = 'archive' AND once = 1${ofThread}`
       const wanted = filter.enabled === undefined ? sql`${on} UNION ALL ${off}` : filter.enabled ? on : off
 
       return query('listed')(
@@ -325,13 +343,34 @@ export const makeStore = Effect.gen(function* () {
             ON CONFLICT (id) DO UPDATE SET name = excluded.name,
               cursor = CASE WHEN triggers.source = excluded.source THEN triggers.cursor ELSE NULL END,
               source = excluded.source, conditions = excluded.conditions, action = excluded.action, dedup_key = excluded.dedup_key,
-              rate_limit = excluded.rate_limit, on_missed = excluded.on_missed, once = excluded.once, enabled = excluded.enabled, origin = excluded.origin, file = excluded.file, creator = excluded.creator,
+              rate_limit = excluded.rate_limit, on_missed = excluded.on_missed, once = excluded.once, enabled = excluded.enabled,
+              off_by = CASE WHEN excluded.enabled = 1 THEN NULL ELSE triggers.off_by END, origin = excluded.origin, file = excluded.file, creator = excluded.creator,
               updated_at = excluded.updated_at, summary = excluded.summary, wake_thread = excluded.wake_thread`
         }),
       ),
 
     setEnabled: (id: string, enabled: boolean) =>
-      query('setEnabled')(Effect.flatMap(now, at => sql`UPDATE triggers SET enabled = ${enabled ? 1 : 0}, updated_at = ${at} WHERE id = ${id}`)),
+      query('setEnabled')(Effect.flatMap(now, at => sql`UPDATE triggers SET enabled = ${enabled ? 1 : 0}, off_by = NULL, updated_at = ${at} WHERE id = ${id}`)),
+
+    /** Turns off every wake of an archived thread and marks it. One from a file stays: the file says whether it is on. */
+    archiveWakes: (threadId: string) =>
+      query('archiveWakes')(
+        Effect.flatMap(now, at =>
+          Effect.map(
+            sql`UPDATE triggers SET enabled = 0, off_by = 'archive', updated_at = ${at}
+              WHERE wake_thread = ${threadId} AND enabled = 1 AND origin = 'api' RETURNING id`,
+            rows => rows.length,
+          ),
+        ),
+      ),
+
+    /** The thread is restored: the wakes archiving turned off can be turned on again, which is a change for whoever lists them. */
+    offerWakes: (threadId: string) =>
+      query('offerWakes')(
+        Effect.flatMap(now, at =>
+          Effect.map(sql`UPDATE triggers SET updated_at = ${at} WHERE wake_thread = ${threadId} AND off_by = 'archive' RETURNING id`, rows => rows.length),
+        ),
+      ),
 
     /** Disables the trigger only while it is still the version the caller judged; false when it changed or is gone. */
     disableIfUnchanged: (input: { readonly id: string; readonly updatedAt: number }) =>

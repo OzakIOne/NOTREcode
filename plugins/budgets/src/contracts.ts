@@ -200,7 +200,7 @@ export const budgetsSet = defineOperation({
   kind: 'mutation',
   exposure: ['default'],
   description:
-    'Creates or replaces a stored budget (it shadows a config budget with the same id). Raising a limit resumes the runs the budget held unless `resume: false`. Only a person can change a budget. Runs only when the user asked.',
+    'Creates or replaces a stored budget (it shadows a config budget with the same id). Raising a limit resumes the runs the budget held unless `resume: false`. Only a person can change a budget; an agent can ask for a higher limit of an existing one, everything else unchanged and `resume` left out, up to the `budgets.askUpTo` setting: a person then answers a card. Runs only when the user asked.',
   input: Schema.Struct({ budget: Budget, resume: Schema.optionalKey(Schema.Boolean), wait }),
   output: Schema.Struct({
     entry: BudgetEntry,
@@ -262,6 +262,7 @@ export const budgetsResume = defineOperation({
 export const budgetsWatch = defineOperation({
   id: 'budgets.watch',
   kind: 'subscription',
+  onGenerationChange: 'restart',
   exposure: ['default'],
   description:
     'Once on subscribing, then each time a budget is set, removed, overridden or resumed, each time a counted model call or a quota reading moves what `budgets.status` draws (a percent, a state, a held run or an override), and every 5 min for a window that rolls over, with when it was seen: what a live view follows to read `budgets.status` again. Read-only.',
@@ -270,4 +271,24 @@ export const budgetsWatch = defineOperation({
   error: BudgetsError,
 })
 
-export const operations = [budgetsList, budgetsGet, budgetsStatus, budgetsWatch, budgetsSet, budgetsRemove, budgetsOverride, budgetsResume] as const
+export const budgetsThreadOf = defineOperation({
+  id: 'budgets.threadOf',
+  kind: 'query',
+  description:
+    'The one thread everything a trigger or a run spends belongs to, or `null` when nobody vouches for one. A plugin that starts a trigger or a run for one thread finalizes it, and answers before the trigger or the run exists too: its budget is set first.',
+  input: Schema.Struct({ scope: Schema.Literals(['trigger', 'run']), subject: Schema.String }),
+  output: Schema.Struct({ threadId: Schema.NullOr(Schema.String) }),
+  error: BudgetsError,
+})
+
+export const operations = [
+  budgetsList,
+  budgetsGet,
+  budgetsStatus,
+  budgetsWatch,
+  budgetsSet,
+  budgetsRemove,
+  budgetsOverride,
+  budgetsResume,
+  budgetsThreadOf,
+] as const

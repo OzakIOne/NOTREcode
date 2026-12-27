@@ -105,3 +105,42 @@ export const pinDrift = (input: { readonly workflow: string; readonly requiremen
   }
   return drift
 }
+
+/**
+ * What disagrees between the Nix shell a contributor enters (`tooling/nix/flake.nix`) and the versions the repository
+ * pins: Node and pnpm exactly, jj at or above the floor. The flake cannot read those files itself, because Nix would
+ * then copy the whole repository into its store.
+ */
+export const flakeDrift = (input: {
+  readonly flake: string
+  readonly nodeVersion: string
+  readonly packageManager: string
+  readonly requirements: ReadonlyArray<ToolRequirement>
+}): ReadonlyArray<Drift> => {
+  const file = 'tooling/nix/flake.nix'
+  const given = (name: string) => new RegExp(`^\\s*${name} = "([^"]+)";`, 'mu').exec(input.flake)?.[1] ?? 'nothing'
+  const drift: Array<Drift> = []
+  const node = input.nodeVersion.trim()
+  if (given('nodeVersion') !== node) {
+    drift.push({
+      problem: `\`${file}\` gives Node ${given('nodeVersion')}, but .node-version asks for ${node}`,
+      fix: `Set \`nodeVersion\` in ${file} to ${node} and move its nixpkgs revision to one that has it, then run \`nix flake lock path:tooling/nix\`.`,
+    })
+  }
+  const pnpm = input.packageManager.replace(/^pnpm@/u, '').replace(/\+.*$/u, '')
+  if (given('pnpmVersion') !== pnpm) {
+    drift.push({
+      problem: `\`${file}\` gives pnpm ${given('pnpmVersion')}, but \`packageManager\` in package.json asks for ${pnpm}`,
+      fix: `Set \`pnpmVersion\` in ${file} to ${pnpm} and replace each platform's hash with \`npm view @pnpm/exe.<platform>@${pnpm} dist.integrity\`.`,
+    })
+  }
+  const floor = input.requirements.find(row => row.tool === 'jj')
+  const jj = given('jjVersion')
+  if (floor !== undefined && (!exactRelease.test(jj) || Toolchain.compareVersions(jj, floor.minimum) < 0)) {
+    drift.push({
+      problem: `\`${file}\` gives jj ${jj}, below the jj floor ${floor.minimum} in \`Toolchain.requirements\``,
+      fix: `Set \`jjVersion\` in ${file} to ${floor.minimum} or newer and move its nixpkgs revision to one that has it.`,
+    })
+  }
+  return drift
+}

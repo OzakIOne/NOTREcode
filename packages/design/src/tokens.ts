@@ -73,6 +73,7 @@ export const colorTokens = {
   '$amber-950': '#2d2313',
   '$red-50': '#f4e4e2',
   '$red-700': '#a83634',
+  '$red-500': '#d63a36',
   '$red-400': '#fa8880',
   '$red-950': '#30201d',
   // Info: a cyan trio beside them (hue 215), so a note reads apart from the indigo selection and the green success.
@@ -258,6 +259,10 @@ const defaultColors = {
   danger: ['colors.$red-700', 'colors.$red-400'],
   'danger-subtle': ['colors.$red-50', 'colors.$red-950'],
   'danger-ink': ['colors.$red-700', 'colors.$red-400'],
+  // A count that needs you: one full red under white digits in both schemes, as phones badge their apps (owner,
+  // 2026-12-27). Dark `danger` is a salmon made for text, and reads pink as a filled pill.
+  attention: ['colors.$red-500', 'colors.$red-500'],
+  'attention-fg': ['colors.$ink-0', 'colors.$ink-0'],
   info: ['colors.$cyan-600', 'colors.$cyan-400'],
   'info-subtle': ['colors.$cyan-50', 'colors.$cyan-950'],
   'info-ink': ['colors.$cyan-600', 'colors.$cyan-400'],
@@ -436,6 +441,8 @@ export const opaqueSemanticColorNames = [
   'danger',
   'danger-subtle',
   'danger-ink',
+  'attention',
+  'attention-fg',
   'info',
   'info-subtle',
   'info-ink',

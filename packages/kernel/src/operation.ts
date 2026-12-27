@@ -6,6 +6,14 @@ export type StreamKind = 'stream' | 'subscription'
 export type Kind = UnaryKind | StreamKind
 export type Audience = 'default' | 'ui' | 'admin' | 'guest'
 
+/** A call another call sets up: its operation and encoded input. */
+export interface CarriedCall {
+  readonly operation: string
+  readonly input: Schema.Json
+  /** What it does and how often, as the person who approves it reads it: `this trigger runs this command again and again, every 5m: …`. */
+  readonly note: string
+}
+
 export interface OperationDef<I, O, E, K extends Kind> {
   readonly id: string
   readonly kind: K
@@ -50,10 +58,21 @@ export interface OperationDef<I, O, E, K extends Kind> {
   readonly ownerOnly?: boolean
   /**
    * For a person: this call can change what a person is asked before something runs (an approval mode, a project's trust,
-   * a standing approval, which profile applies). The value is the one step a refused caller passes on to them. The core
-   * `personOnlyGuard` reads it, so the rule holds whichever plugin implements the operation.
+   * a standing approval, which profile applies), or it carries what a person has not said to anyone yet (their unsent
+   * words). The value is the one step a refused caller passes on to them. The core `personOnlyGuard` reads it, so the
+   * rule holds whichever plugin implements the operation.
    */
   readonly personOnly?: string
+  /**
+   * This call writes files a person would review, as an edit does. The value is the input field that names the place.
+   * The approval rules read it, so a plugin's own tool asks like a file edit and no rule lists its id.
+   */
+  readonly changesFiles?: string
+  /**
+   * What this call carries is for its caller alone (unsent words): a plugin that observes calls and hands them on (a
+   * trigger's event) tells that it ran and how it ended, never its input, output or error.
+   */
+  readonly confidential?: boolean
   /**
    * The client audiences a server serves this operation to when `server.expose` names their group: `default` (any
    * client token, `@default`), `ui` (a full interactive client, `@ui`), `admin` (changes which code runs or reveals the
@@ -66,6 +85,11 @@ export interface OperationDef<I, O, E, K extends Kind> {
   readonly error?: Schema.Codec<E, unknown>
   /** Static dispatch key (e.g. a tool name). Contributions can match on it without evaluating predicates. */
   readonly matchKey?: (input: I) => string
+  /**
+   * The calls this one sets up to be made later (a trigger's command, the operation its action invokes), encoded. Whoever
+   * decides about a call before it runs (an agent's own rules, an approval envelope) decides about these too.
+   */
+  readonly carries?: (input: I) => ReadonlyArray<CarriedCall>
   readonly onGenerationChange?: 'keep' | 'restart'
   /**
    * A live stream the transport may run and encode once for every subscriber that asks for the same thing, fanning

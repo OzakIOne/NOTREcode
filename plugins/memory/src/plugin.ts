@@ -4,7 +4,6 @@ import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { entries as catalogRows } from './exposures.ts'
 import { memoryPanel } from './ui-metadata.ts'
 import { contribute } from '@notrecode/kernel/contribution'
-import { principalOf } from '@notrecode/kernel/delegation'
 import { CurrentInvocation, type Invocation } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
@@ -51,12 +50,13 @@ import { publishReturnedNotes } from './notification.ts'
 import { Purify } from './purify.ts'
 import { RepositoryVcs } from './repository-vcs.ts'
 import { Review } from './review.ts'
-import { redactText } from '@notrecode/runtime-contracts/text'
+import { redactText } from '@notrecode/runtime-contracts/redaction'
 import { MemoryScoring } from './scoring.ts'
 import type { MemoryOptions } from './settings.ts'
 import { makeStore, migrations, prepareFullTextSearch } from './store.ts'
 import { Utf8 } from './utf8.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
+import { callerDecides } from '@notrecode/runtime-contracts/person-only'
 
 export type { MemoryOptions } from './settings.ts'
 
@@ -85,17 +85,16 @@ const decodeSnapshotOutcome = Schema.decodeUnknownEffect(SnapshotOutcome)
 const actorOf = (invocation: Invocation): string => (invocation.participant.id.length > 0 ? invocation.participant.id : 'unknown')
 
 /**
- * Admitting rows or applying a proposal is a person's decision (MH3): a human participant passes, any other principal
- * is refused with the contract's typed gate error and a recovery hint.
+ * Admitting rows or applying a proposal is a person's decision (MH3): a person acting for themselves passes, any
+ * other caller is refused with the contract's typed gate error and a recovery hint.
  */
 const requirePerson = Effect.fn('memory person gate')(function* (
   invocation: Invocation,
-  refusal: (principal: { readonly id: string; readonly kind: string }) => { readonly message: string; readonly hint: string },
+  refusal: (caller: { readonly id: string; readonly kind: string }) => { readonly message: string; readonly hint: string },
 ) {
-  const principal = principalOf(invocation.participant)
-  if (principal.kind === 'human') return
+  if (yield* callerDecides) return
 
-  return yield* Effect.fail(new MemoryApplyRefused(refusal(principal)))
+  return yield* Effect.fail(new MemoryApplyRefused(refusal(invocation.participant)))
 })
 
 /** Candidate depth: score recency and kind boosts over more rows than the caller asked for, never fewer than 50. */
@@ -911,9 +910,9 @@ export const memoryPlugin = (options: MemoryOptions = {}) =>
           run: input =>
             Effect.gen(function* () {
               const invocation = yield* CurrentInvocation
-              yield* requirePerson(invocation, principal => ({
-                message: `${principal.kind} ${principal.id} may not import memory notes: only a person imports notes`,
-                hint: 'Ask the person to run `notre memory import --source dsh --projects <json mapping>`.',
+              yield* requirePerson(invocation, caller => ({
+                message: `${caller.kind} ${caller.id} may not import memory notes: only a person imports notes`,
+                hint: 'Ask the person with a question; they run `notre memory import --source dsh --projects <json mapping>`.',
               }))
               const path = input.path ?? (yield* DshImport.defaultPath)
               const rows = yield* DshImport.readNotes({ path })
@@ -1006,9 +1005,9 @@ export const memoryPlugin = (options: MemoryOptions = {}) =>
               const picked = input.items
               if (picked === undefined && input.all !== true) return { proposal, preview: true, applied: 0, stale: 0 }
               const invocation = yield* CurrentInvocation
-              yield* requirePerson(invocation, principal => ({
-                message: `${principal.kind} ${principal.id} may not apply a memory proposal: only a person applies one`,
-                hint: 'Ask the person to review it in the Memory panel’s Review tab, or to run `notre memory apply <proposal> --yes`.',
+              yield* requirePerson(invocation, caller => ({
+                message: `${caller.kind} ${caller.id} may not apply a memory proposal: only a person applies one`,
+                hint: 'Ask the person with a question; they review it in the Memory panel’s Review tab, or run `notre memory apply <proposal> --yes`.',
               }))
               const now = yield* Clock.currentTimeMillis
               const actor = actorOf(invocation)

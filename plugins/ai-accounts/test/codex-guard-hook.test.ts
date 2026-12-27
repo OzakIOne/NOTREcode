@@ -63,6 +63,16 @@ describe('accounts.guardHook', () => {
 
       const trust = yield* Effect.flip(kernel.invoke(accountsGuardHookTrust, { account: 'work' }).pipe(Effect.provideService(CurrentInvocation, agent)))
       assert.strictEqual(trust._tag, 'OperationDenied')
+      const relayed = yield* Effect.flip(
+        kernel.invoke(accountsGuardHookTrust, { account: 'work' }).pipe(
+          Effect.provideService(CurrentInvocation, {
+            participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } },
+            scope: {},
+            correlationId: 'relayed',
+          }),
+        ),
+      )
+      assert.strictEqual(relayed._tag, 'OperationDenied')
       const revoke = yield* Effect.flip(
         kernel
           .invoke(accountsGuardHookRevoke, { account: 'work', confirm: true })

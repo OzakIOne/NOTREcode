@@ -47,6 +47,12 @@ export const ExternalAccountLease = Schema.Struct({
    * inherited, and only the person's explicit action writes to it.
    */
   ownsHome: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The model this turn runs, when the turn named none and the account plugin decided one from the list this installation
+   * allows for that provider: the runtime hands it to the CLI and records it on the turn, so no turn ever runs a model
+   * nobody can name afterwards. Absent: the turn named its own model, or no list is set.
+   */
+  model: Schema.optionalKey(Schema.NullOr(Schema.String)),
 })
 export type ExternalAccountLease = typeof ExternalAccountLease.Type
 
@@ -147,6 +153,32 @@ export const agentExternalPlanCheck = defineOperation({
     /** Set when the account has to stop now: why, in one line a person reads, and when the plan resets if that is known. */
     stop: Schema.NullOr(Schema.Struct({ message: Schema.String, until: Schema.NullOr(Count) })),
     nextCheckMs: Count,
+  }),
+  matchKey: input => input.agent,
+})
+
+/**
+ * Asked when a turn's CLI reports the model it answers on: may this installation's account run that model? A CLI may move
+ * a session to a model of its own accord (Claude Code's fast mode switches a model that takes no fast mode to one that
+ * does), and the runtime must not adopt a model the installation does not allow, nor report it as something a person
+ * picked. Answers from configuration only, starts no process and spends no tokens.
+ */
+export const agentExternalModelAllowed = defineOperation({
+  id: 'agent.external.modelAllowed',
+  kind: 'query',
+  description:
+    'Answers whether the model an external agent CLI reports for a turn is one this installation allows its account to run (ai-accounts.cli.<kind>.only); allowed when nobody restricts the kind. Reads configuration only, starts no process and spends no tokens.',
+  seam: true,
+  input: Schema.Struct({
+    agent: Schema.String,
+    /** The account the turn runs as; null when it runs on the CLI's own login, which no account list restricts. */
+    account: Schema.NullOr(Schema.String),
+    model: Schema.String,
+  }),
+  output: Schema.Struct({
+    allowed: Schema.Boolean,
+    /** Why not, in one line a person reads: the model, who restricted it, and what that list holds. `''` when allowed. */
+    message: Schema.String,
   }),
   matchKey: input => input.agent,
 })

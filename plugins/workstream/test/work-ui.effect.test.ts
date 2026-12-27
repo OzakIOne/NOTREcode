@@ -400,8 +400,8 @@ describe('Workstreams panel', () => {
       const waiting = rowById('tm000002')
       assert.deepStrictEqual(
         WorkRows.sheetFacts(waiting).map(fact => fact.key),
-        ['stage', 'owner', 'source', 'file', 'id'],
-        'the age is the sheet’s own `last changed` line, never a strip fact (council round 20)',
+        ['stage', 'source', 'file', 'id'],
+        'the age is the sheet’s own `last changed` line (council round 20) and its thread is a row of Threads: neither is a strip fact',
       )
       const landed = rowById('tm000001')
       assert.deepStrictEqual(
@@ -756,21 +756,22 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.writing, undefined)
         .expect(Locator.attr('data-work-detail', 'tm000002'))
         .toHaveAttribute('data-work-sheet', 'true')
-      // Title, then the key strip (Stage · Owner), then content; Source, File and Id fold under Details (council round 19).
+      // Title, then the key strip (Stage), then content; Source, File and Id fold under Details (council round 19).
       s.expect(Locator.inside(Locator.attr('data-work-props'), Locator.attr('data-work-prop', 'source'))).toBeAbsent()
       s.expect(Locator.attr('data-work-section', 'details')).toHaveText(/^Details3$/u)
       s.click(Locator.attr('data-work-section-toggle', 'details'))
       s.expect(Locator.inside(Locator.attr('data-work-details'), Locator.attr('data-work-prop', 'file'))).toExist()
-      for (const fact of ['stage', 'owner', 'source', 'file'])
-        s.expect(Locator.attr('data-work-fact', fact)).toHaveText(fact === 'file' ? /files\.md:3/u : /./u)
+      for (const fact of ['stage', 'source', 'file']) s.expect(Locator.attr('data-work-fact', fact)).toHaveText(fact === 'file' ? /files\.md:3/u : /./u)
       s.expect(Locator.attr('data-work-fact', 'stage')).toHaveText('In progress')
-      s.expect(Locator.attr('data-work-fact', 'owner')).toHaveText(/Wrap lines/u)
+      // The thread on it is named by the Threads section alone, never a second time as an owner.
+      s.expect(Locator.attr('data-work-fact', 'owner')).toBeAbsent()
       // One strip of properties near the top (council round 16): each label is for screen readers and in the value's tip.
       s.expect(Locator.inside(Locator.attr('data-work-props'), Locator.attr('data-work-prop', 'stage'))).toHaveText(/^Stage/u)
       s.expect(Locator.attr('data-work-fact', 'source')).toHaveAttribute('data-tip', 'Source')
       s.expect(Locator.attr('data-work-action', 'copy-id')).toBeAbsent()
       s.expect(Locator.inside(Locator.attr('data-work-prop', 'id'), Locator.text('Id'))).toExist()
-      s.expect(Locator.attr('data-work-action', 'open-thread')).toExist()
+      // Its threads are rows of their own, each one a press away.
+      s.expect(Locator.attr('data-work-section', 'threads')).toExist()
       // Related fills the sheet with the plan's other rows, each one a way to open it.
       s.expect(Locator.attr('data-work-related')).toExist()
       // An unknown Age is left out of the strip, no dash and no clock (council round 16).
@@ -783,7 +784,6 @@ describe('Workstreams panel', () => {
       s.expect(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-owner'))).toExist()
       // Every value is whole, after its icon: the source is its full title, never a clipped one (council round 12).
       s.expect(Locator.inside(Locator.attr('data-work-fact', 'source'), Locator.attr('data-work-fact-text'))).toHaveText('Highlighting')
-      s.expect(Locator.inside(Locator.attr('data-work-fact', 'owner'), Locator.attr('data-work-avatar'))).toExist()
       // Under Related, the item's activity: the thread on it.
       s.expect(Locator.inside(Locator.attr('data-work-activity-section'), Locator.attr('data-work-thread', 't-1'))).toExist()
       // Related and Activity fold from their heads, which carry their counts (council round 16); the fold is kept.

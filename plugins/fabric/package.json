@@ -1,0 +1,36 @@
+{
+  "name": "@notrecode/fabric",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./builtin": "./src/builtin.ts",
+    "./contracts": "./src/contracts.ts",
+    "./plugin": "./src/plugin.ts"
+  },
+  "dependencies": {
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/tools-core": "workspace:*",
+    "@notrecode/web-tools": "workspace:*",
+    "effect": "catalog:"
+  },
+  "notrecode": {
+    "id": "fabric",
+    "name": "Fabric apps",
+    "description": "Read an app that speaks the Fabric protocol: what it offers, its files, and a checked copy of its source and shared data in a new folder. Nothing it downloads is run.",
+    "capabilities": {
+      "operations": [
+        "fabric.*"
+      ],
+      "permissions": [
+        "net",
+        "fs"
+      ],
+      "access": {
+        "net": true
+      }
+    }
+  }
+}

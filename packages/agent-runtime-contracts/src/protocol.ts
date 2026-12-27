@@ -135,6 +135,8 @@ export interface ExternalPermissionAsk {
   readonly callId: string
   readonly tool: string
   readonly input: Schema.Json
+  /** An MCP server's own form, not a permission: a person fills it as a question, or it is declined. No mode allows it. */
+  readonly form?: true
 }
 
 /**
@@ -211,6 +213,8 @@ export interface ExternalPermissionPrompt {
     ask: ExternalPermissionAsk,
     answers: ReadonlyArray<{ readonly selected: ReadonlyArray<string>; readonly custom: string | null; readonly withdrawn?: boolean }>,
   ) => string
+  /** The id of NOTREcode's own call that waits for a person, when the ask is that call's form. A CLI that passes no form on leaves this out. */
+  readonly waitingCall?: (ask: ExternalPermissionAsk) => string | undefined
   /** A fresh reader for one process: true on the line after which the turn has ended and stdin may close. */
   readonly turnEnds: () => (line: string) => boolean
 }

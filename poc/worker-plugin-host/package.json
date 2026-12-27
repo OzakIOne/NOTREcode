@@ -1,0 +1,28 @@
+{
+  "name": "@notrecode/poc-worker-plugin-host",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@notrecode/agent-mail": "workspace:*",
+    "@notrecode/annotations": "workspace:*",
+    "@notrecode/deploy": "workspace:*",
+    "@notrecode/drafts": "workspace:*",
+    "@notrecode/events-bus": "workspace:*",
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/notreui": "workspace:*",
+    "@notrecode/prompt-stash": "workspace:*",
+    "@notrecode/runtime": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/spaces": "workspace:*",
+    "@notrecode/storage": "workspace:*",
+    "@notrecode/transport": "workspace:*",
+    "@notrecode/whiteboard": "workspace:*",
+    "@playwright/test": "catalog:",
+    "effect": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

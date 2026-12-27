@@ -2,22 +2,26 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { messagesList } from '@notrecode/threads/contracts'
 import { Effect } from 'effect'
 
-/** How far back a thread's first check looks: as far as the longest transcript read of this plugin. */
-const firstReach = 10_000
+/** How far back a check looks: as far as the longest transcript read of this plugin. */
+const reach = 10_000
 /** Threads remembered at once, so a server that runs for weeks keeps a bounded list. */
 const remembered = 4096
 
+/** What `last` answers for a thread that never started one, before every time there is. */
+const never = -Infinity
+
 /**
- * Whether a thread never started a CLI subagent, for the cost of its newest message. Most threads never do, and each
- * change of one read hundreds of messages back to learn it again (2026-12-24). A thread only grows at its end (one whose
- * messages were archived has them back before `messages.list` answers), so what was looked through once stays without a
- * marker: a check looks at the messages that came since. A failed read answers false, and the caller reads the
- * messages themselves.
+ * When a thread last started a CLI subagent, for the cost of its newest message. Most threads never
+ * do, and each change of one read hundreds of messages back to learn it again (2026-12-24). One that did long ago is no
+ * different for its newer turns: a coordinator whose last one was 73,000 messages back read 2.8 MB for each look at its
+ * page (2026-12-26). A thread only grows at its end (one whose messages were archived has them back before
+ * `messages.list` answers), so a check looks only at the messages that came since the one before. A failed read
+ * answers that one may start at any moment, and the caller reads the messages themselves.
  */
 const make = () => {
-  /** The last position looked at in each thread without a marker so far, or `started` once one was found. */
-  const checked = new Map<string, number | 'started'>()
-  const remember = (threadId: string, state: number | 'started') => {
+  /** The last position looked at in each thread, and when its newest marker was written. */
+  const checked = new Map<string, { readonly seq: number; readonly startedAt: number }>()
+  const remember = (threadId: string, state: { readonly seq: number; readonly startedAt: number }) => {
     checked.delete(threadId)
     checked.set(threadId, state)
     if (checked.size <= remembered) return
@@ -25,25 +29,30 @@ const make = () => {
     if (!oldest.done) checked.delete(oldest.value)
   }
 
-  const none = (threadId: string) =>
+  /** Epoch milliseconds, `-Infinity` for never. */
+  const last = (threadId: string) =>
     Effect.gen(function* () {
-      const known = checked.get(threadId)
-      if (known === 'started') return false
       const kernel = yield* Kernel
       const newest = (yield* kernel.invoke(messagesList, { thread: threadId, order: 'desc', limit: 1 })).messages[0]?.seq ?? 0
-      if (known === newest) return true
-      const marked = { thread: threadId, extension: 'agent.subagent', limit: 1 } as const
-      const found = yield* kernel.invoke(
-        messagesList,
-        known === undefined || known > newest ? { ...marked, order: 'desc', within: firstReach } : { ...marked, order: 'asc', cursor: known },
-      )
-      const started = found.messages.length > 0
-      remember(threadId, started ? 'started' : newest)
+      const before = checked.get(threadId)
+      const known = before === undefined || before.seq > newest ? { seq: newest - reach, startedAt: never } : before
+      if (known.seq === newest) return known.startedAt
+      const found = yield* kernel.invoke(messagesList, {
+        thread: threadId,
+        extension: 'agent.subagent',
+        order: 'desc',
+        limit: 1,
+        within: Math.min(reach, newest - known.seq),
+      })
+      const startedAt = found.messages[0]?.at ?? known.startedAt
+      remember(threadId, { seq: newest, startedAt })
 
-      return !started
-    }).pipe(Effect.orElseSucceed(() => false))
+      return startedAt
+    }).pipe(Effect.orElseSucceed(() => Infinity))
+  /** Whether it started none, ever or from `since` on. */
+  const none = (threadId: string, since = 0) => Effect.map(last(threadId), startedAt => startedAt < since)
 
-  return { none }
+  return { last, none }
 }
 
 export class CliSubagentCheck {

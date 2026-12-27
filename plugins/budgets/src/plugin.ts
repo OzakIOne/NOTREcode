@@ -1,10 +1,12 @@
-import { contribute, contributeEach } from '@notrecode/kernel/contribution'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
+import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
+import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
+import { ApprovedChanges } from '@notrecode/runtime-contracts/approved-changes'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { usageRecord } from '@notrecode/runtime-contracts/usage'
+import { usageCorrectCopies, usageRecord, UsageStoreError } from '@notrecode/runtime-contracts/usage'
 import { runsStart } from '@notrecode/runs'
 import { Clock, Effect, Option, PubSub, Ref, type Schema, Stream } from 'effect'
 import {
@@ -19,10 +21,13 @@ import {
   budgetsResume,
   budgetsSet,
   budgetsStatus,
+  budgetsThreadOf,
   budgetsWatch,
   operations,
 } from './contracts.ts'
 import { decodeAccountViews, decodeQuota, makeEngine } from './engine.ts'
+import { PaidCredit } from './paid-credit.ts'
+import { BudgetRaise } from './raise.ts'
 import { makeStore } from './store.ts'
 import { budgetChipItem, budgetPageCommands, budgetStatusItem, budgetsPanel } from './ui-metadata.ts'
 
@@ -42,6 +47,8 @@ export interface BudgetsOptions {
   readonly owner?: string
   /** Who gets an alert for an installation- or project-scoped budget: `caller`, `owner` or `both`. Default `both`. */
   readonly alertRecipients?: AlertRecipients
+  /** Per budget id, the highest limit an agent may ask a person for. A budget not named here: agents cannot ask. */
+  readonly askUpTo?: Readonly<Record<string, number>>
 }
 
 const defaultGuardedOperations = ['models.invoke', 'agent.run', 'codemode.run', 'triggers.admit'] as const
@@ -52,7 +59,7 @@ const quotaLists = new Set(['accounts.list', 'accounts.refresh'])
 
 const humansOnly = Effect.fn('humans only')(function* (what: string) {
   const invocation = yield* CurrentInvocation
-  if (invocation.participant.kind === 'human') return
+  if (Participants.actsAsPerson(invocation.participant)) return
   return yield* new BudgetsRefused({
     message: `only a person can ${what}; ${invocation.participant.id} is a ${invocation.participant.kind}`,
     hint: 'Ask the user to run `notre budgets …` or change it in the Budgets panel.',
@@ -73,6 +80,8 @@ export const budgetsPlugin = (options: BudgetsOptions = {}) =>
     operations,
     setup: Effect.gen(function* () {
       const store = yield* makeStore
+      /** Where a raise an agent asks for is kept; absent on a bare kernel, where a yes covers the call itself. */
+      const kept = Option.getOrUndefined(yield* Effect.serviceOption(ApprovedChanges))
       const engine = makeEngine({
         store,
         configured: options.budgets ?? [],
@@ -113,6 +122,37 @@ export const budgetsPlugin = (options: BudgetsOptions = {}) =>
         Effect.flatMap(engine.entries, all =>
           Option.match(Option.fromUndefinedOr(all.find(entry => entry.budget.id === id)), { onNone: () => Effect.fail(notFound(id)), onSome: Effect.succeed }),
         )
+
+      /**
+       * Who may set a budget: a person anything, an agent only a higher limit within the owner's ceiling, and that only
+       * once a person said yes to this exact raise. The definitions are read afresh, so an older limit is never shown.
+       */
+      const setBudget = (input: typeof budgetsSet.input.Type) =>
+        Effect.gen(function* () {
+          const invocation = yield* CurrentInvocation
+          if (Participants.actsAsPerson(invocation.participant)) return Verdict.allow
+          const who = `${invocation.participant.kind} ${invocation.participant.id}`
+          if (!BudgetRaise.byProgram(invocation)) return Verdict.deny(`only a person can change a budget; ${who} is not one`)
+          yield* engine.invalidateDefinitions
+          // Read as the caller: a budget it does not see is answered like one that is not there.
+          const kernel = yield* Kernel
+          const entry = (yield* kernel.invoke(budgetsList, {})).find(({ budget }) => budget.id === input.budget.id)
+          const refused = BudgetRaise.refusal({ entry, next: input.budget, resume: input.resume, ceilings: options.askUpTo ?? {} })
+          if (entry === undefined || refused !== undefined) return Verdict.deny(refused ?? 'only a person can create a budget')
+          // Read again when a yes is used, so an account that got spend credit meanwhile stops the raise.
+          const paid = yield* PaidCredit.reached(entry.budget)
+          if (paid !== undefined)
+            return Verdict.deny(
+              `an agent cannot ask to raise budget ${entry.budget.id}: ${paid}, and only a person decides about money beyond a subscription. Ask the user to change it in the Budgets panel.`,
+            )
+          const subjects = yield* engine.subjectsOf(entry.budget, undefined)
+          const statuses = yield* Effect.forEach(subjects, key => engine.statusOf(entry.budget, key))
+
+          const change = BudgetRaise.change({ entry, next: input.budget, statuses })
+          const asked = kept === undefined ? change : yield* kept.open({ operationId: budgetsSet.id, input, change, undo: BudgetRaise.undo(entry) })
+
+          return Verdict.ask(`${who} wants a higher limit for budget ${entry.budget.id}; a person must approve`, asked)
+        }).pipe(Effect.catchCause(() => Effect.succeed(Verdict.deny('the budget could not be read, so nothing was changed. Try again.'))))
 
       const grantCalls = (input: { readonly id: string; readonly subject?: string; readonly calls?: number }) =>
         Effect.gen(function* () {
@@ -164,6 +204,16 @@ export const budgetsPlugin = (options: BudgetsOptions = {}) =>
                     entry,
                   ),
           }),
+          contribute(usageCorrectCopies).finalize({
+            name: 'spend',
+            // A failure is the caller's: it leaves the call uncorrected too.
+            map: call =>
+              engine.correctSpend(call).pipe(
+                Effect.mapError(({ message, hint }) => new UsageStoreError({ reason: message, hint })),
+                Effect.tap(changed => (changed ? drawnChanged : Effect.void)),
+                Effect.as(call),
+              ),
+          }),
         ].map(whenLoaded),
         contributeEach({
           select: operation => quotaReadings.has(operation.id) || quotaLists.has(operation.id),
@@ -197,16 +247,24 @@ export const budgetsPlugin = (options: BudgetsOptions = {}) =>
         }),
         contribute(budgetsStatus).impl({ name: 'store', run: input => engine.status(input) }),
         contribute(budgetsWatch).impl({ name: 'store', run: () => watch }),
+        contribute(budgetsThreadOf).impl({ name: 'nobody', run: () => Effect.succeed({ threadId: null }) }),
+        contribute(budgetsSet).admit({ name: 'agents-ask-for-a-raise', guard: setBudget }),
         contribute(budgetsSet).impl({
           name: 'store',
           run: input =>
             Effect.gen(function* () {
-              yield* humansOnly('change a budget')
+              const asked = BudgetRaise.byProgram(yield* CurrentInvocation)
               const previous = Option.getOrNull(Option.fromUndefinedOr((yield* engine.entries).find(entry => entry.budget.id === input.budget.id)))
-              yield* store.putDefinition(input.budget, yield* Clock.currentTimeMillis)
-              yield* engine.invalidateDefinitions
+              const put = Effect.gen(function* () {
+                yield* store.putDefinition(input.budget, yield* Clock.currentTimeMillis)
+                yield* engine.invalidateDefinitions
+              })
+              const request = yield* kept?.covered ?? Effect.succeed(undefined)
+              yield* kept === undefined || request === undefined
+                ? put
+                : Effect.mapError(kept.once(request, put), error => new BudgetsRefused({ message: error.message, hint: error.hint }))
               const outcome =
-                input.resume === false || input.budget.enabled === false
+                asked || input.resume === false || input.budget.enabled === false
                   ? { resumed: [], failed: [] }
                   : yield* engine.resume({ budgetId: input.budget.id, onlyUnder: input.budget, wait: input.wait })
 
@@ -272,6 +330,11 @@ export const budgetsPlugin = (options: BudgetsOptions = {}) =>
                 _tag: 'Internal',
                 operation: budgetsWatch.id,
                 reason: 'subscription: a live view follows it to read budgets.status again; budgets.status is the exposed read',
+              },
+              {
+                _tag: 'Internal',
+                operation: budgetsThreadOf.id,
+                reason: 'a seam: goals and plans say which thread their budget belongs to; budgets.get is the exposed read',
               },
             ],
           }),

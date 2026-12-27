@@ -6,19 +6,34 @@ export const WorkspaceConfig = Schema.Struct({
     description: 'Give every new thread its own workspace before its first turn runs. Default off.',
   }),
   /**
-   * thread.pullRequest.open and thread.pullRequest.list. Unset keeps them off: publishing a pull request spends the user's
-   * token and is visible to everyone with repository access. secret is a secret:ALIAS reference the server resolves; the
-   * token itself never appears in configuration.
+   * Reading and publishing pull requests, one token per forge: a GitHub token is never sent to a GitLab server, nor the
+   * reverse. Unset keeps that forge off: publishing spends the user's token and is visible to everyone with repository
+   * access. secret is a secret:ALIAS reference the server resolves; the token itself never appears in configuration.
    */
   pullRequests: Schema.optionalKey(
     Schema.Struct({
-      secret: Schema.Trimmed.check(Schema.isNonEmpty()).annotate({
-        [settingKindKey]: 'secret',
-        description: 'A secret:ALIAS reference the server resolves (for example secret:GITHUB). Required to publish.',
-      }),
-      apiBase: Schema.optionalKey(Schema.String).annotate({ description: 'GitHub API origin. Defaults to https://api.github.com.' }),
+      github: Schema.optionalKey(
+        Schema.Struct({
+          secret: Schema.optionalKey(Schema.Trimmed.check(Schema.isNonEmpty())).annotate({
+            [settingKindKey]: 'secret',
+            description: 'The GitHub token, as a secret:ALIAS reference the server resolves (for example secret:GITHUB). Sent to GitHub only.',
+          }),
+          apiBase: Schema.optionalKey(Schema.String).annotate({ description: 'GitHub API origin. Defaults to https://api.github.com.' }),
+        }),
+      ).annotate({ description: 'Pull requests of projects whose origin is on GitHub. Off unless a token reference is set.' }),
+      gitlab: Schema.optionalKey(
+        Schema.Struct({
+          secret: Schema.optionalKey(Schema.Trimmed.check(Schema.isNonEmpty())).annotate({
+            [settingKindKey]: 'secret',
+            description: 'The GitLab token, as a secret:ALIAS reference the server resolves (for example secret:GITLAB). Sent to GitLab only.',
+          }),
+          apiBase: Schema.optionalKey(Schema.String).annotate({
+            description: 'GitLab API origin, for a self-hosted GitLab. Defaults to https://gitlab.com/api/v4.',
+          }),
+        }),
+      ).annotate({ description: 'Pull requests of projects whose origin is on GitLab. Off unless a token reference is set.' }),
     }),
-  ).annotate({ description: 'Publish a thread workspace branch as a pull request. Off unless a token reference is set.' }),
+  ).annotate({ description: 'Read and publish pull requests, with one token per forge. Off unless a token reference is set.' }),
 })
 export type WorkspaceConfig = typeof WorkspaceConfig.Type
 

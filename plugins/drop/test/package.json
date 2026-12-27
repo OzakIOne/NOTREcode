@@ -11,6 +11,7 @@
     "@notrecode/events-bus": "workspace:*",
     "@notrecode/inbox": "workspace:*",
     "@notrecode/kernel": "workspace:*",
+    "@notrecode/kernel-test": "workspace:*",
     "@notrecode/members": "workspace:*",
     "@notrecode/participants": "workspace:*",
     "@notrecode/runs": "workspace:*",

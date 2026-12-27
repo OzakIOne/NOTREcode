@@ -439,7 +439,8 @@ export const TurnRail = TurnRailDef.make({
       const at = marks.findIndex(mark => mark.elementId === $.model.current)
       // From the mark in view; with none (or one the filter hides), ↑ goes to the last and ↓ to the first.
       const next = at === -1 ? (delta < 0 ? marks.at(-1) : marks[0]) : marks[at + delta]
-      return next === undefined ? $ : $.emit(TurnRailEvents.Pressed({ messageId: next.messageId, seq: next.seq }))
+      // The mark stepped to counts at once: a second press before the scroll is read goes one further.
+      return next === undefined ? $ : $.evolve({ current: next.elementId }).emit(TurnRailEvents.Pressed({ messageId: next.messageId, seq: next.seq }))
     },
   },
   view: (h, model) => {

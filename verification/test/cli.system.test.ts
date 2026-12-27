@@ -67,7 +67,7 @@ describe('verification entry points', () => {
         const failing = yield* run('verification/src/scratch/main.ts', ['map', '--check', '--registry', grown])
         expect(failing.code).toBe(1)
         expect(failing.stderr).toContain('the feature map drifted from the operation registry (1 finding(s))')
-        expect(failing.stderr).toContain('`threads.pin` is registered but the feature map does not list it')
+        expect(failing.stderr).toContain('`threads.pin` is registered but in no row, and `map --fix` does not write it')
         expect(failing.stderr).toContain('Add it to the `threads` row')
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // Justified: three CLI boots with every built-in on (plugins list, ops, tools.list) on a loaded machine.

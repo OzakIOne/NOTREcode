@@ -36,6 +36,7 @@ const open = {
     'packs.install',
     'packs.remove',
     'presets.apply',
+    'presets.leave',
     'presets.install',
     'agents.save',
   ],
@@ -66,6 +67,8 @@ const open = {
     'prSteward.merge',
   ],
   'can only make the asking stricter': ['runs.reject', 'mcp.approvals.revoke'],
+  // It says "untrusted data" of the page, not "trust": a download changes nothing about what a person is asked.
+  'downloads and stores a file a public page already shows': ['animations.save'],
   'runs another operation as the caller, behind that one’s own mark and guards': [
     'tools.call',
     'tui.call',
@@ -144,6 +147,7 @@ const open = {
     'accounts.provision.revoke',
     'harness.install',
     'harness.fleetUpdate',
+    'fabric.copy',
   ],
 } satisfies Readonly<Record<string, ReadonlyArray<string>>>
 const listed = new Set<string>(Object.values(open).flat())

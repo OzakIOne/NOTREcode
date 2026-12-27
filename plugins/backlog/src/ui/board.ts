@@ -1,5 +1,6 @@
 import { Command, Component, Mount, Subscription, UiSchema, type View } from '@effect/ui'
 import { Pending, PickedFile } from '@notrecode/threads/web/attachments'
+import { ProjectPicker } from '@notrecode/threads/project-picker'
 import { Html, HtmlCommand, HtmlFiles } from '@effect/ui/html'
 import { Button } from '@effect/ui-kit'
 import { css } from '@notrecode/design/css'
@@ -23,8 +24,9 @@ import { describeError } from '@notrecode/web-plugin/errors'
 import { SelectField } from '@notrecode/web-plugin/select-field'
 import { PanelParts } from '@notrecode/web-plugin/panel'
 import { PanelUrl, type PanelUrlValues } from '@notrecode/web-plugin/url-state'
+import { pageScope, scopedProject } from '@notrecode/web-plugin/scoped-project'
 import { ThreadModelRoute } from '@notrecode/agent-loop/contracts'
-import { Clock, Context, Effect, Layer, Record, Schema, Stream } from 'effect'
+import { Clock, Context, Effect, Layer, Queue, Record, Schema, Stream } from 'effect'
 import { BoardView, BoardViews, type Group } from '../board-view.ts'
 import { Capture } from '../capture.ts'
 import {
@@ -39,6 +41,7 @@ import {
   backlogTitling,
   backlogReorder,
   backlogStart,
+  backlogStartSelection,
   backlogTriage,
   backlogUpdate,
   backlogWatch,
@@ -48,6 +51,7 @@ import {
   ItemDetail,
   ItemInvalid,
   Priority,
+  type StartSelection,
   TriageEntry,
 } from '../contracts.ts'
 import { Glyphs } from './glyphs.ts'
@@ -151,11 +155,21 @@ export const BacklogMessage = UiSchema.TaggedEnum({
   /** Generate title: the configured title routes suggest one, which opens in the rename field to keep or edit. */
   TitleAsked: {},
   TitleSuggested: { id: Schema.String, title: Schema.String },
+  ThreadCreated: { id: Schema.String, threadId: Schema.String, open: Schema.Boolean },
+  OpenThread: { threadId: Schema.String },
   Started: { id: Schema.String },
   StartChose: { route: ThreadModelRoute },
   StartCancelled: {},
   /** The Start agent's picker asks the page for something (a Settings section, new threads' route saved). */
   StartPageAsked: { event: IslandEvents },
+  /** Start on the picks: the bar's two choices, one thread for each item (`each`) or one for all of them (`one`). */
+  StartPickedOpened: { mode: Schema.Literals(['each', 'one']) },
+  StartPickedCancelled: {},
+  /** The one-thread start's project, picked in its sheet (`''` clears it). */
+  StartPickedProject: { project: Schema.String },
+  StartPickedChose: { route: ThreadModelRoute },
+  /** What the picks started: the items started, the ones that did not stay picked, and the line that says so. */
+  PickedStarted: { started: Schema.Array(Schema.String), failed: Schema.Array(Schema.String), report: Schema.String },
   Reconciled: {},
   /** The display options or a filter changed: the whole next view, written to the URL. */
   Viewed: { view: BoardView },
@@ -166,7 +180,7 @@ export const BacklogMessage = UiSchema.TaggedEnum({
   AcceptConfirmed: {},
   AcceptCancelled: {},
   Refresh: {},
-  /** `c`, New or a group's `+`: the composer opens over the board, its items landing in `status` ('' for the inbox). */
+  /** `c`, New or a group's `+`: focus the dock and optionally choose a column. */
   CaptureOpened: { status: Schema.String },
   CaptureClosed: {},
   /** A group's chevron: it folds to its header and count, or opens again (Linear's hidden columns). */
@@ -179,6 +193,8 @@ export const BacklogMessage = UiSchema.TaggedEnum({
   SuggestionAnswered: { id: Schema.String, accept: Schema.Boolean },
   OverflowToggled: { open: Schema.Boolean },
   FiltersCleared: {},
+  LayoutPicked: { layout: Schema.Literals(BoardViews.layouts) },
+  LayoutHints: { held: Schema.Boolean },
   /** A key on the board, its modifiers, whether it was typed into a field, and the card it was pressed on ('' elsewhere). */
   Keyed: { key: Schema.String, shift: Schema.Boolean, mod: Schema.Boolean, alt: Schema.Boolean, editable: Schema.Boolean, at: Schema.String },
   /** A click on a card: Shift extends the pick to it, Cmd/Ctrl toggles it, a plain click opens its page. */
@@ -197,7 +213,11 @@ export const BacklogMessage = UiSchema.TaggedEnum({
   Focused: {},
   /** The feed's capture box: a brain dump drafted, then sent to `backlog.capture`. */
   DumpDrafted: { value: Schema.String },
+  /** The composer's project chip picked a project (`''` clears it): the items captured next belong to it. */
+  CaptureProjectChose: { project: Schema.String },
   Dumped: {},
+  RestoreDraft: {},
+  CaptureRefused: { text: Schema.String, message: Schema.String },
 })
 export type BacklogMessage = typeof BacklogMessage.Type
 
@@ -247,7 +267,7 @@ const changeOne = (client: Context.Service.Shape<typeof KernelClient>, write: It
 /** The board kept up to date: runs, reviews and syncs move items on the server, and the watch says so. */
 const boardRead = () =>
   LiveRead.follow({
-    changes: changeEvents({ watch: [watchOf(backlogWatch, { about: change => change._tag === 'Changed' })] }),
+    changes: changeEvents({ watch: [watchOf(backlogWatch, { about: change => change._tag === 'Changed' })], reloads: true }),
     read: Effect.gen(function* () {
       const params = yield* IslandParams
       const client = yield* KernelClient
@@ -419,7 +439,65 @@ export class StartItem extends Command.Service<StartItem>()('backlog-island/Star
     Effect.gen(function* () {
       const client = yield* KernelClient
 
-      return ({ id, route }: { readonly id: string; readonly route: ThreadModelRoute }) => writeThenLoad(client)(client.invoke(backlogStart, { id, route }))
+      return ({ id, route }: { readonly id: string; readonly route: ThreadModelRoute }) =>
+        client.invoke(backlogStart, { id, route }).pipe(
+          Effect.map(({ threadId, openThreadOnStart }) => BacklogMessage.ThreadCreated({ id, threadId, open: openThreadOnStart === true })),
+          Effect.catch(error => Effect.succeed(BacklogMessage.Failed({ message: describeError(error) }))),
+        )
+    }),
+  )
+}
+
+/**
+ * What the picks started, in one line: how many threads, then each item that did not start and what to do about it.
+ */
+const startedLine = (started: StartSelection) => {
+  const count = started.started.length
+  const head =
+    started.mode === 'one' ? `Started one thread for ${count} ${count === 1 ? 'item' : 'items'}.` : `Started ${count} ${count === 1 ? 'thread' : 'threads'}.`
+  return [head, ...started.failed.map(entry => `b:${entry.id} did not start: ${entry.message} — ${entry.hint}`)].join(' ')
+}
+
+/**
+ * Start on the picks (`backlog.startSelection`): one thread for each item, or one for all of them, on the one route the
+ * sheet picked. The operation owns the rule, the claims and the refusals; the board only says what started and what did
+ * not, and keeps the items that did not start picked so they can start on their own.
+ */
+export class StartPicked extends Command.Service<StartPicked>()('backlog-island/StartPicked', {
+  args: {
+    ids: Schema.Array(Schema.String),
+    mode: Schema.Literals(['each', 'one']),
+    project: Schema.String,
+    route: ThreadModelRoute,
+  },
+  success: BacklogMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({
+        ids,
+        mode,
+        project,
+        route,
+      }: {
+        readonly ids: ReadonlyArray<string>
+        readonly mode: 'each' | 'one'
+        readonly project: string
+        readonly route: ThreadModelRoute
+      }) =>
+        Effect.gen(function* () {
+          const [first, ...rest] = ids
+          // Nothing picked starts nothing: the bar keeps Start off, and this is the guard behind it.
+          if (first === undefined) return BacklogMessage.Failed({ message: 'pick the items to start' })
+          return yield* client.invoke(backlogStartSelection, { ids: [first, ...rest], mode, route, ...(project === '' ? {} : { project }) }).pipe(
+            Effect.map(started =>
+              BacklogMessage.PickedStarted({ started: started.started, failed: started.failed.map(entry => entry.id), report: startedLine(started) }),
+            ),
+            Effect.catch(error => Effect.succeed(BacklogMessage.Failed({ message: describeError(error) }))),
+          )
+        })
     }),
   )
 }
@@ -481,17 +559,25 @@ export class WriteItems extends Command.Service<WriteItems>()('backlog-island/Wr
   )
 }
 
-/** A brain dump (`backlog.capture`): one item per list entry, in `status` ('' for the inbox), triaged when the board says so. */
+/**
+ * A brain dump (`backlog.capture`): one item per list entry, in `status` ('' for the inbox), in `project` ('' for none),
+ * triaged when the board says so.
+ */
 export class CaptureItems extends Command.Service<CaptureItems>()('backlog-island/CaptureItems', {
-  args: { text: Schema.String, status: Schema.String },
+  args: { text: Schema.String, status: Schema.String, project: Schema.String },
   success: BacklogMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
 
-      return ({ text, status }: { readonly text: string; readonly status: string }) =>
-        writeThenLoad(client)(client.invoke(backlogCapture, status === '' ? { text } : { text, status }))
+      return ({ text, status, project }: { readonly text: string; readonly status: string; readonly project: string }) =>
+        client.invoke(backlogCapture, { text, ...(status === '' ? {} : { status }), ...(project === '' ? {} : { project }) }).pipe(
+          Effect.matchEffect({
+            onFailure: error => Effect.succeed(BacklogMessage.CaptureRefused({ text, message: describeError(error) })),
+            onSuccess: () => writeThenLoad(client)(Effect.void),
+          }),
+        )
     }),
   )
 }
@@ -545,6 +631,7 @@ type BacklogService =
   | ReadPicture
   | CommentItem
   | StartItem
+  | StartPicked
   | ReconcileBoard
   | SuggestTitle
   | DeleteItems
@@ -845,7 +932,37 @@ const styles = {
     _hover: { color: 'fg-muted', borderColor: 'border-strong' },
     phone: { minHeight: '44px' },
   }),
-  cardSlot: css.class({ position: 'relative' }),
+  relativeSlot: css.class({ position: 'relative' }),
+  /**
+   * The picks bar and its Start sheet as one column anchored to the dock's top edge, the bar at the bottom: the sheet
+   * stands on the bar's own box, so it clears it at every width, and no height has to be kept in step with the bar's.
+   */
+  picksStack: css.class({
+    position: 'absolute',
+    left: '50%',
+    bottom: '16px',
+    zIndex: 4,
+    display: 'flex',
+    flexDirection: 'column-reverse',
+    alignItems: 'center',
+    gap: 0.5,
+    width: 'calc(100% - 24px)',
+    boxSizing: 'border-box',
+    transform: 'translateX(-50%)',
+    // Only the two boxes take a press: the column spans the board, and the cards under it stay theirs.
+    pointerEvents: 'none',
+    '& > *': { pointerEvents: 'auto' },
+  }),
+  /** The picks bar's sheet: above the bar in the stack, no wider than a phone allows, so its actions wrap. */
+  picksStart: css.class({
+    boxSizing: 'border-box',
+    width: 'min(360px, calc(100vw - 24px))',
+    maxWidth: '100%',
+    padding: 1,
+    borderRadius: 'lg',
+    backgroundColor: 'bg-raised',
+    boxShadow: 'popover',
+  }),
   card: css.class({
     display: 'flex',
     flexDirection: 'column',
@@ -1117,7 +1234,7 @@ const styles = {
     paddingBottom: 1,
     paddingInline: 1.5,
   }),
-  /** The card around it, where the composer stands alone (the feed, a comment); the create dialog is its own card. */
+  /** The common card around a capture or comment. */
   composerCard: css.class({
     borderWidth: '1px',
     borderStyle: 'solid',
@@ -1140,10 +1257,6 @@ const styles = {
     lineHeight: 'base',
     '&::selection, & *::selection': { backgroundColor: 'selection', color: 'selection-fg' },
   }),
-  /** Over the board, the composer is a create dialog: three lines before it grows. */
-  composerFieldTall: css.class({ minHeight: '72px' }),
-  captureHead: css.class({ display: 'flex', alignItems: 'center', gap: 1, paddingInline: 0.5, fontSize: 'xs' }),
-  captureName: css.class({ color: 'fg' }),
   menuForm: css.class({ display: 'flex', alignItems: 'flex-end', gap: 1 }),
   composerDock: css.class({
     width: '100%',
@@ -1152,7 +1265,15 @@ const styles = {
     boxSizing: 'border-box',
     paddingInline: 2,
     paddingBottom: 2,
-    phone: { paddingInline: 1, paddingBottom: 1 },
+    flexShrink: 0,
+    phone: {
+      paddingInline: 1,
+      paddingBottom: 1,
+      // Leave the floating phone action its corner while the bottom bar is visible.
+      '&:not(:focus-within)': { width: 'calc(100% - 72px)', marginLeft: 0 },
+      '&:not(:focus-within) [data-part="composer-editor"]': { maxHeight: '24px' },
+      '&:not(:focus-within) [data-part="composer-card"] > div': { display: 'none' },
+    },
   }),
   tokenKind: css.class({ borderRadius: 'xs', backgroundColor: 'bg-muted', color: 'fg', fontWeight: 'medium' }),
   tokenTag: css.class({ color: 'accent-ink' }),
@@ -1187,48 +1308,12 @@ const styles = {
     _disabled: { backgroundColor: 'bg-muted', color: 'fg-subtle', cursor: 'default' },
     phone: { width: '44px', height: '44px' },
   }),
-  /** `c` or `+`: the composer over the board, under the header, as Linear's create modal sits over the view. */
-  captureLayer: css.class({
-    position: 'absolute',
-    inset: 0,
-    zIndex: 5,
-    display: 'flex',
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-    paddingTop: 6,
-    paddingInline: 2,
-    phone: { paddingTop: 4, paddingInline: 1 },
-  }),
-  scrim: css.class({ position: 'absolute', inset: 0, borderWidth: 0, padding: 0, backgroundColor: 'backdrop', cursor: 'default' }),
-  captureCard: css.class({
-    position: 'relative',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 0.5,
-    padding: 1,
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border',
-    borderRadius: 'lg',
-    backgroundColor: 'bg-raised',
-    boxShadow: 'popover',
-    width: '640px',
-    maxWidth: '100%',
-    animationName: 'enter',
-    animationDuration: 'base',
-    animationTimingFunction: 'out',
-  }),
   /** The picked items' bar, floating at the bottom centre like Linear's: what a property key would change. */
   bulk: css.class({
-    position: 'absolute',
-    left: '50%',
-    bottom: '16px',
-    zIndex: 3,
-    transform: 'translateX(-50%)',
     display: 'flex',
     alignItems: 'center',
     gap: 0.5,
-    maxWidth: 'calc(100% - 24px)',
+    maxWidth: '100%',
     boxSizing: 'border-box',
     paddingBlock: 0.5,
     paddingInline: 1,
@@ -1241,8 +1326,16 @@ const styles = {
     boxShadow: 'popover',
     fontSize: 'sm',
     whiteSpace: 'nowrap',
+    // A phone bar is the panel's width and keeps its actions on the first row (the two Start buttons and Delete stay
+    // whole); the property buttons follow on their own row, which scrolls sideways. Shrink-wrapped to its content it took
+    // three rows over the cards, and the sheet that floats above it covered it.
+    phone: { width: '100%', flexWrap: 'wrap', justifyContent: 'center', rowGap: 0.5, overflowX: 'visible' },
   }),
   bulkLabel: css.class({ paddingInline: 0.5, color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
+  /** The bar's property buttons: one row of chips after the actions, its own row, scrolled sideways, on a phone. */
+  bulkProps: css.class({ display: 'flex', alignItems: 'center', gap: 0.5, phone: { order: 9, flex: '1 0 100%', overflowX: 'auto', paddingTop: 0.5 } }),
+  /** The bar's clear button, first in that row: a thing to press, never one to scroll to, on a phone or a wide window. */
+  bulkClose: css.class({ order: -1 }),
   bulkField: css.class(field, { width: '12rem' }),
   /** A view with nothing to draw: one line and one action (DESIGN.md "Empty / loading / error"). */
   empty: css.class({
@@ -1360,6 +1453,7 @@ const styles = {
   headAction: css.class({ flex: 'none' }),
   flipped: css.class({ transform: 'rotate(180deg)' }),
   sheetHead: css.class({
+    flexShrink: 0,
     position: 'sticky',
     top: 0,
     zIndex: 1,
@@ -1520,9 +1614,18 @@ const BacklogModel = Schema.Struct({
   busy: Schema.Boolean,
   /** The item whose Start agent asks what runs; '' when none does. */
   starting: Schema.String,
+  /** The picks bar's Start asks what runs for the whole pick: one thread for each item, or one for all of them. */
+  startPicked: Schema.Boolean,
+  startMode: Schema.Literals(['each', 'one']),
+  /** The project the sheet shows: the one the picks share, or the one the person named for this set. */
+  startProject: Schema.String,
+  /** The person named the project for the picks as they are: it stays when the picks change, until the sheet reopens. */
+  startProjectPicked: Schema.Boolean,
+  created: Schema.NullOr(Schema.Struct({ id: Schema.String, threadId: Schema.String })),
   error: Schema.String,
   /** Why the last live read failed; '' once one answers. */
   readError: Schema.String,
+  hints: Schema.Boolean,
   /** Counts the person's Retry presses: each reads the board at once. */
   reads: Schema.Int,
   /** A move to done of an item whose review is pending, waiting for the person to accept that review. */
@@ -1539,9 +1642,15 @@ const BacklogModel = Schema.Struct({
   itemMenu: Schema.Boolean,
   /** `titleRoutes` names a model: Generate title can answer, else it says which setting to fill. */
   titling: Schema.Boolean,
-  /** The composer's draft, in the feed or over the board. */
+  /** The draft shared across layouts. */
   dump: Schema.String,
-  /** The composer over the board is open, its items landing in this column ('' for the inbox); null when closed. */
+  /**
+   * The project the composer's picker shows, and so the project every item it captures belongs to: '' for none. It starts
+   * on the project the board or the open thread is in, and the person can change or clear it.
+   */
+  dumpProject: Schema.String,
+  refused: Schema.Array(Schema.String),
+  /** Destination chosen by a column action, or null for the layout default. */
   capture: Schema.NullOr(Schema.String),
   /**
    * The panel's `capture` param (the palette's Add to backlog): `open` while its composer is up, `release` once its items
@@ -1611,6 +1720,46 @@ const shownIds = (board: BacklogModel) => [...new Set(groupsOf(board).flatMap(gr
 /** What a menu or shortcut acts on: the picked items, else the caret's. */
 const targets = (board: BacklogModel) => (board.picked.length > 0 ? board.picked : board.caret === '' ? [] : [board.caret])
 
+/** The fields the picks sheet reads: what a case needs to prove it, without a board. */
+type PickedSheetInput = Pick<BacklogModel, 'startPicked' | 'startMode' | 'startProject' | 'startProjectPicked' | 'picked' | 'items'>
+
+/** The projects the picked items are in, each once: one thread for all of them runs in one of them or asks which. */
+const pickedProjects = (board: PickedSheetInput) => [...new Set(board.picked.map(id => board.items.find(item => item.id === id)?.project ?? ''))]
+
+/** The project every picked item is in, or '' when they disagree: one thread for all of them starts on it, or asks. */
+const sharedProject = (board: PickedSheetInput) => {
+  const projects = pickedProjects(board)
+  return projects.length === 1 ? (projects[0] ?? '') : ''
+}
+
+/**
+ * Where the picks' Start sheet stands, read from the picks themselves so it never goes stale while it is open: the items
+ * it starts, its mode, the project the one thread for all of them runs in, whether the picks disagree so the sheet shows
+ * the picker, and whether the start names that project. A project the person named for this set is theirs and stays;
+ * otherwise the sheet follows the picks, which is how a third item of another project turns "one thread in A" into a
+ * question instead of starting B in A. No pick means no sheet: there is nothing to start.
+ *
+ * It reads those fields alone, so a case can prove it without a board: `null` is the closed sheet, and Start on a closed
+ * sheet starts nothing rather than the caret's item.
+ */
+export const pickedSheet = (model: PickedSheetInput) => {
+  if (model.startPicked === false || model.picked.length === 0) return null
+  const shared = sharedProject(model)
+  const project = model.startProjectPicked ? model.startProject : shared
+  return {
+    picked: model.picked,
+    mode: model.startMode,
+    project,
+    // Only the project the person chose for this set is the start's to name: the one the picks share is already each
+    // item's own project, and naming it again makes it a project the caller demands a workspace in, so a pick of items
+    // in a folder that is no JJ repository would fail where starting one of them alone runs in place.
+    namesProject: model.startMode === 'one' && model.startProjectPicked,
+    // One thread for items in different projects: the sheet shows its project picker and, until one is named, starts
+    // nothing.
+    disagree: model.startMode === 'one' && pickedProjects(model).length > 1,
+  }
+}
+
 /**
  * The button that carries one card or row, named after its item: the update focuses the caret's, so the keyboard moves
  * through the refs of this board instance and never a document selector.
@@ -1620,7 +1769,7 @@ const cardRef = (id: string) => Html.ref(`BacklogCard-${id}`, 'button')
 /** The composer's draft: `c`, New and a group's `+` put the caret there. */
 // The lent field is a custom element, a plain HTMLElement: `section` is a tag name whose element type is exactly that.
 const ComposerField = Html.ref('BacklogComposerField', 'section')
-/** New: the composer over the board gives the focus back to it when it closes, so a keyboard walk goes on from there. */
+/** Escape returns focus to New without clearing the draft. */
 const NewButton = Html.ref('BacklogNewButton', 'button')
 const focusNew = HtmlCommand.focus(NewButton, () => BacklogMessage.Focused())
 const MenuField = Html.ref('BacklogMenuField', 'input')
@@ -1718,7 +1867,7 @@ const showUrlView = (board: BacklogModel, view: BoardView): BoardStep => ({
 
 const writeView = (board: BacklogModel, view: BoardView): BoardStep => ({
   model: { ...board, view, viewPicked: true },
-  commands: [boardUrl.save(BoardViews.toParams(view))],
+  commands: [boardUrl.save(BoardViews.toParams(view)), ...(view.layout === 'feed' && board.view.layout !== 'feed' ? [SuggestTriage.make()] : [])],
 })
 
 const vertical = new Map<string, 'up' | 'down'>([
@@ -1738,7 +1887,6 @@ const horizontal = new Map<string, 'left' | 'right'>([
 const onKey = (current: BacklogModel, key: { key: string; shift: boolean; mod: boolean; alt: boolean; editable: boolean; at: string }): BoardStep => {
   const board = key.at === '' || key.at === current.caret ? current : { ...current, caret: key.at }
   if (key.key === 'Escape') {
-    if (board.capture !== null) return stay({ ...board, capture: null })
     if (board.display || board.overflow || board.itemMenu) return stay({ ...board, display: false, overflow: false, itemMenu: false })
     if (board.menu !== null) return stay({ ...board, menu: null, menuText: '' })
     if (board.confirming !== null) return stay({ ...board, confirming: null })
@@ -1792,21 +1940,9 @@ const menuKeys = new Map<string, MenuKind>([
   ['D', 'due'],
 ])
 
-/**
- * The composer opens over the board on `status`, or on the first todo column when none is named (New and `c` add work
- * to do, as the board's add always did; the feed's composer is the inbox's). In the feed it is already there, so the
- * caret just goes to it.
- */
+/** New and c focus the dock without changing a previous column choice. */
 const openCapture = (board: BacklogModel, status: string): BoardStep => ({
-  model:
-    board.view.layout === 'feed'
-      ? board
-      : {
-          ...board,
-          capture: status === '' ? (board.columns.find(column => column.category === 'todo')?.id ?? '') : status,
-          display: false,
-          overflow: false,
-        },
+  model: { ...board, capture: status === '' ? board.capture : status, display: false, overflow: false },
   commands: [HtmlCommand.focus(ComposerField, () => BacklogMessage.Focused())],
 })
 
@@ -1996,6 +2132,11 @@ const answered = new Set([
 const keyHandler =
   (model: BacklogModel, at: string) =>
   ({ key, shift, ctrl, meta, alt, editable }: Html.KeyPayload): BacklogMessage | undefined => {
+    if (model.menu === null && !alt && !shift && meta !== ctrl) {
+      const layout = BoardViews.layouts[Number(key) - 1]
+      if (layout !== undefined) return BacklogMessage.Viewed({ view: { ...model.view, layout } })
+    }
+    if ((meta || ctrl || alt) && /^\d$/u.test(key)) return undefined
     const digit = model.menu !== null && /^\d$/u.test(key)
     if (!answered.has(key) && !digit) return undefined
     if (editable && key !== 'Escape') return undefined
@@ -2007,13 +2148,7 @@ const keyHandler =
 
 /** Whether Escape has something to close: a menu, a popover, the composer, the peek or a pick. */
 const escapable = (model: BacklogModel) =>
-  model.menu !== null ||
-  model.confirming !== null ||
-  model.selected !== '' ||
-  model.picked.length > 0 ||
-  model.capture !== null ||
-  model.display ||
-  model.overflow
+  model.menu !== null || model.confirming !== null || model.selected !== '' || model.picked.length > 0 || model.display || model.overflow
 
 const cardLabel = (item: Item) =>
   `b:${item.id} ${item.title}, ${item.status}${item.attention === 'none' ? '' : `, needs ${item.attention}`}. j and k move between items, x picks, s sets the status.`
@@ -2042,7 +2177,7 @@ const itemControl = ({ h, model }: Board, item: Item, group: Group, className: s
 const dropSlot = (h: Html.H<BacklogMessage>, item: Item, group: Group, after: string) =>
   h.li
     .key(`${group.key}-${item.id}`)
-    .class(classes(styles.cardSlot, 'group'))
+    .class(classes(styles.relativeSlot, 'group'))
     .dropTarget({ accepts: [dragType], dropEffect: 'move' })
     .on('drop', ({ y, height }) => BacklogMessage.DroppedOn({ group: group.key, before: y < height / 2 ? item.id : after }))
 
@@ -2343,9 +2478,6 @@ const lentComposer = (
     readonly id: string
     readonly placeholder: string
     readonly value: string
-    readonly tall: boolean
-    /** Inside a card of its own (the create dialog): no second edge. */
-    readonly bare: boolean
     readonly drafted: (value: string) => BacklogMessage
     readonly attached?: boolean
     readonly send: BacklogMessage
@@ -2360,18 +2492,18 @@ const lentComposer = (
       .attr('data-part', 'mentions')
       .attr('data-thread', '')
       .attr('data-menu-id', menuId)
-      .onMount(PluginComposer.Completion({}).pipe(Mount.map(() => Component.noop))),
+      .onMount(PluginComposer.Completion(options.id === 'backlog-dump' ? { editor: options.id } : {}).pipe(Mount.map(() => Component.noop))),
     h.form
       .attr('id', `${options.id}-form`)
       .attr('data-part', 'composer-card')
-      .class(options.bare ? styles.composer : classes(styles.composer, styles.composerCard))
+      .class(classes(styles.composer, styles.composerCard))
       .on('submit', () => options.send)
       .children(
         PluginComposer.Editor(h)
           .attr('id', options.id)
           .attr('data-part', 'composer-editor')
           .ref(ComposerField)
-          .class(classes(styles.composerField, options.tall ? styles.composerFieldTall : '', PluginComposer.field))
+          .class(classes(styles.composerField, PluginComposer.field))
           .attr('placeholder', options.placeholder)
           .attr('aria-label', options.placeholder)
           .value(options.value)
@@ -2410,51 +2542,81 @@ const lentComposer = (
 
 /**
  * dshfiles' capture box on the lent composer: what the draft makes (kind, priority, tags, refs) as chips under the field,
- * the column its items land in, and the grammar's hints.
+ * the column its items land in, the project they belong to, and the grammar's hints.
  */
-const composer = ({ h, model }: Board, place: 'feed' | 'popover') => {
-  const text = model.dump
-  const target = model.capture ?? ''
-  const landing = target === '' ? (model.columns[0]?.id ?? '') : target
-  return h.div
-    .key(`composer-${place}`)
-    .attr('id', place === 'feed' ? 'backlog-capture' : 'backlog-capture-popover')
+const destination = (model: BacklogModel) =>
+  model.view.layout === 'feed' ? '' : (model.capture ?? model.columns.find(column => column.category === 'todo')?.id ?? '')
+
+/**
+ * The project the composer starts on, read once at mount: the project the board shows (the page's project scope, while it
+ * is on), else the project of the open thread, else none. The chip lets the person pick another one or clear it.
+ */
+const startingProject = (): string => {
+  const scoped = scopedProject.current()
+  if (scoped !== undefined && scoped !== '') return scoped
+  return pageScope.tab() ?? ''
+}
+
+/** The threads plugin's folder picker, the one the other views use, as the composer's project chip. */
+const projectChip = (h: Html.H<BacklogMessage>, project: string) =>
+  h.span
+    .key('capture-project')
+    .attr('data-capture-project', '')
     .children(
-      lentComposer(h, {
-        id: 'backlog-dump',
-        placeholder: place === 'feed' ? 'Capture an item, or paste a list' : 'Title, then a description',
-        value: text,
-        tall: place === 'popover',
-        bare: place === 'popover',
-        drafted: value => BacklogMessage.DumpDrafted({ value }),
-        send: BacklogMessage.Dumped(),
-        escape: place === 'popover' ? BacklogMessage.CaptureClosed() : undefined,
-        above:
-          text.trim() === ''
-            ? []
-            : [
-                h.div
-                  .attr('id', 'backlog-parsed')
-                  .class(styles.parsed)
-                  .children(...parsedChips(h, text)),
-              ],
-        bar: [
-          h.span.class(styles.chip).children(statusGlyph(h, model, landing), columnName(model, landing)),
-          h.span
-            .class(styles.hints)
-            .children(
-              h.span.class(styles.kbd).children('↵'),
-              'add',
-              h.span.class(styles.kbd).children('⇧↵'),
-              'new line ·',
-              h.span.class(styles.tokenKind).children('bug:'),
-              h.span.class(styles.tokenPriority).children('!1'),
-              h.span.class(styles.tokenTag).children('#tag'),
-              h.span.class(styles.tokenRef).children('@'),
-            ),
-        ],
+      ProjectPicker(h, {
+        key: 'capture-project',
+        props: { id: 'backlog-dump-project', mode: 'choose', project, threadId: '' },
+        onEmit: event => (event._tag === 'Chose' ? BacklogMessage.CaptureProjectChose({ project: event.project }) : undefined),
       }),
     )
+
+const composer = ({ h, model }: Board) => {
+  const text = model.dump
+  const target = destination(model)
+  const landing = target === '' ? (model.columns[0]?.id ?? '') : target
+  return h.div.attr('id', 'backlog-capture').children(
+    lentComposer(h, {
+      id: 'backlog-dump',
+      placeholder: model.view.layout === 'feed' ? 'Capture an item, or paste a list' : 'Title, then a description',
+      value: text,
+      drafted: value => BacklogMessage.DumpDrafted({ value }),
+      send: BacklogMessage.Dumped(),
+      escape: BacklogMessage.CaptureClosed(),
+      above:
+        text.trim() === ''
+          ? []
+          : [
+              h.div
+                .attr('id', 'backlog-parsed')
+                .class(styles.parsed)
+                .children(...parsedChips(h, text)),
+            ],
+      bar: [
+        ...(model.refused.length === 0
+          ? []
+          : [
+              Button(h, { props: { type: 'button' }, onPress: BacklogMessage.RestoreDraft() })
+                .attr('id', 'backlog-restore')
+                .class(buttonClasses.secondarySm)
+                .children('Switch draft'),
+            ]),
+        projectChip(h, model.dumpProject),
+        h.span.class(styles.chip).children(statusGlyph(h, model, landing), columnName(model, landing)),
+        h.span
+          .class(styles.hints)
+          .children(
+            h.span.class(styles.kbd).children('↵'),
+            'add',
+            h.span.class(styles.kbd).children('⇧↵'),
+            'new line ·',
+            h.span.class(styles.tokenKind).children('bug:'),
+            h.span.class(styles.tokenPriority).children('!1'),
+            h.span.class(styles.tokenTag).children('#tag'),
+            h.span.class(styles.tokenRef).children('@'),
+          ),
+      ],
+    }),
+  )
 }
 
 /** The feed: one entry per item, oldest first under one heading per day, the composer docked under the newest. */
@@ -2481,7 +2643,6 @@ const feed = (board: Board) => {
             ]),
           ),
       ),
-    h.div.key('feed-composer').class(styles.composerDock).children(composer(board, 'feed')),
   )
 }
 
@@ -2690,6 +2851,23 @@ const pickBar = ({ h, model }: Board) => {
       h.span.class(styles.bulkLabel).children(menu === null ? `${model.picked.length} picked` : `${menuTitles[menu]} · ${count}`),
       ...(menu === null
         ? [
+            // Start with two choices (owner ask `ask00055`): a thread for each item, the default, or one thread for all
+            // of them. The labels say which, so the two buttons are not told apart by their order: either opens the same
+            // sheet, which asks what runs and says how many threads start.
+            Button(h, {
+              props: { type: 'button', disabled: model.busy || model.picked.length === 0 },
+              onPress: BacklogMessage.StartPickedOpened({ mode: 'each' }),
+            })
+              .attr('id', 'backlog-start-picked')
+              .class(buttonClasses.primarySm)
+              .children('Start each'),
+            Button(h, {
+              props: { type: 'button', disabled: model.busy || model.picked.length === 0 },
+              onPress: BacklogMessage.StartPickedOpened({ mode: 'one' }),
+            })
+              .attr('id', 'backlog-start-picked-one')
+              .class(buttonClasses.secondarySm)
+              .children('Start as one'),
             h.button
               .attr('type', 'button')
               .attr('id', 'backlog-delete')
@@ -2698,14 +2876,50 @@ const pickBar = ({ h, model }: Board) => {
               .children('Delete'),
           ]
         : []),
-      ...menuBody(),
-      h.button
-        .attr('type', 'button')
-        .attr('id', 'backlog-picks-close')
-        .class(styles.iconButton)
-        .attr('aria-label', menu === null ? 'Clear the pick' : 'Cancel')
-        .on('click', () => (menu === null ? BacklogMessage.ClearedPicks() : BacklogMessage.MenuClosed()))
-        .children(h.span.class(iconMasks.close).children()),
+      // The clear button rides with the property chips: last on the bar's one row on a wide screen, and at the end of
+      // their own scrolling row on a phone, where a third row of its own was a block over the cards.
+      h.span.class(styles.bulkProps).children(
+        ...menuBody(),
+        h.button
+          .attr('type', 'button')
+          .attr('id', 'backlog-picks-close')
+          .class(classes(styles.iconButton, menu === null ? styles.bulkClose : false))
+          .attr('aria-label', menu === null ? 'Clear the pick' : 'Cancel')
+          .on('click', () => (menu === null ? BacklogMessage.ClearedPicks() : BacklogMessage.MenuClosed()))
+          .children(h.span.class(iconMasks.close).children()),
+      ),
+    )
+}
+
+/**
+ * The Start sheet of the picks: the panel a single item opens, with one agent and route for the whole pick, floating over
+ * the bar. The one thread for all of them names its project, and asks for one with its picker when the picked items
+ * disagree, so the choice reads back and can change until it starts.
+ */
+const pickedStartSheet = ({ h, model }: Board) => {
+  const sheet = pickedSheet(model)
+  if (sheet === null) return h.span.key('picks-start').children()
+  return h.div
+    .key('picks-start')
+    .class(classes(styles.picksStart, phoneTargets))
+    .children(
+      StartRoute(h, {
+        key: 'start-route-picked',
+        props: {
+          item: 'picked',
+          picked: sheet.picked.length,
+          mode: sheet.mode,
+          disagree: sheet.disagree,
+          project: sheet.project,
+          framed: false,
+        },
+        onEmit: {
+          Chose: ({ route }) => BacklogMessage.StartPickedChose({ route }),
+          Cancelled: () => BacklogMessage.StartPickedCancelled(),
+          PageAsked: ({ event }) => BacklogMessage.StartPageAsked({ event }),
+          ProjectChose: ({ project }) => BacklogMessage.StartPickedProject({ project }),
+        },
+      }),
     )
 }
 
@@ -2971,6 +3185,15 @@ const sheet = ({ h, model }: Board) => {
         // The title first everywhere, then the properties (beside the text on a wide page, under the title elsewhere).
         h.div.class(classes(styles.sheetMain, styles.titleArea)).children(
           ...titleView(h, item, model.retitling),
+          ...(model.created?.id === item.id
+            ? [
+                h.span.attr('role', 'status').children('Thread created'),
+                Button(h, { props: { type: 'button' }, onPress: BacklogMessage.OpenThread({ threadId: model.created.threadId }) })
+                  .attr('id', 'backlog-open-thread')
+                  .class(classes(buttonClasses.secondarySm, phoneTargets))
+                  .children('Open thread'),
+              ]
+            : []),
           ...(startable && model.starting === item.id
             ? [
                 StartRoute(h, {
@@ -2980,6 +3203,8 @@ const sheet = ({ h, model }: Board) => {
                     Chose: ({ route }) => BacklogMessage.StartChose({ route }),
                     Cancelled: () => BacklogMessage.StartCancelled(),
                     PageAsked: ({ event }) => BacklogMessage.StartPageAsked({ event }),
+                    // One item's sheet has no project to ask for: the item's own project is where it runs.
+                    ProjectChose: () => undefined,
                   },
                 }),
               ]
@@ -3098,8 +3323,6 @@ const sheet = ({ h, model }: Board) => {
               id: 'backlog-comment',
               placeholder: 'Leave a comment…',
               value: model.comment,
-              tall: false,
-              bare: false,
               drafted: value => BacklogMessage.CommentDrafted({ value }),
               send: BacklogMessage.Commented(),
               // The open `@` list takes Escape first; with none open, Escape gives the board back, from the field as anywhere.
@@ -3162,7 +3385,13 @@ const header = (context: Board) => {
       PanelParts.segmented(h, {
         label: 'Layout',
         value: model.view.layout,
-        options: BoardViews.layouts.map(layout => ({ value: layout, label: layoutNames[layout], icon: layoutGlyphs[layout], labelHidden: 'narrow' })),
+        options: BoardViews.layouts.map((layout, index) => ({
+          value: layout,
+          label: layoutNames[layout],
+          icon: layoutGlyphs[layout],
+          labelHidden: 'narrow',
+          ...(model.hints ? { keyHint: String(index + 1) } : {}),
+        })),
         onPick: layout => BacklogMessage.Viewed({ view: { ...model.view, layout } }),
         marker: 'data-backlog-layout',
       }),
@@ -3234,44 +3463,53 @@ const emptyView = ({ h, model }: Board) =>
           ),
       ]
 
-const captureLayer = (context: Board) => {
-  const { h } = context
-  return h.div
-    .key('capture')
-    .attr('id', 'backlog-capture-layer')
-    .class(styles.captureLayer)
-    .children(
-      h.button
-        .attr('type', 'button')
-        .attr('id', 'backlog-capture-scrim')
-        .class(styles.scrim)
-        .attr('aria-label', 'Close')
-        .attr('tabindex', '-1')
-        .on('click', () => BacklogMessage.CaptureClosed()),
-      h.div
-        .class(styles.captureCard)
-        .attr('role', 'dialog')
-        .attr('aria-label', 'New item')
-        .children(
-          // Linear's create dialog: where the issue goes, and its own ×.
-          h.div.class(styles.captureHead).children(
-            h.span
-              .attr('id', 'backlog-capture-title')
-              .class(styles.crumb)
-              .children('Backlog', h.span.attr('aria-hidden', 'true').children('›'), h.span.class(styles.captureName).children('New item')),
-            h.span.class(styles.spacer).children(),
-            h.button
-              .attr('type', 'button')
-              .attr('id', 'backlog-capture-close')
-              .class(styles.iconButton)
-              .attr('aria-label', 'Close')
-              .on('click', () => BacklogMessage.CaptureClosed())
-              .children(h.span.class(iconMasks.close).children()),
-          ),
-          composer(context, 'popover'),
-        ),
-    )
-}
+// Focus may still belong to the selected shell tab. Only its own panel handles that shortcut.
+export const LayoutKeys = Mount.makeStream('BacklogLayoutKeys', { args: {} }, (element: Element) =>
+  Stream.callback<BacklogMessage>(queue =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const owner = element.ownerDocument
+        const controller = new AbortController()
+        const options = { signal: controller.signal }
+        const clear = () => Queue.offerUnsafe(queue, BacklogMessage.LayoutHints({ held: false }))
+        owner.defaultView?.addEventListener('blur', clear, options)
+        owner.addEventListener(
+          'focusout',
+          event => {
+            if (!(event.relatedTarget instanceof Node && element.contains(event.relatedTarget))) clear()
+          },
+          options,
+        )
+        owner.addEventListener(
+          'keyup',
+          event => {
+            if (event.key === 'Meta' || event.key === 'Control') clear()
+          },
+          options,
+        )
+        owner.addEventListener(
+          'keydown',
+          event => {
+            if (event.defaultPrevented || event.altKey || event.shiftKey || event.metaKey === event.ctrlKey) return
+            if (!(event.target instanceof Element)) return
+            const inside = element.contains(event.target)
+            const tab = event.target.closest('[role="tab"][aria-selected="true"]')
+            if (!inside && !owner.getElementById(tab?.getAttribute('aria-controls') ?? '')?.contains(element)) return
+            if (event.key === 'Meta' || event.key === 'Control') Queue.offerUnsafe(queue, BacklogMessage.LayoutHints({ held: true }))
+            if (inside) return
+            const layout = BoardViews.layouts[Number(event.key) - 1]
+            if (layout === undefined) return
+            event.preventDefault()
+            Queue.offerUnsafe(queue, BacklogMessage.LayoutPicked({ layout }))
+          },
+          options,
+        )
+        return controller
+      }),
+      controller => Effect.sync(() => controller.abort()),
+    ),
+  ),
+)
 
 const board = (context: Board) => {
   const model = context.model
@@ -3286,6 +3524,7 @@ const board = (context: Board) => {
     .class(classes(styles.layer, phoneTargets))
     .attr('aria-label', 'Board')
     .on('keydown', keyHandler(model, ''), { preventDefault: true })
+    .onMount(LayoutKeys({}))
     .children(
       header(context),
       // Each overlay sits in a slot that is always drawn, so opening one never shifts the board, and a focused card
@@ -3324,8 +3563,17 @@ const board = (context: Board) => {
               h.div.key('peek-slot').children(...(model.open === 'peek' ? [sheet(context)] : [])),
             ),
       h.div.key('page-slot').children(...(model.open === 'page' ? [sheet(context)] : [])),
-      h.div.key('picks-slot').children(...(model.picked.length > 0 || model.menu !== null ? [pickBar(context)] : [])),
-      h.div.key('capture-slot').children(...(model.capture !== null && layout !== 'feed' ? [captureLayer(context)] : [])),
+      // Anchor the floating bar to the dock's top edge as the draft grows.
+      h.div
+        .key('picks-slot')
+        .class(styles.relativeSlot)
+        .children(
+          h.div
+            .key('picks-stack')
+            .class(styles.picksStack)
+            .children(...(model.picked.length > 0 || model.menu !== null ? [pickBar(context)] : []), ...(model.startPicked ? [pickedStartSheet(context)] : [])),
+        ),
+      ...(model.available === 'on' ? [h.div.key('capture-slot').class(styles.composerDock).children(composer(context))] : []),
     )
 }
 
@@ -3360,8 +3608,14 @@ export const BacklogNoDeps = BacklogDef.make({
       retitling: null,
       busy: false,
       starting: '',
+      startPicked: false,
+      startMode: 'each',
+      startProject: '',
+      startProjectPicked: false,
+      created: null,
       error: '',
       readError: '',
+      hints: false,
       reads: 0,
       confirming: null,
       menu: null,
@@ -3372,6 +3626,8 @@ export const BacklogNoDeps = BacklogDef.make({
       itemMenu: false,
       titling: false,
       dump: '',
+      dumpProject: startingProject(),
+      refused: [],
       capture: null,
       captureAsk: 'none',
       suggestions: [],
@@ -3418,15 +3674,14 @@ export const BacklogNoDeps = BacklogDef.make({
     ReadFailed: ($, { message }) => $.evolve({ readError: message, available: $.model.available === 'loading' ? 'failed' : $.model.available }),
     Selected: ($, { id }) => step($, openItem({ ...$.model, caret: id }, id, $.model.open)),
     Stepped: ($, { by }) => step($, stepItem($.model, by)),
-    Viewed: ($, { view }) => {
-      const next = writeView($.model, view)
-      return view.layout === 'feed' && $.model.view.layout !== 'feed' ? step($, { ...next, commands: [...next.commands, SuggestTriage.make()] }) : step($, next)
-    },
+    LayoutPicked: ($, { layout }) => step($, writeView($.model, { ...$.model.view, layout })),
+    LayoutHints: ($, { held }) => ($.model.hints === held ? $ : $.evolve({ hints: held })),
+    Viewed: ($, { view }) => step($, writeView($.model, view)),
     FiltersCleared: $ =>
       step($, writeView($.model, { ...$.model.view, attention: false, priorities: [], assignees: [], labels: [], statuses: [], search: '' })),
     GroupToggled: ($, { key }) => $.evolve({ folded: toggled($.model.folded, key) }),
     CaptureOpened: ($, { status }) => step($, openCapture($.model, status)),
-    CaptureClosed: $ => ($.model.captureAsk === 'open' ? releaseCapture($.evolve({ capture: null })) : $.evolve({ capture: null }).run(focusNew)),
+    CaptureClosed: $ => ($.model.captureAsk === 'open' ? releaseCapture($) : $).run(focusNew),
     CardMenu: ($, { id }) => $.evolve({ caret: id, picked: $.model.picked.includes(id) ? $.model.picked : [id], menu: null, menuText: '' }),
     OverflowToggled: ($, { open }) => $.evolve({ overflow: open, display: false }),
     UrlViewOpened: ($, { view }) => ($.model.viewPicked ? $ : step($, showUrlView($.model, view))),
@@ -3463,10 +3718,37 @@ export const BacklogNoDeps = BacklogDef.make({
         ? $
         : $.evolve({ itemMenu: false, busy: true, error: '' }).run(SuggestTitle.make({ id: $.model.detail.item.id })),
     TitleSuggested: ($, { id, title }) => ($.model.selected === id ? $.evolve({ busy: false, retitling: { id, title } }) : $.evolve({ busy: false })),
+    ThreadCreated: ($, { id, threadId, open }) => {
+      const next = $.evolve({ busy: false, reads: $.model.reads + 1, created: { id, threadId }, error: '' })
+      return open ? next.emit(IslandEvents.OpenPanel({ kind: 'thread', params: { threadId } })) : next
+    },
+    OpenThread: ($, { threadId }) => $.emit(IslandEvents.OpenPanel({ kind: 'thread', params: { threadId } })),
     Started: ($, { id }) => $.evolve({ starting: id }),
     StartChose: ($, { route }) => ($.model.starting === '' ? $ : $.evolve({ busy: true, starting: '' }).run(StartItem.make({ id: $.model.starting, route }))),
     StartCancelled: $ => $.evolve({ starting: '' }),
     StartPageAsked: ($, { event }) => $.emit(event),
+    // The bar's two Start buttons open the picks' sheet on their mode; the one thread for all starts on the project the
+    // picks share, and its sheet asks for one when they do not.
+    StartPickedOpened: ($, { mode }) => ($.model.busy ? $ : $.evolve({ startPicked: true, startMode: mode, startProject: '', startProjectPicked: false })),
+    StartPickedCancelled: $ => $.evolve({ startPicked: false }),
+    StartPickedProject: ($, { project }) => $.evolve({ startProject: project, startProjectPicked: true }),
+    // One press, one call: the buttons stay disabled while it runs, and the operation refuses a repeat of an item it
+    // already claimed.
+    StartPickedChose: ($, { route }) => {
+      const sheet = pickedSheet($.model)
+      return sheet === null || $.model.busy
+        ? $
+        : $.evolve({ busy: true, startPicked: false }).run(
+            StartPicked.make({ ids: sheet.picked, mode: sheet.mode, project: sheet.namesProject ? sheet.project : '', route }),
+          )
+    },
+    PickedStarted: ($, { failed, report }) =>
+      $.evolve({
+        busy: false,
+        report,
+        picked: failed,
+        startPicked: false,
+      }),
     Reconciled: $ => $.evolve({ busy: true, overflow: false }).run(ReconcileBoard.make()),
     AcceptConfirmed: $ =>
       $.model.confirming === null
@@ -3474,11 +3756,7 @@ export const BacklogNoDeps = BacklogDef.make({
         : $.evolve({ busy: true, confirming: null }).run(MoveItem.make({ id: $.model.confirming.id, status: $.model.confirming.status, acceptReview: true })),
     AcceptCancelled: $ => $.evolve({ confirming: null }),
     Focused: $ => $,
-    Keyed: ($, key) => {
-      const next = onKey($.model, key)
-      // Escape closed the composer the palette opened: the panel lets go of its param.
-      return $.model.captureAsk === 'open' && $.model.capture !== null && next.model.capture === null ? releaseCapture(step($, next)) : step($, next)
-    },
+    Keyed: ($, key) => step($, onKey($.model, key)),
     Clicked: ($, click) => step($, onClick($.model, click)),
     Picked: ($, { id }) => $.evolve({ picked: toggled($.model.picked, id) }),
     DeletePicked: $ => {
@@ -3498,21 +3776,36 @@ export const BacklogNoDeps = BacklogDef.make({
         items: $.model.items.filter(item => !removed.includes(item.id)),
         ...(removed.includes($.model.selected) ? { selected: '', detail: null } : {}),
       }),
-    ClearedPicks: $ => $.evolve({ picked: [], menu: null, menuText: '' }),
+    ClearedPicks: $ => $.evolve({ picked: [], menu: null, menuText: '', startPicked: false }),
     MenuOpened: ($, { kind }) => step($, openMenu($.model, kind)),
     MenuClosed: $ => $.evolve({ menu: null, menuText: '' }),
     MenuTyped: ($, { value }) => $.evolve({ menuText: value }),
     MenuChose: ($, { value }) => step($, chooseFromMenu($.model, value)),
     DisplayToggled: $ => $.evolve({ display: !$.model.display, overflow: false }),
     DumpDrafted: ($, { value }) => $.evolve({ dump: value }),
-    // The draft clears at once and the composer closes; a refused capture names its reason in the board's error line.
-    Dumped: $ =>
-      $.model.dump.trim() === ''
+    // The project stays for the next draft, as the destination does, until the person picks another or clears it.
+    CaptureProjectChose: ($, { project }) => $.evolve({ dumpProject: project }),
+    // Keep the destination for the next draft; a refused capture names its reason in the board's error line.
+    CaptureRefused: ($, { text, message }) =>
+      $.evolve({
+        busy: false,
+        error: message,
+        ...($.model.dump === '' ? { dump: text } : { refused: [...$.model.refused, text] }),
+      }),
+    RestoreDraft: $ => {
+      const [first, ...rest] = $.model.refused
+      return first === undefined
         ? $
-        : $.evolve({ dump: '', busy: true, capture: null, captureAsk: $.model.captureAsk === 'open' ? 'release' : $.model.captureAsk }).run(
-            CaptureItems.make({ text: $.model.dump.trim(), status: $.model.capture ?? '' }),
-            // Over the board the composer closes as it sends: the focus goes back to New, not to the page.
-            ...($.model.capture === null ? [] : [focusNew]),
+        : $.evolve({ dump: first, refused: $.model.dump === '' ? rest : [...rest, $.model.dump] }).run(
+            HtmlCommand.focus(ComposerField, () => BacklogMessage.Focused()),
+          )
+    },
+    Dumped: $ =>
+      $.model.busy || $.model.dump.trim() === ''
+        ? $
+        : $.evolve({ dump: '', busy: true, captureAsk: $.model.captureAsk === 'open' ? 'release' : $.model.captureAsk }).run(
+            CaptureItems.make({ text: $.model.dump.trim(), status: destination($.model), project: $.model.dumpProject }),
+            HtmlCommand.focus(ComposerField, () => BacklogMessage.Focused()),
           ),
   },
   subscriptions: ({ model }) => [
@@ -3532,6 +3825,7 @@ export const Backlog = BacklogNoDeps.pipe(
       ReadPicture.layer,
       CommentItem.layer,
       StartItem.layer,
+      StartPicked.layer,
       ReconcileBoard.layer,
       SuggestTitle.layer,
       WriteItems.layer,

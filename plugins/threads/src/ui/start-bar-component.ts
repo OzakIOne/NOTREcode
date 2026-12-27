@@ -39,32 +39,69 @@ const StartOptions = Schema.Struct({
 const decodeOptions = Schema.decodeUnknownEffect(StartOptions)
 const ServerLink = Schema.Struct({ name: Schema.String, status: Schema.String })
 const decodeServers = Schema.decodeUnknownEffect(Schema.Struct({ servers: Schema.Array(ServerLink) }))
-const FleetHost = Schema.Struct({ id: Schema.String, name: Schema.String, connected: Schema.Boolean, status: Schema.String, paused: Schema.Boolean })
+const FleetHost = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  connected: Schema.Boolean,
+  status: Schema.String,
+  paused: Schema.Boolean,
+  slots: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  outstanding: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  freeMemoryBytes: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+})
 const decodeFleetHosts = Schema.decodeUnknownEffect(Schema.Struct({ hosts: Schema.Array(FleetHost) }))
 const HostEntry = Schema.Struct({
-  /** The paired server a thread can start on; a fleet-only host keeps its worker id and stays disabled. */
+  /** The paired server a thread can start on; a fleet-only host keeps its worker id and can be paired. */
   id: Schema.String,
   label: Schema.String,
-  /** Why the row cannot be picked now (`offline`, `online · not paired`), or `''` while it can. */
+  /** Why the row cannot be picked now (`offline`, `connecting`), or `''` while it can. */
   state: Schema.String,
   disabled: Schema.Boolean,
+  /** Requests and streams it holds now; `null` where fleet reported nothing. */
+  busy: Schema.NullOr(Schema.Int),
+  /** Runs it takes at once; `null` where fleet reported nothing. */
+  slots: Schema.NullOr(Schema.Int),
+  /** Free memory in bytes; `null` where fleet measured nothing. */
+  memory: Schema.NullOr(Schema.Number),
+  /** What a person must do before it can host a thread (`pair`), or `''` while it can now. */
+  nextStep: Schema.Literals(['pair', '']),
 })
 type HostEntry = typeof HostEntry.Type
 
 /**
  * Every machine the start bar can name: the paired servers first (picked by their configured name), then the fleet hosts
  * that are not paired with one. A paired server that is offline or redialing stays listed, disabled with its state; a
- * fleet host that is not a paired server stays listed too, disabled with its fleet state, since it cannot host a thread.
+ * fleet host that is not a paired server stays listed too, with the next step that pairs it. Capacity comes from the
+ * fleet host a paired server matches, when fleet reports it at all.
  */
 export const hostChoices = (
   servers: ReadonlyArray<{ readonly name: string; readonly status: string }>,
-  fleetHosts: ReadonlyArray<{ readonly id: string; readonly name: string; readonly connected: boolean; readonly status: string; readonly paused: boolean }>,
+  fleetHosts: ReadonlyArray<{
+    readonly id: string
+    readonly name: string
+    readonly connected: boolean
+    readonly status: string
+    readonly paused: boolean
+    readonly slots?: number | null
+    readonly outstanding?: number | null
+    readonly freeMemoryBytes?: number | null
+  }>,
 ): ReadonlyArray<HostEntry> => {
   const matches = (server: string, host: (typeof fleetHosts)[number]) =>
     host.id.toLowerCase() === server.toLowerCase() || (host.name !== '' && host.name.toLowerCase() === server.toLowerCase())
   const paired = servers.map(server => {
     const state = server.status === 'offline' || server.status === 'connecting' ? server.status : ''
-    return { id: server.name, label: server.name, state, disabled: state !== '' }
+    const fleet = fleetHosts.find(host => matches(server.name, host))
+    return {
+      id: server.name,
+      label: server.name,
+      state,
+      disabled: state !== '',
+      busy: fleet?.outstanding ?? null,
+      slots: fleet?.slots ?? null,
+      memory: fleet?.freeMemoryBytes ?? null,
+      nextStep: '' as const,
+    }
   })
   const fleet = fleetHosts
     .filter(host => !servers.some(server => matches(server.name, host)))
@@ -72,7 +109,11 @@ export const hostChoices = (
       id: host.id,
       label: host.name === '' ? host.id : host.name,
       state: `${host.paused && host.status !== 'offline' ? 'paused' : host.status} · not paired`,
-      disabled: true,
+      disabled: false,
+      busy: host.outstanding ?? null,
+      slots: host.slots ?? null,
+      memory: host.freeMemoryBytes ?? null,
+      nextStep: 'pair' as const,
     }))
   return [...paired, ...fleet]
 }
@@ -89,6 +130,11 @@ const StartBarProps = Schema.Struct({
   pending: Schema.NullOr(Schema.Struct({ name: Schema.String, failed: Schema.Boolean })),
   /** Back from Add a machine…: the bar is drawn with Runs on open. */
   openHost: Schema.Boolean,
+  /**
+   * A phone's New page with `threads.newPageHeading` on: its two choosers are bordered 44 px controls, and the default
+   * works choice leaves the row for the page's ⋯ menu.
+   */
+  newPage: Schema.optionalKey(Schema.Boolean),
 })
 
 export const StartBarEvents = UiSchema.TaggedEnum({
@@ -98,8 +144,8 @@ export const StartBarEvents = UiSchema.TaggedEnum({
   /** An existing workspace or worktree: the thread works in that checkout, as if it were the chosen folder. */
   ChoseFolder: { project: Schema.String },
   ChoseHost: { host: Schema.String },
-  /** Add a machine…: the page opens the guided pairing (`page.composer.machine.add`). */
-  RequestedAddMachine: {},
+  /** Add a machine…: the page opens the guided pairing (`page.composer.machine.add`), named when a fleet host was picked. */
+  RequestedAddMachine: { name: Schema.String },
   /** Runs on closed or picked: a Back that reopened it is answered. */
   AnsweredHost: {},
 })
@@ -165,6 +211,9 @@ export const loadHostChoices = (client: typeof KernelClient.Service) =>
             readonly connected: boolean
             readonly status: string
             readonly paused: boolean
+            readonly slots?: number | null
+            readonly outstanding?: number | null
+            readonly freeMemoryBytes?: number | null
           }> => [],
         ),
       ),
@@ -201,6 +250,41 @@ export class Remember extends Command.Service<Remember>()('start-bar/Remember', 
   )
 }
 
+const chipBase = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 0.75,
+  maxWidth: '240px',
+  height: '28px',
+  paddingInline: 1,
+  borderWidth: 0,
+  borderStyle: 'solid',
+  borderRadius: 'md',
+  backgroundColor: 'transparent',
+  color: 'fg-muted',
+  font: 'inherit',
+  fontSize: 'sm',
+  cursor: 'pointer',
+  _hover: { backgroundColor: 'bg-hover', color: 'fg' },
+  _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
+  phone: { height: '44px', maxWidth: '180px' },
+} as const
+
+/** The New page's chooser on a phone: a bordered 44 px control, a raised surface and 13 px medium text. */
+const newPageChipBase = {
+  ...chipBase,
+  height: '44px',
+  minWidth: 0,
+  paddingInline: 1.5,
+  borderWidth: '1px',
+  borderColor: 'border',
+  backgroundColor: 'bg-raised',
+  boxShadow: 'raised',
+  color: 'fg',
+  fontWeight: 'medium',
+  phone: { height: '44px', maxWidth: '180px' },
+} as const
+
 const styles = {
   // Its chips are the start row's own items: the row wraps or scrolls them with the folder chip.
   bar: css.class({ display: 'contents' }),
@@ -211,24 +295,10 @@ const styles = {
     '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
   }),
   failedDot: css.class({ backgroundColor: 'danger' }),
-  chip: css.class({
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 0.75,
-    maxWidth: '240px',
-    height: '28px',
-    paddingInline: 1,
-    border: 0,
-    borderRadius: 'md',
-    backgroundColor: 'transparent',
-    color: 'fg-muted',
-    font: 'inherit',
-    fontSize: 'sm',
-    cursor: 'pointer',
-    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { height: '44px', maxWidth: '180px' },
-  }),
+  chip: css.class(chipBase),
+  newPageChip: css.class(newPageChipBase),
+  /** The default "In the folder" choice out of the row: the page's ⋯ menu opens it. */
+  newPageChipHidden: css.class({ display: 'none' }),
   quiet: css.class({ cursor: 'default', _hover: { backgroundColor: 'transparent', color: 'fg-muted' } }),
   positioner: css.class({
     margin: 0,
@@ -350,6 +420,41 @@ const styles = {
   lead: css.class({ marginTop: 0.25 }),
   note: css.class({ margin: 0, paddingInline: 1.25, paddingBlock: 0.75, color: 'fg-subtle', fontSize: 'xs' }),
   error: css.class({ margin: 0, paddingInline: 1.25, paddingBlock: 0.75, color: 'danger-ink', fontSize: 'sm' }),
+  suggestion: css.class({
+    flexBasis: '100%',
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 0.5,
+    minWidth: 0,
+    paddingInline: 1,
+    paddingBlock: 0.5,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'md',
+    backgroundColor: 'bg-raised',
+    color: 'fg',
+    fontSize: 'sm',
+  }),
+  suggestionText: css.class({ flex: '1 1 12rem', minWidth: 0 }),
+  suggestionAction: css.class({
+    flex: 'none',
+    minHeight: '28px',
+    paddingInline: 0.75,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    color: 'fg',
+    font: 'inherit',
+    fontSize: 'sm',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-hover' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    phone: { minHeight: '44px' },
+  }),
 }
 
 const StartBarModel = Schema.Struct({
@@ -420,6 +525,18 @@ const whereRows = (model: StartBarModel, props: typeof StartBarProps.Type): Read
   return [...(matches(inFolder.label, project) ? [inFolder] : []), ...workspaces, ...bases]
 }
 
+const gb = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(bytes < 10 * 1024 ** 3 ? 1 : 0)} GB`
+
+/** Capacity words a machine row reads: `Online, 0 of 8 slots busy, 41 GB memory free`, or `?` where fleet gave nothing. */
+const hostMeta = (entry: HostEntry) => {
+  if (entry.nextStep === 'pair') return `${entry.state} · Pair it`
+  if (entry.state === 'offline') return 'Offline'
+  if (entry.state === 'connecting') return 'Connecting'
+  const slots = entry.busy === null || entry.slots === null ? 'slots ?' : `${entry.busy} of ${entry.slots} slots busy`
+  const memory = entry.memory === null ? 'memory ?' : `${gb(entry.memory)} memory free`
+  return `Online, ${slots}, ${memory}`
+}
+
 const hostRows = (model: StartBarModel, props: typeof StartBarProps.Type): ReadonlyArray<Row> => [
   { value: 'host:', label: 'This machine', section: 'Runs on', selected: props.host === '', disabled: false },
   ...model.hosts.map(host => ({
@@ -427,7 +544,7 @@ const hostRows = (model: StartBarModel, props: typeof StartBarProps.Type): Reado
     label: host.label,
     section: 'Runs on',
     selected: props.host === host.id,
-    meta: host.state,
+    meta: hostMeta(host),
     disabled: host.disabled,
   })),
 ]
@@ -473,10 +590,18 @@ export const StartBarNoDeps = StartBarDef.make({
     Typed: ($, { value }) => $.evolve({ query: value }),
     FilteredRefs: ($, { refs }) => $.evolve({ refs }),
     Picked: ($, { value }) => {
-      if (value === addMachineValue) return $.evolve({ hostOpen: false }).emit(StartBarEvents.AnsweredHost()).emit(StartBarEvents.RequestedAddMachine())
+      if (value === addMachineValue)
+        return $.evolve({ hostOpen: false })
+          .emit(StartBarEvents.AnsweredHost())
+          .emit(StartBarEvents.RequestedAddMachine({ name: '' }))
       if (value.startsWith('host:')) {
         const host = value.slice('host:'.length)
-        if ($.model.hosts.some(entry => entry.id === host && entry.disabled)) return $
+        const entry = $.model.hosts.find(candidate => candidate.id === host)
+        if (entry?.nextStep === 'pair')
+          return $.evolve({ hostOpen: false })
+            .emit(StartBarEvents.AnsweredHost())
+            .emit(StartBarEvents.RequestedAddMachine({ name: entry.label }))
+        if (entry?.disabled === true) return $
         return $.evolve({ hostOpen: false })
           .run(HtmlCommand.focus(HostChip, () => StartBarMessage.Focused()))
           .emit(StartBarEvents.AnsweredHost())
@@ -556,15 +681,18 @@ export const StartBarNoDeps = StartBarDef.make({
         .on('mousedown', StartBarMessage.FilteredRefs({ refs: scope }), { preventDefault: true })
         .on('click', StartBarMessage.FilteredRefs({ refs: scope }))
         .children(label)
+    const whereHidden = props.newPage === true && props.mode === 'folder'
     const where =
       vcs === null
-        ? h.span
-            .attr('id', `${props.id}-where`)
-            .attr('data-start-where', 'folder')
-            .attr('data-tip', 'Not a repository: the thread works in the folder')
-            .attr('data-tip-side', 'top')
-            .class(classes(styles.chip, styles.quiet))
-            .children(h.span.class(iconMasks.folder).attr('aria-hidden', 'true'), h.span.class(truncate).children('In the folder'))
+        ? props.newPage === true
+          ? null
+          : h.span
+              .attr('id', `${props.id}-where`)
+              .attr('data-start-where', 'folder')
+              .attr('data-tip', 'Not a repository: the thread works in the folder')
+              .attr('data-tip-side', 'top')
+              .class(classes(styles.chip, styles.quiet))
+              .children(h.span.class(iconMasks.folder).attr('aria-hidden', 'true'), h.span.class(truncate).children('In the folder'))
         : Combobox(h, {
             key: 'start-where',
             props: {
@@ -602,7 +730,8 @@ export const StartBarNoDeps = StartBarDef.make({
                   .attr('data-start-where', props.mode)
                   .attr('data-tip', props.mode === 'workspace' ? 'The thread gets its own workspace' : 'The thread edits the folder itself')
                   .attr('data-tip-side', 'top')
-                  .class(styles.chip)
+                  .attr('hidden', whereHidden ? '' : undefined)
+                  .class(props.newPage === true ? (whereHidden ? styles.newPageChipHidden : styles.newPageChip) : styles.chip)
                   .children(
                     h.span.class(props.mode === 'workspace' ? iconMasks.folderPlus : iconMasks.folder).attr('aria-hidden', 'true'),
                     h.span.class(truncate).children(whereLabel),
@@ -654,7 +783,7 @@ export const StartBarNoDeps = StartBarDef.make({
       .attr('data-start-host', props.host === '' ? 'local' : props.host)
       .attr('data-tip', 'The machine the thread runs on')
       .attr('data-tip-side', 'top')
-      .class(styles.chip)
+      .class(props.newPage === true ? styles.newPageChip : styles.chip)
       .ref(HostChip)
       .attr('data-start-pending', pending === null ? undefined : pending.failed ? 'failed' : 'connecting')
       // A refusal opens the form again with its words under the fields; otherwise the chip opens Runs on.
@@ -737,7 +866,38 @@ export const StartBarNoDeps = StartBarDef.make({
           ),
       })
     const host = h.span.children(hostChip, model.hostOpen && hostMenu())
-    return h.span.class(styles.bar).attr('id', props.id).attr('data-part', 'start-bar').children(where, host)
+    // An offline chosen machine would swallow the text: say it is offline and name a machine free right now.
+    const chosen = props.host === '' ? undefined : model.hosts.find(entry => entry.id === props.host)
+    const offline = chosen?.state === 'offline' ? chosen : undefined
+    const free = model.hosts.find(entry => !entry.disabled && entry.nextStep === '' && entry.busy !== null && entry.slots !== null && entry.busy < entry.slots)
+    const freeLabel = free?.label ?? 'This machine'
+    const suggestion =
+      offline === undefined
+        ? null
+        : h.div
+            .attr('data-start-offline', offline.id)
+            .attr('role', 'status')
+            .class(styles.suggestion)
+            .children(
+              h.span
+                .class(styles.suggestionText)
+                .children(
+                  `${offline.label} is offline. Your text is kept. ${free === undefined ? 'You can start it on this machine.' : `${free.label} is free right now.`}`,
+                ),
+              h.button
+                .attr('type', 'button')
+                .attr('data-start-use-host', free?.id ?? 'local')
+                .class(styles.suggestionAction)
+                .on('click', StartBarMessage.Picked({ value: free === undefined ? 'host:' : `host:${free.id}` }))
+                .children(`Use ${freeLabel}`),
+              h.button
+                .attr('type', 'button')
+                .attr('data-start-pick-host', '')
+                .class(styles.suggestionAction)
+                .on('click', StartBarMessage.ToggledHost({ open: true }))
+                .children('Pick a machine'),
+            )
+    return h.span.class(styles.bar).attr('id', props.id).attr('data-part', 'start-bar').children(where, host, suggestion)
   },
 })
 

@@ -27,7 +27,8 @@ import type { ContributionDomain, RuntimeSources } from './sources.ts'
 const steering = (sources: RuntimeSources): ReadonlyArray<Contribution> => [
   contribute(agentSteer).around({
     name: sources.definition.id,
-    band: 'policy',
+    // Inside the loop's `policy` check of whose words the running turn may take.
+    band: 'default',
     wrap: next => input =>
       Effect.gen(function* () {
         const kernel = yield* Kernel

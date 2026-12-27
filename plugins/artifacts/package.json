@@ -11,7 +11,9 @@
     "./http-mount": "./src/http-mount.ts",
     "./image": "./src/image.ts",
     "./local-source": "./src/local-source.ts",
+    "./node": "./src/node.ts",
     "./options": "./src/options.ts",
+    "./sniff": "./src/sniff.ts",
     "./ui-metadata": "./src/ui-metadata.ts",
     "./ui/deliverables": "./src/ui/deliverables.ts",
     "./ui/file-card": "./src/ui/file-card.ts",
@@ -44,6 +46,9 @@
   },
   "notrecode": {
     "id": "artifacts",
+    "extends": [
+      "./sniff"
+    ],
     "mounts": [
       {
         "prefix": "/artifacts/",

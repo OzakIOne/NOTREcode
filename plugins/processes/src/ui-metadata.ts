@@ -41,6 +41,21 @@ export const portsChip = {
 } satisfies UiContribution
 
 /**
+ * "Open in preview" on a review card (`review.card.actions`): opens this review's thread in the preview panel, so a
+ * person deciding on the review can try what it built. After code-viewer's See diff.
+ */
+export const previewReviewAction = {
+  _tag: 'SlotItem',
+  plugin: 'processes',
+  slot: 'review.card.actions',
+  id: 'processes.open-preview',
+  title: 'Open in preview',
+  icon: 'monitor',
+  rank: 200,
+  source: { _tag: 'Island', module: '@notrecode/processes/ui/preview-action' },
+} satisfies UiContribution
+
+/**
  * DSH's process rows in the stack above the composer (owner round 6, r6-img4/5): one card per process the thread started
  * that still runs, with its command, how long it has run, its output and Stop. In `thread.composer.dock` right under the
  * turn's Working row (`core:live`, 100) and above the subagents (120) and the goal (200).

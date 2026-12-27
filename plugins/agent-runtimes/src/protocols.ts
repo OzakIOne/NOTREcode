@@ -5,6 +5,7 @@ import type { ExternalEvent } from '@notrecode/agent-runtime-contracts/events'
 import { claudeCodeProtocolId, codexProtocolId, opencodeAgentId } from '@notrecode/agent-runtime-contracts/ids'
 import type {
   ExternalImage,
+  ExternalPermissionAsk,
   ExternalPermissionPrompt,
   ExternalProtocol,
   ExternalProtocolArgs,
@@ -21,9 +22,9 @@ import { copilotProtocol } from './protocol-copilot.ts'
 import { opencodeProtocol } from './protocol-opencode.ts'
 import { piProtocol } from './protocol-pi.ts'
 import { vibeProtocol } from './protocol-vibe.ts'
-import { codexFailureMessage } from './codex-failure.ts'
-import { jsonOf, short } from './protocol-lines.ts'
-import { Spend } from './spend.ts'
+import { codexEvents, decodeCodexLine } from '@notrecode/agent-runtime-contracts/codex-lines'
+import { jsonOf, short } from '@notrecode/agent-runtime-contracts/protocol-lines'
+import { McpForm, McpFormSchema } from './mcp-form.ts'
 import { cliAnswerWords } from '@notrecode/agent-runtime-contracts/protocol'
 import { cliActivity, codexToolViews } from './tool-views.ts'
 
@@ -437,7 +438,8 @@ const claudeEvents = (line: string): Option.Option<ReadonlyArray<ExternalEvent>>
       const result: Extract<ExternalEvent, { readonly _tag: 'ToolResult' }> = {
         _tag: 'ToolResult',
         callId: block.tool_use_id,
-        output: stopped && typeof output === 'object' && output !== null && !Array.isArray(output) ? { ...output, status: 'interrupted' } : output,
+        // The CLI's own text is an instruction to its model, and holds nothing of what the command had printed.
+        output: stopped ? { text: 'Stopped. Claude did not keep what this command had printed.', status: 'interrupted' } : output,
         isError: block.is_error ?? false,
       }
       events.push(parent === null ? result : { _tag: 'Subagent', parent, activity: result })
@@ -521,139 +523,6 @@ const claudeEvents = (line: string): Option.Option<ReadonlyArray<ExternalEvent>>
   const interrupted = value.terminal_reason?.startsWith('aborted') === true
   if (value.is_error && !interrupted) events.push({ _tag: 'Failure', message: short(value.result ?? 'the Claude Code result reported an error', 2_000) })
   return Option.some(events)
-}
-
-const codexUsage = Schema.Struct({
-  input_tokens: Schema.Number,
-  cached_input_tokens: Schema.optionalKey(Schema.Number),
-  /** Part of `input_tokens`, like the cached reads; older CLIs leave it out. */
-  cache_write_input_tokens: Schema.optionalKey(Schema.Number),
-  output_tokens: Schema.Number,
-  reasoning_output_tokens: Schema.optionalKey(Schema.Number),
-})
-
-const codexItem = Schema.Union([
-  Schema.Struct({ id: Schema.String, type: Schema.Literal('agent_message'), text: Schema.String }),
-  Schema.Struct({ id: Schema.String, type: Schema.Literal('reasoning'), text: Schema.String }),
-  Schema.Struct({
-    id: Schema.String,
-    type: Schema.Literal('command_execution'),
-    command: Schema.String,
-    aggregated_output: Schema.optionalKey(Schema.NullOr(Schema.String)),
-    exit_code: Schema.optionalKey(Schema.NullOr(Schema.Number)),
-    status: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  }),
-  Schema.Struct({
-    id: Schema.String,
-    type: Schema.Literal('file_change'),
-    changes: Schema.Json,
-    status: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  }),
-  Schema.Struct({
-    id: Schema.String,
-    type: Schema.Literal('mcp_tool_call'),
-    server: Schema.String,
-    tool: Schema.String,
-    arguments: Schema.optionalKey(Schema.Json),
-    result: Schema.optionalKey(Schema.Json),
-    error: Schema.optionalKey(Schema.Json),
-    status: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  }),
-  Schema.Struct({
-    id: Schema.String,
-    type: Schema.Literal('web_search'),
-    query: Schema.optionalKey(Schema.String),
-  }),
-])
-
-const CodexLine = Schema.Union([
-  Schema.Struct({ type: Schema.Literal('thread.started'), thread_id: Schema.String }),
-  Schema.Struct({ type: Schema.Literal('turn.completed'), usage: codexUsage }),
-  Schema.Struct({ type: Schema.Literal('turn.failed'), error: Schema.Struct({ message: Schema.String }) }),
-  Schema.Struct({ type: Schema.Literal('error'), message: Schema.String }),
-  Schema.Struct({
-    type: Schema.Literal('item.completed'),
-    item: codexItem,
-  }),
-  // Of a started item only a tool is read, for the time it runs: its row comes with the completed item.
-  Schema.Struct({
-    type: Schema.Literal('item.started'),
-    item: Schema.Struct({ id: Schema.String, type: Schema.Literals(['command_execution', 'file_change', 'mcp_tool_call', 'web_search']) }),
-  }),
-])
-const decodeCodexLine = Schema.decodeUnknownOption(CodexLine)
-
-const codexEvents = (line: string): Option.Option<ReadonlyArray<ExternalEvent>> => {
-  const parsed = jsonOf(line)
-  if (Option.isNone(parsed)) return Option.none()
-  const decoded = decodeCodexLine(parsed.value)
-  if (Option.isNone(decoded)) return Option.none()
-  const value = decoded.value
-  if (value.type === 'thread.started') return Option.some([{ _tag: 'Session', sessionId: value.thread_id }])
-  if (value.type === 'turn.failed') return Option.some([{ _tag: 'Failure', message: short(codexFailureMessage(value.error.message), 2_000) }])
-  if (value.type === 'error') return Option.some([{ _tag: 'Failure', message: short(codexFailureMessage(value.message), 2_000) }])
-  // The session's spend so far, not this turn's: `codex exec resume` reports the earlier turns again (recorded, 0.174).
-  if (value.type === 'turn.completed')
-    return Option.some([
-      {
-        _tag: 'Usage',
-        provider: codexProtocolId,
-        model: null,
-        inputTokens: Math.trunc(value.usage.input_tokens),
-        outputTokens: Math.trunc(value.usage.output_tokens),
-        cachedTokens: Math.trunc(value.usage.cached_input_tokens ?? 0),
-        ...Spend.cacheWrites(value.usage.cache_write_input_tokens),
-        costMicros: 0,
-        ledger: 'session',
-        time: { _tag: 'ToolsMarked' },
-      },
-    ])
-  if (value.type === 'item.started') return Option.some([{ _tag: 'ToolClock', callId: value.item.id, running: true }])
-  // Only completed items become messages: started/updated would duplicate the call and the result.
-  const item = value.item
-  if (item.type === 'agent_message') return Option.some([{ _tag: 'Text', text: item.text }])
-  if (item.type === 'reasoning') return Option.some([{ _tag: 'Reasoning', text: item.text }])
-  const ended: ExternalEvent = { _tag: 'ToolClock', callId: item.id, running: false }
-  if (item.type === 'command_execution')
-    return Option.some([
-      { _tag: 'ToolCall', callId: item.id, tool: 'shell', input: { command: item.command } },
-      {
-        _tag: 'ToolResult',
-        callId: item.id,
-        output: {
-          output: item.aggregated_output ?? null,
-          exitCode: item.exit_code ?? null,
-          status: item.status ?? null,
-        },
-        isError: item.exit_code !== undefined && item.exit_code !== null && item.exit_code !== 0,
-      },
-      ended,
-    ])
-  if (item.type === 'file_change')
-    return Option.some([
-      { _tag: 'ToolCall', callId: item.id, tool: 'file_change', input: { changes: item.changes } },
-      { _tag: 'ToolResult', callId: item.id, output: { status: item.status ?? null }, isError: item.status === 'failed' },
-      ended,
-    ])
-  if (item.type === 'mcp_tool_call')
-    return Option.some([
-      {
-        _tag: 'ToolCall',
-        callId: item.id,
-        tool: `${item.server}/${item.tool}`,
-        input: item.arguments ?? null,
-      },
-      {
-        _tag: 'ToolResult',
-        callId: item.id,
-        output: { result: item.result ?? null, error: item.error ?? null, status: item.status ?? null },
-        // Codex writes `"error": null` on every call that succeeded.
-        isError: (item.error !== undefined && item.error !== null) || item.status === 'failed',
-      },
-      ended,
-    ])
-  if (item.type === 'web_search') return Option.some([{ _tag: 'ToolCall', callId: item.id, tool: 'web_search', input: { query: item.query ?? null } }, ended])
-  return Option.some([])
 }
 
 /**
@@ -835,6 +704,34 @@ const ClaudePermissionAsk = Schema.Struct({
 })
 const decodeClaudePermissionAsk = Schema.decodeUnknownOption(ClaudePermissionAsk)
 
+/** A form or a link an MCP server asks a person about, as Claude Code passes it on (recorded, claude 2.1.354). */
+const ClaudeElicitation = Schema.Struct({
+  mcp_server_name: Schema.optionalKey(Schema.String),
+  message: Schema.optionalKey(Schema.String),
+  mode: Schema.optionalKey(Schema.String),
+  requested_schema: Schema.optionalKey(McpFormSchema),
+})
+const decodeClaudeElicitation = Schema.decodeUnknownOption(ClaudeElicitation)
+const decodeClaudeElicitationAsk = Schema.decodeUnknownOption(
+  Schema.Struct({
+    type: Schema.Literal('control_request'),
+    request_id: Schema.String,
+    request: Schema.StructWithRest(Schema.Struct({ subtype: Schema.Literal('elicitation') }), [Schema.Record(Schema.String, Schema.Json)]),
+  }),
+)
+/** The form an elicitation carries; one that opens a link has none, and neither has one this protocol cannot read. */
+const claudeFormOf = (input: Schema.Json) =>
+  Option.map(
+    Option.filter(decodeClaudeElicitation(input), request => request.mode !== 'url'),
+    request => ({ server: request.mcp_server_name ?? 'an MCP server', message: request.message, schema: request.requested_schema }),
+  )
+/** Without `content` on a decline: Codex wants it null, Claude Code 2.1.354 passes a decline with null on as `cancel`. */
+const claudeElicitationAnswer = (asked: ExternalPermissionAsk, { action, content }: ReturnType<typeof McpForm.answer>) =>
+  `${JSON.stringify({
+    type: 'control_response',
+    response: { subtype: 'success', request_id: asked.id, response: content === null ? { action } : { action, content } },
+  })}\n`
+
 const ClaudeQuestionOption = Schema.Struct({
   label: Schema.String,
   description: Schema.optionalKey(Schema.String),
@@ -861,58 +758,81 @@ const ClaudeTurnLine = Schema.Struct({ type: Schema.String, subtype: Schema.opti
 const decodeClaudeTurnLine = Schema.decodeUnknownOption(ClaudeTurnLine)
 
 /**
- * Asks over stdin (the Agent SDK's `canUseTool`): each `can_use_tool` request is answered with `allow` and the input it
+ * Asks over stdin (the Agent SDK's `canUseTool` and `onElicitation`): each `can_use_tool` request is answered with `allow` and the input it
  * asked about, or `deny` and the reason it carries. The turn ends at a result with no background subagent left: one still
  * running makes the CLI print another result once it is done.
  */
 const claudePermissionPrompt: ExternalPermissionPrompt = {
-  request: line =>
-    Option.map(Option.flatMap(jsonOf(line), decodeClaudePermissionAsk), asked => ({
+  request: line => {
+    const json = jsonOf(line)
+    const permission = Option.map(Option.flatMap(json, decodeClaudePermissionAsk), (asked): ExternalPermissionAsk => ({
       id: asked.request_id,
       callId: asked.request.tool_use_id ?? asked.request_id,
       tool: asked.request.tool_name,
       input: asked.request.input,
-    })),
+    }))
+
+    return Option.orElse(permission, () =>
+      Option.map(Option.flatMap(json, decodeClaudeElicitationAsk), asked => ({
+        id: asked.request_id,
+        callId: asked.request_id,
+        tool: 'elicitation',
+        input: asked.request,
+        form: true as const,
+      })),
+    )
+  },
+  // A form is never allowed: only the person's own words fill it (`answerQuestion`), so every other answer declines it.
   answer: (asked, answer) =>
-    `${JSON.stringify({
-      type: 'control_response',
-      response: {
-        subtype: 'success',
-        request_id: asked.id,
-        response: answer.behavior === 'allow' ? { behavior: 'allow', updatedInput: asked.input } : { behavior: 'deny', message: answer.message },
-      },
-    })}\n`,
+    asked.form === true
+      ? claudeElicitationAnswer(asked, McpForm.declined)
+      : `${JSON.stringify({
+          type: 'control_response',
+          response: {
+            subtype: 'success',
+            request_id: asked.id,
+            response: answer.behavior === 'allow' ? { behavior: 'allow', updatedInput: asked.input } : { behavior: 'deny', message: answer.message },
+          },
+        })}\n`,
+  waitingCall: asked => (asked.form === true ? Option.getOrUndefined(Option.map(claudeFormOf(asked.input), McpForm.waitingCall)) : undefined),
   // Claude Code's AskUserQuestion rides the same permission channel: its questions become one notrecode form, and the
   // allow reply carries the answers map the CLI hands back to the model (keyed by question text, comma-joined).
   question: asked =>
-    asked.tool !== 'AskUserQuestion'
-      ? Option.none()
-      : Option.map(claudeQuestionsOf(asked.input), questions => ({
-          questions: questions.flatMap(question =>
-            question.question.trim() === ''
-              ? []
-              : [
-                  {
-                    question: question.question,
-                    ...(question.header === undefined || question.header === '' ? {} : { header: question.header }),
-                    options: (question.options ?? []).flatMap(option =>
-                      option.label === ''
-                        ? []
-                        : [
-                            {
-                              label: option.label,
-                              ...(option.description === undefined || option.description === '' ? {} : { description: option.description }),
-                              ...(option.preview === undefined ? {} : { preview: option.preview }),
-                            },
-                          ],
-                    ),
-                    multiSelect: question.multiSelect === true,
-                    allowCustom: true,
-                  },
-                ],
-          ),
-        })),
+    asked.form === true
+      ? Option.map(Option.flatMap(claudeFormOf(asked.input), McpForm.question), question => ({ questions: [question] }))
+      : asked.tool !== 'AskUserQuestion'
+        ? Option.none()
+        : Option.map(claudeQuestionsOf(asked.input), questions => ({
+            questions: questions.flatMap(question =>
+              question.question.trim() === ''
+                ? []
+                : [
+                    {
+                      question: question.question,
+                      ...(question.header === undefined || question.header === '' ? {} : { header: question.header }),
+                      options: (question.options ?? []).flatMap(option =>
+                        option.label === ''
+                          ? []
+                          : [
+                              {
+                                label: option.label,
+                                ...(option.description === undefined || option.description === '' ? {} : { description: option.description }),
+                                ...(option.preview === undefined ? {} : { preview: option.preview }),
+                              },
+                            ],
+                      ),
+                      multiSelect: question.multiSelect === true,
+                      allowCustom: true,
+                    },
+                  ],
+            ),
+          })),
   answerQuestion: (asked, answers) => {
+    if (asked.form === true)
+      return claudeElicitationAnswer(
+        asked,
+        Option.match(claudeFormOf(asked.input), { onNone: () => McpForm.declined, onSome: form => McpForm.answer(form, answers[0]) }),
+      )
     const questions = Option.getOrElse(claudeQuestionsOf(asked.input), () => [])
     const answersByQuestion: Record<string, string> = {}
     // Blank questions are dropped when asked, so their answers are dropped with them in the same order.
@@ -956,7 +876,7 @@ export const claudeCodeProtocol: ExternalProtocol = {
   id: claudeCodeProtocolId,
   binary: 'claude',
   // The versions of the recorded sessions in test/fixtures/claude-live (claude-live-captures.test.ts keeps them equal).
-  testedVersions: ['2.1.314', '2.1.332', '2.1.346'],
+  testedVersions: ['2.1.314', '2.1.332', '2.1.346', '2.1.354'],
   defaultModel: 'claude-code',
   efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
   args: claudeArgs,
@@ -1147,12 +1067,13 @@ const codexArgsOf = (input: ExternalProtocolArgs) => [
   ...(input.sessionId === null ? [] : ['resume', input.sessionId]),
   // `-i` takes several values and would swallow the prompt: one `--image=<file>` each, after `resume`, which has its own.
   ...(input.images ?? []).map(image => `--image=${image.path}`),
+  ...(input.prompt.startsWith('-') ? ['--'] : []),
   input.prompt,
 ]
 
 /**
  * `codex exec --json --skip-git-repo-check [--sandbox read-only | --sandbox workspace-write --add-dir <store> |
- * --dangerously-bypass-approvals-and-sandbox] [--model <id>] [resume <s>] [--image=<file>…] <prompt>`, no stdin.
+ * --dangerously-bypass-approvals-and-sandbox] [--model <id>] [resume <s>] [--image=<file>…] [--] <prompt>`.
  */
 export const codexProtocol: ExternalProtocol = {
   id: codexProtocolId,
@@ -1163,7 +1084,8 @@ export const codexProtocol: ExternalProtocol = {
   defaultModel: 'codex',
   args: codexArgs,
   appendsInstructions: true,
-  stdin: () => null,
+  // Even after --, Codex treats a lone dash as a request to read the prompt from stdin.
+  stdin: prompt => (prompt === '-' ? prompt : null),
   images: true,
   parseLine: codexEvents,
   // A turn's answer is its `turn.completed` line: a CLI that exits cleanly before it lost the turn.

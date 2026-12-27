@@ -253,6 +253,8 @@ const toEntry = Effect.fn('to entry')(function* (row: Row) {
 })
 
 export interface EntryFilter {
+  /** The start of an entry's id. */
+  readonly id?: string | undefined
   readonly thread?: string | undefined
   readonly target?: string | undefined
   readonly status?: ReadonlyArray<IntegrationStatus> | undefined
@@ -385,19 +387,20 @@ export const makeEntryStore = (sql: SqlClient.SqlClient) => {
 
   const get = (id: string) => Effect.map(read(sql`SELECT * FROM integration_entries WHERE id = ${id}`), rows => rows[0])
 
-  /**
-   * The entries whose id starts with `prefix`, oldest first. The pattern is literal (a uuid has no `%`/`_`, and an
-   * escaped one still does not), so a caller cannot widen it.
-   */
+  /** The pattern is literal (a uuid has no `%`/`_`, and an escaped one still does not), so a caller cannot widen it. */
+  const idStartsWith = (prefix: string) => sql`id LIKE ${`${prefix.replace(/[\\%_]/g, match => `\\${match}`)}%`} ESCAPE '\\'`
+
+  /** The entries whose id starts with `prefix`, oldest first. */
   const matching = (prefix: string) =>
     read(
-      sql`SELECT * FROM integration_entries WHERE id LIKE ${`${prefix.replace(/[\\%_]/g, match => `\\${match}`)}%`} ESCAPE '\\'
+      sql`SELECT * FROM integration_entries WHERE ${idStartsWith(prefix)}
         ORDER BY enqueued_at, rowid LIMIT 10`,
     )
 
   const list = (filter: EntryFilter) =>
     read(
       sql`SELECT * FROM integration_entries WHERE ${sql.and([
+        ...(filter.id === undefined ? [] : [idStartsWith(filter.id)]),
         ...(filter.thread === undefined ? [] : [sql`thread = ${filter.thread}`]),
         ...(filter.target === undefined ? [] : [sql`target = ${filter.target}`]),
         ...(filter.status === undefined ? [] : [sql.in('status', filter.status)]),

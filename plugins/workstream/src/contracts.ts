@@ -95,6 +95,7 @@ const CheckIssue = Schema.Struct({
     'duplicate-id',
     'dangling-workstream',
     'dangling-phase',
+    'ids-without-header',
     'phase-in-another-workstream',
     'bad-link',
     'unknown-id',
@@ -118,7 +119,11 @@ export const ThreadNode = Schema.Struct({
   linkedAt: Schema.Int,
 })
 
+/** Where a link found its node: the project's own files, or `main` when they do not hold it (a checkout behind main). */
+const LinkSource = Schema.Literals(['checkout', 'main'])
+
 export const ThreadWork = Schema.Struct({ threadId: Schema.String, nodes: Schema.Array(ThreadNode) })
+
 export type ThreadWork = typeof ThreadWork.Type
 
 export class WorkstreamFailure extends Schema.TaggedError<WorkstreamFailure>()('WorkstreamFailure', {
@@ -176,13 +181,32 @@ const Nodes = Schema.NonEmptyArray(WorkId)
   .check(Schema.isMaxLength(50))
   .annotate({ description: 'Ids of workstreams, phases, plans or checklist items (`^id`).' })
 
+/** A thread's links after a write, and where each of the ids just linked was found. */
+const LinkedWork = Schema.Struct({ ...ThreadWork.fields, sources: Schema.Array(Schema.Struct({ id: WorkId, source: LinkSource })) })
+
 export const workstreamLink = defineOperation({
   id: 'workstream.link',
   kind: 'mutation',
   description:
-    'Record that a thread works on these workstreams, phases, plans or items (a thread may work on several at once). Each id must be held by a work file of the repository; an id already linked keeps its first time. It changes nothing but these links. Runs only when the user asked, or when the agent starts work it was given on these nodes.',
+    'Record that a thread works on these workstreams, phases, plans or items (a thread may work on several at once). Each id must be held by a work file of the repository; an id already linked keeps its first time. An id missing from the files of the project is looked up on `main`; `sources` says where each was found. It changes nothing but these links. Runs only when the user asked, or when the agent starts work it was given on these nodes.',
   input: Schema.Struct({ threadId: ThreadId, nodes: Nodes, root: Root }),
-  output: ThreadWork,
+  output: LinkedWork,
+  error: WorkstreamFailure,
+})
+
+export const workstreamStart = defineOperation({
+  id: 'workstream.start',
+  kind: 'mutation',
+  description:
+    'Start a thread on work: create one thread in the project, titled after the first node, and link it to these workstreams, phases, plans, items or asks. Nothing is created when an id is unknown; when the link fails, the new thread is archived and named. The thread holds no message and no agent starts until somebody sends one, and nobody is invited to it. Runs only when the user asked.',
+  input: Schema.Struct({
+    nodes: Nodes,
+    root: Root,
+    title: Schema.optionalKey(
+      Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200)).annotate({ description: "The thread's title. Default: the first node's title." }),
+    ),
+  }),
+  output: Schema.Struct({ ...LinkedWork.fields, title: Schema.String }),
   error: WorkstreamFailure,
 })
 
@@ -363,6 +387,8 @@ const AskView = Schema.Struct({
   text: Schema.String,
   /** The line's title, its roadmap status mark stripped: what a channel prints. */
   title: Schema.String,
+  /** What the ask is about, added by `workstream.asks.subject`: not the person's words. */
+  subject: Schema.NullOr(Schema.String),
   state: AskState,
   seen: Schema.NullOr(Schema.String),
   answer: Schema.NullOr(Schema.String),
@@ -479,6 +505,9 @@ const CaptureView = Schema.Struct({
   ),
   /** The asks this call linked to the thread the messages came from. */
   linked: Schema.Array(WorkId),
+  decided: Schema.Array(WorkId).annotate({
+    description: 'Open asks a question answered in these messages is linked to: `apply: true` moves each to `decided` with that message as its `answer:`.',
+  }),
 })
 
 export const workstreamAsksClose = defineOperation({
@@ -539,11 +568,31 @@ export const workstreamAsksMerge = defineOperation({
   error: WorkstreamFailure,
 })
 
+/** One short line that fits between the double quotes of its mark. The length comes last: a description lands on the last check, and the flag help reads it only there. */
+export const AskSubject = Schema.Trimmed.check(Schema.isPattern(/^[^"\r\n]*$/u), Schema.isMaxLength(80))
+
+export const workstreamAsksSubject = defineOperation({
+  id: 'workstream.asks.subject',
+  kind: 'mutation',
+  description:
+    'Say in a few words what a vague ask is about ("is this fixed now?" → the save button): writes only its `subject:`, which every list shows after the person\'s own words and apart from them; their words, the state, the message and the links never change. An empty subject takes it off again. `workstream.history` records it and `workstream.restore` undoes it. Previews unless `apply: true`. Runs only when the user asked.',
+  input: Schema.Struct({
+    root: Root,
+    id: WorkId.annotate({ description: 'The ask: the `^id` on its line.' }),
+    subject: AskSubject.annotate({
+      description: 'What it is about, on one line: at most 80 characters, no double quotes. Empty clears it.',
+    }),
+    apply: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Write the change; without it, nothing changes.' })),
+  }),
+  output: Schema.Struct({ applied: Schema.Boolean, ask: AskView }),
+  error: WorkstreamFailure,
+})
+
 export const workstreamAsksCapture = defineOperation({
   id: 'workstream.asks.capture',
   kind: 'mutation',
   description:
-    "Propose asks from what a person wrote: with no `messages` it reads the thread itself (`thread`, default the calling one), only the messages a person sent, never an agent's mail, and `read` says which ones and whether each was answered; so `apply: true` alone records the newest one in one call. One ask per bullet or sentence, state open, `seen:` set, annotations first, and a proposal that paraphrases a live ask keeping that ask's id in `dupe:` so it is not counted twice. A preview writes nothing; with `apply: true` it appends the new lines to the captured asks file in the installation's data directory (outside the checkout, so an installed checkout stays clean for `installation.update`), or to `path` when given, skipping an ask the work files already hold, and reports each written line; it also links every one of these asks, new or already held, to the thread the messages are from, so that thread's work shows them. `workstream.asks.export` copies captured asks into the repository's plans. The agent reply names the ids and the person's annotation on it is the confirmation. Runs only when the user asked, or when a turn read new owner messages.",
+    "Propose asks from what a person wrote: with no `messages` it reads the thread itself (`thread`, default the calling one), only the messages a person sent, never an agent's mail, and `read` says which ones and whether each was answered; so `apply: true` alone records the newest one in one call. One ask per bullet or sentence, state open, `seen:` set, annotations first. An answer to a question card is no ask: only words the person typed beside a choice can be one, and an open ask the question is linked to moves to `decided`. A proposal that paraphrases a live ask keeps that ask's id in `dupe:` so it is not counted twice. A preview writes nothing; with `apply: true` it appends the new lines to the captured asks file in the installation's data directory (outside the checkout, so an installed checkout stays clean for `installation.update`), or to `path` when given, skipping an ask the work files already hold, and reports each written line; it also links every one of these asks, new or already held, to the thread the messages are from, so that thread's work shows them. `workstream.asks.export` copies captured asks into the repository's plans. The agent reply names the ids and the person's annotation on it is the confirmation. Runs only when the user asked, or when a turn read new owner messages.",
   input: Schema.Struct({
     root: Root,
     messages: Schema.optionalKey(
@@ -652,6 +701,9 @@ export const BoardRow = Schema.Struct({
   text: Schema.String,
   /** The line's words before its first ` — `, without the leading bold status or any Markdown mark: what a row shows. */
   title: Schema.String,
+  /** An ask whose title also says what it is about, in its two parts: the person's own words, and the added `about`, which a view shows apart. */
+  words: Schema.optionalKey(Schema.String),
+  about: Schema.optionalKey(Schema.String),
   /** The whole line as a person reads it, the leading status and every Markdown mark dropped and the author's where kept: the sheet's description under its properties. */
   note: Schema.String,
   /** The author's own status, the leading bold word in sentence case (`**IN FLIGHT**` → `In flight`); null when none. It stages the row, never shows beside the stage. */
@@ -933,7 +985,7 @@ export const workstreamRestore = defineOperation({
   id: 'workstream.restore',
   kind: 'mutation',
   description:
-    "Put one changed field of a work item or ask back to its value before a change `workstream.history` lists (its `id`): an ask's state, words, answer, reason, duplicate or revisions, or an item's status word or box. The old value is written into the work file as a new edit, never by rewriting history, and the restore is itself recorded. Previews unless `apply: true` (the golden rule: a destructive call without its opt-in changes nothing), refuses a field that changed again since, and refuses an agent caller. Runs only when the user asked.",
+    "Put one changed field of a work item or ask back to its value before a change `workstream.history` lists (its `id`): an ask's state, words, answer, reason, subject, duplicate or revisions, or an item's status word or box. The old value is written into the work file as a new edit, never by rewriting history, and the restore is itself recorded. Previews unless `apply: true` (the golden rule: a destructive call without its opt-in changes nothing), refuses a field that changed again since, and refuses an agent caller. Runs only when the user asked.",
   input: Schema.Struct({
     root: Root,
     change: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)).annotate({
@@ -1055,6 +1107,7 @@ export const operations = [
   workstreamChangelog,
   workstreamCheck,
   workstreamLink,
+  workstreamStart,
   workstreamUnlink,
   workstreamThread,
   workstreamAsksGet,
@@ -1068,4 +1121,5 @@ export const operations = [
   workstreamAsksClose,
   workstreamItemsMove,
   workstreamAsksMerge,
+  workstreamAsksSubject,
 ] as const

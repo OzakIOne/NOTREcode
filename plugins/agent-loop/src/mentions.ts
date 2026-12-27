@@ -219,6 +219,8 @@ const storedSnapshot = Effect.fnUntraced(function* (messageId: string) {
   return stored[0]?.block
 })
 
+const encodeCopies = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))))
+
 const copiedSnapshot = Effect.fnUntraced(function* (copied: NonNullable<MentioningMessage['copied']>) {
   for (const messageId of yield* ForkOrigins.sourceMessages(copied)) {
     const block = yield* storedSnapshot(messageId)
@@ -243,6 +245,22 @@ const resolvedMentions = Effect.fn('mentions for message')(function* (input: Men
       ON CONFLICT(message_id) DO NOTHING`.pipe(Effect.ignore)
 
   return block
+})
+
+/**
+ * Copies the snapshots of a thread that is being deleted to the ids the same messages have in its forks. One a fork made
+ * itself stays. Answers how many it copied.
+ */
+export const copySnapshots = Effect.fn('mention snapshots copy')(function* (copies: ReadonlyArray<{ readonly from: string; readonly to: string }>) {
+  const sql = Option.getOrUndefined(yield* Effect.serviceOption(SqlClient.SqlClient))
+  if (sql === undefined) return 0
+  const copied = yield* sql`INSERT INTO prompt_mention_snapshots (message_id, block, created_at)
+    SELECT json_extract(copy.value, '$[1]'), kept.block, kept.created_at
+    FROM json_each(${encodeCopies(copies.map(copy => [copy.from, copy.to] as const))}) AS copy
+    CROSS JOIN prompt_mention_snapshots AS kept ON kept.message_id = json_extract(copy.value, '$[0]')
+    WHERE true ON CONFLICT(message_id) DO NOTHING RETURNING message_id`
+
+  return copied.length
 })
 
 /**

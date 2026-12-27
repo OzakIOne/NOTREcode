@@ -128,6 +128,8 @@ describe('a setting that holds a model, a secret or an account declares it (x-ki
         'secret-sharing: ownerMachine.secrets[].secrets',
         // A switch: whether to read DSH's stored keys, not a credential.
         'ai-accounts: dshCredentials',
+        // A switch: whether a row draws the logo of the model's maker, not a model.
+        'threads: listDisplay.modelLogos',
         // A switch: whether the judge turn may decide what the rules leave open, not a model.
         'decide: rules.modelFallback',
         // A switch: whether purify asks a judge about its residue notes, not a model id (the route it asks is

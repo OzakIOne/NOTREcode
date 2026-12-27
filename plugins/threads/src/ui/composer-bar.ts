@@ -3,6 +3,7 @@ import { classes, phoneTargets, srOnly } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
 import { scopedId } from '@notrecode/web-plugin/id-scope'
 import { iconMasks } from '@notrecode/web-plugin/icons'
+import { viewer } from '@notrecode/web-plugin/viewer'
 import { ThreadViewMessage, type ThreadViewModel, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 
 /**
@@ -36,11 +37,27 @@ const roundBase = {
   '&:disabled': { cursor: 'default', transform: 'none' },
   phone: { width: '44px', height: '44px' },
   touch: { width: '44px', height: '44px' },
+  // Under either phone setting Send and Stop draw a 36 px square centred in their 44 px target; the ::after keeps the
+  // whole 44 px as the hit area and the states keep the tone's own colours.
+  ':is([data-phone-header="project"], [data-new-page-choosers]) &': {
+    '&:is([id^="send"], [id^="interrupt"])': {
+      position: 'relative',
+      minWidth: '36px',
+      minHeight: '36px',
+      width: '36px',
+      height: '36px',
+      margin: 0.5,
+      borderRadius: 'md',
+      '&::after': { content: '""', position: 'absolute', inset: '-4px' },
+    },
+  },
 } as const
 
 const styles = {
   seat: css.class({ display: 'inline-flex', flex: 'none' }),
   ghost: css.class(roundBase, { borderColor: 'border-strong', color: 'fg', _hover: { backgroundColor: 'bg-hover' }, '&:disabled': { opacity: 0.5 } }),
+  // Stop from its press until the turn settles: the same seat, its word folding to the icon on a phone, where the note says it.
+  stopping: css.class(roundBase, { borderColor: 'border-strong', cursor: 'default', _active: { transform: 'none' } }),
   // Stop once the turn ran on past it: the same seat in the danger ink, its words folding to the icon on a phone as Answer's do.
   force: css.class(roundBase, { borderColor: 'danger', color: 'danger-ink', _hover: { backgroundColor: 'bg-hover' }, '&:disabled': { opacity: 0.5 } }),
   // The other ways to send while a turn runs: a keyboard has Alt+Enter and Mod+Enter, so only a touch screen (or a
@@ -72,6 +89,9 @@ const styles = {
     touch: { width: '44px', paddingInline: 0 },
   }),
   sendWord: css.class({ phone: { display: 'none' }, touch: { display: 'none' } }),
+  note: css.class({ margin: 0, paddingInline: 1.5, paddingBottom: 0.5, color: 'fg-muted', fontSize: 'sm' }),
+  // A desk reads the word on the button itself.
+  notePhone: css.class({ display: 'none', phone: { display: 'block' }, touch: { display: 'block' } }),
 }
 
 interface ButtonSpec {
@@ -84,7 +104,7 @@ interface ButtonSpec {
   readonly words?: string
   /** null submits the composer's form: the composer decides whether the draft answers the waiting question. */
   readonly message: ThreadViewMessage | null
-  /** The composer is still reading the files the draft carries: the seat says so and holds the press (`held`). */
+  /** The press is being worked on (files still read, a turn stopping): the button says so, and another press adds nothing. */
   readonly busy?: boolean
 }
 
@@ -122,6 +142,33 @@ const queueLabel = (model: ThreadViewModel) => {
 /** Words written while a turn works: Stop, Steer and Queue stand side by side on a phone, and the model chip gives them its name's room. */
 const drawsEverySend = (model: ThreadViewModel) => model.busy && !model.answerWait && model.answering === '' && model.draft.trim() !== ''
 
+/** The turn's Stop as the page keeps it: null until it is pressed, `force` once the turn ran on past it. */
+const pressedStop = (model: ThreadViewModel) => (model.busy && model.stopping !== null && model.stopping.runId === model.runId ? model.stopping : null)
+
+/**
+ * The line above the composer's controls while a turn is asked to stop: a phone's row has no room for the button's word,
+ * and no pointer to read a tooltip. Once Force stop is offered it says, on every width, what a press ends and what it
+ * leaves: the background commands by name (`agent.backgroundCommands`), or that there may be some until those are read. A guest may not force a stop, so their line says who can.
+ */
+const stopNote = <M>(h: Html.H<M>, model: ThreadViewModel) => {
+  const pressed = pressedStop(model)
+  if (pressed === null) return null
+  const { also } = pressed
+  const agent = model.agent.id === '' ? model.threadAgent : model.agent.id
+  const external = agent !== '' && !model.profiles.includes(agent)
+  return h.p
+    .class(classes(styles.note, !pressed.force && styles.notePhone))
+    .attr('data-part', 'stop-note')
+    .attr('role', 'status')
+    .children(
+      !pressed.force
+        ? 'Stopping…'
+        : viewer.guest()
+          ? 'Still stopping. Ask the thread’s owner to force it.'
+          : `${external ? 'The command is still running. ' : ''}Force stop ends this turn${also === null ? " and the thread's background commands." : `. ${also}`.trimEnd()}`,
+    )
+}
+
 /**
  * One seat at the row's end, whatever the run is doing: Send while idle, Stop on a busy empty draft, Steer once a busy
  * draft holds text, with Stop and the other way to send beside it. The seat never moves, so the hand that pressed Send finds Stop in
@@ -133,8 +180,10 @@ const send = <M>(h: Html.H<M>, model: ThreadViewModel, wrap: (message: ThreadVie
   const preparing = model.preparing > 0
   // A press waits for the read it caught up with: the seat names what it is waiting for, and sends when it is ready.
   const spoken = (label: string) => (preparing ? 'Preparing your files…' : label)
-  // A turn still running past its Stop (it never reached a step boundary) gets Force stop in the same place.
-  const forced = model.stopping !== null && model.stopping.force && model.stopping.runId === model.runId
+  // A turn still running past its Stop (it never reached a step boundary) gets Force stop in the same place, but for a guest.
+  const pressed = pressedStop(model)
+  const forced = pressed?.force === true && !viewer.guest()
+  const stopping = pressed !== null && !forced
   const stop: ButtonSpec = forced
     ? {
         id: 'interrupt',
@@ -145,16 +194,29 @@ const send = <M>(h: Html.H<M>, model: ThreadViewModel, wrap: (message: ThreadVie
         disabled: noRun,
         message: ThreadViewMessage.ForceStop(),
       }
-    : {
-        id: 'interrupt',
-        // A turn in line has not started: stopping it takes it out of the line, and it never runs.
-        label: model.stopping !== null ? 'Stopping…' : model.place === null ? 'Stop' : 'Leave the line',
-        icon: iconMasks.stop,
-        tone: styles.ghost,
-        // Pressed before the turn has its id, the press is kept until it has one.
-        disabled: noRun && model.stopping !== null,
-        message: ThreadViewMessage.Interrupt(),
-      }
+    : stopping
+      ? {
+          id: 'interrupt',
+          label: 'Stopping…',
+          words: 'Stopping…',
+          busy: true,
+          icon: iconMasks.stop,
+          tone: styles.stopping,
+          disabled: noRun,
+          message: ThreadViewMessage.Interrupt(),
+        }
+      : {
+          id: 'interrupt',
+          // A turn in line has not started: stopping it takes it out of the line, and it never runs.
+          label: model.place === null ? 'Stop' : 'Leave the line',
+          icon: iconMasks.stop,
+          tone: styles.ghost,
+          // Pressed before the turn has its id, the press is kept until it has one.
+          disabled: false,
+          message: ThreadViewMessage.Interrupt(),
+        }
+  // Beside a draft a desk leaves Stop to the keyboard; once pressed, what it does stays in sight.
+  const besideDraft = pressed === null ? { ...stop, tone: styles.alternative } : stop
   // The one right seat (W10): a real box whose right edge never moves, holding the control the draft asks for now.
   const seat = (spec: ButtonSpec) =>
     h.span
@@ -192,7 +254,7 @@ const send = <M>(h: Html.H<M>, model: ThreadViewModel, wrap: (message: ThreadVie
   if (model.answerWait || model.answering !== '') {
     const answers = { ...queue, label: model.answering === '' ? 'Send after the answer' : `Answer ${model.answering}` }
     return [
-      ...(model.answerWait ? [] : [iconButton(h, forced ? stop : { ...stop, tone: styles.alternative }, wrap)]),
+      ...(model.answerWait ? [] : [iconButton(h, besideDraft, wrap)]),
       seat({
         ...answers,
         id: 'send',
@@ -213,13 +275,12 @@ const send = <M>(h: Html.H<M>, model: ThreadViewModel, wrap: (message: ThreadVie
     disabled: noRun,
     message: ThreadViewMessage.SubmittedNow(),
   }
-  return [
-    iconButton(h, forced ? stop : { ...stop, tone: styles.alternative }, wrap),
-    iconButton(h, queues ? steer : queue, wrap),
-    // Holding Cmd/Ctrl over a queueing seat previews the steer it sends, and releasing it restores Queue. With no turn to
-    // steer yet, that press queues too.
-    seat(queues && model.modifierHeld && !noRun ? { ...steer, id: 'send', tone: styles.send } : queues ? queue : steer),
-  ]
+  // Holding Cmd/Ctrl over a queueing seat previews the steer it sends, and releasing it restores Queue. With no turn to
+  // steer yet, that press queues too.
+  const sends = seat(queues && model.modifierHeld && !noRun ? { ...steer, id: 'send', tone: styles.send } : queues ? queue : steer)
+  // A turn that is stopping takes no steer: its word has the room of the other ways to send.
+  if (stopping) return [iconButton(h, stop, wrap), sends]
+  return [iconButton(h, besideDraft, wrap), iconButton(h, queues ? steer : queue, wrap), sends]
 }
 
-export const ComposerBar = { drawsEverySend, send, queueLabel }
+export const ComposerBar = { drawsEverySend, send, stopNote, queueLabel }

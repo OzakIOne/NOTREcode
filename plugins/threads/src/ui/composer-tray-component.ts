@@ -5,7 +5,7 @@ import { css } from '@notrecode/design/css'
 import { classes } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { textShimmer, textShimmerInk } from '@notrecode/web-plugin/text-shimmer'
-import { type Arriving, Attachments, PickedFile, type Pending } from '@notrecode/threads/web/attachments'
+import { Arriving, Attachments, PickedFile, Pending } from '@notrecode/threads/web/attachments'
 import { ComposerFacts, composerChannels } from '@notrecode/threads/web/composer-facts'
 import { ImageDraft } from '@notrecode/threads/web/image-draft'
 
@@ -251,11 +251,28 @@ export const ComposerTray = TrayDef.make({
   },
 })
 
-export const attachmentTray = <M>(
-  h: Html.H<M>,
-  facts: Pick<ComposerFacts, 'scope' | 'pending' | 'arriving' | 'draft'>,
-  send: (event: typeof ComposerTrayMessage.Type) => M,
-) => {
+const AnswerTrayProps = Schema.Struct({ scope: Schema.String, pending: Schema.Array(Pending), arriving: Schema.Array(Arriving), draft: Schema.String })
+
+const AnswerTrayDef = Html.component({
+  name: 'AnswerTray',
+  props: AnswerTrayProps,
+  model: Schema.Null,
+  message: ComposerTrayEvents,
+  events: ComposerTrayEvents,
+})
+
+/** The same tray over the files of an answer (`answer-files.ts`), which hands them over instead of a panel's channel. */
+export const AnswerTray = AnswerTrayDef.make({
+  init: () => null,
+  update: {
+    RemovedFile: ($, { index }) => $.emit(ComposerTrayEvents.RemovedFile({ index })),
+    RemovedArriving: ($, { file }) => $.emit(ComposerTrayEvents.RemovedArriving({ file })),
+    OpenedPending: ($, { index }) => $.emit(ComposerTrayEvents.OpenedPending({ index })),
+  },
+  view: h => attachmentTray(h, h.props, event => event),
+})
+
+const attachmentTray = <M>(h: Html.H<M>, facts: typeof AnswerTrayProps.Type, send: (event: typeof ComposerTrayEvents.Type) => M) => {
   const id = (base: string) => (facts.scope === '' ? base : `${base}--${facts.scope}`)
   const card = (file: Pending, index: number, arriving?: Arriving) => {
     // The image a file holds keeps the number its `@Image` token names, so a chip and its token always agree.
@@ -272,7 +289,7 @@ export const attachmentTray = <M>(
         .class(style)
         .attr('data-part', 'tray-remove')
         .attr('aria-label', `Remove ${file.name}`)
-        .on('click', send(arriving === undefined ? ComposerTrayMessage.RemovedFile({ index }) : ComposerTrayMessage.RemovedArriving({ file: arriving.file })))
+        .on('click', send(arriving === undefined ? ComposerTrayEvents.RemovedFile({ index }) : ComposerTrayEvents.RemovedArriving({ file: arriving.file })))
         .children(h.span.attr('aria-hidden', 'true').children('×'))
     /** Each file says itself that it is not ready: one line for the whole box left the others looking ready. */
     const preparing = (words: string, sweep = textShimmer) => h.span.class(sweep).attr('data-shimmer', '').attr('data-part', 'file-state').children(words)
@@ -291,7 +308,7 @@ export const attachmentTray = <M>(
             .class(styles.thumbnail)
             .attr('aria-label', named === '' ? `Open Image ${number}` : `Open Image ${number}, ${named}`)
             .attr('disabled', arriving === undefined ? undefined : '')
-            .on('click', send(ComposerTrayMessage.OpenedPending({ index })))
+            .on('click', send(ComposerTrayEvents.OpenedPending({ index })))
             .children(
               arriving === undefined
                 ? h.img.class(styles.image).attr('src', file.dataUrl).attr('alt', '')

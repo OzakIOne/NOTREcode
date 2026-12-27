@@ -2,7 +2,8 @@
 import { assert, describe, it } from '@effect/vitest'
 import { ThreadPanelMessage, ThreadPanelPart } from '@notrecode/threads/web/thread-panel-part'
 import { ThreadViewMessage, type ThreadViewModel, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
-import { Effect } from 'effect'
+import { viewer } from '@notrecode/web-plugin/viewer'
+import { Effect, Option } from 'effect'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
 import { loadShellActions } from '../src/web/views/palette.ts'
 import { bootModel } from './fixtures/shell-root.ts'
@@ -22,10 +23,16 @@ describe('page.run.forcestop', () => {
         return action.run({ m: ShellMessage, model: { ...bootModel(), currentPanel: 'p1', threads: { p1: tab } }, correlationId: '', input: {} })
       }
       assert.isString(call(null))
-      assert.isString(call({ runId: 'run-1', force: false }))
-      assert.deepStrictEqual(call({ runId: 'run-1', force: true }), [
+      assert.isString(call({ runId: 'run-1', force: false, also: null }))
+      assert.deepStrictEqual(call({ runId: 'run-1', force: true, also: null }), [
         ShellMessage.GotThreadsMessage({ key: 'p1', message: ThreadPanelMessage.GotThreadViewMessage({ message: ThreadViewMessage.ForceStop() }) }),
       ])
+
+      const before = viewer.participant
+      yield* Effect.sync(() => {
+        viewer.participant = Option.some('guest:inv:1')
+        assert.strictEqual(call({ runId: 'run-1', force: true, also: null }), 'A guest may not force a stop: ask the thread’s owner to press Force stop.')
+      }).pipe(Effect.ensuring(Effect.sync(() => (viewer.participant = before))))
     }),
   )
 })

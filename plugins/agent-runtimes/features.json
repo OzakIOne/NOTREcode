@@ -267,6 +267,25 @@
       ]
     },
     {
+      "id": "codex-own-tools",
+      "title": "Codex agents that ask before acting can use NOTREcode's tools",
+      "summary": "In a Codex thread that asks, a NOTREcode tool that only reads runs at once and one that changes something waits on NOTREcode's own card. Tools of every other MCP server are asked about by Codex as before.",
+      "surfaces": ["agent"],
+      "operations": [],
+      "proof": [
+        {
+          "kind": "system",
+          "file": "plugins/agent-runtimes/test/codex-own-server.system.test.ts",
+          "test": "a no on the card refuses the call and nothing is done"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-runtimes/test/codex-own-server.test.ts",
+          "test": "goes in whole when the thread opens or resumes, and leaves the question to NOTREcode"
+        }
+      ]
+    },
+    {
       "id": "only-reads-running",
       "title": "A turn that started before its thread only reads is listed until it ended",
       "summary": "A Claude Code or Codex turn keeps the rights its CLI started with. Its journal says whether it started held to reading, so `agent.onlyReads` lists a turn that did not, and a command it left running as long as its session reports it.",

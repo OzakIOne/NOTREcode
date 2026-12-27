@@ -135,12 +135,17 @@ export const loadImage = Effect.fn('image load')(function* (
     readonly seq?: number
     /** The address read before no longer answers: read another. */
     readonly fresh?: boolean
+    /**
+     * The bytes themselves, for a save: a browser saves a link of the page's own origin and follows any other address
+     * instead, so a picture of another origin's server is read here rather than pointed at.
+     */
+    readonly as?: 'bytes'
   },
 ): Effect.fn.Return<string, unknown> {
   if (input.uri.startsWith('artifact:')) {
     const id = input.uri.slice('artifact:'.length)
     const base = viewer.artifactBase
-    if (base !== null) {
+    if (base !== null && input.as !== 'bytes') {
       const key = `${base}|${id}`
       const known = input.fresh === true ? undefined : addresses.get(key)
       const address = known ?? `${base}${(yield* attachmentReads.of().get(client, { id })).handle.path}`
@@ -170,7 +175,16 @@ export const loadImage = Effect.fn('image load')(function* (
       attachmentReads
         .of()
         .copyNamed(client, { thread: input.threadId, seq, named: input.uri })
-        .pipe(Effect.flatMap(stored => loadImage(client, { uri: stored.uri, threadId: input.threadId, size: input.size }))),
+        .pipe(
+          Effect.flatMap(stored =>
+            loadImage(client, {
+              uri: stored.uri,
+              threadId: input.threadId,
+              size: input.size,
+              ...(input.as === undefined ? {} : { as: input.as }),
+            }),
+          ),
+        ),
     ),
   )
 })

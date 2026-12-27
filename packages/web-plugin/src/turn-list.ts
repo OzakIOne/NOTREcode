@@ -6,8 +6,8 @@ import { Schema } from 'effect'
  * rail draws instead of counting the messages again (one concern, one system: the rail already groups them).
  */
 export const TurnRef = Schema.Struct({
-  /** The timeline row that opened the turn (`msg-<id>`, scoped to its panel): what a jump scrolls to. */
-  elementId: Schema.String,
+  /** The place of the message that opened the turn: what a jump shows (`timeline.message.reveal`), loaded on the page or not. */
+  seq: Schema.Number,
   /** The person's words, one line, clipped, as the rail's card names the turn. */
   title: Schema.String,
   /** The start of what answered it, clipped, `''` while nothing did. */

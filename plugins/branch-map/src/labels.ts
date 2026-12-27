@@ -1,5 +1,5 @@
 /* oxlint-disable antislop/no-export-bag -- the one label-placing seam: the canvas places labels and pills and the tests assert the same geometry helpers by name. */
-import { type Orientation, type Point, rayDirection, type Side, sideDirection } from './layout.ts'
+import { type Layout, type NameExtent, type NameSides, type Orientation, type Point, rayDirection, type Side, sideDirection } from './layout.ts'
 
 /**
  * Where branch names go on screen (the mockup's label pass). A stack's last branch writes its name along its ray past
@@ -123,6 +123,28 @@ export const fitName = (input: { readonly name: string; readonly age: string; re
 
 /** The screen room past the outermost tips that the widest name with its age needs, clear of its tip. */
 export const labelRoomOf = (names: ReadonlyArray<string>) => Math.max(0, ...names.map(name => tipLabelWidth({ name, age: ' 12h' }))) + labelClearance * 2 + 12
+
+/** The room a whole name with its age draws at its widest letters: the estimate `fitName` keeps a level name inside. */
+const wholeNameWidth = (input: { readonly name: string; readonly age: string }) =>
+  [...input.name].length * wideLetter + tipLabelWidth({ name: '', age: input.age })
+
+/**
+ * Every tip and the width of the whole name drawn at it, by the side its name runs to, so the drag limits can size each
+ * side of the map from the same estimate the labels are placed with: live names sit above or left of main, parked ones
+ * below or right, and both run to the newest end of main in landscape.
+ */
+export const nameExtentsOn = (input: { readonly layout: Layout; readonly nameOf: (id: string) => string }): NameSides => {
+  const live: Array<NameExtent> = []
+  const parked: Array<NameExtent> = []
+  const right: Array<NameExtent> = []
+  for (const [id, segment] of input.layout.segments) {
+    const extent = { at: segment.y1, width: wholeNameWidth({ name: input.nameOf(id), age: ' 12h' }) }
+    right.push({ at: segment.x1, width: extent.width })
+    if (segment.side === -1) live.push(extent)
+    else parked.push(extent)
+  }
+  return { live, parked, right }
+}
 
 export const placeLabels = (input: {
   readonly orientation: Orientation

@@ -5,6 +5,7 @@ import { Effect } from 'effect'
 import { viewerGoto, viewerOpen, viewerOperations, viewerWatch } from './contracts.ts'
 import { exposures } from './exposures.ts'
 import { makeRegistry, type RegistryOptions } from './registry.ts'
+import { seeDiffAction } from './review-actions.ts'
 import { viewerUi } from './ui-metadata.ts'
 
 /**
@@ -26,7 +27,7 @@ export const codeViewerPlugin = (options: Partial<RegistryOptions> = {}) =>
         contribute(viewerGoto).impl({ name: 'panels', strength: 'default', run: registry.goto }),
         contribute(viewerWatch).impl({ name: 'panels', strength: 'default', run: registry.watch }),
         exposures,
-        contributeUi({ plugin: 'code-viewer', entries: viewerUi }),
+        contributeUi({ plugin: 'code-viewer', entries: [...viewerUi, seeDiffAction] }),
       ]
     }),
   })

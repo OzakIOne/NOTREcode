@@ -121,6 +121,14 @@ const BudgetCeiling = Schema.Struct({
 })
 const decodeCeilings = Schema.decodeUnknownOption(Schema.Array(BudgetCeiling))
 
+/** What the loop reads of `budgets.get` when no spend is listed: whether this budget has to list one. */
+const CeilingEntry = Schema.Struct({
+  entry: Schema.Struct({
+    budget: Schema.Struct({ scope: Schema.String, subject: Schema.optionalKey(Schema.String), enabled: Schema.optionalKey(Schema.Boolean) }),
+  }),
+})
+const decodeCeilingEntry = Schema.decodeUnknownOption(CeilingEntry)
+
 /** Rendered once as data: `notre improve …`, the TUI and the palette print the same text (dogfooding F19: they printed JSON). */
 const exposures = exposeTools({
   name: 'self-improve',
@@ -355,6 +363,8 @@ export const makeSelfImprovePlugin = (input: SelfImproveOptions = {}) =>
       const recentAuthors = new Map<string, string>()
       const observeMessage = (message: Message) =>
         Effect.gen(function* () {
+          // Mails and wakes come from an automation: one between an agent's answer and the person's reply changes neither.
+          if (message.author.kind !== 'human' && message.author.kind !== 'agent') return
           const previous = recentAuthors.get(message.thread)
           recentAuthors.delete(message.thread)
           recentAuthors.set(message.thread, message.author.kind)
@@ -652,8 +662,17 @@ export const makeSelfImprovePlugin = (input: SelfImproveOptions = {}) =>
             return `retro.budgetId names ${id}, which could not be read (${errorTagOf(failure)}), so the retro did not spend. Check \`notre budgets show ${id}\`, or clear retro.budgetId.`
           }
           const tightest = Option.getOrElse(decodeCeilings(read.success), () => []).toSorted((left, right) => left.remaining - right.remaining)[0]
-          if (tightest === undefined) return undefined
+          if (tightest === undefined) {
+            const known = yield* kernel.invokeEncoded('budgets.get', { id }).pipe(Effect.option)
+            const budget = Option.getOrUndefined(Option.flatMap(known, decodeCeilingEntry))?.entry.budget
+            // A budget with one subject always lists its spend, zero included; one that counts each subject lists none until it is used.
+            const unused = budget !== undefined && (budget.enabled === false || (budget.scope !== 'installation' && budget.subject === undefined))
+            if (unused) return undefined
+
+            return `retro.budgetId names ${id}, whose spend could not be read, so the retro did not spend. Check \`notre budgets show ${id}\`, or clear retro.budgetId.`
+          }
           if (tightest.state !== 'exhausted' && tightest.remaining > 0) return undefined
+
           return `the loop’s budget ${id} has ${tightest.spent} of ${tightest.limit} ${tightest.metric} left this ${tightest.window}: raise it with \`notre budgets set ${id} --limit <n>\`, or point retro.budgetId at another budget.`
         })
 

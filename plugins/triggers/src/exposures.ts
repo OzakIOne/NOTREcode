@@ -109,6 +109,8 @@ export const catalogEntries: ReadonlyArray<Exposure> = [
 
   { _tag: 'Internal', operation: 'triggers.admit', reason: 'guard seam: budgets refuse a trigger fire here' },
 
+  { _tag: 'Internal', operation: 'triggers.wakeWords', reason: 'wording seam: what a wake without a message shows in its thread' },
+
   { _tag: 'Internal', operation: 'triggers.check', reason: 'internal to the triggers plugin: decodes a source config' },
 
   { _tag: 'Internal', operation: 'triggers.webhook', reason: 'one HTTP delivery to a webhook trigger, verified by its signature' },

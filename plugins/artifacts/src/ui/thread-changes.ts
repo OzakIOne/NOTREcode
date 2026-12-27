@@ -1,4 +1,5 @@
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { threadsWatch } from '@notrecode/threads/contracts'
 import { readPerWindow } from '@notrecode/threads/read-per-window'
 import { Effect, Stream } from 'effect'
@@ -21,5 +22,5 @@ export const threadChanges = (thread: string): Stream.Stream<void, never, Kernel
       readPerWindow({ window: refreshWindow }),
       Stream.catch(() => Stream.empty),
     ),
-    Stream.tick(resignEvery).pipe(Stream.drop(1)),
+    PageVisibility.rereads(resignEvery),
   ).pipe(Stream.as(undefined))

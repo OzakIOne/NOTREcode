@@ -26,8 +26,34 @@ const repoRoot = `${import.meta.dirname}/../../..`
 
 /** What the init script keeps on `window` from the document's start; read once the page settled. */
 interface LoadRecord {
-  readonly shifts: Array<{ readonly value: number; readonly at: number; readonly sources: ReadonlyArray<string> }>
+  readonly shifts: Array<{
+    readonly value: number
+    readonly at: number
+    readonly sources: ReadonlyArray<string>
+    readonly around?: string
+    readonly above?: string
+    readonly drawn?: string
+    /** The timeline island and its rows by height, when a load painted it taller for a moment. */
+    readonly island?: string
+  }>
   readonly frames: Array<{ readonly at: number; readonly background: string; readonly scheme: string }>
+  /** The first frame's page: the body's computed margin, how many stylesheets had applied, what `#app` held, the boxes
+   * the frame was laid out as, and the document's scroll. */
+  boot?: {
+    readonly at: number
+    readonly margin: string
+    readonly sheets: number
+    readonly app: number
+    readonly html: string
+    readonly body: string
+    readonly scroll: string
+    readonly documentHeight: number
+    readonly viewportHeight: number
+    readonly placed: string
+    readonly around: string
+    readonly above: string
+    readonly chain: string
+  }
   stop: boolean
 }
 
@@ -48,13 +74,75 @@ interface ShiftSource {
 const recorder = () => {
   const record: LoadRecord = { shifts: [], frames: [], stop: false }
   window.__notreLoad = record
+  // A shifted node named so the failure says which one moved: its own tag, its classes and its data attributes, the
+  // marked ancestor the layout knows it by, and its parent's tag with the height it holds.
   const nameOf = (node: Node | null) => {
     if (!(node instanceof Element)) return node?.nodeName ?? 'gone'
     const marked = node.closest('[id], [data-part], [data-wb-tab], [data-wb-rail], [data-wb-body], [data-wb-group]') ?? node
     const marks = [...marked.attributes].filter(attribute => attribute.name === 'id' || attribute.name.startsWith('data-')).slice(0, 2)
-    return `${node.localName} in ${marks.map(attribute => `${attribute.name}=${attribute.value}`).join(' ')}`
+    const own = [
+      node.localName,
+      ...[...node.classList].slice(0, 3).map(name => `.${name}`),
+      ...[...node.attributes]
+        .filter(attribute => attribute.name.startsWith('data-'))
+        .slice(0, 4)
+        .map(attribute => `[${attribute.name}=${attribute.value}]`),
+    ].join('')
+    const parent = node.parentElement
+    const holds = parent === null ? '' : ` (parent ${parent.localName} ${Math.round(parent.getBoundingClientRect().height)}px)`
+    // `self` when the node is the marked box itself, `inside` when it is a row in it: the two mean different fixes.
+    const where = node === marked ? 'self' : 'inside'
+    return `${where} ${own} in ${marks.map(attribute => `${attribute.name}=${attribute.value}`).join(' ')}${holds}`
   }
   const box = (rect: DOMRectReadOnly) => `${Math.round(rect.x)},${Math.round(rect.y)} ${Math.round(rect.width)}×${Math.round(rect.height)}`
+  /** A box named by what the layout knows it by: its tag, its id or `data-` attribute, its box, and how it flexes. */
+  const describes = (element: Element) => {
+    const named = [...element.attributes].find(attribute => attribute.name === 'id' || attribute.name.startsWith('data-'))
+    const style = getComputedStyle(element)
+    return `${element.localName}${named === undefined ? '' : `[${named.name}=${named.value}]`} ${box(element.getBoundingClientRect())} f${style.flexGrow}/${style.flexShrink}/${style.flexBasis}`
+  }
+  /** The children of the box that holds the conversation: which one takes the room at that instant, and how it flexes. */
+  const childrenOf = (element: Element | null) => (element === null ? 'none' : [...element.children].map(describes).join(' | '))
+  /**
+   * The timeline island and the rows under it, by height alone: a reload paints the island short and then fills it, and
+   * the child that takes the difference (44 to 212 to 191 on a phone) is what the fix has to hold or leave out.
+   */
+  const islandOf = () => {
+    const island = document.querySelector('[data-timeline-island]')
+    if (island === null) return 'none'
+    const tall = (element: Element) => Math.round(element.getBoundingClientRect().height)
+    const rows = (element: Element | null) =>
+      element === null ? 'none' : [...element.children].map(child => `${describes(child).split(' ')[0]} ${tall(child)}`).join(' | ')
+    const messages = island.querySelector('#messages')
+    const row = messages === null ? null : ([...messages.children].find(child => child.id.startsWith('msg-')) ?? null)
+    return `island ${tall(island)}: ${rows(island)} :: messages ${messages === null ? 0 : tall(messages)}: ${rows(messages)} :: row ${row === null ? 0 : tall(row)}: ${rows(row)}`
+  }
+  /** What a body child is laid out in, one first-child step at a time: the margin that a box cannot show is here. */
+  const chainOf = (element: Element | null, depth = 0): ReadonlyArray<string> => {
+    if (element === null || depth > 4) return []
+    const style = getComputedStyle(element)
+    const own = `${describes(element)} m${style.marginTop} p${style.paddingTop} b${style.borderTopWidth} ${style.display}`
+    // A box with padding, a border or a formatting context of its own keeps its child's margin inside.
+    const holds = style.paddingTop !== '0px' || style.borderTopWidth !== '0px' || /^(flex|grid|flow-root|inline-block|table|contents)/u.test(style.display)
+    return holds ? [own] : [own, ...chainOf(element.firstElementChild, depth + 1)]
+  }
+  /** The conversation and the boxes it hangs in, up to the page's body: the one that decides how tall it may be. */
+  const aboveOf = () => {
+    const rows: Array<string> = []
+    let current: Element | null = document.querySelector('[data-part="conversation"]')
+    for (let step = 0; step < 5 && current !== null; step += 1) {
+      rows.push(describes(current))
+      current = current.parentElement
+    }
+    return rows.length === 0 ? 'none' : rows.join(' < ')
+  }
+  /** What the page holds at this instant: whether the panel was drawn at all when a box moved. */
+  const drawnNow = () =>
+    `${document.getElementById('app')?.childElementCount ?? 0} app children, ${document.querySelectorAll('[data-wb-root]').length} drawn roots, ${document.querySelectorAll('[data-part="conversation"]').length} conversations, ${document.querySelectorAll('[data-wb-body]').length} panel bodies`
+  const bodyChain = () =>
+    document.body === null
+      ? 'none'
+      : [...document.body.children].map(child => `${describes(child)} mt${getComputedStyle(child).marginTop} :: ${chainOf(child).join(' > ')}`).join(' || ')
   new PerformanceObserver(list => {
     for (const entry of list.getEntries()) {
       if (!('value' in entry) || typeof entry.value !== 'number') continue
@@ -64,18 +152,48 @@ const recorder = () => {
         value: entry.value,
         at: Math.round(entry.startTime),
         sources: sources.map(source => `${nameOf(source.node)} ${box(source.previousRect)} → ${box(source.currentRect)}`),
+        around: childrenOf(document.querySelector('[data-part="conversation"]')),
+        above: aboveOf(),
+        drawn: drawnNow(),
+        island: islandOf(),
       })
     }
   }).observe({ type: 'layout-shift', buffered: true })
+  const p = () => [...document.body.querySelectorAll('[data-start-empty]')]
+  let first = true
   const frame = () => {
     if (record.stop) return
     const body = document.body
-    if (body !== null)
+    if (body !== null) {
+      // The first frame as the recorder found it: what the page was laid out as before anything it waits for arrived.
+      if (first) {
+        first = false
+        const style = getComputedStyle(body)
+        const root = getComputedStyle(document.documentElement)
+        // The page's start line, when it is drawn: its box and the margin that places it.
+        const start = p()[0]
+        record.boot = {
+          at: Math.round(performance.now()),
+          margin: `body ${style.marginTop} ${style.marginRight} ${style.marginBottom} ${style.marginLeft} pad ${style.paddingTop} border ${style.borderTopWidth}`,
+          sheets: document.styleSheets.length,
+          app: document.getElementById('app')?.childElementCount ?? 0,
+          html: `pad ${root.paddingTop} border ${root.borderTopWidth} ${box(document.documentElement.getBoundingClientRect())}`,
+          body: `offsetTop ${body.offsetTop} ${box(body.getBoundingClientRect())}`,
+          scroll: `${document.scrollingElement?.scrollTop ?? 0}/${document.scrollingElement?.scrollHeight ?? 0} ${document.compatMode} ${body.previousElementSibling?.localName ?? 'none'}`,
+          documentHeight: document.scrollingElement?.scrollHeight ?? 0,
+          viewportHeight: innerHeight,
+          placed: `${style.position} ${style.top} ${style.transform} head ${getComputedStyle(document.head).display} start ${start === undefined ? 'none' : `${box(start.getBoundingClientRect())} ${getComputedStyle(start).marginTop}`}`,
+          around: childrenOf(document.querySelector('[data-part="conversation"]')),
+          above: aboveOf(),
+          chain: bodyChain(),
+        }
+      }
       record.frames.push({
         at: Math.round(performance.now()),
         background: getComputedStyle(body).backgroundColor,
         scheme: document.documentElement.dataset['scheme'] ?? '',
       })
+    }
     requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)
@@ -86,21 +204,78 @@ const settledRecord = (page: Page) =>
   Effect.promise(() =>
     page.evaluate(async () => {
       for (let index = 0; index < 30; index += 1) await new Promise(resolve => requestAnimationFrame(resolve))
-      const record = window.__notreLoad ?? { shifts: [], frames: [], stop: true }
+      const record = window.__notreLoad ?? { shifts: [], frames: [], boot: undefined, stop: true }
       record.stop = true
-      return { shifts: record.shifts, frames: record.frames, settled: getComputedStyle(document.body).backgroundColor }
+      // An absent `boot` stays absent: the record's type takes no explicit undefined.
+      return {
+        shifts: record.shifts,
+        frames: record.frames,
+        ...(record.boot === undefined ? {} : { boot: record.boot }),
+        settled: getComputedStyle(document.body).backgroundColor,
+      }
     }),
   )
 
 const transparent = 'rgba(0, 0, 0, 0)'
 
+/**
+ * What stood around a shift, as its own lines so none is cut short: the conversation's children at the first frame and
+ * at each shift (only the ones whose box changed, so the line that took the room shows), and what each body child is
+ * laid out in, one first-child step at a time.
+ */
+const probe = (record: Pick<LoadRecord, 'shifts' | 'boot'>): ReadonlyArray<string> => {
+  const lines: Array<string> = []
+  if (record.boot !== undefined) {
+    for (const child of record.boot.around.split(' | ')) lines.push(`at the first frame, conversation: ${child}`)
+    for (const child of record.boot.chain.split(' || ')) lines.push(`at the first frame, body: ${child}`)
+  }
+  lines.push(`at the first frame, above the conversation: ${record.boot?.above ?? 'none'}`)
+  let above = record.boot?.above
+  let before = new Map<string, string>()
+  for (const shift of record.shifts) {
+    if (shift.around === undefined) continue
+    const now = new Map(
+      shift.around.split(' | ').map(child => {
+        const [name, ...rest] = child.split(' ')
+        return [name ?? child, rest.join(' ')] as const
+      }),
+    )
+    if (shift.drawn !== undefined) lines.push(`at ${shift.at} ms, drawn: ${shift.drawn}`)
+    // The island's own growth is the phone's biggest move: its rows by height say which child takes the difference.
+    if (shift.island !== undefined && shift.sources.some(source => source.includes('data-timeline-island')))
+      lines.push(`at ${shift.at} ms, island: ${shift.island}`)
+    if (shift.above !== undefined && shift.above !== above) {
+      above = shift.above
+      lines.push(`at ${shift.at} ms, above the conversation: ${shift.above}`)
+    }
+    for (const [name, box] of now) {
+      const was = before.get(name)
+      if (was === box) continue
+      lines.push(`at ${shift.at} ms, conversation: ${name} ${was === undefined ? '' : `was ${was}, `}${box}`)
+    }
+    before = now
+  }
+  return lines
+}
+
 /** What one reload did wrong, in words: the empty list is a steady load. */
-const verdict = (record: Pick<LoadRecord, 'shifts' | 'frames'> & { readonly settled: string }) => {
+const verdict = (record: Pick<LoadRecord, 'shifts' | 'frames' | 'boot'> & { readonly settled: string }) => {
   const problems: Array<string> = []
   const cls = record.shifts.reduce((sum, shift) => sum + shift.value, 0)
-  if (cls > 0.01)
+  const boot =
+    record.boot === undefined
+      ? ''
+      : `first frame: body margin ${record.boot.margin}, ${record.boot.sheets} stylesheet(s), #app ${record.boot.app}, html ${record.boot.html}, body ${record.boot.body}, scroll ${record.boot.scroll}, ${record.boot.placed}; `
+  if (cls > 0.01) problems.push(`${boot}CLS ${cls.toFixed(4)}: ${record.shifts.map(shift => `${shift.value.toFixed(4)} at ${shift.at} ms`).join(' | ')}`)
+  // One line per moved box, so a long name or a deep parent is never cut off by the log's width.
+  for (const shift of record.shifts) for (const source of shift.sources) if (shift.value > 0.0005) problems.push(`at ${shift.at} ms, moved: ${source}`)
+  if (cls > 0.01) problems.push(...probe(record))
+  // A first frame laid out taller than the window means a margin escaped the body: the page then moves up by that much
+  // when the box that carried it goes (`0,8 -> 0,0` was `#app:empty`'s own 8 px, `base.css`).
+  const grown = record.boot === undefined ? 0 : record.boot.documentHeight - record.boot.viewportHeight
+  if (grown > 0)
     problems.push(
-      `CLS ${cls.toFixed(4)}: ${record.shifts.map(shift => `${shift.value.toFixed(4)} at ${shift.at} ms [${shift.sources.join('; ')}]`).join(' | ')}`,
+      `the first frame is ${grown}px taller than the window (${record.boot?.documentHeight} over ${record.boot?.viewportHeight}): a margin escaped the body`,
     )
   const unstyled = record.frames.filter(frame => frame.background === transparent)
   if (unstyled.length > 0) problems.push(`${unstyled.length} unstyled frame(s), first at ${unstyled[0]?.at} ms`)

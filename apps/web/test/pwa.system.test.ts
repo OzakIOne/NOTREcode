@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
-import { openSession, platform, type Viewport } from '@notrecode/web-testing'
+import { goOffline, openSession, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The installable app: the manifest and its icons, the service worker registered and controlling the page, the shell
@@ -51,7 +51,11 @@ describe('installable app (PWA)', () => {
             const script = yield* Effect.promise(() =>
               page.evaluate(() => navigator.serviceWorker.ready.then(registration => registration.active?.scriptURL ?? '')),
             )
-            assert.match(script, /\/sw\.js$/)
+            const worker = new URL(script)
+            assert.strictEqual(worker.pathname, '/sw.js')
+            // One cache per build, named as `public/sw.js` names it from its own address.
+            const build = worker.searchParams.get('build')
+            const cacheName = build === null ? 'notrecode-shell' : `notrecode-shell-${build}`
             // The worker never competes with the first paint: the page registers it only once it has loaded.
             yield* Effect.promise(() =>
               page.addInitScript(() => {
@@ -71,33 +75,23 @@ describe('installable app (PWA)', () => {
             // The cached shell is the page without its secret: no token meta tag, no token value.
             const token = yield* Effect.promise(() => page.locator('meta[name="notrecode-token"]').getAttribute('content'))
             assert.isNotNull(token)
-            yield* Effect.promise(() =>
-              page.waitForFunction(
-                () =>
-                  caches
-                    .open('notrecode-shell')
-                    .then(cache => cache.match('/'))
-                    .then(found => found !== undefined),
-                undefined,
-                {
-                  timeout: 0,
-                },
-              ),
-            )
             const cached = yield* Effect.promise(() =>
-              page.evaluate(() =>
-                caches
-                  .open('notrecode-shell')
-                  .then(cache => cache.match('/'))
-                  .then(found => found?.text() ?? ''),
-              ),
+              // Not `waitForFunction`: it takes the promise an async check returns for a yes, and never waits.
+              page.evaluate(async name => {
+                const cache = await caches.open(name)
+                for (;;) {
+                  const shell = await cache.match('/')
+                  if (shell !== undefined) return shell.text()
+                  await new Promise(resolve => requestAnimationFrame(resolve))
+                }
+              }, cacheName),
             )
             assert.include(cached, 'data-offline-shell')
             assert.notInclude(cached, 'notrecode-token')
             assert.notInclude(cached, token ?? 'no token', 'the transport token is never cached')
 
             // Offline, the shell still starts: the cached page with its offline notice.
-            yield* Effect.promise(() => page.context().setOffline(true))
+            yield* goOffline(page)
             yield* Effect.promise(() => page.reload().catch(() => undefined))
             yield* Effect.promise(() => page.locator('[data-offline-shell]').waitFor({ timeout: 0 }))
             yield* paths.shoot(page, `pwa-${viewport.name}-01-offline.png`)

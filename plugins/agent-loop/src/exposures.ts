@@ -1,4 +1,5 @@
 import type { Exposure } from '@notrecode/runtime-contracts/exposure'
+import { agentTurnAdmits } from '@notrecode/runtime-contracts/turn-admission'
 import { agentContext } from './context-contracts.ts'
 import { agentContextInject } from './context-injection-contracts.ts'
 import { agentMode, agentPlanApprove } from './mode-contracts.ts'
@@ -173,6 +174,14 @@ export const catalogEntries: ReadonlyArray<Exposure> = [
 
   {
     _tag: 'Tool',
+    operation: 'agent.backgroundCommands',
+    render: { _tag: 'Text', lines: ['Force stop ends the turn. {text}'] },
+  },
+
+  { _tag: 'Tool', operation: 'agent.stopBackgroundCommand', render: { _tag: 'Text', lines: ['{text}'] } },
+
+  {
+    _tag: 'Tool',
     operation: 'agent.queue.list',
     render: {
       _tag: 'Text',
@@ -260,6 +269,12 @@ export const catalogEntries: ReadonlyArray<Exposure> = [
     _tag: 'Internal',
     operation: agentWriters.id,
     reason: 'seam: each runtime adds the agents it started without the lock; agent.onlyReads is the exposed read',
+  },
+
+  {
+    _tag: 'Internal',
+    operation: agentTurnAdmits.id,
+    reason: 'seam: the loop and the message queue ask it before a message joins a running turn; membership answers it',
   },
 
   {

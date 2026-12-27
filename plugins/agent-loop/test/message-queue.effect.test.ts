@@ -31,6 +31,7 @@ const queued = (id: string, text: string, heldBy: string | null = null) => ({
   heldBy,
   retryAt: null,
   posted: false,
+  sender: null,
 })
 const three = [queued('q1', 'first'), queued('q2', 'second'), queued('q3', 'third')]
 /** No Send now is on its way and no call runs. */
@@ -776,6 +777,25 @@ describe('the queue in the composer stack', () => {
       answered.expect(pending).toBeAbsent()
       answered.expect(Locator.attr('data-queued')).toHaveCount(1)
       answered.expect(Locator.attr('data-part', 'queue-header')).toHaveText(/1 queued/u)
+    }),
+  )
+
+  // Owner 2026-12-26: a guest's message waits for a turn of its own, and the owner sees whose it is.
+  it.effect('a row somebody else wrote names them, and a person’s own row names nobody', () =>
+    Effect.gen(function* () {
+      const key = Subscription.keyOf('queue', ['t1', 'v1'])
+      const writer = Locator.attr('data-queue-writer')
+      const s = yield* drawn([])
+      const theirs = { ...queued('q1', 'from the guest'), sender: { id: 'guest:inv_t:1', kind: 'human' as const } }
+      const mine = { ...queued('q2', 'from me'), sender: { id: 'local', kind: 'human' as const } }
+      s.subscription(key, QueueMessage.Loaded({ messages: [theirs, mine], paused: false, held: null }))
+        .emitted(read('q1', 'q2'))
+        .expectMount(DragQueued({}))
+      s.expect(writer).toBeAbsent()
+      s.subscription(key, QueueMessage.Named({ writers: { 'guest:inv_t:1': 'Bea' } }))
+      s.expect(Locator.inside(row('q1'), writer)).toHaveText('Bea')
+      s.expect(row('q1')).toHaveAttribute('aria-label', /^Queued 1 of 2, from Bea: from the guest/u)
+      s.expect(Locator.inside(row('q2'), writer)).toBeAbsent()
     }),
   )
 })

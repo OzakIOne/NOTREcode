@@ -222,7 +222,14 @@ const body = (connection: Connection, command: Command, emit: Emit, settings: Co
     EditDraft: (): Effect.Effect<void, unknown> => Effect.void,
     SearchThreads: (command): Effect.Effect<void, unknown> =>
       Effect.flatMap(connection.invoke(threadsSearch, { query: command.query, limit: 20 }), result =>
-        emit({ _tag: 'SearchHits', query: command.query, hits: result.hits, notSearched: result.notSearched ?? [], note: result.note ?? '' }),
+        emit({
+          _tag: 'SearchHits',
+          query: command.query,
+          asked: command.asked,
+          hits: result.hits,
+          notSearched: result.notSearched ?? [],
+          note: result.note ?? '',
+        }),
       ),
     CreateThread: (command): Effect.Effect<void, unknown> =>
       asSendFailure(

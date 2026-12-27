@@ -14,6 +14,7 @@
     "@notrecode/ai-accounts": "workspace:*",
     "@notrecode/cli-plugin": "workspace:*",
     "@notrecode/cli-testing": "workspace:*",
+    "@notrecode/config": "workspace:*",
     "@notrecode/drop": "workspace:*",
     "@notrecode/events-bus": "workspace:*",
     "@notrecode/inbox": "workspace:*",

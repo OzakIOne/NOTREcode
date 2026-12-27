@@ -1,3 +1,11 @@
+---
+work: plan
+id: eejkfv8t
+workstream: rcjhw814
+short: Second-tab
+audience: internal
+---
+
 # Opening a thread in a second tab
 
 The brief of 2026-12-24 asks where the seconds go. Measured on emi with the page served over a local proxy and a shared machine under load
@@ -13,6 +21,6 @@ The brief of 2026-12-24 asks where the seconds go. Measured on emi with the page
 
 Largest expected effect first, none of them tried yet:
 
-- [ ] The thread list and the open conversation start before the other islands of the page, so a second tab shows its rows as soon as their data is there ^t7mq2vxa state:open owner:agent #web
-- [ ] Answers that arrive together while the page starts cause one redraw of the shell, not one each (about 60 redraws today) ^k3zr8wpd state:open owner:agent #web
-- [ ] Opening a long thread reads the turns it shows, not all of them (`threads.turns`, 678 KB) ^n6yb4hcs state:open owner:agent #web
+- [ ] The thread list and the open conversation start before the other islands of the page, so a second tab shows its rows as soon as their data is there ^t7mq2vxa #web
+- [ ] Answers that arrive together while the page starts cause one redraw of the shell, not one each (about 60 redraws today) ^k3zr8wpd #web
+- [ ] Opening a long thread reads the turns it shows, not all of them (`threads.turns`, 678 KB) ^n6yb4hcs #web

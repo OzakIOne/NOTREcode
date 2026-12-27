@@ -132,8 +132,8 @@ the product's behavior.
 - [ ] `plugins/delegation/test/isolated-workspaces.test.ts` "a failed workspace names the workspace error" passes its 10 s limit on the fleet host emi, with this line (10.1 s) and without it (10.0 s): find what the first case of the file waits for ^dkwynz9r
 - [x] Try the put-off rule on five tasks, with and without the text (orchestrator, 24 Dec: "Try it on five real tasks with and without the text"). Done 2026-12-24 on modelled tasks with stand-in Work tools. Work the agent found and left was saved 8 of 8 with the text, 0 of 8 without; what the person put off, 2 of 2 on both sides; no duplicates. Output grew about 45% (15.0k against 10.3k tokens). Five tasks show only a large difference ^qv7tm3xe
 - [ ] On 2027-01-01 (one week after 2026-12-24; later if the put-off text lands later), count read-only from real threads: work items saved by agents, how many were duplicates or closed as unneeded, and the output tokens of those calls (orchestrator, 24 Dec: "One week after it is live, count read-only from real threads"); waits for a week of real use; the wake of that day starts it ^wq5t8n3c
-- [ ] Put-off work that is never saved (owner, 24 Dec: "if not followed then ensure this is fixed"): count again once the text with the reason is live, reading a sample by hand, and find a signal for a reminder that is reliable on those turns; the words alone are not (WH40); waits for the put-off text to land and be used; its landing starts it ^pf7rmnd3
-- [ ] Visual reviews as the default (owner, 24 Dec: "i dont want to miss stuff to review and we have to be careful so we dont delete screenshots before i have reviewed them"), in the three slices of "Visual reviews" below; slices 1 and 2 (page and list) are built; slice 3 (the rule) is left ^rv4pgs8e
+- [x] Put-off work that is never saved (owner, 24 Dec: "if not followed then ensure this is fixed"): counted again on 2026-12-27, two days after the text with the reason went live. In 50 replies read by hand none was clearly unsaved, one could not be settled; no signal is reliable enough for a reminder (WH40) ^pf7rmnd3
+- [x] Visual reviews as the default (owner, 24 Dec: "i dont want to miss stuff to review and we have to be careful so we dont delete screenshots before i have reviewed them"), in the three slices of "Visual reviews" below; all three are built: the protection, the page with its list (`ac53e33e2165`) and the rule (`AGENTS.md`, baseline rule 16) ^rv4pgs8e
 
 ## Visual reviews
 
@@ -145,7 +145,8 @@ after pictures, what changed, what to decide. No new system: questions hold the 
    Built: the store holds the files as `review:<questionId>`, in the table its own clean-ups already read, so they are
    safe before any other plugin loads. A review that ends unseen passes them to `unreviewed:<questionId>`.
    `questions.reviewed` says which stored files a person looked at. An id is the digest of the bytes, so a picture that
-   only lies in a folder can be looked up the same way. No clean-up takes a reviewed picture yet: that is `pctrs3wn`.
+   only lies in a folder can be looked up the same way. The clean-up list takes a reviewed picture once the
+   waiting days have passed since the review was sent (`pctrs3wn`).
 2. **Page and list.** One template; open reviews are a filter of the questions panel. Answers: "Good", "Change this" with
    a text, "Later" (stays open, pictures stay safe). Works at 390 px; before and after at the same size, switched in
    place. Look at Chromatic, Percy and GitHub's image comparison, then one scoring round.
@@ -158,9 +159,11 @@ after pictures, what changed, what to decide. No new system: questions hold the 
    - Our own font on the page: the page may load nothing from outside, and a font inside every page makes each stored
      review bigger for no gain in comparing pictures.
 3. **The rule in `AGENTS.md`.** A visible change ends with a visual review. A plain fix that brings back what the owner
-   asked for only keeps its pictures. Several small changes of one day go into one review.
+   asked for only keeps its pictures. Several small changes of one day go into one review. Agents keep making the
+   before/after HTML pages too, until the owner says the review replaces them.
+   Built: baseline rule 16.
 
-One rule says "not reviewed yet": `Pictures` of the disk/44 change, where every picture counts as not reviewed. Agreed with
+One rule says "not reviewed yet": `Pictures` of the disk/44 change, where every picture counted as not reviewed. Agreed with
 that thread: a visual review answered "Good" or "Change this" becomes the record it lacks (item `pctrs3wn`, built
 here). "Later", a timeout, an archived thread or a record that cannot be read is "not reviewed".
 The workspace check stays as it is: it asks whether a file is committed, not whether it was reviewed.

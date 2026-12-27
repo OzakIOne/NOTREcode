@@ -425,3 +425,59 @@ describe('the turns at work', () => {
     }).pipe(Effect.scoped, Effect.provide(platform)),
   )
 })
+
+describe('a list of one thread', () => {
+  const thread = 'thread-0001'
+
+  it.live('a random filter lists the same runs as filtering all of them does, and a whole id is not read as a prefix', () =>
+    Effect.gen(function* () {
+      const { db } = yield* scratch
+      const kernel = yield* bootKernel({ db })
+      const states = ['queued', 'running', 'waiting', 'waitingApproval', 'paused', 'completed', 'failed', 'cancelled'] as const
+      let seed = 7
+      const next = (below: number) => {
+        seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648
+        return Math.floor((seed / 2_147_483_648) * below)
+      }
+      // The second id starts with the first, so a whole id read as a prefix would name two threads.
+      const threads = [thread, `${thread}-longer`, 'thread-0002']
+      const rows = Array.from({ length: 400 }, (_, index) => {
+        const state = states[next(states.length)] ?? 'completed'
+        const run_id = `run-${index}`
+
+        return {
+          run_id,
+          kind: 'fixture.turn',
+          thread_id: threads[next(3)] ?? thread,
+          input: '{}',
+          snapshot: JSON.stringify({ value: state, context: { runId: run_id, pendingApproval: null, approvalRequests: 0, reason: null } }),
+          state,
+          pin_identity: 'pin',
+          pin_plugins: '[]',
+          created_at: next(5_000),
+          updated_at: next(60),
+          last_activity_at: 0,
+        }
+      })
+      yield* Effect.flatMap(SqlClient.SqlClient, sql => sql.withTransaction(Effect.forEach(rows, row => sql`INSERT INTO runs ${sql.insert(row)}`))).pipe(
+        Effect.provide(SqlitePlatform.node({ filename: db })),
+        Effect.scoped,
+      )
+      const inOrder = rows.toSorted((left, right) => right.updated_at - left.updated_at || (left.run_id < right.run_id ? -1 : 1))
+      yield* Effect.forEach(Array.from({ length: 60 }), () =>
+        Effect.gen(function* () {
+          const wanted = states.filter(() => next(3) === 0)
+          const threadId = threads[next(3)] ?? thread
+          const limit = 1 + next(40)
+          const listed = yield* kernel.invoke(runsList, { threadId, limit, ...(wanted.length === 0 ? {} : { states: wanted }) })
+          const expected = inOrder.filter(row => row.thread_id === threadId && (wanted.length === 0 || wanted.includes(row.state))).slice(0, limit)
+          assert.deepStrictEqual(
+            listed.map(run => run.runId),
+            expected.map(row => row.run_id),
+            `${threadId} ${wanted.join(' ')} ${limit}`,
+          )
+        }),
+      )
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  )
+})

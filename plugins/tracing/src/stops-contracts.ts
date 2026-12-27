@@ -43,33 +43,6 @@ export type StopUse = typeof StopUsed.Type
 const Cause = Schema.Literals(['computing', 'memory', 'disk', 'waiting'])
 export type StopCause = typeof Cause.Type
 
-/** Why a stop got no picture: the second thread was late itself, the cause is known without one, or the most for one hour were taken. */
-export const StopSkipped = Schema.Literals(['late', 'known', 'limit'])
-
-/** What a second thread saw of a stop, while `stops.nameBlockedCall` is on. */
-export const StopSeen = Schema.Struct({
-  /** How much of the stop the second thread was not running either. Close to `ms`: the whole machine stood still, not just the server. */
-  lateMs: Count,
-  /** Why no picture was asked for. `null` where one was, or where the stop was too short for one. */
-  skipped: Schema.NullOr(StopSkipped),
-  /** One picture of the calls the process was in. `null` where none was taken or none could be read. */
-  sample: Schema.NullOr(
-    Schema.Struct({
-      /** From the beginning of the stop until the picture was asked for. */
-      afterMs: Count,
-      /** From then until it was taken at the latest. */
-      tookMs: Count,
-      /** How late the second thread was from the request on. `lateMs` of the stop without it is what came before: no picture caused that. */
-      lateMs: Count,
-      /** The calls the server's one thread was in, innermost first: names only. */
-      inside: Schema.Array(Schema.String),
-      /** The innermost calls of each other thread that was not idle. */
-      others: Schema.Array(Schema.String),
-    }),
-  ),
-})
-export type StopSeen = typeof StopSeen.Type
-
 /** The programs that used most of the machine around one stop: names and shares, never arguments. */
 export const StopPrograms = Schema.Struct({
   /** Length of the stretch the shares are of, about 30 s: the stop ended in it. */
@@ -80,9 +53,6 @@ export const StopPrograms = Schema.Struct({
   restPercent: Schema.Number,
 })
 export type StopPrograms = typeof StopPrograms.Type
-
-/** `during`: the picture was finished before the stop ended. `too-late`: it was not, so it does not name what held the server. */
-const Taken = Schema.Literals(['during', 'too-late'])
 
 export const Stop = Schema.Struct({
   /** Epoch milliseconds it began, to about 0.1 s. */
@@ -100,8 +70,6 @@ export const Stop = Schema.Struct({
   work: Schema.Array(StopWork),
   /** `null` where nobody read the programs: another program's stop, one in the first minute after a start, or no Host plugin. */
   programs: Schema.NullOr(StopPrograms),
-  /** `null` where no second thread watched. */
-  seen: Schema.NullOr(Schema.Struct({ ...StopSeen.fields, taken: Schema.NullOr(Taken) })),
 })
 export type ServerStop = typeof Stop.Type
 
@@ -145,7 +113,7 @@ export const tracesStops = defineOperation({
   kind: 'query',
   exposure: ['admin'],
   description:
-    'When the server answered nobody, and what it was running then: each stretch of 250 ms or more in which its one thread was held, with the operations and database statements that held it, their own time without waiting, how many of each there were and the longest one, the load of the machine, and the likely cause: `computing`, `memory` (collecting it), `disk`, or `waiting` (no processor given, or blocked by one thing). `programs` names the programs that used most of the machine in the half minute around it: averages over that half minute, not of the stop alone, and a program that started and ended within it is only in `restPercent`. Stops of other `notre` programs, such as commands, are counted apart in `others`. With `stops.nameBlockedCall` on, `seen` names the system call a stop stood in (macOS) and says whether the whole machine stood still. Use it first when pages are slow or empty. Kept for days, unlike traces. Needs the tracing plugin with its store.',
+    'When the server answered nobody, and what it was running then: each stretch of 250 ms or more in which its one thread was held, with the operations and database statements that held it, their own time without waiting, how many of each there were and the longest one, the load of the machine, and the likely cause: `computing`, `memory` (collecting it), `disk`, or `waiting` (no processor given, or blocked by one thing). `programs` names the programs that used most of the machine in the half minute around it: averages over that half minute, not of the stop alone, and a program that started and ended within it is only in `restPercent`. Stops of other `notre` programs, such as commands, are counted apart in `others`. Use it first when pages are slow or empty. Kept for days, unlike traces. Needs the tracing plugin with its store.',
   input: Query,
   output: Answer,
   error: TraceStoreError,

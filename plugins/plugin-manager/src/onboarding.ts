@@ -1,4 +1,4 @@
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { callerIsPerson } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { OnboardingEvaluation, type OnboardingStep } from '@notrecode/runtime'
 import { Context, Effect, Option, Schema } from 'effect'
@@ -350,7 +350,7 @@ const evaluateStep = Effect.fn('evaluate step')(function* (
       hint: `${step.check.operation} is not loaded: enable the plugin that serves it (notre plugins list), then check again.`,
     } satisfies OnboardingStepStatus
   const kernel = yield* Kernel
-  const person = (yield* CurrentInvocation).participant.kind === 'human'
+  const person = yield* callerIsPerson
   const output =
     step.check.personOnly === true && !person
       ? undefined
@@ -390,7 +390,14 @@ const evaluateStep = Effect.fn('evaluate step')(function* (
   const action = yield* actionOf(step)
 
   const status = skipped.has(stepKey(plugin, step.id)) ? 'skipped' : 'todo'
-  const reported: OnboardingStepStatus = { ...base, command: commandOf(plugin, step, action), action, status, hint: step.hint }
+  const reported: OnboardingStepStatus = {
+    ...base,
+    command: commandOf(plugin, step, action),
+    action,
+    status,
+    hint: step.hint,
+    ...(step.note === undefined ? {} : { note: step.note }),
+  }
   // What the check saw, so a setup action that ran without taking effect names the state it left behind.
   if (Option.isNone(json)) return reported satisfies OnboardingStepStatus
   return {

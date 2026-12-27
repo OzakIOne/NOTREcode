@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { fill, openSession, platform, press, seeText, type Viewport } from '@notrecode/web-testing'
+import { fill, openSession, platform, press, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Switching threads holds the chrome still (owner round 21, item 1): the status bar across the window's bottom, its
@@ -84,19 +84,17 @@ describe('web: switching threads holds the chrome still', () => {
           const { paths, open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Answer one.'] }, { text: ['Answer two.'] }]))
           const page = yield* open(desktop)
           const shoot = (name: string) => paths.shoot(page, `chrome-r21/${name}.png`)
-          const timelineBefore = yield* Effect.promise(() => page.locator('[data-timeline-island]').first().elementHandle())
           const composerBefore = yield* Effect.promise(() => page.locator('notre-composer-editor').first().elementHandle())
-          assert.isNotNull(timelineBefore, 'the timeline is mounted on the new-thread page')
           assert.isNotNull(composerBefore, 'the composer is mounted on the new-thread page')
+          // A new thread's page draws no timeline until its first send: `core:timeline` is `threadOnly`, so the area it
+          // fills is the landing's until the thread exists (`thread-regions.ts`, `4ec0bc46172`).
+          assert.strictEqual(yield* Effect.promise(() => page.locator('[data-timeline-island]').count()), 0, 'the new-thread page draws no timeline island')
           yield* fill(page, '#message-draft', 'First thread')
           yield* press(page, '#message-draft', 'Enter')
           yield* seeText(page, '#messages', 'Answer one.')
-          // The tab retargets from the new-thread page to the thread in place: the timeline and the composer keep their nodes.
-          if (timelineBefore !== null)
-            assert.isTrue(
-              yield* Effect.promise(() => timelineBefore.evaluate(node => node.isConnected && node === document.querySelector('[data-timeline-island]'))),
-              'the timeline stayed mounted as the first thread opened',
-            )
+          // The timeline joins once the thread exists.
+          yield* seeVisible(page, '[data-timeline-island]')
+          // The tab retargets from the new-thread page to the thread in place: the composer keeps its node.
           if (composerBefore !== null)
             assert.isTrue(
               yield* Effect.promise(() => composerBefore.evaluate(node => node.isConnected && node === document.querySelector('notre-composer-editor'))),

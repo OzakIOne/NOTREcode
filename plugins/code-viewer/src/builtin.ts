@@ -1,10 +1,20 @@
 import { Schema } from 'effect'
 
-/** How long `viewer.open` waits for a new panel is fixed (`plugin.ts`); the highlighting cap is a setting. */
+const PhoneBarItem = Schema.Literals(['files', 'outline', 'previous', 'next', 'definition', 'references', 'review'])
+
+/** How long `viewer.open` waits for a new panel is fixed (`plugin.ts`); the highlighting cap, the phone bar and the
+ * tap card are settings the viewer island reads through `config.get`. */
 const CodeViewerOptions = Schema.Struct({
   /** Files over this many bytes show as plain text in the code viewer and the Review panel. Default 200000. */
   highlightMaxBytes: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 20_000_000 }))).annotate({
     description: 'Files over this many bytes show as plain text in the code viewer and the Review panel. Default 200000.',
+  }),
+  phoneBar: Schema.optionalKey(Schema.Array(PhoneBarItem).check(Schema.isMinLength(1), Schema.isMaxLength(6))).annotate({
+    description:
+      'The keys along the viewer’s bottom bar on a phone, in order: files, outline, previous, next, definition, references or review (1 to 6). Default files, previous, next, definition, references.',
+  }),
+  phoneTapCard: Schema.optionalKey(Schema.Boolean).annotate({
+    description: 'A tap on a name in the code on a phone opens its definition and references card. Default false.',
   }),
 })
 

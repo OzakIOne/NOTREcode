@@ -4,11 +4,13 @@ import { type Html, HtmlFiles } from '@effect/ui/html'
 import { Effect, Match, Queue, Schema, Stream } from 'effect'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { loadChunk } from '@notrecode/web-plugin/chunk-load'
+import { pagePart } from '@notrecode/web-plugin/page-part'
 import { addedFilesNotice, Attachments, PickedFile, Pending, maxPending } from '@notrecode/threads/web/attachments'
-import { attachmentTray } from '@notrecode/threads/web/composer-tray-component'
 import { AnswerFile, AnswerFiles } from '@notrecode/threads/contracts/answer-files'
 
 const io = loadChunk(() => import('@notrecode/threads/web/attachment-io'))
+/** Its chunk comes with every load of the page (`bootModules`, vite-config.ts). A static import from here put the tray in the page's entry. */
+const AnswerTray = pagePart('AnswerTray', () => import('@notrecode/threads/web/composer-tray-component').then(module => module.AnswerTray))
 const Picked = Schema.Array(PickedFile)
 export const FileDraft = {
   attachments: AnswerFiles,
@@ -158,16 +160,23 @@ export const filesView = <M>(h: Html.H<M>, draft: Draft, send: (action: typeof A
   const failed = draft.failed ?? []
   const arriving = draft.arriving ?? []
   const expanded = draft.previews?.[draft.expanded ?? -1]
+  const filed = (draft.previews ?? []).length + arriving.length > 0
   return h.div.class(fileArea).children(
-    attachmentTray(h, { scope, pending: draft.previews ?? [], arriving: arriving.map(file => ({ read: 0, file })), draft: draft.custom }, event =>
-      send(
-        Match.valueTags(event, {
-          Received: (): FileAction => ({ _tag: 'Dismiss' }),
-          OpenedPending: ({ index }): FileAction => ({ _tag: 'Open', index }),
-          RemovedFile: ({ index }): FileAction => ({ _tag: 'Remove', index }),
-          RemovedArriving: ({ file }): FileAction => ({ _tag: 'Drop', file }),
+    // Always there, so the button after it stays the same element, with its focus, when the first file comes.
+    h.div.attr('hidden', filed ? undefined : '').children(
+      filed &&
+        AnswerTray(h, {
+          key: `answer-files:${scope}`,
+          props: { scope, pending: draft.previews ?? [], arriving: arriving.map(file => ({ read: 0, file })), draft: draft.custom },
+          onEmit: event =>
+            send(
+              Match.valueTags(event, {
+                OpenedPending: ({ index }): FileAction => ({ _tag: 'Open', index }),
+                RemovedFile: ({ index }): FileAction => ({ _tag: 'Remove', index }),
+                RemovedArriving: ({ file }): FileAction => ({ _tag: 'Drop', file }),
+              }),
+            ),
         }),
-      ),
     ),
     expanded !== undefined && h.img.attr('src', expanded.dataUrl).attr('alt', expanded.name).attr('width', '100%'),
     h.button

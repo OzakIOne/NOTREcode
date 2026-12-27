@@ -1,13 +1,25 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
 // The real drafts plugin, by path: a package dependency would link the draft CRDT into members for one test.
-import { draftsCreate, draftsCursor, draftsGet, draftsOpen, draftsWatch } from '../../drafts/src/contracts.ts'
+import { draftsCreate, draftsCursor, draftsGet, draftsKeep, draftsKept, draftsKeptWatch, draftsOpen, draftsWatch } from '../../drafts/src/contracts.ts'
 import { makeDraftsPlugin } from '../../drafts/src/plugin.ts'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { threadsPlugin } from '@notrecode/threads'
-import { messagesList, messagesWatch, threadsArchive, threadsCreate, threadsGet, threadsList, threadsPurge, threadsTitles } from '@notrecode/threads/contracts'
-import { Effect, Exit } from 'effect'
+import {
+  messagesList,
+  messagesWatch,
+  threadsAdopt,
+  threadsArchive,
+  threadsCreate,
+  threadsExport,
+  threadsGet,
+  threadsList,
+  threadsPurge,
+  threadsTitles,
+} from '@notrecode/threads/contracts'
+import { Effect, Exit, Schedule, Scope, Stream } from 'effect'
+import { SqlClient } from 'effect/sql'
 import { type Right, threadsShare, threadsUnshare } from '../src/contracts.ts'
 import { makeMembersPlugin } from '../src/plugin.ts'
 import { carol, createThread, database, open, root, send } from './harness.ts'
@@ -27,6 +39,10 @@ const share = (kernel: KernelShape, thread: string, rights: ReadonlyArray<Right>
 
 /** The failure behind an `Exit`, for asserting the reason in its message. */
 const refused = <A, E>(exit: Exit.Exit<A, E>) => (Exit.isSuccess(exit) ? assert.fail('expected a refusal') : JSON.stringify(exit.cause))
+
+const keepOn = (kernel: KernelShape, thread: string, who: Invocation, text: string, base = 0) =>
+  kernel.invoke(draftsKeep, { thread, text, base, write: `${who.participant.id}-${base}` }).pipe(withInvocation(who))
+const keptOn = (kernel: KernelShape, thread: string, who: Invocation) => kernel.invoke(draftsKept, { thread }).pipe(withInvocation(who))
 
 const cursorOn = (kernel: KernelShape, draftId: string, who: Invocation) =>
   kernel.invoke(draftsCursor, { draftId, session: 'tab-1', anchor: null, head: null }).pipe(withInvocation(who))
@@ -118,6 +134,112 @@ describe('guests', () => {
       assert.strictEqual((yield* Effect.flip(read.pipe(withInvocation(root))))._tag, 'ThreadNotFound')
       assert.strictEqual((yield* Effect.flip(read.pipe(withInvocation(carol))))._tag, 'ThreadNotFound')
     }).pipe(Effect.provide(database)),
+  )
+
+  // Planted fault: without the drafts policies of the members plugin the refused calls answer.
+  it.effect('a guest keeps and reads only their own unsent text, and only in a thread they may read', () =>
+    Effect.gen(function* () {
+      const kernel = yield* guestKernel()
+      const invited = yield* createThread(kernel, root, 'Invited')
+      const other = yield* createThread(kernel, root, 'Elsewhere')
+      yield* share(kernel, invited.id, ['read', 'queue'])
+      const secondGuest = as('guest:inv_a:2')
+      yield* keepOn(kernel, invited.id, root, 'of the owner')
+      yield* keepOn(kernel, invited.id, secondGuest, 'of the second guest')
+
+      assert.strictEqual((yield* keptOn(kernel, invited.id, guest)).seq, 0, 'neither the owner’s text nor the other guest’s')
+      const own = yield* open(kernel.stream(draftsKeptWatch, { thread: invited.id }), guest)
+      assert.strictEqual((yield* own.take).text, '')
+      yield* keepOn(kernel, invited.id, root, 'of the owner, longer', 1)
+      yield* keepOn(kernel, invited.id, guest, 'of the guest')
+      assert.strictEqual((yield* own.take).text, 'of the guest', 'the owner’s change is not sent to the guest')
+      assert.strictEqual((yield* keptOn(kernel, invited.id, root)).text, 'of the owner, longer')
+
+      const denials = yield* Effect.forEach(
+        [
+          keptOn(kernel, other.id, guest),
+          keepOn(kernel, other.id, guest, 'let me in'),
+          Stream.runHead(kernel.stream(draftsKeptWatch, { thread: other.id })).pipe(withInvocation(guest)),
+          keptOn(kernel, invited.id, anotherInvite),
+        ],
+        (call: Effect.Effect<unknown, unknown>) => Effect.map(Effect.exit(call), refused),
+      )
+      for (const denial of denials) assert.include(denial, 'OperationDenied')
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  // Planted faults: without the purge step the rows stay; without the mark an open page writes its words back.
+  it.effect('a thread deleted for good takes everyone’s unsent text with it, and nothing is kept on it again', () =>
+    Effect.gen(function* () {
+      const kernel = yield* guestKernel()
+      const sql = yield* SqlClient.SqlClient
+      const gone = yield* createThread(kernel, root, 'Gone')
+      const stays = yield* createThread(kernel, root, 'Stays')
+      yield* share(kernel, gone.id, ['read', 'queue'])
+      yield* keepOn(kernel, gone.id, root, 'of the owner')
+      yield* keepOn(kernel, gone.id, guest, 'of the guest')
+      yield* keepOn(kernel, stays.id, root, 'elsewhere')
+      const exported = yield* kernel.invoke(threadsExport, { threadId: gone.id }).pipe(withInvocation(root))
+      yield* kernel.invoke(threadsArchive, { thread: gone.id }).pipe(withInvocation(root))
+      yield* kernel.invoke(threadsPurge, { threads: [gone.id], confirm: true }).pipe(withInvocation(root))
+
+      assert.deepStrictEqual(yield* sql`SELECT thread, text FROM draft_kept`, [{ thread: stays.id, text: 'elsewhere' }])
+      for (const base of [0, 1]) assert.strictEqual((yield* Effect.flip(keepOn(kernel, gone.id, root, 'typed on', base)))._tag, 'DraftThreadGone')
+      assert.lengthOf(yield* sql`SELECT text FROM draft_kept WHERE thread = ${gone.id}`, 0)
+
+      yield* kernel.invoke(threadsAdopt, { document: exported }).pipe(withInvocation(root))
+      assert.isTrue((yield* keepOn(kernel, gone.id, root, 'back again')).kept, 'a hosting move brought the thread back')
+    }).pipe(Effect.provide(database)),
+  )
+
+  // Planted fault: a cleanup that reads only the answer of a purge that succeeded leaves the first thread's text.
+  it.effect('a deletion that fails half way takes the unsent text of the threads it deleted, and of no other', () =>
+    Effect.gen(function* () {
+      const kernel = yield* guestKernel()
+      const sql = yield* SqlClient.SqlClient
+      const threads = yield* Effect.forEach(['Gone', 'Stuck', 'Not archived'], title => createThread(kernel, root, title))
+      const [gone, stuck, open_] = threads.map(thread => thread.id)
+      if (gone === undefined || stuck === undefined || open_ === undefined) return assert.fail('three threads were created')
+      yield* Effect.forEach([gone, stuck, open_], id => keepOn(kernel, id, root, `on ${id}`))
+      yield* Effect.forEach([gone, stuck], id => kernel.invoke(threadsArchive, { thread: id }).pipe(withInvocation(root)))
+      yield* sql`CREATE TRIGGER stuck_thread BEFORE INSERT ON thread_purging WHEN NEW.thread_id = ${sql.literal(`'${stuck}'`)}
+        BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`
+      const failed = yield* Effect.exit(kernel.invoke(threadsPurge, { threads: [open_, gone, stuck], confirm: true }).pipe(withInvocation(root)))
+      assert.isTrue(Exit.isFailure(failed))
+
+      const left = yield* sql`SELECT thread FROM draft_kept ORDER BY thread`
+      assert.deepStrictEqual(
+        left.map(row => row['thread']),
+        [stuck, open_].sort(),
+      )
+      assert.lengthOf(yield* sql`SELECT thread FROM draft_kept_purging`, 0, 'nothing is left to settle')
+      assert.strictEqual((yield* Effect.flip(keepOn(kernel, gone, root, 'typed on')))._tag, 'DraftThreadGone')
+      assert.isTrue((yield* keepOn(kernel, stuck, root, 'typed on', 1)).kept, 'a thread that stayed keeps drafts')
+    }).pipe(Effect.provide(database)),
+  )
+
+  // Planted fault: without the settling at a server's start the text of the deleted thread stays for good.
+  it.live('a server that stopped during a deletion removes the unsent text at its next start', () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const first = yield* Scope.make()
+      const kernel = yield* guestKernel().pipe(Scope.provide(first))
+      const gone = yield* createThread(kernel, root, 'Gone')
+      const stays = yield* createThread(kernel, root, 'Stays')
+      yield* keepOn(kernel, gone.id, root, 'of the owner')
+      yield* keepOn(kernel, stays.id, root, 'elsewhere')
+      yield* kernel.invoke(threadsArchive, { thread: gone.id }).pipe(withInvocation(root))
+      yield* kernel.invoke(threadsPurge, { threads: [gone.id], confirm: true }).pipe(withInvocation(root))
+      yield* Scope.close(first, Exit.void)
+      // What a stop between the last delete and the answer leaves: the notes and the text, without the thread.
+      yield* sql`DELETE FROM draft_kept_purged`
+      yield* sql`INSERT INTO draft_kept_purging (thread) VALUES (${gone.id}), (${stays.id})`
+      yield* sql`INSERT INTO draft_kept (participant, installation, thread, text, seq, updated_at) VALUES ('root', '', ${gone.id}, 'of the owner', 1, 1)`
+
+      yield* guestKernel()
+      yield* sql`SELECT thread FROM draft_kept_purging`.pipe(Effect.repeat({ until: rows => rows.length === 0, schedule: Schedule.spaced('5 millis') }))
+      assert.deepStrictEqual(yield* sql`SELECT thread, text FROM draft_kept`, [{ thread: stays.id, text: 'elsewhere' }])
+    }).pipe(Effect.scoped, Effect.provide(database)),
   )
 
   it.effect('a guest call without a thread is refused', () =>

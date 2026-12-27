@@ -111,7 +111,27 @@ describe('messages.list by correlation id', () => {
     }).pipe(Effect.provide(database)),
   )
 
-  it.effect('looks the id up in its index, in both orders, instead of walking the thread', () =>
+  it.effect('keeps what the named runs posted, and nothing of a run whose id only starts the same', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([threadsPlugin])
+      const thread = yield* createThread(kernel)
+      yield* Effect.forEach(['run-1', 'run-1/step:1:model', 'run-10', 'run-10/step:1:model', 'run-1:7', 'run-2/step:1:model', 'run-3'], id =>
+        postUnder(kernel, thread.id, id, id),
+      )
+      const of = (input: Omit<typeof messagesList.input.Type, 'thread'>) => kernel.invoke(messagesList, { thread: thread.id, ...input })
+      assert.deepStrictEqual(bodies(yield* of({ runIds: ['run-2', 'run-1'] })), ['run-1', 'run-1/step:1:model', 'run-1:7', 'run-2/step:1:model'])
+      const newest = yield* of({ runIds: ['run-2', 'run-1'], order: 'desc', limit: 1 })
+      assert.deepStrictEqual(bodies(newest), ['run-2/step:1:model'])
+      assert.deepStrictEqual(bodies(yield* of({ runIds: ['run-2', 'run-1'], order: 'desc', limit: 5, cursor: newest.next ?? 0 })), [
+        'run-1:7',
+        'run-1/step:1:model',
+        'run-1',
+      ])
+      assert.deepStrictEqual(yield* of({ runIds: [] }), { messages: [], next: null })
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('looks a correlation id and the runs up in their index, in both orders, instead of walking the thread', () =>
     Effect.gen(function* () {
       const kernel = yield* makeKernelWithBus([threadsPlugin])
       const thread = yield* createThread(kernel)
@@ -122,16 +142,18 @@ describe('messages.list by correlation id', () => {
           const span = new Tracer.NativeSpan(options)
           const attribute = span.attribute.bind(span)
           span.attribute = (key, value) => {
-            if (key === 'db.query.text' && typeof value === 'string' && value.includes('correlation_id = ')) statements.push(value)
+            if (key === 'db.query.text' && typeof value === 'string' && /(?:AND|posted\.)\s*correlation_id/.test(value)) statements.push(value)
             attribute(key, value)
           }
           return span
         },
       })
       yield* Effect.forEach(['asc', 'desc'] as const, order =>
-        kernel.invoke(messagesList, { thread: thread.id, correlationId: 'step:1', order, limit: 1 }),
+        Effect.forEach([{ correlationId: 'step:1' }, { runIds: ['step'] }], filter =>
+          kernel.invoke(messagesList, { thread: thread.id, ...filter, order, limit: 1 }),
+        ),
       ).pipe(Effect.provideService(Tracer.Tracer, recording))
-      assert.strictEqual(statements.length, 2, 'one statement per order')
+      assert.strictEqual(statements.length, 4, 'one statement per order and filter')
       const sql = yield* SqlClient.SqlClient
       for (const statement of statements) {
         const plan = yield* sql.unsafe<{ readonly detail: string }>(
@@ -139,7 +161,8 @@ describe('messages.list by correlation id', () => {
           Array.from({ length: statement.split('?').length - 1 }, () => 1),
         )
         const steps = plan.map(step => step.detail).join('\n')
-        assert.include(steps, 'messages_by_correlation (thread_id=? AND correlation_id=?)', steps)
+        assert.include(steps, 'messages_by_correlation (thread_id=? AND correlation_id', steps)
+        assert.notMatch(steps, /seq[<>]\?/, `no walk along the thread: ${steps}`)
       }
     }).pipe(Effect.provide(database)),
   )

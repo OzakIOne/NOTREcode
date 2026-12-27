@@ -134,6 +134,29 @@ of its `ui/` folder (`.js`, `.mjs`, `.css`, `.html`): a rebuilt view is a new pl
 new build. The default `file` reloads the plugin file alone. A plugin kept in its own repository is listed in
 `plugins.directories` and developed this way ([plugin author guide](plugin-author.md#4b-user-interface-panels-and-slots)).
 
+It loads plugin files through Vite, which no build of `notre` carries: a build started inside a checkout uses the
+checkout's, looked up when there is a plugin file to load. Without one the plugins load as with `file`, so a changed helper
+needs a restart, and `notre plugins list` and `notre doctor` say so with the one next step. A `vite.config` in a plugin's
+folder is not read. A version taken back before you changed `plugins.imports` stays out after it.
+
+A helper file several plugins import, also one outside every plugin source, belongs to the version of each of them:
+
+1. **A save reloads all of them in one new generation.** If one of them does not load, none moves, and the outcome names
+   the helper and the plugins that wait for it.
+2. **The history keeps the helper files a version ran**, each content once. A plugin that imports none adds nothing.
+3. **A version that breaks on probation goes back alone.** It runs a copy of the helper as it was before; the other
+   plugins keep the new content and the saved file is not touched. The outcome names who runs what. A restart serves the
+   same, until the plugin or the helper changes.
+4. **`plugins.revert` restores what the version ran.** With `restoreFiles: true` the helper files are written back too, and
+   the outcome names every plugin that imports them. A helper outside every plugin source, or one whose plugins ran
+   different contents of it, stays as it is on disk, and the plugin runs the kept copy. With `restoreFiles: false` the
+   disk is left alone, also after a restart. What the disk held and no version recorded becomes a version first, so it can
+   be brought back.
+
+Two plugins on different copies of a helper do not share its module state, and an `instanceof` or a `Symbol()` of one copy
+does not match the other: keep shared state in `processState` (below). Built views are served from the disk, so a plugin
+that went back on its own shows today's views.
+
 ## Process state in a reloaded built-in
 
 A reload imports the package's files afresh, while every other package keeps the copy Node loaded at boot, and a run
@@ -159,8 +182,8 @@ plugin's server code; a cache a fresh copy may rebuild, or a file that runs in i
 2. Per-plugin state migration (Erlang's `code_change`): state lives in services outside `setup` or in `processState`;
    a new shape takes a new key and starts fresh. Reopen when a plugin loses user-visible state on reload.
 3. Bun `--hot`: Bun only, re-runs the whole graph, no rollback.
-4. A helper shared by two plugins refreshing in both, and `plugins.revert` restoring helpers under `closure`: deferred in
-   [plans/31](../../plans/31-deferred.md#plugins). `plugins.revert` does not cover a built-in's hot versions.
+4. `plugins.revert` does not cover a built-in's hot versions.
+5. Packages from `node_modules` and files a plugin reads by path are not part of its version, so going back runs today's.
 
 ## Measuring
 

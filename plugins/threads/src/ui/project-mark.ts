@@ -34,14 +34,17 @@ const styles = {
     placeContent: 'center',
     overflow: 'hidden',
     borderRadius: 'sm',
-    fontSize: '2xs',
     fontWeight: 'semibold',
     lineHeight: 'none',
   }),
   // Exclusive sizes: two classes that set one property resolve by sheet order, not by the order they are given in.
-  regular: css.class({ width: '18px', height: '18px' }),
+  regular: css.class({ width: '18px', height: '18px', fontSize: '2xs' }),
   // A row's line, beside its state glyph or under its title: a step smaller than a header's.
-  small: css.class({ width: '16px', height: '16px' }),
+  small: css.class({ width: '16px', height: '16px', fontSize: '2xs' }),
+  // The thread list's two-line row: the Projects page's picture at 36 px, a step smaller than a tile.
+  list: css.class({ width: '36px', height: '36px', fontSize: 'md' }),
+  // The picture sheet's before → after preview: the initials fill the plate the way a picture does.
+  large: css.class({ width: '56px', height: '56px', fontSize: 'lg' }),
   // The hue's own ink, pulled toward the text colour so it reads on both schemes; its wash stays faint.
   badge: css.class({
     $raw: {
@@ -52,19 +55,22 @@ const styles = {
   image: css.class({ display: 'block', width: '100%', height: '100%', objectFit: 'contain' }),
 }
 
+const sizeOf = (size: 'small' | 'large' | 'list' | undefined) =>
+  size === undefined ? styles.regular : { small: styles.small, list: styles.list, large: styles.large }[size]
+
 /**
  * The mark for one project: `icon` is its data URL from `projects.list`'s `image`, `null` when it has none and `undefined` while
  * it is being read (the badge stands in until then, so the header never jumps from nothing to something).
  */
-const draw = <M>(h: Html.H<M>, input: { readonly name: string; readonly icon: string | null | undefined; readonly size?: 'small' }) =>
+const draw = <M>(h: Html.H<M>, input: { readonly name: string; readonly icon: string | null | undefined; readonly size?: 'small' | 'large' | 'list' }) =>
   typeof input.icon === 'string'
     ? h.span
-        .class(classes(styles.mark, input.size === 'small' ? styles.small : styles.regular))
+        .class(classes(styles.mark, sizeOf(input.size)))
         .attr('data-project-mark', 'icon')
         .attr('aria-hidden', 'true')
         .children(h.img.class(styles.image).attr('src', input.icon).attr('alt', '').attr('draggable', 'false'))
     : h.span
-        .class(classes(styles.mark, input.size === 'small' ? styles.small : styles.regular, styles.badge))
+        .class(classes(styles.mark, sizeOf(input.size), styles.badge))
         .attr('data-project-mark', 'badge')
         .attr('aria-hidden', 'true')
         .style({ '--project-hue': String(hueOf(input.name)) })

@@ -33,7 +33,7 @@ import { SessionLines } from '../src/session-lines.ts'
 import { heldContinuation } from '../src/process.ts'
 import { steeredPartKind } from '../src/history.ts'
 import { agentExternalSessionsUnposted, agentExternalSessionsWake, WarmSpool } from '../src/warm-unposted.ts'
-import { messagesOf, scratch, session, textOf, type Scratch, type SessionOptions } from './harness.ts'
+import { messagesOf, reapedAtEnd, scratch, session, sessionsOf, textOf, type Scratch, type SessionOptions } from './harness.ts'
 // oxlint-disable-next-line no-restricted-imports -- a heap snapshot of this process: no Effect platform service takes one
 import { writeHeapSnapshot } from 'node:v8'
 
@@ -82,41 +82,6 @@ const turn = (threadId: string, text: string) =>
     yield* kernel.invoke(messagesSend, { thread: threadId, parts: [{ _tag: 'Text', text }] })
     const run = yield* kernel.invoke(agentRun, { threadId, agent: 'claude-code', wait: true })
     return yield* kernel.invoke(runsGet, { runId: run.runId })
-  })
-
-/**
- * Stops every warm session this home still has once the case ends (golden rule 13): a warm keeper otherwise waits out its
- * idle time, minutes after the test. It stops them instead of reaping them: a keeper keeps its session from a reap while a
- * background task works. One that stays fails the case, so the test that left it is named.
- */
-const reapedAtEnd = (home: string) =>
-  Effect.addFinalizer(() =>
-    Effect.gen(function* () {
-      const names = yield* sessionsOf(home)
-      const left = yield* Effect.filter(
-        names.map(name => name.slice(0, -'.json'.length)),
-        runId =>
-          Effect.gen(function* () {
-            const record = yield* KeeperClient.find({ home, runId })
-            if (Option.isNone(record)) return false
-            yield* KeeperClient.stop(record.value).pipe(Effect.timeout('15 seconds'), Effect.ignore)
-            yield* KeeperClient.waitLeft(record.value)
-
-            return Option.isSome(yield* KeeperClient.find({ home, runId }))
-          }),
-      )
-      assert.deepStrictEqual(left, [], 'every session this test started has ended')
-    }).pipe(Effect.orDie),
-  )
-
-/** The keeper records of this home's warm sessions. */
-const sessionsOf = (home: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const names = yield* fs.readDirectory(path.join(home, 'agent-runtimes', 'keepers')).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-
-    return names.filter(name => name.startsWith('session-') && name.endsWith('.json') && !name.endsWith('.wake.json'))
   })
 
 describe('warm Claude Code sessions', () => {
@@ -3737,6 +3702,41 @@ describe('warm sessions with a process killed', () => {
       assert.strictEqual(outcome.run.state, 'failed', outcome.run.reason ?? '')
       assert.lengthOf(outcome.questions, 0, 'no question is left open that no CLI can read the answer of')
       assert.isFalse(outcome.cliAlive, 'no claude is left without a keeper')
+    }),
+  )
+
+  // 2026-12-26: a `cat` of its own output file wrote 5.67 GB in minutes, with nobody told.
+  live('a background command whose output grows too large is told in its thread while it runs', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* reapedAtEnd(dirs.home)
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const files = yield* filesOf(dirs)
+      const output = path.join(dirs.home, 'task-1.output')
+      const claude = yield* shim(dirs, 'warm', { FAKE_CLI_SPAWNS: files.spawns, FAKE_WARM_TASK_GATE: files.tasks, FAKE_WARM_TASK_OUTPUT: output })
+      yield* session(
+        {
+          ...dirs,
+          mode: 'claude',
+          keepers: true,
+          claudeBinary: claude,
+          runtimeOptions: { claudeSessions: true, backgroundOutputLimitMb: 1, backgroundOutputCheckMs: 50 },
+        },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'large output' })
+          yield* fs.writeFileString(output, 'small')
+          assert.strictEqual((yield* turn(thread.id, 'start a BACKGROUND task')).state, 'completed')
+          yield* fs.writeFileString(output, 'x'.repeat(2 * 1024 * 1024))
+          // The answer of the claude that still holds the command: it read the notice.
+          const read = yield* Effect.map(messagesOf(thread.id), textOf).pipe(
+            Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: text => text.includes('echo: ') && text.split('has written 2.0 MiB').length > 2 }),
+            Effect.timeout('15 seconds'),
+          )
+          assert.include(read, `to \`${output}\``)
+        }),
+      )
     }),
   )
 

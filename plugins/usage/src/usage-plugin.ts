@@ -6,7 +6,7 @@ import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { ensureRecentBackup } from '@notrecode/runtime-contracts/recent-backup'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { type UsageEntry, type UsageGroup, usageRecord, usageReport } from '@notrecode/runtime-contracts/usage'
+import { type UsageEntry, type UsageGroup, usageCopyRows, usageCorrectCopies, usageRecord, usageReport } from '@notrecode/runtime-contracts/usage'
 import { Clock, Effect, FileSystem, Option, Path, Schedule, Schema, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import {
@@ -15,6 +15,8 @@ import {
   type ThreadUsage,
   UsageArchiveFailure,
   usageArchive,
+  usageCheck,
+  usageCorrect,
   usageDashboard,
   usageImport,
   usageQuotaRises,
@@ -29,10 +31,12 @@ import {
 import { defaultDshUsagePath, readDshUsage } from './usage-import-dsh.ts'
 import { archiveUsage, planUsageArchive, prunableUsageSegments, pruneArchivedUsage, restoreUsage } from './usage-archive.ts'
 import { decodeQuotaHistory, quotaRises } from './usage-quota-rises.ts'
+import { UsageCheck } from './usage-check.ts'
+import { UsageCorrect } from './usage-correct.ts'
 import { UsageDashboards } from './usage-dashboard.ts'
 import { UsageHours } from './usage-hours.ts'
 import { UsageRefill } from './usage-refill.ts'
-import { threadMeter, usageCommand, usagePanel, usageSettingsLink } from './ui-metadata.ts'
+import { threadMeter, usageCommand, usagePanel, usagePhonePlace, usageSettingsLink } from './ui-metadata.ts'
 import { type UsageCall, type UsageSpeedSums, UsageStore, type UsageTimingSums } from './usage-store.ts'
 import { UsageThreadSums } from './usage-thread-sums.ts'
 import { type TurnTimes, UsageTurns } from './usage-turns.ts'
@@ -229,6 +233,10 @@ export const makeUsagePlugin = (options: UsagePluginOptions = {}) =>
       usageArchive,
       usageRestore,
       usagePutBack,
+      usageCheck,
+      usageCorrect,
+      usageCopyRows,
+      usageCorrectCopies,
     ],
     setup: Effect.gen(function* () {
       const store = yield* UsageStore
@@ -558,7 +566,52 @@ export const makeUsagePlugin = (options: UsagePluginOptions = {}) =>
               ),
             ),
         }),
-        contributeUi({ plugin: 'usage', entries: [usagePanel, usageSettingsLink, threadMeter, usageCommand] }),
+        contribute(usageCheck).impl({
+          name: 'sqlite',
+          run: input =>
+            Option.match(archiveContext, {
+              onNone: () => Effect.fail(archiveFailure('this usage store has no SQLite table to check', 'Run it against an installation: notre usage check.')),
+              onSome: ({ sql }) =>
+                UsageCheck.run({ days: input.days, pause: buildPause }).pipe(
+                  Effect.provideService(SqlClient.SqlClient, sql),
+                  Effect.mapError(error =>
+                    archiveFailure(
+                      `the check of ${input.days} stopped: ${String(error)}`,
+                      'It changed nothing: run it again, or check one day such as 2026-12-24 to find where it stops.',
+                    ),
+                  ),
+                ),
+            }),
+        }),
+        contribute(usageCorrect).impl({
+          name: 'sqlite',
+          run: input =>
+            Option.match(archiveContext, {
+              onNone: () =>
+                Effect.fail(archiveFailure('this usage store has no SQLite table to correct', 'Run it against an installation: notre usage correct.')),
+              onSome: ({ sql }) =>
+                UsageCorrect.run({
+                  days: input.days,
+                  apply: input.apply === true,
+                  putBack: input.putBack === true,
+                  pause: buildPause,
+                  changed: thread => (bus === undefined ? Effect.void : bus.publish(recordedTopic, { thread })),
+                }).pipe(
+                  Effect.provideService(SqlClient.SqlClient, sql),
+                  Effect.mapError(error =>
+                    archiveFailure(
+                      `the correction of ${input.days} stopped: ${String(error)}`,
+                      ('hint' in error ? error.hint : undefined) ??
+                        'Every call is changed whole or not at all, so run it again: it goes on with the ones that are left.',
+                    ),
+                  ),
+                ),
+            }),
+        }),
+        // Its own store keeps no copies: the plugins that do correct theirs in a `finalize`.
+        contribute(usageCopyRows).impl({ name: 'none', run: () => Effect.succeed({ rows: 0 }) }),
+        contribute(usageCorrectCopies).impl({ name: 'none', run: correction => Effect.succeed(correction) }),
+        contributeUi({ plugin: 'usage', entries: [usagePanel, usagePhonePlace, usageSettingsLink, threadMeter, usageCommand] }),
       ]
     }),
   })

@@ -2,6 +2,9 @@
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { IslandEvents } from '@notrecode/web-plugin'
+import { pageSlots, slotSource } from '@notrecode/web-plugin/page-sources'
+import { slotItemChild } from '@notrecode/web-plugin/slot-items'
 import { Effect, Schema } from 'effect'
 import type { Review } from '../src/contracts.ts'
 import { reviewCardItem, reviewPageCommands } from '../src/ui-metadata.ts'
@@ -86,6 +89,24 @@ describe('the review card', () => {
       ['page.reviews.accept reviews.accept', 'page.reviews.requestchanges reviews.requestChanges', 'page.reviews.reject reviews.reject destructive'],
     )
   })
+
+  it.effect('draws review.card.actions items with the review params and passes their events on', () =>
+    Effect.gen(function* () {
+      const before = slotSource()
+      pageSlots.provide({
+        ordered: slot => (slot === 'review.card.actions' ? [{ id: 'demo.action' }] : []),
+        load: () => new Promise(() => {}),
+        version: () => 1,
+        subscribe: () => () => undefined,
+      })
+      yield* Effect.addFinalizer(() => Effect.sync(() => pageSlots.provide(before)))
+      const s = yield* opened('t1')
+      s.expect(Locator.attr('data-slot-item', 'demo.action')).toExist()
+      const params = { threadId: 't1', runId: 'run-t1', reviewId: 'review-t1', project: '', status: 'pending' }
+      const asked = IslandEvents.OpenPanel({ kind: 'viewer', params: { source: 'changeset:t1' } })
+      s.childEmit(slotItemChild('review.card.actions', 'demo.action', params), 'review-t1:demo.action', asked).emitted(asked)
+    }).pipe(Effect.scoped),
+  )
 
   it.effect('draws nothing for a thread without a review', () =>
     Effect.gen(function* () {

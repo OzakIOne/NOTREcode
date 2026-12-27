@@ -420,6 +420,16 @@ describe('goals', () => {
               assert.strictEqual(agentDoneWhen._tag, 'GoalsRefused')
               const agentSelfHeal = yield* Effect.flip(kernel.invoke(goalsUpdate, { id: goal.id, selfHeal: { complete: true } }).pipe(withInvocation(own)))
               assert.strictEqual(agentSelfHeal._tag, 'GoalsRefused')
+              const relayed = yield* Effect.flip(
+                kernel.invoke(goalsUpdate, { id: goal.id, doneWhen }).pipe(
+                  withInvocation({
+                    participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } },
+                    scope: {},
+                    correlationId: 'relayed',
+                  }),
+                ),
+              )
+              assert.strictEqual(relayed._tag, 'GoalsRefused', 'someone acting for a person is not that person')
 
               const person = yield* kernel.invoke(goalsUpdate, { id: goal.id, doneWhen, selfHeal: {} })
               assert.deepStrictEqual([person.doneWhen, person.selfHeal], [doneWhen, {}], 'a person still sets the completion conditions')

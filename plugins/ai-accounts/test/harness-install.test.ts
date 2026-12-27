@@ -39,7 +39,7 @@ const installer = (options: { readonly witness: string; readonly installs?: stri
 
 const planOf = (options: { readonly searchPath: string; readonly runtime: 'vibe' | 'claude'; readonly home: string }) =>
   Effect.gen(function* () {
-    const { kernel } = yield* accountsKernel({ accounts: { cli: {} } })
+    const { kernel } = yield* accountsKernel({ onlyNamedCli: true })
     return yield* kernel
       .invoke(harnessInstallPlan, { runtime: options.runtime })
       .pipe(withEnv({ PATH: options.searchPath, HOME: options.home, TMPDIR: options.home }))
@@ -92,7 +92,7 @@ describe('harness install', () => {
         assert.isFalse(claude.command?.pipesScript ?? true)
         assert.deepEqual(claude.command?.argv, [`${bin}/npm`, 'install', '--global', '@anthropic-ai/claude-code'])
 
-        const { kernel } = yield* accountsKernel({ accounts: { cli: {} } })
+        const { kernel } = yield* accountsKernel({ onlyNamedCli: true })
         const report = yield* kernel.invoke(harnessInstall, { runtime: 'claude', planId: planned.planId, confirm: true }).pipe(
           // The credential this installation holds is never in the installer's environment, and never echoed back.
           withEnv({ PATH: searchPath, HOME: root, TMPDIR: root, ANTHROPIC_API_KEY: sentinel, CLAUDE_CONFIG_DIR: '/nope' }),
@@ -118,7 +118,7 @@ describe('harness install', () => {
         // longer the one this machine would run, so the approval does not cover it.
         const planned = yield* planOf({ searchPath, runtime: 'claude', home: root })
         yield* file('claude', "#!/bin/sh\nprintf '2.1.314 (Claude Code)\\n'\n")
-        const { kernel } = yield* accountsKernel({ accounts: { cli: {} } })
+        const { kernel } = yield* accountsKernel({ onlyNamedCli: true })
         const refused = yield* Effect.flip(
           kernel
             .invoke(harnessInstall, { runtime: 'claude', planId: planned.planId, confirm: true })
@@ -141,7 +141,7 @@ describe('harness install', () => {
         const planned = yield* planOf({ searchPath, runtime: 'claude', home: root })
         assert.strictEqual(targetOf(planned).state, 'installed')
         assert.isNull(targetOf(planned).command)
-        const { kernel } = yield* accountsKernel({ accounts: { cli: {} } })
+        const { kernel } = yield* accountsKernel({ onlyNamedCli: true })
         const report = yield* kernel
           .invoke(harnessInstall, { runtime: 'claude', planId: planned.planId, confirm: true })
           .pipe(withEnv({ PATH: searchPath, HOME: root, TMPDIR: root }))

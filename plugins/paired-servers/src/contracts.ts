@@ -43,7 +43,8 @@ export const webOpen = defineOperation({
   kind: 'mutation',
   exposure: ['admin'],
   description:
-    'Ask a configured server to mint a login link and return it, so the browser can navigate there. The stored token never leaves the server. Runs only when the user asked.',
+    'Ask a configured server to mint a login link and return it, so the browser can navigate there. The stored token never leaves the server. Only the owner may run it, since the link signs a browser in as them. Runs only when the user asked.',
+  personOnly: 'open it themselves: `notre web open <server>`',
   input: Schema.Struct({
     server: Bounded(80).annotate({ description: 'The configured server name, as `notre web servers` lists it.' }),
   }),
@@ -58,26 +59,28 @@ export const webOpen = defineOperation({
  * `secret:` reference, never a key), nothing else. A thread is started there with `web.serverStart`, which is one use
  * case, not a passthrough.
  */
-const serverInvokeOperations = [
+const serverInvokeReads = [
   'runtime.info',
   'projects.list',
   'projects.browse',
-  'projects.add',
-  'projects.clone',
   'projects.cloneProgress',
   'workspaces.startOptions',
-  'workspaces.startDefault',
   'secrets.list',
   'agents.list',
   'models.list',
   'accounts.list',
 ] as const
 
+/** What sets a project up there: the owner's to ask for, and done under the name of whoever asked. */
+export const serverInvokeWrites = ['projects.add', 'projects.clone', 'workspaces.startDefault'] as const
+
+const serverInvokeOperations = [...serverInvokeReads, ...serverInvokeWrites] as const
+
 export const webServerInvoke = defineOperation({
   id: 'web.serverInvoke',
   kind: 'mutation',
   exposure: ['admin'],
-  description: `Call one operation on a paired server (\`web.servers\`) with the token this installation keeps for it, for the new-thread page's start bar, Settings › Secrets and a fleet thread's model picker: ${serverInvokeOperations.join(', ')}. The token never leaves this server. Runs only when the user asked.`,
+  description: `Call one operation on a paired server (\`web.servers\`) with the token this installation keeps for it, for the new-thread page's start bar, Settings › Secrets and a fleet thread's model picker: ${serverInvokeOperations.join(', ')}. The token never leaves this server; what an agent sets up there carries the agent’s name. Runs only when the user asked.`,
   input: Schema.Struct({
     server: Bounded(80).annotate({ description: 'A paired server’s name, as web.servers lists it.' }),
     operation: Schema.Literals(serverInvokeOperations).annotate({ description: 'The operation to call there.' }),
@@ -103,7 +106,7 @@ export const webServerStart = defineOperation({
   kind: 'mutation',
   exposure: ['admin'],
   description:
-    'Start a thread on a paired server: create it there (in its own new workspace when `workspace` is given), post the first message, run its default agent, and return the link that opens the thread there, signed in. The token never leaves this server. Runs only when the user asked.',
+    'Start a thread on a paired server: create it there (in its own new workspace when `workspace` is given), post the first message, run its default agent, and return the link that opens the thread there: signed in when a person asks, its plain address when an agent does. The token never leaves this server. Runs only when the user asked.',
   input: Schema.Struct({
     server: Bounded(80).annotate({ description: 'A paired server’s name, as web.servers lists it.' }),
     title: Bounded(200).annotate({ description: 'The thread title.' }),
@@ -116,7 +119,7 @@ export const webServerStart = defineOperation({
   output: Schema.Struct({
     /** The thread id on that server. */
     thread: Schema.String,
-    /** `<origin>/?thread=<id>#login=<code>`: opens the thread there, signed in, once. */
+    /** `<origin>/?thread=<id>#login=<code>` opens the thread there, signed in, once; an agent gets it without the `#login=` part. */
     link: Schema.String,
   }),
   error: WebServerFailure,

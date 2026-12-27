@@ -15,7 +15,7 @@ import {
   ResourceIds,
 } from '@notrecode/federation/contracts'
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, type Invocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, type Invocation, type Participant, Participants, withInvocation } from '@notrecode/kernel/invocation'
 import { resolveIdPrefix } from '@notrecode/kernel/id-prefix'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -905,6 +905,42 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
           return delivered
         })
 
+      /**
+       * The same send with whole ids for the short ones it names, among the mails and threads this caller may read. A short
+       * id that names none or several stays as it is, and the send refuses it. A peer names whole ids: its grant is for one.
+       */
+      const withWholeIds = (input: typeof agentsSend.input.Type) =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const invocation = yield* CurrentInvocation
+          if ((yield* isForeign(invocation.participant)) || Option.isSome(yield* peerThreadOf(invocation))) return {}
+          const address = input.to === undefined ? undefined : parseAddress(input.to)
+          const thread =
+            address?.kind === 'thread' && ResourceIds.parseAny(address.ref) === undefined
+              ? yield* kernel.invoke(threadsGet, { thread: address.ref }).pipe(
+                  Effect.map(found => found.id),
+                  Effect.orElseSucceed(() => address.ref),
+                )
+              : undefined
+          const answered = input.replyTo === undefined ? undefined : yield* mailNamed(input.replyTo, invocation.participant)
+          const to = thread === undefined || thread === address?.ref ? undefined : `thread:${thread}`
+          const replyTo = answered?._tag === 'Found' && answered.id !== input.replyTo ? answered.id : undefined
+
+          return { ...(to === undefined ? {} : { to }), ...(replyTo === undefined ? {} : { replyTo }) }
+        }).pipe(Effect.map(whole => ({ ...input, ...whole })))
+
+      /** The title of the thread a mail went to, when the sender may read that thread. */
+      const titleFor = (mail: Mail, from: Participant) =>
+        Effect.gen(function* () {
+          if (mail.toKind !== 'thread' || mail.thread === null || (yield* isForeign(from))) return {}
+          const kernel = yield* Kernel
+
+          return yield* kernel.invoke(threadsGet, { thread: mail.thread }).pipe(
+            Effect.map(thread => ({ title: thread.title })),
+            Effect.orElseSucceed(() => ({})),
+          )
+        })
+
       const send = (
         input: typeof agentsSend.input.Type,
         from: Participant,
@@ -1150,7 +1186,7 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
           ]
           const outgoing: MailFilter['any'] = [{ column: 'from_id', value: participant.id }]
           // A person sees every message of the installation with `all`; an agent only its own.
-          const everything = participant.kind === 'human' && !(yield* isForeign(participant)) ? [] : [...incoming, ...outgoing]
+          const everything = Participants.actsAsPerson(participant) && !(yield* isForeign(participant)) ? [] : [...incoming, ...outgoing]
           const any = { in: incoming, out: outgoing, all: everything }[box]
           return yield* settle(yield* store.list({ any, thread: input.thread, state: input.state, limit: input.limit ?? 50 }))
         })
@@ -1162,7 +1198,7 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
             _tag: 'Tool',
             operation: agentsSend.id,
             cli: { positional: ['to'] },
-            render: { _tag: 'Text', lines: ['message {id} to {to}: {state}[[ ({reason})]]', '[[thread {thread}]]'] },
+            render: { _tag: 'Text', lines: ['message {id} to {to}: {state}[[ ({reason})]]', '[[thread {thread}]][[ ({title})]]'] },
           },
           {
             _tag: 'Tool',
@@ -1206,6 +1242,8 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
             },
           ],
         }),
+        // Before the guards decide: they read the whole id, never the short one.
+        contribute(agentsSend).prepare({ name: 'whole-ids', map: withWholeIds }),
         contribute(agentsSend).impl({
           name: 'agent-mail',
           run: input =>
@@ -1214,7 +1252,7 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
               // A peer reaches this only through an agent shared with it (the federation allowlist checks the grant on `to`):
               // delivery is then this installation's own work, still as the peer, so members' guards decide for it.
               return yield* send(input, invocation.participant, invocation).pipe(
-                Effect.map(Struct.omit(['body'])),
+                Effect.flatMap(mail => Effect.map(titleFor(mail, invocation.participant), title => ({ ...Struct.omit(mail, ['body']), ...title }))),
                 Effect.updateContext((context: Context.Context<Kernel>) => Context.omit(FederatedRequest)(context)),
               )
             }),

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { startDownload } from '../src/download.ts'
+import { saveData, startDownload } from '../src/download.ts'
 
 /** The browser's own download of a plugin byte stream (VS Code's explorer Download…): one click on a link named for saving, then gone. */
 describe('startDownload', () => {
@@ -74,6 +74,56 @@ describe('startDownload', () => {
       document.removeEventListener('click', onClick)
       assert.deepStrictEqual(answers, [false, false, false, false])
       assert.strictEqual(clicks, 0)
+    }),
+  )
+})
+
+/**
+ * Saving bytes the page already holds (a picture it draws): the link is in the page while it is clicked, or the browser
+ * follows its address instead of saving it — a stored image's address would replace the thread with the raw file.
+ */
+describe('saveData', () => {
+  it.effect('clicks a saving link of the page, in the page, once', () =>
+    Effect.gen(function* () {
+      const clicked: Array<{ readonly href: string; readonly download: string; readonly connected: boolean }> = []
+      const onClick = (event: MouseEvent) => {
+        event.preventDefault()
+        const link = event.target
+        if (!(link instanceof HTMLAnchorElement)) return
+        clicked.push({
+          href: link.getAttribute('href') ?? '',
+          download: link.getAttribute('download') ?? 'none',
+          connected: link.isConnected,
+        })
+      }
+      document.addEventListener('click', onClick)
+      yield* saveData({ src: '/artifacts/sha256%3Aab?token=1.aa', name: 'first.png' })
+      document.removeEventListener('click', onClick)
+      assert.deepStrictEqual(clicked, [{ href: '/artifacts/sha256%3Aab?token=1.aa', download: 'first.png', connected: true }])
+      assert.strictEqual(document.querySelectorAll('a[download]').length, 0)
+    }),
+  )
+
+  // A browser saves a link of the page's own origin and follows any other address in the tab it is pressed in, which
+  // replaces the thread: that address gets a tab of its own, so the page a person was reading stays.
+  it.effect("opens another website's picture in a tab of its own once its bytes cannot be had", () =>
+    Effect.gen(function* () {
+      const clicked: Array<{ readonly href: string; readonly target: string }> = []
+      const onClick = (event: MouseEvent) => {
+        event.preventDefault()
+        const link = event.target
+        if (link instanceof HTMLAnchorElement) clicked.push({ href: link.getAttribute('href') ?? '', target: link.getAttribute('target') ?? 'none' })
+      }
+      document.addEventListener('click', onClick)
+      yield* saveData({ src: 'https://example.test/shots/a.png', name: 'a.png' })
+      yield* saveData({ src: 'data:image/png;base64,AA==', name: 'b.png' })
+      yield* saveData({ src: '/artifacts/sha256%3Aab?token=1.aa', name: 'c.png' })
+      document.removeEventListener('click', onClick)
+      assert.deepStrictEqual(clicked, [
+        { href: 'https://example.test/shots/a.png', target: '_blank' },
+        { href: 'data:image/png;base64,AA==', target: 'none' },
+        { href: '/artifacts/sha256%3Aab?token=1.aa', target: 'none' },
+      ])
     }),
   )
 })

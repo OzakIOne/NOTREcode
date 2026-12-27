@@ -151,6 +151,72 @@
       ]
     },
     {
+      "id": "kept-draft",
+      "title": "Your unsent text follows you to your other devices",
+      "summary": "While nobody else is on a thread, what you typed in its composer and did not send is kept on the server a second after you stop, so another browser or phone opens the thread with the same words, and a send clears them everywhere. Two devices edited apart are joined, no typed word dropped. It is stored on the server, nobody else and no agent can read it, and it is deleted with its thread: `notre drafts kept <thread>` shows your own. Attached pictures stay on the device that holds them.",
+      "surfaces": ["web", "cli"],
+      "operations": ["drafts.kept", "drafts.keep", "drafts.keptWatch"],
+      "settings": ["drafts.composer"],
+      "evidence": {
+        "web": {
+          "scenes": [],
+          "screenshots": ["plugins/drafts/artifacts/kept-draft-desktop-02-joined.webp", "plugins/drafts/artifacts/kept-draft-phone-01-opened.webp"],
+          "recordings": []
+        },
+        "cli": {
+          "scenes": [],
+          "screenshots": [],
+          "recordings": ["plugins/drafts/artifacts/kept-draft.txt"]
+        }
+      },
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/drafts/test/kept-draft.test.ts",
+          "test": "another device reads what was kept, and nobody else can"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/drafts/test/kept-draft.test.ts",
+          "test": "a stored message empties the draft it carried, and leaves other words alone"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/drafts/test/kept-draft-private.test.ts",
+          "test": "an agent acting for the owner is refused on kept, keep and keptWatch"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/drafts/test/kept-draft-private.test.ts",
+          "test": "its words are in no span, no log line and no error"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/drafts/test/kept-draft-field.test.ts",
+          "test": "typed text is kept once it stops changing, one write for a burst"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/drafts/test/kept-merge.test.ts",
+          "test": "edits in different places are both applied"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/drafts/test/kept-draft.system.test.ts",
+          "test": "text typed on the desktop is in the phone’s composer, an edit there comes back, and a send empties both"
+        },
+        {
+          "kind": "cli",
+          "recording": "plugins/drafts/artifacts/kept-draft.txt"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/drafts/artifacts/kept-draft-desktop-02-joined.webp",
+          "phone": "plugins/drafts/artifacts/kept-draft-phone-01-opened.webp"
+        }
+      ]
+    },
+    {
       "id": "owned-drafts",
       "title": "Owned drafts stay out of the shared list",
       "summary": "A draft created with an `owner` belongs to another operation: it is left out of drafts.list and the draft count, keeps the project scope it was created in, and several owned drafts of one thread exist side by side so a page tree is not one draft per thread.",

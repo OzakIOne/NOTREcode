@@ -1,0 +1,46 @@
+// The model behind a real `codex` in `codex-own-server.system.test.ts`: OpenAI's Responses API on loopback, no login and no
+// quota. A prompt `CASE <name> <calls as JSON>` makes it run those calls once through Codex's `exec` tool, each
+// `[label, tool name, input]`; what Codex told it afterwards goes to `<directory>/told-<name>`. Prints its address.
+const fs = process.getBuiltinModule('fs')
+const { createServer } = process.getBuiltinModule('http')
+
+const directory = process.argv[2]
+let requests = 0
+/** Codex 0.179 names its own tools in a namespace, an older one does not: found out by its answer. */
+let namespace = 'functions'
+
+const script = calls => `const names = ALL_TOOLS.map(tool => tool.name)
+text('TOOLS ' + names.filter(name => name.startsWith('mcp__')).join(' '))
+for (const [label, name, input] of ${JSON.stringify(calls)}) {
+  if (!names.includes(name)) { text(label + ' MISSING'); continue }
+  try { text(label + ' ANSWER ' + JSON.stringify(await tools[name](input)).slice(0, 600)) } catch (error) { text(label + ' THREW ' + String(error).slice(0, 600)) }
+}`
+
+const server = createServer((request, response) => {
+  let raw = ''
+  request.on('data', chunk => (raw += chunk))
+  request.on('end', () => {
+    if (!request.url.includes('/responses')) return response.writeHead(200, { 'content-type': 'application/json' }).end('{"data":[],"models":[]}')
+    const input = JSON.parse(raw).input ?? []
+    const texts = input.flatMap(item => (item.role === 'user' ? (item.content ?? []).map(part => part.text ?? '') : []))
+    const asked = texts.map(text => /CASE (\S+) (\[.*\])/su.exec(text)).findLast(match => match !== null)
+    const outputs = input.filter(item => item.type?.endsWith('_output'))
+    const unknown = output => /unsupported (custom )?(tool )?call/iu.test(JSON.stringify(output))
+    if (outputs.length > 0 && unknown(outputs.at(-1))) namespace = undefined
+    const answers = outputs.filter(output => !unknown(output))
+    if (asked && answers.length > 0) fs.writeFileSync(`${directory}/told-${asked[1]}`, JSON.stringify(answers))
+    requests += 1
+    const item =
+      asked && answers.length === 0 && outputs.length < 3
+        ? { type: 'custom_tool_call', id: `ctc_${requests}`, name: 'exec', namespace, call_id: `call_${requests}`, input: script(JSON.parse(asked[2])) }
+        : { type: 'message', id: `msg_${requests}`, role: 'assistant', content: [{ type: 'output_text', text: 'The turn is done.' }] }
+    const events = [
+      { type: 'response.created', response: { id: `resp_${requests}` } },
+      { type: 'response.output_item.done', output_index: 0, item },
+      { type: 'response.completed', response: { id: `resp_${requests}`, usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } } },
+    ]
+    response.writeHead(200, { 'content-type': 'text/event-stream' })
+    response.end(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''))
+  })
+})
+server.listen(0, '127.0.0.1', () => console.log(`http://127.0.0.1:${server.address().port}`))

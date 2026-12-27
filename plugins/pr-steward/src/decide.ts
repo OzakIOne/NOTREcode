@@ -40,7 +40,8 @@ const snapshot = (view: PrView): PrState => {
     state: view.state,
     title: view.title ?? '',
     url: view.url ?? null,
-    review: view.reviewDecision ?? null,
+    // `gh` prints an empty decision for a pull request no review rule covers.
+    review: view.reviewDecision || null,
     mergeState: view.mergeStateStatus ?? null,
     head: view.headRefOid ?? null,
     checks: checksOf(checks.length, failing.length, pending),

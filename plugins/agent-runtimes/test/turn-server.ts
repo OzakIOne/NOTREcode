@@ -41,7 +41,7 @@ export const TurnServerOptions = Schema.Struct({
  * `ask` starts a turn for the thread: `holdAt: start` stops before the first `runs.start` until `go`, `holdAt: drive` once
  * the turn is in the journal and before it is driven, for good. `holdPost` stops it `before` or `after` it stores the
  * message whose parts contain `text`, until `go`: it then goes on as a server that was stalled, up to the `holdPost` that
- * `go` names.
+ * `go` names. `hold` sets a `holdPost` for a turn this server takes over, and answers `ready`.
  */
 const HoldPost = Schema.Struct({ text: Schema.String, at: Schema.Literals(['before', 'after']) })
 
@@ -52,6 +52,7 @@ export const TurnServerCommand = Schema.Union([
     holdAt: Schema.optionalKey(Schema.Literals(['start', 'drive'])),
     holdPost: Schema.optionalKey(HoldPost),
   }),
+  Schema.TaggedStruct('hold', { holdPost: HoldPost }),
   Schema.TaggedStruct('go', { holdPost: Schema.optionalKey(HoldPost) }),
 ])
 
@@ -134,6 +135,7 @@ const serve = Effect.gen(function* () {
         Stream.runForEach(command =>
           Effect.gen(function* () {
             holdPost = command.holdPost
+            if (command._tag === 'hold') return yield* emit({ type: 'ready' })
             if (command._tag === 'go') return yield* Effect.asVoid(Queue.offer(go, undefined))
             holdAt = command.holdAt
             yield* Effect.forkChild(

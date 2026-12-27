@@ -42,7 +42,7 @@ export const entries: ReadonlyArray<Exposure> = [
           empty: 'no file changed since this checkpoint.',
         },
         { status: '{truncated|yes:more files changed than one page shows.}' },
-        { status: '{patchTruncated|yes:the patch hit the maxBytes bound; raise --max-bytes or narrow the range.}' },
+        { status: '{patchTruncated|yes:the patch hit the maxBytes bound or a file was too large to diff; raise --max-bytes or narrow the range.}' },
         '{patch}',
         '{conversation.newMessages}{conversation.truncated|yes:+} message(s) after seq {messageSeq}',
       ],

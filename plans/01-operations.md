@@ -36,6 +36,10 @@ Operation, workflow and automation are one model: a workflow is an operation; an
 
 Live reads are first-class: a UI list is a subscription, so filtering/enriching a list must decorate both snapshot and deltas consistently. Contracts are defined with Effect Schema so they are serializable across process, machine and language boundaries (WASM, Lua, remote peers).
 
+An operation that writes files a person would review says so with `changesFiles`, the input field that names the place
+(`DECIDED` 2026-12-27, orchestrator). The approval mode and a shared thread's rule read it, so a plugin's own tool asks like a file
+edit and neither rule lists its id. The kernel only carries the field.
+
 ## Prior art (research summary)
 
 Full comparison with source paths and URLs: [research-hook-composition.md](sources/research-hook-composition.md). Key observations:

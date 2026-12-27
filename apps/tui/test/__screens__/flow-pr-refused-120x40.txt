@@ -10,9 +10,9 @@
 │                              ││                                                                                      │
 │              ┌─ Pull requests · 0 ────────────────────────────────────────────────────────────────────┐              │
 │              │   nothing yet                                                                          │              │
-│              │                                                                                        │              │
-│              │  ! OperationFailed → Turn it on with `notre config set workspace.pullRequests.secret   │              │
-│              │ secret:GITHUB` (the alias, never the token itself), then retry.                        │              │
+│              │  ! OperationFailed → Turn it on with `notre config set                                 │              │
+│              │ workspace.pullRequests.github.secret secret:GITHUB` (the alias, never the token        │              │
+│              │ itself), then retry.                                                                   │              │
 │              │ [esc] close                                                                            │              │
 │              └────────────────────────────────────────────────────────────────────────────────────────┘              │
 │                              ││                                                                                      │

@@ -1,6 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { contribute } from '@notrecode/kernel/contribution'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
+import { callersBesides } from '@notrecode/kernel-test/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { devicesList } from '@notrecode/relay/contracts'
 import * as NodeServices from '@effect/platform-node/NodeServices'
@@ -327,6 +328,34 @@ describe('accounts.provision.approve', () => {
     }),
   )
 
+  it.effect('refuses to approve, send and revoke for every caller that is not the person themselves', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* provisionKernel([laptop], { provider: 'mistral' })
+      const planned = yield* kernel
+        .invoke(accountsProvisionPlan, { account: 'api-1', target: { kind: 'device', deviceId: laptop.id }, ...copyOfMistral })
+        .pipe(withInvocation(owner))
+      const { receipt, digest } = planned
+      const steps = (caller: Invocation) => [
+        refusal(kernel.invoke(accountsProvisionApprove, { receipt, digest, confirm: true }).pipe(withInvocation(caller))),
+        refusal(kernel.invoke(accountsProvisionSend, { receipt }).pipe(withInvocation(caller))),
+        refusal(kernel.invoke(accountsProvisionRevoke, { receipt, confirm: true }).pipe(withInvocation(caller))),
+      ]
+      const answers = yield* Effect.forEach(callersBesides('local'), participant =>
+        Effect.map(Effect.all(steps({ participant, scope: {}, correlationId: 'corr-other' })), refusals => ({
+          caller: participant.id,
+          reasons: refusals.map(each => each.reason),
+          asks: refusals.every(each => each.hint.includes('with a question')),
+        })),
+      )
+      assert.deepStrictEqual(
+        answers,
+        callersBesides('local').map(({ id }) => ({ caller: id, reasons: ['agent-refused', 'agent-refused', 'agent-refused'], asks: true })),
+      )
+      const approved = yield* kernel.invoke(accountsProvisionApprove, { receipt, digest, confirm: true }).pipe(withInvocation(owner))
+      assert.strictEqual(approved.state, 'approved', 'the person themselves still approves')
+    }),
+  )
+
   it.effect('refuses an approval that names another digest than the plan answered', () =>
     Effect.gen(function* () {
       const { kernel } = yield* provisionKernel([laptop], { provider: 'mistral' })
@@ -503,6 +532,9 @@ describe('accounts.provision.list', () => {
       assert.notInclude(JSON.stringify(listed), 'secret:')
       const refused = yield* refusal(kernel.invoke(accountsProvisionList, {}).pipe(withInvocation(alice)))
       assert.strictEqual(refused.reason, 'not-owner')
+      const relayed = { ...owner, participant: { ...owner.participant, onBehalfOf: alice.participant } }
+      const byRelay = yield* refusal(kernel.invoke(accountsProvisionList, {}).pipe(withInvocation(relayed)))
+      assert.strictEqual(byRelay.reason, 'not-owner')
     }).pipe(Effect.provide(NodeServices.layer)),
   )
 })

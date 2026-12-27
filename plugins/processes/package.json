@@ -16,6 +16,7 @@
     "./ui/ports": "./src/ui/ports.ts",
     "./ui/process-rows": "./src/ui/process-rows.ts",
     "./ui/preview": "./src/ui/preview.ts",
+    "./ui/preview-action": "./src/ui/preview-action.ts",
     "./supervisor/daemon": "./src/supervisor/daemon.ts",
     "./supervisor/client": "./src/supervisor/client.ts",
     "./cli/logs": "./src/cli/logs.ts",

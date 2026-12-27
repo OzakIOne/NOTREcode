@@ -66,8 +66,8 @@ describe('a fleet update over the transport', () => {
           // One process plays both machines; the coordinating side runs no installer, so the target's scratch PATH serves.
           const work: Workspace = yield* workspace()
           return yield* Effect.gen(function* () {
-            const target = yield* accountsKernel({ accounts: { cli: {}, machineId: targetMachineId } })
-            const coordinator = yield* accountsKernel({ accounts: { cli: {}, machineId: 'machine-coordinator' } })
+            const target = yield* accountsKernel({ onlyNamedCli: true, accounts: { machineId: targetMachineId } })
+            const coordinator = yield* accountsKernel({ onlyNamedCli: true, accounts: { machineId: 'machine-coordinator' } })
             const running = yield* serveTarget(target.kernel)
             const stopped = yield* offlineUrl(target.kernel)
             yield* enrol(coordinator.kernel, { peerId: 'peer-target', url: running.wsUrl, machineId: targetMachineId })
@@ -135,8 +135,8 @@ describe('a fleet update over the transport', () => {
         Effect.gen(function* () {
           const work: Workspace = yield* workspace()
           return yield* Effect.gen(function* () {
-            const target = yield* accountsKernel({ accounts: { cli: {}, machineId: targetMachineId } })
-            const coordinator = yield* accountsKernel({ accounts: { cli: {}, machineId: 'machine-coordinator' } })
+            const target = yield* accountsKernel({ onlyNamedCli: true, accounts: { machineId: targetMachineId } })
+            const coordinator = yield* accountsKernel({ onlyNamedCli: true, accounts: { machineId: 'machine-coordinator' } })
             const running = yield* serveTarget(target.kernel)
             // A token that machine no longer accepts: the enrollment's own reference is stale.
             yield* coordinator.kernel.invoke(harnessPeerEnroll, {

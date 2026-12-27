@@ -394,13 +394,61 @@ export const agentInterrupt = defineOperation({
   kind: 'mutation',
   exposure: ['ui', 'guest'],
   description:
-    'Stops a turn: a model call in flight is cut at once (within `runs.pollIntervalMillis` when another process drives the turn), a running tool finishes first, and the run ends `cancelled` at its next step boundary. Parked turns cancel at once. `force` ends one that never reaches a boundary (runs.cancel `force`). Runs only when the user asked; agent.run starts a new turn.',
+    'Stops a turn: a model call in flight is cut at once (within `runs.pollIntervalMillis` when another process drives the turn), a running command ends with its child processes and a read is cut, any other started change finishes first, and the run ends `cancelled`. Parked turns cancel at once. `force` ends a turn that never reaches a step boundary (runs.cancel `force`). Background commands the thread started go on after a stop; `force` ends them too and names them on the thread (agent.backgroundCommands lists them first). `force` is a person’s to use, and an agent’s only in full access. Runs only when the user asked; agent.run starts a new turn.',
   input: Schema.Struct({
     runId: Schema.String,
     reason: Schema.optionalKey(Schema.String),
-    force: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Cancel the turn now even if it never reaches a step boundary (a hung turn).' })),
+    force: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          'Cancel the turn now even if it never reaches a step boundary (a hung turn), and end the background commands its thread started. A person’s to use: an agent may only in full access, a guest never.',
+      }),
+    ),
   }),
   output: Schema.Struct({ runId: Schema.String, state: RunState }),
+  error: Schema.Union([AgentRunNotFound, AgentLoopFailure]),
+})
+
+const BackgroundCommand = Schema.Struct({
+  name: Schema.String,
+  /** False for a background task that is no command (a watch, a helper). */
+  command: Schema.Boolean,
+})
+
+export const agentBackgroundCommands = defineOperation({
+  id: 'agent.backgroundCommands',
+  kind: 'query',
+  exposure: ['ui'],
+  description:
+    'What a Force stop of a running turn (agent.interrupt with `force`) ends besides the turn, by name: the commands its thread left running in the background, and those it leaves because no thread started them. Stop ends none of them. A name is short, without environment variables, and hides values that look like secrets. An agent reads those of its own thread. Read-only.',
+  input: Schema.Struct({ runId: Schema.String.annotate({ description: 'The run of the turn, as `notre runs list` prints it.' }) }),
+  output: Schema.Struct({
+    ends: Schema.Array(BackgroundCommand),
+    leaves: Schema.Array(BackgroundCommand),
+    /** False when the process that runs the turn cannot name what it left running: `ends` is then incomplete, not empty. */
+    known: Schema.Boolean,
+    /** The same as a sentence, for the place Force stop is offered; `''` when it ends nothing but the turn. */
+    text: Schema.String,
+  }),
+  error: Schema.Union([AgentRunNotFound, AgentLoopFailure]),
+})
+
+export const agentStopBackgroundCommand = defineOperation({
+  id: 'agent.stopBackgroundCommand',
+  kind: 'mutation',
+  exposure: ['ui'],
+  description:
+    'Stops one command an agent of a thread left running in the background, by the id delegation.threadBackgroundJobs lists it under. The turn and every other background command go on, no turn starts, and the agent learns of it with its next message. Runs only when the user or agent asked: an agent stops only a command it started itself, in its own thread; a person any.',
+  input: Schema.Struct({
+    threadId: Schema.String.annotate({ description: 'The thread whose agent started the command.' }),
+    id: Schema.String.annotate({ description: 'The id of the command in the thread’s list of background commands.' }),
+  }),
+  output: Schema.Struct({
+    /** False when it had already ended. One that still runs, or may, is a failure instead. */
+    stopped: Schema.Boolean,
+    /** What happened, as a sentence. */
+    text: Schema.String,
+  }),
   error: Schema.Union([AgentRunNotFound, AgentLoopFailure]),
 })
 
@@ -409,13 +457,18 @@ export const agentsList = defineOperation({
   kind: 'query',
   exposure: ['ui'],
   description:
-    "The configured agents (the default one included) with model, system prompt, tools and approval mode. `includeModels: true` adds each external agent CLI's recorded model catalog (`modelChoices`) without starting it; `readModels: true` starts each stale CLI profile once to read it: process time, no tokens.",
+    "The configured agents (the default one included) with model, system prompt, tools and approval mode. `includeModels: true` adds each external agent CLI's recorded model catalog (`modelChoices`) without starting it; `readModels: true` starts each stale CLI profile once to read it: process time, no tokens. `model` answers only the CLI agents that run that model id.",
   input: Schema.Struct({
     includeModels: Schema.optionalKey(Schema.Boolean).annotate({
       description: "Also return each agent CLI's recorded model catalog in `modelChoices`; no CLI starts. Off by default.",
     }),
     readModels: Schema.optionalKey(Schema.Boolean).annotate({
       description: 'With includeModels: start each stale CLI profile once to read its catalog (process time, no tokens). Off by default.',
+    }),
+    /** Which CLI runs a model id: a reader that asks only that gets one row, not every agent with every catalog. */
+    model: Schema.optionalKey(Schema.String).annotate({
+      description:
+        "Only the agents a CLI runs that can run this model id: the one the id starts with (`codex/…`), else each whose recorded catalog lists it (OpenCode's `provider/model`). Empty for a model no CLI runs; no CLI starts.",
     }),
     /**
      * The thread a composer lists agents for (M54): a thread another installation hosts and shares with the caller to
@@ -656,6 +709,8 @@ export const operations = [
   agentSteer,
   agentSteerDeliver,
   agentInterrupt,
+  agentBackgroundCommands,
+  agentStopBackgroundCommand,
   agentsList,
   agentsGet,
   agentsOfThread,

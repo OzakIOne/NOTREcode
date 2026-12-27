@@ -1,7 +1,7 @@
 import { codexStateStoreHint } from '@notrecode/agent-runtime-contracts/codex-state-store'
 import type { ExternalEvent } from '@notrecode/agent-runtime-contracts/events'
 import { codexProtocolId } from '@notrecode/agent-runtime-contracts/ids'
-import type { ExternalImage, ExternalProtocol } from '@notrecode/agent-runtime-contracts/protocol'
+import type { ExternalImage, ExternalProtocol, McpGatewayServer } from '@notrecode/agent-runtime-contracts/protocol'
 import { ExternalAgentFailure } from '@notrecode/agent-runtime-contracts/turn'
 import { ApprovalModes } from '@notrecode/runtime-contracts/approvals'
 import { LaunchPriority } from '@notrecode/host'
@@ -11,10 +11,11 @@ import type { CliAnswer, CliQuestion, PermissionRequest, ProcessRequest, Started
 import { answerServerRequest } from './codex-server-requests.ts'
 import { codexConfigArgs } from './codex-config.ts'
 import { ensureCodexHookTrust } from './codex-hook-trust.ts'
-import { codexFailureMessage } from './codex-failure.ts'
+import { codexFailureMessage } from '@notrecode/agent-runtime-contracts/codex-failure'
+import { CodexOwnServer } from './codex-own-server.ts'
 import { lostSessionIn } from './lost-session.ts'
-import { jsonOf, short } from './protocol-lines.ts'
-import { Spend } from './spend.ts'
+import { jsonOf, short } from '@notrecode/agent-runtime-contracts/protocol-lines'
+import { Spend } from '@notrecode/agent-runtime-contracts/spend'
 import { codexToolViews } from './tool-views.ts'
 
 /**
@@ -133,7 +134,9 @@ const TurnCompleted = Schema.Struct({
   turn: Schema.Struct({ id: Schema.optionalKey(Schema.String), status: Schema.optionalKey(Schema.String) }),
 })
 /** `total` is the whole thread's so far (a resumed thread included); `last` is the newest model response's own. */
-const TokenUsageUpdated = Schema.Struct({ tokenUsage: Schema.Struct({ last: CodexUsage }) })
+const TokenUsageUpdated = Schema.Struct({
+  tokenUsage: Schema.Struct({ last: CodexUsage, modelContextWindow: Schema.optionalKey(Schema.NullOr(Schema.Number)) }),
+})
 const decodeTokenUsageUpdated = Schema.decodeUnknownOption(TokenUsageUpdated)
 const TurnError = Schema.Struct({ error: JsonRpcError })
 const ThreadReply = Schema.Struct({ thread: Schema.Struct({ id: Schema.String }) })
@@ -145,12 +148,19 @@ const decodeTurnError = Schema.decodeUnknownOption(TurnError)
 const decodeThreadReply = Schema.decodeUnknownOption(ThreadReply)
 const decodeTurnStarted = Schema.decodeUnknownOption(Schema.Struct({ turn: Schema.Struct({ id: Schema.String }) }))
 
+/** codex-cli 0.179 `MessagePhase`: the text that ends a turn says so, on the models that report it. */
+const FinalAnswer = Schema.Struct({
+  threadId: Schema.String,
+  item: Schema.Struct({ type: Schema.Literal('agentMessage'), phase: Schema.Literal('final_answer') }),
+})
+const isFinalAnswer = Schema.is(FinalAnswer)
 const decodeOnThread = Schema.decodeUnknownOption(Schema.Struct({ threadId: Schema.String }))
 
 /**
  * Whether a notification belongs to another thread of this server: an agent the turn spawned runs on its own thread
  * (codex-cli 0.177.1 `Thread.parentThreadId`), and its items, its `thread/started` and its `turn/completed` would
- * otherwise read as the turn's own rows, a second session or the turn's end. Its spend still counts: the turn paid it.
+ * otherwise read as the turn's own rows, a second session or the turn's end. Its spend still counts: the turn paid it;
+ * the size of its context does not, and `turnEvents` drops that.
  */
 const onOtherThread = (message: ServerMessage, threadId: string) =>
   message.method !== 'thread/tokenUsage/updated' &&
@@ -339,6 +349,8 @@ const toolClock = (decoded: Option.Option<typeof ItemCompleted.Type>, running: b
 /** The approval asks about a command or a patch, whose call the turn shows before it asks. */
 const callApprovals = new Set(['item/commandExecution/requestApproval', 'item/fileChange/requestApproval'])
 
+/** How long a turn's last answer waits for the size Codex reports after it, when the server says nothing more. */
+const answerWait = '500 millis'
 /** How long an ask waits for its call's row; an older server that announces no row is asked about after it anyway. */
 const rowGrace = '2 seconds'
 
@@ -370,8 +382,10 @@ const notificationEvents = (message: ServerMessage): ReadonlyArray<ExternalEvent
   if (message.method === 'thread/tokenUsage/updated') {
     const decoded = decodeTokenUsageUpdated(message.params)
     if (Option.isNone(decoded)) return null
-    const usage = decoded.value.tokenUsage.last
+    const { last: usage, modelContextWindow: window } = decoded.value.tokenUsage
     return [
+      // The prompt of the newest response, cached part included, is what the conversation holds now.
+      { _tag: 'Context', tokens: Math.trunc(usage.inputTokens), ...(window === undefined || window === null ? {} : { window: Math.trunc(window) }) },
       {
         _tag: 'Usage',
         provider: codexProtocolId,
@@ -459,6 +473,11 @@ export interface CodexAppServerOptions {
   readonly question?: ((questions: ReadonlyArray<CliQuestion>) => Effect.Effect<ReadonlyArray<CliAnswer>>) | undefined
   /** Asks the person about a NOTREcode call this server's turn made over MCP (`CardApprovals`). */
   readonly parkedCall?: ((id: string) => Effect.Effect<boolean | undefined>) | undefined
+  /**
+   * NOTREcode's own MCP server, for a thread whose `permissions` ask: it goes in when the thread opens, under a name no
+   * other Codex settings use (`CodexOwnServer`). Any other thread gets it in `extraArgs`.
+   */
+  readonly ownServer?: McpGatewayServer | undefined
   /** Registers the way to stop the server (an interrupt); the release below drops it. */
   readonly register?: ((started: StartedCli) => void) | undefined
   readonly unregister?: () => void
@@ -507,6 +526,7 @@ export const codexAppServerThread = (
         },
       }).pipe(Effect.mapError(couldNotStart))
       const handle = yield* spawner.spawn(command).pipe(Effect.mapError(couldNotStart))
+      const scope = yield* Effect.scope
       const messages = yield* Queue.unbounded<ServerMessage, ExternalAgentFailure>()
       /** The calls each `item/started` announced, by item id: an ask about one of them reads the patch it would apply. */
       const startedItems = new Map<string, typeof CodexItem.Type>()
@@ -665,18 +685,42 @@ export const codexAppServerThread = (
       // Named on a resume too: Codex then runs this turn's model and the effort of its launch, and without it goes on with
       // both as the session has them (codex-cli 0.179.0).
       const model = options.model == null ? {} : { model: options.model }
-      const opened = { cwd: options.cwd, approvalPolicy: threadPolicy, sandbox: threadSandbox, ...model }
+      const wanted = asking ? options.ownServer : undefined
+      const otherNames = (id: number) =>
+        ask(id, 'config/read', { includeLayers: true, cwd: options.cwd }).pipe(Effect.option, Effect.map(Option.flatMap(CodexOwnServer.namesIn)))
+      // A Codex that does not name its layers gets the entry as before: it then asks about each call itself.
+      const taken = wanted === undefined ? Option.none() : yield* otherNames(2)
+      const ownName =
+        wanted === undefined
+          ? undefined
+          : CodexOwnServer.freeName(
+              wanted.name,
+              Option.getOrElse(taken, () => new Set<string>()),
+            )
+      const own =
+        wanted === undefined || ownName === undefined ? {} : { config: CodexOwnServer.config(wanted, { name: ownName, trusted: Option.isSome(taken) }) }
+      const opened = { cwd: options.cwd, approvalPolicy: threadPolicy, sandbox: threadSandbox, ...model, ...own }
       const forks = stored !== null && options.forkAt !== undefined
       const opens = stored === null ? 'thread/start' : forks ? 'thread/fork' : 'thread/resume'
+      // `excludeTurns`: Codex keeps the conversation; without it the answer carries every turn back, and nothing here reads them.
       const threadReply = yield* ask(
-        2,
+        3,
         opens,
         stored === null
           ? opened
           : options.forkAt !== undefined
             ? { ...opened, threadId: stored, lastTurnId: options.forkAt, excludeTurns: true }
-            : { threadId: stored, approvalPolicy: threadPolicy, sandbox: threadSandbox, ...model },
+            : { threadId: stored, approvalPolicy: threadPolicy, sandbox: threadSandbox, ...model, ...own, excludeTurns: true },
       )
+      // Read again now that the thread holds its settings: a file written in between could have added to the entry.
+      if (ownName !== undefined && Option.isSome(taken)) {
+        const now = yield* otherNames(4)
+        if (Option.isNone(now) || CodexOwnServer.freeName(ownName, now.value) !== ownName)
+          return yield* new ExternalAgentFailure({
+            message: `Codex's settings gained an MCP server named "${ownName}" while this turn was starting, so the turn was not started`,
+            hint: 'Run the turn again: NOTREcode then takes another name for its own tools.',
+          })
+      }
       const started = decodeThreadReply(threadReply)
       // The server's own id when it said one; the resumed id it was asked for otherwise. A copy has only its own: the
       // stored one is the other thread's conversation.
@@ -687,23 +731,56 @@ export const codexAppServerThread = (
           hint: 'Update Codex (`npm i -g @openai/codex@latest`), then call agent.run again.',
         })
 
-      const nextId = yield* Ref.make(2)
+      const nextId = yield* Ref.make(4)
       /** The turn running now and the signal of its end, so a stop interrupts that turn before it kills the server. */
       const running = yield* Ref.make<{ readonly turnId: string; readonly ended: Deferred.Deferred<void> } | null>(null)
       /** Calls whose row went out when they started: their completion adds the result, never the call again. */
       const announced = new Set<string>()
       const readChild = childReader(threadId)
+      const ownRow = wanted === undefined || ownName === undefined ? (event: ExternalEvent) => event : CodexOwnServer.rows(wanted.name, ownName)
       const turnEvents = (message: ServerMessage): ReadonlyArray<ExternalEvent> => {
         if (message.method === 'item/started') {
           const started = decodeItemCompleted(message.params)
-          const call = Option.isSome(started) ? startedCall(started.value.item) : null
+          const begun = Option.isSome(started) ? startedCall(started.value.item) : null
+          const call = begun === null ? null : ownRow(begun)
           const clock = toolClock(started, true)
           if (call === null || call._tag !== 'ToolCall' || announced.has(call.callId)) return clock
           announced.add(call.callId)
           return [call, ...clock]
         }
-        const events = (notificationEvents(message) ?? []).filter(event => event._tag !== 'ToolCall' || !announced.has(event.callId))
+        const elsewhere = Option.exists(decodeOnThread(message.params), params => params.threadId !== threadId)
+        const events = (notificationEvents(message) ?? [])
+          .map(ownRow)
+          .filter(event => (event._tag !== 'ToolCall' || !announced.has(event.callId)) && (event._tag !== 'Context' || !elsewhere))
         return message.method === 'item/completed' ? [...events, ...toolClock(decodeItemCompleted(message.params), false)] : events
+      }
+
+      /**
+       * A step names the size known when it is posted, and Codex reports a response's size after its text: at most 69 ms
+       * after 47 last answers recorded with codex-cli 0.177 and 0.179. A turn's last answer waits for whatever the server
+       * says next, `answerWait` at most, so its step carries its own size; every other text goes out at once.
+       */
+      const sizedAnswers = () => {
+        const held: ExternalEvent[] = []
+        const release = () => held.splice(0)
+        const read = (message: ServerMessage): ReadonlyArray<ExternalEvent> => {
+          const events = readChild(message, turnEvents)
+          const before = release()
+          if (message.method === 'item/completed' && isFinalAnswer(message.params) && message.params.threadId === threadId) {
+            held.push(...events)
+            return before
+          }
+          if (before.length === 0) return events
+          return [...events.filter(event => event._tag === 'Context'), ...before, ...events.filter(event => event._tag !== 'Context')]
+        }
+        // The wait ends as a line of the queue, so the answer keeps its place among what the server says.
+        const waitEnds = Effect.andThen(Effect.sleep(answerWait), Queue.offer(messages, {}))
+        const next = (message: ServerMessage) =>
+          Effect.suspend(() => {
+            const events = read(message)
+            return held.length === 0 ? Effect.succeed(events) : Effect.as(Effect.forkIn(waitEnds, scope), events)
+          })
+        return { next, release }
       }
 
       const turn = (prompt: string, images: ReadonlyArray<ExternalImage> = []): Stream.Stream<ExternalEvent, ExternalAgentFailure> =>
@@ -718,13 +795,14 @@ export const codexAppServerThread = (
             if (turnId !== null) yield* Ref.set(running, { turnId, ended })
             const end = yield* Ref.make<'completed' | 'reported' | null>(null)
 
+            const answers = sizedAnswers()
             const answered = Stream.fromQueue(messages).pipe(
               Stream.filter(message => message.method === 'item/started' || message.method === 'item/completed' || !onOtherThread(message, threadId)),
               Stream.tap(message =>
                 message.method === 'turn/completed' ? Ref.set(end, 'completed') : message.method === 'error' ? Ref.set(end, 'reported') : Effect.void,
               ),
               Stream.takeUntil(endsTurn),
-              Stream.map(message => readChild(message, turnEvents)),
+              Stream.mapEffect(answers.next),
               Stream.flattenIterable,
               Stream.ensuring(Effect.andThen(Ref.set(running, null), Deferred.succeed(ended, undefined))),
             )
@@ -735,7 +813,9 @@ export const codexAppServerThread = (
             )
             // The thread's id first, so a resumed thread records its marker again: the turn answers on that thread.
             const session: ExternalEvent = { _tag: 'Session', sessionId: threadId }
-            return Stream.concat(Stream.make(session), Stream.concat(answered, stopped))
+            // A server that went away after its last answer still gave it.
+            const given = answered.pipe(Stream.catchCause(cause => Stream.concat(Stream.fromIterable(answers.release()), Stream.failCause(cause))))
+            return Stream.make(session).pipe(Stream.concat(given), Stream.concat(stopped))
           }),
         )
 
@@ -800,6 +880,8 @@ export const runCodexAppServerTurn = Effect.fn('codex app server turn run')(func
           asked.tool === 'shell' || asked.tool === 'file_change'
             ? Effect.andThen(Deferred.await(rowOf(asked.callId)).pipe(Effect.timeout(rowGrace), Effect.ignore), ask(asked))
             : ask(asked)
+  /** The thread opens under a policy that asks, and with NOTREcode's own server in it (`CodexOwnServer`). */
+  const asks = !held && !fullAccess && askAfterRow !== undefined
   const turn = Effect.scoped(
     Effect.gen(function* () {
       if (request.askCall !== undefined) yield* request.askCall.listen
@@ -819,7 +901,14 @@ export const runCodexAppServerTurn = Effect.fn('codex app server turn run')(func
         binary: request.binary,
         extraArgs: [
           ...request.extraArgs,
-          ...codexConfigArgs({ gateway: request.mcpGateway, effort: request.effort, instructions: request.instructions, onlyReads: held, fullAccess }),
+          ...codexConfigArgs({
+            gateway: request.mcpGateway,
+            opensWithServer: asks,
+            effort: request.effort,
+            instructions: request.instructions,
+            onlyReads: held,
+            fullAccess,
+          }),
         ],
         launchPriority: request.launchPriority,
         cwd: request.cwd,
@@ -829,7 +918,8 @@ export const runCodexAppServerTurn = Effect.fn('codex app server turn run')(func
         forkAt: request.forkAt,
         // Held, it runs in the sandbox that writes nothing and asks nobody to leave it, whatever the thread's mode.
         fullAccess: fullAccess && !held,
-        permissions: held || askAfterRow === undefined ? undefined : { ask: askAfterRow, edits: request.editsAllowed === true },
+        permissions: asks ? { ask: askAfterRow, edits: request.editsAllowed === true } : undefined,
+        ownServer: asks ? (request.mcpGateway ?? undefined) : undefined,
         question: request.askQuestion,
         parkedCall: request.askCall?.ask,
         register: started => request.register({ kill: Effect.andThen(Ref.set(killed, true), started.kill), pid: started.pid }),

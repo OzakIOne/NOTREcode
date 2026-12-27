@@ -1,8 +1,9 @@
 import { notificationsAudience } from '@notrecode/runtime-contracts/notifications'
+import { agentTurnAdmits } from '@notrecode/runtime-contracts/turn-admission'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { composerAudience, headerAudience, membersSettingsSection, rowAudience } from './ui-metadata.ts'
 import { contribute } from '@notrecode/kernel/contribution'
-import { CallerGrant, CurrentInvocation, type Participant } from '@notrecode/kernel/invocation'
+import { CallerGrant, CurrentInvocation, type Participant, Participants } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -66,6 +67,14 @@ import { accessEntries, projectRulesContributions, teamRights } from './project-
 import { requestsContributions, requestsExposures } from './requests.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
+/** The person a participant acts for, or undefined when it acts for none. Someone another installation vouches for is one. */
+const personOf = (participant: Participant) => {
+  const subject = Policy.subjectOf(participant)
+  const outside = subject.installation !== undefined || Policy.isGuest(subject.id)
+
+  return outside || subject.kind === 'human' ? { id: subject.id, outside } : undefined
+}
+
 export interface MembersPluginOptions extends MembersOptions {
   /** Operation id → the right it needs on its thread; replaces the default table (`defaultOperationRights`). */
   readonly operationRights?: Readonly<Record<string, Right>>
@@ -86,6 +95,7 @@ const stateFor = Effect.fn('state for')(function* (sql: SqlClient.SqlClient) {
     bus: yield* EventBus,
     cache: yield* Ref.make<CachedSnapshot | undefined>(undefined),
     threads: new Map(),
+    lineages: new Map(),
     runs: new Map(),
     drafts: new Map(),
     spaces: new Map(),
@@ -106,7 +116,7 @@ const failure = (reason: MembersFailure['reason'], message: string, hint: string
  * answers its own organization.
  */
 const requireHuman = (options: { readonly participant: Participant; readonly action: string; readonly hint: string }): Effect.Effect<void, MembersFailure> =>
-  options.participant.kind === 'human' && options.participant.onBehalfOf === undefined
+  Participants.actsAsPerson(options.participant)
     ? Effect.void
     : Effect.fail(failure('forbidden', `only a person can ${options.action}; ${options.participant.kind} "${options.participant.id}" is not one`, options.hint))
 
@@ -1286,7 +1296,7 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
               Effect.gen(function* () {
                 const who = yield* caller
                 // Who must approve is a person's decision: an agent acting for the sharer may not loosen it (D48).
-                if (who.participant.kind !== 'human')
+                if (!Participants.actsAsPerson(who.participant))
                   return yield* failure(
                     'forbidden',
                     `${who.participant.id} is not a person, and only a person decides who approves agent changes on ${input.thread}`,
@@ -1400,6 +1410,43 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
               }),
             ),
         }),
+        // A turn acts for the person it runs for, so only someone who may do as much writes into it.
+        whenLoaded(
+          contribute(agentTurnAdmits).around({
+            name: 'membership',
+            wrap: next => input =>
+              Effect.gen(function* () {
+                const writer = personOf(input.writer)
+                // An automation or an agent that acts for nobody writes as it always did.
+                if (writer === undefined) return yield* next(input)
+                const reader = personOf(input.user)
+                if (writer.id === reader?.id && writer.outside === reader.outside) return yield* next(input)
+                const thread = yield* access.factsOf(input.threadId)
+                const joins =
+                  thread !== undefined &&
+                  Policy.joinsTurnOf({
+                    snapshot: yield* access.current,
+                    writer,
+                    reader,
+                    installationOwners,
+                    thread,
+                    defaultVisibility,
+                    defaultApprovals,
+                  })
+
+                return joins ? yield* next(input) : { joins: false }
+              }).pipe(
+                Effect.catchTag('MembersFailure', error =>
+                  Effect.as(
+                    Effect.logWarning(`the rights on thread ${input.threadId} could not be read, so the message waits for its own turn: ${error.message}`),
+                    {
+                      joins: false,
+                    },
+                  ),
+                ),
+              ),
+          }),
+        ),
         // The audiences membership decides; Team passes on to the plugin that holds a team roster.
         whenLoaded(
           contribute(notificationsAudience).around({

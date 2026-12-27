@@ -36,6 +36,7 @@ $ notre triggers show <trg>
   "lastFiredAt": null,
   "title": "Check the deploy.",
   "nextAt": <ms>,
-  "nextText": "in 29m"
+  "nextText": "in 29m",
+  "problem": null
 }
 

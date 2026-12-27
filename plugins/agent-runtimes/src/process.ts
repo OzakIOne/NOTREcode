@@ -5,6 +5,7 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { makeOscScanner, type TerminalNotification } from '@notrecode/inbox/osc'
 import { shellEnvironment } from '@notrecode/tools-core/contracts'
 import { ApprovalModes, type ApprovalMode } from '@notrecode/runtime-contracts/approvals'
+import { CommandText } from '@notrecode/runtime-contracts/command-text'
 import { Secrets } from '@notrecode/runtime-contracts/secrets'
 import { Host, LaunchPriority } from '@notrecode/host'
 import {
@@ -46,7 +47,7 @@ import { type SessionLine, SessionLines } from './session-lines.ts'
 import { type SessionReading, SessionReadings } from './session-reading.ts'
 import { ClaudeSessions, type CommandMovement, type StartLock, unknownRequest } from './claude-session.ts'
 import { KeeperTurns } from './keeper/turns.ts'
-import { readingHold } from './reading-hold.ts'
+import { type HeldBy, readingHold } from './reading-hold.ts'
 import type { KeeperRecord } from './keeper/wire.ts'
 import type { OpenAsk } from './keeper/open-asks.ts'
 import { terminalEvents } from './protocol-commandcode.ts'
@@ -69,6 +70,19 @@ export interface StartedCli {
   readonly pid: number | null
   /** A keeper owns the CLI: it outlives this server, so no ledger may stop it at the next boot. */
   readonly kept?: boolean | undefined
+  /**
+   * Ends the turn and leaves the CLI up: it ends the command of its running step itself, and its background commands go
+   * on. Absent for a CLI that reads no such request, which only `kill` stops.
+   */
+  readonly interrupt?: Effect.Effect<void> | undefined
+  /** What the CLI says runs in the background now: `kill` ends these too. */
+  readonly background?: (() => ReadonlyArray<BackgroundTask>) | undefined
+}
+
+/** A background task as its CLI names it. `command`: a shell command, not a subagent or another kind of work. */
+export interface BackgroundTask {
+  readonly name: string
+  readonly command: boolean
 }
 
 /** Runs the CLI under a keeper (`keeper/`): a server handing its port over then detaches from the turn instead of ending it. */
@@ -142,8 +156,12 @@ interface WarmSession {
         readonly outputs: Readonly<Record<string, string>>
       }) => Effect.Effect<void>)
     | undefined
+  /** Hears each line that may start, name or end a background command, a subagent's included. */
+  readonly onTaskLine?: ((line: SessionLine) => void) | undefined
   /** Stores what the session's last keeper, which is gone, printed and no turn stored: its file is about to be removed. False when it could not. */
   readonly storeLeft?: ((at: { readonly keeperId: string; readonly through?: number | undefined }) => Effect.Effect<boolean>) | undefined
+  /** The messages that joined the turn and that a Stop took back before the CLI read them. */
+  readonly onUnread?: ((uuids: ReadonlyArray<string>) => Effect.Effect<void>) | undefined
   /** The background tasks a wake turn saw end (`task_notification`), by task id. */
   readonly onTasks?: ((taskIds: ReadonlyArray<string>) => Effect.Effect<void>) | undefined
   /**
@@ -218,16 +236,19 @@ const takeAnswerWithin = '3 seconds'
 export const heldContinuation =
   'You were stopped before you finished. Your last tool call may already have run: check its effect before you do it again. Then continue from where you stopped.'
 
-export const makeTracker = Effect.fn('claude session tracker')(function* (uuids: ReadonlyArray<string>, wake: boolean) {
+export const makeTracker = Effect.fn('claude session tracker')(function* (
+  uuids: ReadonlyArray<string>,
+  wake: boolean,
+  onTaskLine?: (line: SessionLine) => void,
+) {
   const tracked = new Map<string, { readonly delivered: Deferred.Deferred<void>; readonly applied: Deferred.Deferred<void> }>()
   /**
    * The session's background tasks still running, wherever they started, and the ones this turn saw end. A turn that
    * counted only the tasks it saw start armed no wake for an earlier turn's tasks, and the CLI's own turns for them went
    * unposted (incident 2026-12-12-warm-unposted).
    */
-  const running = new Set<string>()
-  /** What each task is, as its start line says. */
-  const names = new Map<string, string>()
+  /** Each with what its start line says it is; the line that lists them all may leave that out. */
+  const running = new Map<string, { readonly name: string | undefined; readonly command: boolean }>()
   /** The file each command's output goes to, as the answer to its call says. */
   const outputs = new Map<string, string>()
   const noteOutputs = (line: SessionLine) => {
@@ -253,17 +274,22 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (uuids:
     readonly subtype: string
     readonly task_id?: string
     readonly description?: string
-    readonly tasks?: ReadonlyArray<{ readonly task_id: string; readonly description?: string }>
+    readonly task_type?: string
+    readonly tasks?: ReadonlyArray<{ readonly task_id: string; readonly description?: string; readonly task_type?: string }>
     readonly owned_by_subagent?: boolean
   }) => {
-    const started = line.subtype === 'task_started' && line.task_id !== undefined ? [{ task_id: line.task_id, description: line.description }] : []
-    for (const task of [...(line.tasks ?? []), ...started]) if (task.description !== undefined) names.set(task.task_id, task.description)
+    const known = new Map(running)
+    const named = (task: { readonly task_id: string; readonly description?: string; readonly task_type?: string }) => ({
+      name: task.description ?? known.get(task.task_id)?.name,
+      command: task.task_type === undefined ? known.get(task.task_id)?.command === true : task.task_type === 'local_bash',
+    })
     if (line.subtype === 'background_tasks_changed' && line.tasks !== undefined) {
       running.clear()
-      for (const task of line.tasks) if (!subagentOwned.has(task.task_id)) running.add(task.task_id)
+      for (const task of line.tasks) if (!subagentOwned.has(task.task_id)) running.set(task.task_id, named(task))
     }
     if (line.task_id !== undefined && line.subtype === 'task_started' && line.owned_by_subagent === true) subagentOwned.add(line.task_id)
-    if (line.task_id !== undefined && line.subtype === 'task_started' && line.owned_by_subagent !== true) running.add(line.task_id)
+    if (line.task_id !== undefined && line.subtype === 'task_started' && line.owned_by_subagent !== true)
+      running.set(line.task_id, named({ ...line, task_id: line.task_id }))
     if (line.task_id !== undefined && line.subtype === 'task_notification') running.delete(line.task_id)
   }
   /** The session's lines before this turn read any: they say which tasks already run. */
@@ -271,6 +297,7 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (uuids:
     for (const line of lines) {
       if (line.type === 'system') countTasks(line)
       noteOutputs(line)
+      onTaskLine?.(line)
     }
   }
   /** Adds a message synchronously, so no line can settle the turn between the check and the add. */
@@ -285,10 +312,29 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (uuids:
   yield* Effect.sync(() => {
     for (const uuid of uuids) expectNow(uuid)
   })
+  /** The messages the turn itself sends; a steer is known as sent by the line it keeps. */
+  const written = new Set(uuids)
   /** The line that sends each unread message again, should a person take it now. */
   const lines = new Map<string, string>()
   /** The withdrawals the CLI has not answered yet, by request: true once it gave the message back. */
-  const withdrawals = new Map<string, Deferred.Deferred<'withdrawn' | 'read' | 'unsupported'>>()
+  const withdrawals = new Map<string, { readonly uuid: string; readonly answer: Deferred.Deferred<'withdrawn' | 'read' | 'unsupported'> }>()
+  /** The messages the CLI gave back and did not get again yet. */
+  const withdrawn = new Set<string>()
+  /** The name each message was last sent under, when it is not its own. */
+  const names = new Map<string, string>()
+  /** The interrupt of the Stop a person pressed, once it is asked. */
+  let stopId: string | undefined
+  /** Whether the CLI answered that interrupt. */
+  let stopAnswered = false
+  /** The messages the Stop asked the CLI to give back, by request. */
+  const takeBacks = new Map<string, string>()
+  /** The messages a Stop took out of this turn before the CLI read them. */
+  const givenBack: Array<string> = []
+  const giveBack = (uuid: string) => {
+    if (tracked.delete(uuid)) givenBack.push(uuid)
+    lines.delete(uuid)
+    withdrawn.delete(uuid)
+  }
   /** The asks to move the running command the CLI has not answered yet, by request, and whether one moved since. */
   const moves = new Map<string, { moved: boolean; readonly answer: Deferred.Deferred<CommandMovement> }>()
   /** Whether a wake turn read the result of the CLI's own turn. */
@@ -313,7 +359,7 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (uuids:
    * unposted. Both end the reservation, once.
    */
   const reserve = Effect.sync(() => {
-    if (closed) return Option.none()
+    if (closed || stopId !== undefined) return Option.none()
     if (reserving === 0) reserved = Deferred.makeUnsafe<void>()
     reserving += 1
     let ended = false
@@ -327,6 +373,8 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (uuids:
       expect: (uuid: string) =>
         Effect.sync(() => {
           const entry = expectNow(uuid)
+          // Posted while the person stopped the turn: it is never written, and waits for the next one.
+          if (stopId !== undefined) giveBack(uuid)
           end()
           return entry
         }),
@@ -348,6 +396,7 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (uuids:
       if (Option.isNone(line)) return false
       if (line.value.type === 'system') {
         countTasks(line.value)
+        onTaskLine?.(line.value)
         if (line.value.subtype === 'init') working = true
         const task = line.value.task_id
         // Printed before the answer to the ask that moved it (claude 2.1.354, recorded).
@@ -357,6 +406,7 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (uuids:
       }
       if (line.value.type === 'user') {
         noteOutputs(line.value)
+        onTaskLine?.(line.value)
         return false
       }
       if (line.value.type === 'control_response') {
@@ -370,8 +420,19 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (uuids:
           )
         const asked = withdrawals.get(request_id)
         withdrawals.delete(request_id)
-        if (asked !== undefined) yield* Deferred.succeed(asked, subtype !== 'success' ? 'unsupported' : response?.cancelled === true ? 'withdrawn' : 'read')
-        return false
+        const cancelled = subtype === 'success' && response?.cancelled === true
+        if (asked !== undefined) {
+          if (cancelled) withdrawn.add(asked.uuid)
+          if (cancelled && stopId !== undefined) giveBack(asked.uuid)
+          yield* Deferred.succeed(asked.answer, subtype !== 'success' ? 'unsupported' : cancelled ? 'withdrawn' : 'read')
+        }
+        const takenBack = takeBacks.get(request_id)
+        takeBacks.delete(request_id)
+        if (takenBack !== undefined && cancelled) giveBack(takenBack)
+        if (request_id === stopId) stopAnswered = true
+        // Answered with no turn running: no result follows, so the answer itself ends this turn. A message may also be given
+        // back only after the interrupted turn's result, and is then the last thing this turn waits for.
+        return stopAnswered && !working ? yield* settles : false
       }
       if (line.value.type === 'command_lifecycle') {
         // A steer still posting is about to name its message: this may be it.
@@ -391,6 +452,7 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (uuids:
         else if (!continued) {
           continued = true
           const continuation = globalThis.crypto.randomUUID()
+          written.add(continuation)
           expectNow(continuation)
           yield* continueHeld(continuation)
         }
@@ -413,6 +475,9 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (uuids:
         yield* Deferred.succeed(entry.delivered, undefined)
         yield* Deferred.succeed(entry.applied, undefined)
       }
+      // The interrupted turn's result may name only the message that started it: one that joined it is over with it.
+      if (stopId !== undefined && SessionLines.aborted(line.value))
+        for (const entry of tracked.values()) if (Deferred.isDoneUnsafe(entry.delivered)) yield* Deferred.succeed(entry.applied, undefined)
       if (wake && !woken && !foreign) return false
 
       return yield* settles
@@ -448,12 +513,44 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (uuids:
     keepLine: (uuid: string, line: string) => Effect.sync(() => void lines.set(uuid, line)),
     keptLine: (uuid: string) => Effect.sync(() => lines.get(uuid)),
     /** The CLI's answer to the withdrawal `requestId`, registered before it is written. */
-    withdrawal: (requestId: string) =>
+    withdrawal: (requestId: string, uuid: string) =>
       Effect.sync(() => {
-        const asked = Deferred.makeUnsafe<'withdrawn' | 'read' | 'unsupported'>()
-        withdrawals.set(requestId, asked)
-        return asked
+        const answer = Deferred.makeUnsafe<'withdrawn' | 'read' | 'unsupported'>()
+        withdrawals.set(requestId, { uuid, answer })
+        return answer
       }),
+    /** Says that `uuid` goes to the CLI again, under `name`. */
+    sentAs: (uuid: string, name: string) => {
+      names.set(uuid, name)
+      withdrawn.delete(uuid)
+    },
+    /** Takes a message out of the turn: it is neither sent nor waited for. */
+    forget: (uuid: string) => void tracked.delete(uuid),
+    /**
+     * The person's Stop: the messages the CLI must give back, and the request that then interrupts its turn. None when the
+     * turn is stopped or settled already. A message not written yet is given back at once.
+     */
+    stop: (newId: () => string) => {
+      if (closed || stopId !== undefined) return undefined
+      stopId = newId()
+      const asks: Array<{ readonly requestId: string; readonly uuid: string }> = []
+      for (const [uuid, entry] of tracked) {
+        if (Deferred.isDoneUnsafe(entry.delivered) || Deferred.isDoneUnsafe(entry.applied)) continue
+        if (withdrawn.has(uuid) || (!written.has(uuid) && !lines.has(uuid))) {
+          giveBack(uuid)
+          continue
+        }
+        const requestId = newId()
+        takeBacks.set(requestId, uuid)
+        asks.push({ requestId, uuid: names.get(uuid) ?? uuid })
+      }
+
+      return { requestId: stopId, asks }
+    },
+    /** Whether a person stopped this turn: nothing more is written to its CLI. */
+    stopping: () => stopId !== undefined,
+    /** The messages the Stop took out of the turn. */
+    givenBack: () => [...givenBack],
     /** What the ask `requestId` to move a command did, once the CLI answers it; registered before it is written. */
     movement: (requestId: string) =>
       Effect.sync(() => {
@@ -468,13 +565,19 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (uuids:
       behind = more
     },
     seed,
-    running: () => [...running],
+    running: () => [...running.keys()],
     /** The names of the running tasks that have one, oldest first. */
-    runningNames: () => [...running].flatMap(id => names.get(id) ?? []),
+    runningNames: () => [...running.values()].flatMap(task => task.name ?? []),
+    /** The background tasks still running, as the CLI names them. */
+    runningTasks: (): ReadonlyArray<BackgroundTask> =>
+      [...running.values()].map(task => ({
+        ...task,
+        name: task.name === undefined ? 'a background task' : CommandText.name(task.name),
+      })),
     /** The file each running task's output goes to, by task id, for the ones the CLI said it of. */
     runningOutputs: () =>
       Object.fromEntries(
-        [...running].flatMap(id => {
+        [...running.keys()].flatMap(id => {
           const file = outputs.get(id)
 
           return file === undefined ? [] : [[id, file] as const]
@@ -578,15 +681,21 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (uuids:
     | undefined
   /**
    * Asks the person about a NOTREcode call this turn's CLI made over MCP, on the run's approval card: `listen` for as long
-   * as the turn runs, `ask` by the id the call waits under. Only Codex's app-server turns read it; the others are not wired.
+   * as the turn runs, `ask` by the id the call waits under (`gone`: the CLI ended, so the card is withdrawn). Read by the
+   * CLIs that pass an MCP server's form on: Codex's app-server and Claude Code.
    */
-  readonly askCall?: { readonly listen: Effect.Effect<void, never, Scope.Scope>; readonly ask: (id: string) => Effect.Effect<boolean | undefined> } | undefined
+  readonly askCall?:
+    | {
+        readonly listen: Effect.Effect<void, never, Scope.Scope>
+        readonly ask: (id: string, gone?: Effect.Effect<void>) => Effect.Effect<boolean | undefined>
+      }
+    | undefined
   /** With `askPermission`: the thread's mode lets file edits run unasked (`auto-edit`), so only commands ask. */
   readonly editsAllowed?: boolean
   /** What the turn is kept away from (`ExternalProtocolArgs.isolation`); nothing when null or absent. */
   readonly isolation?: ExternalProtocolArgs['isolation']
-  /** The thread only reads: the CLI starts held to it (`readingHold`), or not at all. `by`: the thread whose setting says so. */
-  readonly onlyReads?: { readonly threadId: string; readonly by: string } | undefined
+  /** The thread only reads: the CLI starts held to it (`readingHold`), or not at all. */
+  readonly onlyReads?: { readonly threadId: string; readonly held: HeldBy } | undefined
   /** The way out a turn names when its CLI died while it waited on an answer: the fresh turn on this thread and agent. */
   readonly freshTurnHint?: string | undefined
   /** The reasoning effort the turn asks for (`ExternalProtocolArgs.effort`); the CLI's own default when null or absent. */
@@ -732,7 +841,10 @@ export const runExternalProcess = <E>(
       // Read from the mode, never inferred from a missing asker: a full-access thread is the only turn that lets a call
       // run unasked, and a mode nobody named is not one.
       const fullAccess = ApprovalModes.allowsUnasked(request.approvalMode)
-      const prompt = stdin === null || (ask === undefined && askQuestion === undefined) ? undefined : request.protocol.permissionPrompt
+      const askCall = request.askCall
+      const nobodyAnswers = ask === undefined && askQuestion === undefined && askCall === undefined
+      const prompt = stdin === null || nobodyAnswers ? undefined : request.protocol.permissionPrompt
+      if (askCall !== undefined && prompt?.waitingCall !== undefined) yield* askCall.listen
       // A sandboxed CLI writes only inside its working directory: the store a workspace keeps beside it (a jj secondary
       // workspace, a git worktree) needs `--add-dir`, or the turn cannot take the lock that commits it (owner r119).
       const writableDirs = request.editsAllowed === true && !fullAccess && request.isolation == null ? yield* vcsStoreDirs(request.cwd) : []
@@ -799,6 +911,9 @@ export const runExternalProcess = <E>(
       const sawResult = yield* Ref.make(false)
       /** Done once the CLI can no longer read its stdin: it exited, or its keeper's connection closed. */
       const cliGone = yield* Deferred.make<void>()
+      /** Done once a person stopped this turn and its CLI was told: nobody has to answer what it asked. */
+      const stopAsked = yield* Deferred.make<void>()
+      const nobodyWaits = Effect.raceFirst(Deferred.await(cliGone), Deferred.await(stopAsked))
       /** The warm session whose CLI asks, once this turn has its keeper: another turn of the thread may find the same request. */
       let askSession: string | undefined
       /** Tells the live turn that takes this wake's session over whether a person is asked here. */
@@ -826,14 +941,34 @@ export const runExternalProcess = <E>(
                 request.freshTurnHint ??
                 'Read what already happened (`notre runs show <runId>`), then start the turn again in a new CLI session: agent.run with `freshSession: true` sends the last message of the thread again.',
             })
+          // NOTREcode's own call that needs a person: asked on the run's card, with the call as the server keeps it. The
+          // form's answer only ends the wait. It is never a question: an answer to one would approve nothing.
+          const waiting = prompt.waitingCall?.(asked)
+          if (waiting !== undefined) {
+            const approved = askCall === undefined ? undefined : yield* waitForPerson(askCall.ask(waiting, Deferred.await(cliGone)))
+            if (yield* Deferred.isDone(cliGone)) return yield* cut()
+            const answered =
+              approved === true && prompt.answerQuestion !== undefined
+                ? prompt.answerQuestion(asked, [{ selected: [waiting], custom: null }])
+                : prompt.answer(asked, { behavior: 'deny', message: PermissionAnswers.declinedByPerson })
+            yield* Queue.offer(answers, answered)
+            return
+          }
           // A question on the permission channel (Claude Code's AskUserQuestion) is a notrecode question, answered as
           // the tool's own result: the request's permission reply carries the answers map. The questions are stored under
           // the CLI's call id, so its timeline row finds them whether it was posted before or after this ask.
           const questionAsk = prompt.question === undefined ? Option.none() : prompt.question(asked)
           if (Option.isSome(questionAsk) && askQuestion !== undefined && prompt.answerQuestion !== undefined) {
-            const decided = yield* waitForPerson(askQuestion(questionAsk.value.questions, asked.callId, Deferred.await(cliGone)))
+            const decided = yield* waitForPerson(askQuestion(questionAsk.value.questions, asked.callId, nobodyWaits))
             if (yield* Deferred.isDone(cliGone)) return yield* cut()
+            // An interrupted CLI ends its question itself: it reads no answer to it.
+            if (yield* Deferred.isDone(stopAsked)) return
             yield* Queue.offer(answers, prompt.answerQuestion(asked, decided))
+            return
+          }
+          if (asked.form === true) {
+            // No surface can fill it, or nobody can be asked: declined at once, so the CLI does not wait on it.
+            yield* Queue.offer(answers, prompt.answer(asked, { behavior: 'deny', message: PermissionAnswers.nobodyAsked(request.approvalMode) }))
             return
           }
           if (person === undefined) {
@@ -846,10 +981,11 @@ export const runExternalProcess = <E>(
           // The CLI waits on this answer: the person decides on the run's approval card. A keeper line is handled
           // uninterruptibly, but this wait is on a person: a server handing over leaves it unacknowledged, and its
           // successor asks on the same card.
-          const allowed = yield* waitForPerson(person({ callId: asked.callId, tool: asked.tool, input: asked.input, gone: Deferred.await(cliGone) }))
+          const allowed = yield* waitForPerson(person({ callId: asked.callId, tool: asked.tool, input: asked.input, gone: nobodyWaits }))
           // The CLI died while it waited (its keeper was killed): nothing reads an answer, and a write to that
           // connection never returns, so the turn ends here instead of driving a run nobody can finish.
           if (yield* Deferred.isDone(cliGone)) return yield* cut()
+          if (yield* Deferred.isDone(stopAsked)) return
           yield* Queue.offer(answers, prompt.answer(asked, allowed ? { behavior: 'allow' } : { behavior: 'deny', message: PermissionAnswers.declinedByPerson }))
         })
       /**
@@ -1060,7 +1196,7 @@ export const runExternalProcess = <E>(
           const joinedThread = session?.threadId ?? steers?.threadId
           const tracker =
             session !== undefined
-              ? yield* makeTracker(session.resume?.uuids ?? session.messages.map(message => message.uuid), wake !== undefined)
+              ? yield* makeTracker(session.resume?.uuids ?? session.messages.map(message => message.uuid), wake !== undefined, session.onTaskLine)
               : steers === undefined
                 ? undefined
                 : // The run's own prompt is tracked and never answered: this turn ends with its CLI, not with a result.
@@ -1115,11 +1251,12 @@ export const runExternalProcess = <E>(
           if (resumesCut) yield* KeeperClient.finish({ home: keeper.home, runId: keeperId })
           const found = resumesCut ? Option.none<KeeperRecord>() : running
           // A CLI started before the thread was held can still write. A turn already in it ends there; no other joins it.
+          const readsFromNow = request.onlyReads?.held.why === 'plan' ? 'this thread is in plan mode from now on' : 'this thread only reads from now on'
           const writes = hold !== null && session?.resume === undefined && Option.exists(found, each => each.onlyReads !== true)
           const working = Option.exists(found, each => each.answering === true || (each.background?.tasks ?? 0) > 0)
           if (writes && wake === undefined && working)
             return yield* new ExternalAgentFailure({
-              message: 'this thread only reads from now on, but a command started before that still runs and can write, so this turn was not started',
+              message: `${readsFromNow}, but a command started before that still runs and can write, so this turn was not started`,
               hint: 'Send the message again once the command has ended.',
             })
           // The live session runs on another account than this turn leased: it takes the turn while that account still
@@ -1153,7 +1290,7 @@ export const runExternalProcess = <E>(
           if (wake !== undefined && writes)
             return {
               exitCode: null,
-              signal: 'this thread only reads from now on, so the session its background command reported to was stopped: send a message to go on',
+              signal: `${readsFromNow}, so the session its background command reported to was stopped: send a message to go on`,
             }
           if (wake !== undefined && Option.isNone(warm))
             return { exitCode: null, signal: `${deliveryUncertain}: the warm session ended before its background work reported` }
@@ -1221,15 +1358,30 @@ export const runExternalProcess = <E>(
           // with it (heap of serve 16131, 2026-12-18: 394 lines, 8.6 MB, under one warm turn).
           const spoolRead = yield* Effect.gen(function* () {
             const handed = session?.takeReading?.()
-            const reading =
+            // A message a Stop left unanswered was read by this CLI too, and nothing it printed answers it.
+            const resends = SessionReadings.resends(resumedAt === undefined && wake === undefined ? tracked : [])
+            const found =
               session === undefined || tracker === undefined || Option.isNone(warm)
                 ? undefined
                 : resumedAt !== undefined && handed?.token === warm.value.token
                   ? handed.reading
-                  : Option.getOrUndefined(yield* SessionReadings.read({ home: keeper.home, runId: keeperId, uuids: tracked, through: resumedAt?.after }))
-            if (reading === undefined || tracker === undefined)
-              return { taken: new Set<string>(), acked: null, ownFrom: null, readThrough: null, answered: false }
-            const read = { taken: reading.taken, acked: reading.acked, ownFrom: reading.own[0]?.seq ?? null }
+                  : Option.getOrUndefined(
+                      yield* SessionReadings.read({ home: keeper.home, runId: keeperId, uuids: tracked, through: resumedAt?.after, onLine: resends.see }),
+                    )
+            if (found === undefined || tracker === undefined)
+              return {
+                taken: new Set<string>(),
+                renamed: new Map<string, string>(),
+                over: new Array<string>(),
+                acked: null,
+                ownFrom: null,
+                readThrough: null,
+                answered: false,
+              }
+            const { reading, renamed, over } = resends.settle(found)
+            for (const uuid of over) tracker.forget(uuid)
+            for (const [uuid, name] of renamed) tracker.sentAs(uuid, name)
+            const read = { taken: reading.taken, renamed, over, acked: reading.acked, ownFrom: reading.own[0]?.seq ?? null }
             // The lines this turn does not read itself: up to its wake line, or up to the first one that took its messages.
             const before = wake?.after ?? (reading.own[0]?.seq ?? Number.POSITIVE_INFINITY) - 1
             tracker.seed(reading.tasks.flatMap(task => (task.seq <= before ? [task.line] : [])))
@@ -1268,8 +1420,11 @@ export const runExternalProcess = <E>(
           }
           // A warm CLI already running takes this turn's lines on its stdin; a new one gets them with its launch.
           const reused = Option.exists(warm, each => each.childPid !== null)
-          const unsent = session === undefined ? [] : session.messages.filter(message => !taken.has(message.uuid))
-          const lines = session === undefined ? null : unsent.map(message => request.protocol.stdin(message.text, message.images, message.uuid) ?? '').join('')
+          const unsent = session === undefined ? [] : session.messages.filter(message => !taken.has(message.uuid) && !spoolRead.over.includes(message.uuid))
+          const lines =
+            session === undefined
+              ? null
+              : unsent.map(message => request.protocol.stdin(message.text, message.images, spoolRead.renamed.get(message.uuid) ?? message.uuid) ?? '').join('')
           if (session !== undefined && resumedAt === undefined && Option.isNone(warm))
             yield* ClaudeSessions.makeRoom({ home: keeper.home, cap: session.maxWarmIdle })
           if (session !== undefined) {
@@ -1364,8 +1519,10 @@ export const runExternalProcess = <E>(
             Effect.timeout('5 seconds'),
             Effect.ignore,
           )
-          const turnUuids = session?.messages.map(message => message.uuid) ?? []
+          const turnUuids = (session?.messages.map(message => message.uuid) ?? []).filter(uuid => !spoolRead.over.includes(uuid))
           const writer = yield* Deferred.make<(text: string) => Effect.Effect<void>>()
+          /** Done once a person pressed Stop. */
+          const stopPressed = yield* Deferred.make<void>()
           if ((resumesCut || session?.asksAgain === true) && tracker !== undefined && session !== undefined)
             tracker.continueHeld(uuid =>
               Effect.gen(function* () {
@@ -1438,11 +1595,14 @@ export const runExternalProcess = <E>(
                   const takes = new Map<string, Fiber.Fiber<void>>()
                   const takeNow = Effect.fnUntraced(function* (uuid: string, line: string) {
                     const requestId = ClaudeSessions.newRequestId()
-                    const answer = yield* tracker.withdrawal(requestId)
+                    const answer = yield* tracker.withdrawal(requestId, uuid)
                     yield* write(ClaudeSessions.withdrawInput({ requestId, uuid }))
                     const given = yield* Effect.raceFirst(Deferred.await(answer), Effect.as(controls.ended, 'read' as const))
                     // Read in the meantime: stopping the command now would cut the answer to this very message.
                     if (given === 'read') return
+                    // Stopped meanwhile: the message went back to the queue, and the Stop interrupts the turn itself.
+                    if (tracker.stopping()) return
+                    if (given === 'withdrawn') tracker.sentAs(uuid, SessionLines.takenNow(uuid))
                     const interrupt = ClaudeSessions.interruptInput(`${requestId}_stop`)
                     // A CLI that cannot give a message back keeps it: the stop alone lets it go, in its own order.
                     yield* write(given === 'withdrawn' ? `${interrupt}${line}` : interrupt)
@@ -1465,18 +1625,38 @@ export const runExternalProcess = <E>(
                       }),
                     movement: tracker.movement,
                     taken: tracker.taken,
+                    stopping: tracker.stopping,
                   })
                   // The server before this one ended between a withdrawal and the message's return: no CLI holds it. One it
                   // did get is dropped by its name, and nothing is stopped for it here.
                   yield* Effect.forEach(
                     session?.resume === undefined ? [] : (session.withdrawn ?? []),
-                    line => write(ClaudeSessions.takenInput({ ...line, images: [] })),
+                    line => {
+                      tracker.sentAs(line.uuid, SessionLines.takenNow(line.uuid))
+                      return write(ClaudeSessions.takenInput({ ...line, images: [] }))
+                    },
                     {
                       discard: true,
                     },
                   )
                   yield* Effect.addFinalizer(() => Effect.sync(() => ClaudeSessions.unfollow(keeper.runId)))
                 }
+                /**
+                 * A person's Stop, once this turn's own lines went out: the CLI gives back the messages it did not read, then
+                 * ends its turn. It ends the command of its running step itself; no process is signalled here, so its
+                 * background commands go on (claude 2.1.354, recorded: `interrupt-beside-background-commands`).
+                 */
+                if (session !== undefined && tracker !== undefined)
+                  yield* Effect.gen(function* () {
+                    yield* Deferred.await(stopPressed)
+                    const stop = tracker.stop(ClaudeSessions.newRequestId)
+                    if (stop === undefined) return
+                    yield* Effect.raceFirst(
+                      controls.write(`${stop.asks.map(ClaudeSessions.withdrawInput).join('')}${ClaudeSessions.interruptInput(stop.requestId)}`),
+                      controls.ended,
+                    )
+                    yield* Deferred.succeed(stopAsked, undefined)
+                  }).pipe(Effect.forkScoped)
                 if (prompt === undefined) return
                 yield* Stream.fromQueue(answers).pipe(
                   Stream.runForEach(controls.write),
@@ -1489,7 +1669,12 @@ export const runExternalProcess = <E>(
             onAttached: attached =>
               Effect.gen(function* () {
                 yield* Ref.set(kill, attached.kill)
-                request.register({ kill: attached.kill, pid: attached.childPid, kept: true })
+                const own = { kill: attached.kill, pid: attached.childPid, kept: true }
+                request.register(
+                  session === undefined || tracker === undefined
+                    ? own
+                    : { ...own, interrupt: Effect.asVoid(Deferred.succeed(stopPressed, undefined)), background: tracker.runningTasks },
+                )
                 // The CLI runs and its record names it: the thread's next turn joins it.
                 yield* started
               }),
@@ -1558,6 +1743,14 @@ export const runExternalProcess = <E>(
           }
           yield* Ref.update(stderr, lines => [...lines, ...result.stderr.split('\n').filter(each => each !== '')].slice(-stderrLines))
           if (session !== undefined && tracker !== undefined && wake !== undefined && session.onTasks !== undefined) yield* session.onTasks(tracker.ended())
+          if (session !== undefined && tracker !== undefined && tracker.stopping()) {
+            // A person stopped the turn: it has no answer, and that is no failure.
+            if (result.exitCode === 0) {
+              yield* Ref.set(sawResult, true)
+              yield* Ref.set(answered, true)
+            }
+            yield* session.onUnread?.(tracker.givenBack().filter(uuid => !turnUuids.includes(uuid))) ?? Effect.void
+          }
           // A CLI nobody stopped ended in the middle of the turn: its session holds the work, so the caller resumes it once.
           // A turn that joined a CLI already gone read no line of it: its session is the one the thread recorded. A CLI this
           // turn started names it itself, or it never got that far (a refused launch, a lost session).
@@ -1566,7 +1759,17 @@ export const runExternalProcess = <E>(
             yield* tracker.close
             yield* steers.onUnread(tracker.unread().filter(uuid => uuid !== keeper.runId))
           }
-          if (session !== undefined && tracker !== undefined && result.endedItself && cutSession !== null && !recovering && resume?.retry !== true) {
+          if (
+            session !== undefined &&
+            tracker !== undefined &&
+            result.endedItself &&
+            !tracker.stopping() &&
+            // Pressed, and the CLI died before it was asked.
+            !(yield* Deferred.isDone(stopPressed)) &&
+            cutSession !== null &&
+            !recovering &&
+            resume?.retry !== true
+          ) {
             yield* tracker.close
             const uuids = tracker.unanswered()
             if (uuids.length > 0 || (wake !== undefined && tracker.working())) {

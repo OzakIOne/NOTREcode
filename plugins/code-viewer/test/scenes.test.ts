@@ -10,6 +10,7 @@ describe('the code viewer scenes', () => {
       'code-viewer-error',
       'code-viewer-loading',
       'code-viewer-phone',
+      'code-viewer-phone-diff',
       'code-viewer-populated',
     ])
   })

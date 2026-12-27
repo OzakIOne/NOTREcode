@@ -3,6 +3,7 @@ import { deviceStore } from '@notrecode/web-plugin/device-store'
 import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import { Effect, Option, Queue, Schema, Stream } from 'effect'
 import { StartedBy, type StartedByCreator } from '../follow-contracts.ts'
+import { ThreadSort } from '../thread-sort.ts'
 
 /**
  * The views that follow the list's state (the list, and what other plugins draw beside it): a pick in one writes the
@@ -16,11 +17,15 @@ const picks: Stream.Stream<void> = Stream.callback<void>(queue => {
 })
 
 /**
- * The thread list's order: newest first (the default), oldest first, by title, or by who started it (multiplayer M77:
- * the reader's own threads first, then each other creator by name, newest first within each).
+ * The order as the address and a saved view name it: `''` for no order named (the configured one, `threads.listSort`),
+ * else one of ThreadSort. A picked Last activity is `'recent'`, written to the address so a link, Back and a reload
+ * keep it rather than reading it as no order.
  */
-export const ThreadSort = Schema.Literals(['recent', 'oldest', 'title', 'title-desc', 'creator'])
-export type ThreadSort = typeof ThreadSort.Type
+export const SortChoice = Schema.Union([Schema.Literal(''), ThreadSort])
+export type SortChoice = typeof SortChoice.Type
+
+/** The order a list draws with: the one the address names, else the configured one (`threads.listSort`). */
+export const sortOrder = (choice: SortChoice, configured: ThreadSort): ThreadSort => (choice === '' ? configured : choice)
 
 /**
  * One kind of thread the View menu's Show can tick (owner 2026-12-18: "done + settled + archived", every part of the
@@ -161,8 +166,8 @@ export type ThreadGroup = typeof ThreadGroup.Type
  */
 export const listUrl = PanelUrl.make({
   plugin: 'threads',
-  fields: { q: Schema.String, sort: ThreadSort, filter: Schema.String, group: ThreadGroup, project: Schema.String, by: Schema.String },
-  defaults: { q: '', sort: 'recent', filter: '', group: 'state', project: '', by: '' },
+  fields: { q: Schema.String, sort: SortChoice, filter: Schema.String, group: ThreadGroup, project: Schema.String, by: Schema.String },
+  defaults: { q: '', sort: '', filter: '', group: 'state', project: '', by: '' },
 })
 
 /** The list's URL state with every default filled in. */
@@ -205,7 +210,7 @@ export class ListUrl {
 const ScopeFields = Schema.Struct({
   filter: Schema.String,
   project: Schema.String,
-  sort: ThreadSort,
+  sort: SortChoice,
   group: ThreadGroup,
   by: Schema.optionalKey(Schema.String),
 })
@@ -219,8 +224,8 @@ export type SavedView = typeof SavedView.Type
  * The list's scope this device keeps (owner 2026-12-18, "everything customizable"): the last one the person picked or
  * went Back to, which the dock's list opened with none in its address starts on, and the saved views. Device-local like
  * the Display switches (`list-display.ts`); the address still carries the scope, so a link with a Show, a project, a
- * sort or a grouping lands on the list it names. All threads newest first is the address with none, so a link to it
- * starts on the remembered scope.
+ * sort or a grouping lands on the list it names. Every thread with no order named is the address with none, so a link
+ * to it starts on the remembered scope.
  *
  * Two keys, and the views read one by one: a view a later release no longer reads drops alone, and never takes the
  * others or the last scope with it.
@@ -255,7 +260,7 @@ export class ListViews {
     )
   }
 
-  /** Whether `scope` is the list's default one: every thread, newest first, grouped by state. */
+  /** Whether `scope` is the list's default one: every thread, no order named (the configured order), grouped by state. */
   static isDefault(scope: ListScopeFields): boolean {
     return ListViews.same(scope, ListViews.scopeOf(listUrl.defaults))
   }

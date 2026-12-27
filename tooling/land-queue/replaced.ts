@@ -134,6 +134,28 @@ export class ReplacedRules {
     )
   }
 
+  /**
+   * The branches of `going` that must stay, each with the branch deleted earlier (`kept`) whose work they alone still
+   * hold: a branch goes because another one has its work, and that other one may be withdrawn from the queue later.
+   */
+  static readonly lastWith = (input: {
+    readonly branches: ReadonlyArray<JudgedBranch>
+    readonly going: ReadonlySet<string>
+    readonly kept: ReadonlyArray<{ readonly name: string; readonly sha: string }>
+    readonly history: ReadonlyMap<string, ReadonlySet<string>>
+  }): ReadonlyMap<string, string> => {
+    const holding = (tip: string) =>
+      input.branches.filter(({ changes }) => changes.some(({ sha }) => sha === tip || (input.history.get(sha)?.has(tip) ?? false))).map(({ name }) => name)
+
+    return new Map(
+      input.kept.flatMap(({ name, sha }) => {
+        const holders = holding(sha).filter(holder => holder !== name)
+
+        return holders.every(holder => input.going.has(holder)) ? holders.map(holder => [holder, name] as const) : []
+      }),
+    )
+  }
+
   /** The tips a workspace stands on: from each working copy down, the first branch tips met. */
   static readonly workspaceBases = (graph: ReadonlyArray<GraphCommit>, tips: ReadonlySet<string>): ReadonlySet<string> => {
     const commits = new Map(graph.map(commit => [commit.sha, commit]))
@@ -163,24 +185,46 @@ export class ReplacedRules {
 
   /**
    * The `bash` script that prints `<name> <commit> <change id or -> <seconds> <mine: 1 or 0>` for each commit, then
-   * `end <name>`, for main and then for every `<name>=<sha>`. A branch git could not read has no `end` and is not judged.
+   * `end <name>`, for main and then for every `<name>=<sha>`. A branch whose commit this clone lacks has no `end` and is not
+   * judged. All branches are read in one walk and told apart by their parents: a `git log` for each took 4 s for 116
+   * branches on an idle Mac, 13 s on a busy one, and beside a landing gate more than the 60 s a command may take.
    */
   static readonly changesScript = `set -o pipefail; main=$1; shift; me=$(git config user.email)
-list() { git log --format=raw "$@" | awk -v n="$name" -v me="<$me>" '
-  function flush() { if (seen) print n, sha, (id == "" ? "-" : id), at, mine }
-  /^commit / { flush(); seen = 1; sha = $2; id = ""; at = 0; mine = 0 }
+main=$(git rev-parse -q --verify "$main^{commit}") || exit 1
+here=$(printf '%s\\n' "\${@##*=}" | git cat-file --batch-check='%(objectname) %(objecttype)' | awk '$2 == "commit" { print $1 }') || exit 1
+{ for pair in "$@"; do echo "branch \${pair%=*} \${pair##*=}"; done
+  for sha in $here; do echo "here $sha"; done
+  echo "part main"; git log -n 5000 --format=raw "$main" || exit 1
+  echo "part branches"; [ -z "$here" ] || git log --format=raw $here --not "$main" || exit 1
+} | awk -v me="<$me>" '
+  function flush() {
+    if (sha != "" && part == "main") print "main", sha, (id == "" ? "-" : id), at, mine
+    else if (sha != "") { line[sha] = sha " " (id == "" ? "-" : id) " " at " " mine; parents[sha] = above }
+    sha = ""
+  }
+  /^branch / { count++; name[count] = $2; tip[count] = $3 }
+  /^here / { here[$2] = 1 }
+  /^part / { flush(); part = $2; if (part == "branches") print "end main" }
+  /^commit / { flush(); sha = $2; id = ""; at = 0; mine = 0; above = "" }
+  /^parent / { above = above " " $2 }
   /^change-id / { id = $2 }
   /^author / { mine = (me != "<>" && $(NF - 2) == me) ? 1 : 0 }
   /^committer / { at = $(NF - 1) }
-  END { flush() }'; }
-name=main; git rev-parse -q --verify "$main^{commit}" >/dev/null || exit 1
-list -n 5000 "$main" && echo "end main" || exit 1
-for pair in "$@"; do
-  name=\${pair%=*}; sha=\${pair##*=}
-  git rev-parse -q --verify "$sha^{commit}" >/dev/null || continue
-  list "$main..$sha" && echo "end $name"
-done
-exit 0`
+  END {
+    flush()
+    for (b = 1; b <= count; b++) {
+      if (!(tip[b] in here)) continue
+      left = 1; todo[1] = tip[b]
+      while (left > 0) {
+        at_sha = todo[left--]
+        if (!(at_sha in line) || seen[at_sha] == b) continue
+        seen[at_sha] = b; print name[b], line[at_sha]
+        n = split(parents[at_sha], up, " ")
+        for (k = 1; k <= n; k++) todo[++left] = up[k]
+      }
+      print "end " name[b]
+    }
+  }'`
 
   /** The branches `changesScript` printed whole. */
   static readonly parseChanges = (text: string): ReadonlyArray<JudgedBranch> => {
@@ -198,6 +242,16 @@ exit 0`
 
     return whole
   }
+
+  /** When each line was withdrawn from the queue, from words `<branch>:<seconds>`: git allows no `:` in a branch name. */
+  static readonly parseWithdrawn = (text: string): ReadonlyMap<string, number> =>
+    new Map(
+      text.split(/\s+/u).flatMap(word => {
+        const [, name, at] = /^(.+):(\d+)$/u.exec(word) ?? []
+
+        return name === undefined || at === undefined ? [] : [[name, Number(at)] as const]
+      }),
+    )
 
   /** When each branch was first seen on its commit, from the lines `<name> <sha> <seconds>` a run left for the next. */
   static readonly tipsSeen = (input: {

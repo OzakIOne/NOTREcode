@@ -1,6 +1,7 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { type Installation, startInstallation } from '@notrecode/federation/node'
+import { callersBesides } from '@notrecode/kernel-test/invocation'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { layerEnvSecrets } from '@notrecode/runtime-contracts/secrets'
@@ -92,6 +93,27 @@ describe('secret sharing between two machines', () => {
           const done = yield* store.kernel.invoke(secretsGrantsApprove, { id: proposed.grant.id }).pipe(withInvocation(owner))
           assert.strictEqual(done.grant.state, 'active')
           assert.strictEqual(done.grant.approvedBy, 'local')
+        }),
+      ),
+    ),
+  )
+
+  it.live('nobody approves or revokes a grant for a person; the person does', () =>
+    onNode(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const store = yield* start('owner')
+          const { grant } = yield* store.kernel
+            .invoke(secretsGrantsPropose, { secret: 'DISCORD_TOKEN', machine: 'did:key:zBuildBox', scope: 'bridge' })
+            .pipe(withInvocation(agent))
+          for (const participant of callersBesides('local')) {
+            const as = withInvocation({ participant, scope: {}, correlationId: 'not-a-person' })
+            const approve = yield* store.kernel.invoke(secretsGrantsApprove, { id: grant.id }).pipe(as, Effect.flip)
+            const revoke = yield* store.kernel.invoke(secretsGrantsRevoke, { id: grant.id, confirm: true }).pipe(as, Effect.flip)
+            assert.deepStrictEqual([reasonOf(approve), reasonOf(revoke)], ['agent-refused', 'agent-refused'], participant.id)
+          }
+          const done = yield* store.kernel.invoke(secretsGrantsApprove, { id: grant.id }).pipe(withInvocation(owner))
+          assert.strictEqual(done.grant.state, 'active')
         }),
       ),
     ),

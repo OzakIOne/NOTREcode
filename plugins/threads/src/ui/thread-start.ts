@@ -20,14 +20,15 @@ const setFolder = (client: typeof KernelClient.Service, request: { readonly thre
 
 /**
  * The thread settings a new thread's composer drafted (its tools), written on it before its first turn, as
- * `notre config set --thread` does.
+ * `notre config set --thread` does. The approval mode is not one of them: its own operation writes it before the text is
+ * posted, so a refusal keeps the message in the composer (`thread-view-part.ts`, `CreateThread`).
  */
 const settle = (
   client: typeof KernelClient.Service,
   request: { readonly threadId: string; readonly settings: Readonly<Record<string, string>>; readonly correlationId: string },
 ) =>
   Effect.forEach(
-    Object.entries(request.settings),
+    Object.entries(request.settings).filter(([key]) => key !== 'approvals.mode'),
     ([key, value]) =>
       client.invokeById(
         'config.set',

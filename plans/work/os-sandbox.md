@@ -1,3 +1,11 @@
+---
+work: plan
+id: ap48bp8b
+workstream: rcjhw814
+short: Sandbox
+audience: internal
+---
+
 # OS sandbox for agent shell commands (VISION 13.8)
 
 Status: `DECIDED` for the contract and the Linux implementation; `CANDIDATE` for the macOS and Windows mechanisms.

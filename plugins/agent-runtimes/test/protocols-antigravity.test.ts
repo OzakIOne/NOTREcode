@@ -16,7 +16,7 @@ const zero = { input_tokens: 0, output_tokens: 0, thinking_tokens: 0, cache_read
 
 describe('agy arguments', () => {
   it('passes the prompt as the --print value so a leading dash stays a prompt', () => {
-    assert.deepStrictEqual(antigravityProtocol.args({ prompt: '-x', sessionId: null, fullAccess: false }), ['--print', '-x', '--output-format', 'stream-json'])
+    assert.deepStrictEqual(antigravityProtocol.args({ prompt: '-x', sessionId: null, fullAccess: false }), ['--print=-x', '--output-format', 'stream-json'])
   })
 
   it('names the model, the effort, the extra directories and the conversation to resume', () => {

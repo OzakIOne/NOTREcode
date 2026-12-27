@@ -7,7 +7,6 @@ import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-pl
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, truncate } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
-import { ScrollToTurn } from '@notrecode/web-plugin/scroll-to-turn'
 import { TurnRef, turnList, turnName } from '@notrecode/web-plugin/turn-list'
 import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Effect, Schema, Stream } from 'effect'
@@ -40,9 +39,7 @@ export const ThreadMeterMessage = UiSchema.TaggedEnum({
   /** The jump list's field was typed in: its rows filter on these words. */
   JumpTyped: { value: Schema.String },
   /** A turn picked in the jump list: the thread scrolls to its message, and the popover closes. */
-  JumpPicked: { elementId: Schema.String },
-  /** The thread scrolled to that turn (`ScrollToTurn`). */
-  Jumped: {},
+  JumpPicked: { seq: Schema.Number },
 })
 export type ThreadMeterMessage = typeof ThreadMeterMessage.Type
 
@@ -407,12 +404,12 @@ const statsBody = (h: H, model: ThreadMeterModel) => {
 
 /**
  * The jump list: the thread's turns, the last one taken first (Slack's and Linear's jump-to open on the newest), each row
- * the rail's own name for the turn, filtered as it is typed. A pick runs the rail's scroll-to-turn (golden rule 12) and
- * closes the popover.
+ * the rail's own name for the turn, filtered as it is typed. A pick runs the page's own Jump to message (golden
+ * rule 12), which reads a turn that is not loaded yet, and closes the popover.
  */
 const jumpSection = (h: H, model: ThreadMeterModel) => {
   const turns = [...model.turns].reverse()
-  const byElement = new Map(turns.map(turn => [turn.elementId, turn] as const))
+  const byPlace = new Map(turns.map(turn => [String(turn.seq), turn] as const))
   const id = `meter-jump-${model.thread}`
   return h.div
     .class(styles.jump)
@@ -426,7 +423,7 @@ const jumpSection = (h: H, model: ThreadMeterModel) => {
           open: true,
           inline: true,
           inputValue: model.jumpQuery,
-          items: turns.map(turn => ({ value: turn.elementId, label: turnName(turn) })),
+          items: turns.map(turn => ({ value: String(turn.seq), label: turnName(turn) })),
           autoHighlight: true,
           id,
         },
@@ -434,7 +431,7 @@ const jumpSection = (h: H, model: ThreadMeterModel) => {
           RequestedOpen: () => undefined,
           // Escape and the clear button belong to the popover that hosts the field, which closes as its own dismissable.
           RequestedClose: () => undefined,
-          Picked: ({ value }) => (typeof value === 'string' ? ThreadMeterMessage.JumpPicked({ elementId: value }) : undefined),
+          Picked: ({ value }) => (typeof value === 'string' ? ThreadMeterMessage.JumpPicked({ seq: Number(value) }) : undefined),
           // Only typing filters: a pick writes its label back, which would leave the field naming one turn.
           RequestedInputValue: ({ inputValue, reason }) => (reason === 'input-change' ? ThreadMeterMessage.JumpTyped({ value: inputValue }) : undefined),
           Highlighted: () => undefined,
@@ -452,7 +449,7 @@ const jumpSection = (h: H, model: ThreadMeterModel) => {
               .class(styles.jumpField),
             combobox.list(h.div.class(styles.jumpList).attr('data-meter-turns', '')).children(
               ...combobox.items.map(item => {
-                const turn = byElement.get(item.value)
+                const turn = byPlace.get(item.value)
                 return combobox
                   .item({ element: h.div, value: item.value })
                   .attr('data-meter-turn', item.value)
@@ -487,10 +484,8 @@ export const ThreadMeterNoDeps = Def.make({
     Closed: ($, { popover }) => ($.model.open === popover ? $.evolve({ open: null, jumpQuery: '' }) : $),
     TurnsRead: ($, { turns }) => $.evolve({ turns }),
     JumpTyped: ($, { value }) => $.evolve({ jumpQuery: value }),
-    // The rail's own scroll-to-turn, run from a jump list row: the thread moves, and the popover makes way for it.
-    JumpPicked: ($, { elementId }) =>
-      $.evolve({ open: null, jumpQuery: '' }).run(Command.map(ScrollToTurn.make({ elementId }), () => ThreadMeterMessage.Jumped())),
-    Jumped: $ => $,
+    // The page's Jump to message, run from a jump list row: the thread moves, and the popover makes way for it.
+    JumpPicked: ($, { seq }) => $.evolve({ open: null, jumpQuery: '' }).emit(IslandEvents.RunCommand({ command: 'timeline.message.reveal', input: { seq } })),
   },
   view: (h, model) => {
     const usage = model.usage

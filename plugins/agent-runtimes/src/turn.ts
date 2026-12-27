@@ -1,5 +1,5 @@
 import { Host } from '@notrecode/host'
-import { type AgentEvent, postOnce } from '@notrecode/agent-loop'
+import { type AgentEvent, AskedHavingRead, postOnce } from '@notrecode/agent-loop'
 import { AskedForCall, AskedOnRunCard, questionsAsk, questionsList, QuestionStored, questionsWithdraw } from '@notrecode/agent-loop/questions'
 import { type InvokeError } from '@notrecode/kernel/errors'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
@@ -11,7 +11,7 @@ import { usageRecord } from '@notrecode/runtime-contracts/usage'
 import { ApprovalModes } from '@notrecode/runtime-contracts/approvals'
 import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
 import { reportHealth } from '@notrecode/health/contracts'
-import { activity, approvalDigest, type ApprovalGrantsShape, awaitApproval, RunScope, runsRecord } from '@notrecode/runs'
+import { activity, approvalDigest, type ApprovalGrantsShape, awaitApproval, RunScope, runsRecord, WaitRequests } from '@notrecode/runs'
 import {
   type MessagePart,
   type ModelChange,
@@ -26,7 +26,8 @@ import {
 } from '@notrecode/threads/contracts'
 import type { ApprovalIssuerShape } from '@notrecode/kernel/approval'
 import { CardApprovals, type ParkedCall } from '@notrecode/mcp/card-approvals'
-import { threadsAncestry } from '@notrecode/threads/ancestry'
+import { lockedThreads } from '@notrecode/threads/ancestry'
+import { ChangeAsks } from '@notrecode/threads/change-asks'
 import { turnTriggerPartKind } from '@notrecode/threads/contracts/turn-triggers'
 import { projectsList } from '@notrecode/threads/projects'
 import { approvalsGetMode, type ApprovalMode, isFullAccess, workspaceRoot } from '@notrecode/tools-core/contracts'
@@ -36,6 +37,7 @@ import { Base64 } from 'effect/encoding'
 import {
   agentExternalAccount,
   agentExternalAccountFailed,
+  agentExternalModelAllowed,
   agentExternalPlanCheck,
   agentExternalRateLimits,
   agentExternalSessionCarry,
@@ -50,6 +52,7 @@ import {
   sessionSpentKind,
   subagentPartKind,
   subagentThreadPartKind,
+  TurnMessageId,
   vibeProtocolId,
   unreadNoticeKind,
 } from '@notrecode/agent-runtime-contracts/ids'
@@ -65,6 +68,7 @@ import {
   type ExternalWarmTurn,
   intentStep,
   launchStep,
+  codexHomeStep,
   reportStep,
   warmStep,
 } from './external-receipt.ts'
@@ -72,14 +76,14 @@ import { callBound } from './call-bound.ts'
 import { ContributedInstructions, type SessionInstructions } from './contributed-instructions.ts'
 import type { QueueAdd } from './contributions/sources.ts'
 import { CodexRollout } from './codex-rollout.ts'
-import { Spend } from './spend.ts'
-import { type LastStored, lastStoredLine } from './finished-lines.ts'
+import { Spend } from '@notrecode/agent-runtime-contracts/spend'
+import { holdsLastLine, type LastStored, lastStoredLine } from './finished-lines.ts'
 import { ExternalThreadHistory } from './history.ts'
 import { liveGoalRounds } from '@notrecode/agent-loop/contracts'
 import { SubagentLaunches, SubagentThreads } from './subagent-threads.ts'
 import { gatewayCalls } from './gateway-calls.ts'
 import { McpGatewayServers } from './mcp-gateway.ts'
-import { cannotHold } from './reading-hold.ts'
+import { cannotHold, planningNote } from './reading-hold.ts'
 import { publishAgentOsc } from './notification.ts'
 import { KeeperClient, type Spooled } from './keeper/client.ts'
 import { type CliCacheWarmer, pingSpend } from './cli-cache-warm.ts'
@@ -95,11 +99,12 @@ import {
 } from './process.ts'
 import { type LocalLaunch, plainLaunch } from './launch-files.ts'
 import { leftoverTool } from './leftover-work.ts'
-import { SessionLines } from './session-lines.ts'
+import { type SessionLine, SessionLines } from './session-lines.ts'
 import { type SessionReading, SessionReadings } from './session-reading.ts'
 import { SessionSpool } from './session-spool.ts'
 import { ShellFailures } from './shell-failures.ts'
 import { cacheHolder, CacheMissTally } from './cache-misses.ts'
+import { nearResetOf } from './near-reset.ts'
 import { sameModel } from './model-names.ts'
 import { ClaudeCliPolicy, cliModel } from './protocols.ts'
 import { WarmSpool } from './warm-unposted.ts'
@@ -238,7 +243,7 @@ const quotaHint = (input: SpentTurn & { readonly goesOn: boolean }) =>
 const goesOnText = (input: SpentTurn) =>
   input.only.length === 1
     ? `goes on by itself as soon as ${input.only.join('')} is refilled.`
-    : `goes on by itself: now on another account ${input.only.length === 0 ? 'this thread may use' : `of ${input.only.join(', ')}`} that has room, else as soon as one is refilled.`
+    : `goes on by itself: on the same account when that is refilled within 15 minutes, else now on another account ${input.only.length === 0 ? 'this thread may use' : `of ${input.only.join(', ')}`} that has room, else as soon as one is refilled.`
 
 const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
@@ -247,6 +252,17 @@ const planStopHint = (input: SpentTurn & { readonly goesOn: boolean }) =>
   input.goesOn
     ? `The work so far is kept, and the turn ${goesOnText(input)} To run it sooner, ${switchRoute(input)}`
     : `The work so far is kept. Wait for the reset and call agent.run again, or ${switchRoute(input)} To let this account go past its plan, allow extra usage on it in the Subscriptions panel: the provider bills it.`
+
+/**
+ * The way out of a turn whose CLI moved its own session onto a model this installation does not allow its account. The
+ * move is the CLI's (Claude Code's fast mode switches a model that takes no fast mode to one that does), so the turn ends
+ * on it: turn the switch off, or bless the model in the installation's list for that CLI. The session is kept, so running
+ * the turn again resumes it on the model the thread asked for.
+ */
+const modelStopHint = (input: SpentTurn & { readonly account: string | null }) =>
+  `Nothing here picked that model, and the thread keeps the one it runs on. The switch is the CLI's own: turn it off in ${
+    input.account === null ? 'the CLI’s' : `${input.account}'s`
+  } own settings (Claude Code's \`/fast\`), or name the model in the installation's allow-list for that CLI (\`ai-accounts.cli.<kind>.only\`) if it should be allowed. The work so far is kept; ${switchRoute(input)}`
 
 /**
  * The way out of a turn whose account is no longer signed in. It never names a limit: a parent that reads one starts the
@@ -322,14 +338,17 @@ const spentPlans = (input: SpentTurn) =>
 const signInWait = 'sign-in:'
 
 /** The explained wait of a turn parked on a spent plan's reset: every surface draws it as "Quota spent · retrying in …". */
-const quotaWaitSpec = (input: SpentTurn & { readonly until: number }) => ({
+const quotaWaitSpec = (input: SpentTurn & { readonly until: number; readonly account: string | undefined }) => ({
   kind: 'timer' as const,
   until: input.until,
   event: null,
   reason: {
     label: 'Quota spent',
     // The line above it names the time in the reader's own clock (`RunWaits.line`).
-    detail: `${capitalized(spentPlans(input))}.`,
+    detail:
+      input.account === undefined
+        ? `${capitalized(spentPlans(input))}.`
+        : `${input.account} is spent for a few more minutes, so this thread waits for it and keeps its session.`,
     hint: `It runs on its own at that reset. To run it sooner, ${switchRoute(input)} That replaces this wait.`,
     attempt: null,
     attempts: null,
@@ -406,7 +425,8 @@ const imageFileName = (index: number, name: string | undefined) => `${index + 1}
  */
 const QuotaAdmission = Schema.Union([
   Schema.TaggedStruct('ready', { account: Schema.String, host: Schema.String, quota: Schema.optionalKey(Schema.Literals(['unreported', 'unknown'])) }),
-  Schema.TaggedStruct('held', { until: Schema.Number }),
+  // `account`: only this one is spent, and the thread waits for it although another may have room.
+  Schema.TaggedStruct('held', { until: Schema.Number, account: Schema.optionalKey(Schema.String) }),
   Schema.TaggedStruct('refused', {
     // A fixed tag, never the seam's own text: the journal keeps why, and the message it gave, apart.
     reason: Schema.Literals(['no-plugin', 'no-account']),
@@ -463,6 +483,8 @@ export interface TurnDeps {
    * `worked` says the turn had already produced something.
    */
   readonly goOn: (ended: { readonly runId: string; readonly threadId: string; readonly worked: boolean }) => Effect.Effect<boolean, never, Kernel>
+  /** Whether a turn of this thread that a limit ends gets such a follow-up (`quotaResume`). */
+  readonly followsLimits: (threadId: string) => Effect.Effect<boolean, never, Kernel>
   /** A program run once on the worker, in the run directory, before a remote turn's CLI (`remoteSetup`); absent by default. */
   readonly remoteSetup: ReadonlyArray<string> | undefined
   /** How long a turn on a fleet worker may run before the worker kills its process group. */
@@ -536,6 +558,8 @@ export interface TurnDeps {
     /** The file each task's output goes to, by task id, for the ones the CLI said it of. */
     readonly outputs: Readonly<Record<string, string>>
   }) => Effect.Effect<void, never, Kernel>
+  /** Hears the lines of a warm session that may start, name or end a background command (`OutputGuard`). */
+  readonly onTaskLine: (turn: ExternalTurnInput, line: SessionLine) => void
 }
 
 /**
@@ -621,7 +645,9 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
      * refuses `--model` on a resume (Vibe) keeps running that one; else what this runtime's profile configures. Naming
      * the session's alias keeps the turn's messages, its usage and its next marker on the model that really answered.
      */
-    const runModel = (asked === undefined ? (input.sessionModel ?? deps.model) : Option.getOrUndefined(cli)) ?? null
+    // `let`: a turn that names no model on a provider whose list is set runs one the list keeps, and the lease answers it
+    // (below). The CLI's `--model`, the session marker and the usage rows all read it, so what ran is always nameable.
+    let runModel = (asked === undefined ? (input.sessionModel ?? deps.model) : Option.getOrUndefined(cli)) ?? null
     // Only what the prompt reads: a turn's closures outlive it in a warm session's registration, and a whole thread held
     // there per turn grew the serve by hundreds of MB.
     // The agent's own messages since then are its last turn, tool results whole, and no prompt holds them.
@@ -689,8 +715,8 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
           return ApprovalModes.stricter(installed.mode, set.mode)
         })
       : 'restricted'
-    /** The thread, or one above it, only reads, whatever its mode says; an isolated turn without tools has nothing to write with. */
-    const hold = yield* OnlyReads.holdOf(input.threadId, threadsAncestry)
+    /** The thread, or one above it, only reads, whatever its approval mode says, or it is in plan mode; an isolated turn without tools has nothing to write with. */
+    const hold = yield* OnlyReads.holdOf(input.threadId, lockedThreads)
     const held = isolation !== 'no-tools' && hold.state !== 'free'
     const writes = isolation !== 'no-tools' && !held
     // Told at once: a lock set from here on comes too late for this turn, and nothing is journaled before its dispatch.
@@ -771,7 +797,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         ? undefined
         : {
             listen: CardApprovals.listen(input.threadId),
-            ask: (id: string) =>
+            ask: (id: string, gone?: Effect.Effect<void>) =>
               Effect.gen(function* () {
                 const at = { threadId: input.threadId, id }
                 const call = CardApprovals.find(at)
@@ -783,19 +809,38 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                   agent: input.agent,
                   account: (yield* Ref.get(currentAccount)) ?? input.execution?.account ?? input.account ?? input.sessionAccount ?? null,
                 }
+                const { change } = call
+                if (change !== undefined && (yield* ChangeAsks.refusal({ refusals: deps.remembered, threadId: input.threadId, change })) !== undefined)
+                  return false
                 const reason = parkedCallReason({ agent: input.agent, call })
                 const decision = yield* Effect.andThen(
                   announceApproval(id, reason),
-                  awaitApproval(reason, { key: `call:${id}`, request: { ...asked, callId: id, once: true }, live: true }),
+                  awaitApproval(reason, {
+                    key: `call:${id}`,
+                    request: { ...asked, callId: id, once: true, change },
+                    live: true,
+                    settledElsewhere:
+                      gone === undefined
+                        ? undefined
+                        : Effect.as(gone, {
+                            by: 'agent-runtimes',
+                            rejected: `the ${input.agent} CLI that asked ended before anyone answered, so no answer can reach it`,
+                          }),
+                  }),
                 ).pipe(
                   Effect.provideService(RunScope, scope),
                   Effect.catch(() => Effect.succeed(undefined)),
                 )
+                if (change !== undefined && decision?._tag === 'Rejected' && decision.by !== WaitRequests.lapsed.by && decision.by !== 'agent-runtimes')
+                  yield* ChangeAsks.refused({ refusals: deps.remembered, threadId: input.threadId, change })
                 if (decision?._tag !== 'Approved') return false
-                yield* CardApprovals.settle({ ...at, grant: approvals.issue({ operationId: call.operationId, input: call.input, by: decision.by }) })
+                yield* CardApprovals.settle({
+                  ...at,
+                  grant: approvals.issue({ operationId: call.operationId, input: call.input, change, by: decision.by, person: true }),
+                })
 
                 return true
-              }),
+              }).pipe(Effect.provideService(Kernel, kernel)),
           }
     /** A full-access thread lets a call run unasked; only a request no turn was there to answer still asks (`askMissed`). */
     const askPermission = fullAccess ? undefined : askMissed
@@ -854,6 +899,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 ),
                 Effect.provideService(AskedOnRunCard, true),
                 Effect.provideService(AskedForCall, callId),
+                Effect.provideService(AskedHavingRead, input.through),
                 withInvocation(as),
                 Effect.flatMap(outcome => {
                   // A wholly withdrawn ask reads as no answer (the person skipped it); in a partly answered batch the rest are named.
@@ -966,10 +1012,18 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     /** What the session this attempt runs was told of the documents plugins contribute, and whether its marker says so. */
     const sessionInstructions = yield* Ref.make<{ readonly state: SessionInstructions | null; readonly marked: boolean }>({ state: null, marked: true })
     const model = yield* Ref.make<string | null>(null)
+    /**
+     * Set when the CLI answered on a model this installation does not allow its account, which a CLI can do on its own
+     * (Claude Code's fast mode moves a model that takes no fast mode to one that does). The turn keeps the model it asked
+     * for and fails on the switch, so a person's thread never becomes the model nobody picked.
+     */
+    const modelStop = yield* Ref.make<string | null>(null)
     const failure = yield* Ref.make<string | null>(null)
     const failureCause = yield* Ref.make<string | null>(null)
     // The CLI's own context at its latest main-session request, stamped on the steps that follow it.
     const context = yield* Ref.make<Omit<Extract<ExternalEvent, { readonly _tag: 'Context' }>, '_tag' | 'call'> | null>(null)
+    /** Reads that size where `codex exec` leaves it: its stream has none, the session's file does. Null for any other CLI. */
+    let codexSizes: ReturnType<typeof CodexRollout.sizes> | null = null
     /** What caused the cache misses of the requests since the last usage row. */
     const misses = new CacheMissTally()
     /** Whether this wake turn already posted what started it (`turnTriggerPartKind`). */
@@ -1008,6 +1062,8 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     const accountsLoaded = Option.isSome(yield* Effect.option(kernel.operation(agentExternalAccount.id)))
     const rateLimitsLoaded = Option.isSome(yield* Effect.option(kernel.operation(agentExternalRateLimits.id)))
     const planChecked = Option.isSome(yield* Effect.option(kernel.operation(agentExternalPlanCheck.id)))
+    /** Whether an account plugin says which models this installation allows: without one, every reported model stands. */
+    const modelsAllowed = Option.isSome(yield* Effect.option(kernel.operation(agentExternalModelAllowed.id)))
     /** Whether the account has to stop here. Null when nobody can say: losing one answer must not end a turn. */
     const planCheck = (account: string) =>
       Effect.flatMap(Ref.get(model), reported =>
@@ -1093,6 +1149,25 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     const boundTurn = input.strictQuota === true || requiredAccount !== undefined
     // An account only named to start on is let go once it is excluded: the turn goes on with another one.
     const accountHeld = binding !== undefined || input.accountPickedBy !== undefined
+    /** The thread's own account when it refills within minutes: a turn free to change account waits for it. */
+    const ownRefill = Effect.suspend(() =>
+      requiredAccount === undefined
+        ? nearResetOf({
+            agent: input.agent,
+            threadId: input.threadId,
+            model: runModel,
+            sessionAccount: input.sessionAccount ?? null,
+            accounts: input.accounts,
+          }).pipe(Effect.provideService(Kernel, kernel), withInvocation(as))
+        : Effect.succeed(null),
+    )
+    /** Whether a turn refused before any output leaves its message to a follow-up that waits for this account. */
+    const waitsFor = (account: string) =>
+      Effect.gen(function* () {
+        if (account !== input.sessionAccount || isolation !== undefined || (yield* ownRefill) === null) return false
+
+        return yield* deps.followsLimits(input.threadId).pipe(Effect.provideService(Kernel, kernel))
+      })
     /**
      * The Vibe login this turn runs, from the same `deps.auth` that builds the CLI environment below. Only a strict or
      * bound Vibe turn carries it: an unbound turn lets the CLI keep its own login, so it has no policy to prove.
@@ -1183,8 +1258,15 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     const step = yield* Ref.make(0)
     /** The line a drive resuming this run starts working at again (`lastStoredLine`), until it reaches it. */
     let lastStored: LastStored | null = null
-    /** What the CLI last reported on this turn's stream, else the model this turn asked for. */
-    const reportedModel = () => Effect.map(Ref.get(model), reported => reported ?? runModel)
+    /**
+     * What the CLI last reported on this turn's stream, else the model this turn asked for. A model it switched to that
+     * this installation does not allow the account is left out: the thread, its steps and a subagent's route keep the
+     * model the turn asked for, and the turn fails on the switch (`modelStop`) instead of answering as the other model.
+     */
+    const reportedModel = () =>
+      Effect.flatMap(Ref.get(modelStop), stopped =>
+        stopped === null ? Effect.map(Ref.get(model), reported => reported ?? runModel) : Effect.succeed(runModel),
+      )
     /** The model a message answers on: the reported or configured one, else the protocol's default. */
     const modelRefOf = (reported: string | null): ModelRef => ({ model: reported ?? deps.protocol.defaultModel, provider: input.agent, effort: null })
     /**
@@ -1314,10 +1396,10 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
       if (first === undefined) return Effect.succeed(false)
       const nonEmpty: [MessagePart, ...Array<MessagePart>] = [first, ...rest]
       if (key !== undefined)
-        return postOnce({ threadId: input.threadId, parts: nonEmpty, key: `${runId}:${key}`, once, as }).pipe(
+        return postOnce({ threadId: input.threadId, parts: nonEmpty, key: TurnMessageId.make(runId, key), once, as }).pipe(
           withInvocation(as),
           Effect.provideService(Kernel, kernel),
-          Effect.map(posted => posted.correlationId !== `${runId}:${key}`),
+          Effect.map(posted => posted.correlationId !== TurnMessageId.make(runId, key)),
         )
       return Effect.as(kernel.invoke(messagesSend, { thread: input.threadId, parts: nonEmpty }).pipe(withInvocation(as)), false)
     }
@@ -1409,6 +1491,24 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
           }
           if (event._tag === 'Model') {
             yield* Ref.set(model, event.model)
+            // Asked once per report, and only while nobody refused one yet: a model this installation does not allow the
+            // account is never adopted, and the turn ends on it (modelsAllowed is off in a test or an installation whose
+            // account plugin registers nothing).
+            if (modelsAllowed && (yield* Ref.get(modelStop)) === null) {
+              const account = yield* Ref.get(currentAccount)
+              const answer = yield* kernel.invoke(agentExternalModelAllowed, { agent: input.agent, account, model: event.model }).pipe(
+                withInvocation(as),
+                Effect.catch(() => Effect.succeed(null)),
+              )
+              if (answer !== null && !answer.allowed) {
+                yield* Ref.set(modelStop, answer.message)
+                yield* Effect.logWarning('a CLI answered on a model this installation does not allow its account', {
+                  agent: input.agent,
+                  model: event.model,
+                  account,
+                })
+              }
+            }
             continue
           }
           if (event._tag === 'Reached') {
@@ -1629,6 +1729,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
           const change = yield* modelChange
           // Every message names the model it answers on, as the agent loop's steps do: a long thread read from its last
           // page, without the change part far above it, still says which model wrote it.
+          if (live) yield* readCodexSize(events)
           const size = yield* Ref.get(context)
           const stamp: MessagePart = {
             _tag: 'Extension',
@@ -1658,7 +1759,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
               : postOnce({
                   threadId,
                   parts: [first, ...rest],
-                  key: `${runId}:${key}/subagent/${String(mirroredPosts)}`,
+                  key: TurnMessageId.make(runId, `${key}/subagent/${String(mirroredPosts)}`),
                   once: position === undefined ? undefined : `${position}/subagent`,
                   as,
                 }).pipe(withInvocation(as), Effect.provideService(Kernel, kernel))
@@ -1782,6 +1883,16 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
           `turn/${last.turnId}`,
         )
       }).pipe(Effect.catchCause(cause => Effect.logWarning('the turn a fork could continue from was not recorded; a fork starts from the messages', { cause })))
+
+    /** The size of the request that led to these events, for the step about to be posted. One that cannot be read never holds the turn up. */
+    const readCodexSize = (events: ReadonlyArray<ExternalEvent>) =>
+      Effect.gen(function* () {
+        const session = yield* Ref.get(sessionId)
+        if (codexSizes === null || session === null) return
+        const answer = events.findLast(event => event._tag === 'Text')?.text ?? null
+        const size = yield* codexSizes({ sessionId: session, answer }).pipe(withPlatform)
+        if (size !== null) yield* Ref.set(context, size)
+      }).pipe(Effect.catch(error => Effect.logDebug('the size of a Codex request could not be read', { error: String(error) })))
 
     const report = deps.protocol.report
 
@@ -2049,10 +2160,12 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 readonly names: ReadonlyArray<string>
                 readonly outputs: Readonly<Record<string, string>>
               }) => deps.onBackground({ turn: input, runId, ...at }).pipe(Effect.provideService(Kernel, kernel)),
+              onTaskLine: (line: SessionLine) => deps.onTaskLine(input, line),
               // The late output a wake turn posts is tied to the tasks whose end it reported.
               onTasks: (taskIds: ReadonlyArray<string>) => scope.record('external-wake', { keeperId: input.wake?.keeperId ?? '', taskIds: [...taskIds] }),
               onStart: recordWarm,
               storeLeft: deps.keeperHome === null ? undefined : storeLeftHere(deps.keeperHome),
+              onUnread,
               adopt: adoptWarm,
             }
       return {
@@ -2166,6 +2279,8 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
       const account = Option.isSome(record) ? record.value.account : Option.getOrNull(Option.map((yield* dispatchRecord).launch, launch => launch.account))
       yield* runOn(account)
       yield* Ref.set(currentHost, 'local')
+      const { codexHome } = yield* dispatchRecord
+      codexSizes = codexHome === null ? null : CodexRollout.sizes(codexHome)
       const posted = deps.protocol.steerServer === undefined ? [] : ExternalThreadHistory.steeredFor(history, runId)
       const result = yield* insidePlan(register =>
         runExternalProcess(deps.spawner, {
@@ -2230,7 +2345,8 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         through: start.after,
         onLine: (line, decoded) => {
           for (const uuid of decoded === undefined ? [] : SessionLines.named(decoded)) named.add(uuid)
-          withdrawals.see(line, decoded)
+          // Only what this turn withdrew: one an earlier turn's Stop took back went to the queue.
+          if (line.seq > start.after) withdrawals.see(line, decoded)
           // Before the turn only the session's name counts, and only a `system` line says it.
           if (line.seq <= start.after && decoded?.type !== 'system' && !line.text.includes('\n')) return
           const events = line.text.split('\n').flatMap(text => Option.getOrElse(deps.protocol.parseLine(text), () => []))
@@ -2240,9 +2356,14 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
       }).pipe(withPlatform)
       if (Option.isNone(reading)) return { handed: {}, steered: [], withdrawn: [], sessionId: undefined, stored: null }
       const withdrawn = yield* withdrawals.left(spool).pipe(withPlatform)
-      // `history` is what others wrote. Where this run stopped is in its own messages, which only a resumed turn reads.
-      const messages = yield* ExternalThreadHistory.since({ threadId: input.threadId, after: from }).pipe(withInvocation(as))
-      const stored = Option.getOrNull(lastStoredLine({ runId, prefix: start.retry === true ? 'retry:' : '', messages, lines }))
+      // `history` is what others wrote. Where this run stopped is in its own newest messages, which only a resumed turn
+      // reads: from the thread's end, because a turn of several days wrote 39,695 (2026-12-27).
+      const keys = { runId, prefix: start.retry === true ? 'retry:' : '' }
+      const messages = yield* ExternalThreadHistory.newest({
+        threadId: input.threadId,
+        enough: read => (read[0]?.seq ?? 0) <= from + 1 || holdsLastLine({ ...keys, messages: read }),
+      }).pipe(withInvocation(as))
+      const stored = Option.getOrNull(lastStoredLine({ ...keys, messages, lines }))
 
       /** What the turn reads of the session's lines, only until it took them: the caller's frame lives as long as the turn. */
       const handed: { current?: { readonly token: string; readonly reading: SessionReading } } =
@@ -2339,6 +2460,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                   .map(message => ({ uuid: message.id, text: ExternalThreadHistory.steerLine(message, false) })),
                 onStart: recordWarm,
                 storeLeft: storeLeftHere(home),
+                onUnread,
                 // The wakes of this session post what is left of its spool: it stays until the last of them settled.
                 releaseSpool: SessionSpool.release(spoolTurnOf(home, start.keeperId)).pipe(
                   Effect.provideService(Kernel, kernel),
@@ -2359,6 +2481,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                   readonly names: ReadonlyArray<string>
                   readonly outputs: Readonly<Record<string, string>>
                 }) => deps.onBackground({ turn: input, runId, ...at }).pipe(Effect.provideService(Kernel, kernel)),
+                onTaskLine: (line: SessionLine) => deps.onTaskLine(input, line),
               },
             },
           }).pipe(withPlatform),
@@ -2476,6 +2599,9 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         }
         const leased = candidate.success
         refused = undefined
+        // A lease that answers a model decided it from the provider's list, because this turn named none: run it, and let
+        // the marker, the plan check and the usage rows record it.
+        if (runModel === null && leased.model !== undefined && leased.model !== null && leased.model !== '') runModel = leased.model
         // A strict turn runs the account it proved, on the host it proved it on: a lease that moved is a refusal, never a
         // start. This is also where the profile environment is read, so it never had to be journaled.
         if (pinned !== null && (leased.account !== pinned.account || (leased.host ?? 'local') !== pinned.host))
@@ -2530,7 +2656,16 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         // A worker's CLI and an isolated one get no gateway (see `mcpGateway` below): text that asks for a tool stays out.
         const reachesTools = local && isolation === undefined
         const contributed =
-          input.wake === undefined ? yield* ContributedInstructions.read({ threadId: input.threadId, cwd: root.root, as, reachesTools }) : null
+          input.wake === undefined
+            ? yield* ContributedInstructions.read({
+                threadId: input.threadId,
+                cwd: root.root,
+                as,
+                reachesTools,
+                ...(runModel === null ? {} : { model: runModel }),
+                ...(input.reasoningEffort === undefined ? {} : { reasoningEffort: input.reasoningEffort }),
+              })
+            : null
         const handedOver =
           contributed === null
             ? { system: stored?.system ?? null, message: null, state: stored, changed: false }
@@ -2542,7 +2677,9 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
               })
         yield* Ref.set(sessionInstructions, { state: handedOver.state, marked: !handedOver.changed })
         const opening = [handedOver.message, continuation].filter(text => text !== null)
-        const withContinuation = (text: string) => [...opening, text].join('\n\n')
+        // After the message, so one that starts with a command of the CLI still does. A wake turn sends nothing.
+        const closing = held && hold.why === 'plan' && hold.state === 'held' && input.wake === undefined ? [planningNote] : []
+        const withContinuation = (text: string) => [...opening, text, ...closing].join('\n\n')
         const appended = [input.instructions ?? '', handedOver.system ?? ''].filter(text => text !== '').join('\n\n---\n\n')
         yield* runOn(leased.account)
         yield* Ref.set(currentHost, leased.host ?? 'local')
@@ -2613,8 +2750,12 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                   ? undefined
                   : yield* McpGatewayServers.reachFrom(
                       deps.fileSystem,
-                      McpGatewayServers.forTurn(deps.mcpGateway, warmSessions === null ? { threadId: input.threadId, runId } : { threadId: input.threadId }),
-                      { project: root.root, threadId: input.threadId },
+                      McpGatewayServers.forTurn(deps.mcpGateway, {
+                        threadId: input.threadId,
+                        agent: input.agent,
+                        ...(warmSessions === null ? { runId } : {}),
+                      }),
+                      { project: root.root, threadId: input.threadId, agent: input.agent },
                     ),
               model: runModel,
               effort: input.reasoningEffort ?? null,
@@ -2627,7 +2768,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
               askCall,
               editsAllowed: mode === 'auto-edit',
               isolation: isolation ?? null,
-              onlyReads: held ? { threadId: input.threadId, by: hold.by } : undefined,
+              onlyReads: held ? { threadId: input.threadId, held: hold } : undefined,
               freshTurnHint: ExternalReceipt.freshTurnHint({ threadId: input.threadId, agent: input.agent }),
               exportDir,
               // A worker's snapshot has none of the projects this machine's person added.
@@ -2648,7 +2789,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 again: failed.length > 0,
               }),
             }
-            const unheld = held ? cannotHold({ by: hold.by, protocol: request.protocol, local, isolated: isolation !== undefined }) : undefined
+            const unheld = held ? cannotHold({ held: hold, protocol: request.protocol, local, isolated: isolation !== undefined }) : undefined
             if (unheld !== undefined) return yield* unheld
             if (!local && deps.protocol.promptOnSession === true)
               return yield* new ExternalAgentFailure({
@@ -2677,6 +2818,9 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
               yield* scope.record(reportStep, { path: deps.path.join(exportDir, report.file), account: leased.account })
             // The report proved the turn answered before this drive was lost: the CLI is not started a second time.
             if (fence.proved !== null) return fence.proved
+            const codexHome = local && run === runExternalProcess && deps.protocol.id === codexProtocolId ? request.environment['CODEX_HOME'] : undefined
+            codexSizes = codexHome == null ? null : CodexRollout.sizes(codexHome)
+            if (codexHome != null) yield* scope.record(codexHomeStep, { path: codexHome })
             if (deps.cacheWarm !== null) yield* deps.cacheWarm.warmer.disarm(input.threadId)
             // The report a CLI writes in its own directory on the worker: asked for by a relative path, and saved where
             // this turn reads a local one, so a remote turn keeps the session and usage its report names.
@@ -2842,7 +2986,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         if (result.planStop !== undefined) {
           const stopped = { ...result, account: ranAccount, refusal: 'quota' as const }
           // Nothing was produced yet: another account runs the turn, unless this turn is bound to the one it proved.
-          if (ranAccount === null || !silent || failed.length + 1 >= attemptLimit || pinned !== null || cut !== null)
+          if (ranAccount === null || !silent || failed.length + 1 >= attemptLimit || pinned !== null || cut !== null || (yield* waitsFor(ranAccount)))
             return { ...stopped, failedAccounts: ranAccount === null ? failed : [...failed, ranAccount] }
           failed.push(ranAccount)
           refused = { ...stopped, failedAccounts: failed }
@@ -2882,6 +3026,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         // account nobody checked. The refusal is still recorded, so routing knows the account it proved is spent.
         if (!answer.retry || refusedMidway !== null || failed.length + 1 >= attemptLimit || pinned !== null || cut !== null)
           return { ...result, account: ranAccount, failedAccounts: [...failed, ranAccount], refusal }
+        if (refusal === 'quota' && (yield* waitsFor(ranAccount))) return { ...result, account: ranAccount, failedAccounts: [...failed, ranAccount], refusal }
         failed.push(ranAccount)
         refused = { ...result, account: ranAccount, failedAccounts: failed, refusal }
         yield* Effect.annotateCurrentSpan({ 'account.fallback.from': ranAccount, 'account.fallback.reason': refusal })
@@ -2904,6 +3049,8 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 message: `a strict ${input.agent} turn cannot prove an account's quota headroom: no account plugin is loaded`,
                 hint: 'Load the account plugin (`notre plugins enable ai-accounts`), sign an account in (`notre accounts login <account>`), then call agent.run again.',
               }
+            const own = QuotaWait.followsUp(runId) ? yield* ownRefill : null
+            if (own !== null) return { _tag: 'held' as const, ...own }
             // A bound turn proves the account it was bound to, not whichever account routing would pick. The login it
             // will run is proven here too: an admission for another sign-in certifies nothing.
             const policy = vibeAuth === undefined ? {} : { vibeAuth }
@@ -2986,7 +3133,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
           holds.add(admission.until)
           // An open page follows the wait from here: without this it stays on the turn that failed, whose text knows no refill.
           if (scope.mode !== 'replay') yield* deps.publish({ _tag: 'StepStarted', runId, threadId: input.threadId, step: (yield* Ref.get(step)) + 1 })
-          yield* scope.wait(`${QuotaWait.resetKey}${check}`, quotaWaitSpec({ ...spentTurnOf(input), until: admission.until }))
+          yield* scope.wait(`${QuotaWait.resetKey}${check}`, quotaWaitSpec({ ...spentTurnOf(input), until: admission.until, account: admission.account }))
           check += 1
         }
       }
@@ -3019,6 +3166,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         intent: Option.flatMap(Option.fromNullishOr(record.entries.find(entry => entry.name === intentStep)), entry => ExternalReceipt.readIntent(entry.data)),
         launch: Option.flatMap(Option.fromNullishOr(record.entries.find(entry => entry.name === launchStep)), entry => ExternalReceipt.readLaunch(entry.data)),
         warm: Option.flatMap(Option.fromNullishOr(record.entries.findLast(entry => entry.name === warmStep)), entry => ExternalReceipt.readWarm(entry.data)),
+        codexHome: ExternalReceipt.readCodexHome(record.entries.findLast(entry => entry.name === codexHomeStep)?.data ?? null),
         report: Option.flatMap(Option.fromNullishOr(record.entries.findLast(entry => entry.name === reportStep)), entry =>
           ExternalReceipt.readReportFile(entry.data),
         ),
@@ -3137,10 +3285,11 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
           const followed: RanProcess | null = Option.getOrNull(yield* reattached)
           const ran: RanProcess = followed === null || followed.cut !== undefined ? yield* attempts(followed) : yield* followedEnd(followed)
           const { cut: _cut, ...result } = ran
+          const stopped = yield* Ref.get(modelStop)
 
           return ExternalReceipt.of({
             intent: dispatched,
-            result,
+            result: stopped === null ? result : { ...result, modelStop: stopped },
             sessionId: yield* Ref.get(sessionId),
             toolCalls: yield* Ref.get(toolCalls),
             failure: yield* Ref.get(failure),
@@ -3183,6 +3332,10 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
 
     if (outcome.planStop !== undefined)
       return yield* new ExternalAgentFailure({ message: outcome.planStop, hint: planStopHint({ ...endedTurnOf(input), goesOn }) })
+    // A CLI that moved the session to a model this installation does not allow its account: the switch is the CLI's own,
+    // so the turn fails on it rather than taking it for the model a thread runs. Another account would switch too.
+    if (outcome.modelStop !== undefined)
+      return yield* new ExternalAgentFailure({ message: outcome.modelStop, hint: modelStopHint({ ...endedTurnOf(input), account: outcome.account ?? null }) })
     if (reportedFailure !== null) {
       // A normalized provider failure is already the whole message: the report replaced the gateway's page with one fixed
       // diagnostic, and the CLI's stderr for that failure is the page itself, so neither is appended and nothing restarts.

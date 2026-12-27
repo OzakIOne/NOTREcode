@@ -22,7 +22,7 @@ thread workspace, on the thread's branch: one turn edits them all, and every ope
 | `workspaces.stackDrop`       | mutation | Deletes the scratch bookmark a stack was built on, leaving every revision where it stands: what a batch does on its way out, success or failure. An absent bookmark reports `dropped: false`.                                                                                                                                                                                                                                                                                                                                                                                            |
 | `workspaces.remove`          | mutation | `jj workspace forget`, delete the folder (in a process of its own, so the server’s file reads do not wait) and drop the record (and its port slot). Requires `confirm: true`; refuses unintegrated work, a git worktree’s uncommitted edits included, unless a person passes `force: true` (from an agent or an automation, `force` discards nothing). It also refuses while the folder holds ignored files no commit carries (an agent's `.tmp` notes, a copied `.env`) and names them; folders an install or build makes again (`node_modules`, `dist`…) do not count.                 |
 | `workspaces.forgeInspection` | query    | What a forge would publish from the workspace: its GitHub origin split into owner and repository, its single current bookmark, whether the working copy is empty, and the base it branched from. No remote URL and no credential, so the result is safe to show or log. A multi-repository workspace reports `supported: false`.                                                                                                                                                                                                                                                         |
-| `thread.pullRequest.open`    | mutation | Publishes the workspace branch as a GitHub pull request: `{ thread, title, body?, head?, base?, confirm: true }`. Off unless `workspace.pullRequests.secret` names a token. Refuses uncommitted changes, a missing origin, an unpushed branch and a branch that already has an open pull request. Never pushes, never opens a second one.                                                                                                                                                                                                                                                |
+| `thread.pullRequest.open`    | mutation | Publishes the workspace branch as a GitHub pull request: `{ thread, title, body?, head?, base?, confirm: true }`. Off unless `workspace.pullRequests.github.secret` names a token. Refuses uncommitted changes, a missing origin, an unpushed branch and a branch that already has an open pull request. Never pushes, never opens a second one.                                                                                                                                                                                                                                         |
 | `thread.pullRequest.list`    | query    | The repository pull requests, optionally one branch one and filtered by state. Read-only; needs the same configured token.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `workspaces.recipe`          | query    | The effective workspace recipe: `.notrecode/workspace.json` plus `.worktreeinclude` copy patterns, the workspace's port slot and resolved ports, the environment to export to setup commands and to `processes.start`, and the untracked files the recipe copies. Works as a preview before create when `project` is given.                                                                                                                                                                                                                                                              |
 
@@ -52,26 +52,55 @@ and stacking threads have no git counterpart, and the VCS graph keeps its richer
 The code viewer, code-intel and agents read code through a source pinned to commits
 (`src/vcs-source-contracts.ts`, implemented in `src/vcs-source.ts` and `src/vcs-snapshot.ts`):
 
-| Operation              | Kind     | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ---------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `vcs.resolveSource`    | query    | Pins a `ChangeSet` (a thread's workspace from the fork point with its base), a `Revision` (against its first parent; null base at a root), a `Range` (base = fork point of `from` and `to`, so what `from` gained since stays out), a `PullRequest` or a `File` (no base) to commits and lists the files between them. A multi-repo change set without `root` fails with `VcsSourceMultiRepo` naming the repositories. git refuses `@`: uncommitted changes are no source.                                         |
-| `vcs.snapshot`         | mutation | A read-only folder holding one side: the live checkout when git `HEAD` is the commit with a clean tree, or jj `@` is it; else an export under `<home>/cache/vcs-snapshots/<commit>` written through a private index (`GIT_INDEX_FILE` + `read-tree` + `checkout-index`, never a worktree), files made read-only, `node_modules` and `target` linked from the live checkout. `partial` says a lockfile differs. The export is owned (`leftovers.own`, kind `scratch`, with a marker) and reused by the next caller. |
-| `vcs.snapshot.release` | mutation | Drops one owner; the export is removed when none is left. A sweep (at most every 10 minutes, on the next snapshot) releases owners whose thread `leftovers.ownerGone` reports gone, through the same operation.                                                                                                                                                                                                                                                                                                    |
-| `vcs.source.trust`     | mutation | Records a fork pull request's head commit as trusted (a person only; agents get `false`), under the snapshot cache, so it needs no database.                                                                                                                                                                                                                                                                                                                                                                       |
-| `vcs.pullRequest.refs` | mutation | The forge seam. This plugin's `default`-strength impl fails with `PullRequestProviderMissing` and the hint `notre plugins enable workstream-github`.                                                                                                                                                                                                                                                                                                                                                               |
+| Operation                  | Kind     | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `vcs.resolveSource`        | query    | Pins a `ChangeSet` (a thread's workspace from the fork point with its base), a `Revision` (against its first parent; null base at a root), a `Range` (base = fork point of `from` and `to`, so what `from` gained since stays out), a `PullRequest` or a `File` (no base) to commits and lists the files between them. A multi-repo change set without `root` fails with `VcsSourceMultiRepo` naming the repositories. git refuses `@`: uncommitted changes are no source.                                         |
+| `vcs.snapshot`             | mutation | A read-only folder holding one side: the live checkout when git `HEAD` is the commit with a clean tree, or jj `@` is it; else an export under `<home>/cache/vcs-snapshots/<commit>` written through a private index (`GIT_INDEX_FILE` + `read-tree` + `checkout-index`, never a worktree), files made read-only, `node_modules` and `target` linked from the live checkout. `partial` says a lockfile differs. The export is owned (`leftovers.own`, kind `scratch`, with a marker) and reused by the next caller. |
+| `vcs.snapshot.release`     | mutation | Drops one owner; the export is removed when none is left. A sweep (at most every 10 minutes, on the next snapshot) releases owners whose thread `leftovers.ownerGone` reports gone, through the same operation.                                                                                                                                                                                                                                                                                                    |
+| `vcs.source.trust`         | mutation | Records a fork pull request's head commit as trusted (a person only; agents get `false`), under the snapshot cache, so it needs no database.                                                                                                                                                                                                                                                                                                                                                                       |
+| `vcs.pullRequest.refs`     | mutation | Fetches a pull request's head and base into `refs/pr/<n>/{head,base}` and answers their merge base (see [Pull request commits](#pull-request-commits)). This plugin's `default`-strength implementation reads GitHub and GitLab with the installation's token; `workstream-github` answers GitHub remotes through `gh` when it is on.                                                                                                                                                                              |
+| `vcs.pullRequest.list`     | query    | One page of the repository's pull requests, open or closed, on the same forge seam and with the same refusal while no forge plugin is on. Exposed to `ui` only (the owner's page).                                                                                                                                                                                                                                                                                                                                 |
+| `vcs.pullRequest.overview` | query    | The repository's pull requests on GitHub or GitLab with their checks, review decision and lines, read with the configured token. It is a second list because of who may read it: `vcs.pullRequest.list` uses this machine's `gh` sign-in, so it stays on the owner's page.                                                                                                                                                                                                                                         |
+| `vcs.pullRequest.get`      | query    | One pull request in full: its row, description, changed files and checks.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `vcs.pullRequest.search`   | query    | Pull requests of a repository that match some words.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `vcs.lastFetch`            | query    | When the repository last fetched from its remote.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 Spans: `vcs resolve-source` per resolution and `vcs snapshot export` per export. The cache folder is the
 `snapshotDirectory` option, else `$NOTRECODE_HOME/cache/vcs-snapshots`, else `~/.notrecode/cache/vcs-snapshots`.
 
+## The Pull requests page
+
+`src/ui/pull-requests.ts` (panel kind `pull-requests`) lists one repository's pull requests: the scoped project's, else the
+thread's, else the server's own. On a phone it is **PRs** in the bottom bar (`pullRequestsPhonePlace`, slot
+`shell.phone-bar`); Settings › Page regions hides or moves that item like any other. A row opens the pull request on
+its forge. **To review** keeps the open ones nobody approved, sent back or drafted, out of the same read. It says under the list that the ones nobody has reviewed yet are in it too. A row’s Review button writes "Review pull request #n: link" after whatever the new thread's message box holds and
+sends nothing; the title stays out of the draft, because it comes from outside. The draft opens in the folder the
+new-thread page has picked, which is not always the pull request's repository.
+
+It reads `vcs.pullRequest.list` when it opens, when the person comes back to it, every two minutes while it is looked at,
+and on Refresh. The operation gives an answer younger than 30 seconds again, whoever asks. A failed refresh keeps the rows
+and says why; with the GitHub plugin off the page shows the one step that enables it. With `gh` signed out it names the
+repository and the command to run on the server's computer, with Copy command and Retry (`command` on
+`PullRequestForgeFailed`), and draws no filter over a list that is not there.
+
+The read is `ui` only because it uses the login of this machine's `gh`, which may see private repositories: no agent
+(`default`), guest or smaller device is served (`packages/runtime/test/pull-request-list-exposure.test.ts`).
+`thread.pullRequest.list` (below) stays what an agent uses: one workspace's branch, with a token the owner chose for it.
+
 ## Pull requests (opt-in)
 
-Publishing is off until the installation names a token reference:
+Each forge is off until the installation names a token reference for it. The two are separate, so a GitHub token is never
+sent to a GitLab server, nor the reverse:
 
 1. `notre secrets set GITHUB` (or export the variable the alias maps to) stores the token server-side. The configuration
    only ever holds `secret:GITHUB`.
-2. `notre config set workspace.pullRequests.secret secret:GITHUB` turns `thread.pullRequest.open` and
-   `thread.pullRequest.list` on. `workspace.pullRequests.apiBase` overrides `https://api.github.com` (a proxy, a test).
-3. Without it the operations refuse with that config command, and nothing builds a transport: an installation that never
+2. `notre config set workspace.pullRequests.github.secret secret:GITHUB` turns `thread.pullRequest.open` and
+   `thread.pullRequest.list` on for GitHub origins. `workspace.pullRequests.github.apiBase` overrides
+   `https://api.github.com` (a proxy, a test).
+3. For GitLab origins: `notre secrets set GITLAB`, then
+   `notre config set workspace.pullRequests.gitlab.secret secret:GITLAB`. `workspace.pullRequests.gitlab.apiBase` names a
+   self-hosted GitLab (`https://<host>/api/v4`).
+4. Without it the operations refuse with that config command, and nothing builds a transport: an installation that never
    publishes pays nothing.
 
 The owner and repository come from the workspace own origin, the token is resolved per call and never returned, and
@@ -83,23 +112,42 @@ The forge seam is `makeGitHubForge({ owner, repo, secret, client, apiBase? })` i
 `create` over an injected `HttpClient`. A second forge (GitLab) is a second adapter behind the same
 `thread.pullRequest.*` contracts with its own origin pattern; the kernel never learns what a forge is.
 
+### Pull request commits
+
+`vcs.pullRequest.refs` is what "Open in viewer" on a pull request runs (`src/pull-request-forge.ts` says what the pull
+request is, `src/pull-request-fetch.ts` fetches it, the same for every forge):
+
+1. The remote is the one named, else `origin`, else the only one; its URL picks GitHub or GitLab.
+2. One plain `git fetch` writes the forge's own ref (`refs/pull/<n>/head`, `refs/merge-requests/<n>/head`) and the base
+   branch into `refs/pr/<n>/`. No branch, bookmark, tag or working copy moves. A missing ref falls back to the commit
+   the forge named.
+3. This machine's own git access is tried first. When it is refused, the same token is offered for that one fetch,
+   through the environment only: never in an argument, the repository's config or a message, and only to that forge's
+   origin. A GitLab token needs `read_api` to list pull requests and `read_repository` to read their code; a GitHub
+   token needs `repo` for a private repository.
+4. The fetched head must equal the one the forge names; after one more try the answer is `PullRequestUnfetchable`.
+
+Every fetch is recorded in `<home>/vcs/pull-request-refs.json`. The leftover kind `pull-request-ref` lists the refs of a
+closed, merged or stale pull request, and removing one runs `git update-ref -d` on them.
+
 Every refusal names one next step:
 
-| Situation                        | Next step                                                      |
-| -------------------------------- | -------------------------------------------------------------- |
-| Publishing off (no secret)       | `notre config set workspace.pullRequests.secret secret:GITHUB` |
-| No workspace, or its folder gone | `notre workspaces create <project>`                            |
-| Multi-repository workspace       | publish from a single-repository workspace                     |
-| No GitHub origin                 | `git remote add origin git@github.com:<owner>/<repo>.git`      |
-| Uncommitted changes              | `notre workspaces snapshot --message <text>`                   |
-| No single current bookmark       | `jj bookmark create <name>`                                    |
-| Branch already has an open PR    | open it, or push more commits to it                            |
-| Branch not pushed (GitHub 422)   | `jj git push --bookmark <branch>`                              |
-| Rate limit (429, or 403 with 0)  | wait for the reset (at most an hour), then retry               |
-| Missing token                    | `notre secrets set GITHUB`                                     |
-| No secret store loaded           | `notre plugins enable secrets`                                 |
-| Token refused (401/403)          | `notre secrets set <alias>` with repository access             |
-| Unreachable or unreadable answer | retry; check the machine reaches api.github.com                |
+| Situation                        | Next step                                                             |
+| -------------------------------- | --------------------------------------------------------------------- |
+| Publishing off (no secret)       | `notre config set workspace.pullRequests.github.secret secret:GITHUB` |
+| No workspace, or its folder gone | `notre workspaces create <project>`                                   |
+| Multi-repository workspace       | publish from a single-repository workspace                            |
+| No GitHub origin                 | `git remote add origin git@github.com:<owner>/<repo>.git`             |
+| Uncommitted changes              | `notre workspaces snapshot --message <text>`                          |
+| No single current bookmark       | `jj bookmark create <name>`                                           |
+| Branch already has an open PR    | open it, or push more commits to it                                   |
+| Branch not pushed (GitHub 422)   | `jj git push --bookmark <branch>`                                     |
+| Rate limit (429, or 403 with 0)  | wait for the reset (at most an hour), then retry                      |
+| GitLab origin, no GitLab token   | `notre config set workspace.pullRequests.gitlab.secret secret:GITLAB` |
+| Missing token                    | `notre secrets set GITHUB`                                            |
+| No secret store loaded           | `notre plugins enable secrets`                                        |
+| Token refused (401/403)          | `notre secrets set <alias>` with repository access                    |
+| Unreachable or unreadable answer | retry; check the machine reaches api.github.com                       |
 
 Proof: `test/github-forge.test.ts` (a recorded fixture replayed in process), `test/pull-request-contracts.test.ts`
 (`confirm` has no default) and `test/pull-requests.system.test.ts` (a real jj workspace and kernel). Follow-ups: the

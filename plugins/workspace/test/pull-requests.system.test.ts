@@ -30,6 +30,8 @@ const publishable = (
     readonly secret?: string
     readonly http?: HttpClient.HttpClient
     readonly withRemote?: boolean
+    /** The origin; a GitHub one by default. */
+    readonly remote?: string
     readonly template?: string
     readonly command?: string
   } = {},
@@ -38,11 +40,11 @@ const publishable = (
     const { root, jj } = yield* initRepo
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    if (options.withRemote !== false) yield* jj.text(['git', 'remote', 'add', 'origin', 'git@github.com:example/project.git'], { cwd: root })
+    if (options.withRemote !== false) yield* jj.text(['git', 'remote', 'add', 'origin', options.remote ?? 'git@github.com:example/project.git'], { cwd: root })
     const kernelOptions: Parameters<typeof workspaceKernel>[0] =
       options.secret === undefined
         ? {}
-        : { command: options.command, pullRequests: { secret: options.secret, apiBase: 'https://api.github.com', http: options.http } }
+        : { command: options.command, pullRequests: { github: { secret: options.secret, apiBase: 'https://api.github.com' }, http: options.http } }
     const kernel = yield* workspaceKernel(kernelOptions)
     const workspace = yield* kernel.invoke(workspacesCreate, { thread: 'pr', project: root })
     yield* fs.writeFileString(path.join(workspace.path, 'work.txt'), 'thread work\n')
@@ -190,7 +192,22 @@ describe.concurrent('thread pull requests', () => {
         const refused = yield* Effect.result(kernel.invoke(threadPullRequestOpen, { thread: 'pr', title: 'Publish the thread change', confirm: true }))
         if (refused._tag !== 'Failure') assert.fail('an unconfigured installation must refuse')
         assert.include(refused.failure.message, 'publishing is off')
-        assert.include(refused.failure.hint, 'notre config set workspace.pullRequests.secret secret:GITHUB')
+        assert.include(refused.failure.hint, 'notre config set workspace.pullRequests.github.secret secret:GITHUB')
+      }).pipe(Effect.provide(withSecrets(token))),
+    30_000,
+  )
+
+  it.live(
+    'a GitLab workspace never publishes with the GitHub token: it refuses with the GitLab command before any request',
+    () =>
+      Effect.gen(function* () {
+        const recording = replayGitHub(yield* fixture)
+        const { kernel } = yield* publishable({ secret: 'secret:GITHUB', http: recording.client, remote: 'git@gitlab.com:grp/proj.git' })
+        const refused = yield* Effect.result(kernel.invoke(threadPullRequestList, { thread: 'pr' }))
+        if (refused._tag !== 'Failure') assert.fail('a GitLab workspace without a GitLab token must refuse')
+        assert.include(refused.failure.message, 'no GitLab token reference')
+        assert.include(refused.failure.hint, 'notre config set workspace.pullRequests.gitlab.secret secret:GITLAB')
+        assert.deepStrictEqual(recording.requests, [])
       }).pipe(Effect.provide(withSecrets(token))),
     30_000,
   )

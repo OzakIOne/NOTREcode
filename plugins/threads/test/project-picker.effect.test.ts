@@ -3,7 +3,7 @@ import { Locator, Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { Combobox, ComboboxEvents } from '@effect/ui-kit'
 import { Effect } from 'effect'
-import { AddProject, BrowseFolders, LoadProjects, PickerMessage, ProjectPickerEvents, ProjectPickerNoDeps } from '../src/ui/project-picker.ts'
+import { AddProject, BrowseFolders, LoadProjects, LoadThread, PickerMessage, ProjectPickerEvents, ProjectPickerNoDeps } from '../src/ui/project-picker.ts'
 
 /**
  * t3code's folder picker as data (`ui/project-picker.ts`): a typed path reads its folder once and filters
@@ -128,6 +128,139 @@ describe('the folder picker', () => {
       s.send(PickerMessage.Picked({ value: 'clone' })).emitted(
         ProjectPickerEvents.RequestedClone({ source: 'https://github.com/effect-ts/effect', parent: '~/dev' }),
       )
+    }),
+  )
+
+  const knownProject = (name: string, image: string | null = null) => ({
+    path: `${home}/dev/${name}`,
+    name,
+    addedAt: 1,
+    lastUsedAt: 1,
+    threads: 0,
+    position: null,
+    image,
+    imageSource: image === null ? null : ('set' as const),
+  })
+
+  const openedNewPage = (
+    s: HtmlScene.Steps<typeof ProjectPickerNoDeps>,
+    projects: ReadonlyArray<ReturnType<typeof knownProject>>,
+    options: { readonly server?: string; readonly icons?: Readonly<Record<string, string | null>> } = {},
+  ) => {
+    const loaded = PickerMessage.Loaded({
+      projects: [...projects],
+      server: options.server ?? '',
+      home,
+      icons: options.icons ?? {},
+    })
+    s.resolve(LoadProjects, loaded)
+    s.childEmit(Combobox, 'project-picker', ComboboxEvents.RequestedOpen({ reason: 'trigger-press' }))
+    s.resolve(LoadProjects, loaded)
+    return s
+  }
+
+  it.effect('threads.projectTiles off: the New page picker keeps its rows', () =>
+    Effect.gen(function* () {
+      const app = knownProject('acme-app')
+      const s = yield* HtmlScene.make(ProjectPickerNoDeps, { id: 'thread-folder', mode: 'choose', project: '', threadId: '' })
+      assert.include(s.subscriptions, 'project-tiles', 'read before the picker opens, so its rows never flash first')
+      openedNewPage(s, [app])
+      s.subscription('project-tiles', PickerMessage.LoadedProjectTiles({ projectTiles: false }))
+      s.expect(Locator.attr('data-folder-option', `pick:${app.path}`)).toExist()
+      s.expect(Locator.attr('data-project-tile')).toBeAbsent()
+    }),
+  )
+
+  it.effect('threads.projectTiles on: recent projects are large picture tiles and the other choices stay rows in order', () =>
+    Effect.gen(function* () {
+      const app = knownProject('acme-app')
+      const lib = knownProject('lib')
+      const icon = 'data:image/png;base64,AA=='
+      const s = yield* HtmlScene.make(ProjectPickerNoDeps, { id: 'thread-folder', mode: 'choose', project: '', threadId: '' })
+      openedNewPage(s, [app, lib], { server: `${home}/srv`, icons: { [app.path]: icon } })
+      s.subscription('project-tiles', PickerMessage.LoadedProjectTiles({ projectTiles: true }))
+      s.expect(Locator.attr('data-project-tile')).toHaveCount(2)
+      s.expect(Locator.attr('data-project-tile', app.path)).toExist()
+      s.expect(Locator.attr('data-project-tile', app.path)).toHaveAttribute('aria-selected', 'false')
+      s.expect(Locator.inside(Locator.attr('data-project-tile', app.path), Locator.attr('data-project-mark', 'icon'))).toExist()
+      s.expect(Locator.inside(Locator.attr('data-project-tile', app.path), Locator.tag('img'))).toHaveAttribute('src', icon)
+      s.expect(Locator.attr('data-project-tile', lib.path)).toHaveText(/lib/u)
+      s.expect(Locator.inside(Locator.attr('data-project-tile', lib.path), Locator.attr('data-project-mark', 'badge'))).toExist()
+      // No folder, the server's folder, Browse and Clone stay rows, in today's order around the tiles.
+      s.expect(Locator.attr('data-folder-option', 'none')).toExist()
+      s.expect(Locator.attr('data-folder-option', `pick:${home}/srv`)).toExist()
+      s.expect(Locator.attr('data-folder-option', `open:${home}`)).toExist()
+      s.expect(Locator.attr('data-folder-option', 'clone')).toExist()
+      s.expect(Locator.attr('data-project-tile', `${home}/srv`)).toBeAbsent()
+    }),
+  )
+
+  it.effect('threads.projectTiles on: the chosen project’s tile is marked aria-selected', () =>
+    Effect.gen(function* () {
+      const app = knownProject('acme-app')
+      const lib = knownProject('lib')
+      const s = yield* HtmlScene.make(ProjectPickerNoDeps, { id: 'thread-folder', mode: 'choose', project: app.path, threadId: '' })
+      openedNewPage(s, [app, lib])
+      s.subscription('project-tiles', PickerMessage.LoadedProjectTiles({ projectTiles: true }))
+      s.expect(Locator.attr('data-project-tile', app.path)).toHaveAttribute('aria-selected', 'true')
+      s.expect(Locator.attr('data-project-tile', lib.path)).toHaveAttribute('aria-selected', 'false')
+    }),
+  )
+
+  it.effect('threads.projectTiles on: picking a tile emits Chose with its path', () =>
+    Effect.gen(function* () {
+      const app = knownProject('acme-app')
+      const s = yield* HtmlScene.make(ProjectPickerNoDeps, { id: 'thread-folder', mode: 'choose', project: '', threadId: '' })
+      openedNewPage(s, [app])
+      s.subscription('project-tiles', PickerMessage.LoadedProjectTiles({ projectTiles: true }))
+      s.expect(Locator.attr('data-project-tile', app.path)).toHaveAttribute('data-folder-option', `pick:${app.path}`)
+      s.childEmit(Combobox, 'project-picker', ComboboxEvents.Picked({ value: `pick:${app.path}`, reason: 'item-press' })).emitted(
+        ProjectPickerEvents.Chose({ project: app.path }),
+      )
+    }),
+  )
+
+  it.effect('threads.projectTiles on: typing a search returns to rows', () =>
+    Effect.gen(function* () {
+      const app = knownProject('acme-app')
+      const lib = knownProject('lib')
+      const s = yield* HtmlScene.make(ProjectPickerNoDeps, { id: 'thread-folder', mode: 'choose', project: '', threadId: '' })
+      openedNewPage(s, [app, lib])
+      s.subscription('project-tiles', PickerMessage.LoadedProjectTiles({ projectTiles: true }))
+      s.expect(Locator.attr('data-project-tile')).toHaveCount(2)
+      s.childEmit(Combobox, 'project-picker', ComboboxEvents.RequestedInputValue({ inputValue: 'acme', reason: 'input-change' }))
+      s.resolve(BrowseFolders, PickerMessage.Browsed({ query: 'acme', result: null, error: '' }))
+      s.expect(Locator.attr('data-project-tile')).toBeAbsent()
+      s.expect(Locator.attr('data-folder-option', `pick:${app.path}`)).toExist()
+      s.expect(Locator.attr('data-folder-option', `pick:${lib.path}`)).toBeAbsent()
+    }),
+  )
+
+  it.effect('threads.projectTiles on: two projects of the same name keep their tell-apart suffix', () =>
+    Effect.gen(function* () {
+      const left = { ...knownProject('app'), path: `${home}/dev/left/app` }
+      const right = { ...knownProject('app'), path: `${home}/dev/right/app` }
+      const s = yield* HtmlScene.make(ProjectPickerNoDeps, { id: 'thread-folder', mode: 'choose', project: '', threadId: '' })
+      openedNewPage(s, [left, right])
+      s.subscription('project-tiles', PickerMessage.LoadedProjectTiles({ projectTiles: true }))
+      s.expect(Locator.attr('data-project-tile', left.path)).toHaveText(/app · left/u)
+      s.expect(Locator.attr('data-project-tile', right.path)).toHaveText(/app · right/u)
+    }),
+  )
+
+  it.effect('threads.projectTiles: add mode and a thread’s folder picker are unaffected', () =>
+    Effect.gen(function* () {
+      const app = knownProject('acme-app')
+      const add = yield* HtmlScene.make(ProjectPickerNoDeps, { id: 'add-project', mode: 'add', project: '', threadId: '' })
+      add.childEmit(Combobox, 'project-picker', ComboboxEvents.RequestedOpen({ reason: 'trigger-press' }))
+      add.resolve(LoadProjects, PickerMessage.Loaded({ projects: [app], server: '', home, icons: {} }))
+      assert.notInclude(add.subscriptions, 'project-tiles')
+      add.expect(Locator.attr('data-project-tile')).toBeAbsent()
+      add.expect(Locator.attr('data-folder-option', `pick:${app.path}`)).toExist()
+
+      const thread = yield* HtmlScene.make(ProjectPickerNoDeps, { id: 'thread-folder', mode: 'choose', project: '', threadId: 't1' })
+      thread.resolve(LoadThread, PickerMessage.LoadedThread({ project: null }))
+      assert.notInclude(thread.subscriptions, 'project-tiles')
     }),
   )
 })

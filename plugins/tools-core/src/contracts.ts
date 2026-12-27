@@ -167,6 +167,17 @@ export const workspaceRoot = defineOperation({
   output: Schema.Struct({ root: Schema.String }),
 })
 
+/**
+ * The answer to give a thread that has no folder. `workspace.root` cannot name one for it and its contract has no error
+ * channel — a caller that fell back to the installation root would write this thread's files into the checkout — so it
+ * dies with `WorkspaceRootMissing`. A caller that has an answer of its own for such a thread (no directory on the card,
+ * no instruction files, a refusal in words) passes it here; every other defect still surfaces.
+ */
+export const orNoFolder =
+  <B, E2, R2>(answer: (missing: WorkspaceRootMissing) => Effect.Effect<B, E2, R2>) =>
+  <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A | B, E | E2, R | R2> =>
+    Effect.catchDefect(self, defect => (Schema.is(WorkspaceRootMissing)(defect) ? answer(defect) : Effect.die(defect)))
+
 export const workspaceReadRoots = defineOperation({
   id: 'workspace.readRoots',
   kind: 'query',
@@ -617,6 +628,38 @@ export const shellKill = defineOperation({
   error: JobError,
 })
 
+/** A background job as a list names it: its command on one line. */
+const NamedJob = Schema.Struct({
+  jobId: Schema.String,
+  name: Schema.String,
+  startedAt: Schema.Number,
+  /** The participant that started it: `agent:<id>`, or a person. */
+  startedBy: Schema.String,
+})
+
+/** One that ended, and how. */
+const EndedJob = Schema.Struct({ ...NamedJob.fields, endedAt: Schema.Number, status: Schema.Literals(shellStatuses), exitCode: Schema.NullOr(Schema.Int) })
+
+export const shellThreadJobs = defineOperation({
+  id: 'shell.threadJobs',
+  kind: 'query',
+  description:
+    'The background jobs of `shell.run` that still run: `own`, those the agent of this thread started, and `unattributed`, those started outside any thread. `ended` has those of this thread that ended since the server started. Jobs of other threads are left out. Read-only.',
+  input: Schema.Struct({ threadId: Schema.String }),
+  output: Schema.Struct({ own: Schema.Array(NamedJob), unattributed: Schema.Array(NamedJob), ended: Schema.Array(EndedJob) }),
+})
+
+export const shellEndThreadJobs = defineOperation({
+  id: 'shell.endThreadJobs',
+  kind: 'mutation',
+  description: `Ends every background job the agent of this thread started, or only the one \`jobId\` names, with its process group, and names what it ended. A job another thread started, or nobody's, is left alone. Posts nothing on the thread: the caller says what ended. ${mutates}`,
+  input: Schema.Struct({
+    threadId: Schema.String,
+    jobId: Schema.optionalKey(Schema.String).annotate({ description: 'End only this job; every other one goes on.' }),
+  }),
+  output: Schema.Struct({ ended: Schema.Array(NamedJob) }),
+})
+
 export const ShellGuardInput = Schema.Union([
   Schema.TaggedStruct('Claim', {
     command: Schema.String,
@@ -706,7 +749,8 @@ export const shellMutations = [shellRun, shellKill] as const
 export const processCommandIds = ['processes.start', 'processes.stop', 'processes.restart'] as const
 /**
  * Every tool call that changes the workspace by default: what the approval mode guards and what a shared thread's
- * approval policy asks for in another person's turn (members). Ids that are not loaded guard nothing.
+ * approval policy asks for in another person's turn (members). Ids that are not loaded guard nothing. Another plugin's
+ * tool is not named here: it declares `changesFiles`, and both rules read that.
  */
 export const workspaceChangeIds: ReadonlyArray<string> = [...fileMutations, ...shellMutations].map(operation => operation.id).concat(processCommandIds)
 
@@ -733,6 +777,8 @@ export const toolOperations = [
 ] as const
 /** Seams for agents NOTREcode launches but whose own tools it does not run: their hooks and their launch call these, no agent gets them as tools. */
 export const shellGuardOperations = [shellGuard, shellReadingProgram] as const
+/** What a Force stop asks of the shell: the agent loop calls these, and no agent gets them as tools. */
+export const shellThreadOperations = [shellThreadJobs, shellEndThreadJobs] as const
 export const approvalOperations = [approvalsGetMode, approvalsSetMode] as const
 /**
  * Opening any path on the machine, for the owner alone: registered by the plugin and reachable from the owner's page

@@ -4,7 +4,7 @@ import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { Combobox, ComboboxEvents, Popover, PopoverEvents } from '@effect/ui-kit'
-import { ScrollToTurn } from '@notrecode/web-plugin/scroll-to-turn'
+import { IslandEvents } from '@notrecode/web-plugin'
 import type { TurnRef } from '@notrecode/web-plugin/turn-list'
 import { turnList } from '@notrecode/web-plugin/turn-list'
 import { Effect } from 'effect'
@@ -100,8 +100,8 @@ describe('the thread meter on the composer’s meter line', () => {
     Effect.gen(function* () {
       // The thread panel publishes what its rail counts (`turnList`): the jump list reads that list, never the messages.
       const turns: ReadonlyArray<TurnRef> = [
-        { elementId: 'msg-a', title: 'first ask', preview: 'first answer', kind: 'Asked a question' },
-        { elementId: 'msg-b', title: 'User message', preview: 'the reply that named it', kind: 'Edited files' },
+        { seq: 1, title: 'first ask', preview: 'first answer', kind: 'Asked a question' },
+        { seq: 9, title: 'User message', preview: 'the reply that named it', kind: 'Edited files' },
       ]
       turnList.publish({ thread: 't2', turns })
       const s = yield* HtmlScene.make(ThreadMeterNoDeps, {})
@@ -115,12 +115,12 @@ describe('the thread meter on the composer’s meter line', () => {
       s.expectHas(LoadTurns.make()).resolve(LoadTurns, ThreadMeterMessage.TurnsRead({ turns }))
       // Newest first (Slack's and Linear's jump-to open on the last turn taken), each under what it did.
       s.expect(Locator.attr('data-meter-turn')).toHaveCount(2)
-      s.expect(Locator.attr('data-meter-turn', 'msg-b')).toHaveText('Edited filesthe reply that named it')
-      s.expect(Locator.attr('data-meter-turn', 'msg-a')).toHaveText('Asked a questionfirst ask')
+      s.expect(Locator.attr('data-meter-turn', '9')).toHaveText('Edited filesthe reply that named it')
+      s.expect(Locator.attr('data-meter-turn', '1')).toHaveText('Asked a questionfirst ask')
       s.childEmit(Combobox, 'meter-jump:t2', ComboboxEvents.RequestedInputValue({ inputValue: 'first', reason: 'input-change' }))
         .expect(Locator.attr('data-meter-turn'))
         .toHaveCount(1)
-        .expect(Locator.attr('data-meter-turn', 'msg-a'))
+        .expect(Locator.attr('data-meter-turn', '1'))
         .toExist()
       s.childEmit(Combobox, 'meter-jump:t2', ComboboxEvents.RequestedInputValue({ inputValue: 'nothing like it', reason: 'input-change' }))
         .expect(Locator.attr('data-meter-turn'))
@@ -130,11 +130,11 @@ describe('the thread meter on the composer’s meter line', () => {
     }),
   )
 
-  it.effect('a picked turn runs the rail’s own scroll-to-turn and closes the popover', () =>
+  it.effect('a picked turn asks the page to show its message, loaded or not, and closes the popover', () =>
     Effect.gen(function* () {
       const turns: ReadonlyArray<TurnRef> = [
-        { elementId: 'msg-a', title: 'first ask', preview: 'first answer', kind: 'Answered' },
-        { elementId: 'msg-b', title: 'second ask', preview: '', kind: 'Ran commands' },
+        { seq: 1, title: 'first ask', preview: 'first answer', kind: 'Answered' },
+        { seq: 9, title: 'second ask', preview: '', kind: 'Ran commands' },
       ]
       turnList.publish({ thread: 't3', turns })
       const s = yield* HtmlScene.make(ThreadMeterNoDeps, {})
@@ -146,10 +146,9 @@ describe('the thread meter on the composer’s meter line', () => {
         )
         .resolve(LoadTurns, ThreadMeterMessage.TurnsRead({ turns }))
         // Pressing the row is the combobox's own pick (the kit's tests cover the press itself).
-        .childEmit(Combobox, 'meter-jump:t3', ComboboxEvents.Picked({ value: 'msg-b', reason: 'item-press' }))
-        // The typed command, the rail's press runs, with the row's element id: a view-only scroll would not show here.
-        .expectExact(ScrollToTurn.make({ elementId: 'msg-b' }))
-        .resolve(ScrollToTurn, undefined)
+        .childEmit(Combobox, 'meter-jump:t3', ComboboxEvents.Picked({ value: '9', reason: 'item-press' }))
+        // ^n7bjmp11: a turn whose row is not on the page did nothing. The page's command reads the messages around it first.
+        .emitted(IslandEvents.RunCommand({ command: 'timeline.message.reveal', input: { seq: 9 } }))
         .expect(Locator.attr('data-meter', 'stats'))
         .toHaveAttribute('aria-expanded', 'false')
     }),

@@ -1,3 +1,11 @@
+---
+work: plan
+id: 9x05bq4n
+workstream: rcjhw814
+short: Priorities
+audience: internal
+---
+
 # Fleet priorities after the 2026-12-01 queue
 
 Status: `DECIDED` by the owner, 2026-12-01. The order the next planning batches follow once the current queue (F1–F21,

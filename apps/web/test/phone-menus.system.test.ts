@@ -47,6 +47,14 @@ const checkMenu = (page: Page, name: string, open: Effect.Effect<void>) =>
     yield* Effect.promise(() => page.waitForTimeout(400))
     const seen = yield* offScreen(page)
     assert.deepStrictEqual(seen.out, [], `${name} opens a menu past the screen's edge`)
+    // A menu blurs the app behind it (owner, 2026-12-16).
+    const filter = yield* Effect.promise(() =>
+      page.evaluate(() => {
+        const [first] = document.querySelectorAll(':popover-open:not([role="tooltip"])')
+        return first === undefined ? '' : getComputedStyle(first, '::backdrop').backdropFilter
+      }),
+    )
+    assert.strictEqual(filter, 'blur(6px)', `${name} blurs the app behind it`)
     yield* Effect.promise(() => page.keyboard.press('Escape'))
     yield* Effect.promise(() => page.waitForFunction(() => document.querySelector(':popover-open:not([role="tooltip"])') === null))
   })

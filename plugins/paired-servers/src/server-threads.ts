@@ -40,9 +40,11 @@ const ownRow = (thread: Thread) => !thread.id.startsWith(prefix) && !thread.id.s
 
 export interface ServerThreadOptions {
   readonly servers: ReadonlyArray<WebServer>
-  readonly links: ServerLinks
+  readonly links: Pick<ServerLinks, 'client' | 'status'>
   /** How long the list waits for one paired server before it uses that server's last-known rows. Default 1.5 s. */
   readonly listBudget?: Duration.Input | undefined
+  /** How long a list's watch leaves a paired server that is off before it dials it again. Default 2 s. */
+  readonly redial?: Duration.Input | undefined
   /** How long a counts watch leaves a paired server that did not answer before it asks again. Default 10 s. */
   readonly recount?: Duration.Input | undefined
   /** Where each server's last first page is kept across restarts, and what it held when this generation started. */
@@ -59,6 +61,8 @@ export const serverThreadContributions = (options: ServerThreadOptions): Readonl
   const budget = Duration.fromInputUnsafe(options.listBudget ?? '1500 millis')
   /** What each server last answered, so a server that goes quiet keeps its rows instead of dropping out of the list. */
   const lastKnown = new Map<string, ReadonlyArray<Thread>>([...options.initial].map(([server, known]) => [server, known.rows]))
+  /** The servers whose last first page was all they hold; any other page may have been cut. */
+  const wholePage = new Set<string>()
   /** The page a server last answered, as a key: an unchanged page is not written again. */
   const savedKey = new Map<string, string>([...options.initial].map(([server, known]) => [server, pageKey(known.rows)]))
   const lastFacts = new Map<string, ThreadFacts>()
@@ -86,6 +90,8 @@ export const serverThreadContributions = (options: ServerThreadOptions): Readonl
       // A narrowed page is not what the server holds: only a full first page stands for it when it goes quiet.
       if (input.cursor === undefined && input.startedBy === undefined) {
         lastKnown.set(server.name, rows)
+        if (page.next === null) wholePage.add(server.name)
+        else wholePage.delete(server.name)
         const key = pageKey(rows)
         if (savedKey.get(server.name) !== key) {
           savedKey.set(server.name, key)
@@ -135,25 +141,43 @@ export const serverThreadContributions = (options: ServerThreadOptions): Readonl
     return { _tag: 'Upserted', thread: { ...event.thread, id: ServerThreadIds.of(server.name, event.thread.id), project: null } }
   }
 
-  /** A paired server's watch, from `since` when the merged cursor holds its place. */
-  const watchOf = (server: WebServer, input: typeof threadsWatch.input.Type, since: string | undefined): Stream.Stream<ThreadsEvent> =>
+  /** Whether a server's opening list says no more than the page it last answered here, `known`. */
+  const unchanged = (server: WebServer, known: ReadonlyArray<Thread> | undefined, whole: boolean, listed: ReadonlyArray<Thread>) => {
+    if (known === undefined) return false
+    const rows = listed.filter(ownRow).map(thread => ({ ...thread, id: ServerThreadIds.of(server.name, thread.id) }))
+    return (whole ? rows.length === known.length : rows.length >= known.length) && pageKey(rows.slice(0, known.length)) === pageKey(known)
+  }
+
+  /** A paired server's watch, from `since` when the merged cursor holds its place; one that is off is dialed until it answers. */
+  const watchOf = (
+    server: WebServer,
+    input: typeof threadsWatch.input.Type,
+    since: string | undefined,
+    unreached: Effect.Effect<void>,
+  ): Stream.Stream<ThreadsEvent> =>
     Stream.unwrap(
-      Effect.map(Effect.exit(options.links.client(server)), linked => {
-        if (Exit.isFailure(linked)) return Stream.empty
-        const archived = input.includeArchived === undefined ? {} : { includeArchived: input.includeArchived }
-        const forwarded = { localOnly: true, ...archived, ...(since === undefined ? {} : { since }) }
-        return linked.value.stream(encodedOperation(threadsWatch.id, 'subscription'), forwarded).pipe(
-          Stream.flatMap(answer => Stream.fromIterable(Option.toArray(decodeEvent(answer)))),
-          // A link that ends (a refused token) ends only its own changes, never this server's list.
-          Stream.catch(() => Stream.empty),
-        )
-      }),
+      options.links.client(server).pipe(
+        Effect.tapError(() => unreached),
+        Effect.retry(Schedule.spaced(options.redial ?? '2 seconds')),
+        Effect.exit,
+        Effect.map(linked => {
+          if (Exit.isFailure(linked)) return Stream.empty
+          const archived = input.includeArchived === undefined ? {} : { includeArchived: input.includeArchived }
+          const forwarded = { localOnly: true, ...archived, ...(since === undefined ? {} : { since }) }
+          return linked.value.stream(encodedOperation(threadsWatch.id, 'subscription'), forwarded).pipe(
+            Stream.flatMap(answer => Stream.fromIterable(Option.toArray(decodeEvent(answer)))),
+            // A link that ends (a refused token) ends only its own changes, never this server's list.
+            Stream.catch(() => Stream.empty),
+          )
+        }),
+      ),
     )
 
   /**
    * This server's watch merged with each paired server's. Every event carries a `resumeCursor` holding each history's
    * place, so a reconnect resumes them all; a paired server that cannot resume answers its list again, and this one
-   * relists (`Gone`, then a fresh snapshot) for the page to read every row once more.
+   * relists (`Gone`, then a fresh snapshot) for the page to read every row once more. So does one that was off when the
+   * watch opened, or whose opening list is not the page this server held then: the page's rows may be older than it.
    */
   const mergedWatch = <E, R>(next: (input: typeof threadsWatch.input.Type) => Stream.Stream<ThreadsEvent, E, R>, input: typeof threadsWatch.input.Type) =>
     Stream.unwrap(
@@ -184,15 +208,21 @@ export const serverThreadContributions = (options: ServerThreadOptions): Readonl
         )
         const paired = (server: WebServer) => {
           let opening = !places.has(server.name)
-          return watchOf(server, fresh, places.get(server.name)).pipe(
+          const known = lastKnown.get(server.name)
+          const whole = wholePage.has(server.name)
+          const unreached = Effect.sync(() => {
+            opening = false
+          })
+          return watchOf(server, fresh, places.get(server.name), unreached).pipe(
             Stream.flatMap((event): Stream.Stream<ThreadsEvent, E, R> => {
               if (event._tag === 'Gone') return Stream.empty
-              if (event.cursor !== undefined) places.set(server.name, event.cursor)
+              const place = event.resumeCursor ?? event.cursor
+              if (place !== undefined) places.set(server.name, place)
               if (event._tag === 'Bookmark') return bookmark()
-              if (event._tag === 'Snapshot' && !opening) return relist
               if (event._tag === 'Snapshot') {
+                const held = opening && unchanged(server, known, whole, event.threads)
                 opening = false
-                return bookmark()
+                return held ? bookmark() : relist
               }
               const change = changeOf(server, event)
               return change === undefined ? Stream.empty : Stream.succeed(stamped(change))
@@ -230,12 +260,14 @@ export const serverThreadContributions = (options: ServerThreadOptions): Readonl
       onNone: () => [],
       onSome: counts => {
         if (input.startedBy !== undefined && counts.narrowed !== true) return []
+        const named = (entry: ThreadCounts['activeSubagents'][number]) => ({
+          thread: ServerThreadIds.of(server.name, entry.thread),
+          ancestors: entry.ancestors.map(ancestor => ServerThreadIds.of(server.name, ancestor)),
+        })
         const routed: ThreadCounts = {
           ...counts,
-          activeSubagents: counts.activeSubagents.map(entry => ({
-            thread: ServerThreadIds.of(server.name, entry.thread),
-            ancestors: entry.ancestors.map(ancestor => ServerThreadIds.of(server.name, ancestor)),
-          })),
+          activeSubagents: counts.activeSubagents.map(named),
+          runningThreads: counts.runningThreads.map(named),
           subagents: counts.subagents.map(entry => ({ ...entry, thread: ServerThreadIds.of(server.name, entry.thread) })),
         }
         lastCounts.set(countsKey(server, input), routed)

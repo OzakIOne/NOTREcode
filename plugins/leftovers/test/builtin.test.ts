@@ -59,12 +59,12 @@ describe('the leftovers built-in', () => {
               source: { _tag: 'Island', module: '@notrecode/leftovers/ui/settings' },
             })
 
-            // The ownership ledger and the runs and artifacts built-ins are on by default: their kinds answer `ok` (the
+            // The ownership ledger and the workspace, runs and artifacts built-ins are on by default: their kinds answer `ok` (the
             // ledger has no record of this run), the others `unavailable`.
             const report = yield* kernel.invoke(leftoversList, {})
             assert.deepStrictEqual(
               report.kinds.map(kind => kind.kind),
-              ['process', 'workspace', 'unlanded-thread', 'jj-workspace', 'git-lock', 'run', 'artifact', 'owned', 'trigger'],
+              ['process', 'workspace', 'unlanded-thread', 'jj-workspace', 'git-lock', 'run', 'artifact', 'owned', 'pull-request-ref', 'trigger'],
             )
           }),
         })

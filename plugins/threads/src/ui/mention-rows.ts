@@ -19,7 +19,7 @@ import type { ComposerCommand, MentionSource, UiContribution } from '@notrecode/
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { Clock, Effect, Schema, Stream } from 'effect'
 import { describeError } from '@notrecode/web-plugin/errors'
-import { fuzzyRank } from '@notrecode/threads/web/fuzzy'
+import { fuzzyRank } from '@notrecode/web-plugin/fuzzy'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { MentionTemplating } from '@notrecode/threads/web/mention-templates'
 import { SourceReads } from '@notrecode/threads/web/source-reads'

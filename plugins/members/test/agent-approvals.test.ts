@@ -26,6 +26,21 @@ const fsWrite = defineOperation({
   output: Schema.Struct({ written: Schema.Boolean }),
 })
 
+/** Another plugin's tool, known only by what it declares. */
+const exportNotes = defineOperation({
+  id: 'notes.export',
+  kind: 'mutation',
+  changesFiles: 'folder',
+  input: Schema.Struct({ folder: Schema.String }),
+  output: Schema.Struct({ files: Schema.Number }),
+})
+const notes = definePlugin({
+  id: 'fixture-notes',
+  version: '1.0.0',
+  operations: [exportNotes],
+  setup: Effect.succeed([contribute(exportNotes).impl({ name: 'fixture', run: () => Effect.succeed({ files: 3 }) })]),
+})
+
 const fixtureTools = definePlugin({
   id: 'fixture-fs',
   version: '1.0.0',
@@ -109,6 +124,17 @@ describe('who must approve agent changes in a shared thread (multiplayer D48)', 
     }).pipe(Effect.provide(database)),
   )
 
+  it.effect('a tool of another plugin that declares it changes files asks too, and the question says so', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([threadsPlugin, notes, namedGuests, makeMembersPlugin({ owners: ['root'] })])
+      const thread = (yield* createThread(kernel, root, 'Retries')).id
+      yield* share(kernel, thread, ['read', 'queue', 'steer'], 'guest:inv_m:*')
+      const run = (who: Invocation) => Effect.exit(kernel.invoke(exportNotes, { folder: 'out' }).pipe(withInvocation(who)))
+      assert.strictEqual(reasonOf(yield* run(agentFor(pair, thread))), 'Lee started this turn. This thread asks before anyone else’s agent changes files.')
+      assert.isTrue(Exit.isSuccess(yield* run(agentFor(root, thread))), 'the sharer keeps full access')
+    }).pipe(Effect.provide(database)),
+  )
+
   // Owner round 44: the card's why names the person and what the agent wants in plain words, never an operation id.
   it.effect('the reason names whose turn it is and what it would change, in plain words', () =>
     Effect.gen(function* () {
@@ -160,6 +186,9 @@ describe('who must approve agent changes in a shared thread (multiplayer D48)', 
       assert.isTrue(Exit.isFailure(byGuest), 'a guest without manage is refused')
       const byAgent = yield* Effect.exit(kernel.invoke(threadsApprovalsSet, { thread, policy: 'nobody' }).pipe(withInvocation(agentFor(root, thread))))
       assert.isTrue(Exit.isFailure(byAgent), 'an agent acting for the sharer is refused: a person decides who approves')
+      const relayed = { ...root, participant: { ...root.participant, onBehalfOf: alice.participant } }
+      const forAlice = yield* Effect.exit(kernel.invoke(threadsApprovalsSet, { thread, policy: 'nobody' }).pipe(withInvocation(relayed)))
+      assert.isTrue(Exit.isFailure(forAlice), 'a person acting for another is refused as well')
       assert.strictEqual((yield* kernel.invoke(threadsAccess, { thread }).pipe(withInvocation(bob))).approvals, 'everyone')
     }).pipe(Effect.provide(database)),
   )

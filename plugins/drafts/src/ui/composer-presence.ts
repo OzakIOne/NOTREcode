@@ -1,4 +1,5 @@
 import { encodedOperation, type TransportClient } from '@notrecode/transport/client'
+import { isNotExposed } from '@notrecode/web-plugin/client'
 import { pageCode } from '@notrecode/web-plugin/page-part'
 import { Effect, Option, Schema, Stream } from 'effect'
 import { shouldShare, type SharedPresence } from './composer-cursors.ts'
@@ -32,10 +33,15 @@ const PresenceAnswer = Schema.Struct({
 /** Retry interval when following presence fails (a dropped connection, a server restart, a lost grant). */
 const retryMillis = 5_000
 
-/** The server has no `presence.changed` in this generation: its plugin is off, and only a new generation can add it. */
-const presenceMissing = Schema.is(
+const unknownOperation = Schema.is(
   Schema.Union([Schema.Struct({ kind: Schema.Literal('UnknownOperation') }), Schema.Struct({ _tag: Schema.Literal('UnknownOperation') })]),
 )
+
+/**
+ * The server has no `presence.changed` for this page in this generation: its plugin is off, which a served page hears as
+ * an operation that is not exposed. Only a new generation can add it.
+ */
+const presenceMissing = (error: unknown): boolean => unknownOperation(error) || isNotExposed(error)
 
 /** The page's client as the gate uses it: presence follows, and the kernel generations that may register presence. */
 export type PresenceGateClient = SharedComposerClient & Pick<TransportClient, 'generations'>
@@ -110,6 +116,11 @@ export interface BindWhenSharedOptions {
   /** Test seam; defaults to `presence.changed` on the client. */
   readonly presenceOf?: (thread: string) => Stream.Stream<SharedPresence, unknown>
   readonly session?: string
+  /**
+   * What runs on the field while no one else is on the thread, stopped before the shared draft takes the field: the
+   * composer keeps the person's own draft on the server (`kept-draft.ts`). Nothing by default.
+   */
+  readonly whileAlone?: Effect.Effect<never>
   /** Test seam: where the shown states are kept, the browser's storage by default. */
   readonly storage?: Storage
 }
@@ -123,7 +134,10 @@ export const bindWhenShared = Effect.fn('bind when shared')(function* (options: 
   const presenceOf = options.presenceOf ?? ((thread: string) => followPresence(options.client, thread))
   const self = options.client.participant.id
   while (true) {
-    const company = yield* waitForCompany({ presenceOf, generations: options.client.generations, threadId: options.threadId, self })
+    const company = yield* Effect.raceFirst(
+      waitForCompany({ presenceOf, generations: options.client.generations, threadId: options.threadId, self }),
+      options.whileAlone ?? Effect.never,
+    )
     const { bindSharedComposer } = yield* pageCode(() => import('./shared-composer.ts'))
     yield* Effect.raceFirst(
       // Its own scope: the binder's release (overlay, listeners, the caret it showed) runs when Invisible wins the race.

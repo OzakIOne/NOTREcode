@@ -123,4 +123,19 @@ describe('retro', () => {
       assert.include(fire.reason ?? '', 'budgets')
     }).pipe(Effect.provide(database)),
   )
+
+  it.effect('does not spend when the budget it names is not there', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernel([
+        makeSelfImprovePlugin({ review: { enabled: true, model: 'scripted/default' }, retro: { enabled: true, budgetId: 'self-improve-retro' } }),
+        budgetsPlugin({ budgets: [] }),
+        modelsPlugin({ usage: false }),
+        scriptedModels({ turns: [{ text: [modelAnswer] }] }),
+      ])
+      yield* recordFriction(kernel)
+      const fire = yield* kernel.invoke(improveRetro, {})
+      assert.deepStrictEqual([fire.outcome, fire.model], ['skipped', null])
+      assert.include(fire.reason ?? '', 'self-improve-retro')
+    }).pipe(Effect.provide(database)),
+  )
 })

@@ -2,6 +2,7 @@ import { Clauses } from '@notrecode/kernel/clause'
 import { ParticipantSchema } from '@notrecode/kernel/delegation'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { Schema } from 'effect'
+import { ArmedCalls } from './armed.ts'
 
 /**
  * A trigger is the one wake primitive: a **source** (what can happen), an optional **where** filter on the event, and an
@@ -125,6 +126,8 @@ export const Trigger = Schema.Struct({
   onMissed: MissedPolicy,
   once: Schema.Boolean,
   enabled: Schema.Boolean,
+  /** Archiving the thread it wakes turned it off: restoring the thread offers it back, enabling or disabling it clears the mark. */
+  offBy: Schema.optionalKey(Schema.Literal('archive')),
   origin: TriggerOrigin,
   /** The file a config-as-data trigger came from (`origin: 'file'`). */
   file: Schema.NullOr(Schema.String),
@@ -152,6 +155,10 @@ export const ListedTrigger = Schema.Struct({
   nextAt: Schema.NullOr(Schema.Number).annotate({ description: 'When a time source next fires, epoch milliseconds; null when there is no upcoming fire.' }),
   /** That next fire in the fewest words (`in 30m`, `in 2h`), null when there is none. */
   nextText: Schema.NullOr(Schema.String),
+  /** Why it cannot fire though it is on, and what to change: a pattern in its `where` that cannot run. */
+  problem: Schema.NullOr(Schema.String).annotate({
+    description: 'Why this trigger cannot fire as it is saved, and what to change; null when nothing is wrong.',
+  }),
 })
 export type ListedTrigger = typeof ListedTrigger.Type
 
@@ -220,6 +227,7 @@ export const triggersCreate = defineOperation({
   description:
     'Creates a trigger: when the source emits an event matching `where` (`any` for OR, `not` to invert, every entry ANDed), run the action (wake a thread’s agent, start a run, invoke an operation, signal a waiting run, or `Steps` to run several in order). Deduplicated, rate limited and loop protected; see triggers.history for why it fired. Runs only when the user asked.',
   input: Schema.Struct({ ...TriggerSpec.fields, id: Schema.optionalKey(Schema.NonEmptyString) }),
+  carries: ArmedCalls.ofTrigger,
   output: Trigger,
   error: TriggerError,
 })
@@ -232,7 +240,7 @@ export const triggersList = defineOperation({
   kind: 'query',
   exposure: ['default'],
   description:
-    'Triggers, newest first: every one that is on or repeats, and the newest one-shots that are off (100 unless `spentLimit` says otherwise). Filter by enabled state or by the thread a wake action targets.',
+    'Triggers, newest first: every one that is on, repeats or was turned off by archiving its thread, and the newest other one-shots that are off (100 unless `spentLimit` says otherwise). Filter by enabled state or by the thread a wake action targets.',
   input: Schema.Struct({
     enabled: Schema.optionalKey(Schema.Boolean),
     threadId: Schema.optionalKey(Schema.String),
@@ -284,6 +292,7 @@ export const triggersUpdate = defineOperation({
     }),
     once: Schema.optionalKey(Schema.Boolean),
   }),
+  carries: ArmedCalls.ofTrigger,
   output: Trigger,
   error: TriggerError,
 })
@@ -292,7 +301,8 @@ export const triggersEnable = defineOperation({
   id: 'triggers.enable',
   kind: 'mutation',
   exposure: ['default'],
-  description: 'Enables a trigger (triggers.disable reverses it). Runs only when the user asked.',
+  description:
+    'Enables a trigger (triggers.disable reverses it). Refused while the thread it wakes is archived: restore the thread first. Runs only when the user asked.',
   input: Id,
   output: Trigger,
   error: TriggerError,
@@ -439,12 +449,27 @@ export const triggersAdmit = defineOperation({
   output: Schema.Struct({}),
 })
 
+/**
+ * Internal seam: asked by a wake whose words the trigger writes itself, because everyone who reads the thread reads them.
+ * The default says the trigger's name and its event as they are; members leaves out what a command printed.
+ */
+export const triggersWakeWords = defineOperation({
+  id: 'triggers.wakeWords',
+  kind: 'query',
+  description:
+    'Internal: the name and the event a wake shows in its thread, where its author wrote no message. A contribution may say less than the trigger saw; triggers.history keeps the whole event.',
+  input: Schema.Struct({ triggerId: Schema.String, name: Schema.String, event: Schema.Json }),
+  output: Schema.Struct({ name: Schema.String, event: Schema.Json }),
+})
+
 const wakeSources = ['timer', 'cron', 'run', 'thread', 'process', 'tests', 'event', 'poll', 'script', 'pr', 'webhook', 'landing'] as const
 export const WakeSource = Schema.Literals(wakeSources)
 export type WakeSource = typeof WakeSource.Type
 
 export const WakeInput = Schema.Struct({
-  threadId: Schema.optionalKey(Schema.NonEmptyString).annotate({ description: 'Defaults to the calling thread.' }),
+  threadId: Schema.optionalKey(Schema.NonEmptyString).annotate({
+    description: 'Defaults to the calling thread. May be shortened to 8 or more characters that name exactly one thread.',
+  }),
   on: WakeSource,
   target: Schema.optionalKey(Schema.String).annotate({
     description:
@@ -453,7 +478,10 @@ export const WakeInput = Schema.Struct({
   event: Schema.optionalKey(Schema.String).annotate({
     description: 'Narrows the source: a run state, an event type, a PR event (merged, closed, review, checks, comment), a GitHub/Linear event name.',
   }),
-  match: Schema.optionalKey(Schema.String).annotate({ description: 'A regular expression the message text or process output must match.' }),
+  match: Schema.optionalKey(Schema.String).annotate({
+    description:
+      'A regular expression the message text (thread) or the output (process, poll) must match; a poll with it wakes once. Refused on other sources.',
+  }),
   every: Schema.optionalKey(Schema.String).annotate({ description: 'Repeat (timer) or poll interval, e.g. `30s`, `5m`.' }),
   secret: Schema.optionalKey(Schema.String).annotate({ description: 'Webhook HMAC secret as `secret:ALIAS`.' }),
   message: Schema.optionalKey(Schema.String),
@@ -480,6 +508,7 @@ export const wakeMe = defineOperation({
   description:
     'Schedules a wake-up of a thread’s agent: `on` timer (`target: "30m"`), cron, run (finished), thread (a new message; on your own thread the next one a person writes or an agent mails), process (exit/output), tests (finished), event, poll (output changed), script (stdout line), pr (`owner/repo#12`, `event: "merged"`), webhook, landing (`target`: fleet bookmark or commit id; queues its next push or refusal, follows the change into another line, and says so when no line has it). Creates a trigger whose action posts a message and runs the agent; end your turn after calling it. Runs only when the user or agent asked.',
   input: WakeInput,
+  carries: ArmedCalls.ofWake,
   output: Schema.Struct({ trigger: Trigger, summary: Schema.String }),
   error: TriggerError,
 })
@@ -501,5 +530,6 @@ export const operations = [
   triggersRun,
   triggersWebhook,
   triggersAdmit,
+  triggersWakeWords,
   wakeMe,
 ]

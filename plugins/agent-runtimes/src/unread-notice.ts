@@ -1,3 +1,4 @@
+import { BackgroundCommands } from '@notrecode/agent-loop/background-commands'
 import { turnRunKind } from '@notrecode/agent-loop/contracts'
 import { externalTurnKind, unreadNoticeKind } from '@notrecode/agent-runtime-contracts/ids'
 import type { ExternalTurnInput } from '@notrecode/agent-runtime-contracts/turn'
@@ -6,6 +7,7 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { runsList, RunStates } from '@notrecode/runs/contracts'
 import { type Message, messagesList, messagesSend } from '@notrecode/threads/contracts'
 import { Effect } from 'effect'
+import type { BackgroundTask } from './process.ts'
 
 const isTurn = (kind: string) => kind === turnRunKind || (kind.startsWith(`${externalTurnKind}.`) && !kind.endsWith('.background'))
 
@@ -96,5 +98,26 @@ export class UnreadNotice {
       threadId: thread,
       agent: input.agent,
     })
+  })
+
+  /** Names, once per run, the background commands a Force stop ended with its CLI. Called as the person who pressed it. */
+  static readonly forceStopEnded = Effect.fn('force stop notice')(function* (input: {
+    readonly threadId: string
+    readonly agent: string
+    readonly runId: string
+    readonly ended: ReadonlyArray<BackgroundTask>
+  }) {
+    const kernel = yield* Kernel
+    const { participant } = yield* CurrentInvocation
+    const thread = input.threadId
+    const key = `force-stop-ended:${input.runId}`
+    const said = yield* kernel.invoke(messagesList, { thread, correlationId: key, order: 'desc', limit: 1 })
+    if (said.messages.length > 0) return
+    yield* kernel
+      .invoke(messagesSend, {
+        thread,
+        parts: [BackgroundCommands.endedPart(input.ended), { _tag: 'Extension', kind: unreadNoticeKind, data: { reason: 'force-stop-ended' } }],
+      })
+      .pipe(withInvocation({ participant: { id: `agent:${input.agent}`, kind: 'agent', onBehalfOf: participant }, scope: { thread }, correlationId: key }))
   })
 }

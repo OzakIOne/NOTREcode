@@ -116,7 +116,7 @@ export const Leftover = Schema.Struct({
    * They keep nothing from being removed; `places` are those folders, saves first. Read again when it is removed.
    */
   saved: Schema.optionalKey(Schema.Struct({ count: Schema.Int, places: Schema.Array(Schema.String) })),
-  /** How many pictures, recordings, pages, reports, patches and data files a delete would destroy: a clean-up never deletes one, reviewed or not is not recorded. */
+  /** How many pictures, recordings, pages, reports, patches and data files a delete would destroy. Left out once a person reviewed them long enough ago. */
   pictures: Schema.optionalKey(Schema.Int),
   /** What holds it right now (a turn, a supervised process), or null: fail-closed, an unknown holder is never null. */
   inUse: Schema.optionalKey(Schema.NullOr(Schema.Struct({ by: Schema.String, pid: Schema.NullOr(Schema.Int) }))),

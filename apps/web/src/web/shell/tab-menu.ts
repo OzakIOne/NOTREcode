@@ -3,12 +3,9 @@ import type { Html } from '@effect/ui/html'
 import { Layouts, type Panel } from '@notrecode/runtime-contracts/layout'
 import { Bodies } from '@notrecode/docklayout/ui/body'
 import { pageCode, pagePart } from '@notrecode/web-plugin/page-part'
-import { loadChunk } from '@notrecode/web-plugin/chunk-load'
 import { pageMenuItems } from '@notrecode/web-plugin/menu-items'
 import { PanelOffers } from '@notrecode/web-plugin/panel-offers'
-import { toasts } from '@notrecode/web-plugin/toast'
 import { Effect, Layer, Match, Schema } from 'effect'
-import { describeError } from '../errors.ts'
 import { css } from '@notrecode/design/css'
 import { KernelClient } from '../kernel-client.ts'
 import { ShellLayout, shellKinds } from './shell-layout.ts'
@@ -26,8 +23,6 @@ import { ThreadAct } from './thread-tab-act.ts'
 
 /** The menu's key in the layout's `menu`: the tab it is open for. */
 const menuPrefix = 'tab:'
-
-const configContracts = loadChunk(() => import('@notrecode/config/contracts'))
 
 /**
  * The tab a layout menu key names, when it is a tab's menu. `tab:<panel>|<element id>` opens it against another control
@@ -216,10 +211,9 @@ class SavePanelNames extends Command.Service<SavePanelNames>()('shell/SavePanelN
       const client = yield* KernelClient
 
       return ({ names }) =>
-        configContracts.pipe(
-          Effect.flatMap(contracts => client.invoke(contracts.configSet, { key: 'web.panelNames', value: names })),
-          Effect.catch(error =>
-            Effect.sync(() => toasts.show({ message: `The panel name was not saved: ${describeError(error)} Rename it again once the server answers.` })),
+        pageCode(() => import('./save-setting.ts')).pipe(
+          Effect.flatMap(({ saveSetting }) =>
+            saveSetting({ client, key: 'web.panelNames', value: names, lost: 'The panel name was not saved', next: 'Rename it again' }),
           ),
           Effect.as(ShellMessage.MovedFocus()),
         )

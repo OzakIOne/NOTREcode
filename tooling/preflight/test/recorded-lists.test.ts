@@ -17,6 +17,11 @@ describe('the recorded lists of the small check', () => {
       assert.include(candidates(file, line), loopList)
   })
 
+  it('names the lists a new operation joins: those for a person, and the reads that start no program', () => {
+    const named = candidates('plugins/x/src/contracts.ts', '+export const xRead = defineOperation({')
+    for (const list of ['apps/cli/test/person-only.test.ts', 'packages/runtime/test/reads-without-programs.test.ts']) assert.include(named, list)
+  })
+
   it('counts a renamed or removed registration, a flag, a setting and a generated file', () => {
     for (const line of [
       "-        name: 'agent-queue-left-behind',",

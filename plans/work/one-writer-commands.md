@@ -1,3 +1,11 @@
+---
+work: plan
+id: z5q54kdc
+workstream: rcjhw814
+short: Commands
+audience: internal
+---
+
 # A command that changes something goes to the running server
 
 Status: `DECIDED` 2026-12-25 by the orchestrator (thread:ae2be877-ed41-4a45-a3a9-e7aab9a6eb46), the owner may veto. From ask `y842dsy5`;
@@ -19,11 +27,11 @@ that sent it:
 
 ## Order
 
-- [x] (a) Beside a running server a command never changes the database's layout; it stops before it does anything and gives one command to go on. A plugin's first steps are allowed when they touch only its own new tables. On main and live since 2026-12-25 04:37 (95f5c4751589) (from y842dsy5) ^cmdhd4x7 state:done owner:agent #internal
-- [x] (b) A `--remote` command from an agent's shell arrives as that agent. The names it carries can only narrow what the owner's token allows; a token that is not the owner's may name nobody. A security fault, so it does not wait for (a). On main and live since 2026-12-25 04:37 (b656fedfb0ea) (from y842dsy5) ^cmdca6r3 state:done owner:agent #internal
-- [ ] (c) Every changing operation goes to the server unless its own definition says "local". Only after (a) and (b) have been live for a day without a surprise, in groups, the ones agents use most first (from y842dsy5) ^cmdrt9w5 state:open owner:agent #internal
-- [ ] `notre doctor` refuses beside a server of another version, which is when a person needs it. It asks the server instead, or runs the checks that need no database and says which it left out (from y842dsy5) ^cmddc8k2 state:open owner:agent #internal
-- [ ] `notre ops run` fills in the calling thread when a query leaves `thread` out, and the answer does not say so: on 2026-12-25 a `usage.report` meant for all threads held only the caller's own 93 calls. The answer names the thread it was narrowed to, and the command has a documented way to ask for all threads (from x4rw0qh4) ^nrwtd7k4 state:open owner:agent #internal
+- [x] (a) Beside a running server a command never changes the database's layout; it stops before it does anything and gives one command to go on. A plugin's first steps are allowed when they touch only its own new tables. On main and live since 2026-12-25 04:37 (95f5c4751589) (from y842dsy5) ^cmdhd4x7 #internal
+- [x] (b) A `--remote` command from an agent's shell arrives as that agent. The names it carries can only narrow what the owner's token allows; a token that is not the owner's may name nobody. A security fault, so it does not wait for (a). On main and live since 2026-12-25 04:37 (b656fedfb0ea) (from y842dsy5) ^cmdca6r3 #internal
+- [ ] (c) Every changing operation goes to the server unless its own definition says "local". Only after (a) and (b) have been live for a day without a surprise, in groups, the ones agents use most first (from y842dsy5) ^cmdrt9w5 #internal
+- [ ] `notre doctor` refuses beside a server of another version, which is when a person needs it. It asks the server instead, or runs the checks that need no database and says which it left out (from y842dsy5) ^cmddc8k2 #internal
+- [ ] `notre ops run` fills in the calling thread when a query leaves `thread` out, and the answer does not say so: on 2026-12-25 a `usage.report` meant for all threads held only the caller's own 93 calls. The answer names the thread it was narrowed to, and the command has a documented way to ask for all threads (from x4rw0qh4) ^nrwtd7k4 #internal
 
 ## Conditions
 

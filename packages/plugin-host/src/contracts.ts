@@ -85,7 +85,7 @@ export const pluginsRevert = defineOperation({
   kind: 'mutation',
   exposure: ['admin'],
   description:
-    'Serve a previous plugin version again. Runs only when the user asked. restoreFiles: true overwrites the plugin files on disk with that version (needed after a restart); if the restored files fail to load, the previous files are written back.',
+    'Serve a previous plugin version again. Runs only when the user asked. restoreFiles: true overwrites the plugin files on disk with that version, and under plugins.imports closure the helper files they import, which changes every plugin of the version that shares one; if the restored files fail to load, the previous files are written back. restoreFiles: false leaves the disk alone, and needs plugins.imports closure after a restart.',
   input: Schema.Struct({ to: Schema.Number, restoreFiles: Schema.Boolean }),
   output: Schema.Union([Reverted, Kept]),
   error: RevertUnavailable,

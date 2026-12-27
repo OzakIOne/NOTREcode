@@ -471,12 +471,23 @@ export const makeLandingConsumer = Effect.fnUntraced(function* (input: ConsumerS
     yield* ports.log(`=== ${LedgerFormat.time(yield* Clock.currentTimeMillis)} ${String(line.seq)} ${line.branch}: ${why}`)
   })
 
-  /** The lines of a picked batch this host may gate, marked running: on a shared queue those its claim was granted. */
+  /**
+   * The lines of a picked batch this host may gate, marked running: on a shared queue those its claim was granted. The
+   * batch was picked before its lander answered, so the ledger is read again under the lock a cancel takes: a line
+   * withdrawn in between stays withdrawn. With the ledger unreadable or locked nothing starts, and the next turn picks again.
+   */
   const grantedOf = Effect.fnUntraced(function* (lines: ReadonlyArray<BatchLine>, lander: string, detail: (count: number) => string) {
-    const mine = leases === undefined ? lines : yield* leases.claim(lines, lander)
-    yield* events(mine, 'running', detail(mine.length))
+    const mark = (mine: ReadonlyArray<BatchLine>) => Effect.as(events(mine, 'running', detail(mine.length)), mine)
+    if (leases !== undefined) return yield* mark(yield* leases.claim(lines, lander))
+    const queued = Effect.map(ledger.latest, rows => new Set(Array.filter(rows, row => row.state === 'queued').map(row => row.seq)))
 
-    return mine
+    return yield* ledger
+      .withSeqLock(Effect.flatMap(queued, still => mark(Array.filter(lines, line => still.has(line.seq)))))
+      .pipe(
+        Effect.catch(error =>
+          ports.log(`=== no batch started on ${lander}: the ledger could not be read again (${error.message})`).pipe(Effect.as<ReadonlyArray<BatchLine>>([])),
+        ),
+      )
   })
 
   /** The files these lines change, as `host` answers them; none for a line it cannot say. */

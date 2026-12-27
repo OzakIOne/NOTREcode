@@ -12,6 +12,7 @@ import {
   platform,
   servedBundle,
   setupLeft,
+  standsForAPerson,
   stopSupervisorOnClose,
   type Viewport,
 } from '@notrecode/web-testing'
@@ -177,6 +178,34 @@ const Queued = Schema.Struct({ messages: Schema.Array(Schema.Struct({ text: Sche
 /** The field the shared draft fills: present once the binder put the draft's snapshot in it (`shared-composer.ts`). */
 const sharedField = (page: Page) => page.locator('#message-draft[data-shared="on"]')
 
+/** What one page shows of the shared composer and of who is here: a miss names the side that stayed local. */
+const composerState = (page: Page) =>
+  Effect.promise(() =>
+    page.evaluate(() => ({
+      field: document.querySelector('#message-draft')?.getAttribute('data-shared') ?? 'no-field',
+      connection: document.querySelector('#connection')?.getAttribute('data-status') ?? 'none',
+      // A page a program drives is nobody and gets no presence lease, so the shared composer waits forever.
+      reportsAsPerson: navigator.webdriver !== true,
+      binders: document.querySelectorAll('[data-part="composer-cursors"]').length,
+      presence: [...document.querySelectorAll('[data-presence]')].map(node => node.getAttribute('data-presence')),
+      toasts: [...document.querySelectorAll('[data-part="toast"]')].map(node => (node.textContent ?? '').trim().slice(0, 60)),
+    })),
+  )
+
+/** The shared field of one page: `''` once it is there, else both pages' state and the server's view of who watches. */
+const sharedFieldOn = (page: Page, label: string, pages: ReadonlyArray<readonly [string, Page]>) =>
+  Effect.promise(async () => {
+    const arrived = await sharedField(page)
+      .waitFor({ state: 'attached', timeout: 60_000 })
+      .then(
+        () => true,
+        () => false,
+      )
+    if (arrived) return ''
+    const both = await Promise.all(pages.map(async ([who, each]) => [who, await Effect.runPromise(composerState(each))] as const))
+    return `${label} never bound the shared draft — ${JSON.stringify(both)}`
+  })
+
 /** Waits until the page's message box shows `text`: the other person's typing arrived through the draft. */
 const shows = (page: Page, text: string) =>
   Effect.promise(() =>
@@ -260,7 +289,12 @@ describe('web: the shared composer’s etiquette', () => {
           )
 
           const browser = yield* Effect.acquireRelease(
-            Effect.promise(() => chromium.launch({ args: [...browserArgs] })),
+            // The pages stand for people's (`standsForAPerson`, as `launchBrowser` does for every other test): a page a
+            // program drives is nobody, so `presence.watch` takes no lease for it and the shared draft never binds.
+            Effect.promise(async () => {
+              const launched = await chromium.launch({ args: [...browserArgs] })
+              return launched.on('context', context => context.addInitScript(standsForAPerson))
+            }),
             (instance: Browser) => Effect.promise(() => instance.close()),
           )
           const pageErrors: Array<string> = []
@@ -308,7 +342,15 @@ describe('web: the shared composer’s etiquette', () => {
           yield* connected(lee)
           yield* openThread(lee, phone, title, thread)
           // Two people watch the thread: both composers bind to its shared draft.
-          for (const page of [sam, lee]) yield* Effect.promise(() => sharedField(page).waitFor({ state: 'attached', timeout: 60_000 }))
+          const both = [
+            ['Sam', sam],
+            ['Lee', lee],
+          ] as const
+          const missed = (yield* Effect.forEach(both, ([who, each]) => sharedFieldOn(each, who, both), { concurrency: 1 })).filter(said => said !== '')
+          if (missed.length > 0) {
+            const watching = yield* owner('presence.list', { thread }).pipe(Effect.orElseSucceed(() => 'presence.list was refused'))
+            yield* Effect.die(new Error(`${missed.join(' | ')}\npresence.list: ${watching}`))
+          }
 
           // Sam sends; the run parks on the write. Lee's page follows Sam's turn: its seat queues for the agent.
           yield* Effect.promise(() => sam.locator('#message-draft').fill('Fix the login race'))
@@ -317,18 +359,30 @@ describe('web: the shared composer’s etiquette', () => {
           yield* Effect.promise(() => sam.locator('#approve').waitFor({ state: 'visible', timeout: 30_000 }))
           yield* Effect.promise(() => lee.locator('#message-draft').fill('Also run the tests'))
           yield* shows(sam, 'Also run the tests')
-          // A guest's ceiling holds no `agents.list`: the agent reads by its id, as its messages do on Lee's page.
+          // A guest's ceiling holds no `agents.list`: the thread's own agent comes from `agents.ofThread`, by name. Read
+          // here so a miss says what the server names it.
+          const ofThread = yield* owner('agents.ofThread', { thread }).pipe(Effect.orElseSucceed(() => 'refused'))
           yield* Effect.promise(() =>
             lee
               .locator('#send[aria-label="Queue for NOTREcode (Enter)"]')
               .waitFor({ state: 'visible', timeout: 30_000 })
               .catch(async (cause: unknown) => {
-                const seat = await lee
-                  .locator('[data-part="composer-seat"] button')
-                  .getAttribute('aria-label', { timeout: 1_000 })
-                  .catch(() => 'no seat')
+                const seats = await Promise.all(
+                  (
+                    [
+                      ['Sam', sam],
+                      ['Lee', lee],
+                    ] as const
+                  ).map(async ([who, page]) => {
+                    const seat = await page
+                      .locator('[data-part="composer-seat"] button')
+                      .getAttribute('aria-label', { timeout: 1_000 })
+                      .catch(() => 'no seat')
+                    return `${who}: ${seat}`
+                  }),
+                )
                 throw new Error(
-                  `waiting for Lee's Queue for NOTREcode: ${cause instanceof Error ? cause.message.split('\n')[0] : String(cause)} — the seat says ${seat}`,
+                  `waiting for Lee's Queue for NOTREcode: ${cause instanceof Error ? cause.message.split('\n')[0] : String(cause)} — ${seats.join(', ')}; agents.ofThread answered ${ofThread}`,
                 )
               }),
           )

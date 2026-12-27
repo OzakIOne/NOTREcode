@@ -1,4 +1,5 @@
 import { defineOperation } from '@notrecode/kernel/operation'
+import { StatusRows } from '@notrecode/runtime-contracts/status-items'
 import { Schema } from 'effect'
 import { ReadError, StartedByInput } from './follow-contracts.ts'
 
@@ -19,6 +20,8 @@ export const ThreadWake = Schema.Struct({
   at: Schema.NullOr(Schema.Number),
   /** Why the wake it armed will never come (`the run it waited for ended without waking it`): only a message starts the thread again. Absent while one can come. */
   dead: Schema.optionalKey(Schema.String),
+  /** The command it watches, for the details only: `on` says it in words. Absent for a wake on anything else. */
+  detail: Schema.optionalKey(Schema.String),
 })
 export type ThreadWake = typeof ThreadWake.Type
 
@@ -117,7 +120,9 @@ export const ThreadCounts = Schema.Struct({
   unread: Schema.Number,
   /** Unread threads where nothing runs any more: a finished turn's reply the caller has not read (a rail's badge). */
   answered: Schema.Number,
-  /** Threads whose state is `working`, at any depth: the Working filter's rows and `runs.statusLines`' "N at work". A waiting thread is not working. This server's alone, as `inLine` and `waiting` are: other servers' are in `elsewhere`. */
+  /** The Needs you group's threads: `sections['needs-you'] + sections.failed`, the one number the tile and the phone bar show. */
+  needsYou: Schema.Number,
+  /** Threads whose state is `working`, at any depth: the Running filter's rows and `runs.statusLines`' "N running". A waiting thread is not working. This server's alone, as `inLine` and `waiting` are: other servers' are in `elsewhere`. */
   working: Schema.Number,
   /** Threads whose turn only waits for a free slot (`runs.maxRunningTurns`), at any depth. */
   inLine: Schema.Number,
@@ -132,6 +137,8 @@ export const ThreadCounts = Schema.Struct({
    * between two reads, also a paired server's row its own server did not say settled.
    */
   settleAfter: Schema.Number,
+  /** How long a wait lasts before its row leaves Running for Waiting, in milliseconds (`threads.waitingAfterMinutes`): the list moves it between two reads. */
+  waitingAfter: Schema.Number,
   /**
    * Each section's rows over every unarchived thread, placed by the list's own rules (`thread-sections.ts`): subagents
    * nested under their parent and empty drafts are in no section.
@@ -140,15 +147,21 @@ export const ThreadCounts = Schema.Struct({
     'needs-you': Schema.Number,
     pinned: Schema.Number,
     active: Schema.Number,
+    waiting: Schema.Number,
     failed: Schema.Number,
     idle: Schema.Number,
     done: Schema.Number,
   }),
   /**
-   * The subagents a turn works or waits on, at any depth, with their ancestors root first (at most 100): the list draws
-   * them under Active, where a folded or unloaded parent hid them.
+   * The subagents a turn works or waits on, at any depth, with their ancestors root first (at most 100, the ones that work
+   * first): the list draws them under Active, where a folded or unloaded parent hid them.
    */
   activeSubagents: Schema.Array(Schema.Struct({ thread: Schema.String, ancestors: Schema.Array(Schema.String) })),
+  /**
+   * The threads `working` and `elsewhere` count as running, by name with their ancestors root first (at most 100): the
+   * Running filter draws each of them, also one that stalled or sits on a page not loaded yet.
+   */
+  runningThreads: Schema.Array(Schema.Struct({ thread: Schema.String, ancestors: Schema.Array(Schema.String) })),
   /**
    * What each parent's subagents do, for the parents with one that moves: `working` and `asks` (for the person) below it
    * at any depth, and of its own subagents those `inLine` for a slot and those `waiting` on their own.
@@ -180,7 +193,7 @@ export const threadsCounts = defineOperation({
   kind: 'query',
   exposure: ['ui'],
   description:
-    "How many threads the caller's thread list holds per preset and section: all unarchived, archived, pinned, done (marked done, or settled: no write for the settle delay; never pinned), unread, answered (unread and nothing running: a reply the caller has not read), working (a turn or its work runs now; a thread that waits is not counted), inLine (its turn waits for a free slot), waiting (on anything else), attention (waiting on the caller: an approval or a question), and each section's rows as the list places them (`sections`: subagents and empty drafts in none), and the subagents a turn works on at any depth with their ancestors (`activeSubagents`) and per parent (`subagents`). `project` counts that project's threads only, `startedBy` the threads those participants started, as `threads.list` reads it. With no `project`, the threads the list adds from paired servers and other installations' shares count too, unless `localOnly`; working, inLine and waiting stay this server's, with the others' by name in `elsewhere`. Read-only.",
+    "How many threads the caller's thread list holds per preset and section: all unarchived, archived, pinned, done (marked done, or settled: no write for the settle delay; never pinned), unread, answered (unread and nothing running: a reply the caller has not read), needsYou (the Needs you group: the waiting-on-the-caller and failed sections), working (a turn or its work runs now; a thread that waits is not counted), inLine (its turn waits for a free slot), waiting (on anything else), attention (waiting on the caller: an approval or a question), and each section's rows as the list places them (`sections`: subagents and empty drafts in none), and the subagents a turn works on at any depth with their ancestors (`activeSubagents`), the running threads by name (`runningThreads`, at most 100) and per parent (`subagents`). `project` counts that project's threads only, `startedBy` the threads those participants started, as `threads.list` reads it. With no `project`, the threads the list adds from paired servers and other installations' shares count too, unless `localOnly`; working, inLine and waiting stay this server's, with the others' by name in `elsewhere`. Read-only.",
   input: CountsInput,
   output: ThreadCounts,
   error: ReadError,
@@ -197,6 +210,31 @@ export const threadsCountsWatch = defineOperation({
   error: ReadError,
 })
 
+/**
+ * A thread's derived facts moved for a reason outside its own rows (a review opened or was decided), so every open
+ * list reads the drawn rows' facts again. Internal: the reviews plugin calls it, never the other way round.
+ */
+export const threadsFactsNotify = defineOperation({
+  id: 'threads.factsNotify',
+  kind: 'mutation',
+  description:
+    "Internal: tells every open list that a thread's derived facts moved (a review opened or was decided), so it reads them again. Nothing a person starts.",
+  input: Schema.Struct({ thread: Schema.String }),
+  output: Schema.Struct({}),
+})
+
+/** One event per thread whose facts moved, naming its id; empty after a lag, so every row reads again. */
+export const threadsFactsChanges = defineOperation({
+  id: 'threads.factsChanges',
+  kind: 'subscription',
+  exposure: ['ui'],
+  description:
+    "Internal to the thread list: one event per thread whose derived facts moved for a reason outside the thread's own writes (empty `threadId` after a lag: read every row again). `threads.facts` is the read.",
+  input: Schema.Struct({}),
+  output: Schema.Struct({ threadId: Schema.String }),
+  onGenerationChange: 'restart',
+})
+
 export const threadsCountsChanges = defineOperation({
   id: 'threads.countsChanges',
   kind: 'subscription',
@@ -204,6 +242,22 @@ export const threadsCountsChanges = defineOperation({
     "Internal to `threads.countsWatch`: one element per change that can move the caller's counts; a plugin whose state the counts read (the agent loop's runs) merges its own changes in. Not exposed.",
   input: Schema.Struct({}),
   output: Schema.Struct({}),
+  error: ReadError,
+})
+
+/**
+ * A plugin's own question can hold a turn that goes on running (an agent waits for a yes on the owner's browser): no run
+ * says so, and a thread list would go on reading the turn as working.
+ */
+export const threadsPersonWaits = defineOperation({
+  id: 'threads.personWaits',
+  kind: 'subscription',
+  exposure: ['ui'],
+  description:
+    'Each thread whose running turn waits for a person on a question of a plugin: the ones that wait when it opens, then one element as each starts or stops waiting. A thread list follows it to move the row at once. The threads plugin knows none; a plugin that asks merges its own in. Read-only.',
+  input: Schema.Struct({}),
+  output: Schema.Struct({ threadId: Schema.String, waits: Schema.Boolean }),
+  onGenerationChange: 'restart',
   error: ReadError,
 })
 
@@ -261,6 +315,28 @@ export const threadsPlacementFacts = defineOperation({
     threads: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(1000))),
   }),
   output: Schema.Struct({ facts: Schema.Array(PlacementFacts) }),
+  error: ReadError,
+})
+
+/** The threads among `threads` the caller may read: a count over the stored threads leaves the others out. */
+export const threadsReadable = defineOperation({
+  id: 'threads.readable',
+  kind: 'query',
+  description:
+    'Internal to the counts of threads: of these thread ids, the ones the caller may read, in the same order. The threads plugin answers all of them; a plugin that decides who reads a thread takes the others out in a finalize. Not exposed.',
+  input: Schema.Struct({ threads: Schema.Array(Schema.String) }),
+  output: Schema.Struct({ threads: Schema.Array(Schema.String) }),
+  error: ReadError,
+})
+
+export const threadsAtWork = defineOperation({
+  id: 'threads.atWork',
+  kind: 'query',
+  exposure: ['ui'],
+  description:
+    "The threads that work or wait on this server now, for the status bar's list: those asking for the person first, then working, in line for a slot and waiting, each by its title with what it does or waits for, since when, its model and account, a subagent under its parent when both are in one group; last the runs that belong to no thread. The same threads `threads.counts` counts as working, inLine and waiting. Read-only.",
+  input: Schema.Struct({}),
+  output: StatusRows,
   error: ReadError,
 })
 

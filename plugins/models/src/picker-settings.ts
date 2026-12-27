@@ -75,12 +75,15 @@ const readRoute = (target: RouteTarget) =>
     Option.getOrNull(decodeRoute(value)),
   )
 
+/** What the target runs on now, asked as every other reader asks it: a thread with no pick may go on with its last model. */
+const routeInEffect = (target: RouteTarget) => Effect.flatMap(Kernel, kernel => kernel.invoke(modelsRouteGet, { target }))
+
 /**
  * The route with only its effort changed: the model and account in effect stay. A target with no route yet has nothing to
  * think longer with, and the hint names the picker that sets one.
  */
 const withEffort = (input: { readonly target: RouteTarget; readonly effort: EffortChoice }) =>
-  Effect.flatMap(readRoute(input.target), route =>
+  Effect.flatMap(routeInEffect(input.target), route =>
     route === null
       ? Effect.fail(
           new ModelSettingFailed({
@@ -123,7 +126,7 @@ export const pickerSettingsContributions = () => [
           hint: routeHint(input.target),
         }),
       ).pipe(
-        Effect.andThen(readRoute(input.target)),
+        Effect.andThen(routeInEffect(input.target)),
         Effect.withSpan('models route set', { attributes: { target: input.target._tag, effortOnly: 'effort' in input } }),
       ),
   }),

@@ -1,5 +1,6 @@
 import { Clock, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
+import { type ImportClosure, ImportTree, relativeSpecifiers } from './closure.ts'
 
 export const EntryStatus = Schema.Literals(['active', 'good', 'rejected', 'reverted'])
 export type EntryStatus = typeof EntryStatus.Type
@@ -22,12 +23,15 @@ export const HistoryEntry = Schema.Struct({
   generation: Schema.optional(Schema.Number),
   /** File keys whose content differs from the entry served before this one. */
   changed: Schema.optional(Schema.Array(Schema.String)),
-  /** File contents that must not load again until the file changes (condemned or reverted away from). */
+  /**
+   * Versions that must not load again until a file changes (condemned or reverted away from): the plugin file's content
+   * hash, or with `plugins.imports: 'closure'` its `imports` hash, so a helper's edit is a version to try.
+   */
   refused: Schema.optional(FileHashes),
   /**
    * Plugin key → hash of the plugin file together with every file it imports through relative paths. Present only with
-   * `plugins.imports: 'closure'`, where a helper file's edit is a new plugin version; `files` still holds the plugin
-   * file's own content, which is what `restore` writes back.
+   * `plugins.imports: 'closure'`, where a helper file's edit is a new plugin version. The hash names a blob too: the
+   * list of the helper files and their content hashes (none for a plugin that imports no file of its own).
    */
   imports: Schema.optional(FileHashes),
 })
@@ -41,10 +45,25 @@ export interface PluginSource {
   readonly directory: string
 }
 
-interface Snapshot {
+export interface Snapshot {
   readonly manifest: string
   readonly files: FileHashes
   readonly imports: FileHashes
+  /** Helper files the plugins import from outside every source, absolute: a source's own watcher never sees them. */
+  readonly outside: ReadonlyArray<string>
+}
+
+/**
+ * Reads plugin files' import graphs: `undefined` while the host does not follow them. Each call starts a reading that
+ * reads a file once, however many plugins import it. With `text`, the plugin file is read as holding that instead.
+ */
+export type ReadClosures = () => ((file: string, text?: string) => Effect.Effect<ImportClosure | undefined>) | undefined
+
+/** One plugin's version: its file key, that file's content hash and its import graph's hash. */
+export interface PluginVersion {
+  readonly key: string
+  readonly hash: string
+  readonly identity: string
 }
 
 export const isPluginFile = (name: string) => name.endsWith('.plugin.ts') && !name.startsWith('.')
@@ -69,15 +88,12 @@ const retainedEntries = (entries: ReadonlyArray<HistoryEntry>, limit: number): R
  * `limit` bounds it (default 200 entries): a commit past it drops the oldest entries and the blobs no kept entry uses.
  * Callers serialize writes (the plugin host holds its reload lock).
  */
-/** How a plugin file's import graph is hashed, for a host whose `imports` setting is `closure`. */
-export type ClosureOf = (file: string) => Effect.Effect<string | undefined>
-
 export const makePluginHistory = Effect.fn('plugin history make')(function* (options: {
   readonly root: string
   readonly sources: ReadonlyArray<PluginSource>
   readonly limit?: number | undefined
   /** Off under the plain loader: a plugin file's own content decides its version. */
-  readonly closureOf?: ClosureOf | undefined
+  readonly readClosures?: ReadClosures | undefined
 }) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -132,19 +148,123 @@ export const makePluginHistory = Effect.fn('plugin history make')(function* (opt
       ].join('\n'),
     )
 
-  /** Each plugin file's graph hash, for the keys that have one. */
-  const importsOf = (files: FileHashes) =>
+  const blobOf = (contentHash: string) => path.join(blobs, contentHash)
+
+  /** The helper lists read or written so far, by graph hash: content-addressed, so never stale. */
+  const trees = new Map<string, ReadonlyMap<string, string>>()
+
+  /** Keeps the helpers of one graph, each content once, then the list naming them: a list on disk means its files are there. */
+  const keepHelpers = (closure: ImportClosure) =>
     Effect.gen(function* () {
-      const closure = options.closureOf
-      if (closure === undefined) return {}
-      const entries = yield* Effect.forEach(Object.keys(files).sort(), key =>
-        Effect.map(
-          Option.match(fileOf(key), { onNone: () => Effect.succeed(undefined), onSome: file => closure(file) }),
-          closureHash => [key, closureHash] as const,
-        ),
+      if (closure.texts.size === 0) return
+      trees.set(closure.hash, ImportTree.helpersIn(closure.tree))
+      if (yield* fs.exists(blobOf(closure.hash))) return
+      yield* Effect.forEach(
+        closure.texts,
+        ([contentHash, text]) => Effect.flatMap(fs.exists(blobOf(contentHash)), kept => (kept ? Effect.void : fs.writeFileString(blobOf(contentHash), text))),
+        { discard: true },
+      )
+      yield* fs.writeFileString(blobOf(closure.hash), closure.tree)
+    })
+
+  const isInside = (directory: string, file: string) => {
+    const relative = path.relative(directory, file)
+    return !relative.startsWith('..') && !path.isAbsolute(relative)
+  }
+  const isInSource = (file: string) => sources.some(source => isInside(source.directory, file))
+
+  /** Each plugin file's import graph on disk now, its helpers kept, for the keys that have one. */
+  const graphsOf = (keys: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      const closureOf = options.readClosures?.()
+      const imports: Record<string, string> = {}
+      const outside = new Set<string>()
+      if (closureOf === undefined) return { imports, outside: [] }
+      // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- in order, so a helper of several plugins is read and kept once
+      for (const key of [...keys].sort()) {
+        const file = Option.getOrUndefined(fileOf(key))
+        const closure = file === undefined ? undefined : yield* closureOf(file)
+        if (file === undefined || closure === undefined) continue
+        yield* keepHelpers(closure)
+        imports[key] = closure.hash
+        for (const name of closure.files) {
+          const helper = path.resolve(path.dirname(file), name)
+          if (!isInSource(helper)) outside.add(helper)
+        }
+      }
+
+      return { imports, outside: [...outside].sort() }
+    })
+
+  const treeOf = (identity: string) =>
+    Effect.gen(function* () {
+      const known = trees.get(identity)
+      if (known !== undefined) return known
+      const tree = ImportTree.helpersIn(yield* fs.readFileString(blobOf(identity)))
+      trees.set(identity, tree)
+
+      return tree
+    })
+
+  /** The helper files one version ran, absolute → content hash; `None` when the history never kept them. */
+  const helpersOf = (version: PluginVersion) =>
+    Effect.gen(function* () {
+      const file = fileOf(version.key)
+      // A version that goes by its file's own hash was recorded without its graph.
+      if (Option.isNone(file) || version.identity === version.hash) return Option.none<ReadonlyMap<string, string>>()
+      if (version.identity === (yield* hash(ImportTree.ownLine(version.hash)))) return Option.some<ReadonlyMap<string, string>>(new Map())
+      if (!(yield* fs.exists(blobOf(version.identity)))) return Option.none<ReadonlyMap<string, string>>()
+      const tree = yield* treeOf(version.identity)
+
+      return Option.some<ReadonlyMap<string, string>>(
+        new Map([...tree].map(([name, contentHash]) => [path.resolve(path.dirname(file.value), name), contentHash])),
+      )
+    })
+
+  /** The kept content of one plugin file version. */
+  const textOf = (contentHash: string) => fs.readFileString(blobOf(contentHash))
+
+  /** Every file one version is made of, absolute → text; `None` when the history never kept its helpers. */
+  const textsOf = (version: PluginVersion) =>
+    Effect.gen(function* () {
+      const file = fileOf(version.key)
+      const helpers = yield* helpersOf(version)
+      if (Option.isNone(file) || Option.isNone(helpers)) return Option.none<ReadonlyMap<string, string>>()
+      const texts = yield* Effect.forEach([[file.value, version.hash] as const, ...helpers.value], ([name, contentHash]) =>
+        Effect.map(fs.readFileString(blobOf(contentHash)), text => [name, text] as const),
       )
 
-      return Object.fromEntries(entries.filter((entry): entry is readonly [string, string] => entry[1] !== undefined))
+      return Option.some<ReadonlyMap<string, string>>(new Map(texts))
+    })
+
+  /**
+   * The graph hash a recorded plugin version is served under: the one its entry holds, or for an entry of a host that did
+   * not follow imports, the file's own when it imports no other. `None`: what it ran is not known.
+   */
+  const identityOf = (entry: HistoryEntry, key: string) =>
+    Effect.gen(function* () {
+      const contentHash = entry.files[key] ?? ''
+      const identity = entry.imports?.[key]
+      if (identity !== undefined) return Option.as(yield* helpersOf({ key, hash: contentHash, identity }), identity)
+      const alone = relativeSpecifiers(yield* fs.readFileString(blobOf(contentHash))).length === 0
+
+      return alone ? Option.some(yield* hash(ImportTree.ownLine(contentHash))) : Option.none<string>()
+    })
+
+  /**
+   * The graph hash of a kept plugin file with the helpers on disk now, which are what a host that does not follow imports
+   * runs it with; they are kept, so the version can be served. `None` when the host follows no imports.
+   */
+  const identityWithHelpersNow = (key: string, contentHash: string) =>
+    Effect.gen(function* () {
+      const file = fileOf(key)
+      const closureOf = options.readClosures?.()
+      if (Option.isNone(file) || closureOf === undefined) return Option.none<string>()
+      const closure = yield* closureOf(file.value, yield* textOf(contentHash))
+      if (closure === undefined) return Option.none<string>()
+      yield* keepHelpers(closure)
+
+      return Option.some(closure.hash)
     })
 
   /** Hashes the content of one plugin file, keeping it as a blob. */
@@ -152,7 +272,7 @@ export const makePluginHistory = Effect.fn('plugin history make')(function* (opt
     Effect.gen(function* () {
       const text = yield* fs.readFileString(file)
       const contentHash = yield* hash(text)
-      const blob = path.join(blobs, contentHash)
+      const blob = blobOf(contentHash)
       if (!(yield* fs.exists(blob))) yield* fs.writeFileString(blob, text)
 
       return contentHash
@@ -171,13 +291,29 @@ export const makePluginHistory = Effect.fn('plugin history make')(function* (opt
     const keys = yield* listed()
     const hashes = yield* Effect.forEach(keys, key => store(Option.getOrThrow(fileOf(key))), { concurrency: 'unbounded' })
     const files = Object.fromEntries(keys.map((key, index) => [key, hashes[index] ?? '']))
-    const imports = yield* importsOf(files)
+    const { imports, outside } = yield* graphsOf(keys)
 
-    return { manifest: yield* manifestOf(files, imports), files, imports } satisfies Snapshot
+    return { manifest: yield* manifestOf(files, imports), files, imports, outside } satisfies Snapshot
   })
 
-  /** Makes the source directories hold exactly `files`: writes their blobs back and removes other plugin files. */
-  const restore = (files: FileHashes) =>
+  /** Writes one kept content to `file` unless it holds it already; answers whether it wrote. */
+  const writeBack = (file: string, contentHash: string) =>
+    Effect.gen(function* () {
+      const text = yield* fs.readFileString(blobOf(contentHash))
+      const now = yield* Effect.option(fs.readFileString(file))
+      if (Option.isSome(now) && now.value === text) return false
+      yield* fs.makeDirectory(path.dirname(file), { recursive: true })
+      yield* fs.writeFileString(file, text)
+
+      return true
+    })
+
+  /**
+   * Makes the source directories hold exactly the plugin files of `files`, and the helper files `imports` names as those
+   * versions had them. A helper is left as it is when it lies outside every source (other programs may use it) or when two
+   * plugins of the set ran different contents of it. Answers the helper files it wrote.
+   */
+  const restore = (files: FileHashes, imports: FileHashes = {}) =>
     Effect.gen(function* () {
       const present = yield* listed()
       yield* Effect.forEach(
@@ -185,21 +321,33 @@ export const makePluginHistory = Effect.fn('plugin history make')(function* (opt
         key => fs.remove(Option.getOrThrow(fileOf(key))),
         { discard: true },
       )
-      yield* Effect.forEach(
-        Object.entries(files),
-        ([key, contentHash]) =>
-          Effect.flatMap(fs.readFileString(path.join(blobs, contentHash)), text => fs.writeFileString(Option.getOrThrow(fileOf(key)), text)),
-        { discard: true },
+      const pluginFiles = new Set(Object.keys(files).map(key => Option.getOrThrow(fileOf(key))))
+      const helpers = new Map<string, Set<string>>()
+      const graphs = yield* Effect.forEach(Object.entries(imports), ([key, identity]) => helpersOf({ key, hash: files[key] ?? '', identity }))
+      for (const graph of graphs) {
+        for (const [file, contentHash] of Option.getOrElse(graph, (): ReadonlyMap<string, string> => new Map())) {
+          if (isInSource(file) && !pluginFiles.has(file)) helpers.set(file, (helpers.get(file) ?? new Set()).add(contentHash))
+        }
+      }
+      const written = yield* Effect.forEach(
+        [...helpers].filter(([, contents]) => contents.size === 1),
+        ([file, contents]) => Effect.map(writeBack(file, [...contents][0] ?? ''), wrote => (wrote ? [file] : [])),
       )
+      yield* Effect.forEach(Object.entries(files), ([key, contentHash]) => writeBack(Option.getOrThrow(fileOf(key)), contentHash), { discard: true })
+
+      return written.flat().sort()
     })
 
   /** Removes the blobs no kept entry references; runs only after a commit dropped entries. */
   const collectBlobs = (kept: ReadonlyArray<HistoryEntry>) =>
     Effect.gen(function* () {
-      const referenced = new Set(kept.flatMap(entry => Object.values(entry.files)))
       const stored = yield* fs.readDirectory(blobs)
+      const present = new Set(stored)
+      const graphs = [...new Set(kept.flatMap(entry => Object.values(entry.imports ?? {})))].filter(identity => present.has(identity))
+      const helpers = yield* Effect.forEach(graphs, treeOf)
+      const referenced = new Set([...kept.flatMap(entry => Object.values(entry.files)), ...graphs, ...helpers.flatMap(tree => [...tree.values()])])
       const orphans = stored.filter(name => !referenced.has(name))
-      yield* Effect.forEach(orphans, name => fs.remove(path.join(blobs, name)), { discard: true })
+      yield* Effect.forEach(orphans, name => fs.remove(blobOf(name)), { discard: true })
 
       return orphans.length
     }).pipe(Effect.withSpan('plugin-history prune'))
@@ -261,7 +409,7 @@ export const makePluginHistory = Effect.fn('plugin history make')(function* (opt
     return { forgotten: entries.length - kept.length, kept: kept.length }
   })
 
-  /** Every refused (file key, content hash) pair across the history. */
+  /** Every refused (file key, version hash) pair across the history. */
   const refusals = Effect.map(read, entries => {
     const refused = new Map<string, Set<string>>()
     for (const entry of entries) {
@@ -270,5 +418,25 @@ export const makePluginHistory = Effect.fn('plugin history make')(function* (opt
     return refused
   })
 
-  return { read, snapshot, restore, commit, find, forgetRejected, refusals, manifestOf, importsOf, store, fileOf, setSources, available }
+  return {
+    read,
+    snapshot,
+    restore,
+    commit,
+    find,
+    forgetRejected,
+    refusals,
+    manifestOf,
+    graphsOf,
+    helpersOf,
+    textOf,
+    textsOf,
+    identityOf,
+    identityWithHelpersNow,
+    hasPlugins: Effect.map(Effect.suspend(listed), keys => keys.length > 0),
+    store,
+    fileOf,
+    setSources,
+    available,
+  }
 })

@@ -27,7 +27,7 @@ export const keyBindings: ReadonlyArray<{ readonly command: KeyCommand; readonly
   { command: 'toggleLeft', keys: 'Ctrl+Alt+B', title: 'Show or hide the left sidebar' },
   { command: 'toggleRight', keys: 'Ctrl+Alt+Shift+B', title: 'Show or hide the right sidebar' },
   { command: 'toggleBottom', keys: 'Ctrl+Alt+J', title: 'Show or hide the bottom panel' },
-  { command: 'zen', keys: 'Ctrl+Alt+Z', title: 'Zen mode: the focused panel alone' },
+  { command: 'focus', keys: 'Ctrl+Alt+Z', title: 'Focus panel: the focused panel alone' },
 ]
 
 const plain = {
@@ -43,7 +43,7 @@ const plain = {
   KeyF: 'float',
   KeyB: 'toggleLeft',
   KeyJ: 'toggleBottom',
-  KeyZ: 'zen',
+  KeyZ: 'focus',
 } satisfies Readonly<Record<string, KeyCommand>>
 
 const shifted = {
@@ -123,7 +123,7 @@ const labelMenu = (menu: Element) => {
 export class KeyHints {
   static readonly label = keyLabel
   static readonly labelMenu = labelMenu
-  /** The keys printed beside the entry its mark names (`['data-wb-action', 'zen']`), when a key runs it. */
+  /** The keys printed beside the entry its mark names (`['data-wb-action', 'focus']`), when a key runs it. */
   static readonly entry = entryKeys
   static readonly layoutIndex = layoutIndexFor
 }
@@ -132,7 +132,7 @@ export class KeyHints {
 export interface KeyState {
   readonly tabs?: boolean
   readonly menuOpen: boolean
-  readonly zen: boolean
+  readonly focused: boolean
   readonly closing: boolean
 }
 
@@ -140,11 +140,11 @@ const editable = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null)
 
-/** Escape answers the close question first, then an open layout menu, then zen. */
+/** Escape answers the close question first, then an open layout menu, then focus. */
 const escaped = (state: KeyState): LayoutMessage | undefined => {
   if (state.closing) return { _tag: 'CancelledClose' }
   if (state.menuOpen) return { _tag: 'ToggledMenu', menu: null }
-  return state.zen ? { _tag: 'Pressed', command: 'zen' } : undefined
+  return state.focused ? { _tag: 'Pressed', command: 'focus' } : undefined
 }
 
 /** A closed popover keeps its dialog in the page (the notification bell does). */

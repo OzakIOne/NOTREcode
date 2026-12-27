@@ -49,6 +49,63 @@ describe('the thread in the URL', () => {
     assert.deepStrictEqual(owner.layout.panels['p1']?.params, { threadId: '' }, 'an owner keeps the New thread tab')
   })
 
+  // The browser copy may be a tab ahead of the store: the link then took p4 on screen, and p3 is what the store would mint.
+  it('keeps the number the linked thread is drawn under, and never one the stored layout may have used', () => {
+    const url = { ...PageUrl.initial, thread: 't1' }
+    const ahead: Layout = {
+      ...base,
+      groups: { g1: { id: 'g1', panels: ['p1', 'p2', 'p3'], active: 'p3' } },
+      panels: { ...base.panels, p3: { id: 'p3', kind: 'thread', params: { threadId: 't2' } } },
+      seq: 4,
+    }
+    const drawn = applyThreadUrl(documentOf(ahead), url)
+    const landed = applyThreadUrl(documentOf(base), url, { drawn }).layout
+    assert.deepStrictEqual(landed.panels['p4']?.params, { threadId: 't1' })
+    assert.strictEqual(landed.groups['g1']?.active, 'p4')
+    assert.strictEqual(landed.seq, 5, 'the next tab gets a number of its own')
+
+    // Here the store is the one ahead: its p4 shows another thread, so the drawn p4 is not taken over.
+    const taken: Layout = {
+      ...ahead,
+      groups: { g1: { id: 'g1', panels: ['p1', 'p2', 'p3', 'p4'], active: 'p4' } },
+      panels: { ...ahead.panels, p4: { id: 'p4', kind: 'thread', params: { threadId: 't9' } } },
+      seq: 5,
+    }
+    const beside = applyThreadUrl(documentOf(taken), url, { drawn }).layout
+    assert.deepStrictEqual(beside.panels['p4']?.params, { threadId: 't9' }, 'the stored tab keeps its number')
+    assert.deepStrictEqual(beside.panels['p5']?.params, { threadId: 't1' })
+    // A number the store gave out and closed since, or gave a group (they share one counter), is spent too.
+    const spent = applyThreadUrl(documentOf({ ...base, seq: 5 }), url, { drawn }).layout
+    assert.isUndefined(spent.panels['p4'])
+    assert.deepStrictEqual(spent.panels['p5']?.params, { threadId: 't1' })
+  })
+
+  it('leaves a thread opened twice on purpose as two tabs, each under its own number', () => {
+    const url = { ...PageUrl.initial, thread: 't1', panel: 'p4' }
+    const twice: Layout = {
+      ...base,
+      groups: { g1: { id: 'g1', panels: ['p1', 'p2', 'p3', 'p4'], active: 'p3' } },
+      panels: {
+        ...base.panels,
+        p3: { id: 'p3', kind: 'thread', params: { threadId: 't1' } },
+        p4: { id: 'p4', kind: 'thread', params: { threadId: 't1' }, copy: true },
+      },
+      seq: 5,
+    }
+    const drawn = applyThreadUrl(documentOf(twice), url)
+    const landed = applyThreadUrl({ ...documentOf(twice), states: { p3: { at: 1 }, p4: { at: 2 } } }, url, { drawn })
+    assert.deepStrictEqual(landed.layout.panels, twice.panels)
+    assert.strictEqual(landed.layout.groups['g1']?.active, 'p4')
+    assert.deepStrictEqual(landed.states, { p3: { at: 1 }, p4: { at: 2 } })
+    // And a second tab opened after the drawn number was kept is a new one.
+    const linked = applyThreadUrl(documentOf(base), url, { drawn: applyThreadUrl(documentOf({ ...base, seq: 4 }), url) })
+    const second = Layouts.openPanel(linked.layout, { kind: 'thread', params: { threadId: 't1' }, copy: true })
+    assert.deepStrictEqual(
+      Object.values(second.panels).flatMap(panel => (panel.params['threadId'] === 't1' ? [panel.id] : [])),
+      ['p4', 'p5'],
+    )
+  })
+
   it('focuses the panel a link names and leaves the layout alone without a thread or panel', () => {
     const focused = applyThreadUrl(documentOf(base), { ...PageUrl.initial, panel: 'p2' })
     assert.strictEqual(focused.layout.groups['g1']?.active, 'p2')

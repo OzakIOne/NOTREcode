@@ -1,3 +1,4 @@
+import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { type DragPreview, type DropEdge, DragPreviews, dragPreviewRow } from '@notrecode/web-plugin/drag-preview'
@@ -212,6 +213,11 @@ interface ListInput<M> {
   readonly onDragOver: (account: string, edge: DropEdge) => M
   readonly onDragLeave: (account: string) => M
   readonly onDragEnd: M
+  /**
+   * The group's second line, the models this provider allows (`provider-models-row.ts`): the page keeps that row's own
+   * state, so the list stays a list of accounts and knows nothing of a list of models.
+   */
+  readonly providerRow: (kind: AccountKind) => View.Input<M>
 }
 
 /** What a dragged row carries, per kind: a row drops only among the accounts of its own kind. */
@@ -374,6 +380,7 @@ const list = <M>(h: Html.Tags<M>, input: ListInput<M>) => {
                   ),
                 ...columns.map(column => h.span.key(column.id).class(styles.headLabel).children(QuotaWindowView.labelOf(column))),
               ),
+            input.providerRow(kind),
             h.ul.class(styles.rows).children(...views.map(view => row(h, view, views, columns, width, input))),
           )
       }),

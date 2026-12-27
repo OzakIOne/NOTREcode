@@ -41,6 +41,18 @@ export const ThreadBand = Schema.TaggedStruct('ThreadBand', {
   needs: Clauses,
   live: Clauses,
   counts: Clauses,
+  /**
+   * How the band stands as a button in the thread's jump row (`threads.edgeBands`): its icon, the short words while
+   * `when` holds over the answer, and the strip name a press opens with Status. Only a `live` band stands there.
+   */
+  edge: Schema.optionalKey(
+    Schema.Struct({
+      icon: Schema.String,
+      when: Schema.optionalKey(AnswerData.Check),
+      text: AnswerData.Templates,
+      strip: Schema.optionalKey(Schema.NonEmptyString),
+    }),
+  ),
 })
 export type ThreadBand = typeof ThreadBand.Type
 
@@ -54,6 +66,14 @@ export const ThreadBandView = Schema.Struct({
   text: Schema.String,
   /** How many things need the person, where the words of `needs` count them: the number in `text`, never one of its own. */
   count: Schema.optionalKey(Schema.Int),
+  /** The jump-row button's icon, short words and strip name, when the band declares one and its `when` holds. */
+  edge: Schema.optionalKey(
+    Schema.Struct({
+      icon: Schema.String,
+      text: Schema.String,
+      strip: Schema.optionalKey(Schema.String),
+    }),
+  ),
 })
 export type ThreadBandView = typeof ThreadBandView.Type
 
@@ -61,6 +81,14 @@ const said = (clause: Clause, answer: Schema.Json, entries: ReadonlyArray<Schema
   if (!AnswerData.passes(clause.when, answer)) return null
   const count = (entries ?? []).filter(entry => AnswerData.passes(clause.where, entry)).length
   return entries !== null && count === 0 ? null : AnswerData.counted(clause.text, answer, count)
+}
+
+/** The band's jump-row button while it is live and its `edge.when` holds, else null. */
+const edgeOf = (band: ThreadBand, state: ThreadBandView['state'], answer: Schema.Json): NonNullable<ThreadBandView['edge']> | null => {
+  if (state !== 'live' || band.edge === undefined || !AnswerData.passes(band.edge.when, answer)) return null
+  const text = AnswerData.filled(band.edge.text, answer, 0)
+  if (text === null) return null
+  return { icon: band.edge.icon, text, ...(band.edge.strip === undefined ? {} : { strip: band.edge.strip }) }
 }
 
 /** What a band says for its query's answer; null when it has nothing to say. */
@@ -77,7 +105,8 @@ const view = (band: ThreadBand, answer: Schema.Json): ThreadBandView | null => {
     const words = said(clause, answer, entries)
     if (words === null) continue
     const count = state === 'needs' && words.count !== null && Number.isInteger(words.count) ? { count: words.count } : {}
-    return { id: `${band.plugin}.${band.id}`, title: band.title, state, text: words.text, ...count }
+    const edge = edgeOf(band, state, answer)
+    return { id: `${band.plugin}.${band.id}`, title: band.title, state, text: words.text, ...count, ...(edge === null ? {} : { edge }) }
   }
   return null
 }
@@ -121,13 +150,15 @@ const read = <E>(
               Effect.map(value => view(band, value)),
               Effect.timeout(bandTimeout),
               Effect.catchCause(() => Effect.succeed(null)),
+              // The wait, not the query: a read another caller already started has no span in this trace.
+              Effect.withSpan('thread band read', { attributes: { band: `${band.plugin}.${band.id}` } }),
             ),
           { concurrency: 'unbounded' },
         ),
         ContextCards.read((operation, payload) => (operation === 'ui.contributions' ? Effect.succeed(asking) : invoke(operation, payload)), {
           threadId,
           since: null,
-        }),
+        }).pipe(Effect.withSpan('thread band cards read', { attributes: { cards: asking.length } })),
       ],
       { concurrency: 'unbounded' },
     )
@@ -169,15 +200,19 @@ interface ThreadLine {
   readonly counts: ReadonlyArray<ThreadBandView>
 }
 
-/** The host's pick: failed, then needs, then live, `room` of them at most; quiet bands are only counted. */
-const pick = (views: ReadonlyArray<ThreadBandView>, room: number): ThreadLine => {
-  const facts = states.flatMap(state => (state === 'quiet' ? [] : views.filter(each => each.state === state)))
+/**
+ * The host's pick: failed, then needs, then live, `room` of them at most; quiet bands are only counted. A band whose id
+ * is in `leaveOut` (it already stands as a button in the jump row) says nothing in the line.
+ */
+const pick = (views: ReadonlyArray<ThreadBandView>, room: number, leaveOut: ReadonlyArray<string> = []): ThreadLine => {
+  const kept = leaveOut.length === 0 ? views : views.filter(each => !leaveOut.includes(each.id))
+  const facts = states.flatMap(state => (state === 'quiet' ? [] : kept.filter(each => each.state === state)))
   const hidden = facts.slice(room)
   const needing = hidden.filter(each => each.state === 'needs').length
   return {
     facts: facts.slice(0, room),
     more: hidden.length === 0 ? null : needing > 0 ? `${String(needing)} ${needing === 1 ? 'needs' : 'need'} you` : `${String(hidden.length)} more`,
-    counts: views.filter(each => each.state === 'quiet'),
+    counts: kept.filter(each => each.state === 'quiet'),
   }
 }
 

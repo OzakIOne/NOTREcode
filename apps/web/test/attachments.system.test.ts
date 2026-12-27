@@ -108,6 +108,9 @@ describe('web: attachments', () => {
             yield* shoot('03-large-paste')
             yield* press(page, '#message-draft', 'Enter')
             yield* seeText(page, '#messages [data-part="file-chip"]', 'pasted-')
+            // A message is drawn while its files go up (`95cf3740ae2`), so the turn it starts settles after the chip shows.
+            // The script is one queue for the whole session: waiting for this turn's answer keeps the phone's turns its own.
+            yield* seeText(page, '#messages', 'The log ends with END.')
             yield* shoot('04-large-paste-sent')
             yield* Effect.promise(() => page.close())
           }

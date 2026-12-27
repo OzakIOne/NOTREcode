@@ -56,6 +56,18 @@ const formatResetShort = (resetsAt: number | null, now: number): string | null =
   return `${Math.max(1, minutes)}m`
 }
 
+/** The local clock of a reset: "03:00". */
+const clockOf = (millis: number) => {
+  const date = new Date(millis)
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+/** The hour alone reads as today, so a reset more than a day away says how long it is: "It resets in 2d 2h." */
+const nextReset = (resetsAt: number | null, now: number) => {
+  if (resetsAt === null) return 'Its reset time is unknown.'
+  return resetsAt - now < 86_400_000 ? `It resets at ${clockOf(resetsAt)}.` : `It resets in ${formatResetShort(resetsAt, now)}.`
+}
+
 /** The local weekday and 24-hour clock of a reset: "Thu 03:00". */
 const resetClock = (resetsAt: number) => {
   const date = new Date(resetsAt)
@@ -170,6 +182,8 @@ export class QuotaSummary {
   static readonly resetClock = resetClock
   static readonly bindingWindow = bindingWindow
   static readonly formatResetShort = formatResetShort
+  static readonly clockOf = clockOf
+  static readonly nextReset = nextReset
   static readonly windowLine = windowLine
   static readonly segment = quotaSegment
   static readonly hasKnownQuota = hasKnownQuota

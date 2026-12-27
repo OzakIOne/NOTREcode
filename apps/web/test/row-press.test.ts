@@ -3,7 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { RowKind } from '@notrecode/runtime-contracts/ui'
 import { Effect, Fiber, Ref, Stream } from 'effect'
 import { TestClock } from 'effect/testing'
-import { longPress, menuLongPress, type MenuTarget, ownMenuLongPress } from '../src/web/shell/row-press.ts'
+import { longPress, menuLongPress, type MenuTarget, ownMenuLongPress, rowAt } from '../src/web/shell/row-press.ts'
 
 /**
  * A quick tap on a row opened its actions sheet 500 ms later (dogfood 2026-12-05 d-phone #1): the lift came before the
@@ -148,6 +148,58 @@ describe('a long press on a row with its own menu', () => {
       for (const fiber of fibers) yield* Fiber.interrupt(fiber)
       assert.strictEqual(yield* Ref.get(asked), 1, 'the row heard one contextmenu')
       assert.deepStrictEqual(yield* Ref.get(sheets), [], 'no sheet of operations')
+    }),
+  )
+})
+
+/**
+ * A rail tile carries `data-press-menu` so its own contextmenu handler opens its sheet on a 500 ms hold (the page's one
+ * long-press gesture): the generic row press and the rail menu press must leave it alone, or two menus would open.
+ */
+describe('a long press on a rail tile', () => {
+  it.effect('fires its own contextmenu and is claimed by neither the row press nor the rail menu press', () =>
+    Effect.gen(function* () {
+      document.body.innerHTML = '<button type="button" data-wb-tile="notes" data-press-menu><span>Notes</span></button>'
+      const target = document.querySelector('[data-wb-tile="notes"]') ?? document.body
+      const asked = yield* Ref.make(0)
+      target.addEventListener('contextmenu', () => Effect.runSync(Ref.update(asked, n => n + 1)))
+      const lookup = {
+        kinds: () =>
+          [
+            {
+              _tag: 'RowKind',
+              plugin: 'threads',
+              id: 'threads.thread',
+              kind: 'thread',
+              title: 'Thread',
+              attribute: 'data-thread',
+              fields: ['threadId'],
+              rowActions: [],
+            },
+          ] as const,
+        editable: () => false,
+      }
+      assert.isUndefined(rowAt(lookup as never, target))
+      const sheets = yield* Ref.make(0)
+      const menus = yield* Ref.make(0)
+      const fibers = [
+        yield* longPress(lookup as never).pipe(
+          Stream.runForEach(() => Ref.update(sheets, n => n + 1)),
+          Effect.forkChild,
+        ),
+        yield* ownMenuLongPress.pipe(Stream.runDrain, Effect.forkChild),
+        yield* menuLongPress.pipe(
+          Stream.runForEach(() => Ref.update(menus, n => n + 1)),
+          Effect.forkChild,
+        ),
+      ]
+      yield* Effect.yieldNow
+      target.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, isPrimary: true, clientX: 10, clientY: 10 }))
+      yield* TestClock.adjust('600 millis')
+      for (const fiber of fibers) yield* Fiber.interrupt(fiber)
+      assert.strictEqual(yield* Ref.get(asked), 1, 'one contextmenu event')
+      assert.strictEqual(yield* Ref.get(sheets), 0, 'no row sheet')
+      assert.strictEqual(yield* Ref.get(menus), 0, 'no rail menu')
     }),
   )
 })

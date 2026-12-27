@@ -101,6 +101,7 @@ the lead at integration, from the builders' notes: a builder lists the rows it n
 | A multi-repo change set is read one repository at a time: `VcsSourceMultiRepo` lists each `root` to pass                         | DECIDED |
 | `vcs.snapshot` is a mutation (idempotent) that writes only notrecode's cache; `vcs.snapshot.release` drops one owner              | DECIDED |
 | A fork's head is trusted per head commit with `vcs.source.trust { confirm: true }`; a new push needs trusting again              | DECIDED |
-| `vcs.pullRequest.refs` writes only `refs/pr/*`; the workspace's default impl fails with `PullRequestProviderMissing`              | DECIDED |
+| `vcs.pullRequest.refs` writes only `refs/pr/*`; the workspace's default impl reads GitHub and GitLab with the installation's token (this machine's own git access first), and the GitHub plugin answers GitHub remotes through `gh` (2026-12-27) | DECIDED |
+| A narrow viewer nobody gave a file starts on the whole file tree; a wide one shows the tree beside the first unviewed file (owner, 2026-12-27) | DECIDED |
 | Navigation answers report (`note`, `hint`) instead of failing for a missing or untrusted server; source errors still fail         | DECIDED |
 | Viewer plugin id `code-viewer`, operations `viewer.*`, page commands `page.codeviewer.*`; a panel counts as open while its `viewer.watch` lives | DECIDED |

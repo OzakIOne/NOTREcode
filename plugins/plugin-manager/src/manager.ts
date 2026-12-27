@@ -619,7 +619,12 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         placement === 'local' || status !== 'enabled'
           ? loadingDiagnostics
           : [...loadingDiagnostics, `declares placement ${placement}; this notrecode runs it local (no ${placement} loader yet: plans/14 K6)`]
-      const diagnostics = revertedNote === undefined ? placed : [revertedNote, ...placed]
+      const fallback = known.kind === 'builtin' || status !== 'enabled' ? null : collected.active.importsFallback
+      const diagnostics = [
+        ...(revertedNote === undefined ? [] : [revertedNote]),
+        ...placed,
+        ...(fallback === null ? [] : [`${fallback.reason}. ${fallback.hint}`]),
+      ]
       const wanted = checked === 'all' ? stepsOf(known) : stepsOf(known).filter(step => step.optional !== true)
       const steps = status === 'enabled' && !(yield* CheckingOnboarding) ? yield* evaluate(collected, known.id, wanted, state) : []
       const missing = known.configured ? yield* unmet(collected, known, enabledSet(collected)) : []
@@ -899,7 +904,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     Effect.gen(function* () {
       const profile = file !== control.files.installation && file !== control.files.project
       const key = PersonSettings.changed({ catalog: control.catalog, profile, before, after })
-      const refused = key === undefined ? undefined : yield* PersonSettings.refusal(key)
+      const refused = key === undefined ? undefined : yield* PersonSettings.refusal(key, PersonSettings.asks(control.catalog, key))
       if (refused !== undefined) return yield* Store.failed(refused.message, refused.hint)
     })
 
@@ -1844,7 +1849,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       }
     })
 
-  const onboarding = (input: { readonly plugin?: string | undefined; readonly required?: boolean | undefined }) =>
+  const onboarding = (input: { readonly plugin?: string | undefined; readonly required?: boolean | undefined; readonly own?: boolean | undefined }) =>
     Effect.gen(function* () {
       const collected = yield* collectShared
       const groups: Array<{ readonly plugin: string; readonly steps: ReadonlyArray<OnboardingStep> }> = [
@@ -1856,7 +1861,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       // The first run asks only what a new installation can answer; a plugin's own setup asks all of its steps.
       const selected =
         input.plugin === undefined
-          ? groups.map(group => ({ ...group, steps: group.steps.filter(step => step.firstRun !== false) }))
+          ? groups.map(group => ({ ...group, steps: group.steps.filter(step => input.own === true || step.firstRun !== false) }))
           : groups.filter(group => group.plugin === input.plugin)
       const checked = input.required === true ? selected.map(group => ({ ...group, steps: group.steps.filter(step => step.optional !== true) })) : selected
       const state = yield* onboardingShared
@@ -2026,6 +2031,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     previewDocument: packs.packsPreview,
     install: packs.packsInstall,
     remove: input => packs.packsRemove(input),
+    previewRemove: input => packs.packsRemovePreview(input),
     installed: () => packs.packsInstalled,
     applied: name => Effect.map(packs.packsList, listed => listed.find(pack => pack.name === name)?.applied ?? false),
   })
@@ -2054,6 +2060,8 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     presetsList: presets.list,
     presetsPreview: presets.preview,
     presetsApply: presets.apply,
+    presetsLeave: presets.leave,
+    presetsActive: presets.active,
     presetsInstallPreview: presets.installPreview,
     presetsInstall: presets.install,
     onboarding,

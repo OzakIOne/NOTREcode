@@ -7,6 +7,7 @@ import { modelsInvoke } from '@notrecode/models/contracts'
 import { runsList, runsTimeline, type RunSummary, type TimelineEntry, RunStates } from '@notrecode/runs/contracts'
 import { type Migration, migrate } from '@notrecode/storage'
 import { type Message, messagesList } from '@notrecode/threads/contracts'
+import { MessagePages } from '@notrecode/threads/message-pages'
 import { Effect, Option, Schema, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { partKinds } from './history.ts'
@@ -92,15 +93,17 @@ const countsOf = (calls: ReadonlyArray<Call>): TurnCounts => {
   let otherCalls = 0
   for (const call of calls) {
     const tool = call.tool.toLowerCase()
+    // A change that failed or was refused left the file as it was.
+    const changed = call.isError !== true
     const path = Option.getOrUndefined(Option.map(decodePath(call.input), input => input.path))
     if (tool === 'shell.run') {
       commands++
       if (call.isError === true) failedCommands++
     } else if (tool === 'fs.edit' || tool === 'fs.write') {
-      if (path !== undefined) edited.add(path)
-    } else if (tool === 'fs.applypatch')
-      for (const file of Option.match(decodePatch(call.input), { onNone: () => [], onSome: input => patchedFiles(input.patch) })) edited.add(file)
-    else if (tool === 'fs.read') {
+      if (changed && path !== undefined) edited.add(path)
+    } else if (tool === 'fs.applypatch') {
+      for (const file of Option.match(decodePatch(call.input), { onNone: () => [], onSome: input => patchedFiles(input.patch) })) if (changed) edited.add(file)
+    } else if (tool === 'fs.read') {
       if (path !== undefined) read.add(path)
     } else if (tool === 'fs.grep' || tool === 'fs.glob' || tool === 'web.search' || tool === 'tools.search') searches++
     else otherCalls++
@@ -213,8 +216,12 @@ export const turnSummaryContributions = Effect.fn('turn summary contributions')(
         ...(asked === undefined ? { limit: input.limit ?? 20 } : { runIds: asked, limit: asked.length }),
       })
       if (selected.length === 0) return []
-      const page = yield* kernel.invoke(messagesList, { thread: input.threadId, order: 'desc', limit: 500 })
-      const calls = callsByRun(page.messages.toReversed())
+      // Only what these turns posted, however far back they are: the thread's other messages are never read.
+      const messages = yield* MessagePages.whole(page => kernel.invoke(messagesList, page), {
+        query: { thread: input.threadId, runIds: selected.map(run => run.runId) },
+        why: "a turn's line counts everything that turn did",
+      })
+      const calls = callsByRun(messages)
       return yield* Effect.forEach(selected, run =>
         Effect.map(kernel.invoke(runsTimeline, { runId: run.runId }), timeline => ({
           run,

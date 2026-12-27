@@ -15,12 +15,13 @@
     "@notrecode/kernel": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/tools-core": "workspace:*",
+    "@notrecode/web-tools": "workspace:*",
     "effect": "catalog:"
   },
   "notrecode": {
     "id": "tweet-context",
     "name": "Tweet context",
-    "description": "tweets.context (a public X post with its photos, quote, same-author thread and sampled video frames) and animations.frames (the timing and key frames of a local video or GIF), with images stored as artifacts for vision models.",
+    "description": "tweets.context (a public X post with its photos, quote, same-author thread and sampled video frames), animations.save (the video a public web page holds, saved as an artifact) and animations.frames (the timing and key frames of a local video, GIF or saved video), with images stored as artifacts for vision models.",
     "capabilities": {
       "operations": [
         "tweets.*",

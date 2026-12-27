@@ -12,7 +12,7 @@ const searching: Model = {
   focus: 'sidebar',
   sidebar: { index: 0, searching: true, query: { text: 'se', caret: 2 }, hits: [], archived: false, purging: null },
 }
-const said: Msg = { _tag: 'SearchHits', query: 'se', hits: [], notSearched: ['beginnings of words in messages (type three letters)'] }
+const said: Msg = { _tag: 'SearchHits', query: 'se', asked: 0, hits: [], notSearched: ['beginnings of words in messages (type three letters)'] }
 
 const typed = (model: Model, input: ReturnType<typeof charInput>) =>
   makeInputDecoder()(input).reduce((held, event) => step(held, { _tag: 'Input', event }, []).model, model)
@@ -28,8 +28,8 @@ describe('the sidebar search', () => {
 
   it('says that search is still being prepared, until an answer no longer does', () => {
     const note = 'Still preparing search; older messages may take a moment'
-    const { model } = step(searching, { _tag: 'SearchHits', query: 'se', hits: [], note }, [])
+    const { model } = step(searching, { _tag: 'SearchHits', query: 'se', asked: 0, hits: [], note }, [])
     assert.strictEqual(model.notice, note)
-    assert.strictEqual(step(model, { _tag: 'SearchHits', query: 'se', hits: [] }, []).model.notice, '')
+    assert.strictEqual(step(model, { _tag: 'SearchHits', query: 'se', asked: 0, hits: [] }, []).model.notice, '')
   })
 })

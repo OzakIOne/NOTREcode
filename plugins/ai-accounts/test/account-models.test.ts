@@ -154,6 +154,17 @@ describe('accounts.models', () => {
       assert.strictEqual(agent._tag, 'OperationDenied')
       assert.match(agent._tag === 'OperationDenied' ? agent.reason : '', /accounts\.models/)
 
+      const relayed = yield* Effect.flip(
+        kernel.invoke(accountsModels, { account: 'work' }).pipe(
+          Effect.provideService(CurrentInvocation, {
+            participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } },
+            scope: {},
+            correlationId: 'relayed',
+          }),
+        ),
+      )
+      assert.strictEqual(relayed._tag, 'OperationDenied')
+
       const guest = yield* Effect.flip(
         kernel.invoke(accountsModels, { account: 'work' }).pipe(Effect.provideService(CallerGrant, new Set(['accounts.status']))),
       )

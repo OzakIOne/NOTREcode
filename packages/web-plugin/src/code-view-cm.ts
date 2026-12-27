@@ -61,6 +61,10 @@ export interface CodeDoc {
   readonly collapse: boolean
   /** Files over this many bytes stay plain text (the code viewer's `highlightMaxBytes`). */
   readonly highlightMax: number
+  /** The phone head's row height in px; code and diff rows, the hunk header and the fade read from this. */
+  readonly rowHeight?: number
+  /** One file shown as text, not a diff (the viewer's `File` source): the phone density keeps it scrolling sideways. */
+  readonly plain?: boolean
 }
 
 export interface CodeCallbacks {
@@ -131,7 +135,7 @@ const foldByIndent = foldService.of((state, lineStart) => {
 const mix = (token: string, percent: number) => `color-mix(in srgb, var(--notre-color-${token}) ${percent}%, transparent)`
 const theme = EditorView.theme({
   '&': { height: '100%', color: 'var(--notre-color-fg)', backgroundColor: 'var(--notre-color-bg-code)', fontSize: 'inherit' },
-  '.cm-scroller': { fontFamily: 'inherit', lineHeight: '1.55' },
+  '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'var(--code-view-row-height, 1.55)' },
   '.cm-content': { caretColor: 'var(--notre-color-fg)' },
   '.cm-gutters': { backgroundColor: 'var(--notre-color-bg-code)', color: 'var(--notre-color-fg-subtle)', border: 'none' },
   '.cm-activeLine': { backgroundColor: 'transparent' },
@@ -164,6 +168,38 @@ const theme = EditorView.theme({
   '&.cm-soleSide.cm-side-base .cm-changedLine': { backgroundColor: mix('danger', 7) },
   'ins.cm-insertedLine, del.cm-deletedLine, del': { textDecoration: 'none', backgroundColor: 'transparent' },
   '.cm-changeGutter': { width: '3px' },
+  // The phone density (the viewer's phone head passes a row height): stronger diff tints, still readable in both
+  // schemes; the merge gutter keeps its 2 px bar beside the tint.
+  '&.cm-phoneDensity .cm-changedLine': { backgroundColor: mix('success', 20) },
+  '&.cm-phoneDensity.cm-side-base .cm-changedLine': { backgroundColor: mix('danger', 20) },
+  '&.cm-phoneDensity .cm-deletedChunk': { backgroundColor: 'transparent' },
+  '&.cm-phoneDensity .cm-deletedChunk .cm-deletedLine': { backgroundColor: mix('danger', 20) },
+  // A touched name keeps its own mark; its changed line keeps the red or green that says what happened to it.
+  '&.cm-phoneDensity .cm-changedLine.cm-spotLine': { boxShadow: 'none' },
+  '&.cm-phoneDensity.cm-soleSide .cm-changedLine': { backgroundColor: mix('success', 7) },
+  '&.cm-phoneDensity.cm-soleSide.cm-side-base .cm-changedLine': { backgroundColor: mix('danger', 7) },
+  '&.cm-phoneDensity.cm-side-head .cm-changedText, &.cm-phoneDensity.cm-side-head ins.cm-insertedLine .cm-changedText': {
+    background: mix('success', 40),
+    textDecoration: 'none',
+  },
+  '&.cm-phoneDensity.cm-side-base .cm-changedText, &.cm-phoneDensity .cm-deletedChunk .cm-deletedText': {
+    background: mix('danger', 40),
+    textDecoration: 'none',
+  },
+  '&.cm-phoneDensity .cm-line.cm-wholeChange .cm-changedText, &.cm-phoneDensity .cm-deletedChunk.cm-wholeChange .cm-deletedText': {
+    background: 'none',
+  },
+  // The phone diff wraps: a continuation hangs two characters past the line's own indent, else past the text's left edge; the sign
+  // and the number stay on the first row, and the tint covers the whole block.
+  '&.cm-phoneDiff .cm-line': {
+    paddingInlineStart: 'calc(18px + 2ch + var(--code-view-indent, 0ch))',
+    textIndent: 'calc(-2ch - var(--code-view-indent, 0ch))',
+  },
+  '&.cm-phoneDiff .cm-deletedChunk .cm-deletedLine': {
+    paddingInlineStart: 'calc(18px + 2ch + var(--code-view-indent, 0ch))',
+    textIndent: 'calc(-2ch - var(--code-view-indent, 0ch))',
+  },
+  '&.cm-phoneDiff .cm-changedLine::before, &.cm-phoneDiff .cm-deletedChunk .cm-deletedLine::before': { top: '0' },
   '.cm-panels': { backgroundColor: 'var(--notre-color-bg-raised)', color: 'var(--notre-color-fg)', borderColor: 'var(--notre-color-border)' },
   '.cm-searchMatch': { backgroundColor: 'var(--notre-color-warning-subtle)' },
   '.cm-searchMatch-selected': { backgroundColor: 'var(--notre-color-accent-subtle)' },
@@ -178,8 +214,8 @@ const theme = EditorView.theme({
     top: '0',
     zIndex: '2',
     paddingInlineStart: '18px',
-    backgroundColor: 'var(--notre-color-info-subtle)',
-    color: 'var(--notre-color-info-ink)',
+    backgroundColor: 'var(--code-view-hunk-bg, var(--notre-color-info-subtle))',
+    color: 'var(--code-view-hunk-fg, var(--notre-color-info-ink))',
     whiteSpace: 'pre',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -199,7 +235,7 @@ const theme = EditorView.theme({
     position: 'absolute',
     insetBlock: '0',
     insetInlineEnd: '0',
-    width: '28px',
+    width: 'var(--code-view-fade-width, 28px)',
     pointerEvents: 'none',
     background: 'linear-gradient(to right, transparent, var(--notre-color-bg-code))',
     zIndex: '3',
@@ -218,6 +254,105 @@ const marks = StateField.define<DecorationSet>({
 })
 const commentLine = Decoration.line({ class: 'cm-commentedLine', attributes: { 'data-code-comment-line': '' } })
 
+/** Whether the editor's content really runs past its visible right edge: a subpixel rounding is not an overflow. */
+export const overflowsRight = (scroll: { readonly clientWidth: number; readonly scrollWidth: number; readonly scrollLeft: number }) =>
+  scroll.clientWidth > 0 && scroll.scrollWidth - scroll.scrollLeft - scroll.clientWidth > 1
+
+/** The phone head's reading density: the row height it passes for code and diff rows, the 13 px text and the quiet chrome. */
+const phoneDensity = (rowHeight: number): Extension =>
+  EditorView.editorAttributes.of({
+    class: 'cm-phoneDensity',
+    style: `font-size: var(--notre-text-sm); --code-view-row-height: ${rowHeight}px; --code-view-hunk-bg: var(--notre-color-bg-code); --code-view-hunk-fg: var(--notre-color-fg-muted); --code-view-fade-width: 12px`,
+  })
+
+/** Spaces at a line's start when counting them is cheap (spaces only, no tab): a continuation starts under them. */
+const wrapIndent = (text: string): number => {
+  const spaces = /^ */u.exec(text)?.[0].length ?? 0
+  if (spaces === 0 || spaces >= text.length || text.charAt(spaces) === '\t') return 0
+  return spaces
+}
+
+const indentDecorations = new Map<number, Decoration>()
+const indentLine = (indent: number): Decoration => {
+  let decoration = indentDecorations.get(indent)
+  if (decoration === undefined) {
+    decoration = Decoration.line({ attributes: { style: `--code-view-indent:${indent}ch` } })
+    indentDecorations.set(indent, decoration)
+  }
+  return decoration
+}
+
+/** Under the phone diff's wrap, a line with a cheap indent wraps under it; any other starts its continuations at the text's left edge. */
+const hangingIndent = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet
+    constructor(view: EditorView) {
+      this.decorations = this.build(view)
+    }
+    update(update: ViewUpdate) {
+      if (update.docChanged || update.viewportChanged) this.decorations = this.build(update.view)
+    }
+    build(view: EditorView): DecorationSet {
+      const ranges: Array<Range<Decoration>> = []
+      let through = 0
+      for (const visible of view.visibleRanges) {
+        const first = view.state.doc.lineAt(visible.from).number
+        const last = view.state.doc.lineAt(visible.to).number
+        for (let number = Math.max(first, through + 1); number <= last; number++) {
+          const line = view.state.doc.line(number)
+          const indent = wrapIndent(line.text)
+          if (indent > 0) ranges.push(indentLine(indent).range(line.from))
+        }
+        through = Math.max(through, last)
+      }
+      return Decoration.set(ranges, true)
+    }
+  },
+  { decorations: plugin => plugin.decorations },
+)
+
+/** A deleted chunk is a widget, not document lines: its lines get the same hanging indent, and its old-line numbers stay on their first row. */
+const deletedWrap = ViewPlugin.fromClass(
+  class {
+    constructor(view: EditorView) {
+      this.measure(view)
+    }
+    update(update: ViewUpdate) {
+      if (update.docChanged || update.viewportChanged || update.geometryChanged) this.measure(update.view)
+    }
+    measure(view: EditorView) {
+      view.requestMeasure({
+        read: view => {
+          const chunks = [...view.contentDOM.querySelectorAll<HTMLElement>('.cm-deletedChunk')].filter(chunk => chunk.querySelector('.cm-deletedLine') !== null)
+          const columns = [...view.dom.querySelectorAll<HTMLElement>('.cm-oldNumbers')]
+          return chunks.map((chunk, index) => ({
+            lines: [...chunk.querySelectorAll<HTMLElement>('.cm-deletedLine')].map(line => ({
+              line,
+              indent: wrapIndent(line.textContent ?? ''),
+              height: line.getBoundingClientRect().height,
+            })),
+            numbers: [...(columns[index]?.children ?? [])].filter((row): row is HTMLElement => row instanceof HTMLElement),
+          }))
+        },
+        write: measured => {
+          for (const { lines, numbers } of measured)
+            lines.forEach(({ line, indent, height }, index) => {
+              if (indent > 0) line.style.setProperty('--code-view-indent', `${indent}ch`)
+              else line.style.removeProperty('--code-view-indent')
+              const row = numbers[index]
+              if (row === undefined) return
+              if (height > 0) row.style.height = `${height}px`
+              else row.style.removeProperty('height')
+            })
+        },
+      })
+    }
+  },
+)
+
+/** The phone diff: lines wrap (`EditorView.lineWrapping`), the hanging indent marks indented lines, deleted chunks follow. */
+const phoneDiff: Extension = [EditorView.lineWrapping, EditorView.editorAttributes.of({ class: 'cm-phoneDiff' }), hangingIndent, deletedWrap]
+
 /** Flags an editor whose longest line runs past its right edge, for the fade. */
 const overflowFade = ViewPlugin.fromClass(
   class {
@@ -230,7 +365,7 @@ const overflowFade = ViewPlugin.fromClass(
     }
     check() {
       this.view.requestMeasure({
-        read: view => view.scrollDOM.scrollLeft + view.scrollDOM.clientWidth < view.scrollDOM.scrollWidth - 1,
+        read: view => overflowsRight(view.scrollDOM),
         write: (over, view) => view.dom.classList.toggle('cm-overflowRight', over),
       })
     }
@@ -566,6 +701,8 @@ export const mountCode = (parent: HTMLElement, doc: CodeDoc, callbacks: CodeCall
   const collapseUnchanged = doc.collapse ? collapsed : undefined
   const sideClass = (side: 'base' | 'head') => EditorView.editorAttributes.of({ class: `cm-side-${side}` })
   const soleSide = EditorView.editorAttributes.of({ class: 'cm-soleSide' })
+  const density: ReadonlyArray<Extension> =
+    doc.rowHeight === undefined ? [] : doc.plain === true ? [phoneDensity(doc.rowHeight)] : [phoneDensity(doc.rowHeight), phoneDiff]
   if (doc.base !== null && doc.head !== null) {
     const a = textOf(doc.base)
     const b = textOf(doc.head)
@@ -573,8 +710,8 @@ export const mountCode = (parent: HTMLElement, doc: CodeDoc, callbacks: CodeCall
     const hunks = hunksOf(chunks, a, b)
     if (doc.layout === 'split') {
       merge = new MergeView({
-        a: { doc: a, extensions: [base, sideClass('base'), diffMarks(chunks, hunks, 'base', a), events('base', parent, callbacks)] },
-        b: { doc: b, extensions: [base, sideClass('head'), diffMarks(chunks, hunks, 'head', b), events('head', parent, callbacks)] },
+        a: { doc: a, extensions: [base, sideClass('base'), diffMarks(chunks, hunks, 'base', a), events('base', parent, callbacks), ...density] },
+        b: { doc: b, extensions: [base, sideClass('head'), diffMarks(chunks, hunks, 'head', b), events('head', parent, callbacks), ...density] },
         parent,
         highlightChanges: true,
         gutter: true,
@@ -598,6 +735,7 @@ export const mountCode = (parent: HTMLElement, doc: CodeDoc, callbacks: CodeCall
         diffMarks(chunks, hunks, 'head', b),
         wholeDeletions(chunks, a),
         events('head', parent, callbacks),
+        ...density,
       ]
       editors.push({ side: 'head', view: new EditorView({ parent, state: EditorState.create({ doc: b, extensions }) }) })
     }
@@ -610,7 +748,7 @@ export const mountCode = (parent: HTMLElement, doc: CodeDoc, callbacks: CodeCall
       side,
       view: new EditorView({
         parent,
-        state: EditorState.create({ doc: text, extensions: [base, sideClass(side), soleSide, changed, events(side, parent, callbacks)] }),
+        state: EditorState.create({ doc: text, extensions: [base, sideClass(side), soleSide, changed, events(side, parent, callbacks), ...density] }),
       }),
     })
   }

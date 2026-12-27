@@ -5,11 +5,13 @@ import { contribute } from '@notrecode/kernel/contribution'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { type Thread, type ThreadsEvent, threadsList, threadsWatch } from '@notrecode/threads/contracts'
+import { type Thread, type ThreadsEvent, ThreadNotFound, threadsList, threadsRename, threadsWatch } from '@notrecode/threads/contracts'
 import { type Authenticated, layerStaticTokens, serve } from '@notrecode/transport'
 import { connect } from '@notrecode/transport/client'
 import { KernelClient } from '@notrecode/web-plugin/client'
-import { Effect, Ref, Stream } from 'effect'
+import { Deferred, Effect, Fiber, Queue, Ref, Stream } from 'effect'
+import { ThreadGuesses } from '@notrecode/web-plugin/thread-guesses'
+import { runThreadAct } from '../src/web/shell/thread-tab-acts.ts'
 import { threadListChanges } from '../src/web/shell/thread-titles.ts'
 
 /**
@@ -68,6 +70,39 @@ const start = (events: ReadonlyArray<ThreadsEvent> = turnEvents) =>
     return { client, listed, watchedLimits }
   })
 
+/** A page whose `threads.rename` waits for the test's answer and whose watch sends the test's `events`, with the shell's titles as they come. */
+const renaming = Effect.gen(function* () {
+  const answer = yield* Deferred.make<Thread, ThreadNotFound>()
+  const events = yield* Queue.unbounded<ThreadsEvent>()
+  const plugin = definePlugin({
+    id: 'thread-titles-rename-fixture',
+    version: '1.0.0',
+    operations: [threadsRename, threadsWatch],
+    setup: Effect.succeed([
+      contribute(threadsRename).impl({ name: 'impl', run: () => Deferred.await(answer) }),
+      contribute(threadsWatch).impl({
+        name: 'impl',
+        run: () =>
+          Stream.concat(Stream.make({ _tag: 'Snapshot', threads: [thread('a', 'Alpha', 20), thread('b', 'Beta', 10)] } as const), Stream.fromQueue(events)),
+      }),
+    ]),
+  })
+  const kernel = yield* makeKernel([plugin])
+  const server = yield* serve({ expose: [threadsRename.id, threadsWatch.id], port: 0 }).pipe(
+    Effect.provideService(Kernel, kernel),
+    Effect.provide(layerStaticTokens(new Map([['alice-token', owner]]))),
+  )
+  const client = KernelClient.of(yield* connect(server.wsUrl, { token: 'alice-token' }))
+  const seen = yield* Queue.unbounded<ReadonlyArray<string> | string>()
+  yield* threadListChanges.pipe(
+    Stream.runForEach(message => Queue.offer(seen, message._tag === 'ReceivedThreadTitles' ? message.threads.map(each => each.title) : message._tag)),
+    Effect.provideService(KernelClient, client),
+    Effect.forkScoped,
+  )
+
+  return { answer, client, events, seen }
+})
+
 describe('the shell thread titles', () => {
   it.layer(NodeSocket.layerWebSocketConstructor, { excludeTestServices: true })(it => {
     it.effect('apply the watch events in place and never read threads.list', () =>
@@ -122,6 +157,86 @@ describe('the shell thread titles', () => {
         yield* threadListChanges.pipe(Stream.take(1), Stream.runDrain, Effect.provideService(KernelClient, KernelClient.of(client)))
         const limits = yield* Ref.get(watchedLimits)
         assert.isTrue(limits.length === 1 && limits[0] !== undefined && limits[0] <= 30, `watched with ${JSON.stringify(limits)}`)
+      }),
+    )
+
+    // Fault: taking the new title from the watch only: it then waits for the server's answer and the feed's event.
+    it.effect('a tab renamed on this page shows its title before threads.rename answers, and keeps it when it does', () =>
+      Effect.gen(function* () {
+        const { answer, client, seen } = yield* renaming
+        assert.deepStrictEqual(yield* Queue.take(seen), ['Alpha', 'Beta'])
+        const acting = yield* runThreadAct({ client, threadId: 'b', act: { _tag: 'Rename', title: 'Ship it' } }).pipe(Effect.forkScoped)
+        assert.deepStrictEqual(yield* Queue.take(seen), ['Alpha', 'Ship it'])
+        assert.isUndefined(acting.pollUnsafe(), 'threads.rename has not answered yet')
+        yield* Deferred.succeed(answer, thread('b', 'Ship it', 30))
+        yield* Fiber.join(acting)
+        // The page's next change shows what the titles kept: no feed event ever came for the rename.
+        yield* ThreadGuesses.during({ guess: { _tag: 'Renamed', threadId: 'a', title: 'Second' }, write: Effect.never }).pipe(Effect.forkScoped)
+        assert.deepStrictEqual(yield* Queue.take(seen), ['Second', 'Ship it'])
+      }),
+    )
+
+    // Fault: dropping the guess without drawing the titles again, so a refused rename stays on the tab.
+    it.effect('a refused rename puts the old title back', () =>
+      Effect.gen(function* () {
+        const { answer, client, seen } = yield* renaming
+        yield* Queue.take(seen)
+        const acting = yield* runThreadAct({ client, threadId: 'b', act: { _tag: 'Rename', title: 'Ship it' } }).pipe(Effect.forkScoped)
+        assert.deepStrictEqual(yield* Queue.take(seen), ['Alpha', 'Ship it'])
+        yield* Deferred.fail(answer, new ThreadNotFound({ thread: 'b', hint: 'List the threads with threads.list.' }))
+        yield* Fiber.join(acting)
+        assert.deepStrictEqual(yield* Queue.take(seen), ['Alpha', 'Beta'])
+      }),
+    )
+
+    // Fault: drawing a rename whose thread has no row as one older than the page, also when the server took the thread
+    // away: its title is back while the rename is in flight, and stays once it answers.
+    it.effect('a thread taken away while its rename is in flight stays out of the titles', () =>
+      Effect.gen(function* () {
+        const { answer, client, events, seen } = yield* renaming
+        yield* Queue.take(seen)
+        const acting = yield* runThreadAct({ client, threadId: 'b', act: { _tag: 'Rename', title: 'Ship it' } }).pipe(Effect.forkScoped)
+        assert.deepStrictEqual(yield* Queue.take(seen), ['Alpha', 'Ship it'])
+        yield* Queue.offer(events, { _tag: 'Removed', thread: 'b' })
+        assert.deepStrictEqual(yield* Queue.take(seen), ['Alpha'])
+        assert.strictEqual(yield* Queue.take(seen), 'ThreadLeftList')
+        yield* Deferred.succeed(answer, thread('b', 'Ship it', 30))
+        yield* Fiber.join(acting)
+        // The page's next change shows what the titles kept.
+        yield* ThreadGuesses.during({ guess: { _tag: 'Renamed', threadId: 'a', title: 'Second' }, write: Effect.never }).pipe(Effect.forkScoped)
+        assert.deepStrictEqual(yield* Queue.take(seen), ['Second'])
+      }),
+    )
+
+    // Fault: telling the feed nothing of an archive the server took: the rename still in flight then reads as one of a
+    // thread older than the page, and its title is back until the feed's own removal arrives.
+    it.effect('a thread archived here while its rename is in flight stays out of the titles', () =>
+      Effect.gen(function* () {
+        const { client, seen } = yield* renaming
+        yield* Queue.take(seen)
+        yield* runThreadAct({ client, threadId: 'b', act: { _tag: 'Rename', title: 'Ship it' } }).pipe(Effect.forkScoped)
+        assert.deepStrictEqual(yield* Queue.take(seen), ['Alpha', 'Ship it'])
+        yield* ThreadGuesses.during({ guess: { _tag: 'Archived', threadId: 'b' }, write: Effect.succeed(40), at: at => at })
+        assert.deepStrictEqual(yield* Queue.take(seen), ['Alpha'])
+        yield* ThreadGuesses.during({ guess: { _tag: 'Renamed', threadId: 'a', title: 'Second' }, write: Effect.never }).pipe(Effect.forkScoped)
+        assert.deepStrictEqual(yield* Queue.take(seen), ['Second'])
+      }),
+    )
+
+    // Fault: closing the thread's tab at the press: a refused archive would have closed it for nothing.
+    it.effect('an archive in flight hides the title and closes no tab', () =>
+      Effect.gen(function* () {
+        const { seen } = yield* renaming
+        yield* Queue.take(seen)
+        const gate = yield* Deferred.make<void, string>()
+        const archiving = yield* ThreadGuesses.during({ guess: { _tag: 'Archived', threadId: 'a' }, write: Deferred.await(gate) }).pipe(
+          Effect.exit,
+          Effect.forkScoped,
+        )
+        assert.deepStrictEqual(yield* Queue.take(seen), ['Beta'])
+        yield* Deferred.fail(gate, 'offline')
+        yield* Fiber.join(archiving)
+        assert.deepStrictEqual(yield* Queue.take(seen), ['Alpha', 'Beta'], 'no ThreadLeftList came in between')
       }),
     )
   })

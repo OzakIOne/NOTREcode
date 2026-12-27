@@ -1,10 +1,14 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
+import { SqliteClient } from '@effect/sql-sqlite-node'
 import { assert, describe, it } from '@effect/vitest'
 import { agentRun } from '@notrecode/agent-loop'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { runsGet, runsTimeline } from '@notrecode/runs'
-import { Effect, Option, type Scope } from 'effect'
+import { migrate } from '@notrecode/storage'
+import { Effect, FileSystem, Option, type Scope } from 'effect'
+import { SqlClient } from 'effect/sql'
 import { reviewsAccept, reviewsList } from '../src/index.ts'
+import { makeReviewStore, reviewMigrations } from '../src/store.ts'
 import { messagesOf, scratch, session, startThread, untilState } from './harness.ts'
 
 const live = <A, E>(name: string, body: () => Effect.Effect<A, E, Scope.Scope | NodeServices.NodeServices>, timeout?: number) =>
@@ -74,4 +78,78 @@ describe('a review held across a restart', () => {
     })
 
   live('the parked turn resumes on the same home when the review is accepted, and completes once', restart, slow)
+})
+
+describe('a store from migration 005', () => {
+  live('opens with project null and reads its new summary fields as null', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const fs = yield* FileSystem.FileSystem
+      const filename = `${dirs.home}/data/notrecode.sqlite`
+      yield* fs.makeDirectory(`${dirs.home}/data`, { recursive: true })
+      const legacyDoc = JSON.stringify({
+        id: 'legacy-1',
+        runId: 'legacy-run',
+        threadId: 'legacy-thread',
+        agent: 'builder',
+        mode: 'human',
+        status: 'pending',
+        round: 1,
+        createdAt: 1,
+        decidedAt: null,
+        decidedBy: null,
+        note: null,
+        summary: 'Old review.',
+        changes: {
+          source: 'jj',
+          truncated: false,
+          files: [{ path: 'a.txt', oldPath: null, status: 'modified', additions: 4, deletions: 2, binary: false, hunks: [] }],
+        },
+        commands: [{ command: 'vitest run', isTest: true, exitCode: 0 }],
+        comments: [],
+        reviewer: null,
+        agentVerdict: null,
+        integration: null,
+      })
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* migrate({ plugin: 'reviews', migrations: reviewMigrations.slice(0, 5) })
+        yield* sql`INSERT INTO reviews (id, run_id, thread_id, status, created_at, undelivered, reviewer_thread, doc)
+          VALUES (${'legacy-1'}, ${'legacy-run'}, ${'legacy-thread'}, ${'pending'}, ${1}, ${0}, ${null}, ${legacyDoc})`
+        const store = yield* makeReviewStore
+        const found = yield* store.find('legacy-1')
+        assert.isTrue(Option.isSome(found))
+        const legacy = Option.getOrThrow(found)
+        assert.isNull(legacy.project, 'the migration records a null project on an older review')
+        yield* store.save({ ...legacy, id: 'kept-1', runId: 'kept-run', threadId: 'kept-thread', project: 'kept' })
+      }).pipe(Effect.provide(SqliteClient.layer({ filename, busyTimeout: '5 seconds' })))
+
+      // Opening the store again, and running the migration step a second time, leaves the new row and its project alone.
+      yield* Effect.gen(function* () {
+        const store = yield* makeReviewStore
+        const migration = reviewMigrations.find(step => step.id.startsWith('006'))
+        if (migration === undefined) return yield* Effect.die('no 006 migration')
+        yield* migration.run
+        const kept = yield* store.find('kept-1')
+        assert.isTrue(Option.isSome(kept))
+        assert.strictEqual(Option.getOrThrow(kept).project, 'kept')
+      }).pipe(Effect.provide(SqliteClient.layer({ filename, busyTimeout: '5 seconds' })))
+
+      yield* session(
+        { home: dirs.home, workspace: dirs.workspace, reviews: { mode: 'human' }, turns: [] },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const [summary] = yield* kernel.invoke(reviewsList, { threadId: 'legacy-thread' })
+          if (summary === undefined) return yield* Effect.die('no legacy review listed')
+          assert.isNull(summary.project)
+          assert.strictEqual(summary.files, 1)
+          assert.isNull(summary.additions, 'an older review reads null, never a made-up 0')
+          assert.isNull(summary.deletions, 'an older review reads null, never a made-up 0')
+          assert.isNull(summary.tests, 'an older review reads null, never a made-up 0')
+          assert.isNull(summary.decidedAt)
+          assert.isNull(summary.decidedBy)
+        }),
+      )
+    }),
+  )
 })

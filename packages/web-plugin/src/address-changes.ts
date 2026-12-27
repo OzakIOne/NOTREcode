@@ -7,14 +7,21 @@ import { Stream } from 'effect'
 export const urlRestoredEvent = 'notrecode:url-restored'
 
 /**
- * The address bar changed under the page: Back, Forward, or a view's parameters put back as it shows again. Empty
- * outside a browser (a test, a worker).
+ * How the address bar changed under the page: `traversed` for Back or Forward (a `popstate`), `restored` for a view
+ * putting a stashed address back as it shows again (a `replaceState`, which fires no `popstate`). A view that must tell
+ * "the person went back" from "another view wrote the address" reads this one, not `addressChanges`. Empty outside a
+ * browser (a test, a worker).
  */
-export const addressChanges: Stream.Stream<void> = Stream.suspend(() =>
+export type AddressChange = 'traversed' | 'restored'
+
+export const addressMoves: Stream.Stream<AddressChange> = Stream.suspend(() =>
   typeof globalThis.window === 'undefined'
     ? Stream.empty
     : Stream.merge(
-        Stream.fromEventListener<PopStateEvent>(globalThis.window, 'popstate'),
-        Stream.fromEventListener<Event>(globalThis.window, urlRestoredEvent),
-      ).pipe(Stream.map(() => undefined)),
+        Stream.fromEventListener<PopStateEvent>(globalThis.window, 'popstate').pipe(Stream.map(() => 'traversed' as const)),
+        Stream.fromEventListener<Event>(globalThis.window, urlRestoredEvent).pipe(Stream.map(() => 'restored' as const)),
+      ),
 )
+
+/** The same, as one "read the address again": what a view that acts on any change needs. */
+export const addressChanges: Stream.Stream<void> = addressMoves.pipe(Stream.map(() => undefined))

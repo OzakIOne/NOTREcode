@@ -32,3 +32,19 @@ export const human = (id: string, options: CallerOptions = {}): Invocation => in
 
 /** An agent calling, on behalf of the person whose turn it runs when the test needs a delegation chain. */
 export const agent = (id: string, options: CallerOptions = {}): Invocation => invocationOf(id, 'agent', options)
+
+/**
+ * Every kind of caller a decision of `person` must refuse: an agent, a client that calls for them over MCP, a plan's step,
+ * a trigger, a plugin that runs apart, and a guest.
+ */
+export const callersBesides = (person: string): ReadonlyArray<Participant> => {
+  const onBehalfOf: Participant = { id: person, kind: 'human' }
+  return [
+    { id: 'agent:coder', kind: 'agent' },
+    { id: 'mcp:claude-code', kind: 'mcp', onBehalfOf },
+    { id: 'plan:p1', kind: 'automation', onBehalfOf },
+    { id: 'trigger:t1', kind: 'automation' },
+    { id: 'some-plugin', kind: 'service', onBehalfOf },
+    { id: 'guest:inv_demo:1', kind: 'human' },
+  ]
+}

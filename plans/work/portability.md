@@ -1,3 +1,11 @@
+---
+work: plan
+id: smxzc8at
+workstream: rcjhw814
+short: Portability
+audience: internal
+---
+
 # Portability: the whole setup in one export, round-tripped and diffable
 
 Owner, 2026-12-06: "easy export of the current config/profile". Golden rule 5: the whole configuration, one plugin's or

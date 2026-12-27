@@ -151,7 +151,7 @@ export const MissingWorkspaceNoDeps = Def.make({
         .children(
           h.span
             .class(styles.text)
-            .children(`This thread's workspace folder is gone (${model.missing}): its files, changes and history are out of reach until it has one.`),
+            .children(`This thread's workspace folder is gone (${model.missing}): its files and changes are out of reach until it has one.`),
           h.button
             .attr('type', 'button')
             .attr('data-missing-workspace', 'recreate')

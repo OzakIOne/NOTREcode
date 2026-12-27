@@ -23,9 +23,12 @@ import {
 } from '@notrecode/threads/follow-contracts'
 import { type ThreadFacts, threadsFacts } from '../facts-contracts.ts'
 import { ThreadTitles } from '../titles.ts'
+import { ModelChanges } from '../model-changes.ts'
 import { loadChunk } from '@notrecode/web-plugin/chunk-load'
 import { Mentions } from '@notrecode/runtime-contracts/mention-tokens'
-import { changeSignals } from '@notrecode/web-plugin/change-signals'
+import { changeEvents, changeSignals } from '@notrecode/web-plugin/change-signals'
+import { watchOf } from '@notrecode/web-plugin/followed-watch'
+import { composerRequest } from '@notrecode/web-plugin/composer-requests'
 import { composerSeat } from '@notrecode/web-plugin/composer-route'
 import { CopiedFile, CopiedMessage } from '@notrecode/web-plugin/copied-message'
 import {
@@ -56,13 +59,14 @@ import { scopedId } from '@notrecode/web-plugin/id-scope'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { threadStarts } from '@notrecode/web-plugin/thread-starts'
 import { toasts } from '@notrecode/web-plugin/toast'
-import { Connection, KernelClient } from '@notrecode/web-plugin/client'
+import { KernelClient } from '@notrecode/web-plugin/client'
 import { Intent } from '@notrecode/web-plugin/client'
 import { HostCall } from '@notrecode/web-plugin/host-call'
 import { FleetLink, fleetLink } from '@notrecode/web-plugin/fleet-link'
 import { ThreadRow } from '@notrecode/threads/thread-row'
 import { ThreadAccess, ThreadRights } from '@notrecode/threads/web/thread-rights'
 import { pageRegistry } from '@notrecode/web-plugin/page-registry'
+import { PaletteCommand } from '@notrecode/web-plugin/palette-command'
 import { ToolViews } from '@notrecode/runtime-contracts/tool-view'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import {
@@ -94,25 +98,43 @@ import { AddMachineDraft, emptyMachineDraft } from '@notrecode/web-plugin/add-ma
 import { CloneDraft, emptyCloneDraft } from '@notrecode/threads/web/clone-draft'
 import { folderPicker } from '@notrecode/web-plugin/folder-picker'
 import { RecentThread, remember } from '@notrecode/threads/web/recent-threads'
+import { ResumedEvents } from '@notrecode/threads/web/resumed-events'
 import type { TimelineEvents } from '@notrecode/threads/web/timeline-component'
 import { KeptMessages, keepRest, noneKept, takeKept } from './kept-messages.ts'
 import { MessageWindow, windowLimit } from './message-window.ts'
+import { scrollMotion } from './scroll-motion.ts'
 import { QueueEntry, QueueOutbox } from './queue-outbox.ts'
 import type { OwnCount } from './thread-line.ts'
 import { PageEdge, type TimelineFacts, timelineChannels } from '@notrecode/threads/web/timeline-facts'
 import { pageSettings } from '@notrecode/web-plugin/page-settings'
+import { ScrollPlace } from '@notrecode/web-plugin/scroll-place'
 import { pageUrl } from '@notrecode/web-plugin/page-url'
 import { ProfilePictures } from '@notrecode/web-plugin/profile-pictures'
 import { replayPageSize, ThreadReplayEvent, ThreadReplays, ThreadReplayState } from '@notrecode/threads/web/thread-replay'
-import { onServerMachine } from '@notrecode/web-plugin/viewer'
+import { onServerMachine, viewer } from '@notrecode/web-plugin/viewer'
 
 /** The setting a thread's model route lives in (the models picker writes it with `models.route.set`). */
 const routeSetting = 'agent-loop.modelRoute'
 
+/** What the thread's next turn runs on, read by id: the models plugin owns it, and the shell takes no contract from it. */
+const routeOperation = 'models.route.get'
+
 /** The setting a thread's agent profile lives in (`agents.ofThread` reads it; `''` runs the installation's default one). */
 const roleSetting = 'agent-loop.agent'
 
+/** The setting a thread's approval mode lives in: `approvals.setMode` is its one writer, drafted here for a new thread. */
+const modeSetting = 'approvals.mode'
+
 class ThreadRouteUnconfirmed extends Schema.TaggedError<ThreadRouteUnconfirmed>()('ThreadRouteUnconfirmed', {
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+
+/**
+ * A drafted approval mode with a start on another machine: that machine's own server makes the thread and runs its first
+ * turn, and the paired start carries no drafted settings, so the mode would be dropped there. Nothing is sent.
+ */
+class DraftedModeElsewhere extends Schema.TaggedError<DraftedModeElsewhere>()('DraftedModeElsewhere', {
   message: Schema.String,
   hint: Schema.String,
 }) {}
@@ -249,6 +271,10 @@ const RoutePick = Schema.Struct({
 /** The pick in a seat item's `picker.applied`, or none when it carries another shape. */
 export const decodeRoutePick = Schema.decodeUnknownOption(RoutePick)
 
+/** Why the page reads a thread's model route: see `ReceivedModelRoute`. */
+const RouteReadFor = Schema.Literals(['opened', 'moved', 'written'])
+type RouteReadFor = typeof RouteReadFor.Type
+
 const LiveToolStatus = Schema.Literals(['running', 'approval', 'done', 'failed'])
 
 /** A CLI subagent's work as the thread it is mirrored into shows it: at work since `since`, or failed. */
@@ -278,7 +304,12 @@ export class MirroredWorks {
  */
 class OpenThreadFacts {
   private static readonly messagesOf = (threadId: string, facts: ThreadFacts | undefined): ReadonlyArray<ThreadViewMessage> => [
-    ThreadViewMessage.ReceivedBackgroundJobs({ thread: threadId, jobs: facts?.backgroundJobs ?? 0, reason: facts?.waitReason ?? '' }),
+    ThreadViewMessage.ReceivedBackgroundJobs({
+      thread: threadId,
+      jobs: facts?.backgroundJobs ?? 0,
+      reason: facts?.waitReason ?? '',
+      working: facts?.state === 'working',
+    }),
     ThreadViewMessage.ReceivedMirroredWork({ thread: threadId, work: MirroredWorks.of(facts) }),
   ]
 
@@ -300,10 +331,10 @@ class OpenThreadFacts {
             Effect.tap(facts => (typeof facts?.parent === 'string' ? Deferred.succeed(parentKnown, facts.parent) : Effect.void)),
             Effect.map(facts => OpenThreadFacts.messagesOf(threadId, facts)),
           )
-          const lifecycle = client.stream(runsWatch, { threadId, fromNow: true }).pipe(
-            Stream.filter(entry => entry.event._tag === 'Lifecycle'),
-            Stream.as(undefined),
-          )
+          // It says a reconnect too: a thread that only waits on its jobs is quiet, and its watch holds no cursor to resume from.
+          const lifecycle = changeEvents({
+            watch: [watchOf(runsWatch, { input: { threadId, fromNow: true }, about: entry => entry.event._tag === 'Lifecycle' })],
+          })
           // Nothing is watched for a thread with no parent: it mirrors no subagent.
           const family = Stream.unwrap(
             Effect.map(Deferred.await(parentKnown), parent =>
@@ -313,11 +344,7 @@ class OpenThreadFacts {
               ),
             ),
           )
-          // A thread that only waits on its jobs is quiet: its watch holds no cursor to resume from after a drop.
-          const changes = Stream.mergeAll(
-            [OpenThreadFacts.quietly(lifecycle), OpenThreadFacts.quietly(Connection.returns(client)), OpenThreadFacts.quietly(family)],
-            { concurrency: 'unbounded' },
-          )
+          const changes = Stream.merge(lifecycle, OpenThreadFacts.quietly(family))
 
           // A failed read skips only this update: the next change reads again.
           return LiveRead.follow({ changes, read }).pipe(Stream.flattenIterable)
@@ -333,6 +360,9 @@ const DraftClaim = Schema.Struct({ draftId: Schema.String, seq: Schema.Number, t
 
 /** `web.threadMarks`: the marks beside a thread, the Your messages button above the message box, or both; null is the marks. */
 const ThreadMarks = Schema.NullOr(Schema.Literals(['rail', 'list', 'both']))
+
+/** `web.afterSend`: a reader further up stays on the line they read after a send, or goes to their message. */
+const AfterSend = Schema.Literals(['stay', 'go'])
 
 /** Another person's input since this page last sent: a message they posted, or an edit of the shared draft. */
 const OthersInput = Schema.Struct({ participant: Schema.String, kind: Schema.Literals(['sent', 'edited']), at: Schema.Number })
@@ -517,6 +547,8 @@ export const ThreadViewModel = Schema.Struct({
   error: Schema.String,
   /** The wire tag behind a failed call's `error`, while its words show: a Settings section that fixes it draws a button. */
   errorTag: Schema.String,
+  /** The server holds no thread at this id (a kept link to a purged one): the panel says so in the conversation's place. */
+  missing: Schema.Boolean,
   /** The notice a refused Copy image, Download or Show in Finder left in `error`: the next image change or try clears it. */
   imageFailure: Schema.String,
   /** The participant this page is signed in as, and the agent choice for this thread: set by the picker. */
@@ -524,6 +556,8 @@ export const ThreadViewModel = Schema.Struct({
   agent: Schema.Struct({ id: Schema.String, model: Schema.String }),
   /** The agent was picked on this page: the last run's agent and model no longer replace it. */
   agentPicked: Schema.Boolean,
+  /** A person picked the route in this box and no route written on the thread has replaced it: only such a one may. */
+  routePicked: Schema.Boolean,
   route: Schema.NullOr(ThreadModelRoute),
   accountName: Schema.String,
   /** The reasoning effort picked for this thread's turns (a `ReasoningEffort`); `''` sends none and the provider decides. */
@@ -560,14 +594,19 @@ export const ThreadViewModel = Schema.Struct({
   foldsOpen: Schema.Boolean,
   /** What Enter does while a turn runs (`web.busyEnter`). */
   busyEnter: Schema.Literals(['queue', 'steer']),
+  /** Where a send leaves a reader who is further up (`web.afterSend`). */
+  afterSend: AfterSend,
   /** What shows the thread's messages at a glance (`web.threadMarks`): the marks beside it, the Your messages button, or both. */
   threadMarks: ThreadMarks,
   /** Cmd/Ctrl is held over the composer: its seat previews steering instead of queueing. */
   modifierHeld: Schema.Boolean,
   /** How long a stopped turn may still run before Stop becomes Force stop (`web.forceStopAfter`, in milliseconds here). */
   forceStopAfterMillis: Schema.Number,
-  /** The turn Stop was pressed on while it still ran; `force` once it ran past `forceStopAfterMillis`. */
-  stopping: Schema.NullOr(Schema.Struct({ runId: Schema.String, force: Schema.Boolean })),
+  /**
+   * The turn Stop was pressed on, from the press until it settles; `force` once it ran past `forceStopAfterMillis`. `also`
+   * is the sentence that names the background commands a Force stop ends, null until the server answered it.
+   */
+  stopping: Schema.NullOr(Schema.Struct({ runId: Schema.String, force: Schema.Boolean, also: Schema.NullOr(Schema.String) })),
   /** The conversation's text size in pixels (`web.fontSize`): the timeline and the composer, nothing else on the page. */
   fontSize: Schema.Number,
   /** The image the gallery shows (its attachment uri); `''` while it is closed. */
@@ -643,9 +682,11 @@ export const ThreadViewModel = Schema.Struct({
    * Where this page starts reading the thread's `agent.events`. `null`: live, from the moment it subscribes. `'run'`: it
    * just created the thread and waits for `agent.run` to answer, since a stream opened beside that call loses what the
    * turn says before the stream attaches (an approval is never said twice). A number: the bus offset the turn began at,
-   * then the cursor of the last event read, so a stream opened again resumes there and draws nothing twice.
+   * then the cursor of the last event read, so a tab back on screen resumes there and draws nothing twice.
    */
   agentFrom: Schema.NullOr(Schema.Union([Schema.Literal('run'), Schema.Int])),
+  /** How often this page saw the thread record another model: its route is read again each time. */
+  modelMoves: Schema.Number,
   /**
    * Image thumbnails by uri: sent attachments (`artifact:`) and the images messages name once read (a workspace path or
    * an artifact); `''` while loading or when unavailable.
@@ -672,6 +713,16 @@ export const ThreadViewModel = Schema.Struct({
   /** Rows the timeline draws: the last `shown` (`timeline.ts` `windowItems`); nearing the top raises it. */
   shown: Schema.Number,
   /**
+   * Work the reader's scroll asked for that waits for the scroll to rest (`scroll-motion.ts`): the rows drawn do not
+   * change while a finger is down or the scroll glides. `trim` is the fewest messages a measure was due at, or null.
+   */
+  due: Schema.Struct({ earlier: Schema.Boolean, later: Schema.Boolean, trim: Schema.NullOr(Schema.Number) }),
+  /**
+   * What the top reserve reported (`timeline-component.ts` `HistoryReserve`): the pixels it can still give a page that
+   * lands during a scroll, the height it fills back to at rest, and the measured height of one earlier page.
+   */
+  reserve: Schema.optionalKey(Schema.Struct({ room: Schema.Number, capacity: Schema.Number, page: Schema.Number })),
+  /**
    * A jump to a message not loaded yet (`timeline.message.reveal`, Jump to message): the page around it is read, then its
    * row is drawn and revealed. Null when no jump waits.
    */
@@ -681,6 +732,8 @@ export const ThreadViewModel = Schema.Struct({
       root: Schema.String,
       /** Flash the whole message once it is in view; Find in thread does not, its own marks name the match. */
       wash: Schema.Boolean,
+      /** A step inside the thread (a turn, one's own last message, Back): the view is put at the row, never moved there. */
+      placed: Schema.optionalKey(Schema.Boolean),
       /**
        * A place rather than a message (a sub-thread's fork point, `threads.tree` `parent.seq`): the newest message at or
        * before it, read once its page is loaded. `messageId` is `''` until then.
@@ -723,6 +776,15 @@ export const ThreadViewModel = Schema.Struct({
    * snapshot's `earlier`; null when the thread's first message is loaded, so nothing is left to ask for.
    */
   earlier: Schema.NullOr(Schema.Number),
+  /**
+   * The last message a side chat shares with the thread it was made from: the page draws and pages back to its own
+   * messages only. `0` for any other thread, and once the person asked for the shared messages (`SharedHistory`).
+   */
+  after: Schema.Number,
+  /** That same message, kept while the shared messages are drawn, so the timeline says where the side chat starts; `0` for any other thread. */
+  shares: Schema.Number,
+  /** When that side chat was made, in epoch milliseconds; 0 for any other thread. */
+  sharesUntil: Schema.Number,
   /**
    * The whole thread's turns, read through `threads.turns` (`TurnSummary`): one light row per turn, no message body, so a
    * rail over a thread of thousands of messages reads once instead of paging through every message. The rail draws these,
@@ -769,6 +831,8 @@ export const ThreadViewModel = Schema.Struct({
    * meanwhile is not drawn, and the page that would close the gap has to reach it.
    */
   latest: Schema.Number,
+  /** The newest seq known to have a row, for a window that stops before it: `latest` counts records nobody is shown too. */
+  latestDrawn: Schema.Number,
   /**
    * The window is where the reader is, not where the open put it: pages far from them were let go (`message-window.ts`),
    * a jump landed, or the open's unread line was reached. The open moves it to that line no more.
@@ -846,8 +910,8 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   ChoseWhere: { mode: StartMode, base: Schema.String },
   /** The start bar's Runs on pick (`page.composer.host`): `''` is this machine, else a paired server's name. */
   ChoseHost: { host: Schema.String },
-  /** Clone a repository… or Add a machine… opened (`page.composer.clone`, `page.composer.machine.add`). */
-  OpenedAdd: { flow: Schema.Literals(['clone', 'machine']), source: Schema.String, parent: Schema.String },
+  /** Clone a repository… or Add a machine… opened (`page.composer.clone`, `page.composer.machine.add`); `name` prefills the machine form when Runs on picked an unpaired host. */
+  OpenedAdd: { flow: Schema.Literals(['clone', 'machine']), source: Schema.String, parent: Schema.String, name: Schema.optionalKey(Schema.String) },
   /** The add flow closed: `result` is the cloned folder or the paired machine's name, `''` when dismissed; `draft` what was left typed. */
   ClosedAdd: {
     result: Schema.String,
@@ -863,6 +927,8 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   CheckedFolder: { host: Schema.String, project: Schema.String, reachable: Schema.Boolean },
   /** The start bar's Runs on menu answered (a pick or a close): it no longer reopens. */
   AnsweredHostMenu: {},
+  /** The command a draft named was handed to the page. */
+  RanTypedCommand: {},
   /** Choose folder, beside the picker after a new computer could not open the folder. */
   PressedChooseFolder: {},
   /** What the chosen folder can start from on the chosen host, with the pick remembered for it. */
@@ -881,6 +947,8 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   RoleKept: {},
   /** The thread started on a paired server: the page offers the link that opens it there. */
   StartedElsewhere: { host: Schema.String, threadId: Schema.String, link: Schema.String },
+  /** A side chat shows its own messages only (`after`, the last one it shares), or the shared ones as well (`0`). */
+  SharedHistory: { after: Schema.Number },
   /** Nearing the top of a long thread (or page.timeline.earlier): draw the rows the page already holds, or read the page before it. */
   ShowedEarlier: {},
   /**
@@ -929,6 +997,17 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   ReturnedToNewest: {},
   /** The reader nears the end of a window that stops before the newest message: the page after it is read. */
   ShowedLater: {},
+  /** The reader's scroll rested: the pages and rows it held land now, in one step. */
+  ScrollRested: {},
+  /** The top reserve measured itself: its room left, its full height, one page's height, and whether a page just landed. */
+  HistoryMeasured: {
+    threadId: Schema.String,
+    opened: Schema.Number,
+    room: Schema.Number,
+    capacity: Schema.Number,
+    page: Schema.Number,
+    landed: Schema.Boolean,
+  },
   /** The reader scrolled away from the place of the newer messages: they no longer wait for the newest one. */
   LeftLater: {},
   /** A page of messages failed (`reason`), or is not there yet after a while (`reason` empty). */
@@ -1023,6 +1102,7 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   ReceivedPreferences: {
     foldsOpen: Schema.Boolean,
     busyEnter: Schema.Literals(['queue', 'steer']),
+    afterSend: AfterSend,
     fontSize: Schema.Number,
     forceStopAfterMillis: Schema.Number,
     threadMarks: ThreadMarks,
@@ -1065,6 +1145,7 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   StartedRun: { runId: Schema.String, eventsFrom: Schema.optionalKey(Schema.Int) },
   Steered: { runId: Schema.String, delivered: Schema.String, messageId: Schema.String, mode: SteerMode },
   ReceivedMessages: { event: MessagesEvent },
+  /** `cursor` is where the event stands in `agent.events`; an event no stream delivered (a test's, a replay's) has none. */
   ReceivedAgentEvent: { event: AgentEvent, cursor: Schema.optionalKey(Schema.Int) },
   /** The server's event log began again (it restarted, or its home was restored); its events follow after `cursor`. */
   RestartedAgentEvents: { cursor: Schema.Int },
@@ -1086,8 +1167,11 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
    * still queued, running or parked on a person, so the thread is working (Stop, the working line) until it settles.
    */
   ReceivedLastRun: { runId: Schema.String, active: Schema.Boolean, agent: Schema.String, model: Schema.String },
-  /** `changed`: read again because the route was written (`page.models.effort`, the CLI), so it wins over a pick here. */
-  ReceivedModelRoute: { thread: Schema.String, route: ThreadModelRoute, accountName: Schema.String, runtime: Schema.String, changed: Schema.Boolean },
+  /**
+   * `why` it was read: the thread `opened`; it `moved` to another model by itself, which never replaces a pick made here;
+   * or its own route was `written` (`page.models.effort`, the CLI, another tab), which wins over a pick here.
+   */
+  ReceivedModelRoute: { thread: Schema.String, route: ThreadModelRoute, accountName: Schema.String, runtime: Schema.String, why: RouteReadFor },
   /**
    * The composer's model seat kept a pick for this thread (`picker.applied`): an existing thread's route is written first
    * (`models.route.set`) and a new one takes it with its first message, so the panel — not the shell — shows it.
@@ -1116,8 +1200,13 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   ReceivedThreadAgent: { thread: Schema.String, id: Schema.String, name: Schema.String },
   /** `threads.facts` answered for the open thread: the work of the CLI subagent it mirrors, if any. */
   ReceivedMirroredWork: { thread: Schema.String, work: Schema.NullOr(MirroredWork) },
-  /** `threads.facts` answered for the open thread: how many background CLI jobs its latest run still waits on. */
-  ReceivedBackgroundJobs: { thread: Schema.String, jobs: Schema.Number, reason: Schema.String },
+  /**
+   * `threads.facts` answered for the open thread: how many background CLI jobs its latest run still waits on, and whether
+   * a turn runs. A tab off screen follows no `agent.events`, so this is how it hears that a turn began.
+   */
+  ReceivedBackgroundJobs: { thread: Schema.String, jobs: Schema.Number, reason: Schema.String, working: Schema.Boolean },
+  /** The thread's newest turn, read because its facts say one runs that this view does not follow (`FindTurn`). */
+  FoundTurn: { thread: Schema.String, runId: Schema.String, active: Schema.Boolean },
   /** `runs.watch` saw the followed run reach a terminal state: the turn is over whatever runtime ran it. */
   RunSettled: { runId: Schema.String },
   /** The failed run was retried (`runs.retry`): it works again under the same id. */
@@ -1170,8 +1259,11 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   ForceStop: {},
   /** `agent.interrupt` answered with the run's state: `running` when the turn has not reached a step boundary yet. */
   Interrupted: { runId: Schema.String, state: Schema.String },
+  /** The Stop (or, with `force`, the Force stop) never took: the turn runs on and its button can be pressed again. */
+  StopFailed: { runId: Schema.String, force: Schema.Boolean, message: Schema.String, tag: Schema.String },
   /** A stopped turn still runs `forceStopAfterMillis` after Stop: Stop becomes Force stop. */
   StopOverdue: { runId: Schema.String },
+  NamedBackground: { runId: Schema.String, also: Schema.NullOr(Schema.String) },
   SteerFailed: { message: Schema.String, text: Schema.optionalKey(Schema.String) },
   /** A queued steering message was taken now: its delivery flips the bubble itself, on `agent.events`. */
   SteerTaken: {},
@@ -1183,6 +1275,8 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   SteerRefused: { messageId: Schema.String, reason: Schema.String },
   SendFailed: { message: Schema.String, tag: Schema.String, posted: Schema.Boolean },
   Failed: { message: Schema.String, tag: Schema.optionalKey(Schema.String) },
+  /** The watch of this thread was refused because the server holds none at its id. */
+  FoundNoThread: { threadId: Schema.String },
   PickFiles: {},
   /** `byPerson` marks a pick or a paste: only those may go to the answer the message box writes, never a page command's files. */
   GotFiles: { files: Schema.Array(PickedFile), byPerson: Schema.optionalKey(Schema.Boolean) },
@@ -1552,6 +1646,11 @@ const MeasureWindow = Command.make(
     }),
 )
 
+/** Runs the page command a sent `/<name> <words>` stands for, as a pick of its menu row does. */
+const RunTypedCommand = Command.make('RunTypedCommand', { args: { command: PaletteCommand } }, ({ command }) =>
+  Effect.sync(() => composerRequest({ _tag: 'RunPage', command })).pipe(Effect.as(ThreadViewMessage.RanTypedCommand())),
+)
+
 /**
  * The reversed box shows its end again, once the rows are drawn: the newest page replaced the window, or a jump that was
  * still landing took the reader away from it.
@@ -1560,7 +1659,11 @@ const LandOnNewest = Command.make('LandOnNewest', { args: { scroller: Schema.Str
   Effect.callback<ThreadViewMessage>(resume => {
     const handle = requestAnimationFrame(() => {
       const box = document.getElementById(scroller)
-      if (box !== null) MessageWindow.showNewest(box)
+      if (box !== null) {
+        // A programmatic jump (the return to the newest message) is never held back by a scroll in flight.
+        ScrollPlace.sent(box)
+        MessageWindow.showNewest(box)
+      }
       resume(Effect.succeed(ThreadViewMessage.LandedOnNewest()))
     })
     return Effect.sync(() => cancelAnimationFrame(handle))
@@ -1585,6 +1688,33 @@ class LoadTail extends Command.Service<LoadTail>()('LoadTail', {
           Effect.map(page => ThreadViewMessage.ReceivedTail({ threadId, opened, messages: [...page.messages], next: page.next })),
           Effect.catch(error => pageFailed({ threadId, opened, edge: 'later', cursor, error })),
           endsWithoutAnswer(tries),
+        )
+    }),
+  )
+}
+
+/**
+ * The thread's newest turn. The newest run is it nearly always: only a background wait standing on top of it is worth a
+ * longer read.
+ */
+const newestTurn = (client: KernelClient['Service'], threadId: string) =>
+  Effect.flatMap(client.invoke(runsList, { threadId, limit: 1 }), newest =>
+    ThreadTurns.latest(newest) !== undefined || newest.length === 0 ? Effect.succeed(newest) : client.invoke(runsList, { threadId, limit: 5 }),
+  ).pipe(Effect.map(ThreadTurns.latest))
+
+/** The run behind a turn the thread's facts say is running, for a view that follows none (a tab off screen). */
+class FindTurn extends Command.Service<FindTurn>()('FindTurn', { args: { thread: Schema.String }, success: ThreadViewMessage }) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ thread }) =>
+        newestTurn(client, thread).pipe(
+          Effect.map(turn =>
+            ThreadViewMessage.FoundTurn({ thread, runId: turn?.runId ?? '', active: turn !== undefined && !RunStates.isTerminal(turn.state) }),
+          ),
+          // A failed read marks nothing: the next lifecycle change reads the facts again.
+          Effect.orElseSucceed(() => ThreadViewMessage.FoundTurn({ thread, runId: '', active: false })),
         )
     }),
   )
@@ -1868,7 +1998,17 @@ class LoadFull extends Command.Service<LoadFull>()('LoadFull', {
 
       return ({ uri, threadId, after, seq }) =>
         attachmentIo.pipe(
-          Effect.flatMap(io => io.loadImage(client, { uri, threadId, size: 'full', ...(seq === undefined ? {} : { seq }) })),
+          // A save hands what it got to the browser's own link, which follows another origin's address instead of saving
+          // it: the bytes themselves come here for Copy and Download.
+          Effect.flatMap(io =>
+            io.loadImage(client, {
+              uri,
+              threadId,
+              size: 'full',
+              ...(after === 'copy' || after === 'download' ? { as: 'bytes' as const } : {}),
+              ...(seq === undefined ? {} : { seq }),
+            }),
+          ),
           Effect.map(dataUrl => ThreadViewMessage.LoadedFull({ uri, dataUrl, after })),
           Effect.catch(error =>
             Effect.succeed(
@@ -2006,11 +2146,19 @@ class CreateThread extends Command.Service<CreateThread>()('CreateThread', {
     Effect.gen(function* () {
       const client = yield* KernelClient
 
-      return ({ text, title, project, start, correlationId, textOnly }) => {
+      return ({ text, title, project, start, correlationId, textOnly, settings }) => {
         const named = ThreadTitles.fromMessage(title)
         const isolated = start.mode === 'workspace' && start.vcs !== null && project !== ''
-        const posted = textOnly && text !== '' && !isolated
+        // A drafted approval mode is written before the text is posted, so the create holds the text back for `SendMessage`:
+        // a refused write then finds the message still in the composer, never posted and never run.
+        const mode = settings[modeSetting]
+        const posted = textOnly && text !== '' && !isolated && mode === undefined
         const setup = isolated ? { project, base: start.base } : undefined
+        // Asked by id: approvals' own contracts would make this plugin and tools-core import each other.
+        const writeMode = (threadId: string, drafted: string) =>
+          client
+            .invokeById('approvals.setMode', { level: 'thread', id: threadId, mode: drafted }, correlationId === '' ? undefined : { correlationId })
+            .pipe(Effect.asVoid)
         // No folder is a plain chat: its tools ask for one instead of using the server's own folder. A new workspace
         // is made by `SendMessage` before the first turn, so the thread switches at once.
         if (start.host === '') {
@@ -2019,6 +2167,7 @@ class CreateThread extends Command.Service<CreateThread>()('CreateThread', {
           if (project !== '') created.project = project
           if (posted) created.message = text
           return client.invoke(threadsCreate, created, correlated(correlationId)).pipe(
+            Effect.tap(thread => (mode === undefined ? Effect.void : writeMode(thread.id, mode))),
             Effect.map(thread =>
               ThreadViewMessage.CreatedThread({
                 threadId: thread.id,
@@ -2638,16 +2787,41 @@ class InterruptTurn extends Command.Service<InterruptTurn>()('InterruptTurn', {
           .interrupt(client, { runId, force })
           .pipe(
             Effect.map(stopped => ThreadViewMessage.Interrupted({ runId, state: stopped.state })),
-            Effect.catch(failed),
+            Effect.catch(error => {
+              const said = explainError(error)
+              return Effect.succeed(ThreadViewMessage.StopFailed({ runId, force, message: said.text, tag: said.tag }))
+            }),
           )
     }),
   )
 }
 
-/** The turn Stop did not end yet gets its Force stop once it ran this long past the press. */
+/** The turn a press did not end yet gets its Force stop once it ran this long past that press. */
 const AwaitStop = Command.make('AwaitStop', { args: { runId: Schema.String, millis: Schema.Number } }, ({ runId, millis }) =>
   Effect.as(Effect.sleep(Duration.millis(millis)), ThreadViewMessage.StopOverdue({ runId })),
 )
+
+/** How often the names beside Force stop are read again while it is offered: a command may end, or start, meanwhile. */
+const namesEveryMillis = 5_000
+
+/** The background commands a Force stop of the turn would end, by name; null when the server could not say. */
+class NameBackground extends Command.Service<NameBackground>()('NameBackground', {
+  args: { runId: Schema.String, afterMillis: Schema.Number },
+  success: ThreadViewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ runId, afterMillis }) =>
+        Effect.sleep(Duration.millis(afterMillis)).pipe(
+          Effect.andThen(agentReads.of().backgroundCommands(client, { runId })),
+          Effect.map(named => ThreadViewMessage.NamedBackground({ runId, also: named.text })),
+          Effect.catch(() => Effect.succeed(ThreadViewMessage.NamedBackground({ runId, also: null }))),
+        )
+    }),
+  )
+}
 
 /** Send now is answered well under a second; past this its row says what it waits for. */
 const steerSlowAfterMillis = 4_000
@@ -2674,6 +2848,7 @@ const layer = Layer.mergeAll(
   WatchPage.layer,
   WatchPlace.layer,
   LoadLater.layer,
+  FindTurn.layer,
   InvalidateMessages.layer,
   LoadReplay.layer,
   LoadReplayPage.layer,
@@ -2695,6 +2870,7 @@ const layer = Layer.mergeAll(
   SeeThread.layer,
   ReadPlace.layer,
   InterruptTurn.layer,
+  NameBackground.layer,
   RevealImage.layer,
   KeepThreadAgent.layer,
 )
@@ -2716,6 +2892,7 @@ type ThreadViewServices =
   | WatchPage
   | WatchPlace
   | LoadLater
+  | FindTurn
   | LoadThumb
   | SteerQueued
   | TakeSteer
@@ -2733,6 +2910,7 @@ type ThreadViewServices =
   | SeeThread
   | ReadPlace
   | InterruptTurn
+  | NameBackground
   | RevealImage
   | KeepThreadAgent
 
@@ -3116,6 +3294,8 @@ const postedOf = (model: ThreadViewModel, input: TimelineInput): PostedRows =>
       input.steers,
       input.expanded,
       input.seenThrough,
+      input.shares,
+      input.sharesUntil,
       model.threadId,
       model.ownSend,
       // `input.names` is built from these two on each call.
@@ -3147,9 +3327,24 @@ const liveItemsOf = (model: ThreadViewModel): ReadonlyArray<Item> => {
   return timelineItems(whole, postedOf(model, whole))
 }
 
+const ownMessages = new WeakMap<ReadonlyArray<ThreadMessage>, { readonly after: number; readonly own: ReadonlyArray<ThreadMessage> }>()
+
+/** The loaded messages this page may draw: a side chat's own (`after`), else all. The same list for the same messages, as the rows are kept by it. */
+const messagesOf = (model: ThreadViewModel): ReadonlyArray<ThreadMessage> => {
+  if (model.after === 0) return model.messages
+  const known = ownMessages.get(model.messages)
+  if (known?.after === model.after) return known.own
+  const own = model.messages.filter(message => message.seq > model.after)
+  ownMessages.set(model.messages, { after: model.after, own })
+  return own
+}
+
+/** The cursor of the page before the loaded messages; null when nothing before them is drawn (`after`). */
+const earlierOf = (model: ThreadViewModel): number | null => (model.earlier !== null && model.earlier - 1 <= model.after ? null : model.earlier)
+
 const inputOf = (model: ThreadViewModel): TimelineInput => {
   return {
-    messages: model.messages,
+    messages: messagesOf(model),
     live: model.live,
     unposted: model.unposted,
     runId: model.runId,
@@ -3175,6 +3370,8 @@ const inputOf = (model: ThreadViewModel): TimelineInput => {
     textKind: pageRegistry.of().kindOfText,
     foldsOpen: model.foldsOpen,
     seenThrough: seenThrough(model),
+    shares: model.shares,
+    sharesUntil: model.after === 0 ? 0 : model.sharesUntil,
   }
 }
 
@@ -3361,6 +3558,25 @@ const queuedDraft = (model: ThreadViewModel, correlationId: string): ThreadViewS
   return {
     model: { ...left, returned, queuing: [...model.queuing, entry] },
     commands: held !== '' ? [] : [queueTurn(model, entry, more ? {} : claimOf(model, text))],
+  }
+}
+
+/** `/<name> <words>` as the whole message: the name, then the words over any number of lines. */
+const typedCommandPattern = /^\/([a-z][a-z0-9-]*)\s+(\S[\s\S]*)$/u
+
+/**
+ * The step that runs a draft naming a command that takes words (`ComposerCommand.words`: `/btw <question>`) in place of
+ * posting it, or undefined: any other draft is a message. With files attached it is one too, since a command takes none.
+ */
+const typedCommand = (model: ThreadViewModel): ThreadViewStep | undefined => {
+  if (model.threadId === '' || model.pending.length > 0) return undefined
+  const [, slash = '', words = ''] = typedCommandPattern.exec(model.draft.trim()) ?? []
+  const command = slash === '' ? undefined : pageRegistry.of().composerCommand(slash)
+  if (command?.words === undefined || command.run._tag !== 'Page') return undefined
+
+  return {
+    model: { ...model, draft: '', queuePlace: null, notice: '' },
+    commands: [RunTypedCommand.make({ command: { id: command.run.command, input: { ...command.run.input, [command.words]: words } } })],
   }
 }
 
@@ -3689,6 +3905,19 @@ const submitted = (model: ThreadViewModel, correlationId: string): ThreadViewSte
         ],
       }
     )
+  // A start on another machine takes no drafted settings: that machine's own server makes the thread and runs its first
+  // turn, so the mode would be dropped and the thread would run under its mode, possibly full access, while the menu named
+  // the one picked here. Nothing is sent: the words stay, and the reason names the two ways out.
+  const elsewhere = model.threadId === '' && model.start.host !== '' ? model.drafted[modeSetting] : undefined
+  if (elsewhere !== undefined) {
+    const said = explainError(
+      new DraftedModeElsewhere({
+        message: `The approval mode you picked cannot be written on another machine, and that machine would run the thread under its own`,
+        hint: 'Reset the approval mode to the one the thread inherits, or start the thread on this machine, then send',
+      }),
+    )
+    return only({ ...model, error: said.text, errorTag: said.tag })
+  }
   const named = namedPress(model, correlationId)
   // A replay sends nothing, and matches the copy by its author where the recording named no press.
   const key = model.replay ? correlationId : named.key
@@ -3786,15 +4015,24 @@ const sameThread = (model: ThreadViewModel, page: ReadonlyArray<ThreadMessage>):
   return newestIn(page) >= newestSeq(model) && page.every(item => (drawn.get(item.seq) ?? item.id) === item.id)
 }
 
-const receivedMessages = (model: ThreadViewModel, event: MessagesEvent): ThreadViewStep => {
+const receivedMessages = (before: ThreadViewModel, event: MessagesEvent): ThreadViewStep => {
+  // A thread that names no model goes on with the one it last answered on, so one it records moves what the box names.
+  const moved = event._tag === 'Delta' && ModelChanges.changeOf(event.message) !== undefined
+  return joinedMessages(moved ? { ...before, modelMoves: before.modelMoves + 1 } : before, event)
+}
+
+const joinedMessages = (model: ThreadViewModel, event: MessagesEvent): ThreadViewStep => {
   const arrived = event._tag === 'Snapshot' ? event.messages : [event.message]
   const queued = personLanded(model, arrived) ? model.queued + 1 : model.queued
   if (model.stale) {
     // What the new log holds is unknown until its newest page arrives: a message alone would join rows that may be gone.
     if (event._tag === 'Delta') return only({ ...model, queued })
     // The server restarted: the thread is the same one, so a reader further up keeps the rows they are reading.
-    if (!model.following && sameThread(model, event.messages)) return receivedMessages({ ...model, stale: false }, event)
-    const read = receivedMessages({ ...model, stale: false, messages: [], kept: noneKept, earlier: null, later: null, latest: 0, trimmed: true }, event)
+    if (!model.following && sameThread(model, event.messages)) return joinedMessages({ ...model, stale: false }, event)
+    const read = joinedMessages(
+      { ...model, stale: false, messages: [], kept: noneKept, earlier: null, later: null, latest: 0, latestDrawn: 0, trimmed: true },
+      event,
+    )
     return model.later === null ? read : { ...read, commands: [...read.commands, LandOnNewest.make({ scroller: scopedId('thread-scroll') })] }
   }
   // A window that stops before the newest message (`later`): one arriving now would be drawn past a hole, so it waits for
@@ -3808,6 +4046,7 @@ const receivedMessages = (model: ThreadViewModel, event: MessagesEvent): ThreadV
         snapshotted: true,
         unposted: unpostedAfter(model.unposted, event),
         latest: arrived.reduce((top, item) => Math.max(top, item.seq), model.latest),
+        latestDrawn: newestDrawn(model, arrived),
       }),
     )
   }
@@ -3817,7 +4056,7 @@ const receivedMessages = (model: ThreadViewModel, event: MessagesEvent): ThreadV
   const reaches = pageStart === undefined || pageStart === null || model.messages.some(item => item.seq >= pageStart - 1)
   // The page starts past the rows of a reader further up: theirs stay, and the messages in between are read when they come
   // back down (`later`). Only a reader at the newest message is shown the new page.
-  if (!reaches && !model.following && model.messages.length > 0) return receivedMessages({ ...model, later: newestSeq(model), trimmed: true }, event)
+  if (!reaches && !model.following && model.messages.length > 0) return joinedMessages({ ...model, later: newestSeq(model), trimmed: true }, event)
   const kept = reaches ? model.messages : model.messages.filter(item => item.seq >= pageStart)
   // A resumed watch (a redialed socket) pages from its cursor, so its `earlier` says nothing of the pages before the
   // cached rows: while those rows stay the oldest loaded, the page before them is still theirs to read.
@@ -3834,6 +4073,9 @@ const receivedMessages = (model: ThreadViewModel, event: MessagesEvent): ThreadV
       earlier: event._tag === 'Snapshot' && !keepsCursor ? (event.earlier ?? null) : model.earlier,
       thumbs: { ...sentThumbs(model, arrived), ...model.thumbs },
       snapshotted: model.snapshotted || event._tag === 'Snapshot',
+      // More than a page arrived while the link was down: the reader is at the newest message and stays there. The line
+      // this thread opened on is far above by now, and going to it would take them to messages they have read past.
+      trimmed: model.trimmed || (model.snapshotted && !reaches),
     },
     arrived,
   )
@@ -3850,9 +4092,10 @@ const receivedMessages = (model: ThreadViewModel, event: MessagesEvent): ThreadV
     askedNames: [...loaded.model.askedNames, ...nameless],
     seen: follows ? { ...place, seq: Math.max(place.seq, newest) } : place,
   })
+  const limited = bounded(seen)
   return withTurns({
-    model: seen.model,
-    commands: [...loaded.commands, ...(nameless.length === 0 ? [] : [ResolveNames.make({ ids: nameless })]), ...bounded(seen).commands],
+    model: limited.model,
+    commands: [...loaded.commands, ...(nameless.length === 0 ? [] : [ResolveNames.make({ ids: nameless })]), ...limited.commands],
   })
 }
 
@@ -3876,6 +4119,9 @@ const bounded = (step: ThreadViewStep, limit = windowLimit): ThreadViewStep => {
   const model = step.model
   if (model.messages.length <= limit || model.replay || model.scrub !== null || model.find.open || model.seek !== null) return step
   if (step.commands.some(command => command.name === 'LoadEarlier' || command.name === 'RevealMessage' || command.name === 'MeasureWindow')) return step
+  // The rows drawn may not change while the scroll moves: measure once it rests (`ScrollRested`).
+  if (scrollMotion.isMoving())
+    return { ...step, model: { ...model, due: { ...model.due, trim: model.due.trim === null ? limit : Math.min(model.due.trim, limit) } } }
   return {
     ...step,
     commands: [...step.commands, MeasureWindow.make({ threadId: model.threadId, opened: model.opened, scroller: scopedId('thread-scroll') })],
@@ -3955,14 +4201,18 @@ const seekMessage = (step: ThreadViewStep): ThreadViewStep => {
   const seek = model.seek
   if (seek === null || model.messages.length === 0) return step
   if (!holds(model, seek) && !model.replay) return seek.tries > 0 ? step : askPlace(step, seek)
+  // A message a side chat only shares with its thread was asked for by name: the shared ones are drawn, never a miss.
+  const sought = model.messages.find(item => item.id === seek.messageId)?.seq ?? seek.seq ?? Infinity
+  if (sought <= model.after) return seekMessage({ ...step, model: { ...model, after: 0 } })
   const rows = rowsOf(model)
   const drawn = rows.some(item => isSaid(item) && item.messageId === seek.messageId)
   const messageId = drawn ? seek.messageId : saidNear(model, model.messages.find(item => item.id === seek.messageId)?.seq ?? seek.seq ?? 0)
   if (messageId === undefined) return { ...step, model: { ...model, seek: null } }
   const at = rows.findIndex(item => isSaid(item) && item.messageId === messageId)
-  const below = rows.slice(at).filter(item => item._tag !== 'Divider' && item._tag !== 'Since').length
-  // Only a row the reader's page already drew may be scrolled to: one read or drawn for this jump is put at its place.
-  const glide = seek.tries === 0 && below <= model.shown
+  const below = rows.slice(at).filter(item => item._tag !== 'Divider' && item._tag !== 'Since' && item._tag !== 'SideStart').length
+  // Only a row the reader's page already drew may be scrolled to: one read or drawn for this jump, or stepped to inside
+  // the thread, is put at its place.
+  const glide = seek.placed !== true && seek.tries === 0 && below <= model.shown
   const jumpedTo = glide || seek.restore === true ? '' : messageId
   return {
     ...step,
@@ -3987,6 +4237,27 @@ const newestIn = (messages: ReadonlyArray<ThreadMessage>): number => messages.re
 /** The `later` a page leaves: null once it reaches the newest message known, which can have arrived while it was read. */
 const gapAfter = (page: ReadonlyArray<ThreadMessage>, latest: number): number | null => (newestIn(page) >= latest ? null : newestIn(page))
 
+/** The seqs of `messages` the timeline draws a row of their own for: a runtime's records and a tool's own message have none. */
+const drawnSeqs = (messages: ReadonlyArray<ThreadMessage>, rows: ReadonlyArray<Item>): ReadonlyArray<number> => {
+  const drawn = new Set(rows.flatMap(row => ('messageId' in row ? [row.messageId] : [])))
+  return messages.filter(message => drawn.has(message.id)).map(message => message.seq)
+}
+
+/** `latestDrawn` once `messages` are known too, drawn here or not. */
+const newestDrawn = (model: ThreadViewModel, messages: ReadonlyArray<ThreadMessage>): number => {
+  const alone = { ...model, messages, scrub: null, ownSend: null, live: idleStep, unposted: [], busy: false }
+  return Math.max(model.latestDrawn, ...drawnSeqs(messages, itemsOf(alone)))
+}
+
+/**
+ * How many messages after `seq` the timeline draws, by its own rows. `more`: at least that many, as the window stops
+ * before the newest one or does not reach back to `seq`.
+ */
+const drawnAfter = (model: ThreadViewModel, seq: number) => ({
+  count: drawnSeqs(model.messages, rowsOf({ ...model, scrub: null })).filter(each => each > seq).length,
+  more: (model.later !== null && model.latestDrawn > Math.max(seq, newestSeq(model))) || (model.earlier !== null && model.earlier > seq + 1),
+})
+
 /** The newest message this view holds: where a search starts, and dshfiles' "reader's place". */
 const newestSeq = (model: ThreadViewModel): number => model.messages.at(-1)?.seq ?? 0
 
@@ -3995,7 +4266,7 @@ const newestSeq = (model: ThreadViewModel): number => model.messages.at(-1)?.seq
  * read above the matches, a new message below) or, for a new query or toggle, the newest match at the reader's place.
  */
 const locatedFind = (model: ThreadViewModel, find: FindState, anchor: FindMatch | undefined): FindState => {
-  const answer = FindInThread.matches({ messages: model.messages, query: find.query, kinds: find.kinds })
+  const answer = FindInThread.matches({ messages: messagesOf(model), query: find.query, kinds: find.kinds })
   const kept = anchor === undefined ? -1 : answer.matches.findIndex(match => findKeyOf(match) === findKeyOf(anchor))
   const index = kept === -1 ? FindInThread.initialIndex({ matches: answer.matches, readerSeq: newestSeq(model) }) : kept
   return { ...find, matches: answer.matches, truncated: answer.truncated, index }
@@ -4006,7 +4277,7 @@ const findAfterLoad = (step: ThreadViewStep): ThreadViewStep => {
   const model = step.model
   if (!model.find.open) return step
   const anchor = model.find.matches[model.find.index]
-  const find = locatedFind(model, { ...model.find, loading: model.earlier !== null }, anchor)
+  const find = locatedFind(model, { ...model.find, loading: earlierOf(model) !== null }, anchor)
   const refreshed = anchor === undefined && find.matches.length > 0 ? findJump({ ...model, find }, find) : only({ ...model, find })
   return findRead({ ...refreshed, commands: [...step.commands, ...refreshed.commands] })
 }
@@ -4040,10 +4311,119 @@ const nextPage = (model: ThreadViewModel, edge: typeof PageEdge.Type): ThreadVie
   return edge === 'earlier' ? joinedEarlier(held, page.messages, page.next) : joinedLater(held, page.messages, page.next)
 }
 
+/**
+ * While the scroll moves, a page the reader nears is read ahead but its rows are not drawn yet: the answer is kept
+ * (`kept`) and joins when the scroll rests (`landHeld`). A jump or the newest page being asked is never held back.
+ */
+const heldPage = (model: ThreadViewModel, edge: typeof PageEdge.Type): ThreadViewStep => {
+  const due = { ...model.due, [edge]: true }
+  const holding = { ...model, due }
+  const cursor = holding[edge]
+  if (cursor === null) return only(holding)
+  const kept = holding.kept[edge]
+  if (kept !== null && kept.at === cursor) return only(holding)
+  if (edge === 'later' && holding.asking.later?.ask === 'newest') return only(holding)
+  return readPage(holding, edge)
+}
+
+/** An answer that lands while the scroll moves: kept in the model, joining nothing until it rests. */
+const holdPage = (
+  model: ThreadViewModel,
+  edge: typeof PageEdge.Type,
+  cursor: number,
+  messages: ReadonlyArray<ThreadMessage>,
+  next: number | null,
+): ThreadViewModel => ({
+  ...answeredPage(model, edge),
+  kept: { ...model.kept, [edge]: { at: cursor, messages: [...messages], beyond: next } },
+})
+
+/** At most one measure of the window in one step: joining several kept pages asks for it once. */
+const onceMeasured = (step: ThreadViewStep): ThreadViewStep => {
+  let seen = false
+  const commands = step.commands.filter(command => {
+    if (command.name !== 'MeasureWindow') return true
+    if (seen) return false
+    seen = true
+    return true
+  })
+  return commands.length === step.commands.length ? step : { ...step, commands }
+}
+
+/**
+ * Everything the reader's scroll held lands in one step once it rests: each kept page at either edge joins (an
+ * answer read while moving, or rows let go earlier), all loaded rows are drawn, and a measure that was due runs.
+ */
+const landHeld = (model: ThreadViewModel): ThreadViewStep => {
+  const { earlier, later, trim } = model.due
+  if (!earlier && !later && trim === null) return only(model)
+  let step: ThreadViewStep = only({ ...model, due: { earlier: false, later: false, trim: null } })
+  const collect = (next: ThreadViewStep): void => {
+    step = { ...step, model: next.model, commands: [...step.commands, ...next.commands] }
+  }
+  if (earlier)
+    for (;;) {
+      const cursor = step.model.earlier
+      const side = step.model.kept.earlier
+      if (cursor === null || side === null || side.at !== cursor) break
+      if (side.messages.length === 0) {
+        step = { ...step, model: { ...step.model, earlier: side.beyond, kept: { ...step.model.kept, earlier: null } } }
+        continue
+      }
+      const page = takeKept(step.model.kept, 'earlier', cursor, timelinePage)
+      if (page === undefined) break
+      collect(joinedEarlier({ ...step.model, kept: page.kept }, page.messages, page.next))
+    }
+  if (later)
+    for (;;) {
+      const cursor = step.model.later
+      const side = step.model.kept.later
+      if (cursor === null || side === null || side.at !== cursor) break
+      if (side.messages.length === 0) {
+        collect(joinedLater({ ...step.model, kept: { ...step.model.kept, later: null } }, [], side.beyond))
+        continue
+      }
+      const page = takeKept(step.model.kept, 'later', cursor, timelinePage)
+      if (page === undefined) break
+      collect(joinedLater({ ...step.model, kept: page.kept }, page.messages, page.next))
+    }
+  const rows = rowsOf(step.model).filter(row => row._tag !== 'Divider' && row._tag !== 'Since').length
+  if (rows > step.model.shown) step = { ...step, model: { ...step.model, shown: rows } }
+  let result = step
+  if (trim !== null) result = bounded(result, trim)
+  result = bounded(result, windowLimit)
+  return onceMeasured(result)
+}
+
+/** Whether the top reserve reported room for one more earlier page. */
+const reserveFits = (model: ThreadViewModel): boolean => {
+  const reserve = model.reserve
+  return reserve !== undefined && reserve.page > 0 && reserve.room >= reserve.page
+}
+
+/** An earlier page joined during a scroll: one page only, and never the one that ends the thread (that waits for rest). */
+const landInMotion = (model: ThreadViewModel, messages: ReadonlyArray<ThreadMessage>, next: number | null): ThreadViewStep | undefined => {
+  const reserve = model.reserve
+  if (!scrollMotion.isMoving() || next === null || reserve === undefined || !reserveFits(model)) return undefined
+  const joined = joinedEarlier({ ...model, due: { ...model.due, earlier: false } }, messages, next)
+  return {
+    ...joined,
+    model: { ...joined.model, reserve: { ...reserve, room: Math.max(0, reserve.room - reserve.page) } },
+  }
+}
+
+/** A kept earlier page lands during a scroll once the reserve it waited on has room for it. */
+const landKeptInMotion = (model: ThreadViewModel): ThreadViewStep | undefined => {
+  if (!scrollMotion.isMoving() || !reserveFits(model) || model.earlier === null) return undefined
+  const page = takeKept(model.kept, 'earlier', model.earlier, timelinePage)
+  if (page === undefined || page.messages.length === 0) return undefined
+  return landInMotion({ ...model, kept: page.kept }, page.messages, page.next)
+}
+
 /** Reads the whole thread for the bar: one page before the loaded window at a time, shared with a seek's read. */
 const findRead = (step: ThreadViewStep): ThreadViewStep => {
   const model = step.model
-  if (!model.find.open || model.earlier === null || model.replay) return step
+  if (!model.find.open || earlierOf(model) === null || model.replay) return step
   if (step.commands.some(command => command.name === 'LoadEarlier')) return step
   const read = readPage({ ...model, find: { ...model.find, loading: true } }, 'earlier')
   return { ...step, model: read.model, commands: [...step.commands, ...read.commands] }
@@ -4069,14 +4449,18 @@ const reachUnread = (step: ThreadViewStep): ThreadViewStep => {
   const oldest = model.messages[0]?.seq
   if (model.replay || model.trimmed || model.seek !== null || oldest === undefined) return step
   if (seen.thread !== model.threadId || seen.seq === 0 || seen.line === 'follow') return step
-  if (oldest > seen.seq && model.earlier !== null) {
+  const earlier = earlierOf(model)
+  const place = Math.max(seen.seq, model.after)
+  if (oldest > place && earlier !== null) {
     const { threadId, opened } = model
-    const read =
-      oldest - seen.seq <= timelinePage ? readEarlier(model, model.earlier) : LoadAround.make({ threadId, opened, messageId: '', seq: seen.seq, tries: 1 })
+    const read = oldest - place <= timelinePage ? readEarlier(model, earlier) : LoadAround.make({ threadId, opened, messageId: '', seq: place, tries: 1 })
     return { ...step, commands: [...step.commands, read] }
   }
   const rows = rowsOf(model).length
-  return rows > model.shown ? { ...step, model: { ...model, shown: rows } } : step
+  if (rows <= model.shown) return step
+  // The drawn window may not grow while the scroll moves: it widens when the scroll rests.
+  if (scrollMotion.isMoving()) return { ...step, model: { ...model, due: { ...model.due, earlier: true } } }
+  return { ...step, model: { ...model, shown: rows } }
 }
 
 /**
@@ -4278,7 +4662,19 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         : only(model),
     // Only a thread that does not exist yet picks where it runs, so only the new-thread page adds a folder or a machine.
     OpenedAdd: (message): ThreadViewStep =>
-      only(model.threadId === '' ? { ...model, adding: { flow: message.flow, source: message.source, parent: message.parent } } : model),
+      only(
+        model.threadId === ''
+          ? {
+              ...model,
+              adding: { flow: message.flow, source: message.source, parent: message.parent },
+              // What was typed for that machine stays; another machine's address and code do not carry over to it.
+              machineDraft:
+                message.name === undefined || message.name === '' || message.name === model.machineDraft.name
+                  ? model.machineDraft
+                  : { ...emptyMachineDraft, name: message.name },
+            }
+          : model,
+      ),
     ConnectMachine: (message): ThreadViewStep => ({
       model: { ...model, adding: null, machineDraft: message.draft, connecting: { name: message.name, failed: false, error: '' } },
       commands: [PairMachine.make({ name: message.name, url: message.url, code: message.code })],
@@ -4301,6 +4697,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         commands: [KeepStart.make({ project: '', host: model.start.host })],
       }
     },
+    RanTypedCommand: (): ThreadViewStep => only(model),
     AnsweredHostMenu: (): ThreadViewStep => only(model.reopenHost ? { ...model, reopenHost: false } : model),
     PressedChooseFolder: (): ThreadViewStep => ({ model, commands: [OpenFolderPicker.make()] }),
     // A cloned folder is picked on the machine it was cloned on; a paired machine is picked and starts from its own folder.
@@ -4332,17 +4729,20 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       ),
     StartedElsewhere: (message): ThreadViewStep =>
       only({ ...sentFrom(model), ownSend: null, busy: false, elsewhere: { host: message.host, threadId: message.threadId, link: message.link } }),
+    SharedHistory: (message): ThreadViewStep => (message.after === model.after ? only(model) : findAfterLoad(only({ ...model, after: message.after }))),
     ShowedEarlier: (): ThreadViewStep => {
+      // While the scroll moves the page is read ahead but no row changes: it joins when the scroll rests.
+      if (scrollMotion.isMoving()) return heldPage(model, 'earlier')
       // A page that already holds hidden rows draws them; once none are left, the page before it is read on demand.
       const hidden = windowItems({ items: rowsOf(model), shown: model.shown }).earlier
-      if (hidden > 0 || model.earlier === null) return only({ ...model, shown: model.shown + timelinePage })
+      if (hidden > 0 || earlierOf(model) === null) return only({ ...model, shown: model.shown + timelinePage })
       return nextPage(model, 'earlier')
     },
-    SubmittedNow: (): ThreadViewStep => (model.preparing > 0 ? heldFrom(model, 'now') : steerNow(model, '')),
+    SubmittedNow: (): ThreadViewStep => (model.preparing > 0 ? heldFrom(model, 'now') : (typedCommand(model) ?? steerNow(model, ''))),
     ModifierHeld: (message): ThreadViewStep => only({ ...model, modifierHeld: message.held }),
     Submitted: (message): ThreadViewStep => {
       if (model.preparing > 0) return heldFrom(model, 'send')
-      if (message.anyway !== true) return submitted(model, message.correlationId ?? '')
+      if (message.anyway !== true) return typedCommand(model) ?? submitted(model, message.correlationId ?? '')
       // Steer anyway: the person answered the guard, in the way they first asked.
       const answered = { ...model, others: null, guard: null }
       return model.guard?.mode === 'now' ? steerNow(answered, message.correlationId ?? '') : submitted(answered, message.correlationId ?? '')
@@ -4481,9 +4881,10 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
           ? { ...read, commands: [FetchAhead.make({ uri: '', src: message.dataUrl, priority: 'high' }), ...read.commands] }
           : read
       }
+      // A save's bytes are handed on, never kept: a whole picture as a data: text would stay for the thread's life.
+      if (message.after !== '') return { model, commands: [imageAction({ action: message.after, uri: message.uri, src: message.dataUrl, model })] }
       const next = { ...model, full: { ...model.full, [message.uri]: message.dataUrl } }
-      if (message.after === '') return message.uri === next.gallery ? readGallery(next) : readAhead(next)
-      return { model: next, commands: [imageAction({ action: message.after, uri: message.uri, src: message.dataUrl, model: next })] }
+      return message.uri === next.gallery ? readGallery(next) : readAhead(next)
     },
     PostedMessage: ({ key, seq }): ThreadViewStep =>
       model.ownSend?.key === key
@@ -4538,7 +4939,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     SteerRefused: (message): ThreadViewStep => only({ ...model, steers: takeSteer(model.steers, message.messageId, { refused: message.reason }) }),
     SubmittedQueue: (): ThreadViewStep => {
       if (model.preparing > 0) return heldFrom(model, 'queue')
-      return queuedDraft(model, '')
+      return typedCommand(model) ?? queuedDraft(model, '')
     },
     QueuedMessage: (message): ThreadViewStep => only(arrivedFrom(model, message)),
     QueueFailed: (message): ThreadViewStep => {
@@ -4610,6 +5011,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         ...model,
         foldsOpen: message.foldsOpen,
         busyEnter: message.busyEnter,
+        afterSend: message.afterSend,
         fontSize: message.fontSize,
         forceStopAfterMillis: message.forceStopAfterMillis,
         threadMarks: message.threadMarks,
@@ -4684,7 +5086,10 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
           : only({ ...closed, error: 'Show in Finder works for a stored image, on the machine NOTREcode runs on: download the image instead.' })
       const image = imagesOf(model).find(each => each.uri === message.uri) ?? httpOf(message.uri)
       if (image === undefined || image.src === '') return only({ ...closed, error: 'The image is still loading: try again in a moment.' })
-      if (hasWhole(image.uri) && !model.full[image.uri]) return { model: closed, commands: [loadFull(model, image.uri, message.action)] }
+      // A save hands what it has to a link of this page, and a browser follows an address of another origin instead of
+      // saving it: what the thread holds for this picture is read as bytes whenever it is not bytes already.
+      if (hasWhole(image.uri) && !(model.full[image.uri] ?? '').startsWith('data:'))
+        return { model: closed, commands: [loadFull(model, image.uri, message.action)] }
       return { model: closed, commands: [imageAction({ action: message.action, uri: image.uri, src: image.src, model: closed })] }
     },
     ReceivedSeen: (message): ThreadViewStep =>
@@ -4778,8 +5183,9 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       return askTurns(only(model), model.turnsFor, 0)
     },
     /**
-     * A turn pressed on the rail or in the Messages list: the row scrolled to and washed when the page holds it, else the
-     * messages around it read first (`LoadAround`), one read however far back the turn sits.
+     * A turn pressed on the rail or in the Messages list, or Back: the view is put at its row, with no mark and no glide
+     * (owner, 2026-12-27), when the page holds it, else once the messages around it are read (`LoadAround`), one read
+     * however far back the turn sits.
      */
     OpenedTurn: (message): ThreadViewStep =>
       model.threadId === '' || model.replay
@@ -4791,7 +5197,8 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
                 messageId: message.messageId,
                 seq: message.seq,
                 root: scopedId('thread-scroll'),
-                wash: true,
+                wash: false,
+                placed: true,
                 tries: 0,
               },
             }),
@@ -4814,6 +5221,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
           earlier: oldest <= 1 ? null : oldest,
           later: message.next === null ? gapAfter(message.messages, newest) : newestIn(message.messages),
           latest: newest,
+          latestDrawn: newestDrawn(model, model.messages),
           trimmed: true,
           // Pages asked for around the window this one replaces: an answer to them must not take the reader away again.
           asking: { earlier: null, later: null },
@@ -4854,7 +5262,30 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       model.asking.later?.ask === 'newest' && !model.landing
         ? only({ ...answeredPage(model, 'later'), late: model.late?.edge === 'later' ? null : model.late })
         : only(model),
-    ShowedLater: (): ThreadViewStep => (model.landing ? only(model) : nextPage(model, 'later')),
+    ShowedLater: (): ThreadViewStep => (model.landing ? only(model) : scrollMotion.isMoving() ? heldPage(model, 'later') : nextPage(model, 'later')),
+    ScrollRested: (): ThreadViewStep => {
+      if (scrollMotion.isMoving()) return only(model)
+      const landed = landHeld(model)
+      const reserve = landed.model.reserve
+      return reserve === undefined || reserve.room === reserve.capacity
+        ? landed
+        : { ...landed, model: { ...landed.model, reserve: { ...reserve, room: reserve.capacity } } }
+    },
+    HistoryMeasured: (message): ThreadViewStep => {
+      if (message.threadId !== model.threadId || message.opened !== model.opened) return only(model)
+      const previous = model.reserve
+      const page = message.landed && message.page > 0 ? message.page : previous !== undefined && previous.page > 0 ? previous.page : message.page
+      if (
+        !scrollMotion.isMoving() &&
+        previous !== undefined &&
+        previous.room === message.room &&
+        previous.capacity === message.capacity &&
+        previous.page === page
+      )
+        return only(model)
+      const measured: ThreadViewModel = { ...model, reserve: { room: message.room, capacity: message.capacity, page } }
+      return landKeptInMotion(measured) ?? only(measured)
+    },
     PageFailed: (message): ThreadViewStep => {
       const { edge, cursor } = message.late
       if (message.threadId !== model.threadId || message.opened !== model.opened || model[edge] !== cursor) return only(model)
@@ -4890,12 +5321,15 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       // The newest page was asked for since, and replaces the window.
       if (model.asking.later?.ask === 'newest') return only(model)
       if (message.cursor !== model.later) return only(model.asking.later?.cursor === message.cursor ? answeredPage(model, 'later') : model)
+      if (scrollMotion.isMoving()) return only(holdPage(model, 'later', message.cursor, message.messages, message.next))
       return joinedLater(model, message.messages, message.next)
     },
     MeasuredWindow: (message): ThreadViewStep => {
       if (message.threadId !== model.threadId || message.opened !== model.opened || model.find.open || model.seek !== null) return only(model)
       // The pane was measured before the jump scrolled it: what it shows is not where the reader is about to be.
       if (model.landing) return only(model)
+      // Letting rows go changes the rows drawn: it waits for the scroll to rest.
+      if (scrollMotion.isMoving()) return only({ ...model, due: { ...model.due, trim: model.due.trim ?? windowLimit } })
       const messages = MessageWindow.cut(model.messages, message)
       if (messages === model.messages) return only(model)
       const [oldest, newest] = [messages[0]?.seq ?? 0, messages.at(-1)?.seq ?? 0]
@@ -4906,6 +5340,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         earlier: messages[0] === model.messages[0] ? model.earlier : oldest,
         later: messages.at(-1) === model.messages.at(-1) ? model.later : newest,
         latest: Math.max(model.latest, newestSeq(model)),
+        latestDrawn: newestDrawn(model, model.messages),
         trimmed: true,
       })
     },
@@ -4918,6 +5353,9 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       // this tab left, for an open it has since replaced, or a second answer for a page already joined draws nothing.
       if (message.threadId !== model.threadId || message.opened !== model.opened) return only(model)
       if (message.cursor !== model.earlier) return only(model.asking.earlier?.cursor === message.cursor ? answeredPage(model, 'earlier') : model)
+      if (scrollMotion.isMoving()) {
+        return landInMotion(model, message.messages, message.next) ?? only(holdPage(model, 'earlier', message.cursor, message.messages, message.next))
+      }
       return joinedEarlier(model, message.messages, message.next)
     },
     // The one message a call's body was dropped from, read whole: the same open's answer only, and it replaces the cut
@@ -4930,8 +5368,9 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     InvalidatedMessages: (): ThreadViewStep => only(model),
     RestartedAgentEvents: (message): ThreadViewStep => only(readAgain(model, message.cursor)),
     ReceivedAgentEvent: (message): ThreadViewStep => {
-      const read = typeof model.agentFrom === 'number' && message.cursor !== undefined ? { ...model, agentFrom: message.cursor } : model
-      const next = onAgentEvent(read, message.event)
+      const drawn = onAgentEvent(model, message.event)
+      // A page still waiting for its turn's offset keeps waiting: the offset, not an event heard before it, says where to begin.
+      const next = message.cursor === undefined || model.agentFrom === 'run' ? drawn : { ...drawn, agentFrom: message.cursor }
       // A turn another person started (or this page's own, ahead of its answer): the page follows it, so Enter queues for
       // the agent instead of starting a second run, and Stop reaches it.
       const event = message.event
@@ -4942,19 +5381,23 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     ReceivedContext: (message): ThreadViewStep =>
       only({
         ...model,
-        agentNames: message.agents,
+        // A page that may not list the agents (an invited guest) names none, and that answer may come after
+        // `agents.ofThread` named the thread's own agent: an empty list keeps the names the page has, so the seat never
+        // falls back to an agent's id.
+        agentNames: Object.keys(message.agents).length === 0 ? model.agentNames : message.agents,
         profiles: message.profiles,
         me: message.me,
         defaultAgent: { id: message.agentId, model: message.model },
         agent: model.agent.id === '' ? { id: message.agentId, model: message.model } : model.agent,
       }),
     ReceivedModelRoute: (message): ThreadViewStep =>
-      message.thread !== model.threadId || (model.agentPicked && !message.changed)
+      message.thread !== model.threadId || (model.agentPicked && message.why === 'opened') || (model.routePicked && message.why !== 'written')
         ? only(model)
         : only({
             ...model,
             agent: { id: message.runtime || model.agent.id, model: message.route.model },
             agentPicked: true,
+            routePicked: false,
             route: message.route,
             accountName: message.accountName,
             effort: message.route.effort ?? '',
@@ -4968,6 +5411,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
           ...model,
           agent: { id: message.agent, model: message.model },
           agentPicked: true,
+          routePicked: true,
           route: pickedRoute({ model: message.model, account: message.account, effort: message.effort }),
           accountName: message.accountName,
           effort,
@@ -5025,7 +5469,17 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         : only(model),
     ReceivedMirroredWork: (message): ThreadViewStep => (message.thread === model.threadId ? only({ ...model, mirrored: message.work }) : only(model)),
     ReceivedBackgroundJobs: (message): ThreadViewStep =>
-      message.thread === model.threadId ? only({ ...model, backgroundJobs: message.jobs, waitReason: message.reason }) : only(model),
+      message.thread !== model.threadId
+        ? only(model)
+        : {
+            model: { ...model, backgroundJobs: message.jobs, waitReason: message.reason },
+            commands: message.working && !model.busy ? [FindTurn.make({ thread: message.thread })] : [],
+          },
+    // The facts may trail the turn: a run this view already followed, or one it follows now, is not a new turn.
+    FoundTurn: (message): ThreadViewStep =>
+      message.thread !== model.threadId || !message.active || model.busy || message.runId === model.runId
+        ? only(model)
+        : { model: { ...model, runId: message.runId, busy: true }, commands: [], out: { _tag: 'StartedRun', runId: message.runId } },
     ToggledTool: (message): ThreadViewStep => {
       const next = {
         ...model,
@@ -5108,7 +5562,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     RevealedTurn: (message): ThreadViewStep => ({ model, commands: [RevealTurn.make({ root: message.root, runId: message.runId })] }),
     RevealedOwn: (message): ThreadViewStep => {
       const own = ownNewest(model)
-      return own === null ? only(model) : seekMessage(only({ ...model, seek: { ...own, root: message.root, wash: true, tries: 0 } }))
+      return own === null ? only(model) : seekMessage(only({ ...model, seek: { ...own, root: message.root, wash: false, placed: true, tries: 0 } }))
     },
     RevealedMessage: (message): ThreadViewStep =>
       seekMessage(
@@ -5134,7 +5588,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         opens: model.find.opens + 1,
         query: message.query ?? model.find.query,
         kinds: message.kinds ?? model.find.kinds,
-        loading: model.earlier !== null,
+        loading: earlierOf(model) !== null,
       }
       const fresh = message.query !== undefined || message.kinds !== undefined
       const anchor = fresh ? undefined : model.find.matches[model.find.index]
@@ -5164,30 +5618,45 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       return nextPage({ ...model, landing: false, jumpedTo: '' }, 'later')
     },
     Replay: (message): ThreadViewStep => replayed(model, message.event),
-    Interrupt: (): ThreadViewStep =>
-      model.runId === ''
-        ? only(model.busy ? { ...model, stopping: { runId: '', force: false } } : model)
-        : { model, commands: [InterruptTurn.make({ runId: model.runId, force: false })] },
-    ForceStop: (): ThreadViewStep => (model.runId === '' ? only(model) : { model, commands: [InterruptTurn.make({ runId: model.runId, force: true })] }),
+    // Pressed twice, a turn is asked to stop once: the first press already counts towards Force stop. Pressed before the
+    // turn has its id, the press is kept and goes with it.
+    Interrupt: (): ThreadViewStep => {
+      if (model.runId === '') return only(model.busy ? { ...model, stopping: { runId: '', force: false, also: null } } : model)
+      return model.stopping?.runId === model.runId ? only(model) : stopPressed(model, false)
+    },
+    ForceStop: (): ThreadViewStep => (model.runId === '' || viewer.guest() ? only(model) : stopPressed(model, true)),
     RunSettled: (message): ThreadViewStep => (message.runId === model.runId ? only(idleTurn(settledLive(model))) : only(model)),
     Retried: (message): ThreadViewStep => only({ ...model, runId: message.runId, busy: true, error: '' }),
     Interrupted: (message): ThreadViewStep => {
-      // A turn that has not reached a step boundary still runs: it stays busy until it settles, and its Stop becomes
-      // Force stop if it runs on.
+      // A turn that has not reached a step boundary still runs: it stays busy, and stopping, until it settles.
       if (message.runId !== model.runId) return only({ ...model, busy: false, stopping: null })
       // A cancelled or paused turn is over here at once: its live step and the call it was running go with it, so the
       // timeline row settles to Stopped instead of keeping the call's running status until another read arrives.
-      if (message.state !== 'running') return only(idleTurn({ ...model, live: idleStep }))
-      if (model.stopping?.runId === message.runId) return only(model)
-      return {
-        model: { ...model, stopping: { runId: message.runId, force: false } },
-        commands: [AwaitStop.make({ runId: message.runId, millis: model.forceStopAfterMillis })],
-      }
+      return only(message.state === 'running' ? model : idleTurn({ ...model, live: idleStep }))
+    },
+    StopFailed: (message): ThreadViewStep => {
+      if (message.runId !== model.runId || !model.busy) return only(model)
+      const told = { ...model, error: message.message, errorTag: message.tag }
+      // A turn the server does not know is no turn to stop: the composer sends again.
+      if (message.tag === 'AgentRunNotFound') return only(idleTurn(told))
+      return only({ ...told, stopping: message.force ? { runId: message.runId, force: true, also: model.stopping?.also ?? null } : null })
     },
     StopOverdue: (message): ThreadViewStep =>
       model.busy && model.runId === message.runId && model.stopping?.runId === message.runId
-        ? only({ ...model, stopping: { runId: message.runId, force: true } })
+        ? {
+            model: { ...model, stopping: { runId: message.runId, force: true, also: model.stopping.also } },
+            // A guest is offered no Force stop, and is not told the names of the commands.
+            commands: viewer.guest() ? [] : [NameBackground.make({ runId: message.runId, afterMillis: 0 })],
+          }
         : only(model),
+    NamedBackground: (message): ThreadViewStep => {
+      const { stopping } = model
+      if (!model.busy || model.runId !== message.runId || stopping?.runId !== message.runId || !stopping.force) return only(model)
+      return {
+        model: { ...model, stopping: { ...stopping, also: message.also } },
+        commands: [NameBackground.make({ runId: message.runId, afterMillis: namesEveryMillis })],
+      }
+    },
     SendFailed: (message): ThreadViewStep =>
       only({
         ...(message.posted || model.ownSend?.posted === true ? sentFrom(model) : restoredFrom(model)),
@@ -5199,17 +5668,31 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         errorTag: message.tag,
       }),
     Failed: (message): ThreadViewStep => only({ ...model, busy: false, turnKnown: true, seek: null, error: message.message, errorTag: message.tag ?? '' }),
+    // Nothing this browser kept of it is drawn either: the server no longer has it, so no turn of it runs.
+    FoundNoThread: (message): ThreadViewStep =>
+      only(message.threadId === model.threadId ? { ...model, missing: true, busy: false, turnKnown: true, messages: [] } : model),
   })
 }
+
+/** The press itself draws Stopping, before the server answers; the one wait for Force stop starts with it. */
+const stopPressed = (model: ThreadViewModel, force: boolean): ThreadViewStep => ({
+  model: { ...model, stopping: { runId: model.runId, force: false, also: model.stopping?.runId === model.runId ? model.stopping.also : null } },
+  commands: [InterruptTurn.make({ runId: model.runId, force }), AwaitStop.make({ runId: model.runId, millis: model.forceStopAfterMillis })],
+})
 
 /** An image action's refusal is over once the images change or the person tries again: its notice goes with it. */
 const withoutImageFailure = (model: ThreadViewModel): ThreadViewModel =>
   model.imageFailure === '' ? model : { ...model, imageFailure: '', error: model.error === model.imageFailure ? '' : model.error }
 
-/** A message sent from far above the newest one shows where it lands: the newest page is read, and drawn under the reader. */
-const sentFromAbove = (before: ThreadViewModel, step: ThreadViewStep): ThreadViewStep => {
-  const { later, ownSend } = step.model
-  if (later === null || ownSend === null || ownSend === before.ownSend || step.commands.some(command => command.name === 'LoadTail')) return step
+/**
+ * A send or a steer pressed further up (`web.afterSend`): the reader stays on the line they read, or goes to their message,
+ * for which the newest page is read when it is not loaded. Only the press moves them, never the server's answer to it. A
+ * queued message shows above the message box, so it moves nobody.
+ */
+const afterPress = (before: ThreadViewModel, step: ThreadViewStep): ThreadViewStep => {
+  const { afterSend, following, later, sending } = step.model
+  if (afterSend === 'stay' || sending?.queuing !== '' || before.sending?.queuing === '') return step
+  if (later === null) return following ? step : { ...step, commands: [...step.commands, LandOnNewest.make({ scroller: scopedId('thread-scroll') })] }
   const read = readPage(step.model, 'newest')
   return { ...step, model: read.model, commands: [...step.commands, ...read.commands] }
 }
@@ -5222,15 +5705,12 @@ const dropRemoved = (before: ThreadViewModel, after: ThreadViewModel) => {
 
 /** A Stop pressed before the turn had its id goes as soon as it has one; a turn that never started leaves nothing to stop. */
 const withEarlyStop = (step: ThreadViewStep): ThreadViewStep => {
-  const { busy, runId, stopping, forceStopAfterMillis: millis } = step.model
+  const { busy, runId, stopping } = step.model
   if (stopping?.runId !== '') return step
   if (!busy) return { ...step, model: { ...step.model, stopping: null } }
   if (runId === '') return step
-  return {
-    ...step,
-    model: { ...step.model, stopping: { runId, force: false } },
-    commands: [...step.commands, InterruptTurn.make({ runId, force: false }), AwaitStop.make({ runId, millis })],
-  }
+  const pressed = stopPressed(step.model, false)
+  return { ...pressed, commands: [...step.commands, ...pressed.commands] }
 }
 
 /** A draft emptied by hand is no longer the edited message: what is typed next goes last, as any new message does. */
@@ -5265,7 +5745,7 @@ const draftFrom = (kept: ReturnType<typeof Drafts.read>): Partial<ThreadViewMode
 
 /** A tag belongs to the words `Failed` drew: any other change of the notice drops it, so no stale fix stays beside it. */
 const updateKeepingTag = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewStep => {
-  const stepped = withEarlyStop(withHeldSent(landed(model, sentFromAbove(model, update(model, message)))))
+  const stepped = withEarlyStop(withHeldSent(landed(model, afterPress(model, update(model, message)))))
   const placed = message._tag === 'ComposerTyped' || message._tag === 'UpdatedDraft' ? withoutStalePlace(stepped) : stepped
   const updated = { ...placed, model: placedSend(model, placed.model) }
   const replaced = updated.model.threadId === model.threadId && updated.model.draft !== model.draft && message._tag !== 'ComposerTyped'
@@ -5296,7 +5776,7 @@ const updateKeepingTag = (model: ThreadViewModel, message: ThreadViewMessage): T
   const drawn = edited === updated.model && queuing === edited.queuing ? updated : { ...updated, model: { ...edited, queuing } }
   // Only a composer keystroke's draw is skipped back to the composer; every other update draws facts again.
   const next = message._tag !== 'ComposerTyped' && drawn.model.composerTyped ? { ...drawn, model: { ...drawn.model, composerTyped: false } } : drawn
-  return next.model.error === model.error || message._tag === 'Failed' || message._tag === 'SendFailed'
+  return next.model.error === model.error || message._tag === 'Failed' || message._tag === 'SendFailed' || message._tag === 'StopFailed'
     ? next
     : { ...next, model: { ...next.model, errorTag: '' } }
 }
@@ -5355,24 +5835,34 @@ const watchMessages = (threadId: string, opened: number, replay: boolean, since:
     ),
   ).pipe(
     Stream.map(event => ThreadViewMessage.ReceivedMessages({ event })),
-    // A recording is played once: what failed in it is not asked again.
     Stream.catch(error =>
       Stream.make(
-        replay
-          ? ThreadViewMessage.Failed({ message: describeError(error) })
-          : ThreadViewMessage.WatchFailed({ threadId, opened, reason: explainError(error).text }),
+        explainError(error).tag === 'ThreadNotFound'
+          ? ThreadViewMessage.FoundNoThread({ threadId })
+          : // A recording is played once: what failed in it is not asked again.
+            replay
+            ? ThreadViewMessage.Failed({ message: describeError(error) })
+            : ThreadViewMessage.WatchFailed({ threadId, opened, reason: explainError(error).text }),
       ),
     ),
   )
 
-// Each panel lingers under its own key: panels sharing a thread must each receive its terminal events.
+/**
+ * Each panel lingers under its own key: panels sharing a thread must each receive its terminal events. `after` is where
+ * the panel reads from. For a thread this page just created that is where its first turn began, and the thread's other
+ * readers ask for the same events on the same request. Later it is the last event the panel drew before it left the
+ * screen: what came since is read first, then the live stream every reader of the thread shares.
+ */
 const watchAgent = (threadId: string, replay: boolean, prefix = '', after: number | null = null) =>
   Stream.unwrap(
     KernelClient.use(client =>
-      Effect.as(
-        threadStarts.opened(threadId),
-        agentReads.of().events(client, after === null ? { threadId } : { threadId, after }, lingerFor(replay, `${prefix}agent`)),
-      ),
+      Effect.map(threadStarts.opened(threadId), begins => {
+        const events = (from: number | null, linger = {}) => agentReads.of().events(client, from === null ? { threadId } : { threadId, after: from }, linger)
+        const lingers = lingerFor(replay, `${prefix}agent`)
+        if (after === null || replay || begins) return events(replay ? null : after, lingers)
+
+        return ResumedEvents.of({ after, live: events(null, lingers), missed: events(after) })
+      }),
     ),
   ).pipe(
     Stream.map(reading =>
@@ -5396,14 +5886,8 @@ export class ThreadTurns {
 // waits on a CLI session's background work is no turn, and while it waits the thread is not working (owner 2026-12-12: "Working · Thinking" stood there with only subagents at work, as dshfiles never does).
 const readLastRun = (threadId: string): Stream.Stream<ThreadViewMessage, never, KernelClient> =>
   Stream.fromEffect(
-    KernelClient.use(client =>
-      // The newest run is the turn nearly always: only a background wait standing on top of it is worth a longer read.
-      Effect.flatMap(client.invoke(runsList, { threadId, limit: 1 }), newest =>
-        ThreadTurns.latest(newest) !== undefined || newest.length === 0 ? Effect.succeed(newest) : client.invoke(runsList, { threadId, limit: 5 }),
-      ),
-    ).pipe(
-      Effect.map(runs => {
-        const turn = ThreadTurns.latest(runs)
+    KernelClient.use(client => newestTurn(client, threadId)).pipe(
+      Effect.map(turn => {
         return ThreadViewMessage.ReceivedLastRun({
           runId: turn?.runId ?? '',
           active: turn !== undefined && !RunStates.isTerminal(turn.state),
@@ -5417,22 +5901,26 @@ const readLastRun = (threadId: string): Stream.Stream<ThreadViewMessage, never, 
 
 const routeNamesWithin = '10 seconds'
 
-const readModelRoute = (thread: string, changed: boolean): Stream.Stream<ThreadViewMessage, never, KernelClient> =>
+const readModelRoute = (thread: string, why: RouteReadFor): Stream.Stream<ThreadViewMessage, never, KernelClient> =>
   thread === ''
     ? Stream.empty
     : Stream.unwrap(
         KernelClient.use(client =>
           Effect.gen(function* () {
-            const found = yield* pageSettings.of().thread({ thread, key: routeSetting })
+            const saved = pageSettings.of().thread({ thread, key: routeSetting })
+            // The server decides what the next turn runs on (its own pick, its agent's, the one it last ran on, else "Use for
+            // new threads"). A paired server's thread, or a server without the models plugin, answers the setting alone.
+            const found = yield* ThreadRow.hostOf(thread) === ''
+              ? client.invokeById(routeOperation, { target: { _tag: 'Thread', thread } }, { readOnly: true }).pipe(Effect.catch(() => saved))
+              : saved
             const decoded = Schema.decodeUnknownOption(ThreadModelRoute)(found)
             if (Option.isNone(decoded)) return Stream.empty
             const route = decoded.value
-            const prefix = route.model.split('/')[0] ?? ''
             // A paired server's thread runs there: its agents and accounts are that machine's, read through its link.
             const host = ThreadRow.hostOf(thread)
             const readAgents: Effect.Effect<ReadonlyArray<AgentRow>, unknown, KernelClient> = host === ''
-              ? agentReads.of().agents(client, { includeModels: true })
-              : fleetLink.of().catalog.agents(host, { includeModels: true })
+              ? agentReads.of().agents(client, { model: route.model })
+              : fleetLink.of().catalog.agents(host, { model: route.model })
             const readAccounts: Effect.Effect<ReadonlyArray<AccountRow>, unknown, KernelClient> = host === ''
               ? agentReads.of().accounts(client)
               : fleetLink.of().catalog.accounts(host)
@@ -5453,24 +5941,37 @@ const readModelRoute = (thread: string, changed: boolean): Stream.Stream<ThreadV
               { concurrency: 'unbounded' },
             )
 
-            // The CLI whose runtime prefixes the id, else the one whose recorded catalog lists it (OpenCode's `provider/model`).
-            const runtime =
-              agents.find(agent => agent.external === true && agent.id === prefix)?.id ??
-              agents.find(agent => agent.external === true && (agent.modelChoices ?? []).some(choice => choice.id === route.model))?.id ??
-              ''
+            // The CLI that runs the model; none for a model the native loop runs.
+            const runtime = agents.find(agent => agent.external === true)?.id ?? ''
             const accountName = accounts.find(view => view.account.id === route.account)?.account.displayName ?? route.account ?? ''
-            return Stream.make(ThreadViewMessage.ReceivedModelRoute({ thread, route, accountName, runtime, changed }))
+            return Stream.make(ThreadViewMessage.ReceivedModelRoute({ thread, route, accountName, runtime, why }))
           }),
         ).pipe(Effect.orElseSucceed(() => Stream.empty)),
       )
 
-/** The thread's route, then again each time a route is written anywhere (`page.models.effort`, the CLI, another tab). */
-const followModelRoute = (thread: string): Stream.Stream<ThreadViewMessage, never, KernelClient> =>
+/**
+ * The thread's route, then again each time a route is written anywhere (`page.models.effort`, the CLI, another tab). One
+ * written elsewhere (another thread, "Use for new threads") may move a thread that keeps none, and is no route of its own.
+ * `moved`: the thread recorded that it runs on another model since the page opened it.
+ */
+const followModelRoute = (thread: string, moved: boolean): Stream.Stream<ThreadViewMessage, never, KernelClient> =>
   thread === ''
     ? Stream.empty
     : Stream.concat(
-        readModelRoute(thread, false),
-        changeSignals({ settings: key => key === routeSetting }).pipe(Stream.switchMap(() => readModelRoute(thread, true))),
+        readModelRoute(thread, moved ? 'moved' : 'opened'),
+        changeSignals({ settings: key => key === routeSetting }).pipe(
+          Stream.switchMap(() =>
+            Stream.unwrap(
+              pageSettings
+                .of()
+                .threadSets({ thread, key: routeSetting })
+                .pipe(
+                  Effect.orElseSucceed(() => false),
+                  Effect.map(own => readModelRoute(thread, own ? 'written' : 'moved')),
+                ),
+            ),
+          ),
+        ),
       )
 
 /**
@@ -5547,6 +6048,7 @@ type SettingValue = Schema.Json | undefined
 const preferencesOf = (values: {
   readonly toolCalls: SettingValue
   readonly busyEnter: SettingValue
+  readonly afterSend?: SettingValue
   readonly fontSize: SettingValue
   readonly forceStopAfter?: SettingValue
   readonly threadMarks?: SettingValue
@@ -5554,6 +6056,7 @@ const preferencesOf = (values: {
   ThreadViewMessage.ReceivedPreferences({
     foldsOpen: values.toolCalls === 'open',
     busyEnter: values.busyEnter === 'steer' ? 'steer' : 'queue',
+    afterSend: values.afterSend === 'stay' ? 'stay' : 'go',
     fontSize:
       typeof values.fontSize === 'number' && Number.isInteger(values.fontSize) && values.fontSize >= 13 && values.fontSize <= 18
         ? values.fontSize
@@ -5567,18 +6070,22 @@ const preferencesOf = (values: {
 
 /**
  * The web settings the view follows, now and after each change: `web.toolCalls` (folded or open), `web.busyEnter` (what
- * Enter does while a turn runs), `web.fontSize` (the conversation's text size), `web.forceStopAfter` (when Stop becomes
+ * Enter does while a turn runs), `web.afterSend` (stay, or go to the message sent), `web.fontSize` (the conversation's text size), `web.forceStopAfter` (when Stop becomes
  * Force stop) and `web.threadMarks` (the marks beside the thread, the Your messages button, or both). A page without the config
  * plugin keeps the defaults.
  */
-const preferences: Stream.Stream<ThreadViewMessage, never, KernelClient> = pageSettings
-  .of()
-  .follow(['web.toolCalls', 'web.busyEnter', 'web.fontSize', 'web.forceStopAfter', 'web.threadMarks'])
-  .pipe(
-    Stream.map(([toolCalls, busyEnter, fontSize, forceStopAfter, threadMarks]) =>
-      preferencesOf({ toolCalls, busyEnter, fontSize, forceStopAfter, threadMarks }),
+// `Stream.suspend`: the shell names `pageSettings` at boot, after this module loads; reading the view here woke up on
+// the empty default and a phone never heard `web.threadMarks: 'list'` (its rail and 44 px gutter stayed drawn).
+const preferences: Stream.Stream<ThreadViewMessage, never, KernelClient> = Stream.suspend(() =>
+  pageSettings
+    .of()
+    .follow(['web.toolCalls', 'web.busyEnter', 'web.afterSend', 'web.fontSize', 'web.forceStopAfter', 'web.threadMarks'])
+    .pipe(
+      Stream.map(([toolCalls, busyEnter, afterSend, fontSize, forceStopAfter, threadMarks]) =>
+        preferencesOf({ toolCalls, busyEnter, afterSend, fontSize, forceStopAfter, threadMarks }),
+      ),
     ),
-  )
+)
 
 /** The delay between two markers while a replay plays at 1x. */
 const replayTickMillis = 800
@@ -5659,11 +6166,12 @@ const looked = (threadId: string, entries: ReadonlyArray<QueueEntry>): Stream.St
 const lookFor = (threadId: string, entries: ReadonlyArray<QueueEntry>) =>
   Stream.map(looked(threadId, entries), ({ id, state }) => ThreadViewMessage.QueueLooked({ threadId, id, state }))
 
-/** `panel` prefixes each key (the shell passes the panel id) and names the composer whose Answering chip the seat follows. */
+/** `panel` prefixes each key (the shell passes the panel id) and names the composer whose Answering chip the seat follows; `onScreen` is false for a tab another one covers. */
 const subscriptions = <M>(
   model: ThreadViewModel,
   wrap: (message: ThreadViewMessage) => M,
   panel = '',
+  onScreen = true,
 ): ReadonlyArray<Subscription.Subscription<M, KernelClient>> => {
   const prefix = panel === '' ? '' : `${panel}/`
   const { agentFrom } = model
@@ -5709,8 +6217,9 @@ const subscriptions = <M>(
             [model.threadId, model.opened, model.replay, model.since, model.watch.restarts],
             ([threadId, opened, replay, since, restarts]) => watchMessages(threadId, opened, replay, since, prefix, restarts).pipe(Stream.map(wrap)),
           ),
+          // Only a tab on screen draws a turn's deltas. Off screen, `facts` says a turn began and `run` that it ended.
           // The offset stays out of the key: it moves with every event, and only a stream that opens again reads it.
-          ...(agentFrom === 'run'
+          ...(agentFrom === 'run' || !onScreen
             ? []
             : [
                 Subscription.make(`${prefix}agent`, [model.threadId, model.replay], ([threadId, replay]) =>
@@ -5718,7 +6227,9 @@ const subscriptions = <M>(
                 ),
               ]),
           Subscription.make(`${prefix}lastRun`, [model.threadId, model.opened], ([threadId]) => readLastRun(threadId).pipe(Stream.map(wrap))),
-          Subscription.make(`${prefix}modelRoute`, model.threadId, threadId => followModelRoute(threadId).pipe(Stream.map(wrap))),
+          Subscription.make(`${prefix}modelRoute`, [model.threadId, model.modelMoves], ([threadId, moves]) =>
+            followModelRoute(threadId, moves > 0).pipe(Stream.map(wrap)),
+          ),
           ...(model.replay
             ? []
             : [
@@ -5806,10 +6317,12 @@ const emptyModel: ThreadViewModel = {
   turnKnown: false,
   error: '',
   errorTag: '',
+  missing: false,
   imageFailure: '',
   me: '',
   agent: { id: '', model: '' },
   agentPicked: false,
+  routePicked: false,
   route: null,
   accountName: '',
   effort: '',
@@ -5826,6 +6339,7 @@ const emptyModel: ThreadViewModel = {
   queued: 0,
   foldsOpen: false,
   busyEnter: 'queue',
+  afterSend: 'go',
   threadMarks: null,
   modifierHeld: false,
   forceStopAfterMillis: defaultForceStopAfterMillis,
@@ -5854,6 +6368,7 @@ const emptyModel: ThreadViewModel = {
   drafted: {},
   setup: null,
   agentFrom: null,
+  modelMoves: 0,
   near: [],
   ahead: [],
   aheadDone: [],
@@ -5864,6 +6379,8 @@ const emptyModel: ThreadViewModel = {
   recent: [],
   opened: 0,
   shown: timelinePage,
+  due: { earlier: false, later: false, trim: null },
+  reserve: { room: 0, capacity: 0, page: 0 },
   late: null,
   asking: { earlier: null, later: null },
   seek: null,
@@ -5876,6 +6393,9 @@ const emptyModel: ThreadViewModel = {
   answerWait: false,
   answering: '',
   earlier: null,
+  after: 0,
+  shares: 0,
+  sharesUntil: 0,
   turns: [],
   turnsFor: '',
   turnsReading: '',
@@ -5885,6 +6405,7 @@ const emptyModel: ThreadViewModel = {
   landing: false,
   jumpedTo: '',
   latest: 0,
+  latestDrawn: 0,
   trimmed: false,
   stale: false,
   following: true,
@@ -5925,11 +6446,18 @@ const rememberedRoute = (): Partial<ThreadViewModel> => {
   }
 }
 
+/**
+ * Who this page speaks for, as the shell already knows it: the connection's welcome names the participant before any
+ * server read can answer (`page-mount.ts`), so the first timeline draw has it. Without it, my own message is drawn as
+ * someone else's until `LoadContext`'s agents read lands, and its author line and "Since" line come and go.
+ */
+const meNow = () => Option.getOrElse(viewer.participant, () => '')
+
 /** A fresh view with the New thread page's kept draft, and its open-time read of who this page is and the default agent. */
 const init = (): ThreadViewStep => {
   // The folder and machine this device chose last, never the server's own folder.
   const remembered = readStart()
-  const started = { ...emptyModel, project: remembered.project, start: { ...emptyModel.start, host: remembered.host } }
+  const started = { ...emptyModel, me: meNow(), project: remembered.project, start: { ...emptyModel.start, host: remembered.host } }
   return { model: { ...started, ...draftFrom(Drafts.read('')) }, commands: [LoadContext.make()] }
 }
 
@@ -5965,6 +6493,9 @@ export const openThread = (
   const remembered = threadId === '' && project === '' ? readStart() : { project, host: '' }
   return {
     ...emptyModel,
+    // The page's identity with the view, as `init` gives it: another thread's messages are told apart from mine from the
+    // first draw, without waiting on this thread's reads.
+    me: current.me === '' ? meNow() : current.me,
     start: { ...emptyModel.start, host: remembered.host },
     ...(threadId === '' && draftKey !== '' ? { draftKey } : {}),
     ...draftFrom(Drafts.read(threadId || draftKey)),
@@ -5994,7 +6525,13 @@ export const openThread = (
     opened: current.opened + 1,
     // The same thread shown again while idle keeps what was read; a turn that ran is asked about again.
     turnKnown: current.threadId === threadId && current.turnKnown && !current.busy,
-    me: current.me,
+    // The settings are the page's: their stream says them once and stays quiet when only the thread changes.
+    foldsOpen: current.foldsOpen,
+    busyEnter: current.busyEnter,
+    fontSize: current.fontSize,
+    forceStopAfterMillis: current.forceStopAfterMillis,
+    threadMarks: current.threadMarks,
+    afterSend: current.afterSend,
     agentNames: current.agentNames,
     defaultAgent: current.defaultAgent,
     profiles: current.profiles,
@@ -6040,6 +6577,9 @@ const rowsOf = (model: ThreadViewModel): ReadonlyArray<Item> => {
   const first = firstOf(model)
   const inputs = [
     model.messages,
+    model.after,
+    model.shares,
+    model.sharesUntil,
     model.ownSend,
     // What the row of the first message says and offers (`press`); its id is `ownSend.key`.
     first?.state,
@@ -6089,6 +6629,7 @@ const windowOf = (rows: ReadonlyArray<Item>, shown: number) => {
 /** What the timeline draws for one Model: its rows, windowed. */
 const timelineFactsOf = (model: ThreadViewModel): TimelineFacts => {
   const visible = windowOf(rowsOf(model), model.shown)
+  const earlier = earlierOf(model)
   // A thread's seqs are contiguous from 1 (`store.ts` allocates `MAX(seq) + 1`), so the oldest loaded seq counts the
   // messages before it. The rows the window still hides are above the drawn ones too, and are drawn from the model.
   const hidden = visible.earlier
@@ -6096,7 +6637,7 @@ const timelineFactsOf = (model: ThreadViewModel): TimelineFacts => {
     scope: scopedId('').replace(/^--/u, ''),
     threadId: model.threadId,
     items: visible.items,
-    earlier: hidden > 0 || model.earlier !== null,
+    earlier: hidden > 0 || earlier !== null,
     later: model.later,
     below: model.later === null ? 0 : Math.max(1, model.latest - model.later),
     landing: model.landing,
@@ -6107,7 +6648,7 @@ const timelineFactsOf = (model: ThreadViewModel): TimelineFacts => {
         ? { edge: model.late.edge, reason: model.late.reason, waitsFor: model.late.waitsFor }
         : null,
     newestAsked: model.later !== null && model.asking.later?.ask === 'newest',
-    above: (model.earlier === null ? 0 : model.earlier - 1) + hidden,
+    above: (earlier === null ? 0 : earlier - 1 - model.after) + hidden,
     expanded: model.expanded,
     thumbs: model.thumbs,
     unreadable: model.unreadable,
@@ -6143,7 +6684,7 @@ export const Recording = {
     { operation: messagesWatch.id, stream: model.threadId === '' ? Stream.empty : watchMessages(model.threadId, model.opened, model.replay, model.since) },
     { operation: agentEventsOperation, stream: model.threadId === '' ? Stream.empty : watchAgent(model.threadId, model.replay) },
     { operation: runsList.id, stream: model.threadId === '' ? Stream.empty : readLastRun(model.threadId) },
-    { operation: 'config.get', stream: readModelRoute(model.threadId, false) },
+    { operation: routeOperation, stream: readModelRoute(model.threadId, 'opened') },
   ],
   /** What the timeline draws at one waypoint: the replay page shows one per recorded input. */
   timeline: (model: ThreadViewModel): TimelineFacts => timelineFactsOf(model),
@@ -6181,8 +6722,11 @@ const fromTimeline = (event: Exclude<typeof TimelineEvents.Type, { readonly _tag
     Discard: (event): ThreadViewMessage => ThreadViewMessage.DiscardedQueued({ id: event.id }),
     ToggledCalls: (event): ThreadViewMessage => ThreadViewMessage.ToggledCalls({ callId: event.callId }),
     RevealedTool: (event): ThreadViewMessage => ThreadViewMessage.RevealedTool({ callId: event.callId, root: event.root }),
+    SoughtMessage: (event): ThreadViewMessage => ThreadViewMessage.RevealedMessage({ messageId: event.messageId, root: event.root }),
     ShowedEarlier: (): ThreadViewMessage => ThreadViewMessage.ShowedEarlier(),
     ShowedLater: (): ThreadViewMessage => ThreadViewMessage.ShowedLater(),
+    ScrollRested: (): ThreadViewMessage => ThreadViewMessage.ScrollRested(),
+    HistoryMeasured: (event): ThreadViewMessage => ThreadViewMessage.HistoryMeasured(event),
     LeftLater: (): ThreadViewMessage => ThreadViewMessage.LeftLater(),
     RetriedPage: (event): ThreadViewMessage => ThreadViewMessage.RetriedPage({ edge: event.edge }),
     ReturnedToNewest: (): ThreadViewMessage => ThreadViewMessage.ReturnedToNewest(),
@@ -6484,6 +7028,10 @@ interface ThreadViewInputs<M> {
     readonly open: boolean
     /** The count this page draws itself, before any answer (`thread-line.ts`). */
     readonly own?: typeof OwnCount.Type
+    /** The facts the line leaves out: what a card in the thread's foot already shows (`thread-line.ts`). */
+    readonly omit?: ReadonlyArray<string>
+    /** Band ids that stand as buttons in the jump row while live (`threads.edgeBands`): the line leaves them out too. */
+    readonly edgeBands?: ReadonlyArray<string>
     readonly version: string
     readonly id: string
     readonly controls: string
@@ -6511,6 +7059,8 @@ const timelineView = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadVie
                 line: {
                   open: line.open,
                   ...(line.own === undefined ? {} : { own: line.own }),
+                  ...(line.omit === undefined ? {} : { omit: [...line.omit] }),
+                  ...(line.edgeBands === undefined ? {} : { edgeBands: [...line.edgeBands] }),
                   version: line.version,
                   id: line.id,
                   controls: line.controls,
@@ -6563,7 +7113,7 @@ const noticesView = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadView
             .attr('id', errorId)
             .class(classes(inlineError, noticeStyles.error))
             .attr('role', 'alert')
-            .children(model.error, model.errorTag !== '' && SettingsFix(h, { key: `fix:${model.errorTag}`, props: { need: model.errorTag } })),
+            .children(model.error, model.errorTag !== '' && SettingsFix(h, { key: `fix:${inputs.panel}:${model.errorTag}`, props: { need: model.errorTag } })),
         ]),
     ...(model.watch.reason === ''
       ? []
@@ -6604,6 +7154,7 @@ const composerView = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadVie
   const facts = {
     scope: scopedId('').replace(/^--/u, ''),
     threadId: model.threadId,
+    sideChat: model.shares !== 0,
     opened: model.opened,
     draft: model.draft,
     draftReplaces: model.draftReplaces,
@@ -6704,6 +7255,7 @@ export class ThreadViewPart {
   /** The timeline rows a draw shows: what a test reads to see whether a "Since you left" line is drawn. */
   static readonly rows = rowsOf
   static readonly placeAway = placeAway
+  static readonly drawnAfter = drawnAfter
   /** What this page pressed into the queue, and how many wait there with the ones the server holds. */
   static readonly ownQueuing = ownQueuing
   static readonly uploadOf = uploadOf

@@ -7,7 +7,7 @@ import { Effect, Layer, Option, Schema } from 'effect'
 import { FetchHttpClient, HttpClient } from 'effect/http'
 import { Dns } from 'effect/net'
 import { allowListOf } from './address-guard.ts'
-import { defaultMaxBytes, defaultMaxChars, defaultSearchResults, operations, webFetch, webProviders, webSearch } from './contracts.ts'
+import { defaultMaxBytes, defaultMaxChars, defaultSearchResults, operations, webFetch, webProviders, webRequest, webSearch } from './contracts.ts'
 import { makeFetcher } from './fetcher.ts'
 import { WebToolsConfig } from './config.ts'
 import { guardedLookup, type NodeLookup } from './pinned-lookup.ts'
@@ -55,6 +55,7 @@ const exposures = exposeTools({
         ],
       },
     },
+    { _tag: 'Internal', operation: webRequest.id, reason: 'the guarded request other plugins build on; agents and people call web.fetch' },
     {
       _tag: 'Tool',
       operation: webSearch.id,
@@ -132,6 +133,7 @@ export const webToolsPlugin = (options: WebToolsOptions = {}) => {
       const order = orderProviders({ order: (settings.search?.providers ?? []).map(each => each.id), builtins: builtinProviders.map(each => each.id) })
       const contributions = [
         contribute(webFetch).impl({ name: 'http', run: input => fetcher.fetch(input).pipe(Effect.provideContext(context)) }),
+        contribute(webRequest).impl({ name: 'http', run: input => fetcher.request(input).pipe(Effect.provideContext(context)) }),
         contribute(webSearch).impl({ name: 'providers', run: search }),
         contribute(webProviders).impl({ name: 'registry', run: () => Effect.succeed([]) }),
         contribute(webProviders).finalize({ name: 'order', band: 'outermost', map: providers => Effect.succeed(order(providers)) }),

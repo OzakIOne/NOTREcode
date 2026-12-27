@@ -1,3 +1,4 @@
+import { agentExternalModelAllowed } from '@notrecode/agent-runtime-contracts/accounts'
 import { contribute } from '@notrecode/kernel/contribution'
 import { type InvokeError } from '@notrecode/kernel/errors'
 import { Kernel } from '@notrecode/kernel/kernel-service'
@@ -263,6 +264,36 @@ const cliAccountsFor = (kind: AccountKind) =>
   )
 
 /**
+ * Why no CLI account here may run `model`, or null: the installation's list of allowed models leaves it out, or every
+ * account of that CLI is off. A spent or signed-out account still serves it: that passes, and the turn says so itself.
+ * A CLI with no account row runs on its own login. A model the provider's API keys pay for is not the CLI's.
+ */
+const cliUnserved = Effect.fnUntraced(function* (model: string, kind: AccountKind) {
+  const kernel = yield* Kernel
+  const provider = providerOf(model)
+  if ((yield* apiAccountsFor(provider)).length > 0) return null
+  const native = yield* kernel.invoke(modelsList, { provider }).pipe(Effect.orElseSucceed(() => []))
+  if (native.some(entry => entry.id === model)) return null
+  const verdict = yield* Effect.option(kernel.invoke(agentExternalModelAllowed, { agent: provider, account: null, model: model.slice(provider.length + 1) }))
+  if (Option.isSome(verdict) && !verdict.value.allowed)
+    return {
+      provider,
+      // Its readers go on after a comma: the sentence's own full stop would stand in the middle.
+      message: verdict.value.message.replace(/\.$/u, ''),
+      hint: `Pick a model that list allows, or add this one to it (\`notre config set ai-accounts.cli.${kind}.only\`).`,
+    }
+  const rows = yield* cliAccountsFor(kind)
+  const [off] = rows
+  if (off === undefined || rows.some(view => view.account.enabled)) return null
+
+  return {
+    provider,
+    message: `every ${kind} account here is off, so none can run ${model}`,
+    hint: `Turn one on: \`notre accounts enable ${off.account.id}\`; or pick another model (notre models list).`,
+  }
+})
+
+/**
  * Every local account for a provider, best first: the usable ones in `accounts.select`'s order, then the others with why
  * (`pinRefusal`'s words, else what the selection skipped them for). A provider is an API's, paid by its keys, or a CLI
  * runtime's, paid by its signed-in profiles. One with no local row falls through to the settings.
@@ -378,9 +409,12 @@ export const aiAccountsModelsPlugin = (agents: Readonly<Record<string, AccountKi
         contribute(modelsUnserved).finalize({
           name: 'account-credit',
           // The account is there and switched off: adding another one is not the way back.
-          map: (unserved, { model }) =>
-            unserved === null
-              ? Effect.succeed(null)
+          map: (unserved, { model }) => {
+            const cliKind = agents[providerOf(model)]
+            return unserved === null
+              ? cliKind === undefined
+                ? Effect.succeed(null)
+                : cliUnserved(model, cliKind)
               : Effect.map(apiAccountRows, views => {
                   const off = views.find(
                     ({ account }) =>
@@ -397,7 +431,8 @@ export const aiAccountsModelsPlugin = (agents: Readonly<Record<string, AccountKi
                         message: `${unserved.message}: the API credit of ${off.account.id} is off`,
                         hint: `To spend it, ${MistralCredit.offHint(off.account)}; or name a model another account pays for (notre models list).`,
                       }
-                }),
+                })
+          },
         }),
       ),
     ]),

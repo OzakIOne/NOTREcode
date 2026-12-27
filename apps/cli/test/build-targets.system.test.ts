@@ -199,7 +199,8 @@ describe.skipIf(!hostIsReleaseTarget)('apps/cli/build.ts --targets: the release 
             const argv = serviceArguments(yield* fs.readFileString(path.join(units, serveUnit.unitName)))
             // `realPath` absorbs macOS's `/var` → `/private/var` alias, which `process.execPath` already resolved.
             assert.strictEqual(yield* fs.realPath(argv[0] ?? ''), yield* fs.realPath(path.join(dist, asset)))
-            assert.deepStrictEqual(argv.slice(1), ['serve', '--host', '127.0.0.1', '--port', '7340'])
+            // The unit always says hot or not, so a later default cannot change it; a binary has no sources to watch.
+            assert.deepStrictEqual(argv.slice(1), ['serve', '--host', '127.0.0.1', '--port', '7340', '--no-hot'])
           }
 
           // `--remote` boots the core profile, which must open SQLite through this platform's driver: a Bun binary that

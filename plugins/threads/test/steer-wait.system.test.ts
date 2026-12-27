@@ -128,6 +128,12 @@ const seeWaitMove = (page: Page, from: string) =>
     page.waitForFunction(previous => (document.querySelector('[data-part="steer-detail"]')?.textContent ?? '').trim() !== previous, from, { timeout: 20_000 }),
   )
 
+/** The thread the page shows, by its address. */
+const threadOf = (page: Page) =>
+  Effect.promise(() => page.waitForURL(url => url.searchParams.has('thread'), { timeout: 10_000 })).pipe(
+    Effect.map(() => new URL(page.url()).searchParams.get('thread') ?? ''),
+  )
+
 describe('web: a queued steer says what it waits for', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
@@ -179,8 +185,10 @@ describe('web: a queued steer says what it waits for', () => {
               // The approval answered, the command runs: its row is the group's own, with no head of its own to read.
               yield* Effect.promise(() => running.getByRole('button', { name: 'Allow once', exact: true }).click())
               yield* seeGone(running, '#approval')
-              yield* fill(running, '#message-draft', 'Take it while the command runs')
-              yield* press(running, '#message-draft', 'Alt+Enter')
+              // For the turn's next step, as `notre` or another client of this person sends it: Alt+Enter would end the command.
+              const thread = yield* threadOf(running)
+              yield* invoke('agent.queue.add', { threadId: thread, text: 'Take it while the command runs' })
+              yield* invoke('agent.queue.sendAll', { threadId: thread })
 
               return { viewport, running, late }
             }),

@@ -1,4 +1,4 @@
-import { Mount, Subscription, UiSchema } from '@effect/ui'
+import { Mount, Subscription, UiSchema, View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { RunWaits } from '../contracts.ts'
 import { RunReason } from '../run-control.ts'
@@ -15,9 +15,11 @@ import { pageApprovalViews } from '@notrecode/web-plugin/approval-views'
 import { type PreviewLine, ToolViews } from '@notrecode/runtime-contracts/tool-view'
 import { pageSlots, pageToolViews } from '@notrecode/web-plugin/page-sources'
 import { registryVersions } from '@notrecode/web-plugin/slot-items'
+import { PanelParts } from '@notrecode/web-plugin/panel'
 import { RunControlFacts, runControlChannels, type WaitingQuestion } from '@notrecode/web-plugin/run-control'
 import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
+import { longValue, shortFirst } from './long-value.ts'
 
 /** What the run control part calls only once the card is drawn: a held run's buttons, and the name on a receipt. */
 export { CardCalls } from './card-calls.ts'
@@ -205,15 +207,28 @@ const declaredSeat = { phone: { flex: '1 1 0', minHeight: '44px', minWidth: '44p
 /** A held run's ways out on a phone: the main one takes a row of its own, the others share the one under it. */
 const heldMainSeat = { phone: { flex: '1 1 100%', minHeight: '44px', minWidth: '44px' } } as const
 
+const detailsFold = (h: Html.H<typeof RunControlMessage.Type>, ...content: ReadonlyArray<View.Content<typeof RunControlMessage.Type>>) =>
+  h.details
+    .class(styles.more)
+    .attr('data-part', 'run-details')
+    .children(h.summary.class(styles.moreToggle).children('Details'), ...content)
+
 const styles = {
   // A failed run's line is the last thing above the composer: it keeps its own row and its own space under it, so it
   // cannot read as colliding with the composer's plan-mode bar (QA 2026-11-28 item 4).
   runControl: css.class({ marginTop: 1.5, marginBottom: 1.5, _empty: { display: 'none' }, phone: { marginBottom: 2 } }),
   // Claude Code's and DSH's approval: one quiet card, the action first, then what changes, then the answers. No tone
   // stripe: the timeline row above already says it waits, and the risk phrase carries the one warning colour.
+  // A decision card keeps its answers in sight (DESIGN.md, "A sheet holds the scroll"; Vercel's and GitHub's dialogs put
+  // a scrolling body over a fixed footer, and our own clean-up dialog does the same): the copy takes two fifths of the
+  // window, the answers the row under it. A card that fits is shorter than the cap and reads as before.
   approval: css.class({
+    boxSizing: 'border-box',
     display: 'grid',
+    gridTemplateRows: 'minmax(0, 1fr) auto auto',
     gap: 1,
+    maxHeight: '40dvh',
+    overflow: 'hidden',
     paddingBlock: 1.5,
     paddingInline: 1.75,
     borderWidth: '1px',
@@ -222,8 +237,48 @@ const styles = {
     borderRadius: 'md',
     backgroundColor: 'bg-raised',
   }),
+  /**
+   * What a card says, which scrolls inside it: the row above the answers is the only part that gives way. A Tab stop of
+   * its own, since a browser does not make a scroller one (Safari never does): a keyboard reaches what the card cannot
+   * show, and the card's ⌘/Ctrl+Enter still answers from there. The ring is drawn inside, where the card's own edge does
+   * not cut it.
+   */
+  approvalBody: css.class({
+    minHeight: 0,
+    overflowY: 'auto',
+    overscrollBehavior: 'contain',
+    $raw: { containerType: 'scroll-state' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
+  }),
+  /** The card's copy at the spacing it had as the card's own children: the body is not a second box, only its scroller. */
+  approvalCopy: css.class({ display: 'grid', gap: 1, minWidth: 0 }),
+  // A cut card says so with a fade in its own tone, never a frame: it lies over the words the card cannot show, and it
+  // leaves at the end, where nothing is cut anymore (a browser that cannot ask a box whether it can still scroll draws
+  // none at all, so no fade is ever painted over a card that shows everything).
+  approvalCut: css.class({
+    position: 'sticky',
+    bottom: '0px',
+    zIndex: 1,
+    height: '0px',
+    pointerEvents: 'none',
+    visibility: 'hidden',
+    '&::before': {
+      content: '""',
+      position: 'absolute',
+      insetInline: 0,
+      bottom: '0px',
+      height: '20px',
+      $raw: { backgroundImage: 'linear-gradient(to top, var(--notre-color-bg-raised), transparent)' },
+    },
+    '@supports (container-type: scroll-state)': { visibility: 'visible' },
+    '@container not scroll-state(scrollable: bottom)': { visibility: 'hidden' },
+  }),
   head: css.class({ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }),
   title: css.class({ flex: '1 1 auto', minWidth: 0, margin: 0, fontWeight: 'medium', overflowWrap: 'anywhere' }),
+  // The block under the title reads the call whole (the command, the arguments, the patch) and scrolls with the rest, so
+  // the title keeps to two lines there: with the card capped, a long command in the title alone filled all of a phone's
+  // visible part and hid the block. A card with no such block keeps its title whole.
+  titleCut: css.class({ display: '-webkit-box', overflow: 'hidden', $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' } }),
   // The target keeps the title's line: a mono run of the file or command, wrapping anywhere on a phone.
   target: css.class({ fontFamily: 'mono', fontSize: 'sm', fontWeight: 'normal', overflowWrap: 'anywhere' }),
   risk: css.class({ flex: 'none', color: 'warning-ink', fontSize: 'xs', fontWeight: 'medium', whiteSpace: 'nowrap' }),
@@ -235,6 +290,9 @@ const styles = {
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   }),
+  // Whole, over as many lines as it takes: what a yes changes is never cut.
+  whereWhole: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs', overflowWrap: 'anywhere' }),
+  reaches: css.class({ margin: 0, fontSize: 'xs', overflowWrap: 'anywhere' }),
   preview: css.class({
     margin: 0,
     paddingBlock: 0.75,
@@ -260,6 +318,27 @@ const styles = {
     whiteSpace: 'pre-wrap',
     overflowWrap: 'anywhere',
   }),
+  // GitHub's and Terraform's before/after: one row per thing that changes, both sides beside each other. What it becomes gets
+  // the wider side, since that is what a yes decides. On a phone a row reads as one line, now → after, under its label.
+  change: css.class({
+    display: 'grid',
+    gridTemplateColumns: 'fit-content(9rem) minmax(0, 2fr) minmax(0, 3fr)',
+    columnGap: 2,
+    rowGap: 0.75,
+    fontSize: 'sm',
+    phone: { gridTemplateColumns: 'minmax(0, 1fr)' },
+  }),
+  // A new or removed preset has nothing on one side: one column less, and the head says so once.
+  changeOneSide: css.class({ gridTemplateColumns: 'fit-content(11rem) minmax(0, 1fr)', phone: { gridTemplateColumns: 'minmax(0, 1fr)' } }),
+  changeRow: css.class({ display: 'contents', phone: { display: 'block' } }),
+  changeHeads: css.class({ display: 'contents', phone: { display: 'none' } }),
+  changeHead: css.class({ color: 'fg-muted', fontSize: 'xs' }),
+  changeLabel: css.class({ color: 'fg-muted', phone: { display: 'block', fontSize: 'xs' } }),
+  changeSide: css.class({ minWidth: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', phone: { display: 'inline' } }),
+  changeNow: css.class({ color: 'fg-muted', phone: { '&:not(:last-child)::after': { content: '" → "' } } }),
+  asker: css.class({ color: 'fg', fontWeight: 'medium' }),
+  changeAfter: css.class({ fontWeight: 'medium' }),
+  notes: css.class({ display: 'grid', gap: 0.25, margin: 0, padding: 0, listStyle: 'none', color: 'fg-muted', fontSize: 'xs', overflowWrap: 'anywhere' }),
   more: css.class({ justifySelf: 'start', maxWidth: '100%', width: '100%' }),
   moreToggle: css.class({ color: 'fg-muted', cursor: 'pointer', fontSize: 'xs' }),
   reason: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs', whiteSpace: 'pre-line' }),
@@ -298,6 +377,28 @@ const styles = {
   failureText: css.class({ flex: '1', minWidth: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 0.25, overflowWrap: 'anywhere' }),
   failureGlyph: css.class({ display: 'inline-block', width: '14px', height: '14px', marginRight: 0.75, verticalAlign: '-2px', color: 'danger-ink' }),
   actions: css.class(answersRow),
+  // On the message box the card scrolls inside two fifths of the window: a change taller than that keeps its answers at the
+  // foot of what shows. The rows fade out above them while more follow; at the end the fade lies on the empty margin.
+  changeActions: css.class(answersRow, {
+    position: 'sticky',
+    bottom: 0,
+    zIndex: 1,
+    marginTop: 2,
+    paddingBlock: 1,
+    borderTopWidth: '1px',
+    borderTopStyle: 'solid',
+    borderTopColor: 'border',
+    backgroundColor: 'bg-raised',
+    '&::before': {
+      content: '""',
+      position: 'absolute',
+      insetInline: 0,
+      bottom: 'calc(100% + 1px)',
+      height: '24px',
+      pointerEvents: 'none',
+      $raw: { backgroundImage: 'linear-gradient(to top, var(--notre-color-bg-raised), transparent)' },
+    },
+  }),
   rejectReason: css.class({
     boxSizing: 'border-box',
     width: '100%',
@@ -559,19 +660,16 @@ export const RunControl = RunControlDef.make({
                     ),
                   parsed.hint !== '' && h.p.attr('id', id('run-hint')).class(styles.waitDetail).children(parsed.hint),
                   !(parsed.name === '' && parsed.byHand.length === 0) &&
-                    h.details
-                      .class(styles.more)
-                      .attr('data-part', 'run-details')
-                      .children(
-                        h.summary.class(styles.moreToggle).children('Details'),
-                        ...parsed.byHand.map((command, index) =>
-                          h.code
-                            .attr('id', id(index === 0 ? 'run-by-hand' : `run-by-hand-${index}`))
-                            .class(styles.args)
-                            .children(command),
-                        ),
-                        h.p.attr('id', id('run-raw')).class(styles.waitDetail).children(facts.reason),
+                    detailsFold(
+                      h,
+                      ...parsed.byHand.map((command, index) =>
+                        h.code
+                          .attr('id', id(index === 0 ? 'run-by-hand' : `run-by-hand-${index}`))
+                          .class(styles.args)
+                          .children(command),
                       ),
+                      h.p.attr('id', id('run-raw')).class(styles.waitDetail).children(facts.reason),
+                    ),
                 ),
                 h.button
                   .attr('type', 'button')
@@ -602,6 +700,7 @@ export const RunControl = RunControlDef.make({
         .class(seat)
         .on('click', message)
         .children(label)
+    const waitText = reason === undefined ? [] : [reason.detail, reason.hint].filter((text): text is string => text !== null && text !== '')
     const waiting =
       reason === undefined
         ? []
@@ -624,9 +723,9 @@ export const RunControl = RunControlDef.make({
                       waitButton('Stop turn', 'run-stop', RunControlMessage.ClickedStop()),
                     ),
                 ),
-                ...[reason.detail, reason.hint]
-                  .filter((text): text is string => text !== null && text !== '')
-                  .map(text => h.p.class(styles.waitDetail).children(text)),
+                ...(waitText.length === 0
+                  ? []
+                  : [detailsFold(h, ...waitText.map(text => h.p.class(styles.waitDetail).children(...PanelParts.inlineCode(h, text, styles.args))))]),
               ),
           ]
     // Held back for its project's own settings: a command in that project runs it, so the card carries the command. While
@@ -776,7 +875,74 @@ export const RunControl = RunControlDef.make({
     // on screen.
     const shownLines = reading.lines.slice(0, 8)
     const hiddenLines = reading.lines.slice(8)
+    // What a yes would change, for whoever may give it: anyone else reads the call as every other viewer does.
+    const change = facts.mayDecide && declared === null ? pending.request?.change : undefined
+    const changeOf = ({ rows, notes }: NonNullable<typeof change>) => {
+      const shared = (side: 'now' | 'after') => (rows.length > 1 && rows.every(row => row[side] === rows[0]?.[side]) ? rows[0]?.[side] : undefined)
+      const sides = [
+        { side: 'now' as const, head: 'Now', look: styles.changeNow, all: shared('now') },
+        { side: 'after' as const, head: 'After', look: styles.changeAfter, all: shared('after') },
+      ]
+      const columns = sides.filter(each => each.all === undefined)
+      const until = pending.request?.until
+      return [
+        ...sides.flatMap(each =>
+          each.all === undefined
+            ? []
+            : [
+                h.p
+                  .attr('id', id(`approval-change-${each.side}`))
+                  .class(styles.where)
+                  .children(`${each.head}: ${each.all}`),
+              ],
+        ),
+        h.div
+          .attr('id', id('approval-change'))
+          .attr('role', 'table')
+          .attr('aria-label', 'What a yes changes')
+          .class(classes(styles.change, columns.length < 2 ? styles.changeOneSide : false))
+          .children(
+            h.div
+              .attr('role', 'row')
+              .class(styles.changeHeads)
+              .children(
+                h.span.attr('role', 'columnheader').children(h.span.class(srOnly).children('What')),
+                ...columns.map(each => h.span.attr('role', 'columnheader').class(styles.changeHead).children(each.head)),
+              ),
+            ...shortFirst({ rows, max: 72 }).map(row =>
+              h.div
+                .attr('role', 'row')
+                .class(styles.changeRow)
+                .children(
+                  h.span.attr('role', 'rowheader').class(styles.changeLabel).children(row.label),
+                  ...columns.map(each =>
+                    h.div
+                      .attr('role', 'cell')
+                      .class(classes(styles.changeSide, each.look))
+                      .children(longValue(h, { text: row[each.side], max: 72 })),
+                  ),
+                ),
+            ),
+          ),
+        h.ul
+          .attr('id', id('approval-change-notes'))
+          .class(styles.notes)
+          .children(
+            ...[
+              ...notes,
+              'A yes makes this one change and allows nothing else.',
+              ...(until === undefined ? [] : [`Without an answer the request ends ${RunWaits.clock({ at: until, now: WallClock.currentTimeMillis() })}.`]),
+            ].map(note => h.li.children(note)),
+          ),
+      ]
+    }
+    /**
+     * The block under the title holds the call's own lines, whole and scrollable. It repeats the title's first line, so the
+     * title keeps to two lines there; where no block draws them, the title is the only place they read and stays whole.
+     */
+    const showsLines = change === undefined && declared === null && hasArgs && facts.mayDecide && reading.lines.length > 0
     const previewOf = () => {
+      if (change !== undefined) return changeOf(change)
       if (!hasArgs || declared !== null) return []
       if (!facts.mayDecide)
         return [
@@ -806,7 +972,18 @@ export const RunControl = RunControlDef.make({
     // two names: the full path stays in the tooltip.
     const agent = pending.request?.agent ?? null
     const account = pending.request?.account ?? null
-    const whereText = [agent, account, cwd === null ? null : ToolViews.shortPath({ path: cwd })].filter(part => part !== null).join(' · ')
+    // A change names everything it touches here, and whom it reaches below: the rows may need scrolling, these lines do not.
+    const things =
+      change === undefined
+        ? null
+        : `${change.rows.length === 1 ? '1 thing changes' : `${change.rows.length} things change`}: ${shortFirst({ rows: change.rows, max: 72 })
+            .map(row => row.label.toLowerCase())
+            .join(', ')}`
+    const reaches = change === undefined ? [] : (facts.changeNotes ?? change.notesNow?.asked ?? [])
+    const asksChange = agent !== null && change !== undefined
+    const whereText = [asksChange ? null : agent, things, account, cwd === null ? null : ToolViews.shortPath({ path: cwd })]
+      .filter(part => part !== null)
+      .join(' · ')
     // A batch is answered in its form above the message box: this card keeps only the count and Skip all, never a second form.
     const question = facts.asksQuestion && facts.question !== null && facts.question.batch === undefined ? facts.question : null
     const where =
@@ -816,12 +993,13 @@ export const RunControl = RunControlDef.make({
             h.p
               .attr('id', id('approval-where'))
               .attr('data-tip', [agent, account, cwd].filter(part => part !== null).join(' · '))
-              .class(styles.where)
-              .children(whereText),
+              .class(change === undefined ? styles.where : styles.whereWhole)
+              .children(...(asksChange ? ['Asked by agent ', h.span.class(styles.asker).children(agent), ' · '] : []), whereText),
+            ...(reaches.length === 0 ? [] : [h.p.attr('id', id('approval-change-reach')).class(styles.reaches).children(reaches.join(' '))]),
           ]
     // An approval for one call names its input in the sentence it parked with, so a viewer who may not decide does not read it.
     const namesArgs = askedCommand !== null || (pending.request?.once === true && !facts.mayDecide)
-    const why = declared !== null || namesArgs ? '' : (afterAsk(pending.reason) ?? pending.reason)
+    const why = declared !== null || namesArgs || change !== undefined ? '' : (afterAsk(pending.reason) ?? pending.reason)
     // ⌘/Ctrl+Enter answers with the card's main button: Allow once, or the primary answer a declared wait offers.
     const primaryIndex = declared === null ? -1 : declared.findIndex(each => each.primary)
     // A question answered in place sends with Send when it has one (several choices); its own words go in the composer.
@@ -832,6 +1010,12 @@ export const RunControl = RunControlDef.make({
       return primaryIndex === -1 || question !== null ? undefined : RunControlMessage.ClickedDeclared({ index: primaryIndex })
     }
     const primaryAnswer = primaryOf()
+    const title = () => {
+      if (change !== undefined) return [change.title]
+      if (declared !== null) return [question?.text ?? facts.question?.text ?? ApprovalQuestions.text({ text: pending.reason, agent })]
+      if (targetText === '') return [reading.noun === '' ? reading.verb : `${reading.verb} ${reading.noun}`]
+      return [reading.verb, ' ', h.code.attr('id', id('approval-target')).class(styles.target).children(targetText)]
+    }
     const answer = (label: string, style: string, buttonId: string, message: typeof RunControlMessage.Type, title?: string, seat = styles.answer) =>
       h.button
         .attr('type', 'button')
@@ -971,6 +1155,7 @@ export const RunControl = RunControlDef.make({
           const look = declaredLook(each)
           return answer(look.label, look.style, `approval-declared-${index}`, RunControlMessage.ClickedDeclared({ index }), look.tip, styles.declaredAnswer)
         })
+    const yes = change === undefined ? 'Allow once' : 'Allow this change'
     const actionButtons =
       declared === null
         ? [
@@ -978,7 +1163,8 @@ export const RunControl = RunControlDef.make({
             ...(facts.pendingApproval?.request?.once === true
               ? []
               : [answer('Allow for this thread', buttonClasses.secondarySm, 'approve-thread', RunControlMessage.ClickedApproveForThread())]),
-            answer('Allow once', buttonClasses.primarySm, 'approve', RunControlMessage.ClickedApprove(), 'Allow once (⌘/Ctrl+Enter)'),
+            // A change stays after the call, so its yes does not say "once".
+            answer(yes, buttonClasses.primarySm, 'approve', RunControlMessage.ClickedApprove(), `${yes} (⌘/Ctrl+Enter)`),
           ]
         : declaredAnswers(declared)
     // A batch's count and an approval keep the quiet card; a single question has the one amber edge.
@@ -996,34 +1182,44 @@ export const RunControl = RunControlDef.make({
           .on('keydown', event => (event.key === 'Enter' && (event.meta || event.ctrl) && facts.mayDecide ? primaryAnswer : undefined))
           .attr('data-waiting-on', facts.asksQuestion ? 'answer' : undefined)
           .children(
-            ...(facts.asksQuestion && !asks && agent !== null && agent !== ''
-              ? [
-                  h.p
-                    .attr('id', id('approval-asking'))
-                    .class(styles.asking)
-                    .children(providerIcon(h, { agent, provider: '', model: '' }).attr('data-part', 'asker-mark'), h.span.children(`${agent} asked you`)),
-                ]
-              : []),
-            h.div.class(asks ? askCard.head : styles.head).children(
-              asks && h.span.class(askCard.mark).attr('aria-hidden', 'true'),
-              h.p
-                .attr('id', id('approval-title'))
-                .class(asks ? askCard.question : styles.title)
-                .children(
-                  ...(declared !== null
-                    ? [question?.text ?? facts.question?.text ?? ApprovalQuestions.text({ text: pending.reason, agent })]
-                    : targetText === ''
-                      ? [reading.noun === '' ? reading.verb : `${reading.verb} ${reading.noun}`]
-                      : [reading.verb, ' ', h.code.attr('id', id('approval-target')).class(styles.target).children(targetText)]),
+            // What the call is and does scrolls here, so a long command never pushes the answers past the card's edge.
+            // A Tab stop of its own, but only on a capped card: a question's card gives way at no edge, so nothing of it
+            // can be out of a keyboard's reach and it takes no stop (Vercel's dialogs, DESIGN K5).
+            h.div
+              .attr('data-part', 'approval-body')
+              .class(styles.approvalBody)
+              .attr('tabindex', asks ? undefined : '0')
+              .attr('role', asks ? undefined : 'group')
+              .attr('aria-label', asks ? undefined : 'What this asks to do')
+              .children(
+                h.div.class(styles.approvalCopy).children(
+                  ...(facts.asksQuestion && !asks && agent !== null && agent !== ''
+                    ? [
+                        h.p
+                          .attr('id', id('approval-asking'))
+                          .class(styles.asking)
+                          .children(providerIcon(h, { agent, provider: '', model: '' }).attr('data-part', 'asker-mark'), h.span.children(`${agent} asked you`)),
+                      ]
+                    : []),
+                  h.div.class(asks ? askCard.head : styles.head).children(
+                    asks && h.span.class(askCard.mark).attr('aria-hidden', 'true'),
+                    h.p
+                      .attr('id', id('approval-title'))
+                      .attr('data-cut', showsLines ? 'title' : undefined)
+                      .class(classes(asks ? askCard.question : styles.title, showsLines && styles.titleCut))
+                      .children(...title()),
+                    ...(reading.risk === null || !facts.mayDecide || declared !== null || change !== undefined
+                      ? []
+                      : [h.span.attr('id', id('approval-risk')).class(styles.risk).children(reading.risk)]),
+                  ),
+                  ...where,
+                  ...previewOf(),
+                  ...(why === '' ? [] : [h.p.attr('id', id('approval-reason')).class(styles.reason).children(why)]),
+                  ...questionForm,
                 ),
-              ...(reading.risk === null || !facts.mayDecide || declared !== null
-                ? []
-                : [h.span.attr('id', id('approval-risk')).class(styles.risk).children(reading.risk)]),
-            ),
-            ...where,
-            ...previewOf(),
-            ...(why === '' ? [] : [h.p.attr('id', id('approval-reason')).class(styles.reason).children(why)]),
-            ...questionForm,
+                // Sits at the end of the copy, so it marks the cut at the card's foot and never grows it.
+                h.div.key('cut').attr('data-part', 'approval-cut').attr('aria-hidden', 'true').class(styles.approvalCut),
+              ),
             ...(!facts.mayDecide
               ? [
                   h.p
@@ -1038,7 +1234,7 @@ export const RunControl = RunControlDef.make({
                     // Keyed, with the field under it: the call's preview may come in above them while a thumb is on an answer.
                     h.div
                       .key('answers')
-                      .class(declared === null ? styles.actions : styles.declaredActions)
+                      .class(declared !== null ? styles.declaredActions : change === undefined ? styles.actions : styles.changeActions)
                       .attr('id', id('approval-actions'))
                       .children(...actionButtons),
                     // Orca's deny with words: what the agent should do instead goes with Reject, so a no is not a dead end.

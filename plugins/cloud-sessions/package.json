@@ -1,0 +1,37 @@
+{
+  "name": "@notrecode/cloud-sessions",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./builtin": "./src/builtin.ts",
+    "./contracts": "./src/contracts.ts"
+  },
+  "dependencies": {
+    "@notrecode/agent-runtime-contracts": "workspace:*",
+    "@notrecode/ai-accounts": "workspace:*",
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/storage": "workspace:*",
+    "@notrecode/tools-core": "workspace:*",
+    "@notrecode/workspace": "workspace:*",
+    "effect": "catalog:",
+    "xstate": "catalog:"
+  },
+  "notrecode": {
+    "id": "cloud-sessions",
+    "name": "Cloud sessions",
+    "description": "cloud.preview: what starting a Codex cloud or Claude Code cloud session from a folder would do, and what would leave this machine. cloud.sessions: the record of each session and its next step. It starts and uploads nothing.",
+    "capabilities": {
+      "operations": [
+        "cloud.*"
+      ],
+      "permissions": [
+        "process",
+        "fs"
+      ]
+    }
+  }
+}

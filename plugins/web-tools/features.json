@@ -19,15 +19,18 @@
           "file": "plugins/web-tools/test/web-tools.test.ts",
           "test": "survives malformed and deeply nested HTML"
         },
-        { "kind": "cli", "recording": "plugins/web-tools/artifacts/web-fetch.txt" }
+        {
+          "kind": "cli",
+          "recording": "plugins/web-tools/artifacts/web-fetch.txt"
+        }
       ]
     },
     {
       "id": "ssrf-guard",
       "title": "Loopback and private addresses are refused, with the reason",
-      "summary": "web.fetch refuses loopback, private, link-local and mapped addresses and checks every address a name resolves to, so a prompt-injected URL cannot read a local service. A host the guard would refuse can be allowed explicitly with `allowHosts`, and the refusal says why.",
+      "summary": "web.fetch refuses loopback, private, link-local and mapped addresses and checks every address a name resolves to, so a prompt-injected URL cannot read a local service. A host the guard would refuse can be allowed explicitly with `allowHosts`, and the refusal says why. Other plugins send their requests through the same guard with `web.request`.",
       "surfaces": ["cli", "agent"],
-      "operations": ["web.fetch"],
+      "operations": ["web.fetch", "web.request"],
       "settings": ["web-tools.fetch"],
       "proof": [
         {
@@ -40,7 +43,15 @@
           "file": "plugins/web-tools/test/web-tools.test.ts",
           "test": "checks every address a name resolves to"
         },
-        { "kind": "cli", "recording": "plugins/web-tools/artifacts/web-fetch-blocked.txt" }
+        {
+          "kind": "unit",
+          "file": "plugins/web-tools/test/web-tools.test.ts",
+          "test": "passes the same address guard, redirects included"
+        },
+        {
+          "kind": "cli",
+          "recording": "plugins/web-tools/artifacts/web-fetch-blocked.txt"
+        }
       ]
     },
     {
@@ -61,8 +72,14 @@
           "file": "plugins/web-tools/test/web-tools.test.ts",
           "test": "with no provider configured, says how to add one"
         },
-        { "kind": "cli", "recording": "plugins/web-tools/artifacts/web-search.txt" },
-        { "kind": "cli", "recording": "plugins/web-tools/artifacts/web-search-unconfigured.txt" }
+        {
+          "kind": "cli",
+          "recording": "plugins/web-tools/artifacts/web-search.txt"
+        },
+        {
+          "kind": "cli",
+          "recording": "plugins/web-tools/artifacts/web-search-unconfigured.txt"
+        }
       ]
     },
     {

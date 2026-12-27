@@ -1,9 +1,9 @@
 import { TextKit } from '@notrecode/runtime-contracts/text'
-import type { HoveredRow } from '@notrecode/web-plugin/hovered-row'
+import { type HoveredRow, waitingWords } from '@notrecode/web-plugin/hovered-row'
 import { Schema } from 'effect'
 import type { Thread } from '../contracts.ts'
 import type { ThreadFacts } from '../facts-contracts.ts'
-import { ThreadSections } from '../thread-sections.ts'
+import { reviewWait, reviewWaitWords, ThreadSections } from '../thread-sections.ts'
 import { ThreadRow } from './thread-list-helpers.ts'
 
 /**
@@ -39,19 +39,27 @@ interface RowCardLine {
   readonly tone?: RowCardTone
 }
 
+/** The line with the watched command under its time, where one is watched. */
+const withDetail = (line: RowCardLine, detail: string | undefined): RowCardLine =>
+  detail === undefined ? line : { ...line, tip: [line.tip, detail].filter(part => part !== undefined).join('\n') }
+
 /** The latest step of a line drawn from delegation's own watch: newer than the thread's facts, and there without a thread. */
-const liveLine = (live: HoveredRow, now: number): RowCardLine => ({
-  part: 'state',
-  glyph: 'activity',
-  tone: live.waitsFor === '' ? 'running' : 'waiting',
-  value: [
-    ...(live.waitsFor === '' ? ['Running', ...(live.doing === '' ? [] : [live.doing])] : ['Waiting', live.waitsFor]),
-    ...(live.since === null ? [] : [TextKit.elapsed({ since: live.since, now })]),
-    // Its age, only where it differs: a subagent on its tenth turn was first started long before the present state.
-    ...(live.since !== null && live.since - live.startedAt < 60_000 ? [] : [`started ${TextKit.age({ at: live.startedAt, now, style: 'detail' })}`]),
-  ].join(' · '),
-  tip: `Started ${TextKit.timestamp({ at: live.startedAt })}`,
-})
+const liveLine = (live: HoveredRow, now: number): RowCardLine =>
+  withDetail(
+    {
+      part: 'state',
+      glyph: 'activity',
+      tone: live.waitsFor === '' ? 'running' : 'waiting',
+      value: [
+        ...(live.waitsFor === '' ? ['Running', ...(live.doing === '' ? [] : [live.doing])] : [waitingWords({ on: live.waitsFor, detail: live.waitDetail })]),
+        ...(live.since === null ? [] : [TextKit.elapsed({ since: live.since, now })]),
+        // Its age, only where it differs: a subagent on its tenth turn was first started long before the present state.
+        ...(live.since !== null && live.since - live.startedAt < 60_000 ? [] : [`started ${TextKit.age({ at: live.startedAt, now, style: 'detail' })}`]),
+      ].join(' · '),
+      tip: `Started ${TextKit.timestamp({ at: live.startedAt })}`,
+    },
+    live.waitDetail,
+  )
 
 const turnLine = (input: {
   readonly facts: ThreadFacts | undefined
@@ -79,11 +87,15 @@ const turnLine = (input: {
   if (state === 'working') return line('running', ['Running', ...doing(input.facts?.activity ?? ''), ...since])
   // A wait counts from the end of the turn before it.
   const waited = endedAt === null ? since : [TextKit.elapsed({ since: endedAt, now: input.now })]
+  // In line for a free slot: it starts by itself, so it is not "Waiting for you".
+  if (state === 'waiting' && input.facts?.inLine === true && input.facts.waitingOn === '')
+    return line('waiting', [input.facts.activity === '' ? 'Waiting to start' : input.facts.activity, ...waited])
   if (state === 'waiting' && input.facts !== undefined && input.facts.backgroundJobs > 0)
     return line('waiting', [ThreadRow.backgroundWords(input.facts), ...waited])
   if (state === 'waiting' && input.facts !== undefined && input.facts.wake !== null)
-    return line('waiting', [ThreadRow.wakeWords(input.facts.wake, input.now), ...doing(input.facts.wake.dead ?? '')])
+    return withDetail(line('waiting', [ThreadRow.wakeWords(input.facts.wake, input.now), ...doing(input.facts.wake.dead ?? '')]), input.facts.wake.detail)
   if (state === 'waiting' && input.facts?.waitingOn === 'quota') return line('waiting', [ThreadRow.quotaWords(input.facts.resumesAt, input.now), ...waited])
+  if (state === 'waiting' && input.facts?.waitingOn === reviewWait) return line('waiting', [reviewWaitWords, ...waited])
   if (state === 'waiting') return line('waiting', ['Waiting for you', ...doing(input.facts?.waitingOn ?? ''), ...waited])
   const took = startedAt === null || endedAt === null ? [] : [TextKit.duration({ millis: endedAt - startedAt })]
   const ago = TextKit.age({ at: endedAt ?? input.updatedAt, now: input.now, style: 'detail' })

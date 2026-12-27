@@ -81,10 +81,10 @@ export const decodeSourceText = (text: string): Option.Option<CodeSource> => {
   return candidate === null ? Option.none() : decodeSource(candidate)
 }
 
-/** What a person reads for a source in a title or a tab: `Changes of t1`, `main..@`, `PR #12`, `src/a.ts @ main`. */
-export const describeSource = (source: CodeSource): string =>
+/** What a person reads for a source in a title or a tab: the thread's title (or `Changes`), `main..@`, `PR #12`, `src/a.ts @ main`. */
+export const describeSource = (source: CodeSource, threadTitle = ''): string =>
   Match.valueTags(source, {
-    ChangeSet: each => `Changes of ${each.thread}`,
+    ChangeSet: () => (threadTitle.trim() === '' ? 'Changes' : threadTitle),
     Revision: each => each.revision,
     Range: each => `${each.from}..${each.to}`,
     PullRequest: each => `PR #${each.number}`,

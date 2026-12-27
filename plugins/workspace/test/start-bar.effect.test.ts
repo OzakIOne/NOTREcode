@@ -34,11 +34,26 @@ const rich = {
   workspaces: [{ name: 'fix', path: '/srv/app-trees/fix', date: now - 2 * 24 * hour, author: 'Ada', description: 'fix the login cookie' }],
 }
 const option = (value: string) => Locator.attr('data-where-option', value)
-const startHost = (id: string, over: { readonly label?: string; readonly state?: string; readonly disabled?: boolean } = {}) => ({
+const startHost = (
+  id: string,
+  over: {
+    readonly label?: string
+    readonly state?: string
+    readonly disabled?: boolean
+    readonly busy?: number | null
+    readonly slots?: number | null
+    readonly memory?: number | null
+    readonly nextStep?: 'pair' | ''
+  } = {},
+) => ({
   id,
   label: over.label ?? id,
   state: over.state ?? '',
   disabled: over.disabled ?? false,
+  busy: over.busy ?? null,
+  slots: over.slots ?? null,
+  memory: over.memory ?? null,
+  nextStep: over.nextStep ?? '',
 })
 
 describe('the new-thread start bar', () => {
@@ -197,7 +212,7 @@ describe('the new-thread start bar', () => {
         .resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now }))
         .emitted(StartBarEvents.Loaded({ project: '', host: '', vcs: null, base: '', mode: 'folder' }))
       story.send(StartBarMessage.ToggledHost({ open: true }))
-      story.send(StartBarMessage.Picked({ value: 'add-machine' })).emitted(StartBarEvents.AnsweredHost(), StartBarEvents.RequestedAddMachine())
+      story.send(StartBarMessage.Picked({ value: 'add-machine' })).emitted(StartBarEvents.AnsweredHost(), StartBarEvents.RequestedAddMachine({ name: '' }))
       assert.isFalse(story.model.hostOpen)
     }),
   )
@@ -215,8 +230,17 @@ describe('the new-thread start bar', () => {
           if (operation === 'fleet.hosts')
             return Effect.succeed({
               hosts: [
-                { id: 'cachyos', name: 'cachyos-x8664-alex', connected: true, status: 'online', paused: false },
-                { id: 'emi-wsl', name: 'emi-wsl', connected: false, status: 'offline', paused: false },
+                {
+                  id: 'cachyos',
+                  name: 'cachyos-x8664-alex',
+                  connected: true,
+                  status: 'online',
+                  paused: false,
+                  slots: 8,
+                  outstanding: 2,
+                  freeMemoryBytes: 41 * 1024 ** 3,
+                },
+                { id: 'emi-wsl', name: 'emi-wsl', connected: false, status: 'offline', paused: false, slots: 4, outstanding: 0, freeMemoryBytes: null },
               ],
             })
           return Effect.die(`unexpected operation ${operation}`)
@@ -234,13 +258,16 @@ describe('the new-thread start bar', () => {
       assert.deepStrictEqual(
         loaded,
         StartBarMessage.LoadedHosts({
-          hosts: [startHost('cachyos'), startHost('emi-wsl', { state: 'offline · not paired', disabled: true })],
+          hosts: [
+            startHost('cachyos', { busy: 2, slots: 8, memory: 41 * 1024 ** 3 }),
+            startHost('emi-wsl', { state: 'offline · not paired', disabled: false, busy: 0, slots: 4, nextStep: 'pair' }),
+          ],
         }),
       )
     }),
   )
 
-  it.effect('lists an offline paired server and an unpaired fleet host disabled with their state', () =>
+  it.effect('lists an offline paired server and an unpaired fleet host with its next step', () =>
     Effect.gen(function* () {
       const choices = hostChoices(
         [
@@ -257,18 +284,156 @@ describe('the new-thread start bar', () => {
       assert.deepStrictEqual(choices, [
         startHost('cachyos'),
         startHost('box', { state: 'offline', disabled: true }),
-        startHost('emi-wsl', { state: 'offline · not paired', disabled: true }),
-        startHost('m1-perso', { state: 'online · not paired', disabled: true }),
-        startHost('slow-box', { label: 'Slow box', state: 'paused · not paired', disabled: true }),
+        startHost('emi-wsl', { state: 'offline · not paired', disabled: false, nextStep: 'pair' }),
+        startHost('m1-perso', { state: 'online · not paired', disabled: false, nextStep: 'pair' }),
+        startHost('slow-box', { label: 'Slow box', state: 'paused · not paired', disabled: false, nextStep: 'pair' }),
       ])
       const s = yield* HtmlScene.make(StartBarNoDeps, { id: 'thread-start', project: '', host: '', mode: 'folder', base: '', pending: null, openHost: true })
       s.resolve(LoadHosts, StartBarMessage.LoadedHosts({ hosts: choices }))
       s.resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now })).emitted(
         StartBarEvents.Loaded({ project: '', host: '', vcs: null, base: '', mode: 'folder' }),
       )
-      s.expect(Locator.attr('data-host-option', 'host:emi-wsl')).toHaveAttribute('data-disabled')
-      s.expect(Locator.attr('data-host-option', 'host:emi-wsl')).toHaveText(/emi-wsl.*offline · not paired/u)
+      s.expect(Locator.attr('data-host-option', 'host:emi-wsl')).toHaveAttribute('data-disabled', false)
+      s.expect(Locator.attr('data-host-option', 'host:emi-wsl')).toHaveText(/emi-wsl.*not paired · Pair it/u)
       s.expect(Locator.attr('data-host-option', 'host:cachyos')).toHaveAttribute('data-disabled', false)
+    }),
+  )
+
+  it.effect('a machine row says how busy it is and the memory fleet reported', () =>
+    Effect.gen(function* () {
+      const choices = hostChoices(
+        [{ name: 'cachyos', status: 'online' }],
+        [
+          {
+            id: 'cachyos',
+            name: 'cachyos-x8664-alex',
+            connected: true,
+            status: 'online',
+            paused: false,
+            slots: 8,
+            outstanding: 0,
+            freeMemoryBytes: 41 * 1024 ** 3,
+          },
+        ],
+      )
+      assert.deepStrictEqual(choices, [startHost('cachyos', { busy: 0, slots: 8, memory: 41 * 1024 ** 3 })])
+      const s = yield* HtmlScene.make(StartBarNoDeps, { id: 'thread-start', project: '', host: '', mode: 'folder', base: '', pending: null, openHost: true })
+      s.resolve(LoadHosts, StartBarMessage.LoadedHosts({ hosts: choices }))
+      s.resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now })).emitted(
+        StartBarEvents.Loaded({ project: '', host: '', vcs: null, base: '', mode: 'folder' }),
+      )
+      s.expect(Locator.attr('data-host-option', 'host:cachyos')).toHaveText(/cachyos.*Online, 0 of 8 slots busy, 41 GB memory free/u)
+    }),
+  )
+
+  it.effect('capacity fleet did not report reads as ?, never 0', () =>
+    Effect.gen(function* () {
+      const choices = hostChoices(
+        [
+          { name: 'cachyos', status: 'online' },
+          { name: 'box', status: 'online' },
+        ],
+        [
+          { id: 'cachyos', name: 'cachyos', connected: true, status: 'online', paused: false, slots: null, outstanding: null, freeMemoryBytes: null },
+          { id: 'box', name: 'box', connected: true, status: 'online', paused: false, slots: 4, outstanding: 2, freeMemoryBytes: null },
+        ],
+      )
+      const s = yield* HtmlScene.make(StartBarNoDeps, { id: 'thread-start', project: '', host: '', mode: 'folder', base: '', pending: null, openHost: true })
+      s.resolve(LoadHosts, StartBarMessage.LoadedHosts({ hosts: choices }))
+      s.resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now })).emitted(
+        StartBarEvents.Loaded({ project: '', host: '', vcs: null, base: '', mode: 'folder' }),
+      )
+      s.expect(Locator.attr('data-host-option', 'host:cachyos')).toHaveText(/Online, slots \?, memory \?/u)
+      s.expect(Locator.attr('data-host-option', 'host:box')).toHaveText(/Online, 2 of 4 slots busy, memory \?/u)
+    }),
+  )
+
+  it.effect('a fleet host that is not paired says Pair it, and picking it opens Add a machine with its name', () =>
+    Effect.gen(function* () {
+      const choices = hostChoices(
+        [],
+        [{ id: 'emi-wsl', name: 'emi-wsl', connected: false, status: 'offline', paused: false, slots: 4, outstanding: 0, freeMemoryBytes: null }],
+      )
+      assert.deepStrictEqual(choices, [startHost('emi-wsl', { state: 'offline · not paired', disabled: false, busy: 0, slots: 4, nextStep: 'pair' })])
+      const base = { id: 'thread-start', project: '', host: '', mode: 'folder' as const, base: '', pending: null, openHost: true }
+      const s = yield* HtmlScene.make(StartBarNoDeps, base)
+      s.resolve(LoadHosts, StartBarMessage.LoadedHosts({ hosts: choices }))
+      s.resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now })).emitted(
+        StartBarEvents.Loaded({ project: '', host: '', vcs: null, base: '', mode: 'folder' }),
+      )
+      s.expect(Locator.attr('data-host-option', 'host:emi-wsl')).toHaveText(/not paired · Pair it/u)
+      const story = yield* Story.make(StartBarNoDeps, base)
+      story.resolve(LoadHosts, StartBarMessage.LoadedHosts({ hosts: choices }))
+      story
+        .resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now }))
+        .emitted(StartBarEvents.Loaded({ project: '', host: '', vcs: null, base: '', mode: 'folder' }))
+      story
+        .send(StartBarMessage.Picked({ value: 'host:emi-wsl' }))
+        .emitted(StartBarEvents.AnsweredHost(), StartBarEvents.RequestedAddMachine({ name: 'emi-wsl' }))
+      assert.isFalse(story.model.hostOpen)
+    }),
+  )
+
+  it.effect('an offline chosen machine suggests a free one and keeps the text', () =>
+    Effect.gen(function* () {
+      const choices = hostChoices(
+        [
+          { name: 'cachyos', status: 'online' },
+          { name: 'box', status: 'offline' },
+        ],
+        [
+          { id: 'cachyos', name: 'cachyos', connected: true, status: 'busy', paused: false, slots: 4, outstanding: 1, freeMemoryBytes: 6 * 1024 ** 3 },
+          { id: 'box', name: 'box', connected: false, status: 'offline', paused: false, slots: 4, outstanding: 0, freeMemoryBytes: null },
+        ],
+      )
+      const s = yield* HtmlScene.make(StartBarNoDeps, {
+        id: 'thread-start',
+        project: '',
+        host: 'box',
+        mode: 'folder',
+        base: '',
+        pending: null,
+        openHost: false,
+      })
+      s.resolve(LoadHosts, StartBarMessage.LoadedHosts({ hosts: choices }))
+      s.resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now })).emitted(
+        StartBarEvents.Loaded({ project: '', host: 'box', vcs: null, base: '', mode: 'folder' }),
+      )
+      s.expect(Locator.attr('data-start-offline', 'box')).toHaveText(/box is offline\. Your text is kept\. cachyos is free right now\./u)
+      s.expect(Locator.attr('data-start-use-host', 'cachyos')).toHaveText(/Use cachyos/u)
+      s.expect(Locator.attr('data-start-pick-host')).toHaveText(/Pick a machine/u)
+      s.click(Locator.attr('data-start-use-host', 'cachyos')).emitted(StartBarEvents.AnsweredHost(), StartBarEvents.ChoseHost({ host: 'cachyos' }))
+      s.resolve(HtmlCommand.Focus, { found: true })
+    }),
+  )
+
+  it.effect('an offline chosen machine with no other free machine offers This machine', () =>
+    Effect.gen(function* () {
+      const choices = hostChoices(
+        [
+          { name: 'cachyos', status: 'online' },
+          { name: 'box', status: 'offline' },
+        ],
+        [
+          { id: 'cachyos', name: 'cachyos', connected: true, status: 'busy', paused: false, slots: 4, outstanding: 4, freeMemoryBytes: 2 * 1024 ** 3 },
+          { id: 'box', name: 'box', connected: false, status: 'offline', paused: false, slots: 4, outstanding: 0, freeMemoryBytes: null },
+        ],
+      )
+      const s = yield* HtmlScene.make(StartBarNoDeps, {
+        id: 'thread-start',
+        project: '',
+        host: 'box',
+        mode: 'folder',
+        base: '',
+        pending: null,
+        openHost: false,
+      })
+      s.resolve(LoadHosts, StartBarMessage.LoadedHosts({ hosts: choices }))
+      s.resolve(LoadOptions, StartBarMessage.LoadedOptions({ options: null, now })).emitted(
+        StartBarEvents.Loaded({ project: '', host: 'box', vcs: null, base: '', mode: 'folder' }),
+      )
+      s.expect(Locator.attr('data-start-offline', 'box')).toHaveText(/box is offline\. Your text is kept\. You can start it on this machine\./u)
+      s.expect(Locator.attr('data-start-use-host', 'local')).toHaveText(/Use This machine/u)
     }),
   )
 

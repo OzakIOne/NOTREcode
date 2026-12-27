@@ -1,4 +1,4 @@
-import { credentialKindsIn } from '@notrecode/runtime-contracts/text'
+import { credentialKindsIn } from '@notrecode/runtime-contracts/redaction'
 import { Effect, Result } from 'effect'
 import { ArtifactRejected, type DeliverInputFile } from './contracts.ts'
 import type { LocalFile } from './local-source.ts'

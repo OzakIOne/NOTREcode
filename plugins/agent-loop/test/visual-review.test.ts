@@ -21,6 +21,10 @@ import {
 import { scratch, session } from './harness.ts'
 
 const Stored = Schema.decodeUnknownEffect(Schema.Struct({ id: Schema.String }))
+const Listed = Schema.decodeUnknownEffect(
+  Schema.Struct({ items: Schema.Array(Schema.Struct({ id: Schema.String, removable: Schema.Boolean, blocker: Schema.NullOr(Schema.String) })) }),
+)
+const Removed = Schema.decodeUnknownEffect(Schema.Struct({ outcomes: Schema.Array(Schema.Struct({ removed: Schema.Boolean })) }))
 const picture = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 
 /** A stored picture of its own: the store reads the type from the first bytes, so what follows them tells two apart. */
@@ -184,7 +188,10 @@ describe('a visual review', () => {
         yield* mark(kernel, asked.questionId, 0, { verdict: 'change', words: 'less padding' })
         const answered = yield* send(kernel, asked.questionId)
         assert.deepNestedInclude(answered, { status: 'answered', 'answer.selected': ['Change this'], 'answer.custom': '1. Header: less padding' })
-        assert.deepStrictEqual((yield* kernel.invoke(questionsReviewed, { ids: [before.id, after.id] })).reviewed, [before.id, after.id])
+        assert.deepStrictEqual(
+          (yield* kernel.invoke(questionsReviewed, { ids: [before.id, after.id] })).reviewed.map(file => file.id),
+          [before.id, after.id],
+        )
         yield* remove(kernel, after.id)
       }),
     ),
@@ -244,6 +251,48 @@ describe('a visual review', () => {
     ),
   )
 
+  it.live('frees its pictures for the clean-up only once a person sent it and the waiting days have passed', () =>
+    withRuntime(() =>
+      Effect.gen(function* () {
+        const kernel = yield* Kernel
+        const thread = yield* kernel.invoke(threadsCreate, { title: 'New header' })
+        // Their own lifetime is over at once: only the review and the rule about pictures keep them.
+        const shown = yield* shot(kernel, 'shown', 'fixture:maker')
+        const unasked = yield* shot(kernel, 'unasked', 'fixture:maker')
+        const asked = yield* kernel.invoke(questionsAsk, {
+          questions: [{ question: 'Good?', review: { changes: [{ title: 'Header', after: shown.id }] } }],
+          threadId: thread.id,
+        })
+        yield* kernel.invokeEncoded('artifacts.release', { holder: 'fixture:maker', confirm: true })
+        const row = (id: string, olderThanDays: number) =>
+          kernel.invokeEncoded('leftovers.list', { kinds: ['artifact'], olderThanDays }).pipe(
+            Effect.flatMap(Listed),
+            Effect.map(list => list.items.find(item => item.id === `artifact:${id}`)),
+          )
+        const clean = (id: string, olderThanDays: number) =>
+          Effect.map(
+            Effect.flatMap(kernel.invokeEncoded('leftovers.remove', { ids: [`artifact:${id}`], olderThanDays, confirm: true }), Removed),
+            receipt => receipt.outcomes[0]?.removed,
+          )
+
+        assert.isUndefined(yield* row(shown.id, 0), 'an open review holds it')
+        yield* mark(kernel, asked.questionId, 0, { verdict: 'change' })
+        assert.isFalse(yield* clean(shown.id, 0), 'an answer not sent yet frees nothing')
+
+        yield* send(kernel, asked.questionId)
+        const waiting = yield* eventually(row(shown.id, 7), found => found !== undefined)
+        assert.isFalse(waiting?.removable)
+        assert.include(waiting?.blocker ?? '', '7 days after')
+        assert.isFalse(yield* clean(shown.id, 7), 'the agent still works from it')
+        yield* kernel.invokeEncoded('artifacts.prune', { confirm: true })
+        assert.isFalse((yield* row(unasked.id, 0))?.removable, 'a picture in no review stays')
+
+        assert.isTrue(yield* clean(shown.id, 0))
+        assert.isFalse(yield* clean(unasked.id, 0))
+      }),
+    ),
+  )
+
   it.live('whose record cannot be read counts as not looked at, and does not hide another one', () =>
     withRuntime(sql =>
       Effect.gen(function* () {
@@ -264,7 +313,10 @@ describe('a visual review', () => {
         const broken = yield* good('broken')
         const fine = yield* good('fine')
         yield* sql`UPDATE inbox_questions SET question = replace(question, '"createdAt":', '"createdWhen":') WHERE id = ${broken.question}`
-        assert.deepStrictEqual((yield* kernel.invoke(questionsReviewed, { ids: [broken.shown, fine.shown] })).reviewed, [fine.shown])
+        assert.deepStrictEqual(
+          (yield* kernel.invoke(questionsReviewed, { ids: [broken.shown, fine.shown] })).reviewed.map(file => file.id),
+          [fine.shown],
+        )
       }),
     ),
   )
@@ -420,13 +472,14 @@ describe('a visual review', () => {
 
           return JSON.stringify(yield* sql`SELECT result FROM run_activities WHERE run_id = ${started.runId}`)
         })
-        // The journal names no reason, so each call is made again by the person: only who made it differs.
+        const refused = 'a visual review is a person’s decision'
+        // Each call is made again by the person: only who made it differs.
         const good = { id, change: 0, verdict: 'good' as const, words: '', after: changes[0]?.after ?? '', before: changes[0]?.before ?? null, seen: null }
-        assert.include(yield* step(questionsMark.id, good), 'OperationFailed')
+        assert.include(yield* step(questionsMark.id, good), refused)
         assert.isNull((yield* kernel.invoke(questionsGet, { id })).review?.changes[0]?.mark)
         const marked = yield* kernel.invoke(questionsMark, good)
         const answers = { id, seen: [marked.review?.changes[0]?.mark?.at ?? null] }
-        assert.include(yield* step(questionsSendReview.id, answers), 'OperationFailed')
+        assert.include(yield* step(questionsSendReview.id, answers), refused)
         assert.strictEqual((yield* kernel.invoke(questionsGet, { id })).status, 'open')
         assert.strictEqual((yield* kernel.invoke(questionsSendReview, answers)).status, 'answered')
       }),

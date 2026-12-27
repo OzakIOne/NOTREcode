@@ -96,7 +96,7 @@ export const agentReading = <Event>(
   return output.restarted === true ? { cursor: output.resumeCursor, restarted: true } : undefined
 }
 
-/** A configured agent, as the panel names it: its id, its identity and, on a request that asked, its CLI's models. */
+/** A configured agent, as the panel names it: its id and its identity. */
 export interface AgentRow {
   readonly id: string
   readonly name?: string | undefined
@@ -105,8 +105,6 @@ export interface AgentRow {
   /** True for an agent a CLI runs (`agent-runtimes`). */
   readonly external?: boolean | undefined
   readonly harness?: string | null | undefined
-  /** The models a CLI recorded, when the read asked for them (`includeModels`). */
-  readonly modelChoices?: ReadonlyArray<{ readonly id: string }> | undefined
 }
 
 /** The agent a thread's next turn runs unless the caller names one: who it is, nothing it runs with. */
@@ -260,6 +258,8 @@ export interface AgentReads {
     client: TransportClient,
     input: { readonly runId: string; readonly force?: boolean },
   ): Effect.Effect<{ readonly runId: string; readonly state: string }, unknown>
+  /** What a Force stop of the turn ends besides the turn (`agent.backgroundCommands`), as the sentence shown beside it. */
+  backgroundCommands(client: TransportClient, input: { readonly runId: string }): Effect.Effect<{ readonly text: string }, unknown>
   /**
    * Takes a steering message the running turn already holds now (`agent.steer.deliver`): the command it is in is
    * interrupted, so the message it waits with is read next, without being posted again. `delivered: false` when the
@@ -269,14 +269,17 @@ export interface AgentReads {
     client: TransportClient,
     input: { readonly runId: string; readonly messageId: string },
   ): Effect.Effect<{ readonly delivered: boolean; readonly reason?: 'step-end' | 'turn-end' | 'not-answering' }, unknown>
-  /** A thread's live turn progress (`agent.events`), from `after` when given, without the lag notices the panel draws nothing for; a log that began again is said. */
+  /**
+   * A thread's live turn progress (`agent.events`), without the lag notices the panel draws nothing for; a log that began
+   * again is said. `after` is the `cursor` of the last event the reader drew: everything since is delivered first.
+   */
   events(
     client: TransportClient,
     input: { readonly threadId?: string; readonly runId?: string; readonly after?: number },
     options?: Pick<StreamOptions, 'linger'>,
   ): Stream.Stream<AgentProgress | AgentLogRestarted, unknown>
-  /** The configured agents (`agents.list`). */
-  agents(client: TransportClient, input: { readonly includeModels?: boolean }): Effect.Effect<ReadonlyArray<AgentRow>, unknown>
+  /** The configured agents (`agents.list`), or with `model` only the CLI agents that run it. */
+  agents(client: TransportClient, input: { readonly model?: string }): Effect.Effect<ReadonlyArray<AgentRow>, unknown>
   /** The agent a thread's next turn runs unless the caller names one (`agents.ofThread`). */
   ofThread(client: TransportClient, input: { readonly thread: string }): Effect.Effect<AgentIdentity, unknown>
   /** The installation's AI accounts (`accounts.list`). */
@@ -302,6 +305,7 @@ const empty: AgentReads = {
   prompt: unavailable,
   steer: unavailable,
   interrupt: unavailable,
+  backgroundCommands: unavailable,
   deliver: unavailable,
   events: () => Stream.empty,
   agents: never,

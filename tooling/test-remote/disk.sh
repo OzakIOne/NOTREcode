@@ -1,5 +1,5 @@
 # What both queues of a fleet host ask alike: the free-disk floor, who holds the space when it is reached, the free memory,
-# how many workers run, whether the machine restarted, and whether the gate that left a file still runs. Two programs read this file: the test queue (detached-main.ts sends it in front of
+# how many workers run, whether the host is closed, and whether the gate that left a file still runs. Two programs read this file: the test queue (detached-main.ts sends it in front of
 # host.sh) and the job runner (job-runner.sh, which finds it next to itself). Bash 3.2 (macOS) reads it. A folder names its
 # thread in the first line of its `.owner` file.
 
@@ -49,16 +49,46 @@ boot_id() { # [FILE]
   local id=''; { read -r id <"${1:-/proc/sys/kernel/random/boot_id}"; } 2>/dev/null
   if [ -n "$id" ]; then echo "$id"; else sysctl -n kern.bootsessionuuid 2>/dev/null; fi
 }
-# The line `boot ID` in QUEUE/host-limits names the start of the machine this host was opened for. After a restart the ids differ:
-# the host is closed, and nothing starts until somebody writes the new id. Prints when the machine started, and fails on a host
-# that is open or has no such line. An id nobody can read is a closed host. A restart takes a hold (a process) along, not this.
-closed_since() { # QUEUE [BOOT_FILE]
-  local name value opened=''
-  while read -r name value || [ -n "$name" ]; do [ "$name" != boot ] || opened=${value:--}; done 2>/dev/null <"$1/host-limits"
-  [ -n "$opened" ] && [ "$opened" != "$(boot_id "${2:-}")" ] || return 1
+# Is the host closed, so that nothing starts on it? Prints why, or fails on an open one. Three kinds of lines in QUEUE/host-limits close
+# it, each by itself, and a line nobody can read closes it too:
+#   boot ID             the start of the machine it was opened for. After a restart the ids differ until somebody writes the new
+#                       one. A restart takes a hold (a process) along, not this.
+#   hours HH:MM HH:MM   it is open from the first time to the second, by its own clock, also past midnight.
+#   free-disk MB PATH   the disk of PATH keeps that much free. For one that no run writes to directly, as the Windows disk under WSL.
+closed_by() { # QUEUE [BOOT_FILE]
+  local name value why
+  while read -r name value || [ -n "$name" ]; do
+    why=
+    case $name in
+      boot) [ "${value:--}" = "$(boot_id "${2:-}")" ] || why="it restarted at $(started_at), and nobody has opened it since";;
+      hours) why=$(outside_hours "$value");;
+      free-disk) why=$(short_disk "$value");;
+    esac
+    [ -z "$why" ] || { echo "$why"; return 0; }
+  done 2>/dev/null <"$1/host-limits"
+  return 1
+}
+started_at() {
   ps -o etime= -p 1 | perl -MPOSIX=strftime -e '
     my ($days, @t) = (<STDIN> // "") =~ /^\s*(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)\s*$/; $_ //= 0 for $days, @t[0 .. 2];
     print strftime("%Y-%m-%d %H:%M", localtime(time - ($days * 86400 + $t[0] * 3600 + $t[1] * 60 + $t[2]))), "\n"'
+}
+outside_hours() { # "HH:MM HH:MM"
+  local from to now
+  case $1 in [0-2][0-9]:[0-5][0-9]\ [0-2][0-9]:[0-5][0-9]) ;; *) echo "its line \"hours $1\" is not of the form \"hours 08:00 20:00\""; return;; esac
+  from=${1% *} to=${1#* } now=$(date +%H:%M)
+  if [[ $from < $to ]]; then [[ $now < $from || ! $now < $to ]] || return 0
+  else [[ $now < $from && ! $now < $to ]] || return 0; fi
+  echo "its hours are $from to $to"
+}
+# A disk that does not answer within 5 s is one nobody can read.
+short_disk() { # "MB PATH"
+  local floor=${1%% *} path=${1#* } free
+  case $floor in '' | 0* | *[!0-9]*) path=;; esac
+  case $path in /*) ;; *) echo "its line \"free-disk $1\" is not of the form \"free-disk 20480 /mnt/c\""; return;; esac
+  free=$(perl -e 'alarm 5; exec @ARGV' df -Pm "$path" | awk 'NR==2{print $4}')
+  case $free in '' | *[!0-9]*) echo "the free space of $path cannot be read";;
+    *) [ "$free" -ge "$floor" ] || echo "$path has $free MB free of the $floor MB it must keep";; esac
 }
 # The workers in use on this host, or only those started in the last SECONDS (0 is all): of the runs in QUEUE/runs, of the jobs in
 # JOBS, and of anything else that left a file in QUEUE/other-workers, named by its pid, with its number of workers in it. What

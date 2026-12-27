@@ -1,6 +1,8 @@
 import { processState } from '@notrecode/kernel/process-state'
+import { shellWord } from '@notrecode/runtime-contracts/notre-command'
 import { Config, Effect, Semaphore, Stream } from 'effect'
 import { ChildProcess, type ChildProcessSpawner } from 'effect/process'
+import { JjCommandFailed } from './command-errors.ts'
 import type { Jj } from './jj.ts'
 
 // Puts an APFS clone of another checkout's copy at each path whose bytes match JJ's Git blob, before JJ writes any file: JJ
@@ -125,6 +127,26 @@ const oneAddAtATime = Effect.fn('workspace add lock')(function* (jj: Jj, project
 })
 
 /**
+ * Git locks its record of a worktree while it makes the folder. An add killed there leaves the record, and git then refuses
+ * that folder. Nothing here removes it: a lock can be someone's own, or a git that still runs. The hint has the command.
+ */
+const explainLeftRecord = (project: string) => (error: JjCommandFailed) => {
+  const found = /'(?<folder>[^\n]+)' is a missing but (?<state>locked|already registered) worktree/u.exec(error.stderr)?.groups
+  if (found?.folder === undefined) return error
+  const git = `git -C ${shellWord(project)} worktree`
+  const clear = `\`${git} remove --force --force ${shellWord(found.folder)}\``
+
+  return new JjCommandFailed({
+    ...error,
+    message: `Git still has a ${found.state === 'locked' ? 'locked ' : ''}record of the folder ${found.folder}, which holds no checkout.`,
+    hint:
+      found.state === 'locked'
+        ? `A creation that was killed leaves such a record. \`${git} list --porcelain\` shows why it is locked: if it says "initializing" and no creation is running, clear this one record with ${clear}, then create the workspace again.`
+        : `Clear this one record with ${clear}, then create the workspace again.`,
+  })
+}
+
+/**
  * Registers a workspace, then writes its files. In a repository shared with git, `jj workspace add` holds one lock for the
  * whole repository until the last file is written, and every other `jj` that records a working copy waits: 38 s in this
  * repository (2026-12-24). `jj sparse reset` writes the same files under the new workspace's own lock.
@@ -138,7 +160,9 @@ export const addWorkspace = Effect.fn('workspace add')(function* (
 ) {
   const add = ['workspace', 'add', input.directory, '--name', input.name, '-r', input.revision]
   const lock = yield* oneAddAtATime(jj, input.project)
-  const added = yield* jj.text(input.full ? [...add, '--sparse-patterns', 'empty'] : add, { cwd: input.project }).pipe(lock.withPermit)
+  const added = yield* jj
+    .text(input.full ? [...add, '--sparse-patterns', 'empty'] : add, { cwd: input.project })
+    .pipe(lock.withPermit, Effect.mapError(explainLeftRecord(input.project)))
   if (!input.full) return added
   yield* fill
   yield* jj.text(['sparse', 'reset'], { cwd: input.directory })

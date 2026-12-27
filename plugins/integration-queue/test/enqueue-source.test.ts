@@ -117,6 +117,8 @@ describe('landing.enqueue sources', () => {
             listed.map(entry => entry.id),
             [bySource.integration?.id],
           )
+          assert.deepStrictEqual(yield* kernel.invoke(integrationsList, { id: bySource.integration?.id ?? '' }), listed)
+          assert.deepStrictEqual(yield* kernel.invoke(integrationsList, { id: 'no-such-entry' }), [])
           const flat = yield* kernel.invoke(landingEnqueue, { thread: 't-source' }).pipe(withInvocation(alice))
           assert.strictEqual(flat.integration?.id, bySource.integration?.id, 'a thread already in flight is the same entry')
           const revision = yield* Effect.flip(kernel.invoke(landingEnqueue, { source: 'revision', id: revisionId, bookmark }).pipe(withInvocation(alice)))

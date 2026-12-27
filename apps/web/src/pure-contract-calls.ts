@@ -1,4 +1,4 @@
-import { type Expression, parseSync, type Program, Visitor } from 'oxc-parser'
+import { type CallExpression, type Expression, type ObjectExpression, parseSync, type Program, Visitor } from 'oxc-parser'
 import type { Plugin } from 'vite'
 
 /**
@@ -50,6 +50,18 @@ const builders = new Map([
 
 const mark = '/* @__PURE__ */ '
 
+/**
+ * What the fingerprint of a contract leaves out as well (`ContractDocument.withoutHelp` in the transport), so page and server still agree.
+ * The server keeps these texts: the palette, the forms and the page's tools read them from there.
+ */
+const helpKeys = new Set(['description', 'title', 'examples'])
+
+/**
+ * The modules that declare the page's own commands, and the contract one of them takes its fields from (`page.palette.pin`). No server holds their fields' help text: a page tool (WebMCP) reads it
+ * from here (`test/shown-texts.test.ts` compares every command's).
+ */
+const pageTexts = /\/(?:(?:apps\/web\/src\/web|plugins\/docklayout\/src)\/|packages\/runtime-contracts\/src\/search-pin\.ts)/u
+
 /** The first two names of a call chain: `Schema.String.pipe(…)` and `Schema.TaggedError()(…)` start with a builder. */
 const startsWithBuilder = (callee: Expression, imported: ReadonlyMap<string, string>): boolean => {
   if (callee.type === 'Identifier') return imported.get(callee.name) === 'defineOperation'
@@ -63,8 +75,41 @@ const startsWithBuilder = (callee: Expression, imported: ReadonlyMap<string, str
 const importsABuilder = (module: string, name: string) =>
   (module === 'effect' && builders.has(name)) || (name === 'defineOperation' && module.startsWith('@notrecode/kernel'))
 
+interface Range {
+  readonly from: number
+  readonly to: number
+}
+
+/** The entries of an object written out in a call that hold help text for an operation or one of its fields. */
+const helpTextsIn = (definition: ObjectExpression): ReadonlyArray<Range> =>
+  definition.properties.flatMap((property, index) => {
+    if (property.type !== 'Property' || property.computed || property.key.type !== 'Identifier' || !helpKeys.has(property.key.name)) return []
+    const next = definition.properties[index + 1]
+    return [{ from: property.start, to: next?.start ?? property.end }]
+  })
+
+/** The help text of a field, `Name.annotate({ description })`: the whole call goes when it says nothing else. */
+const fieldTextsOf = (call: CallExpression): ReadonlyArray<Range> => {
+  const { callee } = call
+  const [annotations] = call.arguments
+  if (callee.type !== 'MemberExpression' || callee.computed || callee.property.type !== 'Identifier') return []
+  if (callee.property.name !== 'annotate' && callee.property.name !== 'annotateKey') return []
+  if (annotations?.type !== 'ObjectExpression') return []
+  const texts = helpTextsIn(annotations)
+  return texts.length > 0 && texts.length === annotations.properties.length ? [{ from: callee.object.end, to: call.end }] : texts
+}
+
 /** What the shared visitor reads and fills for the file being marked; cleared when that file's visit ends. */
-let beingMarked: { readonly body: Program['body']; readonly imported: Map<string, string>; readonly starts: Set<number> } | undefined
+let beingMarked:
+  | {
+      readonly body: Program['body']
+      readonly imported: Map<string, string>
+      readonly starts: Set<number>
+      readonly helpTexts: Array<Range>
+      /** The file's field texts are the page's own (`pageTexts`). */
+      readonly keepsFieldTexts: boolean
+    }
+  | undefined
 
 // One visitor for every file: oxc-parser keeps each visitor it compiles, with whatever its handlers hold.
 const visitor = new Visitor({
@@ -75,7 +120,15 @@ const visitor = new Visitor({
     if (from?.type === 'ImportDeclaration' && importsABuilder(from.source.value, name)) beingMarked.imported.set(node.local.name, name)
   },
   CallExpression: node => {
-    if (beingMarked !== undefined && startsWithBuilder(node.callee, beingMarked.imported)) beingMarked.starts.add(node.start)
+    if (beingMarked === undefined) return
+    const { helpTexts, imported, keepsFieldTexts, starts } = beingMarked
+    const fieldTexts = !keepsFieldTexts && [...imported.values()].includes('Schema') ? fieldTextsOf(node) : []
+    helpTexts.push(...fieldTexts)
+    // A call that goes leaves the mark to the calls before it in its chain: `Schema.String` alone is no call.
+    if (fieldTexts.some(({ to }) => to === node.end) || !startsWithBuilder(node.callee, imported)) return
+    starts.add(node.start)
+    const [definition] = node.arguments
+    if (node.callee.type === 'Identifier' && definition?.type === 'ObjectExpression') helpTexts.push(...helpTextsIn(definition))
   },
 })
 
@@ -84,19 +137,26 @@ const visitor = new Visitor({
  * with its texts and limits. The mark allows a drop only when the result is unused: what the page refers to stays whole.
  * `treeshake.manualPureFunctions` cannot say this for `Schema.Struct`: with Effect bundled in, Rolldown turns the call into one of a
  * plain name before it compares, and no `Schema.…` entry matches.
+ *
+ * An operation the page does refer to loses its help texts, its own and those of its fields.
  */
 const markPureContractCalls = (code: string, id: string): string | undefined => {
   const parsed = parseSync(id, code, { lang: 'ts', sourceType: 'module' })
   if (parsed.errors.length > 0) return undefined
   const starts = new Set<number>()
-  beingMarked = { body: parsed.program.body, imported: new Map(), starts }
+  const helpTexts: Array<Range> = []
+  beingMarked = { body: parsed.program.body, imported: new Map(), starts, helpTexts, keepsFieldTexts: pageTexts.test(id) }
   try {
     visitor.visit(parsed.program)
   } finally {
     beingMarked = undefined
   }
-  if (starts.size === 0) return undefined
-  return [...starts].toSorted((a, b) => b - a).reduce((text, at) => text.slice(0, at) + mark + text.slice(at), code)
+  if (starts.size === 0 && helpTexts.length === 0) return undefined
+  const dropped = (from: number, except?: Range) => helpTexts.some(range => range !== except && range.from <= from && from < range.to)
+  const marks = [...starts].filter(at => !dropped(at)).map(at => ({ from: at, to: at, text: mark }))
+  const drops = helpTexts.filter(range => !dropped(range.from, range)).map(range => ({ ...range, text: '' }))
+  // From the end, so an edit never moves the place of the next one.
+  return [...marks, ...drops].toSorted((a, b) => b.from - a.from).reduce((text, edit) => text.slice(0, edit.from) + edit.text + text.slice(edit.to), code)
 }
 
 export const pureContractCalls = (): Plugin => ({

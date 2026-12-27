@@ -66,7 +66,7 @@ const lintReaders = {
   unused: file => codeExtension.test(file) || under(file, 'tooling/knip/'),
   boundaries: file =>
     manifest(file) || (under(file, 'plugins/', 'packages/', 'apps/') && codeExtension.test(file)) || under(file, 'tooling/plugin-boundaries/'),
-  'toolchain-pin': file => manifest(file) || file === '.node-version' || under(file, 'tooling/toolchain-pin/'),
+  'toolchain-pin': file => manifest(file) || file === '.node-version' || under(file, 'tooling/toolchain-pin/', 'tooling/nix/'),
   'dependency-pins': file => manifest(file) || file === 'pnpm-workspace.yaml' || under(file, 'tooling/dependency-pins/', 'tooling/workspace-cycles/'),
   plans: file => under(file, 'plans/', 'tooling/plans-check/') || rootMarkdown(file),
   commands: file => under(file, 'apps/cli/', 'tooling/cli-commands/'),

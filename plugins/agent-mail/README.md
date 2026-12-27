@@ -51,7 +51,9 @@ agent id still gives the recipient input (a turn never reads its own messages). 
 to answer (`agents_send { replyTo }`); an `Extension` part `agent-mail` carries `{ mailId, from, replyTo }` when the
 mail is posted directly (a steer posts text only).
 
-Sending takes whole ids. A shortened `replyTo` or `thread:<id>` is refused, and the refusal names the whole id to use; an
+A `replyTo` and a `thread:<id>` may be shortened to 8 or more characters that name exactly one mail or thread the sender
+may read. The whole id takes its place before any guard decides, and the answer shows it with the thread's title. A peer
+names whole ids. One that names several is refused; an
 address that names no thread here is refused before a message is stored.
 
 A reply (`replyTo`, no `to`) goes to the thread the original came from (`fromThread`, the sender's scope thread), else

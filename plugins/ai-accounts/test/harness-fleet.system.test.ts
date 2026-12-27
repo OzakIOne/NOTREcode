@@ -54,9 +54,9 @@ const linkTo = (target: Peer) => ({
 const twoMachines = () =>
   Effect.gen(function* () {
     const targetWork = yield* workspace()
-    const targetKernel = (yield* accountsKernel({ accounts: { cli: {}, machineId: targetMachineId } })).kernel
+    const targetKernel = (yield* accountsKernel({ onlyNamedCli: true, accounts: { machineId: targetMachineId } })).kernel
     const coordinatorWork = yield* workspace()
-    const coordinatorKernel = (yield* accountsKernel({ accounts: { cli: {}, machineId: 'machine-coordinator' } })).kernel
+    const coordinatorKernel = (yield* accountsKernel({ onlyNamedCli: true, accounts: { machineId: 'machine-coordinator' } })).kernel
 
     const target: Peer = { work: targetWork, kernel: targetKernel }
     return { target, coordinator: { work: coordinatorWork, kernel: coordinatorKernel } }

@@ -11,7 +11,7 @@ import type { ModelRequest } from '@notrecode/models/contracts'
 import { builtin, local, type RuntimeServices } from '@notrecode/runtime'
 import { onlyBuiltins } from '@notrecode/runtime/testing'
 import { ShellJobs, toolsCorePlugin, Workspace } from '@notrecode/tools-core'
-import { human } from '@notrecode/kernel-test/invocation'
+import { callersBesides, human } from '@notrecode/kernel-test/invocation'
 import { ConfigProvider, Deferred, Effect, FileSystem, Layer, Path, Ref, Schema, type Scope } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
@@ -100,6 +100,10 @@ describe('task collaboration', () => {
           yield* kernel.invoke(tasksClaim, { task: item.id }).pipe(as(agent('beta')))
           const outsider = yield* Effect.flip(kernel.invoke(tasksClaim, { task: item.id }).pipe(as(agent('gamma'))))
           assert.deepInclude(outsider, { _tag: 'TaskRefused', reason: 'notInPool' })
+          const relayed = yield* Effect.flip(
+            kernel.invoke(tasksClaim, { task: item.id }).pipe(as({ id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } })),
+          )
+          assert.deepInclude(relayed, { _tag: 'TaskRefused', reason: 'notInPool' }, 'someone acting for a person is not that person')
           const third = yield* Effect.flip(kernel.invoke(tasksClaim, { task: item.id }))
           assert.deepInclude(third, { _tag: 'TaskRefused', reason: 'full' }, 'two active contributors is the maximum')
           const unclaimed = yield* Effect.flip(kernel.invoke(tasksContribute, { task: item.id, summary: 'drive-by' }).pipe(as(agent('gamma'))))
@@ -169,6 +173,12 @@ describe('task collaboration', () => {
             kernel.invoke(tasksPublish, { item: item.id, doneWhen: 'verified', verification: { _tag: 'Command', command: 'true' } }).pipe(as(agent('alpha'))),
           )
           assert.deepInclude(byAgent, { _tag: 'TaskRefused', reason: 'notAPerson' })
+          for (const participant of callersBesides('alice')) {
+            const refused = yield* Effect.flip(
+              kernel.invoke(tasksPublish, { item: item.id, doneWhen: 'verified', verification: { _tag: 'Command', command: 'true' } }).pipe(as(participant)),
+            )
+            assert.deepInclude(refused, { _tag: 'TaskRefused', reason: 'notAPerson' }, participant.id)
+          }
           const task = yield* kernel.invoke(tasksPublish, { item: item.id, doneWhen: 'verified', verification: { _tag: 'Command', command: 'true' } })
           assert.strictEqual(task.doneWhen, 'verified')
           yield* kernel.invoke(tasksClaim, { task: item.id }).pipe(as(agent('alpha')))

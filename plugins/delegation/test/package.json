@@ -16,10 +16,12 @@
     "@notrecode/models": "workspace:*",
     "@notrecode/runs": "workspace:*",
     "@notrecode/runtime": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/storage": "workspace:*",
     "@notrecode/threads": "workspace:*",
     "@notrecode/tools-core": "workspace:*",
     "@notrecode/triggers": "workspace:*",
+    "@notrecode/ui-scenes": "workspace:*",
     "@notrecode/workspace": "workspace:*"
   }
 }

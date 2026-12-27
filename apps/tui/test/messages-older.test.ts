@@ -98,6 +98,19 @@ describe('a thread opened on its newest page', () => {
     assert.strictEqual(bounded.model.earlier, null, 'a bounded snapshot that is the whole thread clears it')
   })
 
+  it('draws no hole after a drop that outlasted one page: the page stands alone and pages back from its start', () => {
+    const held = model({ messages: [message(1, 'one'), message(2, 'two')], earlier: null })
+    const apart = step(held, page([message(8, 'eight'), message(9, 'nine')], 8), [])
+    assert.deepStrictEqual([apart.model.messages.map(each => each.seq), apart.model.earlier], [[8, 9], 8])
+
+    const touching = step(held, page([message(3, 'three'), message(4, 'four')], 3), [])
+    assert.deepStrictEqual(
+      touching.model.messages.map(each => each.seq),
+      [1, 2, 3, 4],
+      'a page that starts right after what is held joins it',
+    )
+  })
+
   it('ignores a page that answers for another thread', () => {
     const state = model({ messages: [message(9, 'nine')], earlier: 8 })
     const stray = step(state, { _tag: 'MessagesOlder', thread: 't2', messages: [message(1, 'one')], earlier: null }, [])

@@ -42,7 +42,10 @@ interface SessionOptions {
 
 interface WebSession {
   readonly paths: SessionPaths
-  readonly open: (viewport: Viewport, options?: { readonly as?: string; readonly navigationTimeout?: number }) => WebEffect<Page>
+  readonly open: (
+    viewport: Viewport,
+    options?: { readonly as?: string; readonly navigationTimeout?: number; readonly serviceWorkers?: 'allow' | 'block' },
+  ) => WebEffect<Page>
   readonly openAt: (
     viewport: Viewport,
     path: string,
@@ -135,6 +138,8 @@ interface WebServedSession {
   readonly loginLink: (participant: string) => Effect.Effect<string, never, never>
   readonly open: (viewport: Viewport, label: string) => WebEffect<Page>
   readonly pageErrors: Array<string>
+  /** The folder the server runs in, for a test that seeds files. */
+  readonly project: string
 }
 
 /** What a checkout's `apps/web/test/web-boot.ts` registers: the browser harness a plugin's `test/` drives. */
@@ -158,6 +163,7 @@ export interface WebBoot {
   readonly openThreads: (page: Page, viewport: Viewport) => WebEffect<void>
   readonly openMenu: (page: Page, viewport: Viewport) => WebEffect<void>
   readonly openRowMenu: (page: Page, row: Locator) => WebEffect<void>
+  readonly listOption: (page: Page, value: string) => WebEffect<void>
   readonly settingsTab: (page: Page, name: string) => WebEffect<void>
   readonly pickOption: (page: Page, id: string, value: string) => WebEffect<void>
   readonly fill: (page: Page, selector: string, value: string) => WebEffect<void>

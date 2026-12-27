@@ -2,10 +2,11 @@ import { defineScenes } from '@notrecode/ui-scenes/contracts'
 import type { Thread } from '../src/contracts.ts'
 import type { ThreadCounts, ThreadFacts } from '../src/facts-contracts.ts'
 import type { KnownProject } from '../src/projects-contracts.ts'
+import { ThreadSections } from '../src/thread-sections.ts'
 
 /**
  * The thread list's scenes (`plugins/threads/src/ui/thread-list.ts`): no thread yet, the first read in flight, a read that
- * failed, and the list a person comes back to, with a thread that asks, one at work and an unread answer over two projects.
+ * failed, and the list a person comes back to, with a thread that asks, one running and an unread answer over two projects.
  * On a phone the list has its row of one-tap filters.
  */
 
@@ -63,24 +64,31 @@ const project = (name: string, threads: number): KnownProject => ({
   imageSource: null,
 })
 
-const counts = (extra: Partial<ThreadCounts> = {}): ThreadCounts => ({
-  all: 0,
-  archived: 0,
-  pinned: 0,
-  done: 0,
-  unread: 0,
-  answered: 0,
-  working: 0,
-  inLine: 0,
-  waiting: 0,
-  elsewhere: [],
-  attention: 0,
-  settleAfter: 24 * 60 * minute,
-  sections: { 'needs-you': 0, pinned: 0, active: 0, failed: 0, idle: 0, done: 0 },
-  activeSubagents: [],
-  subagents: [],
-  ...extra,
-})
+const counts = (extra: Partial<ThreadCounts> = {}): ThreadCounts => {
+  const sections = { 'needs-you': 0, pinned: 0, active: 0, waiting: 0, failed: 0, idle: 0, done: 0, ...extra.sections }
+
+  return {
+    all: 0,
+    archived: 0,
+    pinned: 0,
+    done: 0,
+    unread: 0,
+    answered: 0,
+    working: 0,
+    inLine: 0,
+    waiting: 0,
+    elsewhere: [],
+    attention: 0,
+    settleAfter: 24 * 60 * minute,
+    waitingAfter: 2 * 60_000,
+    activeSubagents: [],
+    runningThreads: [],
+    subagents: [],
+    ...extra,
+    sections,
+    needsYou: extra.needsYou ?? ThreadSections.needsYouOf(sections),
+  }
+}
 
 /** What the list reads on its own: the page of threads, their facts, the counts and the projects behind the picker. */
 const answers = (input: {
@@ -117,7 +125,7 @@ const listed = answers({
     working: 1,
     waiting: 1,
     attention: 1,
-    sections: { 'needs-you': 1, pinned: 0, active: 1, failed: 0, idle: 3, done: 0 },
+    sections: { 'needs-you': 1, pinned: 0, active: 1, waiting: 0, failed: 0, idle: 3, done: 0 },
   }),
   projects: [project('shop', 3), project('website', 2)],
 })
@@ -142,7 +150,7 @@ export default defineScenes({
     },
     {
       id: 'threads-populated',
-      label: 'A thread that asks, one at work and an unread answer',
+      label: 'A thread that asks, one running and an unread answer',
       state: 'populated',
       viewport: 'desktop',
       fixtures: listed,

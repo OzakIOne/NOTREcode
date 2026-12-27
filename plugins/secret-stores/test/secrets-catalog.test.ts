@@ -2,6 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { contribute } from '@notrecode/kernel/contribution'
 import { CallerGrant, withInvocation } from '@notrecode/kernel/invocation'
+import { callersBesides } from '@notrecode/kernel-test/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -410,6 +411,14 @@ describe('secrets.reveal', () => {
             const refused = yield* Effect.flip(withInvocation(agent)(kernel.invoke(secretsReveal, { alias: 'VAPID' })))
             assert.strictEqual(refused._tag, 'OperationDenied')
             assert.notInclude(JSON.stringify(refused), value)
+            const others = yield* Effect.forEach(callersBesides('owner'), participant =>
+              Effect.flip(withInvocation({ participant, scope: {}, correlationId: 'reveal-test' })(kernel.invoke(secretsReveal, { alias: 'VAPID' }))),
+            )
+            for (const other of others) {
+              assert.strictEqual(other._tag, 'OperationDenied')
+              assert.include(JSON.stringify(other), 'ask them with a question')
+              assert.notInclude(JSON.stringify(other), value)
+            }
             // A paired device or a guest holds a grant: even one naming the operation is not the owner.
             const device = yield* Effect.flip(
               withInvocation(person)(kernel.invoke(secretsReveal, { alias: 'VAPID' })).pipe(Effect.provideService(CallerGrant, new Set(['secrets.reveal']))),

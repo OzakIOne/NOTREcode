@@ -17,7 +17,7 @@ ARGUMENTS
 
 FLAGS
   --event string         Narrow it: run state, PR event (merged, closed, review, checks, comment, push), event type, webhook event.
-  --match string         A regular expression the message text or process output must match.
+  --match string         A regular expression the message text (thread) or the output (process, poll) must match; a poll with it wakes once. Refused on other sources.
   --every string         Repeat (timer) or poll interval: 30s, 5m, 1h.
   --secret string        Webhook HMAC secret as secret:ALIAS.
   --message string       What the agent reads when it wakes.

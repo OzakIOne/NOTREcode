@@ -48,9 +48,11 @@ import {
   packsPreview,
   packsRemove,
   packsUpdate,
+  presetsActive,
   presetsApply,
   presetsInstall,
   presetsInstallPreview,
+  presetsLeave,
   presetsList,
   presetsPreview,
   pluginsConfigure,
@@ -132,6 +134,7 @@ import {
   sharingStatusItem,
   updatePanel,
   whatsNewPanel,
+  zenModeSettingsSection,
 } from './ui-metadata.ts'
 import { makeWhatsNew } from './whats-new.ts'
 
@@ -241,6 +244,21 @@ const exposures = exposeTools({
           },
         ],
       },
+    },
+    {
+      _tag: 'Tool' as const,
+      operation: presetsLeave.id,
+      cli: { path: ['presets', 'leave'], positional: ['name'] },
+      render: {
+        _tag: 'Text' as const,
+        lines: ['{pack}:', { each: 'items', lines: ['  {outcome|pad:8} {kind} {id}[[ ({reason})]]'] }, { each: 'files', lines: ['  {file}: {change}'] }],
+      },
+    },
+    {
+      _tag: 'Tool' as const,
+      operation: presetsActive.id,
+      cli: { path: ['presets', 'active'] },
+      render: { _tag: 'Text' as const, lines: [{ each: '', empty: 'no preset is on', lines: ['{.}'] }] },
     },
     {
       _tag: 'Tool' as const,
@@ -961,6 +979,8 @@ export const makePluginManagerPlugin = (options: {
         contribute(presetsList).impl({ name: 'manager', run: () => run(manager.presetsList) }),
         contribute(presetsPreview).impl({ name: 'manager', run: input => run(manager.presetsPreview(input)) }),
         contribute(presetsApply).impl({ name: 'manager', run: input => run(manager.presetsApply(input)) }),
+        contribute(presetsLeave).impl({ name: 'manager', run: input => run(manager.presetsLeave(input)) }),
+        contribute(presetsActive).impl({ name: 'manager', run: input => run(manager.presetsActive(input)) }),
         contribute(presetsInstallPreview).impl({ name: 'manager', run: input => run(manager.presetsInstallPreview(input)) }),
         contribute(presetsInstall).impl({ name: 'manager', run: input => run(manager.presetsInstall(input)) }),
         contribute(onboardingStatus).impl({ name: 'manager', run: input => run(manager.onboarding(input)) }),
@@ -1112,6 +1132,7 @@ export const makePluginManagerPlugin = (options: {
           pluginsSettingsSection,
           setupSettingsSection,
           sharingSettingsSection,
+          zenModeSettingsSection,
           discoverPanel,
           packsPanel,
           pluginPanel,

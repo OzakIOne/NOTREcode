@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { UiContribution } from '@notrecode/runtime-contracts/ui-contribution'
 import { Schema } from 'effect'
 import { terminalRun } from '../src/contracts.ts'
-import { inputPieces } from '../src/run-in-terminal.ts'
+import { inputPieces, textFor } from '../src/run-in-terminal.ts'
 import { runCodeBlock, runInTerminalCommand, terminalPanel } from '../src/ui-metadata.ts'
 
 /**
@@ -18,7 +18,8 @@ describe('Run in terminal', () => {
     assert.includeMembers([...runCodeBlock.languages], ['sh', 'bash'])
     assert.notInclude([...runCodeBlock.languages], 'console', 'a console transcript holds prompts and output, not a script')
     assert.strictEqual(runCodeBlock.command, runInTerminalCommand.id)
-    assert.deepStrictEqual(runCodeBlock.input, { thread: '{threadId}', text: '{text}' })
+    // `folder: ''` is the thread's workspace root: a block runs where the thread works, not wherever its shell sits.
+    assert.deepStrictEqual(runCodeBlock.input, { thread: '{threadId}', text: '{text}', folder: '' })
     assert.deepStrictEqual(runInTerminalCommand.run, {
       _tag: 'OpenPanel',
       kind: terminalPanel.id,
@@ -31,6 +32,34 @@ describe('Run in terminal', () => {
       },
     })
     assert.strictEqual(runInTerminalCommand.authority, 'human')
+  })
+})
+
+describe('textFor', () => {
+  it('runs the code from the resolved folder, and sends the block as it is when there is nothing to resolve', () => {
+    assert.strictEqual(textFor(undefined, { text: 'pnpm test' }, false), 'pnpm test', 'no folder: wherever the shell is')
+    assert.strictEqual(textFor('/w/thread-1', { text: 'pnpm test', folder: '' }, true), 'pnpm test', 'a new terminal starts at the root already')
+    assert.strictEqual(textFor('/w/thread-1', { text: 'pnpm test', folder: '' }, false), "cd '/w/thread-1'\npnpm test")
+  })
+
+  it('stands the cd on its own line, so every line of the block runs in that folder', () => {
+    assert.strictEqual(textFor('/w', { text: 'cd packages/web\npnpm test' }, false), "cd '/w'\ncd packages/web\npnpm test")
+    // A background job takes the whole `&&` list with it, folder included: the lines after it ran elsewhere.
+    assert.strictEqual(textFor('/w', { text: 'pnpm dev &\ncurl localhost:3000' }, false), "cd '/w'\npnpm dev &\ncurl localhost:3000")
+    // Nor does the `cd`'s failure become the `||` branch's business.
+    assert.strictEqual(textFor('/w', { text: 'a || b' }, false), "cd '/w'\na || b")
+    // No line ends in an `&&` for the shell to wait on (`cd /w && # stop it first` is a syntax error in `bash -n`).
+    assert.strictEqual(textFor('/w', { text: '# stop it first\nkill %1' }, false), "cd '/w'\n# stop it first\nkill %1")
+    assert.strictEqual(textFor('/w', { text: '\n# a note\necho hi' }, false), "cd '/w'\n\n# a note\necho hi")
+  })
+
+  it('types a block that holds only comments and blanks under a bare cd, which changes nothing else', () => {
+    assert.strictEqual(textFor('/w', { text: '# nothing to run' }, false), "cd '/w'\n# nothing to run")
+    assert.strictEqual(textFor('/w', { text: '  \n\t\n' }, false), "cd '/w'\n  \n\t\n")
+  })
+
+  it('quotes a folder holding a quote as one shell word', () => {
+    assert.strictEqual(textFor("/w/it's an app", { text: 'ls' }, false), `cd '/w/it'\\''s an app'\nls`)
   })
 })
 

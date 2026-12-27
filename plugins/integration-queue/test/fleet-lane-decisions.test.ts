@@ -1,8 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Array, Deferred, Effect, Fiber, Option } from 'effect'
 import { LaneGate } from '../src/landing-lane.ts'
-import { LandingQueueFiles } from '../src/landing-fleet.ts'
-import { makeNextPush } from '../src/next-push.ts'
+import { LedgerFormat } from '../src/landing-ledger.ts'
 import { type ProgramGate } from './program-gates.ts'
 import { consumer, elapsed, fixture, type Fixture, forever, lateLine, limits, live, redLog, refusedRed, scripts, verdict } from './lane-fixture.ts'
 
@@ -48,7 +47,9 @@ describe('fleet lane decisions', () => {
           const script = path.join(root, 'delete-landed.sh')
           yield* fs.writeFileString(script, 'echo "asked: $* in $(basename "$PWD") jj=$DELETE_LANDED_JJ_REPO"\n')
           const log = path.join(root, 'delete-landed.log')
-          yield* (yield* lane({ deleteLanded: { script, repo: lander, base: 'main', log, jjRepo: '/l/jj', replaced: 'preview', localNames: 'preview' } })).land(
+          yield* (yield* lane({
+            deleteLanded: { script, repo: lander, base: 'main', log, jjRepo: '/l/jj', replaced: 'preview', localNames: 'preview', untouched: [] },
+          })).land(
             'selected',
             batch.branches.map((branch, index) => ({ seq: 9 + index, branch })),
           )
@@ -82,15 +83,90 @@ describe('fleet lane decisions', () => {
             `for _ in $(seq 1 100); do grep -q '\tpushed\t' '${path.join(queue, 'ledger.tsv')}' && { : >'${seen}'; break; }; sleep 0.1; done\n`,
           )
           const log = path.join(root, 'delete-landed.log')
-          yield* (yield* lane({ deleteLanded: { script, repo: lander, base: 'main', log, jjRepo: '', replaced: 'preview', localNames: 'preview' } })).land(
-            'selected',
-            [{ seq: 9, branch: 'l-a' }],
-          )
-          assert.isTrue(yield* fs.exists(seen), yield* fs.readFileString(log))
+          yield* (yield* lane({
+            deleteLanded: { script, repo: lander, base: 'main', log, jjRepo: '', replaced: 'preview', localNames: 'preview', untouched: [] },
+          })).land('selected', [{ seq: 9, branch: 'l-a' }])
+          // A hook that said nothing leaves no log.
+          assert.isTrue(yield* fs.exists(seen), yield* fs.readFileString(log).pipe(Effect.orElseSucceed(() => 'the hook wrote no log')))
         }),
       ),
     // The hook's own 10 s are over before the case ends, so a red says what failed instead of a timeout.
     20_000,
+  )
+
+  // Planted fault: run the hook to its end inside the lane, and the landing never comes back: the case ends at its limit.
+  it.live(
+    'a landing ends while the clean-up of its branches still runs',
+    () =>
+      live(
+        Effect.gen(function* () {
+          const t = yield* fixture
+          const { fs, path, root, lander, lane, events } = t
+          yield* t.repositories
+          yield* t.gate(scripts.green(t))
+          const script = path.join(root, 'delete-landed.sh')
+          const go = path.join(root, 'go')
+          const log = path.join(root, 'delete-landed.log')
+          // It runs until this test writes `go`, and ends with the folder, should the test die first.
+          yield* fs.writeFileString(script, `until [ -e '${go}' ] || [ ! -d '${root}' ]; do sleep 0.05; done; echo "asked: $*"\n`)
+          yield* (yield* lane({
+            hookBeside: true,
+            deleteLanded: { script, repo: lander, base: 'main', log, jjRepo: '', replaced: 'preview', localNames: 'preview', untouched: [] },
+          })).land('selected', [{ seq: 9, branch: 'l-a' }])
+          assert.match((yield* events(9)).at(-1) ?? '', /^pushed /u)
+          const early = yield* fs.readFileString(log).pipe(Effect.orElseSucceed(() => ''))
+          assert.notInclude(early, 'asked:', 'the clean-up ended before this test let it')
+          yield* fs.writeFileString(go, '')
+          // A program that waits, not a sleep: this fixture's clock skips every sleep and stands still for a program.
+          yield* t.runToEnd(['-c', `until grep -q asked: '${log}' 2>/dev/null || [ ! -d '${root}' ]; do sleep 0.05; done`])
+          assert.include(yield* fs.readFileString(log), 'asked: origin l-a')
+        }),
+      ),
+    // Four programs one after the other, beside a landing gate.
+    20_000,
+  )
+
+  it.live('a gate that pushed nothing has the branches of settled withdrawn lines cleared, never those on hold or queued again', () =>
+    live(
+      Effect.gen(function* () {
+        const { fs, path, root, queue, lane, gate, ledger } = yield* fixture
+        yield* gate(() => Effect.succeed(255))
+        const script = path.join(root, 'delete-landed.sh')
+        yield* fs.writeFileString(script, 'echo "asked: $* open=$DELETE_LANDED_KEEP withdrawn=$DELETE_LANDED_WITHDRAWN untouched=$DELETE_LANDED_UNTOUCHED"\n')
+        const log = path.join(root, 'delete-landed.log')
+        yield* ledger.append(3, 'l-gone', 'queued', 'by=t')
+        const gone = yield* ledger.append(3, 'l-gone', 'cancelled', 'by t')
+        yield* ledger.append(4, 'l-again', 'cancelled', 'by t')
+        yield* ledger.append(5, 'l-again', 'queued', 'by=t')
+        const hold = yield* ledger.append(6, 'l-hold', 'cancelled', 'by t')
+        const clean = Effect.gen(function* () {
+          yield* (yield* lane({
+            deleteLanded: { script, repo: root, base: 'main', log, jjRepo: '', replaced: 'delete', localNames: 'off', untouched: ['l-cutoff'] },
+          })).land('selected', [{ seq: 7, branch: 'l-b' }])
+
+          return (yield* fs.readFileString(log)).match(/asked: .*/gu)?.at(-1)
+        })
+        // Nothing compared the stopped lines with main yet, so none is known to be settled.
+        assert.strictEqual(yield* clean, 'asked: origin open=l-again l-b withdrawn= untouched=l-cutoff')
+
+        const line = {
+          seq: 6,
+          bookmark: 'l-hold',
+          state: 'cancelled',
+          stoppedAt: hold.at,
+          reason: 'by t',
+          by: null,
+          thread: null,
+          commits: [{ sha: 'a'.repeat(40), title: 'feat: comes back', carriedBy: null }],
+          tip: 'a'.repeat(40),
+        }
+        const compared = path.join(queue, 'open-lines.json')
+        yield* fs.writeFileString(compared, JSON.stringify({ main: '', through: 7, basis: '', lines: [line] }))
+        const at = LedgerFormat.seconds(hold.at) + 600
+        yield* fs.utimes(compared, at, at)
+        assert.strictEqual(yield* clean, `asked: origin open=l-again l-b withdrawn=l-gone:${String(LedgerFormat.seconds(gone.at))} untouched=l-cutoff`)
+      }),
+    ),
   )
 
   it.live('a lander that answers nothing is a host failure: probe forgotten, host down, batch requeued', () =>
@@ -762,7 +838,12 @@ describe('fleet lane decisions', () => {
             return 0
           }),
         )
-        yield* (yield* t.lane()).land('selected', [
+        const script = t.path.join(t.root, 'delete-landed.sh')
+        yield* t.fs.writeFileString(script, 'echo "asked: $* open=$DELETE_LANDED_KEEP"\n')
+        const log = t.path.join(t.root, 'delete-landed.log')
+        yield* (yield* t.lane({
+          deleteLanded: { script, repo: t.lander, base: 'main', log, jjRepo: '', replaced: 'delete', localNames: 'off', untouched: [] },
+        })).land('selected', [
           { seq: 13, branch: 'l-m' },
           { seq: 14, branch: 'l-n' },
         ])
@@ -772,6 +853,8 @@ describe('fleet lane decisions', () => {
         assert.match(requeued, /^queued verified commit not pushed: fetch-failed \(git: [^\n]+\); re-gating$/u)
         const pushed = yield* t.main
         assert.deepStrictEqual(yield* t.events(14), [`pushed (git batch of 1) ${pushed} gate 1m`])
+        const asked = (yield* t.fs.readFileString(log)).match(/asked: .*/gu)
+        assert.deepStrictEqual(asked, ['asked: origin l-n open=l-m'], 'the branch of the half on main goes now, the other stays')
       }),
     ),
   )
@@ -863,144 +946,42 @@ describe('fleet lane decisions', () => {
     ),
   )
 
-  /**
-   * Lane 1's `l-slow` was green, lost its push and is gated again when lane 2 starts `l-quick`: `again` is that second
-   * gate, `quick` every gate of lane 2 (green at once unless given). Both ran to their end, in `seconds` for lane 2.
-   */
-  const contest = Effect.fnUntraced(function* (
-    t: Fixture,
-    options: {
-      readonly again: (gate: ProgramGate, quickDone: Effect.Effect<void>) => Effect.Effect<number, unknown>
-      readonly quick?: (gate: ProgramGate) => Effect.Effect<number, unknown>
-      readonly quickLines?: ReadonlyArray<{ readonly seq: number; readonly branch: string }>
-      readonly limitSeconds?: number
-    },
-  ) {
-    yield* t.repositories
-    const regating = yield* Deferred.make<void>()
-    const quickDone = yield* Deferred.make<void>()
-    const gates: Array<string> = []
-    yield* t.gate(gate =>
-      Effect.gen(function* () {
-        const [branch = ''] = gate.branches
-        gates.push(branch)
-        if (branch !== 'l-slow') return yield* (options.quick ?? scripts.onMain(t))(gate)
-        if (gates.length > 1) {
-          yield* Deferred.succeed(regating, undefined)
-          return yield* options.again(gate, Deferred.await(quickDone))
-        }
-        const sha = yield* t.commit(yield* t.main, branch)
-        yield* t.pushOther
-        yield* verdict.ready(gate, branch, sha)
-
-        return 0
-      }),
-    )
-    const nextPush = yield* makeNextPush(options.limitSeconds === undefined ? {} : { limitSeconds: options.limitSeconds })
-    const slow = yield* t.lane({ beside: { lane: 1, nextPush } })
-    const quick = yield* t.lane({ beside: { lane: 2, nextPush } })
-    const first = yield* Effect.forkScoped(slow.land('selected', [{ seq: 20, branch: 'l-slow' }]))
-    yield* Deferred.await(regating)
-    const seconds = yield* elapsed(quick.land('selected', options.quickLines ?? [{ seq: 21, branch: 'l-quick' }]))
-    yield* Deferred.succeed(quickDone, undefined)
-    yield* Fiber.join(first)
-    const log = yield* t.git(t.origin, ['log', '--format=%s', 'main'])
-    const states = (seq: number) => Effect.map(t.events(seq), events => events.filter(event => !event.startsWith('note ')).map(event => event.split(' ')[0]))
-
-    return { seconds, log: log.split('\n'), gates, slow: yield* states(20), quick: yield* states(21) }
-  })
-
-  it.live('a line that lost its push pushes next: the other lane keeps its green line back, then gates it again', () =>
+  it.live('a green line pushes at once while the other lane gates its own line again, which is requeued and not refused', () =>
     live(
       Effect.gen(function* () {
         const t = yield* fixture
-        const ran = yield* contest(t, { again: scripts.onMain(t, 300) })
-        assert.deepStrictEqual(ran.log, ['l-quick', 'l-slow', 'other', 'base'])
-        assert.deepStrictEqual(ran.slow, ['running', 'pushed'])
-        assert.deepStrictEqual(ran.quick, ['running', 'pushed'])
-        assert.deepStrictEqual(ran.gates, ['l-slow', 'l-slow', 'l-quick', 'l-quick'])
-        assert.deepStrictEqual(
-          (yield* t.fs.readFileString(t.path.join(t.queue, 'ledger.tsv'))).match(/push held.*/gu)?.map(note => note.replace(/\d+s/u, 'Ns')),
-          ['push held: the other lane lost its push before and goes first (lane 2)', 'push held Ns: lane 1 is done (lane 2)'],
+        yield* t.repositories
+        const regating = yield* Deferred.make<void>()
+        const gates: Array<string> = []
+        yield* t.gate(gate =>
+          Effect.gen(function* () {
+            const [branch = ''] = gate.branches
+            gates.push(branch)
+            if (branch !== 'l-slow') return yield* scripts.onMain(t)(gate)
+            if (gates.length > 1) {
+              yield* Deferred.succeed(regating, undefined)
+              return yield* scripts.onMain(t, 300)(gate)
+            }
+            const sha = yield* t.commit(yield* t.main, branch)
+            yield* t.pushOther
+            yield* verdict.ready(gate, branch, sha)
+
+            return 0
+          }),
         )
-      }),
-    ),
-  )
-
-  it.live('the other lane pushes at once, without a new gate, when the line that goes first is refused', () =>
-    live(
-      Effect.gen(function* () {
-        const t = yield* fixture
-        const ran = yield* contest(t, { again: gate => Effect.as(Effect.andThen(gate.wait(300), verdict.red(gate, 'l-slow')), 0) })
-        assert.deepStrictEqual(ran.log, ['l-quick', 'other', 'base'])
-        assert.deepStrictEqual(ran.slow, ['running', 'refused'])
-        assert.deepStrictEqual(ran.gates, ['l-slow', 'l-slow', 'l-quick'])
-        assert.isAtLeast(ran.seconds, 270, 'it did not wait')
-        assert.isBelow(ran.seconds, 600, 'it waited on after the refusal')
-      }),
-    ),
-  )
-
-  it.live('a gate that hangs keeps the other lane back for the limit and no longer: 15 minutes', () =>
-    live(
-      Effect.gen(function* () {
-        const t = yield* fixture
-        // Shorter than the gate's own budget, which ends a hung gate too.
-        const ran = yield* contest(t, {
-          limitSeconds: 240,
-          again: (gate, quickDone) => Effect.as(Effect.andThen(quickDone, verdict.red(gate, 'l-slow')), 0),
-        })
-        assert.deepStrictEqual(ran.log, ['l-quick', 'other', 'base'])
-        assert.deepStrictEqual(ran.gates, ['l-slow', 'l-slow', 'l-quick'])
-        assert.isAtLeast(ran.seconds, 240)
-        assert.isBelow(ran.seconds, 400)
-
-        const nextPush = yield* makeNextPush()
-        yield* nextPush.take(1)
-        assert.deepStrictEqual(yield* nextPush.wait(2), Option.some({ lane: 1, seconds: 900, over: true }))
-        assert.isTrue(Option.isNone(yield* nextPush.wait(2)), 'a claim past its limit holds the next line back too')
-      }),
-    ),
-  )
-
-  it.live("a split batch's green half does not get in front of the line that goes first", () =>
-    live(
-      Effect.gen(function* () {
-        const t = yield* fixture
-        const ran = yield* contest(t, {
-          again: scripts.onMain(t, 300),
-          quickLines: [
-            { seq: 21, branch: 'l-quick' },
-            { seq: 22, branch: 'l-other' },
-          ],
-          quick: gate =>
-            Effect.gen(function* () {
-              yield* verdict.split(gate)
-              const parent = yield* t.main
-              const sha = yield* t.commit(parent, 'l-quick')
-              yield* verdict.ready(gate, 'l-quick', sha)
-              yield* gate.wait(150)
-              yield* verdict.ready(gate, 'l-other', yield* t.commit(sha, 'l-other'))
-
-              return 0
-            }),
-        })
-        assert.deepStrictEqual(ran.log, ['l-other', 'l-quick', 'l-slow', 'other', 'base'])
-        assert.deepStrictEqual(ran.slow, ['running', 'pushed'])
-      }),
-    ),
-  )
-
-  it.live('a line moved to the front of the queue does not wait: it pushes when green', () =>
-    live(
-      Effect.gen(function* () {
-        const t = yield* fixture
-        yield* t.ledger.append(21, 'l-quick', 'queued', LandingQueueFiles.movedDetail(19, 'thread-lead'))
-        const ran = yield* contest(t, { again: scripts.onMain(t, 300) })
-        assert.deepStrictEqual(ran.log, ['l-quick', 'other', 'base'])
-        assert.isBelow(ran.seconds, 200)
-        assert.deepStrictEqual(ran.gates, ['l-slow', 'l-slow', 'l-quick'])
-        assert.deepStrictEqual(ran.slow, ['running', 'queued'])
+        const slow = yield* t.lane({ beside: { lane: 1 } })
+        const quick = yield* t.lane({ beside: { lane: 2 } })
+        const first = yield* Effect.forkScoped(slow.land('selected', [{ seq: 20, branch: 'l-slow' }]))
+        yield* Deferred.await(regating)
+        const seconds = yield* elapsed(quick.land('selected', [{ seq: 21, branch: 'l-quick' }]))
+        yield* Fiber.join(first)
+        assert.isBelow(seconds, 200, 'the green line waited for the other lane')
+        assert.deepStrictEqual(gates, ['l-slow', 'l-slow', 'l-quick'])
+        assert.strictEqual(yield* t.git(t.origin, ['log', '--format=%s', 'main']), 'l-quick\nother\nbase')
+        assert.deepStrictEqual(yield* t.events(20), [
+          'running re-gating on new main (lane 1, the other lane pushed first)',
+          'queued verified commit not pushed: main-moved; re-gating',
+        ])
       }),
     ),
   )

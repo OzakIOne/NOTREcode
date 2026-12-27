@@ -7,10 +7,15 @@ export const countBadgeKit: KitEntry = {
   group: 'Display',
   source: "import { CountBadge } from '@notrecode/web-plugin/count-badge'",
   covers: ['@notrecode/web-plugin/count-badge'],
-  description: "How many things wait in a view, on its rail item and its tab (DSH's Inbox pill): accent to look at, danger for failures, 99+ past 99.",
+  description:
+    "How many things wait in a view, on its rail item and its tab (DSH's Inbox pill): accent to look at, attention full red for a count that needs you, danger for failures, 99+ past 99.",
   keywords: ['pill', 'unread', 'count', 'notification'],
   props: [
-    { name: 'data-tone', type: "'danger'", description: 'Failures instead of things to look at.' },
+    {
+      name: 'data-tone',
+      type: "'accent' | 'danger' | 'success' | 'attention'",
+      description: 'The pill tone: attention is full red for a count that needs you, danger for failures.',
+    },
     { name: 'CountBadge.text(count)', type: 'string', description: 'The count as the pill writes it.' },
   ],
   usage: 'h.span.class(CountBadge.pill).children(CountBadge.text(count))',

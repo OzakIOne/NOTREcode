@@ -85,21 +85,6 @@ export const entries: ReadonlyArray<Exposure> = [
           ],
         },
         {
-          when: '{stops|count:seen|unless:0}',
-          lines: [
-            '',
-            'seen by the second thread',
-            {
-              each: 'stops',
-              lines: [
-                '[[  {at|time}  {ms} ms, it was late itself for {seen|pick:lateMs} ms]][[ · picture after {seen|pick:sample|pick:afterMs} ms]][[ ({seen|pick:taken|unless:during|map:too-late=too late: not the cause})]][[ · {seen|pick:skipped|map:late=no picture: this thread was late too,known=no picture: the cause is known without one,limit=no picture: five were taken this hour}]]',
-                '[[    in {seen|pick:sample|pick:inside|join: < }]]',
-                '[[    other threads: {seen|pick:sample|pick:others|join}]]',
-              ],
-            },
-          ],
-        },
-        {
           status: '[[{count|unless:0} stop(s), {totalMs} ms together, longest {longestMs} ms, {msPerMinute} ms of each minute; {unnamedMs} ms without a name]]',
         },
         { status: '[[{unsure|unless:0} of them may be another program’s: recorded before a stop said whose it was]]' },

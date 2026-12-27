@@ -6,7 +6,7 @@ import { waiting } from '../rows.ts'
 import wholeSet from '../whole-set.json' with { type: 'json' }
 
 /** Lower it with every package you record; a new package records its boots instead of joining the list. */
-const notRecordedYet = 50
+const notRecordedYet = 49
 /** Tests whose subject is every plugin at once. */
 const aboutTheWholeSet = 1
 

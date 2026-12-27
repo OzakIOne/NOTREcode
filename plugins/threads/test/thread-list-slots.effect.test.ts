@@ -7,7 +7,7 @@ import { pageSlots, slotSource } from '@notrecode/web-plugin/page-sources'
 import { slotItemChild } from '@notrecode/web-plugin/slot-items'
 import { Effect } from 'effect'
 import { ListUrl } from '../src/ui/list-url.ts'
-import { LoadThreadsPage, ReadClock, RowPrefetch, ThreadListMessage, ThreadListNoDeps } from '../src/ui/thread-list.ts'
+import { LoadThreadsPage, ReadClock, RowPrefetch, ThreadListLandingNoDeps, ThreadListMessage, ThreadListNoDeps } from '../src/ui/thread-list.ts'
 
 /**
  * The list's own look stays its own: a picked project without a plugin in `threads.list-head` keeps the View menu, its
@@ -57,6 +57,38 @@ describe("an item in the list's head", () => {
       // gave its tab its own title back as it mounted, so a head that is gone leaves no stale name behind.
       const named = IslandEvents.TitleChanged({ title: 'notrecode' })
       s.childEmit(slotItemChild('threads.list-head', 'demo-head', { project }), 'threads.list-head:demo-head', named).emitted(named)
+    }).pipe(Effect.scoped),
+  )
+})
+
+/**
+ * Inline at the end of the thread list's toolbar, a small status a plugin fills (the quota ring): drawn inside the
+ * toolbar with its buttons, and never on the phone's compact landing, whose items belong to the Threads place's header.
+ */
+describe("an item in the list's toolbar", () => {
+  const toolbar = (id: string) => Locator.inside(Locator.attr('id', 'thread-list-toolbar'), Locator.attr('data-slot-item', id))
+
+  it.effect('draws inside the toolbar and never on the compact landing', () =>
+    Effect.gen(function* () {
+      globalThis.history.replaceState(null, '', '/')
+      const before = slotSource()
+      pageSlots.provide({
+        ordered: slot => (slot === 'threads.list-toolbar' ? [{ id: 'demo-ring' }] : []),
+        load: () => new Promise(() => {}),
+        version: () => 1,
+        subscribe: () => () => undefined,
+      })
+      yield* Effect.addFinalizer(() => Effect.sync(() => pageSlots.provide(before)))
+      const s = (yield* HtmlScene.make(ThreadListNoDeps, {})).emitted(IslandEvents.TitleChanged({ title: '' })).mounted(RowPrefetch)
+      s.resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads: [], next: null, append: false, empty: [] }))
+      s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+      s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+      s.expect(toolbar('demo-ring')).toExist()
+      const landing = (yield* HtmlScene.make(ThreadListLandingNoDeps, {})).emitted(IslandEvents.TitleChanged({ title: '' })).mounted(RowPrefetch)
+      landing.resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads: [], next: null, append: false, empty: [] }))
+      landing.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+      landing.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+      landing.expect(toolbar('demo-ring')).toBeAbsent()
     }).pipe(Effect.scoped),
   )
 })

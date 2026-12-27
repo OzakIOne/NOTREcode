@@ -32,6 +32,8 @@ export interface GitRunOptions {
   readonly whenCut?: 'fail' | 'tail'
   /** Keeps stdout as git printed it: a file's bytes (`cat-file blob`) end where the file does, trailing newline included. */
   readonly untrimmed?: boolean
+  /** Overrides the plugin's deadline for this call: a fetch from a forge takes longer than a local read. */
+  readonly timeoutMs?: number
 }
 
 export interface GitOptions {
@@ -127,7 +129,7 @@ const gitReadsOnly = (args: ReadonlyArray<string>): boolean => {
 export const makeGit = Effect.fn('git make')(function* (options: GitOptions = {}) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const command = options.command ?? 'git'
-  const timeoutMs = options.timeoutMs ?? 60_000
+  const defaultTimeoutMs = options.timeoutMs ?? 60_000
   const env = options.environment ?? {}
   const commandLine = (args: ReadonlyArray<string>) => [command, ...args].join(' ')
 
@@ -161,6 +163,7 @@ export const makeGit = Effect.fn('git make')(function* (options: GitOptions = {}
   /** A read is killed at its deadline or when its caller leaves; a write is left to finish past both (`ToCompletion`). */
   const raw = (args: ReadonlyArray<string>, runOptions: GitRunOptions): Effect.Effect<GitResult, GitCommandFailed> => {
     const reads = gitReadsOnly(args)
+    const timeoutMs = runOptions.timeoutMs ?? defaultTimeoutMs
     const wait = Duration.millis(timeoutMs)
 
     return Effect.flatMap(

@@ -37,6 +37,7 @@ import { SelectField } from '@notrecode/web-plugin/select-field'
 import { onServerMachine } from '@notrecode/web-plugin/viewer'
 import { tunnelStart, tunnelStatus, tunnelStop } from '@notrecode/tunnel/contracts'
 import { webPublicOrigin } from '@notrecode/web-auth/contracts'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Clock, Effect, Layer, Match, Schema, Stream } from 'effect'
 import {
   Invite,
@@ -1979,7 +1980,7 @@ export const shareComponent = Html.component({ name: 'Share', model: Model, mess
     Subscription.make('share-audience', ownThreadChanges.pipe(Stream.map(() => ShareMessage.AudienceChanged()))),
     model.open && model.threadId !== '' && mayShare(model.access)
       ? Subscription.make('share-waiting', model.threadId, thread =>
-          Stream.tick('3 seconds').pipe(
+          PageVisibility.poll('3 seconds').pipe(
             Stream.mapEffect(() =>
               KernelClient.use(client =>
                 client.invoke(invitesPending, { thread }).pipe(

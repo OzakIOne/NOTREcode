@@ -72,7 +72,7 @@ const styles = {
     fontSize: 'sm',
     // A notice raised over thread context must join the top layer without dimming the sheet again.
     '&[popover]': { position: 'fixed', inset: 'auto 0 0', width: 'auto' },
-    '&:is(:root:has(#phone-nav) *)[popover]:popover-open::backdrop': { backgroundColor: 'transparent', backdropFilter: 'none' },
+    '&:is(:root[data-phone-nav] *)[popover]:popover-open::backdrop': { backgroundColor: 'transparent', backdropFilter: 'none' },
     animation: 'rise 160ms var(--notre-ease-out) both',
     phone: { position: 'static', right: 'auto', bottom: 'auto', maxWidth: 'none', marginBlock: 1, marginInline: 2 },
   }),

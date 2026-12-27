@@ -39,6 +39,11 @@ const warnUnmatchedExposes = Effect.fn('warn unmatched exposes')(function* (kern
 
 /** The NOTRE_THREAD_ID an agent CLI's turn (agent-runtimes) spawns this server with, like every shell command of a turn. */
 const turnThread = Config.option(Config.String('NOTRE_THREAD_ID')).pipe(Effect.orElseSucceed(() => Option.none<string>()))
+/** The agent of that turn (`agent:<id>`), as the runtime that spawned this server names it. */
+const turnAgent = Config.option(Config.String('NOTRE_AGENT_ID')).pipe(
+  Effect.orElseSucceed(() => Option.none<string>()),
+  Effect.map(agent => (Option.isSome(agent) ? { agent: agent.value } : {})),
+)
 
 /**
  * The running `notre serve` this command pipes its client to, and how to find it again after it moved. `undefined` while
@@ -66,6 +71,7 @@ const forward = Effect.fn('mcp serve forward')(function* (options: {
     wait: '60 seconds',
     claim: {
       scope: Option.match(thread, { onNone: () => ({ project }), onSome: id => ({ project, thread: id }) }),
+      ...(yield* turnAgent),
       ...(options.include.length === 0 ? {} : { include: options.include }),
       ...(options.exclude.length === 0 ? {} : { exclude: options.exclude }),
       ...(options.core.length === 0 ? {} : { core: options.core }),
@@ -162,6 +168,7 @@ export const serve = defineCliCommand({
           kernel: services.kernel,
           onBehalfOf: services.participant,
           scope: Option.match(thread, { onNone: () => ({ project: services.project }), onSome: id => ({ project: services.project, thread: id }) }),
+          ...(yield* turnAgent),
           ...(expose.length === 0 ? {} : { include: expose }),
           ...(flags.exclude === undefined || flags.exclude.length === 0 ? {} : { exclude: flags.exclude }),
           ...(flags.core === undefined || flags.core.length === 0 ? {} : { core: flags.core }),

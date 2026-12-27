@@ -1,4 +1,4 @@
-import type { ConfigStoreShape, JsonObject } from '@notrecode/runtime-contracts/services'
+import type { ConfigStoreShape, CopySettings, JsonObject } from '@notrecode/runtime-contracts/services'
 import { Effect, Option, Schema } from 'effect'
 import { isBuiltinEnabled } from './builtin-enabled.ts'
 import type { BuiltinPlugin } from './builtins.ts'
@@ -129,6 +129,37 @@ const holdReads = (options: { readonly store: ConfigStoreShape; readonly threadI
   )
 }
 
+/** `root` with `value` at `path`, everything else kept; `null` takes the key out. */
+const setAt = (root: JsonObject, path: ReadonlyArray<string>, value: Schema.Json): JsonObject => {
+  const [head, ...rest] = path
+  if (head === undefined) return root
+  const { [head]: current, ...others } = root
+  if (rest.length > 0) return { ...others, [head]: setAt(isRecord(current) ? current : {}, rest, value) }
+
+  return value === null ? others : { ...others, [head]: value }
+}
+
+/**
+ * Writes what thread `from` holds itself into thread `to`. A key no loaded plugin has is left out. The copy only reads
+ * when asked, when `from` is set to, or when `to` already is; else nothing is written about it, never `false`: that is a
+ * person's word, and it would free the copy from a thread above it that only reads.
+ */
+const copySettings = (options: CopySettings & { readonly store: ConfigStoreShape; readonly catalog: ReadonlyArray<BuiltinPlugin> }) =>
+  options.store.exclusive(
+    Effect.gen(function* () {
+      const source = Option.getOrElse(yield* options.store.read({ scope: 'thread', thread: options.from }), (): JsonObject => ({}))
+      const target = { scope: 'thread' as const, thread: options.to }
+      const before = Option.getOrElse(yield* options.store.read(target), (): JsonObject => ({}))
+      const onlyReads = ['approvals', 'onlyReads']
+      const held = options.onlyReads === true || getAt(source, onlyReads) === true || getAt(before, onlyReads) === true
+      const changed = Object.entries(options.settings ?? {}).reduce((document, [key, value]) => {
+        const info = keyInfoOf(key, options.catalog)
+        return info === undefined ? document : setAt(document, info.path, value)
+      }, source)
+      yield* options.store.write(target, setAt(changed, onlyReads, held ? true : null))
+    }),
+  )
+
 /** The runtime keys whose effective value differs between two configurations, by the table in `settings.ts`. */
 const changedRuntimeKeys = (before: NotrecodeConfig, after: NotrecodeConfig) =>
   Object.keys(runtimeSettings).filter(key => !sameJson(getAt(before, key.split('.')), getAt(after, key.split('.'))))
@@ -139,12 +170,18 @@ const changedBuiltins = (before: NotrecodeConfig, after: NotrecodeConfig) => {
   return [...ids].filter(id => !sameJson(before.plugins.builtin[id], after.plugins.builtin[id]))
 }
 
-/** A config document without the `liveSettings` of its built-ins; an entry left with nothing equals one never written. */
+/**
+ * A config document without the `liveSettings` of its built-ins; an entry, and a `plugins` part, left with nothing equals
+ * one never written, because taking the last setting back removes the parents it leaves empty.
+ */
 const withoutLiveSettings = <A>(document: A, catalog: ReadonlyArray<BuiltinPlugin>): A | JsonObject => {
   // Never through `asJson`: a decoded config is not always JSON, and two that fail to convert would read as equal.
-  if (!isRecord(document) || !isRecord(document['plugins']) || !isRecord(document['plugins']['builtin'])) return document
+  if (!isRecord(document) || !isRecord(document['plugins'])) return document
+  const { plugins, ...outside } = document
+  const { builtin, ...otherPlugins } = plugins
+  if (builtin !== undefined && !isRecord(builtin)) return document
   const live = new Map(catalog.map(entry => [entry.id, new Set(entry.liveSettings ?? [])]))
-  const rest = Object.entries(document['plugins']['builtin']).flatMap(([id, entry]) => {
+  const rest = Object.entries(builtin ?? {}).flatMap(([id, entry]) => {
     const fields = live.get(id)
     if (fields === undefined || fields.size === 0 || !isRecord(entry) || !isRecord(entry['config'])) return [[id, entry] as const]
     const { config, ...others } = entry
@@ -152,7 +189,8 @@ const withoutLiveSettings = <A>(document: A, catalog: ReadonlyArray<BuiltinPlugi
     const next = kept.length === 0 ? others : { ...others, config: Object.fromEntries(kept) }
     return Object.keys(next).length === 0 ? [] : [[id, next] as const]
   })
-  return { ...document, plugins: { ...document['plugins'], builtin: Object.fromEntries(rest) } }
+  const nextPlugins = rest.length === 0 ? otherPlugins : { ...otherPlugins, builtin: Object.fromEntries(rest) }
+  return Object.keys(nextPlugins).length === 0 ? outside : { ...outside, plugins: nextPlugins }
 }
 
 /** Whether two config documents differ in nothing a running generation could hold a copy of. */
@@ -199,6 +237,7 @@ const holdRestartKeys = (options: {
 export class LiveConfigRules {
   static readonly resolver = makeResolver
   static readonly holdReads = holdReads
+  static readonly copySettings = copySettings
   static readonly changedRuntimeKeys = changedRuntimeKeys
   static readonly changedBuiltins = changedBuiltins
   static readonly onlyLiveSettingsDiffer = onlyLiveSettingsDiffer

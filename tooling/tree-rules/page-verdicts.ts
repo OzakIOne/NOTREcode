@@ -3,6 +3,7 @@ import { UrlStateCheck } from '../url-state-check/main.ts'
 import { glyphs, maskNames, masksFile } from './rules/glyphs.ts'
 import { drawnBy, notices, textOnly } from './rules/notices.ts'
 import { ownerNames } from './rules/owner-names.ts'
+import { pagePolls, plainTimers } from './rules/page-polls.ts'
 import { hoverRules, paneBaseline, paneRecipes } from './rules/styles.ts'
 import { urlState } from './rules/url-state.ts'
 import type { TreeReading } from './tree.ts'
@@ -148,6 +149,23 @@ const noticeFindings = (tree: TreeReading): ReadonlyArray<Finding> => {
   ]
 }
 
+const pollFindings = (tree: TreeReading): ReadonlyArray<Finding> => {
+  const facts = tree.factsOf(pagePolls)
+  return [
+    ...[...facts]
+      .filter(([file]) => !plainTimers.has(file))
+      .flatMap(([file, lines]) =>
+        lines.map(line => ({
+          file,
+          message: `${file}:${line} starts a timer that goes on in a hidden tab: pace a read with PageVisibility.poll or PageVisibility.rereads (@notrecode/web-plugin/visibility), or name a clock in tooling/tree-rules/rules/page-polls.ts`,
+        })),
+      ),
+    ...[...plainTimers.keys()]
+      .filter(file => !facts.has(file))
+      .map(file => at(file, 'starts no timer any more: drop it from plainTimers in tooling/tree-rules/rules/page-polls.ts')),
+  ]
+}
+
 const paneFindings = (tree: TreeReading): ReadonlyArray<Finding> =>
   [...paneBaseline].flatMap(([file, row]) => {
     const debt = tree.factsOf(paneRecipes).get(file) ?? { duration: 0, viewport: 0 }
@@ -186,6 +204,7 @@ export const pageVerdicts: ReadonlyArray<TreeVerdict> = [
     'every scanned recipe keeps its hover rules to a pointer that hovers',
     "write it as `_hover`, or under `hoverable: { '&:hover …': … }` for a pseudo-element or a :not(:hover)",
   ),
+  verdict(pagePolls.id, 'a page in a hidden tab reads nothing on a timer', pollFindings),
   verdict(paneRecipes.id, 'the ported pane recipes hold at their measured debt', paneFindings),
   verdict(urlState.id, 'every view module keeps its shareable choices in the URL', urlFindings),
   lineVerdict(ownerNames, 'no shipped source or skill names the maintainer’s accounts, machines or home path', 'use a neutral placeholder'),

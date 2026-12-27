@@ -3,7 +3,9 @@ import { IslandEvents } from '@notrecode/web-plugin'
 import { Context, Effect, Layer, Schema, type Scope } from 'effect'
 import { IslandParams, mountIsland } from '../src/web/effect-ui/island.ts'
 import { KernelClient } from '../src/web/kernel-client.ts'
+import { pageOperations } from '@notrecode/web-plugin/page-sources'
 import { lendComposer } from '../src/web/views/composer-loan.ts'
+import type { CardFolds } from '../src/web/views/context-card-folds.ts'
 
 /**
  * The viewer's one hand-written map: each scene-viewed plugin to the island its `plugins/<id>/ui/scenes.ts` declares
@@ -117,7 +119,7 @@ const pressUntilShown = (root: Element, options: { readonly press: string; reado
  * A box of a panel's height to mount into: an island that fills its panel (`height: 100%`) or opens a fixed sheet on a
  * phone has no height of its own, so the frame would picture its first row, or the 44-px button the sheet came from.
  */
-const panelBox = (element: Element, height: string): Element => {
+const panelBox = (element: Element, height: string): HTMLElement => {
   const box = document.createElement('div')
   box.style.height = height
   element.append(box)
@@ -125,7 +127,7 @@ const panelBox = (element: Element, height: string): Element => {
 }
 
 /** A `ContextCard` has no component of its own: the shell's context column draws it from `ui.contextCards`, as it draws every card. */
-const drawContextColumn = ({ element, client, state }: SceneDraw) =>
+const drawContextColumn = ({ element, client, state }: SceneDraw, folds: CardFolds = {}) =>
   Effect.gen(function* () {
     const module = yield* loading(() => import('../src/web/views/context-column-component.ts'))
     const phone = state === 'phone'
@@ -138,7 +140,7 @@ const drawContextColumn = ({ element, client, state }: SceneDraw) =>
         threadId: sceneThread,
         since: null,
         open: true,
-        folds: {},
+        folds,
         width: phone ? 390 : ContextColumnBounds.initial,
         phone,
         answering: false,
@@ -184,6 +186,58 @@ const drawn = {
           onEvent: () => {},
         })
         if (state === 'populated' || phone) yield* whenDrawn(element, '[data-section="needs-you"] [data-thread]', 'show')
+      }),
+  },
+  // The Workspaces landing board, the Pull requests page for the `-pull-requests-` scenes, and what a project's page takes
+  // from this plugin: its Pull requests tab, one pull request and its History tab (`plugins/workspace/ui/scenes.ts`).
+  workspace: {
+    draw: ({ element, client, scene }: SceneDraw) =>
+      Effect.gen(function* () {
+        const layer = Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, {}))
+        if (scene.startsWith('workspace-pull-requests-')) {
+          const page = yield* loading(() => import('@notrecode/workspace/ui/pull-requests'))
+          return yield* mountIsland({ component: page.default.component, events: page.default.events, props: {}, element, layer, onEvent: () => {} })
+        }
+        const projectRoot = '/dev/potager'
+        if (scene.startsWith('workspace-project-pull-requests')) {
+          const module = yield* loading(() => import('@notrecode/workspace/ui/repository-pull-requests'))
+          yield* mountIsland({
+            component: module.default.component,
+            events: module.default.events,
+            props: {},
+            element,
+            layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, { project: projectRoot })),
+            onEvent: () => {},
+          })
+          return
+        }
+        if (scene.startsWith('workspace-pull-request-')) {
+          pageOperations.provide(new Set(['vcs.pullRequest.refs']))
+          const module = yield* loading(() => import('@notrecode/workspace/ui/repository-pull-request'))
+          yield* mountIsland({
+            component: module.default.component,
+            events: module.default.events,
+            props: {},
+            element,
+            layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, { root: projectRoot, number: '42' })),
+            onEvent: () => {},
+          })
+          return
+        }
+        if (scene.startsWith('workspace-history')) {
+          const module = yield* loading(() => import('@notrecode/workspace/ui/vcs-history'))
+          yield* mountIsland({
+            component: module.default.component,
+            events: module.default.events,
+            props: {},
+            element,
+            layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, { project: projectRoot })),
+            onEvent: () => {},
+          })
+          return
+        }
+        const board = yield* loading(() => import('@notrecode/workspace/ui/workspaces'))
+        yield* mountIsland({ component: board.default.component, events: board.default.events, props: {}, element, layer, onEvent: () => {} })
       }),
   },
   // The usage plugin's meter line (`plugins/usage/ui/scenes.ts`): the composer pills and their popovers; the Usage page for the `-chart-` scenes.
@@ -562,7 +616,40 @@ const drawn = {
       }),
   },
   // The Goal card is a `ContextCard`: the shell's context column draws it.
-  goals: { draw: drawContextColumn },
+  goals: { draw: (draw: SceneDraw) => drawContextColumn(draw) },
+  // The Background commands card too, unfolded as after a press on its heading: its rows and their Stop are what it shows.
+  delegation: { draw: (draw: SceneDraw) => drawContextColumn(draw, { 'delegation.background-jobs': { open: true, attention: null } }) },
+  projects: {
+    draw: ({ element, client, state }: SceneDraw) =>
+      Effect.gen(function* () {
+        const module = yield* loading(() => import('@notrecode/projects/ui/projects'))
+        yield* mountIsland({
+          component: module.default.component,
+          events: module.default.events,
+          props: {},
+          // The list fills its panel, so the frame gives it a panel's height.
+          element: panelBox(element, state === 'phone' ? '100dvh' : '640px'),
+          // The panel reads its project from its params; with none it is the list.
+          layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, {})),
+          onEvent: () => {},
+        })
+      }),
+  },
+  'pr-steward': {
+    draw: ({ element, client }: SceneDraw) =>
+      Effect.gen(function* () {
+        const module = yield* loading(() => import('@notrecode/pr-steward/ui/pull-request-section'))
+        yield* mountIsland({
+          component: module.default.component,
+          events: module.default.events,
+          props: {},
+          element,
+          // The section reads its pull request from the slot's params.
+          layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, { root: '/work/billing', number: '12' })),
+          onEvent: () => {},
+        })
+      }),
+  },
   processes: {
     draw: ({ element, client }: SceneDraw) =>
       Effect.gen(function* () {
@@ -589,6 +676,18 @@ const drawn = {
           yield* mountIsland({
             component: sharing.default.component,
             events: sharing.default.events,
+            props: {},
+            element,
+            layer: kernelLayer(client),
+            onEvent: () => {},
+          })
+          return
+        }
+        if (scene.startsWith('plugin-manager-zen-mode')) {
+          const zen = yield* loading(() => import('@notrecode/plugin-manager/ui/zen-mode'))
+          yield* mountIsland({
+            component: zen.default.component,
+            events: zen.default.events,
             props: {},
             element,
             layer: kernelLayer(client),
@@ -805,8 +904,22 @@ const drawn = {
       }),
   },
   runs: {
-    draw: ({ element, client }: SceneDraw) =>
+    draw: ({ element, client, scene }: SceneDraw) =>
       Effect.gen(function* () {
+        // The status bar's chip with its list open, at the bottom of a page as the bar is.
+        if (scene.startsWith('runs-at-work-')) {
+          const [list, declared] = yield* Effect.all([
+            loading(() => import('@notrecode/web-plugin/status-rows')),
+            loading(() => import('@notrecode/runs/ui-metadata')),
+          ])
+          const island = list.statusRowsIsland(declared.runsStatusItem)
+          const box = panelBox(element, '640px')
+          box.style.display = 'flex'
+          box.style.alignItems = 'flex-end'
+          yield* mountIsland({ component: island.component, events: island.events, props: {}, element: box, layer: kernelLayer(client), onEvent: () => {} })
+          yield* pressUntilShown(element, { press: '[data-status-item]', shows: '[data-status-rows][aria-busy="false"]' })
+          return
+        }
         const module = yield* loading(() => import('@notrecode/runs/ui/runs'))
         yield* mountIsland({ component: module.Runs, events: module.RunsEvents, props: {}, element, layer: kernelLayer(client), onEvent: () => {} })
       }),

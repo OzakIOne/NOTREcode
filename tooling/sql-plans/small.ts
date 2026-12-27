@@ -97,6 +97,7 @@ export const smallTables: ReadonlyArray<{ readonly why: string; readonly tables:
       'drop_events',
       'health_entries',
       'integration_batches',
+      'jj_workspace_pool',
       'memory_moving',
       'message_queue',
       'pool_leases',

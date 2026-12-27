@@ -374,6 +374,12 @@ export default definePlugin({
               firstRun.steps.map(step => `${step.plugin}/${step.id}`),
               'greeter/greeting',
             )
+            const pages = yield* kernel.invoke(onboardingStatus, { own: true })
+            assert.include(
+              pages.steps.map(step => `${step.plugin}/${step.id}`),
+              'greeter/greeting',
+              'Discover reads every plugin at once and shows each one its own steps',
+            )
             const own = yield* kernel.invoke(onboardingStatus, { plugin: 'greeter' })
             assert.deepStrictEqual(
               own.steps.map(step => [step.id, step.status]),

@@ -1,10 +1,11 @@
 import { agentRun } from '@notrecode/agent-loop/contracts'
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { usageReport } from '@notrecode/runtime-contracts/usage'
+import { type UsageCorrection, usageReport } from '@notrecode/runtime-contracts/usage'
 import { DecisionAdvice } from '@notrecode/runtime-contracts/decision-advice'
 import { runsGet } from '@notrecode/runs'
 import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
+import { projectsList } from '@notrecode/threads/projects'
 import { type Review, reviewsAccept } from '@notrecode/reviews/contracts'
 import { workspacesCreate, workspacesGet } from '@notrecode/workspace/contracts'
 import { Clock, Effect, FileSystem, Option, Path, PubSub, Random, Schema, Semaphore } from 'effect'
@@ -36,9 +37,11 @@ import {
   type backlogTriage,
   type TriageEntry,
   type backlogSplit,
-  type backlogStart,
+  backlogStart,
   type backlogUpdate,
   type ImportedItem,
+  type StartSelection,
+  type backlogStartSelection,
 } from './contracts.ts'
 import { Capture } from './capture.ts'
 import type { ImportedBacklogRecord } from './import-dsh.ts'
@@ -46,9 +49,8 @@ import { ItemRefs } from './refs.ts'
 import { type BacklogSettings, defaultColumns, defaultPrompt } from './settings.ts'
 import type { Store } from './store.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
-
-const nonHumanKinds: ReadonlySet<string> = new Set(['agent', 'automation', 'bot', 'webhook', 'worker', 'service'])
-const isPerson = (principal: Principal) => !nonHumanKinds.has(principal.kind)
+import { callerDecides } from '@notrecode/runtime-contracts/person-only'
+import { isGuestSubject } from '@notrecode/runtime-contracts/guests'
 
 const backlogService: Principal = { id: 'service:backlog', kind: 'service' }
 
@@ -71,15 +73,23 @@ const hostsOf = (item: Item) => item.links.flatMap(link => (link.type === 'host'
  * it creates anything, so a second start sees the first one's slot; a start that failed released its claim, which frees
  * the slot it reserved.
  */
-const runningOn = (items: ReadonlyArray<Item>, host: string, board: BoardShape, now: number) =>
-  items.filter(item => {
-    if (board.isClosed(item)) return false
+const runningOn = (items: ReadonlyArray<Item>, host: string, board: BoardShape, now: number) => {
+  // A slot is one attempt, and one attempt may be several items: the items of one thread share its slot, and a start
+  // still preparing before its thread exists claimed its whole group under one claim id, so the members of that group
+  // hold one slot between them. A claim written before that id existed groups by its clock reading, as it did before.
+  const held = items.flatMap(item => {
+    if (board.isClosed(item)) return []
     const hosts = hostsOf(item)
-    if (hosts.length === 0 ? host !== 'local' : !hosts.includes(host)) return false
+    if (hosts.length === 0 ? host !== 'local' : !hosts.includes(host)) return []
+    const thread = item.links.find(link => link.type === 'thread' && link.relation === 'attempt')
+    if (thread !== undefined) return board.categoryOf(item.status) === 'doing' ? [{ item, group: `thread:${thread.target}` }] : []
     const started = item.links.some(link => (link.type === 'thread' || link.type === 'run') && link.relation === 'attempt')
-    if (!started && hosts.length > 0 && item.claim !== null && item.claim.until > now) return true
-    return board.categoryOf(item.status) === 'doing' && item.links.some(link => link.type === 'thread' && link.relation === 'attempt')
+    if (!started && hosts.length > 0 && item.claim !== null && item.claim.until > now) return [{ item, group: `start:${item.claim.id ?? item.claim.at}` }]
+    return []
   })
+  const onePerGroup = new Map(held.map(each => [each.group, each.item]))
+  return [...onePerGroup.values()]
+}
 
 /** The item with `host` as the only host its attempt holds a slot on: a start reserves one worker, never two. */
 const reserving = (item: Item, host: string, at: number) =>
@@ -168,6 +178,7 @@ interface ChildItemSpec {
   tags: ReadonlyArray<string>
   parent: string
   body?: string
+  project?: string
   budgetMicros?: number
 }
 
@@ -178,6 +189,7 @@ interface CaptureSpec {
   tags: ReadonlyArray<string>
   priority?: Item['priority']
   status?: string
+  project?: string
 }
 
 export interface BacklogOptions {
@@ -479,6 +491,7 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
       readonly tags?: ReadonlyArray<string>
       readonly assignee?: Principal
       readonly parent?: string
+      readonly project?: string
       readonly budgetMicros?: number
       readonly estimate?: number
       readonly dueOn?: string
@@ -500,6 +513,7 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
         tags: input.tags === undefined ? [] : [...input.tags],
         assignee: input.assignee ?? null,
         parent: parent ?? null,
+        project: input.project ?? null,
         attention: 'none',
         attentionNote: null,
         links: [],
@@ -522,7 +536,8 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
       Effect.gen(function* () {
         const actor = yield* caller
         const at = yield* Clock.currentTimeMillis
-        return yield* createItem(input, actor, at)
+        const project = yield* checkedProject(input.project)
+        return yield* createItem({ ...input, ...(project === null ? {} : { project }) }, actor, at)
       }),
     )
 
@@ -550,6 +565,8 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
             priority: child.priority ?? parent.priority,
             tags: child.tags ?? parent.tags,
             parent: parent.id,
+            // A child is the parent's work, in the parent's project: a start of it runs where the parent runs.
+            ...(parent.project === null ? {} : { project: parent.project }),
           }
           if (child.body !== undefined) spec.body = child.body
           if (child.budgetMicros !== undefined) spec.budgetMicros = child.budgetMicros
@@ -605,6 +622,10 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
         }
         if (input.estimate !== undefined) next = { ...next, estimate: input.estimate }
         if (input.dueOn !== undefined) next = { ...next, dueOn: input.dueOn }
+        if (input.project !== undefined) {
+          const project = yield* checkedProject(input.project)
+          next = { ...next, project }
+        }
         for (const link of input.removeLinks ?? []) next = withoutLink(next, link.type, link.target)
         for (const link of added) next = withLink(next, { type: link.type, target: ItemRefs.parse(link.target) ?? link.target, relation: link.relation, at })
         if (input.body !== undefined) next = yield* refLinks(next, input.body, at)
@@ -704,6 +725,7 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
     Effect.gen(function* () {
       const parsed = Capture.parse(input.text)
       if (parsed.length === 0) return yield* new ItemInvalid({ message: 'nothing to capture', hint: 'write a title, or one list entry per item' })
+      const project = yield* checkedProject(input.project)
       const created = yield* serialized(
         Effect.gen(function* () {
           const actor = yield* caller
@@ -716,6 +738,7 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
             }
             if (entry.priority !== undefined) spec.priority = entry.priority
             if (input.status !== undefined) spec.status = input.status
+            if (project !== null) spec.project = project
             return createItem(spec, actor, at)
           })
         }),
@@ -816,11 +839,11 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
         yield* checkRevision(item, input.expectedRevision)
         yield* checkColumn(input.status)
         const category = board.categoryOf(input.status)
-        if (category === 'done' && !isPerson(actor) && !(yield* reviewAccepted(item)))
+        if (category === 'done' && !(yield* callerDecides) && !(yield* reviewAccepted(item)))
           return yield* new TransitionRefused({
             id: item.id,
             message: `${actor.kind} ${actor.id} cannot mark b:${item.id} done without an accepted review`,
-            hint: 'move it to the review column (or start it with backlog.start, which ends in a review gate) and let a person accept it',
+            hint: 'move it to the review column (or start it with backlog.start, which ends in a review gate) and let a person accept it; for a move by hand, ask the person with a question',
           })
         const closing = category === 'done' || category === 'dropped'
         const next: Item = closing
@@ -848,7 +871,7 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
             message: `b:${item.id}: backlog.done only moves an item to a done column, and ${input.status} is not one`,
             hint: `move it with backlog.move, or pass the board's done column (backlog.list lists them)`,
           })
-        if (!isPerson(input.onBehalfOf))
+        if (input.onBehalfOf.kind !== 'human' || isGuestSubject(input.onBehalfOf.id))
           return yield* new TransitionRefused({
             id: item.id,
             message: `${input.onBehalfOf.kind} ${input.onBehalfOf.id} cannot have b:${item.id} marked done on its behalf`,
@@ -922,13 +945,15 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
     item.links.filter(link => link.relation === 'attempt' && (link.type === 'thread' || link.type === 'run')).map(link => `${link.type} ${link.target}`)
 
   /**
-   * The claim a `backlog.start` takes. Unlike `backlog.claim`, which renews the holder's own lease, a start never takes
-   * an item that is already claimed: a live claim means one attempt owns it — an earlier start still in flight — so the
-   * repeat is refused before a thread, workspace or turn exists instead of running the item twice.
+   * The claim a `backlog.start` takes, under the id of that one start: its items share the id, so the host it reserves
+   * counts them as the one attempt they are, while two starts in the same millisecond stay apart. Unlike `backlog.claim`,
+   * which renews the holder's own lease, a start never takes an item that is already claimed: a live claim means one
+   * attempt owns it — an earlier start still in flight — so the repeat is refused before a thread, workspace or turn
+   * exists instead of running the item twice.
    */
-  const claimForStart = (item: Item, holder: Principal, now: number) => {
+  const claimForStart = (item: Item, holder: Principal, at: number, until: number, id: string) => {
     const current = item.claim
-    if (current === null || current.until <= now) return Effect.succeed({ ...item, claim: { holder, at: now, until: now + leaseMillis } } satisfies Item)
+    if (current === null || current.until <= at) return Effect.succeed({ ...item, claim: { id, holder, at, until } } satisfies Item)
     const attempts = attemptsNamed(item)
     return Effect.fail(
       new ClaimConflict({
@@ -954,7 +979,10 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
           hint: `b:${item.id} is claimed by ${current.holder.id}; do not retry, pick other work (backlog.list ready: true) or ask them to release it`,
         })
 
-      return { ...item, claim: { holder, at: now, until: now + (minutes === undefined ? leaseMillis : minutes * minute) } } satisfies Item
+      return {
+        ...item,
+        claim: { id: WallClock.randomId(), holder, at: now, until: now + (minutes === undefined ? leaseMillis : minutes * minute) },
+      } satisfies Item
     })
 
   const claim = (input: { readonly id: string; readonly holder?: Principal; readonly leaseMinutes?: number }) =>
@@ -971,9 +999,17 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
           })
         const holder = input.holder ?? actor
         const next = yield* claimFor(item, holder, input.leaseMinutes, now)
-        return yield* commit(next, { actor, kind: 'claimed', text: `claimed by ${holder.id}` })
+        const renews = item.claim !== null && item.claim.until > now
+        return yield* commit(next, { actor, kind: renews ? 'renewed' : 'claimed', text: `${renews ? 'renewed' : 'claimed'} by ${holder.id}` })
       }),
     )
+
+  /** Whether the caller took the claim the item has now: whoever starts an item takes it for the agent that works on it. */
+  const tookClaim = (item: Item, actor: Principal) =>
+    Effect.map(store.activity(item.id), activity => {
+      const taken = activity.findLast(entry => entry.kind === 'claimed')?.actor
+      return taken !== undefined && taken.id === actor.id && taken.kind === actor.kind
+    })
 
   const release = (input: { readonly id: string }) =>
     serialized(
@@ -982,18 +1018,23 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
         const now = yield* Clock.currentTimeMillis
         const item = yield* load(input.id)
         if (item.claim === null) return item
-        if (item.claim.holder.id !== actor.id && !isPerson(actor) && item.claim.until > now)
+        const may = item.claim.until <= now || item.claim.holder.id === actor.id || (yield* callerDecides) || (yield* tookClaim(item, actor))
+        if (!may)
           return yield* new ClaimConflict({
             id: item.id,
             holder: item.claim.holder,
             until: item.claim.until,
-            hint: 'only the holder or a person can release a claim',
+            hint: 'only its holder, who took it, or a person can release a claim: ask the person with a question, or pick other work (backlog.list ready: true)',
           })
         return yield* commit({ ...item, claim: null }, { actor, kind: 'released', text: `released (held by ${item.claim.holder.id})` })
       }),
     )
 
-  const promptFor = (item: Item, project: string | undefined, instructions: string | undefined) =>
+  /**
+   * The first message of an attempt: the item as the project's WORKFLOW.md (or the board's template) renders it, then
+   * every other item the one thread starts, named by its reference and title, then what the caller added.
+   */
+  const promptFor = (item: Item, project: string | undefined, instructions: string | undefined, also: ReadonlyArray<Item> = []) =>
     Effect.gen(function* () {
       const workflow =
         project === undefined
@@ -1014,10 +1055,45 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
           comments: comments.length === 0 ? '' : `Comments:\n${comments.map(each => `- ${each.author.id}: ${each.body}`).join('\n')}\n`,
         },
       )
-      return instructions === undefined ? text : `${text}\n\n${instructions}`
+      const starts =
+        also.length === 0 ? '' : `\n\nThis thread starts ${also.length + 1} items:\n${[item, ...also].map(each => `- b:${each.id} ${each.title}`).join('\n')}`
+      return instructions === undefined ? `${text}${starts}` : `${text}${starts}\n\n${instructions}`
     })
 
   const operationLoaded = (id: string) => Effect.flatMap(Effect.service(Kernel), kernel => Effect.map(Effect.option(kernel.operation(id)), Option.isSome))
+
+  /**
+   * The project an item names, checked: the folders `projects.list` knows are the projects this installation has, and a
+   * folder it does not name is refused with the one command that adds it, so a start never runs in a folder nobody
+   * meant. An installation without the projects plugin owns no projects: what it is given is kept as it is.
+   */
+  const checkedProject = (project: string | null | undefined) =>
+    Effect.gen(function* () {
+      if (project === null || project === undefined) return null
+      if (!(yield* operationLoaded(projectsList.id))) return project
+      const kernel = yield* Kernel
+      // Loaded and failing is not the same as absent: a folder nobody could check is refused, so a start never runs in
+      // one by accident of a read that failed.
+      const listed = yield* kernel.invoke(projectsList, { images: false }).pipe(
+        Effect.catchCause(cause =>
+          Effect.logDebug(`backlog: projects.list could not be read for ${project}`, cause).pipe(
+            Effect.andThen(
+              Effect.fail(
+                new ItemInvalid({
+                  message: `the projects could not be read, so ${project} could not be checked, and nothing was written`,
+                  hint: 'try again in a moment: `notre projects list` names the folders this installation runs in, and the same call with the same folder works once it answers',
+                }),
+              ),
+            ),
+          ),
+        ),
+      )
+      if (listed.projects.some(each => each.path === project)) return project
+      return yield* new ItemInvalid({
+        message: `${project} is not a project this installation knows`,
+        hint: `add the folder first (\`notre projects add ${project}\`), then set it again; every folder a thread already runs in is a known project too`,
+      })
+    })
 
   /**
    * The attempt's JJ workspace path, or null. A workspace that workspace already provisioned for the new thread
@@ -1055,6 +1131,23 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
       )
     })
 
+  /**
+   * Every item a start names, each once: the one it starts, then `alsoIds` (one thread for several items,
+   * `backlog.startSelection` mode `one`). Two names for one item would start it twice, so a repeat is refused before
+   * anything is claimed.
+   */
+  const startGroup = (input: { readonly id: string; readonly alsoIds?: ReadonlyArray<string> | undefined }) =>
+    Effect.gen(function* () {
+      const ids = [input.id, ...(input.alsoIds ?? [])].map(raw => ItemRefs.parse(raw) ?? raw)
+      const repeated = ids.find((id, index) => ids.indexOf(id) !== index)
+      if (repeated !== undefined)
+        return yield* new ItemInvalid({
+          message: `b:${repeated} is named twice, so it would start twice`,
+          hint: 'name each item once: the item the thread starts, then alsoIds without it or another repeat',
+        })
+      return yield* Effect.forEach(ids, load)
+    })
+
   const start = (input: typeof backlogStart.input.Type) =>
     Effect.gen(function* () {
       const kernel = yield* Kernel
@@ -1089,6 +1182,19 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
       const host = input.execution?.workerId ?? input.host ?? 'local'
       const model = input.execution === undefined ? input.model : input.execution.model
       const cap = (settings.slots ?? {})[host]
+      // Every item this one thread starts: the one it names, then `alsoIds`. The claim below takes them all or none.
+      const group = yield* startGroup(input)
+      // One thread runs in one project: its items have to agree on it, and one that disagrees is a question for the
+      // person, never a guess. `backlog.startSelection` mode `one` is this start (`alsoIds`), so the rule lives here and
+      // both meet it.
+      if (input.project === undefined && group.length > 1) {
+        const projects = new Set(group.map(item => item.project ?? ''))
+        if (projects.size > 1)
+          return yield* new ItemInvalid({
+            message: `the items of one thread are in ${projects.size} projects: ${[...projects].map(project => (project === '' ? 'no project' : project)).join(', ')}`,
+            hint: 'name the project the one thread runs in (`project`), or start one thread for each item (`mode: each`)',
+          })
+      }
       // The readiness advice asks about an item the rules already call ready, before the claim (a claimed item is not
       // ready anymore) and outside the write lock, since it spends model tokens. A refusal to start is decided below.
       const advice = yield* Effect.gen(function* () {
@@ -1100,74 +1206,88 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
       }).pipe(
         Effect.catchCause(cause => Effect.logDebug(`backlog ${input.id}: the readiness advice was skipped`, cause).pipe(Effect.as(Option.none<string>()))),
       )
-      // Claim first, under the write lock: of two concurrent starts exactly one gets the item.
-      const claimed = yield* serialized(
+      // Claim under the write lock: of two concurrent starts exactly one gets each item. Every item is checked before any
+      // claim is written, and the claims of one start are written together, so a start of several takes all of them or
+      // none: a refusal on the last item never leaves the earlier ones held until their lease ends.
+      const claimedItems = yield* serialized(
         Effect.gen(function* () {
+          // One clock reading and one claim id for the whole group: its members are the one attempt a still preparing
+          // start counts as (`runningOn`), and two starts in the same millisecond stay two attempts.
           const now = yield* Clock.currentTimeMillis
-          const item = yield* load(input.id)
-          if (board.isClosed(item))
-            return yield* new TransitionRefused({ id: item.id, message: `b:${item.id} is ${item.status}`, hint: 'move it back to todo before starting it' })
-          if (input.ignoreReadiness !== true) {
-            const blocking = board
-              .readiness(item, board.index(yield* store.all()), now)
-              .filter(reason => reason._tag === 'BlockedBy' || reason._tag === 'OpenChildren')
-            if (blocking.length > 0) {
-              const ids = blocking
-                .flatMap(reason =>
-                  reason._tag === 'BlockedBy' ? [`b:${reason.item}`] : reason._tag === 'OpenChildren' ? reason.items.map(id => `b:${id}`) : [],
-                )
-                .join(', ')
-              return yield* new TransitionRefused({
-                id: item.id,
-                message: `b:${item.id} is not ready`,
-                hint: `finish ${ids} first (backlog.ready b:${item.id}), start a ready child, or pass ignoreReadiness: true`,
-              })
-            }
-          }
+          const claimId = WallClock.randomId()
+          const until = now + leaseMillis
+          const items = yield* Effect.forEach(group, item => load(item.id))
+          yield* Effect.forEach(items, item =>
+            Effect.gen(function* () {
+              if (board.isClosed(item))
+                return yield* new TransitionRefused({ id: item.id, message: `b:${item.id} is ${item.status}`, hint: 'move it back to todo before starting it' })
+              if (input.ignoreReadiness !== true) {
+                const blocking = board
+                  .readiness(item, board.index(yield* store.all()), now)
+                  .filter(reason => reason._tag === 'BlockedBy' || reason._tag === 'OpenChildren')
+                if (blocking.length > 0) {
+                  const ids = blocking
+                    .flatMap(reason =>
+                      reason._tag === 'BlockedBy' ? [`b:${reason.item}`] : reason._tag === 'OpenChildren' ? reason.items.map(id => `b:${id}`) : [],
+                    )
+                    .join(', ')
+                  return yield* new TransitionRefused({
+                    id: item.id,
+                    message: `b:${item.id} is not ready`,
+                    hint: `finish ${ids} first (backlog.ready b:${item.id}), start a ready child, or pass ignoreReadiness: true`,
+                  })
+                }
+              }
+            }),
+          )
+          // One start is one attempt, however many items it carries: it takes one slot, not one per item.
           if (cap !== undefined) {
             const running = runningOn(yield* store.all(), host, board, now)
-            if (running.length >= cap)
+            if (running.length + 1 > cap)
               return yield* new TransitionRefused({
-                id: item.id,
-                message: `b:${item.id} waits: ${host} runs ${running.length} of ${cap} attempts (${running.map(each => `b:${each.id}`).join(', ')})`,
+                id: input.id,
+                message: `b:${input.id} waits: ${host} runs ${running.length} of ${cap} attempts (${running.map(each => `b:${each.id}`).join(', ')})`,
                 hint: `start it when one reaches review (notre backlog list --status doing), on another host with --host <name> (or execution.workerId), or raise plugins.builtin.backlog.config.slots.${host}`,
               })
           }
-          // The slot is held from here on, not once the item is doing: a start that is still creating its thread and
-          // workspace already runs on that host, and commit reserves it in the same write that takes the claim.
-          return yield* commit(reserving(yield* claimForStart(item, holder, now), host, now), {
-            actor,
-            kind: 'claimed',
-            text: `claimed by ${holder.id} to start work`,
-          })
+          // The slot is held from here on, not once the items are doing: a start that is still creating its thread and
+          // workspace already runs on that host, and each commit reserves it in the same write that takes the claim.
+          // Every claim is taken before any is written, so a conflict on the last item is found while nothing is held.
+          const claims = yield* Effect.forEach(items, item => claimForStart(item, holder, now, until, claimId))
+          const taken: Array<Item> = []
+          return yield* Effect.forEach(claims, item =>
+            commit(reserving(item, host, now), { actor, kind: 'claimed', text: `claimed by ${holder.id} to start work` }).pipe(
+              Effect.tap(written => Effect.sync(() => taken.push(written))),
+            ),
+          ).pipe(
+            // A write that fails after its neighbours landed gives those claims back. Already under the write lock here:
+            // taking it again would wait for itself.
+            Effect.tapError(error =>
+              Effect.forEach(taken, held => releaseOne(held, `start failed: ${messageOf(error)}`), { discard: true }).pipe(Effect.ignore),
+            ),
+          )
         }),
       )
+      const claimed = claimedItems[0]
+      if (claimed === undefined)
+        return yield* new BacklogFailure({ message: `b:${input.id}: this start claimed no item`, hint: 'name the item to start (backlog.list shows the ids)' })
+      const alsoClaimed = claimedItems.slice(1)
       const releaseOnFailure = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
         Effect.tapError(effect, error =>
-          serialized(
-            Effect.gen(function* () {
-              const latest = yield* load(claimed.id)
-              const note = `start failed: ${messageOf(error)}`
-              // Only this start's claim is ours to give back: a claim its holder renewed, or one another agent took
-              // after the lease ended, belongs to that attempt now and stays.
-              const own = latest.claim !== null && latest.claim.at === claimed.claim?.at && latest.claim.holder.id === claimed.claim?.holder.id
-              if (!own) return yield* commit({ ...latest, attention: 'blocked', attentionNote: note }, { actor: backlogService, kind: 'attention', text: note })
-              yield* commit(
-                { ...latest, claim: null, attention: 'blocked', attentionNote: note },
-                { actor: backlogService, kind: 'released', text: 'released: the start failed' },
-              )
-            }),
-          ).pipe(Effect.ignore),
+          serialized(Effect.forEach(claimedItems, held => releaseOne(held, `start failed: ${messageOf(error)}`), { discard: true })).pipe(Effect.ignore),
         )
-      // The board and `notre backlog start` pass no project: the caller's project scope is the attempt's project.
+      // What the attempt runs in: the project the caller names, else the item's own, else the caller's project scope
+      // (which is what the board and `notre backlog start` give when they pass none). Only a project the caller named is
+      // `explicit`: it must get its workspace, while a default that is no JJ repository runs the attempt in place.
       const scoped = (yield* CurrentInvocation).scope.project
-      const project = input.project ?? scoped
-      const attemptProject =
-        input.project !== undefined ? { path: input.project, explicit: true } : scoped === undefined ? undefined : { path: scoped, explicit: false }
+      const project = input.project ?? claimed.project ?? scoped ?? undefined
+      const attemptProject = project === undefined ? undefined : { path: project, explicit: input.project !== undefined }
       return yield* releaseOnFailure(
         Effect.gen(function* () {
+          // One thread for every item of the start: its title names them by ref, the primary item's title after them.
+          const refs = claimedItems.map(item => `b:${item.id}`).join(' ')
           const thread = yield* kernel.invoke(threadsCreate, {
-            title: `b:${claimed.id} ${claimed.title}`.slice(0, 120),
+            title: `${refs} ${claimed.title}`.slice(0, 120),
             ...(project === undefined ? {} : { project }),
           })
           const attempt = yield* attemptWorkspace({ thread: thread.id, project: attemptProject, base: input.base, wanted: input.workspace !== false })
@@ -1176,28 +1296,35 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
             claimed,
             workspace ?? project,
             Option.match(advice, { onNone: () => input.instructions, onSome: reason => advised(reason, input.instructions) }),
+            alsoClaimed,
           )
           yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: prompt }] })
           const at = yield* Clock.currentTimeMillis
+          const where = workspace !== null ? ` in ${workspace}` : attempt.skipped === null ? '' : `; ${attempt.skipped}`
           const linked = yield* serialized(
-            Effect.gen(function* () {
-              let next = withLink(yield* load(claimed.id), { type: 'thread', target: thread.id, relation: 'attempt', at })
-              next = withLink(next, { type: 'host', target: host, relation: 'attempt', at })
-              if (workspace !== null) next = withLink(next, { type: 'workspace', target: workspace, relation: 'attempt', at })
-              const where = workspace !== null ? ` in ${workspace}` : attempt.skipped === null ? '' : `; ${attempt.skipped}`
-              return yield* commit(next, { actor, kind: 'linked', text: `thread ${thread.id}${where}` })
-            }),
+            Effect.forEach(claimedItems, each =>
+              Effect.gen(function* () {
+                let next = withLink(yield* load(each.id), { type: 'thread', target: thread.id, relation: 'attempt', at })
+                next = withLink(next, { type: 'host', target: host, relation: 'attempt', at })
+                if (workspace !== null) next = withLink(next, { type: 'workspace', target: workspace, relation: 'attempt', at })
+                return yield* commit(next, { actor, kind: 'linked', text: `thread ${thread.id}${where}` })
+              }),
+            ),
           )
-          if (linked.budgetMicros !== null && (yield* operationLoaded('budgets.set')))
+          // The thread carries the sum of the budgets its items name: every item with a budget counts, so one thread for
+          // several items is capped by what they ask for together, and a cap nobody set never hides one somebody did.
+          const caps = linked.flatMap(item => (item.budgetMicros === null ? [] : [item.budgetMicros]))
+          const limit = caps.reduce((sum, each) => sum + each, 0)
+          if (caps.length > 0 && (yield* operationLoaded('budgets.set')))
             yield* kernel
               .invokeEncoded('budgets.set', {
                 budget: {
-                  id: `backlog-${linked.id}-${thread.id}`.toLowerCase().slice(0, 64),
+                  id: `backlog-${linked[0]?.id ?? claimed.id}-${thread.id}`.toLowerCase().slice(0, 64),
                   scope: 'thread',
                   subject: thread.id,
                   metric: 'costMicros',
                   window: 'total',
-                  limit: linked.budgetMicros,
+                  limit,
                 },
               })
               .pipe(Effect.catchCause(cause => Effect.logWarning('backlog: the item budget was not set; the run is not capped', { cause: String(cause) })))
@@ -1211,20 +1338,109 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
           // The binding rides down to the external turn, which leases exactly that account on that worker.
           const runInput: typeof agentRun.input.Type = input.execution === undefined ? unbound : { ...unbound, execution: input.execution }
           const run = yield* kernel.invoke(agentRun, runInput)
-          const item = yield* serialized(
-            Effect.gen(function* () {
-              const latest = yield* load(claimed.id)
-              const withRun = withLink(latest, { type: 'run', target: run.runId, relation: 'attempt', at })
-              // A `wait: true` start may already be in review (the observer moved it); only a fresh start moves to doing.
-              if (board.categoryOf(latest.status) === 'review' || board.isClosed(latest))
-                return yield* commit(withRun, { actor, kind: 'started', text: `run ${run.runId}` })
-              return yield* move(withRun, 'doing', actor, `started run ${run.runId}`, { assignee: holder, attention: 'none', attentionNote: null })
-            }),
+          const items = yield* serialized(
+            Effect.forEach(claimedItems, each =>
+              Effect.gen(function* () {
+                const latest = yield* load(each.id)
+                const withRun = withLink(latest, { type: 'run', target: run.runId, relation: 'attempt', at })
+                // A `wait: true` start may already be in review (the observer moved it); only a fresh start moves to doing.
+                if (board.categoryOf(latest.status) === 'review' || board.isClosed(latest))
+                  return yield* commit(withRun, { actor, kind: 'started', text: `run ${run.runId}` })
+                return yield* move(withRun, 'doing', actor, `started run ${run.runId}`, { assignee: holder, attention: 'none', attentionNote: null })
+              }),
+            ),
           )
+          const item = items[0] ?? claimed
 
-          return { item, threadId: thread.id, runId: run.runId, workspace, reviewMode: settings.reviewMode ?? 'human' }
+          return {
+            item,
+            threadId: thread.id,
+            runId: run.runId,
+            workspace,
+            openThreadOnStart: settings.openThreadOnStart === true,
+            reviewMode: settings.reviewMode ?? 'human',
+          }
         }).pipe(Effect.mapError(asStartError)),
       )
+    })
+
+  /**
+   * Gives back a claim a start took: the item records why it did not start, and its claim goes. Only this start's claim
+   * is ours to give back — a claim its holder renewed, or one another agent took after the lease ended, belongs to that
+   * attempt now and stays.
+   */
+  const releaseOne = (held: Item, note: string) =>
+    Effect.gen(function* () {
+      const latest = yield* load(held.id)
+      const own = latest.claim !== null && latest.claim.id === held.claim?.id && latest.claim.holder.id === held.claim?.holder.id
+      if (!own) return yield* commit({ ...latest, attention: 'blocked', attentionNote: note }, { actor: backlogService, kind: 'attention', text: note })
+      return yield* commit(
+        { ...latest, claim: null, attention: 'blocked', attentionNote: note },
+        { actor: backlogService, kind: 'released', text: 'released: the start failed' },
+      )
+    })
+
+  /**
+   * A start from a selection (owner ask `ask00055`): one thread for each item, or one thread for all of them. The rule
+   * lives here rather than in a view, so the board, the CLI and an agent ask for the same two modes, and every start is a
+   * `backlog.start` through the kernel: its guards, its claim, its readiness rule, its per-host slots and what it must
+   * name all apply, unchanged.
+   */
+  const startSelection = (input: typeof backlogStartSelection.input.Type) =>
+    Effect.gen(function* () {
+      const kernel = yield* Kernel
+      const mode = input.mode ?? 'each'
+      const choices = {
+        ...(input.agent === undefined ? {} : { agent: input.agent }),
+        ...(input.model === undefined ? {} : { model: input.model }),
+        ...(input.route === undefined ? {} : { route: input.route }),
+        ...(input.project === undefined ? {} : { project: input.project }),
+        ...(input.workspace === undefined ? {} : { workspace: input.workspace }),
+        ...(input.base === undefined ? {} : { base: input.base }),
+        ...(input.instructions === undefined ? {} : { instructions: input.instructions }),
+        ...(input.host === undefined ? {} : { host: input.host }),
+        ...(input.execution === undefined ? {} : { execution: input.execution }),
+        ...(input.ignoreReadiness === undefined ? {} : { ignoreReadiness: input.ignoreReadiness }),
+      }
+      // The same item twice would start twice, and a second press arrives as its own call: it is refused before any of
+      // them starts, so a repeated press starts nothing a second time.
+      const ids = [...new Set(input.ids.map(raw => ItemRefs.parse(raw) ?? raw))]
+      if (ids.length !== input.ids.length)
+        return yield* new ItemInvalid({
+          message: 'the same item is picked twice, so it would start twice',
+          hint: 'pick each item once, then start the selection again',
+        })
+      const items = yield* Effect.forEach(ids, load)
+      if (mode === 'each') {
+        // One start for each item, in turn: each is its own claim, thread, workspace and run, one that fails does not
+        // stop the others, and the answer says which failed and why.
+        const outcomes = yield* Effect.forEach(items, item => kernel.invoke(backlogStart, { ...choices, id: item.id }).pipe(Effect.result))
+        const results = items.map((item, index) => ({ item, outcome: outcomes[index] }))
+        const threads = results.flatMap(({ item, outcome }) =>
+          outcome?._tag === 'Success' ? [{ threadId: outcome.success.threadId, runId: outcome.success.runId, items: [item.id] }] : [],
+        )
+        const started = results.flatMap(({ item, outcome }) => (outcome?._tag === 'Success' ? [item.id] : []))
+        const failed = results.flatMap(({ item, outcome }) =>
+          outcome === undefined || outcome._tag === 'Success'
+            ? []
+            : [{ id: item.id, message: messageOf(outcome.failure), hint: hintOf(outcome.failure) ?? 'fix the cause, then start it again (backlog.start)' }],
+        )
+        yield* Effect.annotateCurrentSpan({ 'backlog.started': started.length, 'backlog.failed': failed.length })
+
+        return { mode, threads, started, failed } satisfies StartSelection
+      }
+      // One thread for all: `backlog.start` refuses items of different projects unless it is told the one the thread
+      // runs in, so the answer is the same whether a person picked the items or a caller named them.
+      const [first, ...rest] = items
+      if (first === undefined) return yield* new ItemInvalid({ message: 'nothing is picked', hint: 'pick the items to start' })
+      const one = yield* kernel.invoke(backlogStart, { ...choices, id: first.id, alsoIds: rest.map(item => item.id) })
+
+      return {
+        mode,
+        threads: [{ threadId: one.threadId, runId: one.runId, items: items.map(item => item.id) }],
+        started: items.map(item => item.id),
+        failed: [],
+      } satisfies StartSelection
     })
 
   // ── Lifecycle reactions (observers) ──
@@ -1256,6 +1472,15 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
       const latest = yield* load(item.id)
       yield* PubSub.publish(changes, { _tag: 'Changed', id: latest.id, revision: latest.revision, removed: false })
     }).pipe(Effect.catchCause(cause => Effect.logWarning('backlog: the receipt was not recorded', { cause: String(cause) })))
+
+  /** The receipts that counted a call whose amounts were corrected; a removed item's are gone with it. */
+  const correctReceipts = (call: UsageCorrection) =>
+    Effect.gen(function* () {
+      for (const id of yield* store.correctReceipts(call)) {
+        const latest = yield* load(id)
+        yield* PubSub.publish(changes, { _tag: 'Changed', id, revision: latest.revision, removed: false })
+      }
+    })
 
   const receipts = (items: ReadonlyArray<Item>, attempt: { readonly runId: string; readonly threadId: string }) =>
     Effect.forEach(items, item => receipt(item, attempt.runId, attempt.threadId), { discard: true })
@@ -1685,6 +1910,7 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
             tags: [...record.tags],
             assignee: null,
             parent: null,
+            project: null,
             attention: 'none',
             attentionNote: null,
             links: record.links.map(link => ({ ...link, relation: 'related' as const, at: record.createdAt })),
@@ -1728,6 +1954,8 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
     commit,
     record,
     load,
+    correctReceipts,
+    receiptCount: store.receiptCount,
     nextId,
     list,
     get,
@@ -1745,6 +1973,7 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
     claim,
     release,
     start,
+    startSelection,
     onReviewOpened,
     onReviewSkipped,
     onReviewDecided: onReviewObserved,

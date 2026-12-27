@@ -11,12 +11,13 @@ const workbenches = 'Workbenches'
 const closed = 'Closed products (docs only)'
 const joelhooks = 'Agent systems (Joel Hooks)'
 const vcsTooling = 'VCS tooling'
+const apps = 'App platforms'
 
 /**
- * The projects watched by default, in six cohorts: coding harnesses, agent orchestrators (work graphs, organizations,
+ * The projects watched by default, in seven cohorts: coding harnesses, agent orchestrators (work graphs, organizations,
  * issue-driven runs), multi-agent workbenches (parallel workspaces, cross-device control), closed products read from
- * their public docs, Joel Hooks' Effect agent systems (one contract on every surface, durable plans, run memory) and
- * VCS tooling (jj-musubi, jj history sync across machines). Open-source projects are read from `~/.references/<id>`
+ * their public docs, Joel Hooks' Effect agent systems (one contract on every surface, durable plans, run memory),
+ * VCS tooling (jj-musubi, jj history sync across machines) and app platforms (Fabric, apps that publish their own source). Open-source projects are read from `~/.references/<id>`
  * (`git clone --depth 50`), which an online scan moves to their remote's tip first (`refreshLocal`); every path can be
  * overridden through `sources`, and a missing path becomes a warning.
  */
@@ -419,6 +420,14 @@ export const defaultSources: ReadonlyArray<Source> = [
     // Not a harness: a daemon per machine syncs jj history through a self-hosted SSH hub. Verdict `watch` (plans/15).
     repo: 'https://github.com/bos/jj-musubi.git',
     docs: ['README.md', 'docs/how-it-works.md', 'docs/guides'],
+  },
+  {
+    id: 'fabric',
+    name: 'Fabric',
+    cohort: apps,
+    // Not a harness: Steve Krouse's protocol for apps that publish their versions, source and data, and take changes
+    // (plans/15 FB1 to FB5). No repository and no licence was found, so only its public pages are read.
+    docsUrls: ['https://stevekrouse.com/fabric', 'https://fabric.stevekrouse.com/protocol'],
   },
 ]
 

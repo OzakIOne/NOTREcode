@@ -45,6 +45,16 @@ describe('a command in a thread that only reads', () => {
         if (error._tag !== 'ShellFailure') return assert.fail(`expected ShellFailure, got ${error._tag}`)
         assert.include(error.message, 'this thread only reads')
         assert.include(error.hint, 'Read with the file tools')
+        const relayed = yield* Effect.flip(
+          kernel.invoke(shellRun, { command: 'printf ran > ran.txt' }).pipe(
+            withInvocation({
+              participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } },
+              scope: { thread: 'held', project: root },
+              correlationId: 'relayed',
+            }),
+          ),
+        )
+        assert.strictEqual(relayed._tag, 'ShellFailure', 'someone acting for a person is held as well')
         assert.isFalse(yield* fs.exists(path.join(root, 'ran.txt')))
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     )

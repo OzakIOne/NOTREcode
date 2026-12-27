@@ -84,6 +84,32 @@ const askingBody: IslandModule = {
 
 describe('slotItems', () => {
   // Owner 2026-12-19: a context card's contributed body sat empty under its count while its chunk loaded.
+  // delegation.inMessages false: a part is claimed (its text never falls back to prose) but draws no box at all.
+  it.effect('renders nothing, not even its box, for a silent item and loads no code for it', () =>
+    Effect.gen(function* () {
+      const before = slotSource()
+      let loads = 0
+      pageSlots.provide({
+        ordered: slot => (slot === 'test.slot' ? [{ id: 'silent', silent: true }] : []),
+        load: () => {
+          loads += 1
+          return Promise.resolve(body)
+        },
+        version: () => 1,
+        subscribe: () => () => undefined,
+      })
+      yield* Effect.addFinalizer(() => Effect.sync(() => pageSlots.provide(before)))
+      const element = yield* Effect.acquireRelease(
+        Effect.sync(() => document.body.appendChild(document.createElement('div'))),
+        created => Effect.sync(() => created.remove()),
+      )
+      yield* BrowserHost.mountEffect(Host, {}, element, { head: false }).pipe(Effect.provideService(KernelClient, idleClient))
+      yield* Effect.promise(() => Promise.resolve())
+      assert.isNull(element.querySelector('[data-slot-item="silent"]'))
+      assert.strictEqual(loads, 0)
+    }),
+  )
+
   it.effect('draws the host’s pending view while an item’s chunk loads, and the item once it has', () =>
     Effect.gen(function* () {
       const before = slotSource()

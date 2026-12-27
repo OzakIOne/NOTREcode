@@ -86,6 +86,76 @@ describe('the run control card draws the run the thread panel publishes', () => 
     }),
   )
 
+  // The owner's words: who asks, what is allowed now, what would be after; one yes, no standing right.
+  it.effect('a change an agent asks for reads its title, both sides of each row and its notes, and offers no standing yes', () =>
+    Effect.gen(function* () {
+      const change = {
+        title: 'Make "Reviewer" the default preset',
+        target: 'agent-presets:default',
+        stamp: 'SECRET-STAMP',
+        rows: [
+          { label: 'Preset', now: 'No preset', after: 'Reviewer' },
+          { label: 'Model calls per turn', now: "The agent's own limit", after: 'At most 20' },
+        ],
+        notes: ['Touches 3 threads now, from the next turn on.'],
+      }
+      const until = Date.UTC(2100, 0, 1)
+      const request = { tool: 'agentPresets.set', cwd: '/work/app', agent: 'codex', account: null, digest: 'd1', once: true as const, change, until }
+      const asked = { ...parked, call: null, pendingApproval: { key: 'call:1', reason: `codex asks: ${change.title}\nPreset: No preset → Reviewer`, request } }
+      const s = yield* opened('rc-change', asked)
+      s.expect(Locator.attr('id', 'approval-title')).toHaveText(change.title)
+      s.expect(Locator.attr('id', 'approval-where')).toHaveText('Asked by agent codex · 2 things change: preset, model calls per turn · /work/app')
+      s.expect(Locator.attr('id', 'approval-change')).toHaveText("WhatNowAfterPresetNo presetReviewerModel calls per turnThe agent's own limitAt most 20")
+      s.expect(Locator.attr('id', 'approval-change-notes')).toHaveText(
+        /^Touches 3 threads now, from the next turn on\.A yes makes this one change and allows nothing else\.Without an answer the request ends .+\.$/u,
+      )
+      s.expect(Locator.attr('id', 'approval-reason')).toBeAbsent()
+      s.expect(Locator.attr('id', 'approve-thread')).toBeAbsent()
+      // The change stays after the call, so its yes does not say "once".
+      s.expect(Locator.attr('id', 'approve')).toHaveText('Allow this change')
+      s.click(Locator.attr('id', 'approve')).emitted(RunControlEvents.Approve())
+      s.click(Locator.attr('id', 'reject')).emitted(RunControlEvents.Reject({ reason: '' }))
+
+      // A new preset has nothing on one side: that is said once, not on every row.
+      const created = { ...change, rows: change.rows.map(row => ({ ...row, now: 'Does not exist' })) }
+      const fresh = yield* opened('rc-change-new', { ...asked, pendingApproval: { ...asked.pendingApproval, request: { ...request, change: created } } })
+      fresh.expect(Locator.attr('id', 'approval-change-now')).toHaveText('Now: Does not exist')
+      fresh.expect(Locator.attr('id', 'approval-change')).toHaveText('WhatAfterPresetReviewerModel calls per turnAt most 20')
+
+      // A long value goes last, so it never hides a short one below it.
+      const mixed = {
+        ...change,
+        rows: [
+          { label: 'Role prompt', now: 'None', after: 'Review only. '.repeat(20) },
+          { label: 'Tools it may use', now: 'All', after: 'fs.read, '.repeat(12) },
+          ...change.rows,
+        ],
+      }
+      const sorted = yield* opened('rc-change-long', { ...asked, pendingApproval: { ...asked.pendingApproval, request: { ...request, change: mixed } } })
+      sorted
+        .expect(Locator.attr('id', 'approval-where'))
+        .toHaveText('Asked by agent codex · 4 things change: preset, model calls per turn, tools it may use, role prompt · /work/app')
+      sorted.expect(Locator.attr('id', 'approval-change')).toHaveText(/Preset[\s\S]*Model calls per turn[\s\S]*Tools it may use[\s\S]*Role prompt/)
+
+      // Whom it reaches moves: what it was asked with until the page read it again, then today's. It stands above the rows,
+      // which may need scrolling, and is said at zero too.
+      const moving = { ...change, notes: [], notesNow: { asked: ['Touches 3 threads now.'], operationId: 'agentPresets.reach', input: {} } }
+      const waiting = { ...asked, pendingApproval: { ...asked.pendingApproval, request: { ...request, change: moving } } }
+      const before = yield* opened('rc-change-asked', waiting)
+      before.expect(Locator.attr('id', 'approval-change-reach')).toHaveText('Touches 3 threads now.')
+      before.expect(Locator.attr('id', 'approval-change-notes')).toHaveText(/^A yes makes/u)
+      const read = yield* opened('rc-change-read', { ...waiting, changeNotes: ['No open thread uses it now.', 'Agents set to this preset: Ada.'] })
+      read.expect(Locator.attr('id', 'approval-change-reach')).toHaveText('No open thread uses it now. Agents set to this preset: Ada.')
+      s.expect(Locator.attr('id', 'approval-change-reach')).toBeAbsent()
+
+      const viewer = yield* opened('rc-change-viewer', { ...asked, mayDecide: false })
+      viewer.expect(Locator.attr('id', 'approval-change')).toBeAbsent()
+      viewer.expect(Locator.attr('id', 'approval-args-hidden')).toExist()
+      viewer.expect(Locator.attr('id', 'approval-title')).toHaveText('agentPresets.set')
+      viewer.expect(Locator.attr('id', 'approve')).toBeAbsent()
+    }),
+  )
+
   it.effect('a parked call leads with the action and its file, previews the change, and each answer reports itself', () =>
     Effect.gen(function* () {
       const s = yield* opened('rc-parked', parked)
@@ -136,7 +206,11 @@ describe('the run control card draws the run the thread panel publishes', () => 
         pendingWait: { key: 'w', kind: 'event', until, event: 'agent.retry-now:r1', reason },
       })
       s.expect(Locator.attr('id', 'run-wait-line')).toHaveText(/^Rate limited · retrying in \d+ h \d\d min, at .+ · attempt 2 of 8$/u)
-      s.expect(Locator.attr('id', 'run-wait')).toHaveText(/Retry nowStop turnopencode-go rate-limited the request$/u)
+      s.expect(Locator.attr('id', 'run-wait')).toHaveText(/Retry nowStop turnDetailsopencode-go rate-limited the request$/u)
+      s.expect(Locator.attr('data-part', 'run-details')).toExist()
+      s.expect(Locator.inside(Locator.attr('data-part', 'run-details'), Locator.attr('id', 'run-wait-line'))).toBeAbsent()
+      s.expect(Locator.inside(Locator.attr('data-part', 'run-details'), Locator.attr('id', 'run-retry-now'))).toBeAbsent()
+      s.expect(Locator.inside(Locator.attr('data-part', 'run-details'), Locator.attr('id', 'run-stop'))).toBeAbsent()
       s.click(Locator.attr('id', 'run-retry-now')).emitted(RunControlEvents.RetryNow())
       s.click(Locator.attr('id', 'run-stop')).emitted(RunControlEvents.Stop())
       const parkedAfter = yield* opened('rc-parked-wait', {
@@ -155,6 +229,45 @@ describe('the run control card draws the run the thread panel publishes', () => 
       parkedAfter.expect(Locator.attr('id', 'run-wait-line')).toHaveText('Rate limited · paused after 8 attempts')
       parkedAfter.expect(Locator.attr('id', 'run-retry-now')).toExist()
       parkedAfter.expect(Locator.attr('id', 'retry')).toBeAbsent()
+      const parkedText = Locator.textOf(parkedAfter.get(Locator.attr('data-part', 'run-details')))
+      assert.include(parkedText, 'opencode-go rate-limited the request')
+      assert.include(parkedText, 'Retry later or configure a fallback chain.')
+    }),
+  )
+
+  it.effect('a wait folds its explanation and commands under Details, with backticked commands drawn as code', () =>
+    Effect.gen(function* () {
+      const until = Date.UTC(2100, 0, 1)
+      const hint =
+        'It runs on its own at that reset. To run it sooner, pin it with `notre accounts list` or `notre ops run agent.run \'{"retry":true}\'`. That replaces this wait.'
+      const s = yield* opened('rc-wait-details', {
+        ...parked,
+        state: 'waiting',
+        pendingApproval: null,
+        call: null,
+        pendingWait: {
+          key: 'quota-reset:1',
+          kind: 'timer',
+          until,
+          event: null,
+          reason: { label: 'Quota spent', detail: 'The account is spent.', hint, attempt: null, attempts: null, retryNow: null },
+        },
+      })
+      s.expect(Locator.attr('id', 'run-wait-line')).toHaveText(/^Quota spent · retrying in /u)
+      s.expect(Locator.attr('id', 'run-stop')).toExist()
+      assert.lengthOf(s.all(Locator.attr('data-part', 'run-details')), 1)
+      assert.strictEqual(Locator.textOf(s.get(Locator.inside(Locator.attr('data-part', 'run-details'), Locator.tag('summary')))), 'Details')
+      assert.isUndefined(s.query(Locator.inside(Locator.attr('data-part', 'run-details'), Locator.attr('id', 'run-wait-line'))))
+      assert.isUndefined(s.query(Locator.inside(Locator.attr('data-part', 'run-details'), Locator.attr('id', 'run-stop'))))
+      const codes = s.all(Locator.inside(Locator.attr('data-part', 'run-details'), Locator.tag('code')))
+      assert.deepStrictEqual(
+        codes.map(node => Locator.textOf(node)),
+        ['notre accounts list', 'notre ops run agent.run \'{"retry":true}\''],
+      )
+      const text = Locator.textOf(s.get(Locator.attr('data-part', 'run-details')))
+      assert.include(text, 'The account is spent.')
+      assert.include(text, 'That replaces this wait.')
+      assert.notInclude(text, '`')
     }),
   )
 
@@ -235,6 +348,37 @@ describe('the run control card draws the run the thread panel publishes', () => 
       s.expect(Locator.attr('id', 'approval-where')).toHaveText('builder · …/notrecode-composer-mhNLut/outside')
       s.expect(Locator.attr('id', 'approval-where')).toHaveAttribute('data-tip', 'builder · /var/folders/_p/mx79/T/notrecode-composer-mhNLut/outside')
       s.expect(Locator.attr('id', 'approval-reason')).toHaveText('shell.run runs: rm -rf build (approval mode ask)')
+    }),
+  )
+
+  // The block under the title holds the call's lines whole and scrolls, so the title keeps to two lines there; a card with
+  // no such block keeps its title whole, since nothing else reads them. The copy a capped card scrolls is a Tab stop of
+  // its own, since a browser gives a scroller none and Safari never does.
+  it.effect('a card whose block reads the command keeps its title to two lines, and its copy takes a Tab stop either way', () =>
+    Effect.gen(function* () {
+      const withBlock = yield* opened('rc-cut', {
+        ...parked,
+        pendingApproval: {
+          key: 'approval-1',
+          reason: 'shell.run runs: echo hi',
+          request: { tool: 'shell.run', agent: 'builder', cwd: '/work/app', digest: 'd-1' },
+        },
+        call: { tool: 'Shell run', summary: 'command echo hi', operation: 'shell.run', input: { command: 'echo hi' } },
+      })
+      withBlock.expect(Locator.attr('id', 'approval-preview')).toHaveText('$echo hi')
+      withBlock.expect(Locator.attr('id', 'approval-title')).toHaveAttribute('data-cut', 'title')
+      withBlock.expect(Locator.attr('data-part', 'approval-body')).toHaveAttribute('tabindex', '0')
+      withBlock.expect(Locator.attr('data-part', 'approval-body')).toHaveAttribute('aria-label', 'What this asks to do')
+
+      // No block draws the call's lines: the title is the only place they read, so it stays whole; the copy still scrolls.
+      const alone = yield* opened('rc-uncut', {
+        ...parked,
+        call: null,
+        pendingApproval: { key: 'plan.p1.ship', reason: 'plans.step wants to run', request: { tool: 'plans.step', agent: null, cwd: null, digest: 'd-1' } },
+      })
+      alone.expect(Locator.attr('id', 'approval-preview')).toBeAbsent()
+      alone.expect(Locator.attr('id', 'approval-title')).toHaveAttribute('data-cut', false)
+      alone.expect(Locator.attr('data-part', 'approval-body')).toHaveAttribute('tabindex', '0')
     }),
   )
 
@@ -433,6 +577,31 @@ describe('everyone watching reads who answered an approval (multiplayer M5)', ()
     assert.deepStrictEqual(ended.model.decided, { kind: 'approve', name: 'Bea', race: false }, 'the receipt stays after the turn ends')
   })
 
+  it('the receipt leaves once the run parks in a wait, as its review gate does', () => {
+    const parkedRun = { ...RunControlPart.init('run-1'), state: 'waitingApproval', pendingApproval: { key: 'approval-1', reason: 'fs.write' } }
+    const answered = RunControlPart.update(parkedRun, answeredEvent('running'))
+    const named = RunControlPart.update(answered.model, PartMessage.NamedDecider({ by: 'guest:inv_1:1', name: 'Bea' }))
+    assert.deepStrictEqual(named.model.decided, { kind: 'approve', name: 'Bea', race: false })
+    const waiting = RunControlPart.update(
+      named.model,
+      PartMessage.ReceivedRunEvent({
+        event: {
+          cursor: 5,
+          runId: 'run-1',
+          at: 5,
+          event: {
+            _tag: 'Lifecycle',
+            state: 'waiting',
+            reason: null,
+            pendingApproval: null,
+            pendingWait: { key: 'wait:step:1:review:1', kind: 'event', until: null, event: 'review:run-1-r1' },
+          },
+        },
+      }),
+    )
+    assert.strictEqual(waiting.model.decided, null, 'Approved by is history once the run moved on to its review')
+  })
+
   it('the person who answered keeps the receipt when their own answer lands after it', () => {
     const answering = { ...RunControlPart.init('run-1'), state: 'waitingApproval', answering: true, pendingApproval: { key: 'approval-1', reason: 'fs.write' } }
     const receipt = RunControlPart.update(answering, answeredEvent('running')).model
@@ -586,6 +755,9 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.expect(Locator.attr('id', 'approval-title')).toHaveText('Which style should the docs use?')
       s.expect(Locator.attr('id', 'approval')).toHaveAttribute('data-waiting-on', 'answer')
       s.expect(Locator.attr('id', 'approval')).toHaveAttribute('class', askCard.card)
+      // A question's card gives way at no edge, so nothing of it is out of a keyboard's reach: no Tab stop of its own.
+      s.expect(Locator.attr('data-part', 'approval-body')).toHaveAttribute('tabindex', false)
+      s.expect(Locator.attr('data-part', 'approval-body')).toHaveAttribute('aria-label', false)
       s.expect(Locator.attr('id', 'approval-asking')).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-where')).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-choices')).toHaveText('1Concise · recommendedshort pages2Detailed')

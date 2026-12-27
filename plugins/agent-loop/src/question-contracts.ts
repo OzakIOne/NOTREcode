@@ -639,6 +639,8 @@ export const QuestionRow = Schema.Struct({
   /** Where it was asked, from the anchor stored at ask time: never a message scan. */
   anchor: Schema.NullOr(Schema.Struct({ messageId: Schema.String, callId: Schema.String })),
   text: Schema.String,
+  /** What the words are about when they only point at something ("is this fixed now?"): added, never the person's own words. */
+  about: Schema.optionalKey(Schema.String),
   /** A visual review's changes and their answers so far. */
   review: Schema.optionalKey(Schema.Struct({ changes: Schema.Array(ReviewChange) })),
   /** One line for the card and the list row: the answer, or where it stands. */
@@ -811,11 +813,11 @@ export const questionsReviewed = defineOperation({
   id: 'questions.reviewed',
   kind: 'query',
   description:
-    'Which of these stored pictures a person has looked at: they answered "Good" or "Change this" about it in a visual review they sent. A picture in no review, replaced before anyone answered it, or in a review that is open, put off, withdrawn or unreadable, is not in the list. Read-only.',
+    'Which of these stored pictures a person has looked at: they answered "Good" or "Change this" about it in a visual review they sent. A picture in no review, replaced before anyone answered it, or in a review that is open, put off, withdrawn or unreadable, is not in the list. `at` is when they last sent such a review. Read-only.',
   input: Schema.Struct({
     ids: Schema.Array(Schema.String).annotate({ description: 'Full artifact ids (`sha256:<hex>`, the digest of the bytes).' }),
   }),
-  output: Schema.Struct({ reviewed: Schema.Array(Schema.String) }),
+  output: Schema.Struct({ reviewed: Schema.Array(Schema.Struct({ id: Schema.String, at: Schema.Int })) }),
   error: QuestionStorageFailure,
 })
 

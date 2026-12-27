@@ -1,14 +1,23 @@
 $ notre config get --plugin threads
-   KEY                               VALUE  SOURCE
-   threads.enabled                   true   default
-*  threads.autoArchive               false  installation
-   threads.settleAfterHours          6      default
-   threads.archiveAfterDays          7      default
-   threads.sweepEveryMinutes         60     default
-   threads.archiveEmptyAfterMinutes  60     default
-   threads.archiveMessagesAfterDays  30     default
-   threads.respectHolds              true   default
-   threads.detectProjectImages       true   default
-   threads.longReadRows              5000   default
-   threads.rowReadThreads            20     default
+   KEY                               VALUE             SOURCE
+   threads.enabled                   true              default
+*  threads.autoArchive               false             installation
+   threads.settleAfterHours          6                 default
+   threads.waitingAfterMinutes       2                 default
+   threads.archiveAfterDays          7                 default
+   threads.sweepEveryMinutes         60                default
+   threads.archiveEmptyAfterMinutes  60                default
+   threads.archiveMessagesAfterDays  30                default
+   threads.respectHolds              true              default
+   threads.detectProjectImages       true              default
+   threads.longReadRows              5000              default
+   threads.rowReadThreads            20                default
+   threads.listSort                  recent            default
+   threads.newPageHeading            false             default
+   threads.newPageTint               false             default
+   threads.projectTiles              false             default
+   threads.phoneLanding              true              default
+   threads.phoneHeader               title             default
+   threads.edgeBands                 []                default
+   threads.listDisplay               (plugin default)  default
 

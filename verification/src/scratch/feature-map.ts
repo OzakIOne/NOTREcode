@@ -17,7 +17,7 @@ interface FeatureRow {
 
 /** One disagreement, with the edit that resolves it. */
 interface MapFinding {
-  readonly kind: 'unmapped' | 'stale' | 'duplicate' | 'evidence' | 'format' | 'todo'
+  readonly kind: 'unmapped' | 'by-hand' | 'stale' | 'duplicate' | 'evidence' | 'format' | 'todo'
   readonly message: string
   readonly fix: string
 }
@@ -93,8 +93,15 @@ const parse = (text: string): ParsedMap => {
   return { rows, findings }
 }
 
-/** The map against the registry: every registered operation sits in exactly one row, and no row names a removed one. */
-const compare = (options: { readonly rows: ReadonlyArray<FeatureRow>; readonly operations: ReadonlyArray<string> }): ReadonlyArray<MapFinding> => {
+/**
+ * The map against the registry: every registered operation sits in exactly one row, and no row names a removed one.
+ * `written` holds the operations the map lists after a fixing run: one it lacks is `by-hand`, as no landing repairs it.
+ */
+const compare = (options: {
+  readonly rows: ReadonlyArray<FeatureRow>
+  readonly operations: ReadonlyArray<string>
+  readonly written?: ReadonlySet<string>
+}): ReadonlyArray<MapFinding> => {
   const registered = new Set(options.operations)
   const seen = new Map<string, string>()
   const findings: Array<MapFinding> = []
@@ -120,6 +127,15 @@ const compare = (options: { readonly rows: ReadonlyArray<FeatureRow>; readonly o
   for (const [namespace, ids] of unmapped) {
     const home = options.rows.find(row => row.feature === namespace)
     const listed = ids.map(id => `\`${id}\``).join(' ')
+    if (options.written !== undefined && ids.some(id => !options.written?.has(id))) {
+      const rows = options.rows.filter(row => row.operations.some(id => namespaceOf(id) === namespace)).map(row => row.feature)
+      findings.push({
+        kind: 'by-hand',
+        message: `${listed} ${ids.length === 1 ? 'is' : 'are'} registered but in no row, and \`map --fix\` does not write ${ids.length === 1 ? 'it' : 'them'} (rows with \`${namespace}.*\`: ${rows.join(', ') || 'none'})`,
+        fix: `Add ${ids.length === 1 ? 'it' : 'them'} to ${home === undefined ? 'the row it belongs to' : `the \`${namespace}\` row (line ${home.line})`} by hand, then run \`node --run map -- --check\`.`,
+      })
+      continue
+    }
     findings.push({
       kind: 'unmapped',
       message: `${listed} ${ids.length === 1 ? 'is' : 'are'} registered but the feature map does not list ${ids.length === 1 ? 'it' : 'them'}`,
@@ -304,6 +320,10 @@ const fix = (options: { readonly text: string; readonly operations: ReadonlyArra
   return { text: kept.join('\n'), rewritten, appended: staged }
 }
 
+/** The operations the map lists once `fix` ran: what a landing repairs by itself, asked of the repair and not guessed. */
+const written = (options: { readonly text: string; readonly operations: ReadonlyArray<string> }): ReadonlySet<string> =>
+  new Set(parse(fix(options).text).rows.flatMap(row => row.operations))
+
 /** Parse, compare with the registry, resolve evidence, render: the whole `map --check`. */
 export class FeatureMap {
   static readonly parse = parse
@@ -311,5 +331,6 @@ export class FeatureMap {
   static readonly evidence = evidence
   static readonly todo = todo
   static readonly fix = fix
+  static readonly written = written
   static readonly render = render
 }

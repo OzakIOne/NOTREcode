@@ -114,6 +114,21 @@ export const entries: ReadonlyArray<Exposure> = [
     },
   },
 
+  {
+    _tag: 'Tool',
+    operation: 'backlog.startSelection',
+    complete: { ids: { list: 'backlog.list', rows: 'items' } },
+    render: {
+      _tag: 'Text',
+      lines: [
+        { each: 'threads', lines: ['thread {threadId} run {runId}: {items|join}'] },
+        { each: 'failed', lines: ['b:{id} did not start: {message} — {hint}'] },
+        '{started|count} item(s) started, {failed|count} did not.',
+        'next: `notre review list` when a run reaches its review gate.',
+      ],
+    },
+  },
+
   { _tag: 'Tool', operation: 'backlog.remove', complete: { ids: { list: 'backlog.list', rows: 'items' } } },
 
   { _tag: 'Internal', operation: 'backlog.watch', reason: 'subscription: the board follows it; backlog.list is the exposed read' },

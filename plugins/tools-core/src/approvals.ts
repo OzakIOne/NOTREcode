@@ -1,11 +1,12 @@
 import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
 import { CurrentInvocation, type Invocation, type ParticipantKind } from '@notrecode/kernel/invocation'
 import { invoke, Kernel } from '@notrecode/kernel/kernel-service'
+import type { AnyOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { ApprovalModes } from '@notrecode/runtime-contracts/approvals'
 import { DecisionAdvice, DecisionCallers } from '@notrecode/runtime-contracts/decision-advice'
 import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
-import { threadsAncestry } from '@notrecode/threads/ancestry'
+import { lockedThreads, threadsAncestry } from '@notrecode/threads/ancestry'
 import { threadsGet } from '@notrecode/threads/contracts'
 import { Effect, Option, Schema } from 'effect'
 import {
@@ -61,7 +62,10 @@ export interface ApprovalsOptions {
   readonly threads?: Readonly<Record<string, ApprovalMode>>
   /** Participant kinds never asked: a human calling a tool directly is the approver. Defaults to `['human']`. */
   readonly exempt?: ReadonlyArray<ParticipantKind>
-  /** Operation ids `auto-edit` lets run. Defaults to the tools-core file mutations; add other plugins' edit tools here. */
+  /**
+   * Operation ids `auto-edit` lets run. Defaults to the tools-core file mutations. A tool that declares `changesFiles` is
+   * always one of them; name here another plugin's edit tool that does not.
+   */
   readonly edits?: ReadonlyArray<string>
   /**
    * Operation ids only `full-access` (alias `full-auto`) lets run. Defaults to shell.run, shell.kill and the processes
@@ -126,6 +130,28 @@ const describeCall = (operationId: string, call: CallDescription): string => {
     return `fs.applyPatch patches ${files.length > 0 ? files.join(', ') : 'the workspace'}`
   }
   return `${operationId} wants to run`
+}
+
+/** What a guarded call touches, and the sentence a person reads about it. */
+interface SaidCall {
+  readonly call: CallDescription
+  readonly described: string
+}
+
+const decodeCall = Schema.decodeUnknownOption(CallDescription)
+const CallFields = Schema.Record(Schema.String, Schema.Unknown)
+const decodeFields = Schema.decodeUnknownOption(CallFields)
+
+/** A call of a tool that declares `changesFiles`: the place it writes, as `path`, and the plain values it was given. */
+const declaredCall = (operationId: string, placeField: string, fields: typeof CallFields.Type): SaidCall => {
+  const { [placeField]: place, ...others } = fields
+  const said = Object.entries(others).flatMap(([name, value]) =>
+    typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? [`${name}: ${preview(String(value))}`] : [],
+  )
+  const given = said.length > 0 ? ` (${said.join(', ')})` : ''
+  if (typeof place !== 'string') return { call: {}, described: `${operationId} writes files in the workspace${given}` }
+
+  return { call: { path: place }, described: `${operationId} writes files in ${preview(place)}${given}` }
 }
 
 /** A patch line that names a file: one it adds, updates, deletes or moves to. */
@@ -194,6 +220,8 @@ export const approvalsPlugin = (options: ApprovalsOptions = {}) =>
       const edits = new Set(options.edits ?? fileMutations.map(operation => operation.id))
       const commands = new Set(options.commands ?? [...shellMutations.map(operation => operation.id), ...processCommandIds])
 
+      const changesFiles = (operation: AnyOperation) => edits.has(operation.id) || operation.changesFiles !== undefined
+
       const installation = { mode: options.defaultMode ?? 'ask', source: 'default' } as const
 
       /**
@@ -219,7 +247,7 @@ export const approvalsPlugin = (options: ApprovalsOptions = {}) =>
        */
       const parentMode = (thread: string, ofProjects: ReadonlyMap<string, ApprovalMode>) =>
         Effect.gen(function* () {
-          const { ancestors } = yield* invoke(threadsAncestry, { threadId: thread })
+          const { ancestors, complete } = yield* invoke(threadsAncestry, { threadId: thread })
           let mode: ApprovalMode = 'full-access'
           for (const above of ancestors) {
             const own = yield* threads.of(above.threadId)
@@ -228,7 +256,8 @@ export const approvalsPlugin = (options: ApprovalsOptions = {}) =>
             if (mode === 'ask') return mode
           }
 
-          return mode
+          // Nobody can say what the threads past a break in the way up ask, so it asks.
+          return complete ? mode : 'ask'
         }).pipe(
           // A thread nobody recorded has no parents, and neither has any without the threads plugin.
           Effect.catchTag(['ThreadNotFound', 'ResolutionError'], () => Effect.succeed<ApprovalMode>('full-access')),
@@ -257,20 +286,20 @@ export const approvalsPlugin = (options: ApprovalsOptions = {}) =>
           return ApprovalModes.stricter(base.mode, above) === base.mode ? base : ({ mode: above, source: 'parent' } as const)
         })
 
-      const verdictFor = (operationId: string, call: CallDescription, invocation: Invocation) =>
+      const verdictFor = (operation: AnyOperation, { call, described }: SaidCall, invocation: Invocation) =>
         Effect.gen(function* () {
           if (exempt.has(invocation.participant.kind)) return Verdict.allow
+          const operationId = operation.id
           const onlyReads = yield* OnlyReads.refusal({
             threadId: invocation.scope.thread,
             operationId,
             input: call,
             apart: { sandboxed: shellRun.id, forwards: 'tools.call' },
-            above: threadsAncestry,
+            threads: lockedThreads,
           })
           if (onlyReads !== undefined) return Verdict.deny(onlyReads)
           const mode = (yield* modeOf(invocation.scope)).mode
-          const allowed = isFullAccess(mode) || (mode === 'auto-edit' && edits.has(operationId) && !editsSettings(call))
-          const described = describeCall(operationId, call)
+          const allowed = isFullAccess(mode) || (mode === 'auto-edit' && changesFiles(operation) && !editsSettings(call))
           const reason = `${described} (approval mode ${mode})`
           if (allowed) {
             // The gate can only add a park: `pass`, an abstain, a missing judge or a timeout leave the mode's allow.
@@ -285,7 +314,7 @@ export const approvalsPlugin = (options: ApprovalsOptions = {}) =>
         })
 
       const guard = contributeEach({
-        select: operation => edits.has(operation.id) || commands.has(operation.id),
+        select: operation => changesFiles(operation) || commands.has(operation.id),
         build: operation => ({
           phase: 'admit',
           name: `mode:${operation.id}`,
@@ -293,8 +322,17 @@ export const approvalsPlugin = (options: ApprovalsOptions = {}) =>
             Effect.gen(function* () {
               const invocation = yield* Effect.service(CurrentInvocation)
               // Each guarded operation's input is decoded once here, so the sentence reads typed fields.
-              const call = Schema.decodeUnknownOption(CallDescription)(input).pipe(Option.getOrElse(() => ({})))
-              return yield* verdictFor(operation.id, call, invocation)
+              const known = Option.getOrElse(decodeCall(input), () => ({}))
+              const said =
+                operation.changesFiles === undefined
+                  ? { call: known, described: describeCall(operation.id, known) }
+                  : declaredCall(
+                      operation.id,
+                      operation.changesFiles,
+                      Option.getOrElse(decodeFields(input), () => ({})),
+                    )
+
+              return yield* verdictFor(operation, said, invocation)
             }),
         }),
       })

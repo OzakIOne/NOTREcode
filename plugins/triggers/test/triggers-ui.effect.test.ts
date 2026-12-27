@@ -2,6 +2,7 @@
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { ThreadBands } from '@notrecode/runtime-contracts/thread-bands'
 import type { Fire, ListedTrigger } from '../src/contracts.ts'
 import { Effect } from 'effect'
 import { IslandEvents } from '@notrecode/web-plugin'
@@ -41,6 +42,7 @@ const wait = (over: Partial<ListedTrigger> = {}): ListedTrigger => ({
   title: 'check the deploy',
   nextAt: now + 17 * 60_000,
   nextText: 'in 17m',
+  problem: null,
   ...over,
 })
 
@@ -408,4 +410,15 @@ describe('the Triggers panel is the triggers plugin’s own panel, and Settings 
       second.expect(Locator.attr('id', 'triggers-empty')).toExist().expect(HtmlLocator.role('alert')).toBeAbsent()
     }),
   )
+})
+
+describe('what the thread’s one line says of its automations', () => {
+  const said = (...rows: ReadonlyArray<{ readonly enabled: boolean; readonly offBy?: 'archive' }>) =>
+    ThreadBands.view(triggersUi.threadAutomationsBand, rows)?.text ?? null
+
+  it('counts what is on, else what archiving the thread turned off, and nothing of what a person turned off', () => {
+    assert.strictEqual(said({ enabled: true }, { enabled: false, offBy: 'archive' }), '1 automation')
+    assert.strictEqual(said({ enabled: false, offBy: 'archive' }, { enabled: false, offBy: 'archive' }), '2 automations off')
+    assert.isNull(said({ enabled: false }))
+  })
 })

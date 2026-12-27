@@ -1,7 +1,7 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { agentExternalModels } from '@notrecode/agent-runtime-contracts/cli'
-import { agentExternalAccount } from '@notrecode/agent-runtime-contracts/accounts'
+import { agentExternalAccount, agentExternalModelAllowed } from '@notrecode/agent-runtime-contracts/accounts'
 import { Clock, Effect, Exit, FileSystem, Path, Schema, Tracer } from 'effect'
 import { accountsAdd, accountsDisable } from '../src/contracts.ts'
 import { maintainedModelIds } from '../src/maintained-models.ts'
@@ -416,6 +416,132 @@ describe('an account-backed CLI model catalog', () => {
         assert.deepStrictEqual(yield* reloaded.invoke(agentExternalModels, { agent: 'claude-code' }), read, 'the same list, with no new read')
         const lease = yield* reloaded.invoke(agentExternalAccount, { agent: 'claude-code', threadId: 't1', exclude: [], model: 'claude-opus-10' })
         assert.strictEqual(lease.account, 'claude-1', 'a model released since that read still reaches the profile')
+      }),
+    20_000,
+  )
+
+  it.live(
+    'ai-accounts.cli.claude.only is an allow-list: an id it leaves out is not offered, whatever the CLI answered',
+    () =>
+      Effect.gen(function* () {
+        const { kernel } = yield* accountsKernel({
+          accounts: {
+            // The stand-in lists `opus` → claude-opus-9, `haiku` → claude-haiku-9, and `claude-opus-8` (an older release).
+            cli: { claude: { binary: process.execPath, args: ['-e', claudeStreamJson, '--'], only: ['claude-haiku-9', 'claude-opus-9'] } },
+            cliTimeoutMs: 10_000,
+            probeOnSelect: false,
+          },
+        })
+        yield* kernel.invoke(accountsAdd, { id: 'claude-1', kind: 'claude' })
+        const catalog = yield* kernel.invoke(agentExternalModels, { agent: 'claude-code', read: true })
+        assert.deepStrictEqual(
+          idsOf(catalog),
+          [
+            ['claude-opus-9', 'discovered'],
+            ['claude-haiku-9', 'discovered'],
+          ],
+          'the ids the list names, and no alias row whose own id it leaves out',
+        )
+        assert.match(catalog.detail, /ai-accounts\.cli\.claude\.only/, 'the list that left them out is named')
+        // The runtime asks the same list about the model a CLI reports before it adopts it.
+        const refused = yield* kernel.invoke(agentExternalModelAllowed, { agent: 'claude-code', account: 'claude-1', model: 'claude-opus-8' })
+        assert.isFalse(refused.allowed)
+        assert.include(refused.message, 'claude-opus-8')
+        assert.include(refused.message, 'ai-accounts.cli.claude.only')
+        assert.deepStrictEqual(yield* kernel.invoke(agentExternalModelAllowed, { agent: 'claude-code', account: 'claude-1', model: 'claude-opus-9' }), {
+          allowed: true,
+          message: '',
+        })
+        // A turn that names a model outside the list lands on no profile at all.
+        const lease = yield* kernel
+          .invoke(agentExternalAccount, { agent: 'claude-code', threadId: 't1', exclude: [], model: 'claude-opus-8' })
+          .pipe(Effect.flip)
+        assert.strictEqual(lease._tag, 'ExternalAccountUnavailable', 'no profile may run a model the installation did not bless')
+      }),
+    20_000,
+  )
+
+  it.live(
+    'a strict turn naming a model the allow-list leaves out is refused at the lease, not only at the turn',
+    () =>
+      Effect.gen(function* () {
+        const { kernel } = yield* accountsKernel({
+          accounts: {
+            cli: { claude: { binary: process.execPath, args: ['-e', claudeStreamJson, '--'], only: ['claude-opus-9', 'claude-haiku-9'] } },
+            cliTimeoutMs: 10_000,
+            probeOnSelect: false,
+          },
+        })
+        yield* kernel.invoke(accountsAdd, { id: 'claude-1', kind: 'claude' })
+        const refused = yield* kernel
+          .invoke(agentExternalAccount, { agent: 'claude-code', threadId: 't1', exclude: [], model: 'claude-opus-8', strictQuota: true })
+          .pipe(Effect.flip)
+        assert.strictEqual(refused._tag, 'ExternalAccountUnavailable')
+        assert.include(refused.message, 'claude-opus-8')
+        assert.include(refused.message, 'ai-accounts.cli.claude.only', 'the routing refuses it in its own words, naming the list')
+        // The model the list names is leased as it always was.
+        const leased = yield* kernel.invoke(agentExternalAccount, {
+          agent: 'claude-code',
+          threadId: 't1',
+          exclude: [],
+          model: 'claude-opus-9',
+          strictQuota: true,
+        })
+        assert.strictEqual(leased.account, 'claude-1')
+      }),
+    20_000,
+  )
+
+  it.live(
+    'cli.<kind>.only, models and extraModels compose: extras may add ids, and only cuts whatever answered',
+    () =>
+      Effect.gen(function* () {
+        // The CLI answers: `models` is its fallback and unused, extras add `claude-opus-7`, and the allow-list cuts both.
+        const { kernel } = yield* accountsKernel({
+          accounts: {
+            cli: {
+              claude: {
+                binary: process.execPath,
+                args: ['-e', claudeStreamJson, '--'],
+                models: ['claude-opus-7'],
+                extraModels: ['claude-opus-9', 'claude-opus-7'],
+                only: ['claude-opus-9', 'claude-haiku-9'],
+              },
+            },
+            cliTimeoutMs: 10_000,
+            probeOnSelect: false,
+          },
+        })
+        yield* kernel.invoke(accountsAdd, { id: 'claude-1', kind: 'claude' })
+        assert.deepStrictEqual(
+          idsOf(yield* kernel.invoke(agentExternalModels, { agent: 'claude-code', read: true })),
+          [
+            ['claude-opus-9', 'discovered'],
+            ['claude-haiku-9', 'discovered'],
+          ],
+          'the read plus the extras, then the allow-list: an extra inside the list stays, one outside it goes',
+        )
+      }),
+    20_000,
+  )
+
+  it.live(
+    'when the CLI answers nothing, models is the fallback and only still cuts it',
+    () =>
+      Effect.gen(function* () {
+        const { kernel } = yield* accountsKernel({
+          accounts: {
+            cli: { claude: { binary: '/nonexistent/claude', models: ['claude-opus-9', 'claude-opus-8'], only: ['claude-opus-8'] } },
+            cliTimeoutMs: 1_000,
+            probeOnSelect: false,
+          },
+        })
+        yield* kernel.invoke(accountsAdd, { id: 'claude-1', kind: 'claude' })
+        assert.deepStrictEqual(
+          idsOf(yield* kernel.invoke(agentExternalModels, { agent: 'claude-code', read: true })),
+          [['claude-opus-8', 'configured']],
+          'models ∩ only: an installation list cannot widen what the allow-list blessed',
+        )
       }),
     20_000,
   )

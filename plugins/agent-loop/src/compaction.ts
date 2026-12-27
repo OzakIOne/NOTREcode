@@ -7,6 +7,7 @@ import { assemblePrompt, threadMessages } from './context.ts'
 import type { AgentMode, CompactResult } from './contracts.ts'
 import { callModel, postOnce } from './engine.ts'
 import { type CompactionMarker, Conversation, partKinds, type PruneKeep, type ThreadHistory } from './history.ts'
+import { CompactingFor } from './turn-messages.ts'
 import type { FrozenPrefixes } from './prompt-prefix.ts'
 import type { ResolvedAgent, ResolvedCompaction, ResolvedMemory } from './settings.ts'
 
@@ -181,11 +182,15 @@ export const compactThread = (input: CompactInput) =>
           markerSeq: earlier.seq,
         } satisfies CompactResult
     }
+    const reader = yield* CompactingFor
+    // Asked for outside a turn, it leaves out what the newest step left out.
+    const passed = reader === undefined ? messages.findLast(message => Conversation.stepOf(message) !== undefined) : undefined
     const { prompt } = yield* assemblePrompt({
       threadId: input.threadId,
       agent: input.agent,
       model: input.model,
       messages,
+      ...(passed === undefined ? { reader } : { unread: Conversation.stepOf(passed)?.unread ?? [] }),
       memory: input.memory,
       role: input.role,
       mode: input.mode,
@@ -202,7 +207,8 @@ export const compactThread = (input: CompactInput) =>
 
     const history = prompt.history
     const keep = { headChars: input.settings.pruneHeadChars, tailChars: input.settings.pruneTailChars }
-    const { head, tail } = Conversation.split(history.entries, input.settings.keepRecentTurns)
+    // A summary stands for every message before its end, so it ends before the first one that still waits to be read.
+    const { head, tail } = Conversation.split(history.entries, input.settings.keepRecentTurns, Math.min(Number.POSITIVE_INFINITY, ...prompt.unread))
     // Only results outside the live cached window: pruning one inside it would rewrite the bytes a provider cache holds.
     const window = new Set(Conversation.windowResults(history.entries))
     const newlyPruned = Conversation.largeResults(head, input.settings.pruneMinChars).filter(id => !history.pruned.has(id) && !window.has(id))

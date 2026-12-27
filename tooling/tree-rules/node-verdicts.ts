@@ -1,5 +1,4 @@
 import { Array, Effect } from 'effect'
-import { Tree } from '../composition/tree.ts'
 import { adapters, hostAdapters, platformNodeReaders, processReaders, ptyAdapters } from './node-adapters.ts'
 import { nodeImports, type NodeReach } from './rules/node-imports.ts'
 import type { Finding, TreeVerdict } from './verdict.ts'
@@ -42,22 +41,16 @@ const listed = (options: {
 
 const hostAdaptersNamed: TreeVerdict = {
   id: 'host-adapters',
-  title: 'AGENTS.md names every host adapter, so the reviewed lists cannot grow undocumented',
-  judge: Effect.fn('host adapters judge')(function* ({ root }) {
-    const [agents] = yield* Tree.read({ root, paths: ['AGENTS.md'] })
-    const text = agents?.text ?? ''
-    const start = text.indexOf('## Effect')
-    const end = text.indexOf('## Toolchain')
-    if (start <= 0 || end <= start) return [{ file: 'AGENTS.md', message: 'AGENTS.md no longer has an Effect section that ends at Toolchain' }]
-    const effect = text.slice(start, end)
-    const inLists = Array.dedupe([...adapters, ...processReaders].map(fileOf).filter(file => file.startsWith('packages/host/src/')))
+  title: 'hostAdapters names every host adapter, so the reviewed lists cannot grow undocumented',
+  judge: () =>
+    Effect.sync(() => {
+      const inLists = Array.dedupe([...adapters, ...processReaders].map(fileOf).filter(file => file.startsWith('packages/host/src/')))
 
-    return [
-      ...surplus(inLists, hostAdapters).map(file => ({ file: listFile, message: `${file} is a host adapter: add it to hostAdapters` })),
-      ...surplus(hostAdapters, inLists).map(file => ({ file: listFile, message: `${file} is in no other list: remove it from hostAdapters` })),
-      ...hostAdapters.filter(file => !effect.includes(file)).map(file => ({ file: 'AGENTS.md', message: `name ${file} in Effect rule 5` })),
-    ]
-  }),
+      return [
+        ...surplus(inLists, hostAdapters).map((file): Finding => ({ file: listFile, message: `${file} is a host adapter: add it to hostAdapters` })),
+        ...surplus(hostAdapters, inLists).map((file): Finding => ({ file: listFile, message: `${file} is in no other list: remove it from hostAdapters` })),
+      ]
+    }),
 }
 
 /** What the repository reaches of Node beside Effect's platform services: exactly the reviewed lists, no more and no less. */

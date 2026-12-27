@@ -1,4 +1,5 @@
 import { Connection, KernelClient } from '@notrecode/web-plugin/client'
+import { LiveTrouble } from '@notrecode/web-plugin/live-trouble'
 import { Effect, Option, Queue, Schedule, Stream } from 'effect'
 import { delegationSubagentsWatch, delegationThreadSubagents } from '../contracts.ts'
 
@@ -7,7 +8,7 @@ import { delegationSubagentsWatch, delegationThreadSubagents } from '../contract
  * row's running lines in the thread list, the subagents banner above the composer and the Subagents card (owner
  * 2026-12-20: "can't we just re-use the same data from all these places?"). Each thread's last answer is kept for the
  * page's life, so a view that mounts again draws it at once; every answer any view reads reaches the others
- * (`changes`), so they never disagree; a read that fails keeps the last answer instead of drawing none.
+ * (`changes`), so they never disagree; a read that fails leaves the last answer where it is.
  */
 
 export type ThreadSubagentsAnswer = typeof delegationThreadSubagents.output.Type
@@ -100,17 +101,12 @@ export class ThreadSubagentsSource {
   /** The thread's last answer this page read, if any. */
   static readonly kept = (threadId: string): Option.Option<ThreadSubagentsAnswer> => Option.fromNullishOr(kept.get(threadId))
 
-  /** Reads the thread's subagents and hands the answer to every view; a failed read answers the kept one when there is one. */
+  /** The trouble every read of the thread's subagents on this page shares: its turns' footers, the banner and the card. */
+  static readonly trouble = (threadId: string) => LiveTrouble.of(`subagents ${threadId}`)
+
+  /** Reads the thread's subagents and hands the answer to every view; after a failed read each view keeps what it draws. */
   static readonly read = (threadId: string) =>
-    KernelClient.use(client => client.invoke(delegationThreadSubagents, { threadId })).pipe(
-      Effect.tap(answer => Effect.sync(() => publish(threadId, answer))),
-      Effect.catch(error =>
-        Option.match(ThreadSubagentsSource.kept(threadId), {
-          onNone: () => Effect.fail(error),
-          onSome: Effect.succeed,
-        }),
-      ),
-    )
+    KernelClient.use(client => client.invoke(delegationThreadSubagents, { threadId })).pipe(Effect.tap(answer => Effect.sync(() => publish(threadId, answer))))
 
   /** Every answer any view reads for the thread from now on. */
   static readonly changes = (threadId: string): Stream.Stream<ThreadSubagentsAnswer> =>

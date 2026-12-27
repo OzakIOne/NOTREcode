@@ -51,6 +51,20 @@ describe('open lines: the rules', () => {
     assert.isFalse(OpenLinesRules.isDropped(drops, 5, 'f'.repeat(40)))
   })
 
+  it('settles a withdrawn line only when nothing waits for its commits and a comparison began after it', () => {
+    const at = '2026-12-24 10:00:00'
+    const compared = LedgerFormat.seconds(at) + 600
+    const rows = [1, 2, 3, 4, 5, 9].map(seq => ({ seq, at, branch: `l-${String(seq)}`, state: seq === 5 ? ('refused' as const) : ('cancelled' as const) }))
+    const [carried] = kept(2).commits
+    const lines = [kept(1), { ...kept(2), commits: [{ ...carried, sha: '2'.repeat(40), title: 'feat: 2', carriedBy: 8 }] }, { ...kept(3), commits: [] }]
+    const settled = (input: { readonly comparedAt?: number; readonly drops?: ReadonlyArray<{ readonly seq: number; readonly commit: null }> } = {}) =>
+      OpenLinesRules.settled({ rows, found: { through: 8, lines }, comparedAt: input.comparedAt ?? compared, drops: input.drops ?? [] }).map(row => row.branch)
+    // 1 is on hold, the commits of 3 are not known, 5 was refused and 9 came after the comparison.
+    assert.deepStrictEqual(settled(), ['l-2', 'l-4'])
+    assert.deepStrictEqual(settled({ drops: [{ seq: 1, commit: null }] }), ['l-1', 'l-2', 'l-4'])
+    assert.deepStrictEqual(settled({ comparedAt: compared - 1 }), [])
+  })
+
   it('names a thread by its full id, or by eight characters only one full id of the ledger starts with', () => {
     const lines = OpenLinesRules.lines([
       event(1, 'l-a', 'queued', `by=thread-${threadA}`),

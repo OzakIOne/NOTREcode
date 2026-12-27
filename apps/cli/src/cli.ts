@@ -413,7 +413,9 @@ const plugins = (generated: Generated) =>
             id: Argument.String('id').pipe(Argument.withDescription('History entry id from `notre plugins history`, as it prints it (`#4`) or bare (`4`).')),
             restoreFiles: Flag.Boolean('restore-files').pipe(
               Flag.withDefault(false),
-              Flag.withDescription('Overwrite the plugin files on disk with that version (needed after a restart).'),
+              Flag.withDescription(
+                'Overwrite the plugin files, and the helper files they import under plugins.imports closure, with that version (needed after a restart unless it is closure).',
+              ),
             ),
             ...remoteFlags,
           },

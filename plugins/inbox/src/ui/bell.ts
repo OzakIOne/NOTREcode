@@ -324,10 +324,17 @@ type Model = typeof Model.Type
 const Def = Html.component({ name: 'InboxBell', model: Model, message: BellMessage, events: IslandEvents })
 type BellH = Html.H<BellMessage>
 
-/** The step a row's press takes instead of opening its thread, in the words of its button: a Settings section, or a thread's model picker. */
+/**
+ * The step a row's press takes instead of opening its thread, in the words of its button: a Settings section, a question's
+ * visual review (which opens over that thread, `page.agentloop.review.open`), or a thread's model picker.
+ */
 const stepOf = (item: InboxItem) =>
   item.answers?.find(
-    answer => answer.primary && (answer.command === 'page.settings.section' || (answer.command === 'page.thread.open' && answer.input['picker'] === true)),
+    answer =>
+      answer.primary &&
+      (answer.command === 'page.settings.section' ||
+        answer.command === 'page.agentloop.review.open' ||
+        (answer.command === 'page.thread.open' && answer.input['picker'] === true)),
   )
 
 const firstSentence = (text: string): string => text.split(/(?<=[.?!])\s/u, 1)[0] ?? text

@@ -284,7 +284,8 @@ describe('a half-answered form', () => {
       assert.deepStrictEqual([drawn(page), choiceOf(page), fieldOf(page)?.value], [0, 'true', 'neither'])
       page.seen.failing = false
       yield* page.change
-      yield* PageTime.pass(1_000)
+      // The failed read is tried again after 2 s; a change does not hurry it.
+      yield* PageTime.pass(3_000)
       assert.strictEqual(drawn(page), 2)
     }).pipe(Effect.scoped),
   )

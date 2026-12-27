@@ -18,12 +18,13 @@ Recorded output: [web-fetch](../../plugins/web-tools/artifacts/web-fetch.txt),
 
 ## Operations
 
-| Operation           | What it does                                                                                                                                 |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `web.fetch`         | One http(s) URL → `markdown` (default), `text` or `raw`, with `title`, `finalUrl`, `redirects`, `cache` and `untrusted: true`                |
-| `web.search`        | Normalized hits (`title`, `url`, `snippet`, `publishedAt`) from the first configured provider that answers; `skipped` says why others failed |
-| `web.providers`     | The provider registry, in the order `web.search` tries it; also the seam providers register through                                          |
-| `web.provider.<id>` | One per configured built-in provider; internal (exposed as `Internal`), called by `web.search` through the kernel                            |
+| Operation           | What it does                                                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web.fetch`         | One http(s) URL → `markdown` (default), `text` or `raw`, with `title`, `finalUrl`, `redirects`, `cache` and `untrusted: true`                                 |
+| `web.search`        | Normalized hits (`title`, `url`, `snippet`, `publishedAt`) from the first configured provider that answers; `skipped` says why others failed                  |
+| `web.providers`     | The provider registry, in the order `web.search` tries it; also the seam providers register through                                                           |
+| `web.request`       | One guarded GET for other plugins: status, address, `Link` header and bytes as they came, nothing cached or sent beside `accept` and the user agent; internal |
+| `web.provider.<id>` | One per configured built-in provider; internal (exposed as `Internal`), called by `web.search` through the kernel                                             |
 
 ## Configuration (`plugins.builtin.web-tools.config`)
 
@@ -57,6 +58,10 @@ unless `secrets` in `config.json` maps the alias elsewhere. They are resolved se
    `<article>`, else `<body>`; `nav`, `aside`, `footer`, `form`, scripts, styles and hidden nodes are dropped. Same bytes,
    same text. opencode's streaming `htmlparser2` converter (`packages/core/src/tool/html-markdown.ts`) was the reference;
    Claude Code's WebFetch summarizes through a model, which we reject here (tokens, non-determinism).
+   We keep our own because it loses less on 17 saved real pages (measured 2026-12-26): all 509 code blocks and 911 of 913
+   table rows in 20 ms a page, against 298 and 848 in 74 ms for turndown with its table plugin, and 445 and 832 in 98 ms
+   for rehype-remark. Turndown reaches every code block only with a rule of our own, and in return keeps links that have
+   no text, such as numbered references, which ours drops.
 2. **The SSRF guard checks every hop.** Redirects are followed by hand (`redirect: 'manual'`), each URL is checked before
    connecting: IP literals are classified with `effect/net` (`NetAddress`, `IpNetwork`): loopback, RFC 1918, unique-local,
    link-local (cloud metadata), CGNAT, multicast, unspecified, reserved and IPv4-mapped forms are refused; names are
@@ -69,6 +74,8 @@ unless `secrets` in `config.json` maps the alias elsewhere. They are resolved se
    socket only with an address the guard approved, failing closed otherwise. The URL keeps the host name, so the `Host`
    header and TLS SNI stay the checked name and the certificate is validated against it. A host with no resolver
    (Workers) exposes no connect-time hook, so it keeps the guard-then-fetch order and resolves the name twice.
+   **A site gets no id of our traces.** Effect's HTTP client adds `b3` and `traceparent` to every request; fetching a page
+   turns that off on every hop. The search providers' own API calls still send them.
 3. **Truncate, do not fail, on size.** The body is read up to `maxBytes` and the transfer is aborted; the content is cut
    at `maxChars`; `truncated` says so. A page slightly over the cap is still useful to an agent.
 4. **Cache by correctness.** In-memory LRU keyed by URL (fragment dropped), bounded by entries. Within `cacheSeconds` a

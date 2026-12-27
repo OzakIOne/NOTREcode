@@ -1,3 +1,11 @@
+---
+work: plan
+id: r4agg4zz
+workstream: rcjhw814
+short: Guards
+audience: internal
+---
+
 # Deterministic guards: standing orders the code keeps, not the model
 
 Status: `CANDIDATE`, 2026-12-21. Plan only, nothing built. Owner ask, 2026-12-21: "we need more deterministic checks
@@ -349,7 +357,7 @@ The line for a run slot (orchestrator, 2026-12-23, `DECIDED`):
    its conversation, where "Working" stood before.
 3. The line is the installation's: turns driven by another process on the same home stand in it too (`run_line`), and a
    server that is gone loses its places after 10 s.
-4. A turn in line is not at work. The bar ("20 at work · 7 in line"), the list's numbers and a parent's words about its
+4. A turn in line is not running. The bar ("20 running · 7 in line"), the list's numbers and a parent's words about its
    subagents read one operation, `threads.counts` (`working`, `inLine`, `waiting`, the same per parent in `subagents`);
    it says this server's numbers, with each paired server's named beside them (`elsewhere`), never summed.
 5. The look passed the visual council in round 2 (Opus 7, Astra 9, Flash 8; round 1 was 5, 7, 6):
@@ -357,4 +365,49 @@ The line for a run slot (orchestrator, 2026-12-23, `DECIDED`):
    from seconds to days, so a number would be a guess.
 
 - [x] A turn driven by another process on the same home (a terminal, the daemon) stands in the same line for a run slot. Drop this item if the plan "terminal joins the live server" (`j4t7kx2m`) lands and no other process drives turns — done 2026-12-24: main holds `8897a1d2fb59` and `9735e318a610` ^s7tq2wxn
-- [ ] The thread list says the same as the slot line: Running's header and a folded parent read `threads.counts`, and a subagent row cuts its title before its state ("Waiti…"). After thread 12556da8's row change is final (asks ae43hp24, cb1z5n51) ^w4nq8rtc
+- [x] The thread list says the same as the slot line: Running's header ("2 · 3 in line · 1 on build-box") and a folded parent ("1 running · 2 in line · 1 waiting") read `threads.counts`; a compact row in line says "5 ahead" where its age stands, so its title is cut before its place (asks ae43hp24, cb1z5n51) — done 2026-12-24 ^w4nq8rtc
+- [x] A thread that only waits leaves Running, in the list and in its counts, and says what it waits for. With it: a parent whose own turn ended, with no wake, and whose subagents all stand in line stands with them, not under Earlier; today Running's header counts those subagents while their parent is elsewhere (review of `^w4nq8rtc`, 2026-12-24) — done 2026-12-26: the group Waiting, `plugins/threads/test/thread-sections.test.ts` ("a thread that only waits leaves Active") ^h6vk2mzt
+- [ ] An optional time limit on one subagent, set when it is created or later, off by default (owner, 2026-12-23, ask 7ckyd2b4: "an optional time limit could be set at creation time or later on"). Time in line and waiting count; at the limit its turn stops, its work is kept and its parent is told. `runs` already has `timeout_millis` and `deadline_at`. Starts after the group Waiting is on main ^tmbmt4kd
+- [ ] **WAITS FOR THE OWNER** Should a thread whose usage limit resets by itself stand under Waiting instead of Needs you? Two of three seats said yes on 2026-12-26; it stays under Needs you until they answer ^qtawt5rs
+- [ ] No pattern a person or an agent writes can hold up the server. The first line is done (2026-12-26): triggers, guards, plan steps and the `mcp` tool search match with `re2js`, in time that grows with the text only (`packages/kernel/src/pattern.ts`). Left: the readers named below, each on the same helper. Not urgent: it starts when the orchestrator gives the next slot (orchestrator, 2026-12-24) ^r3gxsw7k
+  - Left: a trigger source's `match`, `policies` rules, agent presets, external hook matchers, eval scorers, federation redaction, and a slot's `when` in the page.
+  - Rule for each: a guard, a policy or a tool rule whose pattern is refused or cannot run never lets the call through; it refuses or asks a person, with the reason. One planted test per kind.
+  - `fs.grep` keeps its separate process and its time limit.
+  - What a writer notices: looking ahead or behind, repeating an earlier group and long property names (`\p{Letter}`) are refused with what to write instead. `.` also matches a carriage return and U+2028. `(?i)` works.
+  - A refused pattern in a saved trigger or guard decides nothing, `not: true` included; before, an unreadable one read as "does not match", which `not: true` turned into a hit.
+  - Live server, 2026-12-26: 4 saved triggers and no guard have a pattern; none is refused. Why this engine: [plans/15](../15-inspiration.md).
+- [x] Landing waits that ask at the same moment where their change stands share one git run with a fresh answer. After the start of 833ce699026e on 2026-12-24 each wait ran its own: 37 runs in 11 minutes, the slowest cut at 60 s. Build on de2fce13's change of `landed-elsewhere.ts` (owner ask 7ckyd2b4) — done 2026-12-26: main holds `3759ccd3e58` ^gr3h7npw
+- [x] A run trigger that named a state a run can leave (`running`, `waitingApproval`) fired for a past one: the source reads the run's history from its start. 24 Dec: trg_f7b139ad waited for run e50c2784 to go back to `running` and fired at once, while the run stood in `waitingApproval`. A state from before the trigger was made now counts only while the run still stands in it. Proof: `plugins/triggers/test/run-past-state.test.ts`. ^rnstate7
+- [x] A one-time landing trigger whose filter drops the last verdict waits for ever: `where data.verdict in [pushed, refused]` lets `cancelled` and `unqueued` pass unseen (24 Dec: trg_30ba8abe, trg_66c3753f). A final verdict the filter drops ends the trigger and wakes its thread with that reason; creating one says which endings it leaves out. Ask 7ckyd2b4 — done 2026-12-26: main holds `31f70047d51` ^wf7dr9pk
+
+## Restarting a finished subagent on its last words (measured 2026-12-26)
+
+`delegation.handbackAdvice` reads the last answer of a completed subagent (a regex, then `decide.ask`) and restarts the
+subagent once when it seems to have handed its task back. Between 20 and 26 December it read 369 endings and restarted
+99. Of the 92 restarted endings that could be read by hand, 2 were true stops, 51 were waiting for something (24 of the
+92 had an armed wake) and 27 were done. The regex alone was right on 0 of 9. None of a sample of 74 endings it left alone
+was a stop. One reader, not blind, labelled them; whether a restart still did useful work was not measured. The council
+(three seats, median 8 out of 10) preferred to switch it off and keep a record. `DECIDED` by the owner on 2026-12-26
+(question da40708b), replacing their default of 2026-12-20: a subagent is started again only when it stopped without an
+answer. `stopped` is the default of `delegation.handbackAdvice`; `decide` brings the reading of the last words back.
+
+A rule without a model was then replayed over the same records (2026-12-26), as they stood at each ending:
+
+| Rule                                                                      | Needless restarts, of the 92 | Real stops caught, of the 4 known | Restarts among the 270 left alone |
+| ------------------------------------------------------------------------- | ---------------------------- | --------------------------------- | --------------------------------- |
+| Today: regex, then Jev                                                    | 90                           | 2                                 | 0                                 |
+| Nothing can wake it (no trigger, background command or child)             | 49                           | 3                                 | 249                               |
+| The same, and it neither mailed its parent that turn nor marked an ask built | 35                        | 3                                 | 223                               |
+| Nothing can wake it, and its turn ended on a tool call, without an answer | 0                            | 3                                 | 2, both real stops                |
+
+No record says "done", so "nothing can wake it" alone restarts finished subagents too. The last rule was found while
+looking at these cases and rests on 3 stops, so it still has to prove itself on new ones. It misses the stop that ended
+in a sentence ("… and hand over") with a trigger armed. The 2 stops it adds were missed by today's check, which skips an
+ending without text. Of the 51 waiting subagents 40 had a trigger, a command or a child; 11 had nothing recorded.
+
+- [ ] Look at the restart rule again after about 20 real stops, a small local classifier included. For that, record for each completed subagent its armed wakes and live jobs, how its text ends and whether someone had to rescue it later. Restarts on the last words are off by default since hc3rvn7t. A classifier of our own was trained on 2026-12-26 and missed the bar, with one real stop to test it on (SM3 in [plans/15](../15-inspiration.md)); this record is what would give them. From ask yg47yzaz ^hb7stp4r
+- [ ] A subagent that ends its turn with an armed wake is reported to its parent as waiting, not as finished; and count how many wait with nothing recorded that would wake them. Found under yg47yzaz; starts with hb7stp4r, which records the same facts ^hb4wkq2n
+- [ ] Say in Settings › Decide that Jev, an outside service, receives each subagent's task and last answer when `delegation.handbackAdvice` is set to `decide`. Less urgent since hc3rvn7t: by default nothing is sent. Found under yg47yzaz ^hb9jevp3
+- [x] Restart a completed subagent once when its turn ended on a tool call without an answer and nothing can wake it; no text is read. Asked for by the orchestrator (mail cba6d260) under yg47yzaz. Built as the value `stopped` of `delegation.handbackAdvice` and made the default on the owner's answer (question da40708b, 2026-12-26); landed the same day (`209ae34e88c`) ^hc3rvn7t
+- [ ] Low priority, no recorded case since 24 December: a background command that runs past the watch limit (`claudeBackgroundPinMs`, 4 hours) ends its watch silently, its subagent counts as finished, the command is then stopped and nobody is told; read from the code, not tried. ^hd5pnw2k
+      Possible repair: tell the agent once at the limit. An earlier version of this row said 30 minutes, which was the limit until `965842e0000f` raised it on 24 December, and counted 2 commands as stopped by a restart; the one after that change had already been stopped about 27 minutes before its restart. Found under yg47yzaz

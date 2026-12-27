@@ -23,6 +23,12 @@ const boot = (plugins: ReadonlyArray<ReturnType<typeof federationStandIn>> = [])
 /** The refusal's reason, or the tag of any other failure, so a wrong failure shows in the assertion. */
 const refusalOf = (error: { readonly _tag: string }) => (error instanceof KillRefused ? error.reason : error._tag)
 
+/** Someone acting for a person, who is not that person. */
+const asRelayed = Effect.provideService(CurrentInvocation, {
+  participant: { id: 'bob', kind: 'human', onBehalfOf: { id: 'alice', kind: 'human' } },
+  scope: {},
+  correlationId: 'relayed',
+})
 const asAgent = Effect.provideService(CurrentInvocation, {
   participant: { id: 'agent-1', kind: 'agent' },
   scope: {},
@@ -417,6 +423,8 @@ describe('host-monitor', () => {
 
       const agent = yield* kernel.invoke(hostKill, { pid, confirm: true }).pipe(asAgent, Effect.flip, Effect.map(refusalOf))
       assert.strictEqual(agent, 'not-a-person')
+      const relayed = yield* kernel.invoke(hostKill, { pid, confirm: true }).pipe(asRelayed, Effect.flip, Effect.map(refusalOf))
+      assert.strictEqual(relayed, 'not-a-person')
       const server = yield* kernel.invoke(hostKill, { pid: selfPid, confirm: true }).pipe(Effect.flip, Effect.map(refusalOf))
       assert.strictEqual(server, 'protected')
       const launchd = yield* kernel.invoke(hostKill, { pid: 1, confirm: true }).pipe(Effect.flip, Effect.map(refusalOf))
@@ -522,6 +530,9 @@ describe('host-monitor', () => {
           const agentError = yield* kernel.invoke(hostEndSurplus, { command: probeName, confirm: true }).pipe(asAgent, Effect.flip)
           assert.isTrue(agentError instanceof SurplusRefused)
           if (agentError instanceof SurplusRefused) assert.strictEqual(agentError.reason, 'not-a-person')
+          const relayedError = yield* kernel.invoke(hostEndSurplus, { command: probeName, confirm: true }).pipe(asRelayed, Effect.flip)
+          assert.isTrue(relayedError instanceof SurplusRefused)
+          if (relayedError instanceof SurplusRefused) assert.strictEqual(relayedError.reason, 'not-a-person')
 
           const ended = yield* kernel.invoke(hostEndSurplus, { command: probeName, confirm: true })
           assert.deepStrictEqual(ended.ended, [{ pid: expectedSurplus, name: probeName }])

@@ -1,5 +1,5 @@
 import { Codecs } from '@notrecode/kernel/codecs'
-import { InvalidInput, type InvokeError, type OperationFailed, type WireError } from '@notrecode/kernel/errors'
+import { InvalidInput, type InvokeError, type OperationFailed, type ResolutionError, type WireError } from '@notrecode/kernel/errors'
 import { errorHints } from '@notrecode/kernel/hints'
 import { type Participant } from '@notrecode/kernel/invocation'
 import { type GenerationInfo, type PinRef } from '@notrecode/kernel/kernel-service'
@@ -26,7 +26,7 @@ import {
 } from 'effect'
 import { Socket } from 'effect/socket'
 import type { ContractDrift } from './contract-documents.ts'
-import { ContractCompiler, contractFingerprint, type LoadCode } from './contracts.ts'
+import { ContractCompiler, ContractFingerprint, type LoadCode } from './contracts.ts'
 import { Disconnected, ProtocolError, Unauthenticated } from './errors.ts'
 import type { Departure, MakeReadLine, ReadLine } from './read-line.ts'
 import { Reconnect } from './reconnect.ts'
@@ -467,6 +467,12 @@ export const encodedOperation = <K extends UnaryKind | StreamKind>(id: string, k
   return operation
 }
 
+/** The stand-ins `encodedOperation` made. */
+export class EncodedOperations {
+  /** Whether `operation` is one of them: a call by id, of an operation the caller does not import. */
+  static readonly has = (operation: AnyOperation): boolean => encodedOperations.has(operation)
+}
+
 const utf8 = new TextEncoder()
 
 const frameTooLarge = (options: { readonly operation: string; readonly bytes: number; readonly limit: number }) =>
@@ -606,7 +612,7 @@ export const connect = Effect.fn('client connect')(function* (
     return Effect.flatMap(
       Effect.mapError(contractsReady, () => contractsMissing(connection, operation)),
       code =>
-        Effect.map(contractFingerprint(operation), local =>
+        Effect.map(ContractFingerprint.of(operation, connection.version), local =>
           local === remote ? undefined : new code.ContractDrift({ operation: operation.id, local, remote }),
         ),
     )
@@ -1083,6 +1089,19 @@ export const connect = Effect.fn('client connect')(function* (
     for (const [key, asked] of asking) if (named(patterns, key) && holds(asked.input, where)) asked.outdated = true
   }
 
+  // The reads and watches this server said it does not have, each with the generation that said so: only a new one can
+  // add them, so the next view that asks (a page asks each thread for its rights) is refused here.
+  const absent = new Map<string, { readonly error: ResolutionError; readonly generation: GenerationInfo }>()
+  const refusedIn = (generationIn: GenerationInfo | undefined, operation: string) => {
+    const refused = absent.get(operation)
+    return refused !== undefined && refused.generation === generationIn ? refused.error : undefined
+  }
+  const rememberAbsent = (generationIn: GenerationInfo | undefined, operation: string) => (error: ResolutionError) =>
+    Effect.sync(() => {
+      if (error.kind === 'UnknownOperation' && error.operationId === operation && generationIn !== undefined)
+        absent.set(operation, { error, generation: generationIn })
+    })
+
   // A read shared with every identical one in flight, or answered from `answers` while younger than `maxAge` (a
   // catalog: while read in the current generation), or, with `keep`, until an `invalidate` names its operation.
   const read = (options: {
@@ -1094,7 +1113,10 @@ export const connect = Effect.fn('client connect')(function* (
     Effect.gen(function* () {
       const key = sharingKey(options.operation, options.input)
       // `setGeneration` keeps the same object while the generation holds, so identity says whether it changed.
-      const catalogIn = isCatalog(options.operation) ? yield* SubscriptionRef.get(generation) : undefined
+      const generationIn = yield* SubscriptionRef.get(generation)
+      const refused = refusedIn(generationIn, options.operation)
+      if (refused !== undefined) return yield* refused
+      const catalogIn = isCatalog(options.operation) ? generationIn : undefined
       const answered = answers.get(key)
       // Fresh: a read asked to keep (until an `invalidate` or a recognition names it), a catalog's in this generation, or
       // younger than `maxAge`. A stale answer's `at` is -Infinity, so it is never fresh.
@@ -1107,7 +1129,10 @@ export const connect = Effect.fn('client connect')(function* (
         const sent = writes
         const asked: Asked = { input: options.input, outdated: false }
         asking.set(key, asked)
-        const output = yield* options.run.pipe(Effect.ensuring(Effect.sync(() => asking.get(key) === asked && asking.delete(key))))
+        const output = yield* options.run.pipe(
+          Effect.tapErrorTag('ResolutionError', rememberAbsent(generationIn, options.operation)),
+          Effect.ensuring(Effect.sync(() => asking.get(key) === asked && asking.delete(key))),
+        )
         // SAFETY: a frame's output is the server's own JSON encoding of the result (`frame.output` above), decoded after this.
         const value = output as Schema.Json
         // A read that lost a write cannot come back fresh.
@@ -1393,7 +1418,13 @@ export const connect = Effect.fn('client connect')(function* (
                 Effect.mapError(invalidInput(operation.id)),
               )
 
-        const source = subscribe(operation, begun, requestOptions)
+        const generationIn = yield* SubscriptionRef.get(generation)
+        const refused = refusedIn(generationIn, operation.id)
+        if (refused !== undefined) return Stream.fail(refused)
+        const absence = rememberAbsent(generationIn, operation.id)
+        const source = subscribe(operation, begun, requestOptions).pipe(
+          Stream.tapError(error => (error._tag === 'ResolutionError' ? absence(error) : Effect.void)),
+        )
         const shareable =
           operation.kind === 'subscription' &&
           requestOptions?.correlationId === undefined &&
@@ -1407,6 +1438,7 @@ export const connect = Effect.fn('client connect')(function* (
         const linger = requestOptions?.linger
         const late = follow === undefined && requestOptions?.follow?.late === true
         const shared = join({ requests: feeds, key, source, replay, rendezvous: true, follow, late })
+
         // A lingering view reads the shared request through its own lingering one, which parks what the view misses.
         return (
           !shareable

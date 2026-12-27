@@ -20,7 +20,7 @@ export const PickedRoute = Schema.Struct({
 })
 export type PickedRoute = typeof PickedRoute.Type
 
-/** Where a route is kept: one thread's own pick, or what every thread with no pick of its own starts on. */
+/** Where a route is kept: one thread's own pick, or what every new thread with no pick of its own starts on. */
 export const RouteTarget = Schema.Union([Schema.TaggedStruct('Thread', { thread: Schema.NonEmptyString }), Schema.TaggedStruct('Installation', {})])
 export type RouteTarget = typeof RouteTarget.Type
 
@@ -39,7 +39,8 @@ export const modelsRouteGet = defineOperation({
   id: 'models.route.get',
   kind: 'query',
   exposure: ['ui'],
-  description: "The model route a thread runs on (its own pick, else the installation's), or what threads with no pick start on; null when none is set.",
+  description:
+    "The model route a thread's next turn runs on (its own pick, else its agent's model, else the model it last answered on while that may still run, else the installation's), or what threads with no pick start on; null when none is set.",
   input: Schema.Struct({ target: RouteTarget }),
   output: Schema.NullOr(PickedRoute),
   error: ModelSettingFailed,

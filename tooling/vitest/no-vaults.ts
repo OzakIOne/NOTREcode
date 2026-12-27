@@ -3,7 +3,8 @@
  * `secret-vaults` on asks every vault CLI it finds on `PATH` whether it is unlocked, and on a fleet host that woke the
  * owner's own 1Password and Bitwarden. `no-vaults/` holds a program of each of those names that refuses, and
  * `vitest.config.ts` puts it first on `PATH` before any worker or child starts. A test that needs a vault puts its fake in
- * front, as it always did. `plugins/secret-vaults/test/host-vaults.test.ts` fails when a vault has no stand-in here.
+ * front, as it always did. `tailscale` stands there too: it names this machine and every other one of its owner, and a page
+ * that lists them ends up in a picture. `plugins/secret-vaults/test/host-vaults.test.ts` fails when a vault has no stand-in here.
  */
 const folder = [import.meta.dirname ?? '.', 'no-vaults'].join('/')
 

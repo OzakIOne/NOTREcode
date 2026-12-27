@@ -1,4 +1,4 @@
-import { redactText } from '@notrecode/runtime-contracts/text'
+import { redactText } from '@notrecode/runtime-contracts/redaction'
 import type { DiffLine, ExcerptLine, TestFailure, TestFileResult, TestSummary } from './contracts.ts'
 import { maxDiffLines, maxExcerptLines, maxFileResults, maxLineChars } from './contracts.ts'
 

@@ -4,6 +4,7 @@ import { callerRootedAtOwner, CurrentInvocation } from '@notrecode/kernel/invoca
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
+import { callerDecides } from '@notrecode/runtime-contracts/person-only'
 import { secretBackends, secretsBackendNames, secretsLookup, secretsRemove, secretsReveal, secretsSet } from '@notrecode/runtime-contracts/secret-backends'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { Effect, Option, Schema } from 'effect'
@@ -156,14 +157,13 @@ const storeOf = (kernel: KernelShape, alias: string) =>
     Effect.catchTag('SecretBackendFailure', () => Effect.succeed(null)),
   )
 
-/** Participant kinds that are not a person: none of them may see a value, whoever they act for. */
-const nonPersonKinds: ReadonlySet<string> = new Set(['agent', 'automation', 'bot', 'webhook', 'worker', 'service'])
-
 /** Reveal's guard: a person, and the installation's owner (their own credential, or the person at this machine). */
 const ownerPersonOnly = Effect.gen(function* () {
   const participant = (yield* CurrentInvocation).participant
-  if (nonPersonKinds.has(participant.kind))
-    return Verdict.deny(`${participant.kind} ${participant.id} cannot reveal a secret; only the installation's owner can, from Settings › Secrets`)
+  if (!(yield* callerDecides))
+    return Verdict.deny(
+      `${participant.kind} ${participant.id} cannot reveal a secret; only the installation's owner can, from Settings › Secrets: ask them with a question`,
+    )
   if (!(yield* callerRootedAtOwner))
     return Verdict.deny("only the installation's owner can reveal a secret; open Settings › Secrets on the owner's own page (`notre web`)")
 

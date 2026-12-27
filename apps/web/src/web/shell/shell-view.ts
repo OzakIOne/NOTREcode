@@ -1,10 +1,10 @@
 import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { type Panel, Layouts, Rails } from '@notrecode/runtime-contracts/layout'
-import { LayoutMessage } from '@notrecode/docklayout/ui/model'
 import { pagePart } from '@notrecode/web-plugin/page-part'
+import { HintActions } from '@notrecode/web-plugin/hint-actions'
 import { SettingsGroups } from '@notrecode/web-plugin/settings-groups'
-import type { LayoutH, makeLayoutView } from '@notrecode/docklayout/ui/view'
+import { railTileCategories, type LayoutH, type makeLayoutView } from '@notrecode/docklayout/ui/view'
 import { ModelChanges } from '@notrecode/threads/model-changes'
 import { contextPlace } from '@notrecode/threads/header-measures'
 import { Match, Option, Schema } from 'effect'
@@ -18,13 +18,15 @@ import { EmptyActions } from '../empty-actions.ts'
 import { scopedId, withIdScope } from '@notrecode/web-plugin/id-scope'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import type { KernelClient } from '../kernel-client.ts'
+import { ColumnHandle } from '@notrecode/web-plugin/column-handle'
+import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { viewer } from '@notrecode/web-plugin/viewer'
 import { maxPending } from '@notrecode/threads/web/attachments'
 import { connectionNotice } from '../views/connection-notice.ts'
 import type { PaletteContext } from '../views/palette.ts'
-import { ConfigChild, ShortcutsChild, SyncInspectorChild } from './children.ts'
+import { ConfigChild, ShortcutsChild, SideChatBarChild, SyncInspectorChild } from './children.ts'
 import { type CommandItem, ShellChrome, shellStyles } from './chrome.ts'
-import { SettingsDialogMessage, ShortcutsMessage } from './chrome-parts.ts'
+import { IslandHostMessage, SettingsDialogMessage, ShortcutsMessage } from './chrome-parts.ts'
 import { PanelBadgeCounts } from './panel-badges.ts'
 import { RailOrganize } from './rail-organize.ts'
 import { RailFolderIcons } from './rail-folder-icons.ts'
@@ -34,14 +36,16 @@ import { PanelPage } from './panel-page.ts'
 import { SettingsSectionsPart } from '@notrecode/web-plugin/settings-sections-part'
 import { StatusItems } from './status-items.ts'
 import { TabMenu } from './tab-menu.ts'
+import { type OpenSideChat, SideChatColumnStore, SideChatKey, sideChatLabel, sideChatPlugin, sideChatWidth } from './side-chat-state.ts'
 import { type ShellBodyRequirements, ShellLayout, type ShellRegistry, shellKinds, shellSlots, slotBudget } from './shell-layout.ts'
 import { HistoryMenu } from './history-menu.ts'
-import { ShellMessage, type ShellModel } from './shell-model.ts'
+import { LayoutMessage, ShellMessage, type ShellModel } from './shell-model.ts'
 import { pageCommandId } from '@notrecode/web-plugin/palette-command'
 import { threadLaunchers } from '@notrecode/web-plugin/thread-launchers'
 import { PanelActions } from './panel-actions.ts'
 import { ShellRead } from './shell-read.ts'
 import { PhoneNav } from './phone-nav.ts'
+import { PhonePlaces, resolvePhonePlaces } from './phone-places.ts'
 import { quickActionItems } from './quick-actions.ts'
 import type { ShellActions } from './shell-update.ts'
 import { toastView } from './shell-toast.ts'
@@ -54,6 +58,80 @@ import { ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 
 /** The thread header's panel icons: a quiet group before the ⋯; a phone's header folds them (the palette opens each). */
 const launcherStyles = { strip: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.25, phone: { display: 'none' } }) }
+
+/**
+ * A thread tab: the thread, and its side chat in a column at its end while one is open. Where both would be cramped the
+ * side chat takes the whole tab, and the thread under it is hidden from the keyboard and from screen readers too.
+ */
+const splitStyles = {
+  split: css.class({ position: 'relative', display: 'flex', width: '100%', height: '100%', minWidth: 0, minHeight: 0, containerType: 'inline-size' }),
+  main: css.class({ flex: '1 1 0px', minWidth: 0, minHeight: 0, height: '100%' }),
+  covered: css.class({ '@container (inline-size < 768px)': { visibility: 'hidden' } }),
+  side: css.class({
+    position: 'relative',
+    flex: 'none',
+    minWidth: 0,
+    minHeight: 0,
+    height: '100%',
+    width: 'var(--side-chat-width)',
+    maxWidth: 'calc(100% - 28rem)',
+    borderLeftWidth: '1px',
+    borderLeftStyle: 'solid',
+    borderLeftColor: 'border',
+    backgroundColor: 'bg',
+    '@container (inline-size < 768px)': { position: 'absolute', inset: 0, width: '100%', maxWidth: '100%', borderLeftWidth: 0 },
+  }),
+  edge: css.class({
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: '12px',
+    zIndex: 2,
+    overflow: 'hidden',
+    // The handle's line belongs on the column's own border.
+    '& [data-part="column-line"]': { left: 0 },
+    '@container (inline-size < 768px)': { display: 'none' },
+  }),
+  shared: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    // It stays in sight over the shared messages, however far down they are read: the way to hide them is here.
+    position: 'sticky',
+    top: 0,
+    zIndex: 1,
+    paddingTop: 1,
+    paddingBottom: 1.5,
+    backgroundColor: 'bg',
+    fontSize: 'xs',
+    color: 'fg-muted',
+  }),
+  sharedRow: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', columnGap: 1.5 }),
+  /** The line that makes the row an edge, as the one where the side chat starts is. */
+  sharedRule: css.class({ flex: '1 1 12px', height: '1px', backgroundColor: 'border' }),
+  back: css.class({ width: '16px', height: '16px' }),
+  link: css.class({
+    padding: 0,
+    border: 0,
+    backgroundColor: 'transparent',
+    font: 'inherit',
+    fontSize: 'xs',
+    color: 'accent',
+    cursor: 'pointer',
+    _hover: { textDecoration: 'underline' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    phone: { minHeight: '44px' },
+  }),
+}
+
+/** The time of day a side chat was made, with its date once that is another day. */
+const clockOf = (at: number): string => {
+  const made = new Date(at)
+  const time = made.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return made.toDateString() === new Date(WallClock.currentTimeMillis()).toDateString()
+    ? time
+    : `${made.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`
+}
 
 /** A launcher's icon: the mask class the registry resolved from its view's icon, else the generic tab mask. */
 const launcherIcon = (mask: string | undefined) => mask ?? iconMasks.tab
@@ -134,6 +212,12 @@ export interface ShellViewOptions {
 export const makeShellView = (options: ShellViewOptions) => {
   const { registry, layoutView } = options
 
+  /**
+   * The phone's Search screen (`web.searchOpensIn: 'screen'`): its own chunk, loaded on the first open as the palette
+   * body is, made over the shell's own layout view so its tiles are docklayout's own.
+   */
+  const SearchScreenChild = pagePart('SearchScreen', () => import('./search-screen.ts').then(module => module.makeSearchScreen({ layoutView })))
+
   /** A slot's items, drawn by the layout (`contributeUi`); a slot nothing fills draws nothing. */
   const filled = (name: string) => registry.slotItems(name).length > 0
   /**
@@ -169,9 +253,24 @@ export const makeShellView = (options: ShellViewOptions) => {
     return typeof kind === 'string' ? kind : undefined
   }
 
-  /** A kind's pill, from its live count or, until the plugins' kinds register, the one this device last saw. */
+  /** The phone bar's own declared badge by its `phone:<place>` key, while the bar is drawn on this window. */
+  const phoneBadgeKind = (model: ShellModel, id: string) => {
+    if (!model.panels.phone) return undefined
+    const bar = Option.getOrUndefined(model.phoneBar)
+    if (bar === undefined) return undefined
+    const places = resolvePhonePlaces(bar, { known: kind => registry.kind(kind) !== undefined, guest: viewer.guest() })
+    const found = PhonePlaces.badgeSources(bar, places).find(source => source.kind === id)
+    return found === undefined ? undefined : { id: found.kind, badge: found.badge }
+  }
+
+  /** A kind's or the phone bar's declared pill, from its live count or, until the plugins' kinds register, the one this device last saw. */
   const badgeOf = (model: ShellModel, id: string | undefined) =>
-    PanelBadgeCounts.badgeOf({ counts: model.badges, id, kind: id === undefined ? undefined : registry.kind(id), registered: model.pluginsLoaded })
+    PanelBadgeCounts.badgeOf({
+      counts: model.badges,
+      id,
+      kind: id === undefined ? undefined : (registry.kind(id) ?? phoneBadgeKind(model, id)),
+      registered: model.pluginsLoaded,
+    })
 
   /** One of the shell's regions (`regions.ts`): the slot's items, the shell's own among them as core items. */
   const { region } = makeRegion({ registry })
@@ -194,6 +293,22 @@ export const makeShellView = (options: ShellViewOptions) => {
       // launcher (the inbox's bell) draws its own from the same declared count.
       command: item => ShellChrome.commandButton(h, item, { ...options, badge: badgeOf(model, openedKind(item)) }),
     })
+
+  /** The places of the phone's bottom bar (`shell.phone-bar`): the shell's own and the plugins' command items, in rank order. */
+  const phoneBar = (h: H, model: ShellModel) => {
+    const bar = {
+      known: (kind: string) => registry.kind(kind) !== undefined,
+      badge: (kind: string) => badgeOf(model, kind),
+      active: Layouts.activePanel(model.panels.layout)?.kind,
+    }
+    return region(h, model, {
+      name: ShellRegions.phoneBar,
+      input: {},
+      key: 'phone-bar',
+      core: PhoneNav.places(h, model, bar),
+      command: item => PhoneNav.command(h, model, { ...bar, item, kind: openedKind(item) }),
+    })
+  }
 
   /** A pick in a project region opens what it names through the page command, so the phone's menu makes way for it (`PressedCommand`). */
   const openThroughCommand = (_item: string, event: Schema.Json) => {
@@ -316,6 +431,8 @@ export const makeShellView = (options: ShellViewOptions) => {
       phone: model.panels.phone,
       // The bar names the thread the list shows (`threads.watch`), so a rename (the bar's field, the ⋯'s Edit title) reaches it.
       title: threadId === '' ? '' : (model.threadTitles.find(thread => thread.threadId === threadId)?.title ?? threadView.title),
+      label: null,
+      shared: (): Content | null => null,
       wrap: (message: Parameters<typeof ShellMessage.GotThreadsMessage>[0]['message']) => ShellMessage.GotThreadsMessage({ key: panel, message }),
       // DSH's top bar ends with the right panel's toggle; a phone has no right panel beside the thread.
       trail: (): Content =>
@@ -339,14 +456,26 @@ export const makeShellView = (options: ShellViewOptions) => {
           kinds: registry.kinds(),
           panels: model.panels.layout.panels,
           threadId,
-          focusedThreadId: model.threads[model.currentPanel]?.threadView.threadId ?? '',
+          focusedThreadId: ShellRead.tabThreadId(model),
         })
-        return launchers.length === 0
+        const sideChats = threadId !== '' && (!model.pluginsLoaded || model.enabledPlugins.includes(sideChatPlugin))
+        return launchers.length === 0 && !sideChats
           ? null
           : h.span
               .class(launcherStyles.strip)
               .attr('data-part', 'thread-launchers')
               .children(
+                sideChats &&
+                  h.button
+                    .attr('type', 'button')
+                    .attr('data-side-chat-toggle', '')
+                    .attr('aria-label', 'Side chat')
+                    .attr('aria-pressed', String(ShellRead.sideOf(model, panel) !== undefined))
+                    .attr('data-tip', 'Side chat')
+                    .attr('data-tip-side', 'bottom')
+                    .class(buttonClasses.iconHeader)
+                    .on('click', ShellMessage.PressedCommand({ command: { id: pageCommandId('thread.side.toggle'), input: { threadId } } }))
+                    .children(h.span.class(iconMasks.chat).attr('aria-hidden', 'true')),
                 ...launchers.map(launcher =>
                   h.button
                     .attr('type', 'button')
@@ -455,7 +584,13 @@ export const makeShellView = (options: ShellViewOptions) => {
           // count from `runId`, and it and the dock their `panel` (`threadRegionExtra`).
           input:
             threadId === ''
-              ? { threadId, agent: ThreadViewPart.roleOf(threadView), ...seat }
+              ? {
+                  threadId,
+                  agent: ThreadViewPart.roleOf(threadView),
+                  // The folder picked for the new thread: what a suggestion above the composer is about.
+                  ...(name === ThreadRegions.composer || name === ThreadRegions.composerStart ? { project: threadView.project } : {}),
+                  ...seat,
+                }
               : {
                   threadId,
                   agent: ThreadViewPart.roleOf(threadView),
@@ -464,12 +599,15 @@ export const makeShellView = (options: ShellViewOptions) => {
                   ...threadRegionExtra({ name, runId: threadView.runId, panel }),
                 },
           // The first-run card is the empty page's one prompt: while it is on screen the starter tasks wait (VISION §2.13),
-          // and a remote view keeps neither — the starters are what the card hands over to (`firstRun` gates their item).
+          // and on a page from another machine (every phone) they wait for the host's missing step, which that line reports too.
+          // `phone` and `host` (the paired server the thread will run on) are for `when` too: neither mounts an item anew.
           // A new thread is a draft until its first send: what only a thread with turns draws stays out (`threadScope`).
           when:
             threadId === ''
               ? {
-                  firstRun: setup !== 'host' && !model.firstRun.open ? 'done' : 'open',
+                  firstRun: model.firstRun.open ? 'open' : 'done',
+                  phone: String(model.panels.phone),
+                  host: threadView.start.host,
                   ...(threadView.sending === null ? { [threadScope.param]: threadScope.draft } : {}),
                 }
               : regionWhen(name),
@@ -500,7 +638,15 @@ export const makeShellView = (options: ShellViewOptions) => {
         ConfigChild(h, {
           key: `config:${panel}:${input.plugin}:${input.query !== '' || input.modified ? 'search' : 'all'}`,
           props: { plugin: input.plugin, query: input.query, modifiedOnly: input.modified, omit: [...(input.omit ?? [])] },
-          onEmit: ({ _tag, ...choice }) => ShellMessage.GotThemeMessage({ message: ThemeMessage.Chose(choice) }),
+          onEmit: event => {
+            // A view the form names and a person presses (About's next step) opens as every island asks for one.
+            if (event._tag === 'OpenedPanel')
+              return ShellMessage.GotIslandHostMessage({
+                message: IslandHostMessage.OpenPanel({ kind: event.kind, params: event.params }),
+              })
+            const { _tag, ...choice } = event
+            return ShellMessage.GotThemeMessage({ message: ThemeMessage.Chose(choice) })
+          },
         }),
       )
 
@@ -534,6 +680,113 @@ export const makeShellView = (options: ShellViewOptions) => {
       pluginTitle: plugin => model.settingsIndex.plugins.find(each => each.id === plugin)?.title,
     })
 
+  /** The line above a side chat's messages: up to when it knows its thread, the shared messages, and how far the thread went on. */
+  const sharedLine = (h: H, side: OpenSideChat, main: ThreadPanelModel, own: ThreadPanelModel): Content => {
+    const hidden = own.threadView.after !== 0
+    const newer = ThreadPanelPart.newerWords(main, side.after)
+    const link = (label: string, command: string, input: Schema.JsonObject) =>
+      h.button
+        .attr('type', 'button')
+        .class(splitStyles.link)
+        .on('click', ShellMessage.PressedCommand({ command: { id: pageCommandId(command), input: { threadId: side.main, ...input } } }))
+        .children(label)
+
+    return h.div
+      .class(splitStyles.shared)
+      .attr('data-part', 'side-chat-shared')
+      .children(
+        h.div
+          .class(splitStyles.sharedRow)
+          .children(
+            h.span
+              .attr('data-tip', 'Files are read as they are now')
+              .children(`Knows the main thread up to ${clockOf(side.at)}${side.leftOut ? ', without the step that was running' : ''}`),
+            h.span.class(splitStyles.sharedRule).attr('aria-hidden', 'true'),
+            side.after !== 0 && link(hidden ? 'Show history' : 'Hide history', 'thread.side.history', { shown: hidden }),
+          ),
+        newer !== '' &&
+          h.div
+            .class(splitStyles.sharedRow)
+            .attr('data-part', 'side-chat-ahead')
+            .children(h.span.children(`${newer} in the main thread`), link('Start a new one from here', 'thread.side.open', { new: true, keepDraft: true })),
+      )
+  }
+
+  /** The side chat beside its thread: the thread's own view, with a bar that names it and without what belongs to a tab. */
+  const sideView = (
+    h: H,
+    model: ShellModel,
+    options: { readonly side: OpenSideChat; readonly main: ThreadPanelModel; readonly own: ThreadPanelModel; readonly key: string },
+  ): Content => {
+    const { side, main, own, key } = options
+    const current = model.currentPanel === key
+    const width = SideChatColumnStore.widthOf(model.sideChats)
+    const title = ShellRead.sideTitle(model, side)
+    const nothing = (): Content | null => null
+    const { phone } = model.panels
+    const mainTitle = model.threadTitles.find(thread => thread.threadId === side.main)?.title ?? main.threadView.title
+    // Its bar says what it is and of which thread. Its own title is there only when the messages do not show it already.
+    const named = title !== sideChatLabel && ThreadPanelPart.titleAdds(own, { title, after: side.after })
+    const label = mainTitle === '' ? '' : `${named ? 'Side chat of' : 'Main thread:'} ${mainTitle}`
+    const back = (): Content =>
+      h.button
+        .attrs({ type: 'button', 'aria-label': 'Back to the thread' })
+        .class(buttonClasses.iconHeader)
+        .on('click', ShellMessage.PressedCommand({ command: { id: pageCommandId('thread.side.close'), input: { threadId: side.main } } }))
+        .children(h.span.class(classes(iconMasks.arrowLeft, splitStyles.back)).attr('aria-hidden', 'true'))
+    const column = h.aside
+      .key(`side:${key}`)
+      .class(splitStyles.side)
+      .style({ '--side-chat-width': `${String(width)}px` })
+      .attr('aria-label', 'Side chat')
+      .attr('data-wb-body', key)
+      .attr('data-part', 'side-chat')
+
+    return (current ? column : column.on('focusin', ShellMessage.FocusedThreadView({ key }))).children(
+      h.div
+        .key('edge')
+        .class(splitStyles.edge)
+        .children(
+          ColumnHandle(h, {
+            key: `side-width:${key}`,
+            props: {
+              id: `${key}-width`,
+              width,
+              min: sideChatWidth.min,
+              max: sideChatWidth.max,
+              scope: '[data-part="thread-split"]',
+              track: null,
+              anchor: 'end',
+              label: 'Side chat width',
+              tip: 'Drag to widen or narrow the side chat; double-click to reset',
+            },
+            onEmit: event => ShellMessage.ResizedSideChat({ width: event.width }),
+          }),
+        ),
+      withIdScope(current ? '' : key, () =>
+        ThreadPanelPart.view(h, own, {
+          ...threadInputs(h, model, own, key),
+          title: named ? title : sideChatLabel,
+          label,
+          shared: () => sharedLine(h, side, main, own),
+          trail: (): Content =>
+            SideChatBarChild(h, {
+              key: `side-bar:${key}`,
+              props: { main: side.main, side: side.threadId, title, shared: own.threadView.after === 0, phone, scope: `${key}-bar` },
+              onEmit: event => ShellMessage.PressedCommand({ command: event.command }),
+            }),
+          launchers: nothing,
+          headerSlot: nothing,
+          headerLead: phone ? back : nothing,
+          contextColumn: null,
+          context: nothing,
+          onboarding: nothing,
+          landing: nothing,
+        }),
+      ),
+    )
+  }
+
   /** Draws the shell's panel kinds; a plugin's kind with a body never reaches here. */
   const panelView = (h: H, model: ShellModel, panel: Panel): Content => {
     if (panel.kind === shellKinds.thread) {
@@ -543,7 +796,24 @@ export const makeShellView = (options: ShellViewOptions) => {
       if (item === undefined || model.threadSync[panel.id] !== ShellLayout.threadOf(panel))
         return h.div.class(shellStyles.panelPadding).attr('aria-busy', 'true')
       const plain = model.currentPanel === '' ? panel.id : model.currentPanel
-      return withIdScope(panel.id === plain ? '' : panel.id, () => ThreadPanelPart.view(h, item, threadInputs(h, model, item, panel.id)))
+      const key = SideChatKey.of(panel.id)
+      const side = ShellRead.sideOf(model, panel.id)
+      // Its live view follows the layout one update later, as a tab's does: until then the thread keeps the whole tab.
+      const own = side !== undefined && model.threadSync[key] === side.threadId ? model.threads[key] : undefined
+      const main = h.div
+        .key(`main:${panel.id}`)
+        .attr('data-part', 'thread-main')
+        .class(own === undefined ? splitStyles.main : classes(splitStyles.main, splitStyles.covered))
+
+      return h.div
+        .class(splitStyles.split)
+        .attr('data-part', 'thread-split')
+        .children(
+          (model.currentPanel === key ? main.on('focusin', ShellMessage.FocusedThreadView({ key: panel.id })) : main).children(
+            withIdScope(panel.id === plain ? '' : panel.id, () => ThreadPanelPart.view(h, item, threadInputs(h, model, item, panel.id))),
+          ),
+          side !== undefined && own !== undefined && sideView(h, model, { side, main: item, own, key }),
+        )
     }
     if (panel.kind === shellKinds.railOrganize)
       return RailOrganize.view(h, model, {
@@ -598,7 +868,7 @@ export const makeShellView = (options: ShellViewOptions) => {
     const runId = item?.runControl.runId ?? ''
     return {
       threadId: item?.threadView.threadId ?? '',
-      followedThreadId: ShellRead.currentThreadId(model),
+      followedThreadId: ShellRead.tabThreadId(model),
       runId,
       busy: item?.threadView.busy ?? false,
       runFailed: item?.runControl.state === 'failed' && runId !== '',
@@ -610,6 +880,7 @@ export const makeShellView = (options: ShellViewOptions) => {
       enabledPlugins: model.enabledPlugins,
       pluginsLoaded: model.pluginsLoaded,
       boundQuickActions: model.quickActions.bound.length,
+      searchPins: model.searchPins,
       hiddenViews: hiddenViews(model),
     }
   }
@@ -772,10 +1043,12 @@ export const makeShellView = (options: ShellViewOptions) => {
   // The root's own `h`, with `keepAlive`: the layout keeps each panel's view alive while it moves or waits behind a tab.
   const view = (h: LayoutH<ShellMessage>, model: ShellModel) => {
     // The thread list (the threads plugin's panel) marks the row the shell shows and keeps open threads unbadged.
-    shellChannel.publish({ activeThreadId: ShellRead.currentThreadId(model), openThreadIds: [...ShellRead.openThreadIdsOf(model)] })
+    shellChannel.publish({ activeThreadId: ShellRead.tabThreadId(model), openThreadIds: [...ShellRead.openThreadIdsOf(model)] })
     const item = ShellRead.currentThread(model)
     const empty = item === undefined || item.threadView.threadId === ''
+    const activeKind = Layouts.activePanel(model.panels.layout)?.kind
     const context = paletteContext(model)
+    const searchScreenOpen = model.panels.phone && model.search === 'screen' && model.palette.open
     const drawSheetRows = model.sidebarOpen || model.pluginsLoaded
     return (
       h.div
@@ -817,6 +1090,9 @@ export const makeShellView = (options: ShellViewOptions) => {
             .attr('id', 'thread-view')
             .class(classes(shellStyles.main, styles.mainRegions))
             .attr('data-empty', empty ? 'true' : 'false')
+            // The Search screen covers the work area; what it covers is inert, while the phone's bar stays pressable.
+            .attr('inert', searchScreenOpen ? '' : undefined)
+            .attr('aria-hidden', searchScreenOpen ? 'true' : undefined)
             .children(
               phoneLead(h, model),
               // A floating card while the page is not connected or runs an older build: the state, and the way back (WW6).
@@ -893,12 +1169,12 @@ export const makeShellView = (options: ShellViewOptions) => {
                 },
                 // The view's own actions, as its kind declares them, on its title row or in its sidebar's bar.
                 panelActions: panel =>
-                  PanelActions.of({ registry, panel, threadId: ShellRead.currentThreadId(model), run: command => ShellMessage.PressedCommand({ command }) }),
+                  PanelActions.of({ registry, panel, threadId: ShellRead.tabThreadId(model), run: command => ShellMessage.PressedCommand({ command }) }),
                 // A thread tab's Edit title: the field in place of its title (`tab-menu.ts`).
                 tabLabel: panel => (model.tabTitle?.panel === panel.id ? TabMenu.titleField(h, model.tabTitle) : null),
                 // An invitation's guest may not start a thread nor read the side views: no `+` the server would refuse (M8, M9).
                 newTab: !viewer.guest(),
-                focusedThreadId: ShellRead.currentThreadId(model),
+                focusedThreadId: ShellRead.tabThreadId(model),
                 // Everything moved into the sidebars or closed: the main area offers a new thread instead of a blank.
                 emptyMain: () =>
                   region(h, model, {
@@ -956,7 +1232,7 @@ export const makeShellView = (options: ShellViewOptions) => {
                 railBeside: side => (side === 'left' && model.pluginsLoaded ? railProjectApps(h, model) : null),
               }),
             ),
-          // The phone's bottom bar: Threads, Inbox, New, Search, More (research/mobile-nav-2026-12-15.md).
+          // The phone's bottom bar and the toast over it (research/mobile-nav-2026-12-15.md).
           region(h, model, {
             name: ShellRegions.phoneNav,
             input: {},
@@ -966,13 +1242,16 @@ export const makeShellView = (options: ShellViewOptions) => {
               // composer card ended, so it covers neither the send button nor the words being typed; a desktop draws it
               // fixed in the window's corner (`shell-toast.ts`).
               'core:toast': () => toastView(h, model),
-              // Zen mode is one panel and its own way out: the bar steps aside with the rest of the chrome.
+              // Focus panel is one panel and its own way out: the bar steps aside with the rest of the chrome.
               'core:phone-nav': () =>
-                model.panels.phone && model.panels.zen === null
+                model.panels.phone && model.panels.focused === null
                   ? PhoneNav.view(h, model, {
-                      known: kind => registry.kind(kind) !== undefined,
+                      places: phoneBar(h, model),
+                      known: PhoneNav.showsPlace(model.pluginsLoaded, kind => registry.kind(kind) !== undefined),
+                      kind: kind => registry.kind(kind),
                       badge: kind => badgeOf(model, kind),
-                      active: Layouts.activePanel(model.panels.layout)?.kind,
+                      active: activeKind,
+                      newPage: activeKind === 'thread' && empty,
                       shellActions: options.shellActions,
                     })
                   : null,
@@ -1020,16 +1299,63 @@ export const makeShellView = (options: ShellViewOptions) => {
                     })
                   : null,
               'core:palette': () =>
-                paletteFrame(h, {
-                  palette: model.palette,
-                  context,
-                  phone: model.panels.phone,
-                  needsReload: ShellRead.pluginCommandsHeld(model),
-                  onClose: ShellMessage.ClosedPalette(),
-                  onRan: command => ShellMessage.PaletteCommandRan({ command }),
-                  onPreview: event => ShellMessage.PalettePreviewed({ command: event.command, ends: event._tag === 'Unpreviewed' }),
-                  pluginActions: filled(shellSlots.palette) ? slot(h, model, { name: shellSlots.palette, input: context, key: 'palette' }) : null,
-                }),
+                model.panels.phone && model.search === 'screen'
+                  ? searchScreenOpen
+                    ? SearchScreenChild(h, {
+                        key: 'search-screen',
+                        props: {
+                          panels: model.panels,
+                          categories: [...railTileCategories],
+                          palette: model.palette,
+                          context,
+                          needsReload: ShellRead.pluginCommandsHeld(model),
+                          pluginsLoaded: model.pluginsLoaded,
+                          registryHeld: ShellRead.pluginUiHeld(model),
+                          focusedThreadId: ShellRead.currentThreadId(model),
+                          newTab: !viewer.guest(),
+                          badges: Object.fromEntries(
+                            registry.kinds().flatMap(kind => {
+                              const badge = badgeOf(model, kind.id)
+                              return badge === undefined ? [] : [[kind.id, badge]]
+                            }),
+                          ),
+                          titles: Object.fromEntries(
+                            Object.values(model.panels.layout.panels).flatMap(panel => {
+                              const title = ShellRead.panelTitle(model, panel)
+                              return title === undefined ? [] : [[panel.id, title]]
+                            }),
+                          ),
+                        },
+                        onEmit: event =>
+                          Match.valueTags(event, {
+                            Ran: event => ShellMessage.PaletteCommandRan({ command: event.command }),
+                            Closed: () => ShellMessage.ClosedPalette(),
+                            Previewed: event => ShellMessage.PalettePreviewed({ command: event.command, ends: false }),
+                            Unpreviewed: event => ShellMessage.PalettePreviewed({ command: event.command, ends: true }),
+                            RowPinned: event => ShellMessage.PinnedSearchResult({ pin: event.pin, pinned: event.pinned }),
+                            Layout: event =>
+                              event.message._tag === 'OpenedPanel' || event.message._tag === 'ActivatedTab'
+                                ? ShellMessage.PickedSheetRow({ message: event.message })
+                                : ShellMessage.GotPanelsMessage({ message: event.message }),
+                          }),
+                        fallback: result =>
+                          result._tag === 'Failure'
+                            ? h.p.attr('role', 'status').children('The search screen could not load. ', HintActions.retry(h))
+                            : h.div.attr('hidden', ''),
+                      })
+                    : null
+                  : paletteFrame(h, {
+                      palette: model.palette,
+                      context,
+                      phone: model.panels.phone,
+                      needsReload: ShellRead.pluginCommandsHeld(model),
+                      onClose: ShellMessage.ClosedPalette(),
+                      onRan: command => ShellMessage.PaletteCommandRan({ command }),
+                      onPreview: event => ShellMessage.PalettePreviewed({ command: event.command, ends: event._tag === 'Unpreviewed' }),
+                      onRowPinned: event => ShellMessage.PinnedSearchResult({ pin: event.pin, pinned: event.pinned }),
+                      onPinned: event => ShellMessage.GotPanelsMessage({ message: LayoutMessage.PinnedView({ kind: event.kind, pinned: event.pinned }) }),
+                      pluginActions: filled(shellSlots.palette) ? slot(h, model, { name: shellSlots.palette, input: context, key: 'palette' }) : null,
+                    }),
               'core:shortcuts': () => shortcuts(h, model),
               // A tab's own menu, against its tab (`tab-menu.ts`): open while the layout's menu is `tab:<panel>`.
               'core:tab-menu': () => TabMenu.view(h, model, { chips: (panel, threadId) => headerChips(h, model, { panel, threadId }) }),

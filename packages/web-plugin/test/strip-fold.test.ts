@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { assert, beforeEach, describe, it } from '@effect/vitest'
+import { Effect, Fiber, Stream } from 'effect'
 import { StripFold } from '../src/strip-fold.ts'
 
 /** Owner 2026-12-24: "it should just be closed if i closed it and opened if i opened it its rly that simple". */
@@ -67,6 +68,18 @@ describe('the fold of a strip above the composer', () => {
     assert.isFalse(StripFold.mount('subagents', [at('t1', 'p2')]))
     assert.isTrue(StripFold.mount('subagents', [at('t1')]))
   })
+
+  it('a band press asks its strip open, tells the mounted strip there, and the person’s later fold wins', () =>
+    Effect.gen(function* () {
+      const asked = yield* Effect.forkChild(StripFold.asked('subagents').pipe(Stream.take(1), Stream.runCollect))
+      yield* Effect.yieldNow
+      StripFold.ask('subagents', [at('t1')])
+      assert.deepStrictEqual([...(yield* Fiber.join(asked))], [at('t1')])
+      assert.isTrue(StripFold.mount('subagents', [at('t1')]), 'the press stored the strip open')
+      StripFold.press('subagents', [at('t1')], false)
+      assert.isFalse(StripFold.mount('subagents', [at('t1')]), 'the person’s later fold wins')
+      assert.isFalse(StripFold.mount('subagents', [at('t2')]), 'another thread stays folded')
+    }))
 
   it('keeps the rows left open for the next mount, per tab, until a reload', () => {
     StripFold.keepRows('subagents', [at('t1'), { ...at('t1'), turn: 'turn-1' }], ['child-a'])

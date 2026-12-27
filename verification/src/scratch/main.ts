@@ -131,7 +131,7 @@ const runMap = Effect.fn('map run')(function* (parsed: Parsed) {
   const findings = [
     ...parsedMap.findings,
     ...FeatureMap.todo(current),
-    ...FeatureMap.compare({ rows: parsedMap.rows, operations }),
+    ...FeatureMap.compare({ rows: parsedMap.rows, operations, written: FeatureMap.written({ text: current, operations }) }),
     ...(yield* FeatureMap.evidence({ rows: parsedMap.rows, repoRoot: layout.root })),
   ]
   if (findings.length > 0)

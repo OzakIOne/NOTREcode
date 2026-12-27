@@ -3,7 +3,7 @@ import { HeavyRuns, Host } from '@notrecode/host'
 import { processesLimits } from '@notrecode/processes/contracts'
 import type { ResolvedCommandLimit } from '@notrecode/processes/limits'
 import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
-import { CallerGrant, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CallerGrant, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { type OperationDef, type UnaryKind } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -268,6 +268,7 @@ export const makeHostMonitorPlugin = (options: HostMonitorOptions = {}) =>
         spawner,
         fs,
         platform: host.platform,
+        hostname: host.hostname,
         selfPid: host.pid,
         home: runtimeHome,
         diskPath: options.diskPath ?? home,
@@ -467,7 +468,7 @@ export const makeHostMonitorPlugin = (options: HostMonitorOptions = {}) =>
           run: input =>
             Effect.gen(function* () {
               const caller = (yield* CurrentInvocation).participant
-              if (caller.kind !== 'human')
+              if (!Participants.actsAsPerson(caller))
                 return yield* refuse(
                   input.pid,
                   'not-a-person',
@@ -563,7 +564,7 @@ export const makeHostMonitorPlugin = (options: HostMonitorOptions = {}) =>
           run: input =>
             Effect.gen(function* () {
               const caller = (yield* CurrentInvocation).participant
-              if (caller.kind !== 'human')
+              if (!Participants.actsAsPerson(caller))
                 return yield* surplusRefuse(
                   'not-a-person',
                   `${caller.kind} ${caller.id} may not end processes`,

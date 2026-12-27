@@ -1,7 +1,7 @@
 import { contribute } from '@notrecode/kernel/contribution'
 import { minIdPrefix, resolveIdPrefix } from '@notrecode/kernel/id-prefix'
 import type { WireError } from '@notrecode/kernel/errors'
-import { CurrentInvocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, type Participant, withInvocation, Participants } from '@notrecode/kernel/invocation'
 import { isLoaded, Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -16,9 +16,11 @@ import { runsGet, RunStates } from '@notrecode/runs/contracts'
 import { CurrentRunScope } from '@notrecode/runs/scope'
 import { type Migration, migrate, transaction } from '@notrecode/storage'
 import { type MessagePart, messagesList, messagesSend, threadsArchiveHolds, threadsGet, threadsTree } from '@notrecode/threads/contracts'
-import { Cause, Clock, Deferred, Duration, Effect, Option, PubSub, Result, Schedule, Schema, Scope, Semaphore, Stream, Struct } from 'effect'
+import { threadsReadable } from '@notrecode/threads/facts'
+import { Cause, Clock, Context, Deferred, Duration, Effect, Option, PubSub, Result, Schedule, Schema, Scope, Semaphore, Stream, Struct } from 'effect'
 import { agentRun } from './contracts.ts'
 import { LastTurn, nextTurnOf } from './last-turn.ts'
+import { turnClosedTo } from './own-turn.ts'
 import { QuestionNotices } from './notification.ts'
 import {
   askToolView,
@@ -72,10 +74,17 @@ import {
   recommendedLabels,
   type WorkLink,
 } from './question-contracts.ts'
+import { partKinds } from './history.ts'
 import { QuestionAnswers } from './question-answers.ts'
 import { SubagentQuestions } from './subagent-question.ts'
 import { questionBoardOf, questionRowOf } from './question-board.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
+
+/**
+ * The seq of the last message a CLI turn had read when it made its `questions.ask`: the question's row in the thread
+ * says so. 0, for every other caller, says the row answers no message.
+ */
+export const AskedHavingRead = Context.Reference<number>('notrecode/agent-loop/AskedHavingRead', { defaultValue: () => 0 })
 
 const migrations: ReadonlyArray<Migration> = [
   {
@@ -859,6 +868,12 @@ export const questionContributions = Effect.fn('question contributions')(functio
       return { ancestors, title: title === '' ? null : title }
     })
 
+  /**
+   * How far a question's row answers its thread. A row without it counts as an answer to every message before it, and one
+   * sent while the question was open was never read (2026-12-27). It names no run, so nothing takes the row for a step.
+   */
+  const havingRead = (promptThrough: number): MessagePart => ({ _tag: 'Extension', kind: partKinds.step, data: { promptThrough } })
+
   /** Posts a relayed part in the parent thread once: a resumed turn re-runs the ask and must not duplicate the row. */
   const postRelay = (questions: ReadonlyArray<Question>, part: MessagePart, anchorKey: string) =>
     Effect.gen(function* () {
@@ -867,7 +882,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
       if (first === undefined || thread === undefined) return
       if ((yield* anchorsOfCall(thread, anchorKey)).length > 0) return
       const kernel = yield* Kernel
-      const sent = yield* kernel.invoke(messagesSend, { thread, parts: [part] })
+      const sent = yield* kernel.invoke(messagesSend, { thread, parts: [havingRead(0), part] })
       yield* Effect.forEach(questions, question => saveAnchor(question.id, thread, anchorKey, sent.id), { discard: true })
     }).pipe(
       Effect.catchCause(cause =>
@@ -1070,7 +1085,11 @@ export const questionContributions = Effect.fn('question contributions')(functio
         })),
         questionIds: questions.map(question => question.id),
       }
-      const sent = yield* kernel.invoke(messagesSend, { thread: threadId, parts: [{ _tag: 'ToolCall', callId, tool: questionsAsk.id, input }], once: callId })
+      const sent = yield* kernel.invoke(messagesSend, {
+        thread: threadId,
+        parts: [havingRead(yield* AskedHavingRead), { _tag: 'ToolCall', callId, tool: questionsAsk.id, input }],
+        once: callId,
+      })
       yield* Effect.forEach(questions, question => saveAnchor(question.id, threadId, callId, sent.id), { discard: true })
       // Answered before it had a row: whoever answered found nothing to close.
       yield* closeAskRow(first)
@@ -1102,7 +1121,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
       yield* kernel
         .invoke(messagesSend, {
           thread,
-          parts: [{ _tag: 'ToolResult', callId, output: { ...outcomeOf(asked) }, isError: false }],
+          parts: [havingRead(0), { _tag: 'ToolResult', callId, output: { ...outcomeOf(asked) }, isError: false }],
           once: `${callId}:result`,
         })
         .pipe(withInvocation({ ...invocation, participant: asker }))
@@ -1383,9 +1402,15 @@ export const questionContributions = Effect.fn('question contributions')(functio
       const answered = yield* readableReviews(
         sql<{ readonly question: string }>`SELECT question FROM inbox_questions WHERE status = 'answered' AND instr(question, '"review":') > 0`,
       )
-      const files = new Set(answered.flatMap(lookedAt))
+      const sent = new Map<string, number>()
+      for (const question of answered) for (const file of lookedAt(question)) sent.set(file, Math.max(sent.get(file) ?? 0, question.answer?.at ?? 0))
 
-      return { reviewed: input.ids.filter(id => files.has(id)) }
+      return {
+        reviewed: input.ids.flatMap(id => {
+          const at = sent.get(id)
+          return at === undefined ? [] : [{ id, at }]
+        }),
+      }
     }).pipe(Effect.withSpan('questions reviewed', { attributes: { files: input.ids.length } }))
 
   const ask = (input: typeof questionsAsk.input.Type) =>
@@ -2076,14 +2101,14 @@ export const questionContributions = Effect.fn('question contributions')(functio
 
   /** The person calling, refused for anyone who is not one. */
   const personCalling = Effect.flatMap(CurrentInvocation, ({ participant }) =>
-    participant.kind !== 'human' || participant.onBehalfOf !== undefined
-      ? Effect.fail(
+    Participants.actsAsPerson(participant)
+      ? Effect.succeed(participant)
+      : Effect.fail(
           new QuestionRefused({
             message: 'answering a question is a person’s decision: an agent, a service, a paired device or a peer does not answer for them',
             hint: 'Answer it in the thread, or `notre questions answer` on the installation.',
           }),
-        )
-      : Effect.succeed(participant),
+        ),
   )
 
   /**
@@ -2098,6 +2123,18 @@ export const questionContributions = Effect.fn('question contributions')(functio
 
     return yield* personCalling
   })
+
+  /** Refuses an answer the asking turn would read from someone whose words may not join it: the question stays open. */
+  const answerJoins = (question: Question, writer: Participant) =>
+    Effect.gen(function* () {
+      if (question.threadId === null || (yield* askingTurn(question)).state !== 'live') return
+      const closed = yield* turnClosedTo({ threadId: question.threadId, writer, runId: question.runId }).pipe(Effect.mapError(storageFailure))
+      if (Option.isNone(closed)) return
+      return yield* new QuestionRefused({
+        message: 'The turn that asks was started by someone who may do more, so your message starts its own turn and does not answer this question.',
+        hint: 'Write it as a message: it waits in line and starts the next turn. The question stays open for the person the turn runs for.',
+      })
+    })
 
   /** Stores one answer; `tell`: no call returns it, so the asking thread still has to be told. `sentReview`: the answer is what a sent review's own marks say. */
   const recordAnswer = (input: typeof questionsAnswer.input.Type, send: Send, sentReview = false) =>
@@ -2161,6 +2198,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
           message: 'a visual review is answered change by change, so each answer names the pictures it is about',
           hint: 'Open it in the Questions panel, answer each change, then send it.',
         })
+      if (!late) yield* answerJoins(question, participant)
       const attachments = input.attachments ?? []
       if (attachments.some(file => !/^artifact:sha256:[a-f0-9]{64}$/u.test(file.uri)))
         return yield* new QuestionRefused({ message: 'This file has no uploaded artifact.', hint: 'Attach the file again.' })
@@ -2491,8 +2529,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
       if (Option.isNone(found)) return yield* notFound(input.id)
       const question = found.value
       const agentAsked = invocation.participant.id === question.askedBy
-      const personWaits =
-        invocation.participant.kind === 'human' && invocation.participant.onBehalfOf === undefined && humanBehind(invocation.participant) === question.recipient
+      const personWaits = Participants.actsAsPerson(invocation.participant) && humanBehind(invocation.participant) === question.recipient
       if (!agentAsked && !personWaits)
         return yield* new QuestionRefused({
           message: `question ${question.id} waits on ${question.recipient}: only the agent that asked it, or that person, withdraws it`,
@@ -2554,7 +2591,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
           message: `question ${question.id} holds no ${input.kind} link to ${value}`,
           hint: 'Read its links with `notre questions get`.',
         })
-      const person = invocation.participant.kind === 'human' && invocation.participant.onBehalfOf === undefined
+      const person = Participants.actsAsPerson(invocation.participant)
       if (!person && held.by !== invocation.participant.id)
         return yield* new QuestionRefused({
           message: `a ${input.kind} link to ${value} was added by ${held.by}: only that agent or the person removes it`,
@@ -2748,6 +2785,27 @@ export const questionContributions = Effect.fn('question contributions')(functio
     contribute(questionsWatch).impl({ name: 'pubsub', run: watch }),
     contribute(questionsList).impl({ name: 'sqlite', strength: 'default', run: list }),
     contribute(questionsBoard).impl({ name: 'sqlite', strength: 'default', run: board }),
+    whenLoaded(
+      contribute(questionsBoard).finalize({
+        name: 'readable-threads',
+        // After every plugin that adds rows of its own.
+        band: 'policy',
+        map: output =>
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const threads = [...new Set(output.rows.flatMap(row => (row.threadId === null ? [] : [row.threadId])))]
+            if (threads.length === 0 || !(yield* isLoaded(kernel, threadsReadable.id))) return output
+            const read = new Set((yield* kernel.invoke(threadsReadable, { threads })).threads)
+            if (threads.every(thread => read.has(thread))) return output
+
+            return questionBoardOf(
+              output.rows.filter(row => row.threadId === null || read.has(row.threadId)),
+              { now: yield* Clock.currentTimeMillis, viewer: output.viewer },
+            )
+            // Threads that cannot be decided end the call rather than leave the rows whole.
+          }).pipe(Effect.orDie),
+      }),
+    ),
     contribute(questionsReviewed).impl({ name: 'sqlite', strength: 'default', run: reviewed }),
     contribute(questionsMark).impl({ name: 'sqlite', strength: 'default', run: mark }),
     contribute(questionsSendReview).impl({ name: 'sqlite', strength: 'default', run: sendReview }),

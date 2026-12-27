@@ -1,3 +1,11 @@
+---
+work: plan
+id: 8zgqj8jv
+workstream: rcjhw814
+short: Terminal-UI
+audience: internal
+---
+
 # TUI parity check — web features landed on main, 2026-12-09 → 2026-12-12
 
 Scope: `feat(...)`/`style(...)` commits reaching `main@origin` in the last 3 days that add user-visible web
@@ -85,4 +93,4 @@ screen's operations side by side, then turn each `?` into `✓` or a slice.
 
 ## Open items
 
-- [ ] The thin path of `notre tui --url` asks the host for the pairing's token, and the refusal names the missing token instead of "did not answer". Today a paired shared server opens only with `NOTRECODE_TOKEN` set (`apps/tui/src/arguments.ts`, `runThinTui` in `apps/tui/src/cli/thin-tui.ts`). It waits: nobody can pair with a shared server by code yet ^tkt7nrm4 state:open owner:agent
+- [ ] The thin path of `notre tui --url` asks the host for the pairing's token, and the refusal names the missing token instead of "did not answer". Today a paired shared server opens only with `NOTRECODE_TOKEN` set (`apps/tui/src/arguments.ts`, `runThinTui` in `apps/tui/src/cli/thin-tui.ts`). It waits: nobody can pair with a shared server by code yet ^tkt7nrm4

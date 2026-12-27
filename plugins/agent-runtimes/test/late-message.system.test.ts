@@ -1,11 +1,14 @@
 import { assert, describe } from '@effect/vitest'
 import { agentRun } from '@notrecode/agent-loop'
 import { contribute } from '@notrecode/kernel/contribution'
+import { type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { runsList } from '@notrecode/runs'
+import { runsGet, runsList } from '@notrecode/runs'
 import { RunStates, runsBody } from '@notrecode/runs/contracts'
-import { Deferred, Effect, FileSystem, Path, Schedule } from 'effect'
+import { agentTurnAdmits } from '@notrecode/runtime-contracts/turn-admission'
+import { messagesSend } from '@notrecode/threads/contracts'
+import { Deferred, Effect, FileSystem, Path, Schedule, Schema } from 'effect'
 import { firstBootInSetup, live, messagesOf, scratch, session, spawns, textOf, threadWith, withSession } from './harness.ts'
 
 const turnKind = 'agent.external.claude-code'
@@ -52,6 +55,37 @@ const settledTurns = (threadId: string, count: number) =>
       Effect.timeout('15 seconds'),
     ),
   )
+
+const guest: Participant = { id: 'guest:inv_t:1', kind: 'human' }
+const asGuest = withInvocation({ participant: guest, scope: {}, correlationId: 'guest' })
+
+/** Membership's comparison, answered from memory: a guest joins the turns of guests alone. */
+const guestsStayOut = definePlugin({
+  id: 'test-guests-stay-out',
+  version: '1.0.0',
+  setup: Effect.succeed([
+    contribute(agentTurnAdmits).around({
+      name: 'guests-stay-out',
+      band: 'policy',
+      wrap: () => input => Effect.succeed({ joins: input.writer.id !== guest.id || input.user.id === guest.id }),
+    }),
+  ]),
+})
+
+const TurnUser = Schema.Struct({ user: Schema.Struct({ id: Schema.String }) })
+
+/** Who the turns of a thread ran for, the first one first. */
+const ranFor = Effect.fn('test turns ran for')(function* (runs: ReadonlyArray<{ readonly runId: string }>) {
+  const kernel = yield* Kernel
+  const users = yield* Effect.forEach(runs, ({ runId }) =>
+    kernel.invoke(runsGet, { runId }).pipe(
+      Effect.flatMap(run => Schema.decodeUnknownEffect(TurnUser)(run.input)),
+      Effect.map(input => input.user.id),
+    ),
+  )
+
+  return users.toReversed()
+})
 
 firstBootInSetup()
 
@@ -109,4 +143,33 @@ describe('a message that arrives as a turn ends', () => {
       }),
     spawns(3),
   )
+
+  for (const way of ['posted', 'sent'] as const)
+    live(
+      `${way} by someone who may do less than the person it runs for, is answered by a turn of theirs`,
+      () => {
+        const turn = heldFirstTurn('end')
+        return withSession(
+          'claude',
+          () =>
+            Effect.gen(function* () {
+              const kernel = yield* Kernel
+              const threadId = yield* threadWith('first task')
+              const first = yield* kernel.invoke(agentRun, { threadId, agent: 'claude-code' })
+              yield* turn.reached
+              if (way === 'sent') assert.isFalse((yield* send(threadId, 'from the guest').pipe(asGuest)).started)
+              else yield* kernel.invoke(messagesSend, { thread: threadId, parts: [{ _tag: 'Text', text: 'from the guest' }] }).pipe(asGuest)
+              yield* turn.open
+              const runs = yield* settledTurns(threadId, 2)
+              assert.strictEqual(runs.at(-1)?.runId, first.runId)
+              const [owner, writer, ...more] = yield* ranFor(runs)
+              assert.notStrictEqual(owner, guest.id)
+              assert.deepStrictEqual([writer, more], [guest.id, []])
+              assert.include(textOf(yield* messagesOf(threadId)), 'prompt:from the guest')
+            }),
+          { plugins: [turn.plugin, guestsStayOut] },
+        )
+      },
+      spawns(2),
+    )
 })

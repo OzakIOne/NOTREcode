@@ -47,6 +47,8 @@ describe('web: the context column never loads forever', () => {
 
           const held = { on: true }
           yield* swallowing(page, held)
+          // A browser's reload starts with no cards. This page's reload keeps its modules, and with them the last cards read.
+          yield* Effect.promise(() => page.addInitScript(async () => (await import('../src/web/views/context-column-component.ts')).rememberedCards.clear()))
           yield* Effect.promise(() => page.reload())
           yield* seeAttached(page, '[data-part="context-column"][data-loading]')
           // The column's read budget is 15 s: past it the column says so instead of loading on.

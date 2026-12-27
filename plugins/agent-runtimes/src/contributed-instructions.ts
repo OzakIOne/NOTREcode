@@ -1,6 +1,7 @@
 import { followable, type InstructionDocument, instructionsResolve } from '@notrecode/instructions/contracts'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import type { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 import { Cause, Effect, Option, Schema } from 'effect'
 
 /**
@@ -85,10 +86,17 @@ const read = Effect.fn('contributed instructions')(function* (input: {
   readonly as: Invocation
   /** The session can call notrecode's operations, through its MCP server or the `notre` command. */
   readonly reachesTools: boolean
+  /** The model this session runs, and the effort the turn asks for: what a plugin telling the agent its environment names. */
+  readonly model?: string | undefined
+  readonly reasoningEffort?: ReasoningEffort | undefined
 }) {
   const kernel = yield* Kernel
   if (Option.isNone(yield* Effect.option(kernel.operation(instructionsResolve.id)))) return []
-  return yield* kernel.invoke(instructionsResolve, { cwd: input.cwd, files: false }).pipe(
+  const known = {
+    ...(input.model === undefined ? {} : { model: input.model }),
+    ...(input.reasoningEffort === undefined ? {} : { reasoningEffort: input.reasoningEffort }),
+  }
+  return yield* kernel.invoke(instructionsResolve, { cwd: input.cwd, files: false, ...known }).pipe(
     withInvocation({ ...input.as, scope: { ...input.as.scope, thread: input.threadId } }),
     Effect.map(resolved =>
       followable(

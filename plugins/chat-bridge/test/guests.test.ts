@@ -5,9 +5,12 @@ import type { KernelShape } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
+import { agentRun } from '@notrecode/agent-loop/contracts'
+import type { ModelRequest } from '@notrecode/models/contracts'
 import { runsList } from '@notrecode/runs/contracts'
 import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
-import { Effect, Ref, Schema } from 'effect'
+import { Cause, Deferred, Effect, Logger, Ref, Schema } from 'effect'
+import { SqlClient } from 'effect/sql'
 import { chatBridgeBind, chatBridgeGuests, chatBridgeThread } from '../src/index.ts'
 import { messagesOf, type Recording, serving, session, textOf } from './harness.ts'
 
@@ -55,7 +58,7 @@ const settled = (kernel: KernelShape, thread: string, count: number) =>
 const subjectOf = (participant: Participant): string => (participant.onBehalfOf === undefined ? participant.id : subjectOf(participant.onBehalfOf))
 
 /** A tool that records whom each call is for: what a shared thread's approval policy (D48) decides on. */
-const probing = Effect.gen(function* () {
+const probing = Effect.fnUntraced(function* (duringFirst: Effect.Effect<unknown> = Effect.void) {
   const callers = yield* Ref.make<ReadonlyArray<string>>([])
 
   const probe = defineOperation({
@@ -75,9 +78,9 @@ const probing = Effect.gen(function* () {
         name: 'probe',
         run: () =>
           Effect.flatMap(Effect.service(CurrentInvocation), invocation =>
-            Effect.as(
-              Ref.update(callers, list => [...list, subjectOf(invocation.participant)]),
-              { ok: true },
+            Ref.updateAndGet(callers, list => [...list, subjectOf(invocation.participant)]).pipe(
+              Effect.tap(list => (list.length === 1 ? duringFirst : Effect.void)),
+              Effect.as({ ok: true }),
             ),
           ),
       }),
@@ -148,7 +151,7 @@ describe('Discord guests on a bridged thread', () => {
     'a guest’s turn has no more authority than a prompter’s: its agent acts for the bridge, never for the person who let guests in',
     () =>
       Effect.gen(function* () {
-        const probe = yield* probing
+        const probe = yield* probing()
         yield* session(probe.options, ({ kernel, chat }) =>
           Effect.gen(function* () {
             const thread = yield* bound(kernel, chat)
@@ -163,6 +166,100 @@ describe('Discord guests on a bridged thread', () => {
             assert.deepStrictEqual(yield* probe.callers, ['chat-bridge', 'chat-bridge'])
           }),
         )
+      }),
+    timeout,
+  )
+
+  it.live(
+    'a guest’s post while the owner’s own turn runs stays out of it, and the bridge answers it once that turn ended',
+    () =>
+      Effect.gen(function* () {
+        const working = yield* Deferred.make<void>()
+        const posted = yield* Deferred.make<void>()
+        const probe = yield* probing(Deferred.succeed(working, undefined).pipe(Effect.andThen(Deferred.await(posted))))
+        const prompts: Array<string> = []
+        const script = (request: ModelRequest) => {
+          prompts.push(JSON.stringify(request.messages))
+
+          return probe.options.script()
+        }
+        yield* session({ ...probe.options, script }, ({ kernel, chat }) =>
+          Effect.gen(function* () {
+            const thread = yield* bound(kernel, chat)
+            yield* serving(kernel)
+            yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'queue' })
+            yield* kernel.invoke(agentRun, { threadId: thread, agent: 'prober', message: { parts: [{ _tag: 'Text', text: 'owner works' }] } })
+            yield* Deferred.await(working)
+            yield* say(chat, { id: 'm1', author: stranger, text: 'guest asks meanwhile' })
+            yield* settled(kernel, thread, 2)
+            yield* Deferred.succeed(posted, undefined)
+            const answers = yield* chat.nextPost.pipe(Effect.repeat({ until: post => post.text.includes('probed'), times: 5 }), Effect.andThen(chat.nextPost))
+            assert.include(answers.text, 'probed', 'the guest’s answer follows the owner’s')
+            assert.include(answers.text, 'prober', 'on the profile the owner chose for the chat')
+            assert.deepStrictEqual(yield* probe.callers, ['owner', 'chat-bridge'], 'nothing the guest wrote was read under the owner’s name')
+            assert.deepStrictEqual(
+              prompts.map(prompt => prompt.includes('guest asks meanwhile')),
+              [false, false, true, true],
+            )
+          }),
+        )
+      }),
+    timeout,
+  )
+
+  it.live(
+    'a guest’s post waits when the chat’s profile cannot be read: no turn starts for it on another profile or under the owner’s name',
+    () =>
+      Effect.gen(function* () {
+        const working = yield* Deferred.make<void>()
+        const posted = yield* Deferred.make<void>()
+        const refused = yield* Deferred.make<string>()
+        const database = yield* Deferred.make<SqlClient.SqlClient>()
+        const probe = yield* probing(Deferred.succeed(working, undefined).pipe(Effect.andThen(Deferred.await(posted))))
+        const prompts: Array<string> = []
+        const script = (request: ModelRequest) => {
+          prompts.push(JSON.stringify(request.messages))
+
+          return probe.options.script()
+        }
+        const watching = definePlugin({
+          id: 'fixture-database',
+          version: '1.0.0',
+          setup: Effect.gen(function* () {
+            yield* Deferred.succeed(database, yield* SqlClient.SqlClient)
+
+            return []
+          }),
+        })
+        // A turn refused before it starts leaves no run and no event: the server's log is where it is said.
+        const runtime = yield* Effect.context()
+        const logger = Logger.make<unknown, void>(options => {
+          const line = `${JSON.stringify(options.message)} ${Cause.pretty(options.cause)}`
+          if (line.includes('no turn started on thread')) Effect.runForkWith(runtime)(Deferred.succeed(refused, line))
+        })
+        yield* session({ ...probe.options, plugins: [...probe.options.plugins, watching], script }, ({ kernel, chat }) =>
+          Effect.gen(function* () {
+            const sql = yield* Deferred.await(database)
+            const thread = yield* bound(kernel, chat)
+            yield* serving(kernel)
+            yield* kernel.invoke(chatBridgeGuests, { thread, rights: 'queue' })
+            yield* kernel.invoke(agentRun, { threadId: thread, agent: 'prober', message: { parts: [{ _tag: 'Text', text: 'owner works' }] } })
+            yield* Deferred.await(working)
+            yield* say(chat, { id: 'm1', author: stranger, text: 'guest asks meanwhile' })
+            yield* settled(kernel, thread, 2)
+            yield* sql`ALTER TABLE chat_bindings RENAME TO chat_bindings_away`
+            yield* Deferred.succeed(posted, undefined)
+            assert.include(yield* Deferred.await(refused).pipe(Effect.timeout('8 seconds')), 'read the chat bindings')
+            assert.deepStrictEqual(yield* probe.callers, ['owner'], 'nothing ran for the guest')
+            assert.deepStrictEqual(
+              prompts.map(prompt => prompt.includes('guest asks meanwhile')),
+              [false, false],
+              'no turn read what the guest wrote',
+            )
+            assert.lengthOf(yield* kernel.invoke(runsList, { threadId: thread, kind: 'agent.turn' }), 1)
+            assert.include((yield* messagesOf(kernel, thread)).map(textOf).join('\n'), 'guest asks meanwhile', 'it stays on the thread')
+          }),
+        ).pipe(Effect.provide(Logger.layer([logger], { mergeWithExisting: true })))
       }),
     timeout,
   )

@@ -12,6 +12,7 @@ import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { panelClasses, panelIcons, PanelParts } from '@notrecode/web-plugin/panel'
 import { readThreadTitles, ThreadTitle, titleOfThread } from '@notrecode/web-plugin/thread-titles'
 import { TextKit } from '@notrecode/runtime-contracts/text'
+import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Effect, Schema, Stream } from 'effect'
 import { Process, processesList, processesLogs, processesRestart, processesStart, processesStop } from '../contracts.ts'
 import { ProcessNames } from '../names.ts'
@@ -534,7 +535,7 @@ export const ProcessesNoDeps = ProcessesDef.make({
     model.logsOf === ''
       ? false
       : Subscription.make('logs', model.logsOf, name =>
-          Stream.tick('2 seconds').pipe(
+          PageVisibility.poll('2 seconds').pipe(
             Stream.mapEffect(() =>
               KernelClient.use(client =>
                 client.invoke(processesLogs, { name, tail: logTail }).pipe(

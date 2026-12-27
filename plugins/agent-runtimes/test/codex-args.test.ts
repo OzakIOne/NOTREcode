@@ -257,7 +257,7 @@ describe.concurrent('a codex turn on the CLI', () => {
         // The calls the agent makes through notrecode's server run in its own thread, as its shell commands' `notre` calls do.
         assert.include(
           seen.text,
-          `mcp_servers.notrecode.env={ NOTRECODE_HOME = "${dirs.home}", NOTRE_THREAD_ID = "${seen.threadId}", NOTRE_RUN_ID = "${seen.runId}" } ping]`,
+          `mcp_servers.notrecode.env={ NOTRECODE_HOME = "${dirs.home}", NOTRE_THREAD_ID = "${seen.threadId}", NOTRE_AGENT_ID = "agent:codex", NOTRE_RUN_ID = "${seen.runId}" } ping]`,
         )
       }),
     spawns(1),
