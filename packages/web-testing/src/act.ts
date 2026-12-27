@@ -218,8 +218,13 @@ export const openRowMenu = (page: Page, row: Locator) =>
     }
     // A row can be drawn again as the list settles: its title is measured once it is on screen.
     await title.waitFor({ state: 'visible', timeout: 5_000 })
-    // A list that still slides in or draws itself again gives no box, or one the finger misses: it stands still first.
-    await title.scrollIntoViewIfNeeded()
+    // A list that still slides in or draws itself again gives no box, or one the finger misses: it stands still first. A
+    // row replaced during that wait is looked up again.
+    const standsStill = () => title.scrollIntoViewIfNeeded({ timeout: 5_000 })
+    await standsStill().catch((error: unknown) => {
+      if (error instanceof Error && error.message.includes('not attached')) return standsStill()
+      throw error
+    })
     const box = await title.boundingBox()
     if (box === null) throw new Error('the row has no title on screen to hold')
     const point = { x: box.x + Math.min(24, box.width / 2), y: box.y + box.height / 2 }

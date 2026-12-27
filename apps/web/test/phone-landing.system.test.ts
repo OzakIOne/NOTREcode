@@ -6,12 +6,9 @@ import { liveTimeout } from '@notrecode/web-testing/live'
 import { openLiveSession } from './fixtures/live-app.ts'
 
 /**
- * A phone that opens the app with no thread in the URL lands on the threads to resume beside the composer that starts a
- * new one (plans/09-decisions.md, Phone landing; dogfood a2 web #5): the list lived behind the menu with nothing saying
- * so, and an app full of threads looked empty. A wide screen keeps its page: the list is docked beside it already.
- *
- * Red-first: before the change the phone's new-thread page drew only the composer (and the setup card), so
- * `[data-landing-threads]` and its thread row never appeared.
+ * A phone's new-thread page is its composer alone, and the bottom bar's Threads opens the list (plans/09-decisions.md,
+ * Phone landing). `threads.phoneLanding: true` draws the threads to resume above that composer. A wide screen keeps its
+ * page either way: the list is docked beside it already.
  *
  * The landing is the threads to resume, not the sidebar: its sort and filter controls belong to the dock, so the compact
  * list leaves them out and keeps the search, the rows and the choice the URL carries (VISION §10.44).
@@ -27,10 +24,10 @@ const ready = (page: Page) => Effect.promise(() => page.locator('#thread-view [d
 describe('the phone landing', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
-      'lists the threads above the new-thread composer on a phone, and leaves the wide page as it was',
+      'draws the composer alone on a phone, the threads above it with phoneLanding, and leaves the wide page as it was',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors } = yield* openLiveSession(JSON.stringify([{ text: ['Done.'] }]))
+          const { paths, open, invoke, pageErrors } = yield* openLiveSession(JSON.stringify([{ text: ['Done.'] }]))
           const wide = yield* open(desktop)
           yield* ready(wide)
           yield* Effect.promise(async () => {
@@ -50,7 +47,18 @@ describe('the phone landing', () => {
           yield* paths.shoot(wide, 'phone-landing-00-desktop.png')
           yield* Effect.promise(() => wide.close())
 
+          const calm = yield* open(phone)
+          yield* ready(calm)
+          yield* Effect.promise(() => calm.locator('[data-thread-empty="true"] #message-draft').waitFor({ state: 'visible' }))
+          yield* Effect.promise(() => calm.locator('#phone-nav-threads').waitFor({ state: 'visible' }))
+          assert.strictEqual(yield* Effect.promise(() => calm.locator('[data-landing-threads] #thread-list-island').count()), 0, 'no thread above the composer')
+          yield* paths.shoot(calm, 'phone-landing-03-composer.png')
+          yield* Effect.promise(() => calm.locator('#phone-nav-threads').click())
+          yield* Effect.promise(() => calm.locator('#thread-list [data-thread]', { hasText: title }).first().waitFor({ state: 'visible' }))
+          yield* Effect.promise(() => calm.close())
+
           // A phone opening the bare URL: a new browser profile, so no saved layout picks the page for it.
+          yield* invoke('config.set', { key: 'threads.phoneLanding', value: true })
           const page = yield* open(phone)
           yield* ready(page)
           yield* Effect.promise(() => page.locator('[data-wb-root][data-phone]').waitFor())

@@ -701,6 +701,8 @@ describe('web: the boxes of menus checked in process', () => {
             // A command ends with a plain Stop; Force stop shows on a turn that has to finish its call first.
             ['agent-loop.steering', { interruptibleTools: [] }],
             ['web.forceStopAfter', 1],
+            // The phone's row below is read on the landing list, which is off by default.
+            ['threads.phoneLanding', true],
           ] as const)
             yield* invoke('config.set', { key, value })
           // A command needs a folder: the held turns run in a thread of the project.

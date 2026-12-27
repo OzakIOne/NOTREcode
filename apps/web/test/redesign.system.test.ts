@@ -13,6 +13,7 @@ import {
   seeAttached,
   seeGone,
   seeText,
+  seeVisible,
   settingsTab,
   type Viewport,
 } from '@notrecode/web-testing'
@@ -175,6 +176,39 @@ const tabWalk = (page: Page, limit: number) =>
     return { stops, problems }
   })
 
+/** Search on a wide page: every view as a tile in the dialog; a tile's sheet closes alone, and a press opens its view. */
+const checkSearchGrid = <E, R>(page: Page, shoot: (name: string) => Effect.Effect<void, E, R>) =>
+  Effect.gen(function* () {
+    yield* pressKey(page, `${modKey}+k`)
+    yield* seeVisible(page, '#palette [data-wb-tile] >> nth=0')
+    yield* Effect.promise(() => page.waitForFunction(() => document.activeElement?.id === 'palette-input', undefined, { timeout: 10_000 }))
+    yield* shoot('12-search-grid')
+    const measured = yield* Effect.promise(() =>
+      page.evaluate(() => {
+        const dialog = document.querySelector('#palette')?.getBoundingClientRect()
+        const tops = [...document.querySelectorAll('#palette [data-wb-tile-group="work"] [data-wb-tile]')].map(tile => tile.getBoundingClientRect().top)
+        return {
+          inside: dialog !== undefined && dialog.top >= 0 && dialog.bottom <= innerHeight,
+          firstRow: tops.filter(top => top === tops[0]).length,
+        }
+      }),
+    )
+    assert.isTrue(measured.inside, 'the dialog fits the window')
+    assert.isAtLeast(measured.firstRow, 4, 'a group fills its row')
+    const tile = page.locator('#palette [data-wb-tile-group="work"] [data-wb-tile]').first()
+    yield* Effect.promise(async () => {
+      await tile.click({ button: 'right' })
+      await page.locator('[data-wb-tile-sheet]').waitFor({ state: 'visible', timeout: 10_000 })
+    })
+    yield* pressKey(page, 'Escape')
+    yield* Effect.promise(() => page.locator('[data-wb-tile-sheet]').waitFor({ state: 'hidden', timeout: 10_000 }))
+    assert.isTrue(yield* Effect.promise(() => page.locator('#palette').isVisible()), 'Escape closed the sheet alone')
+    yield* Effect.promise(async () => {
+      await tile.click()
+      await page.locator('#palette').waitFor({ state: 'detached', timeout: 10_000 })
+    })
+  })
+
 describe('web redesign: every view, desktop and phone, light and dark', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     for (const viewport of variants) {
@@ -334,6 +368,7 @@ describe('web redesign: every view, desktop and phone, light and dark', () => {
             yield* shoot('16-backlog')
             yield* checkPhone('backlog')
             yield* checkContrast('backlog')
+            if (!isPhone(viewport)) yield* checkSearchGrid(page, shoot)
 
             // The primitives gallery: every component of DESIGN.md, no kernel connection.
             yield* Effect.promise(() => page.goto(`${new URL(page.url()).origin}/?gallery`))
