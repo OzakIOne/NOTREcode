@@ -10,6 +10,7 @@
         "usage.record",
         "usage.report",
         "usage.requests",
+        "usage.runStats",
         "usage.dashboard",
         "usage.import",
         "usage.archive",

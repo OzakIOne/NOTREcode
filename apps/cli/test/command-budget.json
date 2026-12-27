@@ -1290,6 +1290,7 @@
     "usage check": "the fixture cannot answer days",
     "usage dashboard": "the fixture cannot answer from, to",
     "usage quota-rises": "the fixture cannot answer account, from, to",
+    "usage run-stats": "the fixture cannot answer limit",
     "vision look": "the fixture cannot answer image",
     "watchtower diff": "the fixture cannot answer the watchtower.diff operation (not registered in this boot)",
     "watchtower featuremap": "the fixture cannot answer the watchtower.featuremap operation (not registered in this boot)",

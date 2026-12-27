@@ -6,7 +6,16 @@ import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { ensureRecentBackup } from '@notrecode/runtime-contracts/recent-backup'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { type UsageEntry, type UsageGroup, usageCopyRows, usageCorrectCopies, usageRecord, usageReport } from '@notrecode/runtime-contracts/usage'
+import {
+  type UsageEntry,
+  type UsageGroup,
+  usageCopyRows,
+  usageCorrectCopies,
+  usageRecord,
+  usageReport,
+  UsageStoreError,
+} from '@notrecode/runtime-contracts/usage'
+import { callLimit, decodeEnded, runStats } from './usage-run-stats.ts'
 import { Clock, Effect, FileSystem, Option, Path, Schedule, Schema, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import {
@@ -24,6 +33,7 @@ import {
   usagePutBack,
   usageRestore,
   usageRequests,
+  usageRunStats,
   usageThread,
   usageThreadRoutes,
   usageThreadTiming,
@@ -263,6 +273,7 @@ export const makeUsagePlugin = (options: UsagePluginOptions = {}) =>
       usageDashboard,
       usageCacheFalls,
       usageRequests,
+      usageRunStats,
       usageThread,
       usageWatchThread,
       usageThreadTiming,
@@ -471,6 +482,25 @@ export const makeUsagePlugin = (options: UsagePluginOptions = {}) =>
             }),
         }),
         contribute(usageReport).impl({ name: 'store', run: query => store.report(query) }),
+        contribute(usageRunStats).impl({
+          name: 'store',
+          run: Effect.fn('usage run statistics')(function* ({ limit }) {
+            const kernel = yield* Kernel
+            const ended = yield* kernel.invokeEncoded('runs.list', { states: ['completed', 'cancelled', 'failed'], limit }).pipe(
+              Effect.flatMap(decodeEnded),
+              Effect.orElseSucceed(() => null),
+            )
+            if (ended === null) return { sampled: null, rows: [] }
+            const turns = ended.filter(UsageTurns.isTurn)
+            const calls = turns.length === 0 ? [] : yield* store.runCalls(turns)
+            if (calls.length > callLimit)
+              return yield* Effect.fail(
+                new UsageStoreError({ reason: 'Too many model calls for this sample.', hint: 'Request fewer runs with a smaller limit.' }),
+              )
+
+            return { sampled: ended.length, rows: runStats(turns, calls) }
+          }),
+        }),
         contribute(usageRequests).impl({ name: 'store', run: query => store.requests(query) }),
         contribute(usageDashboard).impl({
           name: 'store',

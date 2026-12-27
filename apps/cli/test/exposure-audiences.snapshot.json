@@ -334,6 +334,7 @@
     "usage.quotaRises",
     "usage.report",
     "usage.requests",
+    "usage.runStats",
     "wake.me",
     "whiteboard.create",
     "whiteboard.draw",

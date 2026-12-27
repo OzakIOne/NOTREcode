@@ -566,6 +566,7 @@ ui.statusItems
 usage.dashboard
 usage.report
 usage.requests
+usage.runStats
 usage.thread
 usage.threadRoutes
 usage.threadTiming

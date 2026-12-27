@@ -11,10 +11,11 @@ import { Effect, Layer, Schema, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
 import { type UsageRecordInput, usageRecord, usageReport } from '@notrecode/runtime-contracts/usage'
-import { usageThread, usageThreadRoutes, usageThreadTiming } from '../src/usage-contracts.ts'
+import { usageRunStats, usageThread, usageThreadRoutes, usageThreadTiming } from '../src/usage-contracts.ts'
 import { memoryUsageStore, UsageStore } from '../src/usage-store.ts'
 import { sqlUsageStore } from '../src/usage-store-sql.ts'
 import { usagePlugin } from '../src/usage-plugin.ts'
+import { runStats } from '../src/usage-run-stats.ts'
 import { asBuilder } from './fixtures.ts'
 
 /**
@@ -55,6 +56,29 @@ const stores: ReadonlyArray<readonly [string, () => Layer.Layer<UsageStore, unkn
 ]
 
 describe.each(stores)('usage.thread on the %s store', (_, store) => {
+  it.effect('counts a run once across calls and keeps a run without usage', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernel([runsPlugin(), turns, usagePlugin])
+      for (const runId of ['r1', 'r2']) {
+        yield* kernel.invoke(runsStart, { kind: 'agent.turn', input: {}, threadId: 'th', runId }).pipe(asBuilder)
+        yield* kernel.stream(runsWatch, { runId }).pipe(
+          Stream.filter(event => event.event._tag === 'Lifecycle' && RunStates.isTerminal(event.event.state)),
+          Stream.runHead,
+        )
+      }
+      for (const inputTokens of [100, 200])
+        yield* kernel
+          .invoke(usageRecord, call({ thread: 'th', purpose: 'agent', inputTokens }))
+          .pipe(withInvocation(agent('agent:builder', { correlationId: 'r1' })))
+      const result = yield* kernel.invoke(usageRunStats, { limit: 2 }).pipe(asBuilder)
+      assert.strictEqual(result.sampled, 2)
+      assert.strictEqual(result.rows.find(row => row.route === null)?.tokensPerRun, null)
+      const row = result.rows.find(item => item.route?.model === 'small')
+      assert.strictEqual(row?.completed, 1)
+      assert.strictEqual(row?.tokensPerRun, 340)
+      assert.strictEqual(row?.measuredRuns, 1)
+    }).pipe(Effect.provide(Layer.merge(store(), SqliteClient.layer({ filename: ':memory:' })))),
+  )
   it.effect("counts a thread's turns from the runs journal and totals its recorded calls", () =>
     Effect.gen(function* () {
       const kernel = yield* makeKernel([runsPlugin(), turns, usagePlugin])
@@ -451,4 +475,30 @@ describe.each(stores)('usage.threadRoutes on the %s store', (_, store) => {
       ])
     }).pipe(Effect.provide(store())),
   )
+})
+
+it('keeps stopped and failed turns in the latency distribution and excludes unmeasured token counts', () => {
+  const turns = Array.from({ length: 10 }, (_, i) => ({
+    runId: String(i),
+    createdAt: 0,
+    updatedAt: 10 - i,
+    state: i === 1 ? 'cancelled' : i === 2 ? 'failed' : 'completed',
+  }))
+  const calls = turns.map(t => ({ run: t.runId, participant: 'agent', provider: 'provider', model: 'small', tokens: 10, measured: t.runId === '0' ? 0 : 1 }))
+  const [row] = runStats(turns, calls)
+  assert.deepStrictEqual(row, {
+    route: { model: 'small', provider: 'provider', harness: 'agent' },
+    mixed: false,
+    runs: 10,
+    completed: 8,
+    stopped: 1,
+    failed: 1,
+    medianMs: 5,
+    p90Ms: 9,
+    tokensPerRun: 10,
+    measuredRuns: 9,
+  })
+  const mixed = runStats(turns, [...calls, { run: '1', participant: 'agent', provider: 'provider', model: 'large', tokens: 12, measured: 1 }])
+  assert.strictEqual(mixed.find(group => group.mixed)?.tokensPerRun, 22)
+  assert.strictEqual(mixed.find(group => !group.mixed)?.runs, 9)
 })

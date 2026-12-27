@@ -625,6 +625,7 @@ usage.record
 usage.report
 usage.requests
 usage.restore
+usage.runStats
 usage.thread
 usage.threadRoutes
 usage.threadTiming
