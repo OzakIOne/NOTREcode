@@ -1,4 +1,5 @@
 import type { PluginControlShape } from '@notrecode/runtime-contracts/services'
+import { ToCompletion } from '@notrecode/kernel/command-to-completion'
 import { type GenerationInfo, Kernel } from '@notrecode/kernel/kernel-service'
 import { type OperationDef, type UnaryKind } from '@notrecode/kernel/operation'
 import { mcpServersAdd, mcpServersConfig, mcpServersRemove } from '@notrecode/mcp/contracts/servers'
@@ -1443,7 +1444,11 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
       }),
     ).pipe(Effect.withSpan('pack preview', { attributes: { source: input.source === undefined ? 'name' : 'source' } }))
 
-  /** Applies a resolved pack (a fresh install, or an update against the recorded installation) and writes the record. */
+  /**
+   * Applies a resolved pack (a fresh install, or an update against the recorded installation) and writes the record.
+   * Callers run it, and `remove`, to completion: the reload in its middle replaces the web server that carries a page's
+   * own call, and a write cut there would leave the pack's values with no record of what they replaced.
+   */
   const apply = (resolved: Resolved, scope: ConfigScope | undefined, grant: ReadonlyArray<string> | undefined) =>
     Effect.gen(function* () {
       const previous = yield* readRecord(resolved.document.name)
@@ -1588,7 +1593,7 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
         yield* expectState({ resolved, scope: input.scope, expect: input.expect })
         return yield* apply(resolved, input.scope, input.grant)
       }),
-    ).pipe(Effect.withSpan('pack install', { attributes: { source: input.source === undefined ? 'name' : 'source' } }))
+    ).pipe(ToCompletion.run, Effect.withSpan('pack install', { attributes: { source: input.source === undefined ? 'name' : 'source' } }))
 
   /**
    * Refuses an apply whose preview no longer holds: the same scope, document, installation record and plugin state must
@@ -1626,7 +1631,7 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
       yield* fs.remove(snapshot, { force: true })
 
       return { pack: input.name, items: result.reverted, files: [...result.files, Store.describeChange(file, 'deleted')], generation: result.generation }
-    }).pipe(Effect.withSpan('pack remove'))
+    }).pipe(ToCompletion.run, Effect.withSpan('pack remove'))
 
   /**
    * What `remove` would answer, item by item, and nothing written: the record stays, the plugins and configs stay as
@@ -1671,7 +1676,7 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
           return yield* apply(resolved, record.value.scope, input.grant)
         }),
       )
-    }).pipe(Effect.withSpan('pack update'))
+    }).pipe(ToCompletion.run, Effect.withSpan('pack update'))
 
   const isApplied = (view: V, document: PackDocument) =>
     contentsOf(document).plugins.every(plugin => {

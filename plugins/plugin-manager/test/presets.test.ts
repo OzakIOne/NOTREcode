@@ -2,11 +2,12 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { AgentLoopSettings } from '@notrecode/agent-loop'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { definePlugin } from '@notrecode/kernel/plugin'
 import { toolsList } from '@notrecode/runtime-contracts/exposure'
 import { exposureOf } from '@notrecode/runtime-contracts/exposure-groups'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { builtin } from '@notrecode/runtime'
-import { Effect, FileSystem, Path } from 'effect'
+import { Deferred, Effect, Fiber, FileSystem, Path, Schedule } from 'effect'
 import {
   type PackDocument,
   packsInstall,
@@ -533,6 +534,68 @@ describe('presets exposure, active and leave', () => {
         })
       }).pipe(Effect.provide(NodeServices.layer)),
     // One runtime boot, two applies, config edits, previews and two leaves.
+    30_000,
+  )
+
+  it.live(
+    'a caller cut while the plugins reload leaves the preset on with its record, and leaving puts back what was there before it',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const path = yield* Path.Path
+        const fs = yield* FileSystem.FileSystem
+        const record = path.join(dirs.home, 'packs', 'installed', 'review-first.json')
+        // Every reload from the armed one on stops in this plugin's setup until released: the moment the page's own
+        // socket goes, since the reload replaces the web server that carries the call.
+        let gate: { readonly reached: Deferred.Deferred<void>; readonly release: Deferred.Deferred<void> } | undefined
+        const slowReload = definePlugin({
+          id: 'fixture-slow-reload',
+          version: '1.0.0',
+          setup: Effect.suspend(() =>
+            gate === undefined ? Effect.succeed([]) : Effect.as(Effect.andThen(Deferred.succeed(gate.reached, undefined), Deferred.await(gate.release)), []),
+          ),
+        })
+        const cutDuringReload = <A, E, R>(call: Effect.Effect<A, E, R>) =>
+          Effect.gen(function* () {
+            const armed = { reached: yield* Deferred.make<void>(), release: yield* Deferred.make<void>() }
+            gate = armed
+            const calling = yield* Effect.forkChild(call)
+            yield* Deferred.await(armed.reached).pipe(Effect.timeout('8 seconds'))
+            yield* Fiber.interrupt(calling)
+            gate = undefined
+            yield* Deferred.succeed(armed.release, undefined)
+          })
+        const until = (recorded: boolean) =>
+          fs.exists(record).pipe(
+            Effect.filterOrFail(
+              exists => exists === recorded,
+              () => `the installation record ${recorded ? 'was never written' : 'was never removed'}`,
+            ),
+            Effect.retry({ schedule: Schedule.spaced('50 millis'), times: 100 }),
+          )
+        yield* session({
+          home: dirs.home,
+          profile: { ...profile, plugins: [slowReload] },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const configOf = (id: string) => Effect.map(kernel.invoke(pluginsInfo, { id }), info => info.settings.installation.config)
+            yield* kernel.invoke(pluginsConfigure, { id: 'reviews', config: { mode: 'off' } })
+
+            yield* cutDuringReload(kernel.invoke(presetsApply, { name: 'review-first', confirm: true }))
+            yield* until(true)
+            assert.deepStrictEqual(yield* kernel.invoke(presetsActive, {}), ['review-first'])
+            assert.deepStrictEqual(yield* configOf('reviews'), { mode: 'human' })
+
+            // The person who saw the page reload presses it again: the record still holds the values from before the first.
+            yield* kernel.invoke(presetsApply, { name: 'review-first', confirm: true })
+            yield* cutDuringReload(kernel.invoke(presetsLeave, { name: 'review-first', confirm: true }))
+            yield* until(false)
+            assert.deepStrictEqual(yield* kernel.invoke(presetsActive, {}), [])
+            assert.deepStrictEqual(yield* configOf('reviews'), { mode: 'off' })
+          }),
+        })
+      }).pipe(Effect.provide(NodeServices.layer)),
+    // One runtime boot, two applies and a leave, two of them cut in mid-reload.
     30_000,
   )
 
