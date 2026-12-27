@@ -6,6 +6,7 @@ import { type GenerationInfo, Kernel, type KernelShape } from '@notrecode/kernel
 import {
   type BuiltinPlugin,
   builtinPackage,
+  HomeSettingsRules,
   isBuiltinEnabled,
   requestedBuiltinIds,
   joinBuiltins,
@@ -1083,6 +1084,25 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       }
     })
 
+  /**
+   * A home-only field (`BuiltinPlugin.homeSettings`) belongs to the installation or a person's own profile: an edit this
+   * manager writes to the project file never adds or changes one. A field already there and left as it was (or
+   * removed) is allowed, as `config.*` writes do.
+   */
+  const admitHomeSettings = (file: string, before: JsonObject, after: JsonObject) =>
+    Effect.gen(function* () {
+      if (control.files.project === null || file !== control.files.project) return
+      const change = HomeSettingsRules.change({ before, after, homeSettings: HomeSettingsRules.of(control.catalog) })
+      if (change === undefined) return
+      const id = change.key.slice(0, Math.max(change.key.lastIndexOf('.'), 0))
+      return yield* new PluginConfigInvalid({
+        id,
+        issues: [{ path: change.path.split('.').at(-1) ?? change.key, message: `belongs to the installation or a person's own profile` }],
+        message: `${change.key} cannot be set in the project: it belongs to the installation or a person's own profile`,
+        hint: `Set it for the installation (drop --scope), or create and use your own profile (\`notre profiles create <name>\`, then \`notre profiles use <name>\`); a project document, a committed profile or a thread never carries it.`,
+      })
+    })
+
   /** These edits write the files themselves, so the settings only a person changes are compared here as the config store does. */
   const personRefusal = (file: string, before: JsonObject, after: JsonObject) => {
     const profile = file !== control.files.installation && file !== control.files.project
@@ -1126,6 +1146,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
               Effect.gen(function* () {
                 const current = Option.getOrElse(yield* Store.readJsonObject(edit.file), (): JsonObject => ({}))
                 const next = edit.update(current)
+                yield* admitHomeSettings(edit.file, current, next)
                 const passed = yield* admitPerson(edit.file, current, next)
                 if (edit.removeWhenEmpty === true && Object.keys(next).length === 0) yield* Store.restore(edit.file, Option.none())
                 else yield* Store.writeJson(edit.file, next)

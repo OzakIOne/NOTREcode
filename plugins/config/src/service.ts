@@ -4,7 +4,7 @@ import { following } from '@notrecode/kernel/following'
 import { Verdict } from '@notrecode/kernel/contribution'
 import { callerIsPerson, callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { PersonGate } from '@notrecode/runtime-contracts/person-only'
-import { type BuiltinPlugin, ConfigLayers, InstallationConfigFile, ProjectConfigFile, requestedBuiltinIds } from '@notrecode/runtime'
+import { type BuiltinPlugin, ConfigLayers, HomeSettingsRules, type HomeSettings, InstallationConfigFile, ProjectConfigFile, requestedBuiltinIds } from '@notrecode/runtime'
 import { SettingsRehearsal } from '@notrecode/runtime-contracts/settings-rehearsal'
 import { PersonSettings } from '@notrecode/runtime/person-settings'
 import { Clock, Effect, Option, PubSub, Ref, Schema, Semaphore, Stream } from 'effect'
@@ -183,6 +183,22 @@ const changedBy = Effect.map(CurrentInvocation, ({ participant }) => {
   return principal === participant ? { by } : { by, onBehalfOf: { kind: principal.kind, id: principal.id } }
 })
 
+/**
+ * The next step for a home-only field refused outside the installation: `--scope profile` only when the active
+ * profile is the person's own; a committed, built-in or absent one needs a profile of their own first.
+ */
+const homeHint = (key: string, active: { readonly name: string; readonly source: string } | undefined): string => {
+  if (active?.source === 'home')
+    return `Set it in your own profile (\`notre config set ${key} <value> --scope profile\`) or for the installation (drop --scope); a project document, a committed profile or a thread never carries it.`
+  const state =
+    active === undefined || active.source === 'missing'
+      ? 'no profile is active'
+      : active.source === 'builtin'
+        ? `${active.name} is a built-in profile`
+        : `${active.name} is committed in the project`
+  return `${state}, so a profile cannot hold it yet: set it for the installation (drop --scope), or create and use your own profile first (\`notre profiles create <name>\`, then \`notre profiles use <name>\`). A project document, a committed profile or a thread never carries it.`
+}
+
 /** Refuses a caller that is not a person: `key` is marked where it is declared (`PersonSettings`), or a profile's write touches it. */
 const ensurePerson = Effect.fn('person ensure')(function* (key: string, scope: ConfigScope | 'profile', ask?: string, stays?: PersonOnlyStays) {
   const refused = yield* PersonSettings.refusalBeforeStore(key, ask, stays)
@@ -242,6 +258,8 @@ const readProfileLayer = Effect.fn('profile layer read')(function* (options: {
   readonly requested: string | undefined
   /** `notre --safe` / `NOTRECODE_SAFE=1`: the boot applied no profile, so reads show none either. */
   readonly safe?: boolean
+  /** Top-level config fields only the installation and a person's own profile may hold, by built-in id. */
+  readonly homeSettings?: HomeSettings
 }) {
   // The recovery boot layers no profile: a read must not claim a value from one the process ignored.
   if (options.safe === true) return { resolved: null, layer: null }
@@ -254,6 +272,7 @@ const readProfileLayer = Effect.fn('profile layer read')(function* (options: {
     installation,
     projectFile,
     requested: options.requested ?? '',
+    ...(options.homeSettings === undefined ? {} : { homeSettings: options.homeSettings }),
   }).pipe(
     Effect.mapError(
       error =>
@@ -457,6 +476,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
       project: project === null || projectDocument === null ? null : { path: project, document: projectDocument, active },
       requested: options.env('NOTRECODE_PROFILE'),
       safe,
+      homeSettings: registry.homeSettings,
     })
   })
 
@@ -478,10 +498,20 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
           message: `${active.name} is a built-in profile and cannot be edited`,
           hint: `Create your own from it and use it (\`notre profiles create <name> --extends ${active.name}\`, then \`notre profiles use <name>\`), then write again.`,
         })
+      if (active.source === 'project' && registry.find(key)?.home === true)
+        return yield* new ConfigScopeRefused({
+          key,
+          scope: 'profile',
+          message: `${active.name} is committed in the project, so it cannot hold ${key}: only the installation or a person's own profile may hold it`,
+          hint: `Drop --scope to write ${key} for the installation, or create and use your own profile (\`notre profiles create <name>\`, then \`notre profiles use <name>\`).`,
+        })
 
       const project = projectOf(where)
       return { scope: 'profile', name: active.name, project: active.source === 'project' ? project : null } satisfies ConfigTarget
     })
+
+  const homeHintFor = (key: string, where: Where) =>
+    Effect.map(Effect.option(readProfile(where)), profile => homeHint(key, Option.isSome(profile) ? profile.value.resolved?.active : undefined))
 
   const readLayers = Effect.fn('config read layers')(function* (where: Where) {
     const project = projectOf(where)
@@ -510,6 +540,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
       project: project === null || projectLayer === null ? null : { path: project, document: projectLayer.document, active: projectLayer.active },
       requested: options.env('NOTRECODE_PROFILE'),
       safe,
+      homeSettings: registry.homeSettings,
     })
 
     const layers: Layers = { installation, profile: profile.layer, project: projectLayer, thread: threadLayer, env: options.env }
@@ -654,9 +685,16 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
     return { plugins: input.plugin === undefined ? registry.plugins : registry.plugins.filter(entry => entry.id === input.plugin) }
   })
 
-  const targetOf = (definition: SettingDefinition | null, scope: ConfigScope, where: Where) =>
+  const targetOf = (definition: SettingDefinition | null, scope: ConfigScope, where: Where, options: { readonly removing?: boolean } = {}) =>
     Effect.gen(function* () {
-      if (definition !== null && !definition.info.scopes.includes(scope))
+      if (definition !== null && definition.home && scope !== 'installation' && options.removing !== true)
+        return yield* new ConfigScopeRefused({
+          key: definition.info.key,
+          scope,
+          message: `${definition.info.key} cannot be set at the ${scope} scope: it belongs to the installation or a person's own profile`,
+          hint: yield* homeHintFor(definition.info.key, where),
+        })
+      if (definition !== null && !definition.info.scopes.includes(scope) && !(definition.home && options.removing === true))
         return yield* new ConfigScopeRefused({
           key: definition.info.key,
           scope,
@@ -805,7 +843,18 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
       ? Effect.gen(function* () {
           const config = ConfigDocument.getAt(document, ['config'])
           const previous = ConfigDocument.getAt(before, ['config'])
-          yield* validateDocument({ registry, scope: 'profile', document: isObject(config) ? config : {}, before: isObject(previous) ? previous : {} })
+          const configObject = isObject(config) ? config : {}
+          const previousObject = isObject(previous) ? previous : {}
+          if (target.project !== null) {
+            const home = HomeSettingsRules.change({ before: previousObject, after: configObject, homeSettings: registry.homeSettings })
+            if (home !== undefined)
+              return yield* new ConfigValueInvalid({
+                key: home.key,
+                message: `${home.key} cannot be written to ${target.name}, a profile committed in the project: only the installation or a person's own profile may hold it`,
+                hint: `Drop --scope to write ${home.key} for the installation, or create and use your own profile (\`notre profiles create <name>\`, then \`notre profiles use <name>\`).`,
+              })
+          }
+          yield* validateDocument({ registry, scope: 'profile', document: configObject, before: previousObject })
           yield* store.write(target, document)
         })
       : writeValidated(target, document, before)
@@ -819,6 +868,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
     if (definition.info.saves === 'installation' && !definition.info.scopes.includes('project')) return 'installation' as const
     const profile = yield* readProfile(where)
     const source = profile.resolved?.active.source
+    if (definition.home && source === 'project') return 'installation' as const
     if (profile.layer === null || (source !== 'home' && source !== 'project')) return 'installation' as const
     if (ConfigDocument.getAt(profile.layer.document, definition.info.path) !== undefined) return 'profile' as const
     if (ConfigDocument.getAt(yield* readTarget({ scope: 'installation' }), definition.info.path) !== undefined) return 'installation' as const
@@ -845,14 +895,17 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
     const definition = located.definition
     // `--thread <id>` alone means the thread scope: writing the installation while naming a thread would surprise.
     const scope = input.scope ?? (input.thread === undefined ? yield* landing(definition, input) : 'thread')
-    if (scope === 'profile' && !definition.info.scopes.includes('project'))
+    if (scope === 'profile' && !definition.home && !definition.info.scopes.includes('project'))
       return yield* new ConfigScopeRefused({
         key: definition.info.key,
         scope,
         message: `${definition.info.key} cannot be set in a profile`,
         hint: 'A profile carries what a project may carry; set it for the installation (drop --scope).',
       })
-    const target = scope === 'profile' ? yield* profileTarget(definition.info.key, input) : yield* targetOf(definition, scope, input)
+    const target =
+      scope === 'profile'
+        ? yield* profileTarget(definition.info.key, input)
+        : yield* targetOf(definition, scope, input, { removing: input.value === undefined })
     if (definition.person) yield* ensurePerson(definition.info.key, scope, definition.personAsk, definition.personStays)
     const path = pathIn(target, definition.info.path)
     const writeThroughApply = Effect.gen(function* () {

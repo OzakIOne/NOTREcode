@@ -1,5 +1,5 @@
 import type { PersonOnlyStays } from '@notrecode/kernel/operation'
-import { type BuiltinPlugin, InstallationConfigFile, runtimeSettings } from '@notrecode/runtime'
+import { type BuiltinPlugin, HomeSettingsRules, type HomeSettings, InstallationConfigFile, runtimeSettings } from '@notrecode/runtime'
 import { settingFallbackKey, settingKindKey, settingRequiresKey, settingSourceKey, settingUnitKey } from '@notrecode/runtime/schemas'
 import { Schema } from 'effect'
 import type { ConfigScope, PluginSettings, SettingInfo } from './contracts.ts'
@@ -25,6 +25,8 @@ export interface SettingDefinition {
   readonly personAsk?: string | undefined
   /** Why the owner's own agent in full access may not change it either, if it may not (`PersonGate`). */
   readonly personStays?: PersonOnlyStays | undefined
+  /** Only the installation and a person's own profile hold it: never a project, a committed profile or a thread. */
+  readonly home: boolean
   /** Reads the environment variable named in `info.env` into a value; `undefined` leaves the files in charge. */
   readonly fromEnv?: (raw: string) => Schema.Json | undefined
 }
@@ -42,6 +44,8 @@ export interface SettingsRegistry {
   /** Built-ins' checks on a written config value beyond its Schema (`BuiltinPlugin.writeProblems`), by plugin id. */
   readonly builtinWriteProblems: ReadonlyMap<string, NonNullable<BuiltinPlugin['writeProblems']>>
   readonly builtins: ReadonlyArray<{ readonly id: string; readonly enabledByDefault: boolean; readonly people: boolean }>
+  /** The home-only config fields of every built-in, by id (`BuiltinPlugin.homeSettings`). */
+  readonly homeSettings: HomeSettings
 }
 
 const both: ReadonlyArray<ConfigScope> = ['installation', 'project']
@@ -282,6 +286,7 @@ const coreDefinition =
       merge: setting.merge ?? 'override',
       person: runtime?.person === true,
       ...(runtime?.stays === undefined ? {} : { personStays: runtime.stays }),
+      home: false,
       ...(setting.env === undefined ? {} : { fromEnv: setting.env.read }),
     }
   }
@@ -383,6 +388,14 @@ const describedBy = (fieldSchema: JsonSchema): string | undefined => {
 /** `<id>.enabled`, then one setting per top-level field of the built-in's config Schema (or one `<id>.config` when it has none). */
 const builtinDefinitions = (entry: BuiltinPlugin): ReadonlyArray<SettingDefinition> => {
   const person = (field: string) => (entry.personSettings ?? []).includes(field)
+  const home = (field: string) => (entry.homeSettings ?? []).includes(field)
+  // A home-only field still lives in a person's own profile; its profile layer is kept by `SettingDefinition.home`.
+  const scopesOf = (field: string): ReadonlyArray<ConfigScope> => {
+    if (home(field)) return ['installation']
+    if ((entry.threadOnlySettings ?? []).includes(field)) return ['thread']
+    if ((entry.threadSettings ?? []).includes(field)) return [...both, 'thread']
+    return both
+  }
   const enabled: SettingDefinition = {
     info: {
       key: `${entry.id}.enabled`,
@@ -401,6 +414,7 @@ const builtinDefinitions = (entry: BuiltinPlugin): ReadonlyArray<SettingDefiniti
     merge: 'override',
     person: person('enabled'),
     personStays: entry.personStays?.['enabled'],
+    home: false,
   }
   if (entry.configSchema === undefined) return [enabled]
   const schema = jsonSchemaOf(entry.configSchema)
@@ -427,6 +441,7 @@ const builtinDefinitions = (entry: BuiltinPlugin): ReadonlyArray<SettingDefiniti
         },
         merge: 'override',
         person: person('config'),
+        home: false,
       },
     ]
   return [
@@ -436,13 +451,14 @@ const builtinDefinitions = (entry: BuiltinPlugin): ReadonlyArray<SettingDefiniti
       const note = noteIn(builtinFieldNotes, key)
       const annotatedDefault = fieldSchema['default']
       const defaultValue = annotatedDefault ?? note?.default
+      const homeOnly = home(field)
       return {
         info: {
           key,
           plugin: entry.id,
           description: describedBy(fieldSchema) ?? note?.description ?? `${entry.id} ${field}.`,
           path: ['plugins', 'builtin', entry.id, 'config', field],
-          scopes: (entry.threadOnlySettings ?? []).includes(field) ? ['thread'] : (entry.threadSettings ?? []).includes(field) ? [...both, 'thread'] : both,
+          scopes: scopesOf(field),
           saves: (entry.machineSettings ?? []).includes(field) ? 'installation' : 'profile',
           // The runtime rebuilds the built-in with its new config in the next generation.
           apply: 'live',
@@ -457,6 +473,7 @@ const builtinDefinitions = (entry: BuiltinPlugin): ReadonlyArray<SettingDefiniti
         person: person(field),
         personAsk: entry.personAsks?.[field],
         personStays: entry.personStays?.[field],
+        home: homeOnly,
       }
     }),
   ]
@@ -537,6 +554,7 @@ const makeRegistry = (options: { readonly builtins: ReadonlyArray<BuiltinPlugin>
     builtinSchemas: new Map(options.builtins.flatMap(entry => (entry.configSchema === undefined ? [] : [[entry.id, entry.configSchema] as const]))),
     builtinWriteProblems: new Map(options.builtins.flatMap(entry => (entry.writeProblems === undefined ? [] : [[entry.id, entry.writeProblems] as const]))),
     builtins: options.builtins.map(entry => ({ id: entry.id, enabledByDefault: entry.enabledByDefault, people: entry.people === true })),
+    homeSettings: HomeSettingsRules.of(options.builtins),
   }
 }
 

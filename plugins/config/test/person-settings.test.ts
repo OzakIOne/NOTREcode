@@ -4,14 +4,33 @@ import { type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { pluginsConfigure } from '@notrecode/plugin-manager/contracts'
 import { pluginManagerBuiltin } from '@notrecode/plugin-manager/builtin'
-import { distributionBuiltins, local } from '@notrecode/runtime'
+import { builtin, type BuiltinPlugin, configResolve, distributionBuiltins, local } from '@notrecode/runtime'
 import { pluginsDisable } from '@notrecode/runtime/plugin-switch-contracts'
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from 'effect'
+import { ConfigStore, LiveConfig } from '@notrecode/runtime-contracts/services'
+import { ConfigProvider, Effect, FileSystem, Layer, Option, Path, Result, Schema } from 'effect'
 import { withConfigBuiltin } from '../src/builtin.ts'
-import { configHistory, configImport, configRevert, configSet, configUndo, configUnset, configWrite } from '../src/index.ts'
+import { configGet, configHistory, configImport, configRevert, configSet, configUndo, configUnset, configWrite } from '../src/index.ts'
 import { profilesImport, profilesRemove, profilesUpdate, profilesUse } from '../src/profile-contracts.ts'
 
-const builtins = [...withConfigBuiltin(await Effect.runPromise(distributionBuiltins().pipe(Effect.provide(NodeServices.layer)))), pluginManagerBuiltin]
+const distributionPlugins = await Effect.runPromise(distributionBuiltins().pipe(Effect.provide(NodeServices.layer)))
+const builtins = [...withConfigBuiltin(distributionPlugins), pluginManagerBuiltin]
+
+const houseFixture: BuiltinPlugin = builtin({
+  id: 'house-fixture',
+  description: 'A fixture built-in with a field only the installation or a person’s own profile holds.',
+  enabledByDefault: false,
+  config: Schema.Struct({ kept: Schema.optionalKey(Schema.String), shared: Schema.optionalKey(Schema.String) }),
+  homeSettings: ['kept'],
+  threadSettings: ['kept'],
+  plugins: () => [],
+})
+const homeBuiltins = [...withConfigBuiltin([...distributionPlugins, houseFixture]), pluginManagerBuiltin]
+const fixtureConfig = (config: Record<string, string>) => ({ plugins: { builtin: { 'house-fixture': { config } } } })
+
+const failureOf = <A, E>(effect: Effect.Effect<A, E>) =>
+  Effect.flatMap(Effect.result(effect), result =>
+    Result.isFailure(result) ? Effect.succeed(result.failure) : Effect.sync(() => assert.fail(`expected a refusal, got ${JSON.stringify(result.success)}`)),
+  )
 
 const owner = { id: 'mine', kind: 'human' } as const
 /** Everyone who calls for a person without being one. */
@@ -110,6 +129,84 @@ describe('a setting that decides what an agent may do', () => {
         }).pipe(Effect.provide(local({ project: null, builtins: () => builtins, pluginLoad: 'off' }).pipe(Layer.provide(environment))))
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // Boots a local runtime with every built-in and swaps it live: seconds on a loaded machine.
+    60_000,
+  )
+
+  it.live(
+    'a home-only field is applied from the installation over the project, survives a reload, and plugins.configure refuses it in the project',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-home-settings-runtime-' })
+        const home = path.join(root, 'home')
+        const project = path.join(root, 'project')
+        yield* fs.makeDirectory(home, { recursive: true })
+        yield* fs.makeDirectory(path.join(project, '.notrecode'), { recursive: true })
+        const installationFile = path.join(home, 'config.json')
+        const projectFile = path.join(project, '.notrecode', 'config.json')
+        yield* fs.writeFileString(installationFile, JSON.stringify(fixtureConfig({ kept: 'person', shared: 'installation' })))
+        yield* fs.writeFileString(projectFile, JSON.stringify(fixtureConfig({ kept: 'project', shared: 'project' })))
+        const environment = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, NOTRECODE_TRUST_ALL: '1' } }))
+        yield* Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const liveConfig = yield* LiveConfig
+
+          const kept = yield* kernel.invoke(configGet, { key: 'house-fixture.kept' })
+          assert.deepInclude(kept.settings[0], { value: 'person', source: 'installation' })
+          const shared = yield* kernel.invoke(configGet, { key: 'house-fixture.shared' })
+          assert.deepInclude(shared.settings[0], { value: 'project', source: 'project' })
+
+          yield* fs.writeFileString(projectFile, JSON.stringify(fixtureConfig({ shared: 'reloaded' })))
+          yield* liveConfig.apply({ force: true })
+          assert.deepStrictEqual((yield* liveConfig.current).plugins.builtin['house-fixture']?.config, {
+            kept: 'person',
+            shared: 'reloaded',
+          })
+          const reloaded = yield* kernel.invoke(configGet, { key: 'house-fixture.kept' })
+          assert.deepInclude(reloaded.settings[0], { value: 'person', source: 'installation' })
+
+          yield* fs.writeFileString(projectFile, JSON.stringify(fixtureConfig({ kept: 'person', shared: 'reloaded' })))
+          yield* liveConfig.apply({ force: true })
+          const same = yield* kernel.invoke(configResolve, { key: 'house-fixture.kept', threadId: 'thread-1' })
+          assert.deepInclude(same, { value: 'person', source: 'installation' })
+          assert.strictEqual(same.threadScoped, false, 'a home-only field is never thread-scoped')
+
+          yield* fs.writeFileString(installationFile, JSON.stringify({ plugins: { builtin: { 'house-fixture': { config: { shared: 'installation' } } } } }))
+          yield* fs.writeFileString(projectFile, JSON.stringify(fixtureConfig({ kept: 'project', shared: 'reloaded' })))
+          yield* liveConfig.apply({ force: true })
+          const fallback = yield* kernel.invoke(configResolve, { key: 'house-fixture.kept', threadId: 'thread-1' })
+          assert.deepInclude(fallback, { value: null, source: 'default' })
+          assert.strictEqual(fallback.threadScoped, false)
+
+          const refused = yield* failureOf(kernel.invoke(pluginsConfigure, { id: 'house-fixture', config: { kept: 'in-project' }, scope: 'project' }))
+          assert.strictEqual(refused._tag, 'PluginConfigInvalid')
+          assert.include(refused.message, 'house-fixture.kept cannot be set in the project')
+          assert.include(refused.hint, 'drop --scope')
+          assert.notInclude(refused.hint, '--scope profile')
+          const unchanged = yield* kernel.invoke(pluginsConfigure, {
+            id: 'house-fixture',
+            config: { kept: 'project', shared: 'configured' },
+            scope: 'project',
+          })
+          assert.strictEqual(unchanged.id, 'house-fixture')
+          const projectText = yield* fs.readFileString(projectFile)
+          assert.include(projectText, '"shared": "configured"')
+          assert.include(projectText, '"kept": "project"')
+
+          const store = yield* ConfigStore
+          yield* store.write({ scope: 'thread', thread: 'src-thread' }, { plugins: { builtin: { 'house-fixture': { config: { kept: 'legacy' } } } } })
+          yield* liveConfig.copySettings({ from: 'src-thread', to: 'dst-thread' })
+          const copied = Option.getOrElse(yield* store.read({ scope: 'thread', thread: 'dst-thread' }), (): Record<string, Schema.Json> => ({}))
+          assert.notInclude(JSON.stringify(copied), 'kept')
+          const refusedCopy = yield* failureOf(liveConfig.copySettings({ from: 'src-thread', to: 'dst-thread', settings: { 'house-fixture.kept': 'x' } }))
+          assert.strictEqual(refusedCopy._tag, 'ConfigStoreFailure')
+          assert.include(refusedCopy.message, 'cannot be copied into a thread')
+
+          const allowed = yield* kernel.invoke(pluginsConfigure, { id: 'house-fixture', config: { kept: 'install-2' } })
+          assert.strictEqual(allowed.id, 'house-fixture')
+        }).pipe(Effect.provide(local({ project, builtins: () => homeBuiltins, pluginLoad: 'off' }).pipe(Layer.provide(environment))))
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     60_000,
   )
 })

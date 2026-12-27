@@ -11,7 +11,7 @@ import { Cause, Config, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { Dns, NetAddress } from 'effect/net'
 import { ChildProcessSpawner } from 'effect/process'
 import { SqlClient } from 'effect/sql'
-import { ConfigLayers, InvalidConfig, RuntimeProfile } from '@notrecode/runtime/config'
+import { ConfigLayers, HomeSettingsRules, InvalidConfig, RuntimeProfile } from '@notrecode/runtime/config'
 import { distributionBuiltins } from '@notrecode/runtime/builtins'
 import { LeftoverBuiltins } from '@notrecode/runtime/builtin-leftovers'
 import { type DoctorFinding, installationDoctor } from '@notrecode/runtime-contracts/doctor'
@@ -249,7 +249,9 @@ export const doctorPlugin = definePlugin({
       const runtime = yield* runtimeOf
       // A hand-edited file is not applied to the running process: the settings it booted with stay, so the next boot is
       // the first to see the edit. Load the saved documents the way a boot does and report what would fail there.
-      const saved = yield* Effect.result(ConfigLayers.load({ project: config.project, includeProject: runtime.trust?.status === 'trusted' }))
+      const saved = yield* Effect.result(
+        ConfigLayers.load({ project: config.project, includeProject: runtime.trust?.status === 'trusted', homeSettings: HomeSettingsRules.of(control.catalog) }),
+      )
 
       if (saved._tag === 'Failure') {
         const error = saved.failure

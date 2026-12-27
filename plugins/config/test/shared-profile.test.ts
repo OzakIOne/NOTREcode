@@ -145,7 +145,7 @@ describe('a shared profile never chooses a model or names a machine path', () =>
         },
       },
     })
-    assert.deepStrictEqual(UserProfiles.sharedProblem({ document, project: '/repo' }), {
+    assert.deepStrictEqual(UserProfiles.sharedProblem({ document, project: '/repo', homeSettings: new Map() }), {
       kind: 'secret',
       path: 'config.plugins.builtin.models.config.accounts.0.key',
       value: null,

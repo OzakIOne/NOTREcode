@@ -89,6 +89,8 @@ const sharedRefusalMessage = (problem: SharedProblem) => {
       return `a profile shared in the project cannot choose a model (${problem.path})`
     case 'machine-path':
       return `a profile shared in the project cannot name a machine path (${problem.path}: ${problem.value ?? ''})`
+    case 'home-setting':
+      return `a profile shared in the project cannot carry a setting only the installation or a person's own profile holds (${problem.path})`
   }
 }
 
@@ -136,7 +138,7 @@ export const makeProfileService = (options: ProfileServiceOptions) => {
       read: (where, each) => {
         if (candidate !== undefined && candidate.where === where && candidate.name === each)
           return Effect.succeed(Option.some({ document: candidate.document, file: candidate.file }))
-        return ConfigLayers.readProfile({ store, where, project, name: each }).pipe(Effect.mapError(storeFailure))
+        return ConfigLayers.readProfile({ store, where, project, name: each, homeSettings: registry.homeSettings }).pipe(Effect.mapError(storeFailure))
       },
       available: available(project).pipe(Effect.mapError(storeFailure)),
       distributionFile: distributionProfile.file,
@@ -217,6 +219,7 @@ export const makeProfileService = (options: ProfileServiceOptions) => {
         project: loaded === null ? null : { path: loaded, document: projectDocument, active: true },
         requested: options.env('NOTRECODE_PROFILE'),
         safe: (options.env('NOTRECODE_SAFE') ?? '') !== '',
+        homeSettings: registry.homeSettings,
       })
 
       return { installation, active: read.resolved?.active ?? null }
@@ -265,7 +268,9 @@ export const makeProfileService = (options: ProfileServiceOptions) => {
         }
         if (!stacked) return [row]
         // The home profile lays over the committed copy instead of hiding it: show the base row with its own settings.
-        const base = Option.flatten(yield* ConfigLayers.readProfile({ store, where: 'project', project, name }).pipe(Effect.option))
+        const base = Option.flatten(
+          yield* ConfigLayers.readProfile({ store, where: 'project', project, name, homeSettings: registry.homeSettings }).pipe(Effect.option),
+        )
 
         const baseDocument = Option.getOrUndefined(base)
         return [
@@ -548,10 +553,25 @@ export const makeProfileService = (options: ProfileServiceOptions) => {
     let mode = input.approvals
     if (input.fromCurrent === true) {
       const layers = yield* options.config.readLayers({ project })
-      for (const document of [layers.installation.document, layers.project?.active === true ? layers.project.document : {}]) {
+      const documents = [layers.installation.document, ...(layers.project?.active === true ? [layers.project.document] : [])]
+      for (const [index, document] of documents.entries()) {
         const entries = ConfigDocument.getAt(document, ['plugins', 'builtin'])
         const decoded = Option.getOrElse(Schema.decodeUnknownOption(BuiltinSettings)(entries ?? {}), () => ({}))
-        for (const [id, settings] of Object.entries(decoded)) builtin[id] = { ...builtin[id], ...settings }
+        for (const [id, settings] of Object.entries(decoded)) {
+          const current = builtin[id]
+          const merged = { ...current, ...settings }
+          // Home-only fields come from the installation, never from the project copied into a person's profile.
+          const fields = index === 0 ? [] : (registry.homeSettings.get(id) ?? [])
+          if (fields.length > 0) {
+            const base = current?.config !== undefined && isJsonObject(current.config) ? current.config : {}
+            const home = Record.filter(base, (_, field) => fields.includes(field))
+            const own =
+              settings.config !== undefined && isJsonObject(settings.config) ? Record.filter(settings.config, (_, field) => !fields.includes(field)) : undefined
+            if (own !== undefined) merged.config = { ...own, ...home }
+            else if (Object.keys(home).length > 0) merged.config = home
+          }
+          builtin[id] = merged
+        }
       }
       const current = registry.find('approvals.mode')
       const currentMode = current === undefined ? undefined : resolveSetting(current, { ...layers, profile: null, thread: null }).value
@@ -596,7 +616,7 @@ export const makeProfileService = (options: ProfileServiceOptions) => {
     if (resolved.contributions.some(each => each.profile.includes('/') && each.parts.includes('approvals')))
       yield* ConfigAccess.ensurePerson('approvals.mode', 'profile')
     // A committed profile is shared with every collaborator, snapshots included: one person's accounts and secrets stay home.
-    const shared = place === 'project' ? UserProfiles.sharedProblem({ document, project }) : undefined
+    const shared = place === 'project' ? UserProfiles.sharedProblem({ document, project, homeSettings: registry.homeSettings }) : undefined
     if (shared !== undefined) return yield* new ProfileRefused({ name: input.name, message: sharedRefusalMessage(shared), hint: sharedRefusalHint })
     yield* store.write(target, yield* toJson(document))
     const result: ProfileWritten = {
@@ -806,7 +826,7 @@ export const makeProfileService = (options: ProfileServiceOptions) => {
     const project = yield* loadedProject(projectOf(input))
     const place = yield* placeOf(input.place, project)
     // A committed profile is shared: it never carries one person's accounts, secrets, models or machine paths.
-    const shared = place === 'project' ? UserProfiles.sharedProblem({ document: decoded, project }) : undefined
+    const shared = place === 'project' ? UserProfiles.sharedProblem({ document: decoded, project, homeSettings: registry.homeSettings }) : undefined
     if (shared !== undefined) return yield* new ProfileRefused({ name, message: sharedRefusalMessage(shared), hint: sharedRefusalHint })
     const target = targetOf(name, place, project)
     const replaces = Option.isSome(yield* store.read(target))
@@ -948,7 +968,7 @@ export const makeProfileService = (options: ProfileServiceOptions) => {
         yield* validateConfig(document.config ?? {})
         // The edited document resolves before anything is written: a typo in the composition writes nothing.
         const resolved = yield* resolveNamed(name, project, { where: place, name, document, file: store.location(to) })
-        const shared = place === 'project' ? UserProfiles.sharedProblem({ document, project }) : undefined
+        const shared = place === 'project' ? UserProfiles.sharedProblem({ document, project, homeSettings: registry.homeSettings }) : undefined
         if (shared !== undefined) return yield* new ProfileRefused({ name, message: sharedRefusalMessage(shared), hint: sharedRefusalHint })
         yield* store.write(to, yield* toJson(document))
 

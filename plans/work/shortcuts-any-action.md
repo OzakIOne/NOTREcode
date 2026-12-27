@@ -198,6 +198,8 @@ The list and the sheet draw every binding as text, keys printed for a touch keyb
 12. **S9 — one key table.** Fold docklayout's 18, the tab keys, the panel-local keys and the code viewer's j/k into declared defaults (`origin: 'plugin'`); field-local keys stay as they are.
 13. **S10 — an agent with a standing permission.** A setting only a person turns on, off by default, that lets an agent set a key without the Accept; never for a deciding or destructive step. It needs its own seam in the person guard (§5.6), so it comes last.
 
+- [ ] S1a, second part: the `shortcuts` package (ask00042). It waits for the review of the runtime rule; that review starts it. `apps/cli/src/disk-config.ts` still loads without `homeSettings`; the package revision closes that by carrying them in the generated `builtin-placements.gen.ts`. ^keysr2pk
+
 ## 5. The open decisions (my recommendation, then why)
 
 1. **Where a person's shortcuts are kept.** The profile layer of a field in the plugin's `personSettings`, so they travel with the person and serve both surfaces. Why: the mark, the guarded store and `profiles.export` already exist; `config.export` would need widening first (`service.ts:1031-1048`), and a browser-only store is lost on a new device. Never the project layer: keys belong to a person, not a repository (§4.1, Opus). With no profile they stay in the installation, and the list says so. A per-device override waits for someone who shares one profile across a Mac and a PC.

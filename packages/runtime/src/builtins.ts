@@ -99,6 +99,11 @@ export interface BuiltinPlugin {
    */
   readonly pageSettings?: ReadonlyArray<string>
   /**
+   * Top-level config fields a person keeps in the installation or in their own profile: never in a project document,
+   * a committed profile or a thread. A project's `config` neither supplies nor erases one.
+   */
+  readonly homeSettings?: ReadonlyArray<string>
+  /**
    * What only a person changes, because it decides what a person is asked: `enabled` for the entry's switch, else a
    * top-level config field. An entry whose plugin asks before a call names its switch (`person-settings.ts`).
    */

@@ -36,6 +36,8 @@ type BuiltinOptions<A, Live extends keyof A & string = never> = {
   readonly liveSettings?: ReadonlyArray<Live>
   readonly machineSettings?: ReadonlyArray<string>
   readonly pageSettings?: ReadonlyArray<string>
+  /** See `BuiltinPlugin.homeSettings`: fields only the installation or a person's own profile holds. */
+  readonly homeSettings?: ReadonlyArray<string>
   readonly personSettings?: ReadonlyArray<string>
   readonly personAsks?: Readonly<Record<string, string>>
   readonly personStays?: Readonly<Record<string, PersonOnlyStays>>
@@ -159,6 +161,7 @@ export const builtin = <A extends object, const Live extends keyof A & string = 
   if (options.liveSettings !== undefined) entry.liveSettings = options.liveSettings
   if (options.machineSettings !== undefined) entry.machineSettings = options.machineSettings
   if (options.pageSettings !== undefined) entry.pageSettings = options.pageSettings
+  if (options.homeSettings !== undefined) entry.homeSettings = options.homeSettings
   if (options.personSettings !== undefined) entry.personSettings = options.personSettings
   if (options.personAsks !== undefined) entry.personAsks = options.personAsks
   if (options.personStays !== undefined) entry.personStays = options.personStays

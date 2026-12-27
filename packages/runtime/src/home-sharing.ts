@@ -2,7 +2,7 @@ import { openStorage } from '@notrecode/storage'
 import { sqliteDriver } from '@notrecode/storage/platform-sqlite'
 import { Effect, Layer } from 'effect'
 import { distributionBuiltins, enabledBuiltinIds } from './builtins.ts'
-import { loadConfig, runtimePaths } from './config.ts'
+import { HomeSettingsRules, loadConfig, runtimePaths } from './config.ts'
 import { resolveSharing } from './sharing.ts'
 
 /**
@@ -12,12 +12,13 @@ import { resolveSharing } from './sharing.ts'
  */
 export const homeSharing = Effect.fn('home sharing')(function* (options: { readonly project?: string | undefined } = {}) {
   const paths = yield* runtimePaths({ project: options.project })
-  const config = yield* loadConfig({ project: options.project })
   const catalog = yield* distributionBuiltins({ home: paths.home })
+  const homeSettings = HomeSettingsRules.of(catalog)
+  const config = yield* loadConfig({ project: options.project, homeSettings })
   const sharing = yield* resolveSharing({
     catalog,
     config,
-    installation: yield* loadConfig({ project: null }),
+    installation: yield* loadConfig({ project: null, homeSettings }),
     home: paths.home,
     // Read-only: the boot keeps what the database said, never a CLI command that only asks.
     keep: false,

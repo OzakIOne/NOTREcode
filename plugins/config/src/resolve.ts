@@ -1,4 +1,4 @@
-import { InstallationConfigFile, ProfileConfig, ProjectConfigFile, ThreadConfigFile } from '@notrecode/runtime'
+import { HomeSettingsRules, InstallationConfigFile, ProfileConfig, ProjectConfigFile, ThreadConfigFile } from '@notrecode/runtime'
 import { Effect, Schema } from 'effect'
 import { type ConfigScope, ConfigValueInvalid, type EffectiveSetting, type LayerValue, type ValueSource } from './contracts.ts'
 import type { SettingDefinition, SettingsRegistry } from './registry.ts'
@@ -68,11 +68,13 @@ type Chosen = Pick<EffectiveSetting, 'value' | 'source'>
 
 const fileLayers = (definition: SettingDefinition, layers: Layers): ReadonlyArray<Candidate> => {
   const scopes = new Set<ConfigScope>(definition.info.scopes)
+  // A profile carries what a project may carry, so it sits between them for every project-scoped key, and it also
+  // carries a home-only field, which a project never does.
+  const inProfile = definition.home || scopes.has('project')
   return [
     { source: 'installation' as const, layer: layers.installation },
-    // A profile carries what a project may carry, so it sits between them for every project-scoped key.
-    ...(layers.profile !== null && scopes.has('project') ? [{ source: 'profile' as const, layer: layers.profile }] : []),
-    ...(layers.project !== null && scopes.has('project') ? [{ source: 'project' as const, layer: layers.project }] : []),
+    ...(layers.profile !== null && inProfile ? [{ source: 'profile' as const, layer: layers.profile }] : []),
+    ...(layers.project !== null && !definition.home && scopes.has('project') ? [{ source: 'project' as const, layer: layers.project }] : []),
     ...(layers.thread !== null && scopes.has('thread') ? [{ source: 'thread' as const, layer: layers.thread }] : []),
   ]
 }
@@ -141,7 +143,7 @@ export const resolveSetting = (definition: SettingDefinition, layers: Layers): E
       // A profile changes only the fields it names over the installation; a project's `config` object replaces both whole.
       const configPath = info.path.slice(0, -1)
       const shared = active.filter(layer => layer.source !== 'thread')
-      const project = layers.project !== null && layers.project.active && isObject(getAt(layers.project.document, configPath))
+      const project = !definition.home && layers.project !== null && layers.project.active && isObject(getAt(layers.project.document, configPath))
       const strongest = project ? shared.find(layer => layer.source === 'project') : shared.at(-1)
       if (strongest !== undefined) effective = { value: strongest.value, source: strongest.source }
       const shadowed = project ? shared.filter(layer => layer.source !== 'project') : []
@@ -229,9 +231,26 @@ export const validateDocument = Effect.fn('config validate')(function* (options:
         hint: 'Set it at the installation layer: where data lives, who may connect and where secrets come from belong to the installation owner.',
       })
   }
+  if (options.scope !== 'installation' && options.scope !== 'profile') {
+    const home = HomeSettingsRules.change({ before: options.before, after: document, homeSettings: registry.homeSettings })
+    if (home !== undefined)
+      return yield* invalid({
+        key: home.key,
+        message: `${home.key} cannot be set at the ${options.scope} scope: it belongs to the installation or a person's own profile`,
+        hint: `Set it for the installation (drop --scope), or in your own profile once you have one (\`notre profiles create <name>\`); a project document, a committed profile or a thread never carries it.`,
+      })
+  }
   if (options.scope === 'thread') {
     const threadKeys = registry.settings.filter(definition => definition.info.scopes.includes('thread'))
-    const stray = leafPaths(document).filter(path => !threadKeys.some(definition => startsWith(path, definition.info.path)))
+    const unchangedHome = (path: ReadonlyArray<string>) =>
+      options.before !== undefined &&
+      registry.settings.some(
+        definition =>
+          definition.home &&
+          startsWith(path, definition.info.path) &&
+          sameJson(getAt(options.before ?? {}, definition.info.path), getAt(document, definition.info.path)),
+      )
+    const stray = leafPaths(document).filter(path => !threadKeys.some(definition => startsWith(path, definition.info.path)) && !unchangedHome(path))
     if (stray.length > 0)
       return yield* invalid({
         key: stray[0]?.join('.') ?? null,

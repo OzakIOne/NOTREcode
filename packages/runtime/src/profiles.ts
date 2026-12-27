@@ -77,6 +77,7 @@ import {
   type InstallationDocument,
   type InvalidConfig,
   ConfigLayers,
+  HomeSettingsRules,
   loadInstallation,
   type NotrecodeConfig,
   type PluginLoad,
@@ -367,10 +368,23 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       }).pipe(Effect.provide(Digest.layerWebCrypto))
       const bootTrust = paths.project === null ? null : yield* trust.status(paths.project)
       const includeProject = bootTrust === null || bootTrust.status === 'trusted'
-      const layers = yield* BootTrace.phase('config decode', ConfigLayers.load({ project: options.project, installation, includeProject, store, safe }))
+      // One entry per id: a host that lists the distribution's entries and then its own for an id replaces that entry.
+      const distribution = yield* BootTrace.phase('distribution entries', distributionBuiltins({ home: paths.home }))
+      // Built-in ids an installation runs from an edited copy of their source, read from its record before the catalog is
+      // composed: the entry of each one imports the copy, with its own manifest and rights (`builtin-overrides.ts`).
+      const composed = yield* BootTrace.phase(
+        'builtin edits',
+        selectedBuiltinEdits({ home: paths.home, builtins: lastEntryPerId(options.builtins === undefined ? distribution : options.builtins(distribution)) }),
+      )
+      const catalog = composed.builtins
+      const homeSettings = HomeSettingsRules.of(catalog)
+      const layers = yield* BootTrace.phase(
+        'config decode',
+        ConfigLayers.load({ project: options.project, installation, includeProject, store, safe, homeSettings }),
+      )
       const loaded = layers.config
       // Project sources are installation sources plus what a (trusted) project contributes; the plugin host gates the latter.
-      const installationConfig = (yield* ConfigLayers.load({ project: null, installation, store, safe })).config
+      const installationConfig = (yield* ConfigLayers.load({ project: null, installation, store, safe, homeSettings })).config
       const projectSources = bootTrust === null ? [] : projectSourcesOf(bootTrust)
       const named = PluginSources.candidates({ merged: loaded, installation: installationConfig, projectSources })
       // An installed plugin that arrived before the source rule is quarantined before discovery (plugin-source.ts): its
@@ -400,15 +414,6 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
         handedOver: (yield* HostLifetime).handedOver,
         hostHeld: (yield* HostLifetime).hostHeld,
       }
-      // One entry per id: a host that lists the distribution's entries and then its own for an id replaces that entry.
-      const distribution = yield* BootTrace.phase('distribution entries', distributionBuiltins({ home: paths.home }))
-      // Built-in ids an installation runs from an edited copy of their source, read from its record before the catalog is
-      // composed: the entry of each one imports the copy, with its own manifest and rights (`builtin-overrides.ts`).
-      const composed = yield* BootTrace.phase(
-        'builtin edits',
-        selectedBuiltinEdits({ home: paths.home, builtins: lastEntryPerId(options.builtins === undefined ? distribution : options.builtins(distribution)) }),
-      )
-      const catalog = composed.builtins
       // Whether the people built-ins load (`sharing.ts`): decided before resolution, from the files, the answer kept in
       // `sharing-recognised.json` and, when neither says, one read-only look at the database whose answer the boot keeps.
       // Opened apart from the runtime's connection, which opens later.
@@ -555,7 +560,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
         current: Ref.get(live),
         trust: trust.status,
         // Every file is read again: the comparison is with what the project says now.
-        load: project => Effect.map(ConfigLayers.load({ project, store, safe }), read => read.config).pipe(Effect.provideContext(configFiles)),
+        load: project => Effect.map(ConfigLayers.load({ project, store, safe, homeSettings }), read => read.config).pipe(Effect.provideContext(configFiles)),
       })
       const servicesOf = <R>(plugin: Plugin<R>) => withRuntimeServices({ plugin, config: currentConfig, profile: currentProfile, lifetime, driving })
       // audit-justified unbounded-queue: one event per applied config change, at human speed
@@ -617,8 +622,9 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
             includeProject: trusted && !safe,
             store,
             safe,
+            homeSettings,
           })
-          const freshInstallationOnly = (yield* ConfigLayers.load({ project: null, installation: freshInstallation, store, safe })).config
+          const freshInstallationOnly = (yield* ConfigLayers.load({ project: null, installation: freshInstallation, store, safe, homeSettings })).config
 
           return { fresh, freshInstallation, freshInstallationOnly }
         }).pipe(Effect.provideContext(platform), Effect.mapError(applyFailed))

@@ -66,6 +66,8 @@ export {
   ProjectConfigFile,
   ThreadConfigFile,
   UserProfileFile,
+  HomeSettingsRules,
+  type HomeSettings,
   runtimePaths,
   ServerToken,
   TrustSettings,
