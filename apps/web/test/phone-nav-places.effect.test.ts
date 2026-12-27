@@ -10,7 +10,7 @@ import { PhoneNav } from '../src/web/shell/phone-nav.ts'
 import { ShellMessage, type ShellModel } from '../src/web/shell/shell-model.ts'
 import { makeShellActions, makeShellUpdate } from '../src/web/shell/shell-update.ts'
 import { appeared } from '@notrecode/web-testing/appeared'
-import { bootShell, shellRegistry, until } from './fixtures/shell-root.ts'
+import { bootShell, until } from './fixtures/shell-root.ts'
 
 /**
  * The phone bar's Threads and Inbox places (a reload drew two places, then four: 0.0186 of shift, `load-steady.system`).
@@ -43,16 +43,43 @@ describe('the phone bar’s Threads and Inbox places', () => {
     }).pipe(Effect.scoped),
   )
 
+  it.effect('a quick action follows a replacement inbox and does nothing without a destination', () =>
+    Effect.gen(function* () {
+      const shellActions = makeShellActions(Effect.succeed(pageActions))
+      yield* shellActions.load
+      const shell = makeShellUpdate({ registry: pageRegistry, shellActions, dialogs: makeDialogHost() })
+      const loaded = shell.update(shell.init('').model, ShellMessage.LoadedPluginUi({ entries: 0, enabled: [] })).model
+      const press = ShellMessage.RanQuickAction({ action: 'inbox' })
+      const absent = shell.update(loaded, press)
+      assert.deepStrictEqual(kindsOf(absent.model), kindsOf(loaded))
+      assert.strictEqual(absent.model.quickActions.last, loaded.quickActions.last)
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          pageRegistry.registerKind({
+            id: 'my-notices',
+            inbox: true,
+            title: 'Notifications',
+            plugin: 'alternate',
+            multiple: false,
+            body: () => new Promise(() => undefined),
+          }),
+        ),
+        remove => Effect.sync(remove),
+      )
+      assert.include(kindsOf(shell.update(loaded, press).model), 'my-notices')
+    }).pipe(Effect.scoped),
+  )
+
   it.effect('wait for the plugin of a place pressed before it registered, then open its panel', () =>
     Effect.gen(function* () {
       const shellActions = makeShellActions(Effect.succeed(pageActions))
       yield* shellActions.load
-      const shell = makeShellUpdate({ registry: shellRegistry(), shellActions, dialogs: makeDialogHost() })
+      const shell = makeShellUpdate({ registry: pageRegistry, shellActions, dialogs: makeDialogHost() })
       const started = shell.init('').model
       assert.isFalse(started.pluginsLoaded, 'the plugins are still on their way')
       const pressed = shell.update(
         started,
-        ShellMessage.PressedCommand({ command: { id: pageCommandId('panel.open'), input: { kind: 'notification-inbox' } } }),
+        ShellMessage.PressedCommand({ command: { id: pageCommandId('panel.open'), input: { kind: PhoneNav.kinds.inbox } } }),
       )
       assert.isNotNull(pressed.model.pageRun, 'the press waits for the plugin instead of being refused')
       assert.notInclude(kindsOf(pressed.model), 'notification-inbox', 'nothing opens before the kind is here')
@@ -60,6 +87,7 @@ describe('the phone bar’s Threads and Inbox places', () => {
         Effect.sync(() =>
           pageRegistry.registerKind({
             id: 'notification-inbox',
+            inbox: true,
             title: 'Notifications',
             plugin: 'inbox',
             multiple: false,

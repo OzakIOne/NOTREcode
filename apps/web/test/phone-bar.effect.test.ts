@@ -38,7 +38,7 @@ const bootPhone = (options: { readonly operations: ReadonlyArray<string>; readon
     viewer.participant = Option.some(options.participant ?? 'local')
     pageOperations.provide(new Set(options.operations))
     const registry = shellRegistry()
-    registry.registerKind({ id: 'notification-inbox', title: 'Notifications', plugin: 'inbox', multiple: false, body: () => new Promise(() => undefined) })
+    registry.registerKind({ id: 'notification-inbox', inbox: true, title: 'Notifications', plugin: 'inbox', multiple: false, body: () => new Promise(() => undefined) })
     const scene = yield* SceneKernel.make({ scene: 'phone-bar', fixtures: [] })
     PluginUi.registerContributions({
       registry,

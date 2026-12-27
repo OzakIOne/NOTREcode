@@ -64,6 +64,7 @@ export const notificationsPanel = {
   _tag: 'PanelKind',
   plugin: 'inbox',
   id: 'notification-inbox',
+  inbox: true,
   title: 'Notifications',
   category: 'work',
   description: 'Notifications and questions that wait for you.',

@@ -40,7 +40,7 @@ export interface PhonePlaceView {
   /** The setting's word for it, deduped after aliasing (`inbox` stays `inbox`); `badges` and `current` key on it. */
   readonly place: string
   readonly type: PhonePlaceType
-  /** The panel kind opened and titled: `notification-inbox` for the inbox alias; absent for the other built-ins. */
+  /** The panel kind opened and titled: the contributed kind for the inbox alias; absent for the other built-ins. */
   readonly panel: string | undefined
   /** The item id the declared bar gives this place. */
   readonly id: string
@@ -54,14 +54,15 @@ export interface PhonePlaceView {
   readonly icon?: string
 }
 
-const inboxKind = 'notification-inbox'
+/** Reserve the place during startup. The shell resolves a pending press once panel contributions arrive. */
+const pendingInbox = 'core:inbox'
 
 /** The count key of a badge the bar declares itself: kept apart from every panel kind id. */
 const phoneBadgeKey = (place: string) => `phone:${place}`
 
 const viewOf = (
   word: string,
-  options: { readonly known: (kind: string) => boolean; readonly guest: boolean; readonly bar: PhoneBar },
+  options: { readonly known: (kind: string) => boolean; readonly inbox?: string | undefined; readonly guest: boolean; readonly bar: PhoneBar },
 ): PhonePlaceView | undefined => {
   const configured = options.bar.badges?.[word]
   const tone = configured !== undefined && typeof configured !== 'string' ? configured.tone : undefined
@@ -77,7 +78,8 @@ const viewOf = (
   if (word === 'search') return { ...extra, type: 'search', panel: undefined, id: 'phone-nav-search' }
   if (word === 'more') return { ...extra, type: 'more', panel: undefined, id: 'open-sidebar' }
   if (word === 'inbox') {
-    if (options.guest || !options.known(inboxKind)) return undefined
+    const inboxKind = options.inbox
+    if (inboxKind === undefined || options.guest || !options.known(inboxKind)) return undefined
     return { ...extra, badge: extra.badge ?? inboxKind, type: 'inbox', panel: inboxKind, id: 'phone-nav-inbox' }
   }
   if (!options.known(word)) return undefined
@@ -94,7 +96,7 @@ const dedupeKey = (view: PhonePlaceView): string =>
  */
 export const resolvePhonePlaces = (
   bar: PhoneBar | undefined,
-  options: { readonly known: (kind: string) => boolean; readonly guest: boolean },
+  options: { readonly known: (kind: string) => boolean; readonly inbox?: string | undefined; readonly guest: boolean },
 ): ReadonlyArray<PhonePlaceView> => {
   if (bar === undefined) return []
   const resolved: Array<PhonePlaceView> = []
@@ -133,5 +135,10 @@ const phoneBadgeSources = (
 }
 
 export class PhonePlaces {
+  static readonly pendingInbox = pendingInbox
+
+  static readonly inbox = (kinds: ReadonlyArray<{ readonly id: string; readonly inbox?: boolean }>, loaded: boolean) =>
+    kinds.find(kind => kind.inbox === true)?.id ?? (loaded ? undefined : pendingInbox)
+
   static readonly badgeSources = phoneBadgeSources
 }

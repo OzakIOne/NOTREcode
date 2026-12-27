@@ -12,7 +12,7 @@ import { pageCommandId } from '@notrecode/web-plugin/palette-command'
 import { anglesFor, offsetsFor, quickActionItems, repeatActionOf, type QuickActionCommand } from './quick-actions.ts'
 import type { KernelClient } from '../kernel-client.ts'
 import type { CommandItem } from './chrome.ts'
-import { resolvePhonePlaces, type PhonePlaceView } from './phone-places.ts'
+import { PhonePlaces, resolvePhonePlaces, type PhonePlaceView } from './phone-places.ts'
 import { ShellMessage, type ShellModel } from './shell-model.ts'
 
 /**
@@ -339,7 +339,7 @@ const styles = {
 }
 
 /** The kinds the bar's two places open: the threads plugin's list and the inbox plugin's panel. */
-const kinds = { threads: 'threads', inbox: 'notification-inbox' } as const
+const kinds = { threads: 'threads', inbox: PhonePlaces.pendingInbox } as const
 const threadKind = 'thread'
 
 /**
@@ -374,17 +374,18 @@ const quick = (
   h: Html.H<ShellMessage>,
   model: ShellModel,
   shellActions: { readonly loaded: () => { readonly actions: () => ReadonlyArray<QuickActionCommand> } | undefined },
+  inbox: string | undefined,
   surface: 'fab' | 'item' = 'fab',
   current = false,
   iconName?: string | undefined,
 ) => {
   const { bound, last, open, hovered } = model.quickActions
   const commands = shellActions.loaded()?.actions()
-  const items = quickActionItems(bound, commands)
+  const items = quickActionItems(bound, commands, inbox !== undefined)
   if (items.length === 0) return null
   const count = items.length
   const more = count >= 2
-  const repeated = repeatActionOf(bound, last, commands)
+  const repeated = repeatActionOf(bound, last, commands, inbox !== undefined)
   // Until the commands are here a press names the remembered one anyway: the update keeps it and runs it once it is.
   const pressed = repeated ?? (commands === undefined || !model.pluginsLoaded ? last : undefined)
   const shown = items.find(item => item.id === (repeated ?? last)) ?? items.find(item => item.id === last) ?? items[0]
@@ -540,6 +541,7 @@ const item = (
 }
 
 interface BarOptions {
+  readonly inbox: string | undefined
   readonly known: (kind: string) => boolean
   readonly badge: (kind: string) => BadgeCount | undefined
   /** The kind of the panel on screen, which the shell reads from its layout. */
@@ -567,14 +569,14 @@ const places = (h: Html.H<ShellMessage>, model: ShellModel, options: BarOptions)
     // The bell's place on a phone (M68), so only for a person who may read notifications: a guest's `@guest` ceiling
     // holds no `inbox.*` read, and its panel would only answer a refusal, as its rail draws no bell.
     'core:inbox': () =>
-      !viewer.guest() && place(kinds.inbox)
+      !viewer.guest() && options.inbox !== undefined && place(options.inbox)
         ? item(h, {
             id: 'phone-nav-inbox',
             label: 'Inbox',
             icon: iconMasks.bell,
-            onClick: openPanel(kinds.inbox),
-            current: shown === kinds.inbox,
-            badge: options.badge(kinds.inbox),
+            onClick: openPanel(options.inbox),
+            current: shown === options.inbox,
+            badge: options.badge(options.inbox),
           })
         : null,
     // The Search screen leaves the bar pressable (`web.searchOpensIn: 'screen'`): a second press closes it.
@@ -621,6 +623,7 @@ const view = (
   options: {
     /** The declared bar's places, drawn through their slot (`shell.phone-bar`). */
     readonly places: View.Content<ShellMessage, KernelClient>
+    readonly inbox: string | undefined
     readonly known: (kind: string) => boolean
     /** A registered kind as the registry draws it: the person's name for it and its icon mask. */
     readonly kind: (kind: string) => { readonly title: string; readonly icon?: string | undefined } | undefined
@@ -635,7 +638,7 @@ const view = (
 ) => {
   const bar = Option.getOrUndefined(model.phoneBar)
   const guest = viewer.guest()
-  const chosen = resolvePhonePlaces(bar, { known: options.known, guest })
+  const chosen = resolvePhonePlaces(bar, { known: options.known, inbox: options.inbox, guest })
   const holdsNew = chosen.some(place => place.type === 'new')
   // Only a bar with New among its items has a place for the page; the corner button draws none on a thread.
   const onNewPage = options.newPage && holdsNew
@@ -666,7 +669,7 @@ const view = (
   const draw = (place: PhonePlaceView) => {
     switch (place.type) {
       case 'new':
-        return quick(h, model, options.shellActions, 'item', isCurrent(place), place.icon)
+        return quick(h, model, options.shellActions, options.inbox, 'item', isCurrent(place), place.icon)
       case 'inbox':
         return item(h, {
           id: place.id,
@@ -721,7 +724,7 @@ const view = (
           : chosen.map(place => draw(place))),
       // A thread's page has its own composer: the floating New draws over the lists and views only. A bar that holds
       // New itself draws it as an ordinary item and no corner button.
-      !guest && options.active !== threadKind && !holdsNew && quick(h, model, options.shellActions, 'fab', false, bar?.icons?.new),
+      !guest && options.active !== threadKind && !holdsNew && quick(h, model, options.shellActions, options.inbox, 'fab', false, bar?.icons?.new),
       chosen.length === 0 && !docked && more({ icon: iconMasks.dots }),
       hidesScroll &&
         h.button

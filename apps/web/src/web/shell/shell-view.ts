@@ -269,7 +269,7 @@ export const makeShellView = (options: ShellViewOptions) => {
     if (!model.panels.phone) return undefined
     const bar = Option.getOrUndefined(model.phoneBar)
     if (bar === undefined) return undefined
-    const places = resolvePhonePlaces(bar, { known: kind => registry.kind(kind) !== undefined, guest: viewer.guest() })
+    const places = resolvePhonePlaces(bar, { inbox: PhonePlaces.inbox(registry.kinds(), model.pluginsLoaded), known: kind => registry.kind(kind) !== undefined, guest: viewer.guest() })
     const found = PhonePlaces.badgeSources(bar, places).find(source => source.kind === id)
     return found === undefined ? undefined : { id: found.kind, badge: found.badge }
   }
@@ -308,6 +308,7 @@ export const makeShellView = (options: ShellViewOptions) => {
   /** The places of the phone's bottom bar (`shell.phone-bar`): the shell's own and the plugins' command items, in rank order. */
   const phoneBar = (h: H, model: ShellModel) => {
     const bar = {
+      inbox: PhonePlaces.inbox(registry.kinds(), model.pluginsLoaded),
       known: (kind: string) => registry.kind(kind) !== undefined,
       badge: (kind: string) => badgeOf(model, kind),
       active: Layouts.activePanel(model.panels.layout)?.kind,
@@ -1323,6 +1324,7 @@ export const makeShellView = (options: ShellViewOptions) => {
                 model.panels.phone && model.panels.focused === null
                   ? PhoneNav.view(h, model, {
                       places: phoneBar(h, model),
+                      inbox: PhonePlaces.inbox(registry.kinds(), model.pluginsLoaded),
                       known: PhoneNav.showsPlace(model.pluginsLoaded, kind => registry.kind(kind) !== undefined),
                       kind: kind => registry.kind(kind),
                       badge: kind => badgeOf(model, kind),
