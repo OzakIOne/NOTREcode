@@ -438,9 +438,9 @@ const quickActions = followWebSettings(['web.quickActions']).pipe(Stream.map(([v
 /** `web.searchPins`, followed live: the results pinned to the top of Search. */
 const searchPins = followWebSettings(['web.searchPins']).pipe(Stream.map(([value]) => ShellMessage.ReceivedSearchPins({ pins: SearchPins.of(value) })))
 
-/** `web.phoneBar` and `web.search`, followed live: the phone bar's places (absent is today's bar) and where Search opens on a phone. */
+/** `web.phoneBar` and `web.search`, followed live: the phone bar's places (absent is today's bar) and how Search opens. */
 const phoneBar = followWebSettings(['web.phoneBar', 'web.searchOpensIn']).pipe(
-  Stream.map(([value, search]) => ShellMessage.ReceivedPhoneBar({ phoneBar: decodePhoneBar(value), search: search === 'screen' ? 'screen' : 'palette' })),
+  Stream.map(([value, search]) => ShellMessage.ReceivedPhoneBar({ phoneBar: decodePhoneBar(value), search: search === 'palette' ? 'palette' : 'screen' })),
 )
 
 /** The main area's tab cap (`web.maxTabs`), followed live. */

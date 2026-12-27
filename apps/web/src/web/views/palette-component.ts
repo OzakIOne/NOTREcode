@@ -63,6 +63,8 @@ export const PaletteProps = Schema.Struct({
   ),
   /** Drawn as the phone's full Search screen: the field waits at the thumb and the tiles fill an empty field. */
   screen: Schema.optionalKey(Schema.Boolean),
+  /** A wide page's palette with the views' grid: an empty field shows the pinned and last rows, then the `tiles` slot. */
+  grid: Schema.optionalKey(Schema.Boolean),
   /** The panel kinds pinned on the rail (`Rails.pinnedPanel`), for the first-result card's Pin or Unpin action. */
   pinnedKinds: Schema.optionalKey(Schema.Array(Schema.String)),
   /** A tile's own sheet is open over the Search screen: the screen's Escape belongs to that sheet first. */
@@ -674,6 +676,16 @@ const styles = {
    * than as a row sliced by the bar (council r4: no half row looks clipped at the footer).
    */
   list: css.class({ minHeight: 0, paddingInline: 0.75, paddingTop: 0, paddingBottom: 1.5, overflowY: 'auto', scrollPaddingBlockEnd: '12px' }),
+  gridList: css.class({
+    flex: 'none',
+    maxHeight: '45%',
+    paddingInline: 0.75,
+    paddingBottom: 0.75,
+    overflowY: 'auto',
+    borderBottomWidth: '1px',
+    borderBottomStyle: 'solid',
+    borderBottomColor: 'border',
+  }),
   /** At rest a section label pins flush to the list's top edge so scrolled rows never peek above it. */
   sectionHeading: css.class({
     position: 'sticky',
@@ -1146,13 +1158,16 @@ const PaletteModel = Schema.Struct({
 })
 type PaletteModel = typeof PaletteModel.Type
 
+/** How many recent rows stand over the grid: enough to go back with one Enter, few enough to leave the grid in view. */
+const recentOverGrid = 3
+
 const PaletteDef = Html.component({
   name: 'Palette',
   props: PaletteProps,
   model: PaletteModel,
   message: PaletteMessage,
   events: PaletteEvents,
-  // The Search screen's tiles (category chips and docklayout's own tiles), placed above the field while the query is empty.
+  // Search's tiles (category chips and docklayout's own tiles), drawn while the query is empty.
   slots: ['tiles'],
 })
 
@@ -1609,7 +1624,21 @@ export const PaletteNoDeps = PaletteDef.make({
   },
   subscriptions: () => [Subscription.make('commands', commandChanges), Subscription.make('held', rowHeld)],
   view: (h, model) => {
-    const rows = paletteRows(model, h.props.context)
+    const screen = h.props.screen === true
+    const tilesShown =
+      (screen || h.props.grid === true) &&
+      model.query.trim() === '' &&
+      model.form === null &&
+      model.scope === everything &&
+      model.pageTitle === '' &&
+      model.rowActions === null &&
+      model.captured === null
+    const gridShown = tilesShown && !screen
+    const everyRow = paletteRows(model, h.props.context)
+    /** Over the grid the keys walk the rows it leaves room for; the commands wait for a query or `>`. */
+    const rows = gridShown
+      ? [...everyRow.filter(row => row.group === 'Pinned'), ...everyRow.filter(row => row.group === 'Recent').slice(0, recentOverGrid)]
+      : everyRow
     const active = activeKey(model, rows)
     const move = (delta: number) => {
       const key = PaletteRows.nextKey(rows, active, delta)
@@ -1631,7 +1660,6 @@ export const PaletteNoDeps = PaletteDef.make({
     const onRowActions = model.scope === rowActionsPage
 
     const apple = isApple()
-    const screen = h.props.screen === true
     const typed = model.query.trim()
 
     /**
@@ -1701,11 +1729,16 @@ export const PaletteNoDeps = PaletteDef.make({
       // A row a plugin contributes without a line (`PaletteScope.capture`'s create row) reads as its noun, never as the
       // text "undefined" (and never throws the whole body away: a phone sheet drew nothing at all).
       const description = row.description ?? ''
-      const line = description === '' ? (row.kind === '' ? '' : row.kind) : h.props.sheet && row.kind !== '' ? `${description} · ${row.kind}` : description
-      const [head, ...tail] = line.split(' · ')
-      return h.span
-        .class(classes(styles.descriptionRow, onActive && styles.mutedOnActive))
-        .children(h.span.class(styles.metaHead).children(head ?? ''), ...tail.map(part => h.span.class(styles.metaTail).children(` · ${part}`)))
+      const kindShown = row.kind !== '' && (description === '' || h.props.sheet)
+      const [head = '', ...tail] = description.split(' · ')
+      return h.span.class(classes(styles.descriptionRow, onActive && styles.mutedOnActive)).children(
+        h.span
+          .class(styles.metaHead)
+          .attr('data-kind', description === '' && kindShown ? row.kind : undefined)
+          .children(description === '' && kindShown ? row.kind : head),
+        ...tail.map(part => h.span.class(styles.metaTail).children(` · ${part}`)),
+        ...(description !== '' && kindShown ? [h.span.class(styles.metaTail).attr('data-kind', row.kind).children(` · ${row.kind}`)] : []),
+      )
     }
 
     const rowButton = (row: BoundPaletteRow) => {
@@ -1920,7 +1953,7 @@ export const PaletteNoDeps = PaletteDef.make({
         .class(styles.skeleton)
         .attr('aria-hidden', 'true')
         .children(
-          ...Array.from({ length: 5 }, (_, index) =>
+          ...Array.from({ length: gridShown ? recentOverGrid : 5 }, (_, index) =>
             h.div.key(`skeleton:${index}`).class(styles.skeletonRow).children(h.span.class(styles.skeletonPlate), h.span.class(styles.skeletonLine)),
           ),
         )
@@ -1961,7 +1994,7 @@ export const PaletteNoDeps = PaletteDef.make({
     const listView = () =>
       h.div
         .attr('id', 'palette-list')
-        .class(screen ? styles.screenList : styles.list)
+        .class(screen ? styles.screenList : gridShown ? styles.gridList : styles.list)
         .attr('role', 'listbox')
         .attr('aria-label', chosenScope?.title ?? 'Commands')
         .children(
@@ -1990,7 +2023,7 @@ export const PaletteNoDeps = PaletteDef.make({
                   ),
               ])
             : []),
-          ...(settled && !loading && rows.length === 0 && model.form === null
+          ...(settled && !loading && rows.length === 0 && model.form === null && !gridShown
             ? [h.p.attr('id', 'palette-empty').class(overlayStyles.empty).children(emptyText())]
             : []),
         )
@@ -2374,16 +2407,6 @@ export const PaletteNoDeps = PaletteDef.make({
     }
 
     const chosen = model.form === null ? undefined : model.tools.find(tool => tool.operation === model.form?.operation)
-    const tilesShown =
-      screen &&
-      model.query.trim() === '' &&
-      model.form === null &&
-      model.scope === everything &&
-      model.pageTitle === '' &&
-      model.rowActions === null &&
-      !onObject &&
-      model.captured === null
-
     const searchInput = () =>
       h.input
         .ref(PaletteInput)
@@ -2421,7 +2444,7 @@ export const PaletteNoDeps = PaletteDef.make({
             // A row's own secondary key runs from anywhere in the list (Raycast's ⌘↵): Mod+Enter is the row that
             // declares it, never the highlight.
             if (key === 'Enter' && (meta || ctrl)) {
-              const declared = rows.find(candidate => candidate.keys?.[0] === 'Mod')
+              const declared = everyRow.find(candidate => candidate.keys?.[0] === 'Mod')
               return declared === undefined ? undefined : chose(declared)
             }
             if (key === 'Enter') return ranOf(active)
@@ -2510,6 +2533,7 @@ export const PaletteNoDeps = PaletteDef.make({
         rows.length > 0
       const mainChildren = tilesShown
         ? [
+            ...(h.props.needsReload ? [needsReloadLine()] : []),
             h.div
               .class(styles.tilesHost)
               .attr('data-palette-tiles', '')
@@ -2573,6 +2597,14 @@ export const PaletteNoDeps = PaletteDef.make({
                 ...(onRowActions ? rowActionsHeader() : []),
                 ...(h.props.needsReload && !onObject && !onRowActions ? [needsReloadLine()] : []),
                 listView(),
+                ...(gridShown
+                  ? [
+                      h.div
+                        .class(styles.tilesHost)
+                        .attr('data-palette-tiles', '')
+                        .children(h.slots.tiles ?? null),
+                    ]
+                  : []),
                 ...notSearched(),
               ]),
           model.error === ''

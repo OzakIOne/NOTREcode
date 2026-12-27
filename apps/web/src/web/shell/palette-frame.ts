@@ -42,6 +42,8 @@ const styles = {
    * at the top would sit under it. A row's actions use the same sheet, one level up.
    */
   sheet: css.class({ phone: { top: 'auto', bottom: '8px' } }),
+  /** With the views' grid the dialog is wider and taller: eight tiles a row, three groups in view on a laptop. */
+  grid: css.class({ width: 'min(clamp(640px, 58vw, 840px), calc(100vw - 32px))', height: 'min(680px, calc(100dvh - 120px))', maxHeight: 'none' }),
   /** The body's host passes the panel's column on, so the rows scroll inside the dialog. */
   host: css.class({ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }),
   /**
@@ -61,6 +63,8 @@ export interface PaletteFrameInputs<M, R> {
   readonly phone: boolean
   /** A newer server refused this page the read the plugins' commands come from: only a reload brings them. */
   readonly needsReload: boolean
+  /** The views' grid an empty field shows on a wide page, or null for the plain list. */
+  readonly grid: { readonly tiles: View.Content<M, R>; readonly tileSheetOpen: boolean } | null
   readonly onClose: M
   readonly onRan: (command: PaletteCommand) => M
   /**
@@ -87,7 +91,7 @@ export const paletteFrame = <M, R>(h: Html.H<M>, inputs: PaletteFrameInputs<M, R
       h.div.class(overlayStyles.dimmedBackdrop).attr('aria-hidden', 'true').on('click', inputs.onClose),
       h.div
         .attr('id', 'palette')
-        .class(classes(styles.panel, inputs.phone && styles.sheet))
+        .class(classes(styles.panel, inputs.phone && styles.sheet, inputs.grid !== null && styles.grid))
         .attr('role', 'dialog')
         .attr('aria-label', inputs.palette.objectOnly ? 'Row actions' : 'Commands')
         .attr('data-object', inputs.palette.object === null ? undefined : inputs.palette.object.kind)
@@ -108,7 +112,10 @@ export const paletteFrame = <M, R>(h: Html.H<M>, inputs: PaletteFrameInputs<M, R
                   sheet: inputs.phone,
                   capture: inputs.palette.capture,
                   needsReload: inputs.needsReload,
+                  grid: inputs.grid !== null,
+                  tileSheetOpen: inputs.grid?.tileSheetOpen === true,
                 },
+                slots: { tiles: inputs.grid?.tiles ?? null },
                 onEmit: event =>
                   Match.typeTags<typeof event, M>()({
                     Closed: () => inputs.onClose,

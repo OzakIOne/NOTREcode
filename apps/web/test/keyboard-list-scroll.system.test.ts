@@ -49,6 +49,8 @@ describe('web: keyboard list scrolling', () => {
         Effect.gen(function* () {
           const { open, home, paths } = yield* openSession(JSON.stringify([{ text: ['Done.'] }]))
           const models = Array.from({ length: 30 }, (_, index) => `model-${String(index).padStart(2, '0')}`)
+          // The plain list is the one long enough to scroll before a query.
+          yield* notreCli(home, ['config', 'set', 'web.searchOpensIn', '"palette"'])
           yield* notreCli(home, ['config', 'set', 'ai-accounts.enabled', 'true'])
           yield* notreCli(home, ['config', 'set', 'agent-runtimes.enabled', 'true'])
           // A stub as Copilot's configured binary: the picker lists only the CLIs this host has, and opening it runs none.

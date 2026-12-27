@@ -217,6 +217,8 @@ export const makeShellView = (options: ShellViewOptions) => {
    * body is, made over the shell's own layout view so its tiles are docklayout's own.
    */
   const SearchScreenChild = pagePart('SearchScreen', () => import('./search-screen.ts').then(module => module.makeSearchScreen({ layoutView })))
+  /** The same grid for a wide page's palette, loaded beside the palette's body on the first open. */
+  const SearchTilesChild = pagePart('SearchTiles', () => import('./search-tiles.ts').then(module => module.makeSearchTiles({ layoutView })))
 
   /** A slot's items, drawn by the layout (`contributeUi`); a slot nothing fills draws nothing. */
   const filled = (name: string) => registry.slotItems(name).length > 0
@@ -1054,6 +1056,62 @@ export const makeShellView = (options: ShellViewOptions) => {
       newTab: !viewer.guest(),
     })
 
+  const searchTilesProps = (model: ShellModel) => ({
+    panels: model.panels,
+    categories: [...railTileCategories],
+    pluginsLoaded: model.pluginsLoaded,
+    registryHeld: ShellRead.pluginUiHeld(model),
+    focusedThreadId: ShellRead.currentThreadId(model),
+    newTab: !viewer.guest(),
+    badges: Object.fromEntries(
+      registry.kinds().flatMap(kind => {
+        const badge = badgeOf(model, kind.id)
+        return badge === undefined ? [] : [[kind.id, badge]]
+      }),
+    ),
+    titles: Object.fromEntries(
+      Object.values(model.panels.layout.panels).flatMap(panel => {
+        const title = ShellRead.panelTitle(model, panel)
+        return title === undefined ? [] : [[panel.id, title]]
+      }),
+    ),
+  })
+
+  /**
+   * What a pressed tile asks on a wide page: a view opens as its typed row does (`page.panel.open`), where the view
+   * declares, never as one more rail item, which is where a phone's tile puts it.
+   */
+  const pressedTile = (model: ShellModel, message: LayoutMessage): ShellMessage => {
+    if (message._tag === 'OpenedPanel')
+      return ShellMessage.PaletteCommandRan({ command: { id: 'page.panel.open', input: { kind: message.kind, params: message.params } } })
+    const panel = message._tag === 'ActivatedTab' ? model.panels.layout.panels[message.panel] : undefined
+    return panel === undefined
+      ? ShellMessage.GotPanelsMessage({ message })
+      : ShellMessage.PaletteCommandRan({ command: { id: 'page.panel.open', input: { kind: panel.kind, params: panel.params } } })
+  }
+
+  /** The grid of a wide page's palette; a row's actions, a tool's form and the `palette` setting keep the plain list. */
+  const paletteGrid = (h: LayoutH<ShellMessage>, model: ShellModel) => {
+    const { open, object, objectOnly, tool } = model.palette
+    if (!open || model.panels.phone || model.search !== 'screen' || object !== null || objectOnly || tool !== '') return null
+    return {
+      tileSheetOpen: model.panels.menu?.startsWith('tile:') === true,
+      tiles: SearchTilesChild(h, {
+        key: 'palette-tiles',
+        props: searchTilesProps(model),
+        onEmit: event =>
+          Match.valueTags(event, {
+            Layout: event => pressedTile(model, event.message),
+            Closed: () => ShellMessage.ClosedPalette(),
+          }),
+        fallback: result =>
+          result._tag === 'Failure'
+            ? h.p.attr('role', 'status').children('The views could not load. ', HintActions.retry(h))
+            : h.div.attr('aria-busy', 'true').attr('aria-label', 'Loading the views'),
+      }),
+    }
+  }
+
   // The root's own `h`, with `keepAlive`: the layout keeps each panel's view alive while it moves or waits behind a tab.
   const view = (h: LayoutH<ShellMessage>, model: ShellModel) => {
     // The thread list (the threads plugin's panel) marks the row the shell shows and keeps open threads unbadged.
@@ -1318,27 +1376,10 @@ export const makeShellView = (options: ShellViewOptions) => {
                     ? SearchScreenChild(h, {
                         key: 'search-screen',
                         props: {
-                          panels: model.panels,
-                          categories: [...railTileCategories],
+                          tiles: searchTilesProps(model),
                           palette: model.palette,
                           context,
                           needsReload: ShellRead.pluginCommandsHeld(model),
-                          pluginsLoaded: model.pluginsLoaded,
-                          registryHeld: ShellRead.pluginUiHeld(model),
-                          focusedThreadId: ShellRead.currentThreadId(model),
-                          newTab: !viewer.guest(),
-                          badges: Object.fromEntries(
-                            registry.kinds().flatMap(kind => {
-                              const badge = badgeOf(model, kind.id)
-                              return badge === undefined ? [] : [[kind.id, badge]]
-                            }),
-                          ),
-                          titles: Object.fromEntries(
-                            Object.values(model.panels.layout.panels).flatMap(panel => {
-                              const title = ShellRead.panelTitle(model, panel)
-                              return title === undefined ? [] : [[panel.id, title]]
-                            }),
-                          ),
                         },
                         onEmit: event =>
                           Match.valueTags(event, {
@@ -1363,6 +1404,7 @@ export const makeShellView = (options: ShellViewOptions) => {
                       context,
                       phone: model.panels.phone,
                       needsReload: ShellRead.pluginCommandsHeld(model),
+                      grid: paletteGrid(h, model),
                       onClose: ShellMessage.ClosedPalette(),
                       onRan: command => ShellMessage.PaletteCommandRan({ command }),
                       onPreview: event => ShellMessage.PalettePreviewed({ command: event.command, ends: event._tag === 'Unpreviewed' }),

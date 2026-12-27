@@ -2046,7 +2046,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       quickActions: { bound: defaultQuickActions, last: rememberedOf(defaultQuickActions, readRememberedQuickAction()), open: false, hovered: -1 },
       searchPins: [],
       phoneBar: Option.none(),
-      search: 'palette',
+      search: 'screen',
       quickActionReplace: null,
       settingsTab: state.settings === '' ? 'general' : state.settings,
       palette: paletteInitial,

@@ -215,11 +215,18 @@ const styles = {
   indent: css.class({ flex: 'none', width: '12px' }),
   // A checklist row's mark, drawn while it is checked (VS Code's menu check, at the row's end as macOS' View menu).
   check: css.class({ flex: 'none', width: '16px', color: 'fg-muted', textAlign: 'center', '[aria-checked="true"] > &': { '&::before': { content: '"✓"' } } }),
-  // The tiles are a page of their own (the phone's Search screen): one 16 px edge, four tiles a row, 24 px between rows.
+  // The tiles are a page of their own (the phone's Search screen): one 16 px edge, four tiles a row (as many as fit in a wide page's palette), 24 px between rows.
   // The top gap is the row gap, so every section title has the same 24 px above it.
   tileSet: css.class({ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, paddingInline: 2, paddingTop: 3 }),
   tileHeading: css.class({ margin: 0, paddingBottom: 1, color: 'fg', fontWeight: 'semibold', $raw: { fontSize: '15px' } }),
-  tileGrid: css.class({ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', rowGap: 3, columnGap: 0.5, minWidth: 0 }),
+  tileGrid: css.class({
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(88px, 1fr))',
+    rowGap: 3,
+    columnGap: 0.5,
+    minWidth: 0,
+    phone: { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' },
+  }),
   tile: css.class({
     position: 'relative',
     display: 'flex',
@@ -772,7 +779,7 @@ const tileContents = <M, R>(
 ): ReadonlyArray<LayoutChild<M, R>> => {
   const { h, wrap, model, messages: LayoutMessage } = inputs
   const query = model.menuText.trim().toLowerCase()
-  const rail = model.phone && model.menuText.trim() === '' ? railShown(inputs, options.side, options.tabs) : []
+  const rail = query === '' ? railShown(inputs, options.side, options.tabs) : []
   const kindRows = PanelOffers.matching(addableKinds(inputs, options.onRail), query)
   const titled = (panel: Panel) => query === '' || inputs.titleOf(panel).toLowerCase().includes(query)
   const hiddenPanels = Rail.hiddenOf(Layouts.docksOf(model.layout)[options.side])
@@ -823,14 +830,11 @@ const tileContents = <M, R>(
         .children(
           pinnedEntries.length > 0 &&
             h.div.attr('data-wb-tile-group', 'pinned').children(
-              h.p
-                .class(styles.tileHeading)
-                .attr('aria-hidden', 'true')
-                .children(model.phone ? 'Pinned' : 'On the rail'),
+              h.p.class(styles.tileHeading).attr('aria-hidden', 'true').children('Pinned'),
               h.div
                 .class(styles.tileGrid)
                 .attr('role', 'group')
-                .attr('aria-label', model.phone ? 'Pinned' : 'On the rail')
+                .attr('aria-label', 'Pinned')
                 .children(...pinnedEntries.map(entry => tileButton(inputs, entry))),
             ),
           ...groups.map(group =>
@@ -1181,6 +1185,7 @@ const phoneMore = <M, R>(
       field ?? null,
       // One open page is the page under the sheet: a list of it alone reads as a stray row (visual council round 4).
       open.length > 1 &&
+        model.phone &&
         tiles !== undefined &&
         h.details
           .key('open')

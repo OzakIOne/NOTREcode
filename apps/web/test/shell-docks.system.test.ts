@@ -133,13 +133,13 @@ describe('the shell as docklayout areas', () => {
           // The palette's theme actions: a query lists them.
           yield* Effect.promise(() => page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k'))
           yield* Effect.promise(() => page.fill('#palette-input', 'high contrast'))
-          yield* wait(page.locator('#palette', { hasText: 'Theme: high contrast' }))
+          yield* wait(page.locator('#palette-list', { hasText: 'Theme: high contrast' }))
           yield* Effect.promise(() => page.press('#palette-input', 'Enter'))
           yield* Effect.promise(() => page.waitForFunction(() => document.documentElement.dataset['theme'] === 'contrast'))
           yield* shoot('06-contrast-dark')
           yield* Effect.promise(() => page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k'))
           yield* Effect.promise(() => page.fill('#palette-input', 'warm'))
-          yield* wait(page.locator('#palette', { hasText: 'Theme: warm' }))
+          yield* wait(page.locator('#palette-list', { hasText: 'Theme: warm' }))
           yield* Effect.promise(() => page.press('#palette-input', 'Enter'))
           yield* Effect.promise(() => page.waitForFunction(() => document.documentElement.dataset['theme'] === 'warm'))
           // The widgets repaint with the theme, not only the views: the dialog, tab and switch controls read the preset's
@@ -231,7 +231,7 @@ describe('the shell as docklayout areas', () => {
             yield* Effect.promise(() => page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k'))
             yield* Effect.promise(() => page.fill('#palette-input', 'switch profile'))
             // Profile is the config plugin's Settings section: the palette finds it by its words.
-            yield* wait(page.locator('#palette', { hasText: 'Settings: Profile' }))
+            yield* wait(page.locator('#palette-list', { hasText: 'Settings: Profile' }))
             yield* Effect.promise(() => page.press('#palette-input', 'Enter'))
             yield* wait(page.locator('#profiles [data-profile="tester"]'))
             if (viewport === desktop) {

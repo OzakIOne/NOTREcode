@@ -19,7 +19,7 @@ const paletteRows = (page: Page, query: string) =>
     yield* Effect.promise(() => page.keyboard.press('ControlOrMeta+k'))
     yield* seeAttached(page, '#palette-input')
     yield* fill(page, '#palette-input', query)
-    yield* seeText(page, '#palette', 'Layout: Review')
+    yield* seeText(page, '#palette-list', 'Layout: Review')
   })
 
 describe('web: owner round 33 dock fixes', () => {

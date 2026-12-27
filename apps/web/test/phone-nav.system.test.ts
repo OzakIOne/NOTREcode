@@ -110,10 +110,10 @@ describe('the phone bottom bar', () => {
             })
             await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined))
           })
-          // Search: the palette, which searches threads, views and commands in one field.
+          // Search: one field for threads, views and commands, over every view as a tile.
           yield* Effect.promise(async () => {
             await page.locator('#phone-nav-search').click()
-            await page.locator('#palette-list').waitFor({ state: 'visible', timeout: 5_000 })
+            await page.locator('#search-screen [data-wb-tile]').first().waitFor({ state: 'visible', timeout: 5_000 })
           })
           yield* paths.shoot(page, 'phone-nav-03-search.png')
           assert.deepStrictEqual(pageErrors, [], 'no page errors')

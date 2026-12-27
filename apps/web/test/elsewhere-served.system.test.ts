@@ -110,7 +110,7 @@ const palette = (page: Page, label: string) =>
     await page
       .waitForFunction(
         expected => {
-          const row = document.querySelector('#palette [role="option"][aria-selected="true"]')
+          const row = document.querySelector('#palette-list [role="option"][aria-selected="true"]')
           if (row === null) return false
           const copy = row.cloneNode(true)
           if (!(copy instanceof Element)) return false
@@ -121,7 +121,7 @@ const palette = (page: Page, label: string) =>
         { timeout: 10_000 },
       )
       .catch(async (error: Error) => {
-        const listed = await page.locator('#palette [role="option"]').allInnerTexts()
+        const listed = await page.locator('#palette-list [role="option"]').allInnerTexts()
         throw new Error(`the palette made no row "${label}" active; it listed: ${listed.join(' | ')} (${error.message})`)
       })
     await page.press('#palette-input', 'Enter')

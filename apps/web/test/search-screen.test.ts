@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { assert, describe, it } from '@effect/vitest'
 import { LayoutMessage } from '@notrecode/docklayout'
+import { Layouts } from '@notrecode/runtime-contracts/layout'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { pageSettings } from '@notrecode/web-plugin/page-settings'
 import { Effect, Option, Queue, type Schema } from 'effect'
@@ -15,8 +16,8 @@ import { bootShell, shellRegistry, until, untilDrawn } from './fixtures/shell-ro
 /**
  * The phone's Search screen (`web.searchOpensIn: 'screen'`): one screen in the work area above the phone's bar, which
  * stays visible and pressable; tiles under category chips that follow the scroll and scroll their group into view; the
- * palette's own results once text is typed, first result as a large card and an Ask row last. Desktop and the default
- * `palette` value keep the palette sheet.
+ * palette's own results once text is typed, first result as a large card and an Ask row last. A wide page draws the same
+ * grid in its palette dialog; the `palette` value keeps the plain list on both.
  */
 
 const extraKinds = [
@@ -177,12 +178,58 @@ describe('the phone Search screen', () => {
     }).pipe(Effect.scoped),
   )
 
-  it.effect('desktop keeps the palette and a phone with the default `palette` value keeps the palette sheet', () =>
+  it.effect('a wide page shows the grid in its palette dialog, the last rows over it, and typing brings the rows back', () =>
     Effect.gen(function* () {
-      const desktop = yield* boot({ phone: false, search: 'screen' })
+      const page = yield* boot({ phone: false })
+      page.root.send(ShellMessage.OpenedPalette({ from: 'phone-nav-search' }))
+      yield* appeared(page.element, '#palette[role="dialog"]')
+      assert.isNull(page.element.querySelector('#search-screen'), 'no Search screen at desktop width')
+      yield* appeared(page.element, '#palette [data-wb-tile="vcs"]')
+      yield* appeared(page.element, '#palette [data-search-category="code"]')
+      yield* focusedOn('palette-input')
+      assert.isNull(page.element.querySelector('#palette-section-commands'), 'the commands wait for a query')
+
+      yield* search(page, 'vcs')
+      yield* until(page.element, () => page.element.querySelector('#palette [data-wb-tile]') === null)
+      yield* appeared(page.element, '#palette-list [role="option"]')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('a tile pressed on a wide page opens its view where the view declares and closes the palette', () =>
+    Effect.gen(function* () {
+      const page = yield* boot({ phone: false })
+      page.root.send(ShellMessage.OpenedPalette({ from: 'phone-nav-search' }))
+      const tile = yield* appeared(page.element, '#palette [data-wb-tile="vcs"]')
+      if (tile instanceof HTMLButtonElement) tile.click()
+      yield* until(page.element, () => page.element.querySelector('#palette') === null)
+      yield* untilDrawn(page.element, () => Object.values(page.model().panels.layout.panels).some(panel => panel.kind === 'vcs'))
+      const { layout } = page.model().panels
+      const opened = Object.values(layout.panels).find(panel => panel.kind === 'vcs')
+      const rail = Layouts.docksOf(layout).left.group
+      const onRail = rail !== null && (layout.groups[rail]?.panels ?? []).some(id => id === opened?.id)
+      assert.isFalse(onRail, 'the view is not added to the rail')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('Escape on a wide page closes a tile’s sheet before the palette', () =>
+    Effect.gen(function* () {
+      const page = yield* boot({ phone: false })
+      page.root.send(ShellMessage.OpenedPalette({ from: 'phone-nav-search' }))
+      const tile = yield* appeared(page.element, '#palette [data-wb-tile="vcs"]')
+      tile.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }))
+      const sheet = yield* appeared(page.element, '[data-wb-tile-sheet="vcs"]')
+      press(sheet, 'Escape')
+      yield* until(page.element, () => page.element.querySelector('[data-wb-tile-sheet="vcs"]') === null)
+      assert.isNotNull(page.element.querySelector('#palette'), 'the palette stays open')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('the `palette` value keeps the plain list on a wide page and the sheet on a phone', () =>
+    Effect.gen(function* () {
+      const desktop = yield* boot({ phone: false, search: 'palette' })
       desktop.root.send(ShellMessage.OpenedPalette({ from: 'phone-nav-search' }))
-      yield* appeared(desktop.element, '#palette[role="dialog"]')
-      assert.isNull(desktop.element.querySelector('#search-screen'), 'no Search screen at desktop width')
+      yield* appeared(desktop.element, '#palette-section-commands')
+      assert.isNull(desktop.element.querySelector('[data-palette-tiles]'), 'no grid with the palette setting')
 
       const phone = yield* boot({ phone: true, search: 'palette' })
       const searchPlace = phone.element.querySelector<HTMLButtonElement>('#phone-nav-search')

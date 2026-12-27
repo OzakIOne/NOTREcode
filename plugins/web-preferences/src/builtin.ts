@@ -143,8 +143,8 @@ const WebConfig = Schema.Struct({
   searchOpensIn: Schema.optionalKey(
     Schema.Literals(['palette', 'screen']).annotate({
       description:
-        'Where Search opens on a phone: the palette sheet (`palette`), or a full screen that merges the palette with the views by category (`screen`). Every open page follows a change.',
-      default: 'palette',
+        'What Search shows before you type: every view as a grid of tiles by category (`screen`: a full screen on a phone, the ⌘K dialog on a wide page), or the plain list of rows (`palette`). Every open page follows a change.',
+      default: 'screen',
     }),
   ),
   quickActions: Schema.optionalKey(

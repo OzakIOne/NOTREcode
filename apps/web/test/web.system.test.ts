@@ -1,6 +1,21 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { click, count, fill, openMenu, openPhonePanel, platform, press, pressKey, seeAttached, seeText, text, type Viewport } from '@notrecode/web-testing'
+import type { Page } from '@playwright/test'
+import {
+  click,
+  count,
+  fill,
+  openMenu,
+  openPhonePanel,
+  platform,
+  press,
+  pressKey,
+  seeAttached,
+  seeText,
+  seeVisible,
+  text,
+  type Viewport,
+} from '@notrecode/web-testing'
 import { liveTimeout } from '@notrecode/web-testing/live'
 import { openLiveSession } from './fixtures/live-app.ts'
 import { openFolds } from '@notrecode/web-testing/folds'
@@ -28,6 +43,40 @@ const viewports: ReadonlyArray<Viewport> = [
 
 const phone = (viewport: Viewport) => viewport.width < 768
 const modKey = globalThis.process?.platform === 'darwin' ? 'Meta' : 'Control'
+
+/** Search on a wide page: every view as a tile in the dialog; a tile's sheet closes alone, and a press opens its view. */
+const checkSearchGrid = <E, R>(page: Page, shoot: (name: string) => Effect.Effect<void, E, R>) =>
+  Effect.gen(function* () {
+    yield* pressKey(page, `${modKey}+k`)
+    yield* seeVisible(page, '#palette [data-wb-tile] >> nth=0')
+    yield* shoot('12-search-grid')
+    const measured = yield* Effect.promise(() =>
+      page.evaluate(() => {
+        const dialog = document.querySelector('#palette')?.getBoundingClientRect()
+        const tops = [...document.querySelectorAll('#palette [data-wb-tile-group="work"] [data-wb-tile]')].map(tile => tile.getBoundingClientRect().top)
+        return {
+          focused: document.activeElement?.id,
+          inside: dialog !== undefined && dialog.top >= 0 && dialog.bottom <= innerHeight,
+          firstRow: tops.filter(top => top === tops[0]).length,
+        }
+      }),
+    )
+    assert.strictEqual(measured.focused, 'palette-input')
+    assert.isTrue(measured.inside, 'the dialog fits the window')
+    assert.isAtLeast(measured.firstRow, 4, 'a group fills its row')
+    const tile = page.locator('#palette [data-wb-tile-group="work"] [data-wb-tile]').first()
+    yield* Effect.promise(async () => {
+      await tile.click({ button: 'right' })
+      await page.locator('[data-wb-tile-sheet]').waitFor({ state: 'visible', timeout: 10_000 })
+    })
+    yield* pressKey(page, 'Escape')
+    yield* Effect.promise(() => page.locator('[data-wb-tile-sheet]').waitFor({ state: 'hidden', timeout: 10_000 }))
+    assert.isTrue(yield* Effect.promise(() => page.locator('#palette').isVisible()), 'Escape closed the sheet alone')
+    yield* Effect.promise(async () => {
+      await tile.click()
+      await page.locator('#palette').waitFor({ state: 'detached', timeout: 10_000 })
+    })
+  })
 
 describe('NOTREcode web app', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
@@ -124,7 +173,7 @@ describe('NOTREcode web app', () => {
 
             // ⌘K / Ctrl-K opens the palette; its first action starts a new thread and leaves the empty composer.
             yield* pressKey(page, `${modKey}+k`)
-            yield* seeAttached(page, '#palette')
+            yield* seeAttached(page, '#palette-input')
             yield* fill(page, '#palette-input', 'new thread')
             yield* shoot('08-palette')
             yield* press(page, '#palette-input', 'Enter')
@@ -148,6 +197,7 @@ describe('NOTREcode web app', () => {
             yield* shoot('06-usage')
             yield* Effect.promise(() => page.locator('#usage').getByRole('tab', { name: 'Requests', exact: true }).click())
             yield* seeText(page, '#usage-requests-table', 'alt')
+            if (!phone(viewport)) yield* checkSearchGrid(page, shoot)
             yield* Effect.promise(() => page.close())
           }
 

@@ -79,7 +79,7 @@ const focusExitIsATarget = (page: Page, where: string) =>
   Effect.gen(function* () {
     yield* pressKey(page, 'ControlOrMeta+k')
     yield* fill(page, '#palette-input', 'Focus panel')
-    yield* seeText(page, '#palette', 'Focus panel')
+    yield* seeText(page, '#palette-list', 'Focus panel')
     yield* press(page, '#palette-input', 'Enter')
     yield* seeVisible(page, '[data-wb-focus-exit]')
     const exit = yield* Effect.promise(() => page.locator('[data-wb-focus-exit]').boundingBox())
