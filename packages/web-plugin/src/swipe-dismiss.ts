@@ -26,7 +26,7 @@ const hasScrolledUpInner = (target: EventTarget | null, root: HTMLElement): bool
  * emits `undefined` when released past the dismiss threshold (72 px or a fast flick), and always
  * resets inline transform/transition on `touchend`/`touchcancel` so the UI can never get stuck.
  */
-export const SwipeDismiss = Mount.makeStream('SwipeDismiss', { args: {} }, (node: HTMLElement) =>
+const SwipeDismiss = Mount.makeStream('SwipeDismiss', { args: {} }, (node: HTMLElement) =>
   Stream.callback<void>(queue =>
     Effect.acquireRelease(
       Effect.sync(() => {
