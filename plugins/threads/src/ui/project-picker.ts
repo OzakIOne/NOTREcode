@@ -6,6 +6,7 @@ import { threadsGet } from '../contracts.ts'
 import { Effect, Schema, Stream } from 'effect'
 import { classes, phoneTargets, truncate } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
+import { isPhoneViewport, sheetBackdrop, sheetHandle, swipeDismiss } from '@notrecode/web-plugin/swipe-dismiss'
 import { folderPicker } from '@notrecode/web-plugin/folder-picker'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks } from '@notrecode/web-plugin/icons'
@@ -265,7 +266,8 @@ const styles = {
     color: 'fg',
     boxShadow: 'popover',
     outline: 'none',
-    // A phone's picker is a bottom sheet (DSH): the whole width, over the home bar.
+    // A phone's picker is a bottom sheet (DSH): the whole width, over the home bar. When the iOS Safari software
+    // keyboard is up (`:root[data-keyboard]`), pin the sheet into the visual viewport so the search field stays visible.
     phone: {
       position: 'fixed',
       right: 0,
@@ -276,7 +278,14 @@ const styles = {
       borderBottomWidth: 0,
       borderBottomLeftRadius: 0,
       borderBottomRightRadius: 0,
+      borderTopLeftRadius: 'xl',
+      borderTopRightRadius: 'xl',
       paddingBottom: 1.5,
+      ':root[data-keyboard] &': {
+        bottom: 'auto',
+        borderRadius: 0,
+        $raw: { top: 'var(--app-top, 0px)', maxHeight: 'var(--app-height, 80dvh)' },
+      },
     },
   }),
   searchBox: css.class({ position: 'relative', flex: 'none', marginBottom: 0.5, color: 'fg-subtle' }),
@@ -608,6 +617,7 @@ export const ProjectPickerNoDeps = PickerDef.make({
         // A list of picks the kit keeps open on (`multiple`, always empty): opening a folder stays in the popup, and a
         // pick that chooses a folder closes it here.
         multiple: true,
+        modal: isPhoneViewport(),
         value: [],
         inputInPopup: true,
         // An unseen trigger cannot take focus back: `returnFocus` names who does.
@@ -663,12 +673,17 @@ export const ProjectPickerNoDeps = PickerDef.make({
                     h.span.class(truncate).children(triggerLabel),
                     h.span.class(iconMasks.chevronDown).attr('aria-hidden', 'true'),
                   ),
+          combobox.backdrop(h.div.class(sheetBackdrop)),
           combobox.positioner(h.div.class(styles.positioner)).children(
             combobox
               .popup(h.div.class(styles.popup))
               .attr('id', `${props.id}-popup`)
               .attr('data-project-picker', props.mode)
               .children(
+                h.div
+                  .class(sheetHandle)
+                  .attr('aria-hidden', 'true')
+                  .onMount(swipeDismiss(() => PickerMessage.Closing())),
                 h.div.class(styles.searchBox).children(
                   h.span.class(styles.searchIcon).children(h.span.class(iconMasks.search).attr('aria-hidden', 'true')),
                   combobox

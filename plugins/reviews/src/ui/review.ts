@@ -186,6 +186,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   /** A tree row pressed: that file opens (a viewed one too) and the lane scrolls to its head. */
   SelectedFile: { path: Schema.String },
   ToggledLayout: { layout: Schema.Literals(['unified', 'split']) },
+  ToggledWrap: {},
   /** `n` moves forward, `p` (or `N`) backward, through the changes of the current file. */
   MovedHunk: { delta: Schema.Int },
   /** `j` the next file the filter keeps, `k` the previous one. */
@@ -668,7 +669,17 @@ const styles = {
   statusDeleted: css.class({ color: 'danger-ink' }),
   statusRenamed: css.class({ color: 'accent-ink' }),
   check: css.class({ flex: 'none', width: '12px', height: '12px', color: 'success-ink' }),
-  files: css.class({ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }),
+  files: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 1.5,
+    minWidth: 0,
+    '&[data-diff-wrap="true"] .cm-content, &[data-diff-wrap="true"] .cm-line': {
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'anywhere',
+      wordBreak: 'break-word',
+    },
+  }),
   fileBox: css.class({
     display: 'flex',
     flexDirection: 'column',
@@ -891,6 +902,7 @@ const ReviewModel = Schema.Struct({
   /** The file the keys act on; `''` until the first read lands. */
   file: Schema.String,
   layout: Schema.Literals(['unified', 'split']),
+  wrap: Schema.Boolean,
   /** How many times a key or a tree row moved to a file: the reveal follows it, so a reload never scrolls a lane. */
   reveal: Schema.Int,
   /** Each file's `n`/`p` presses, which its code renderer follows; a counter, so a redraw never moves the place. */
@@ -1588,6 +1600,11 @@ const summaryView = ReviewDef.fragment((h, model: ReviewModel, diff: ThreadDiff)
         ? []
         : [h.span.class(styles.aside).children(TextKit.plural({ count: diff.repos.length, one: 'repository', many: 'repositories' }))]),
       h.div.class(styles.summaryEnd).children(
+        Button(h, { props: { type: 'button' }, onPress: ReviewMessage.ToggledWrap() })
+          .attr('data-review-wrap', model.wrap ? 'true' : 'false')
+          .attr('aria-pressed', String(model.wrap))
+          .class(model.wrap ? buttonClasses.secondarySm : buttonClasses.ghostSm)
+          .children(model.wrap ? 'Unwrap' : 'Wrap'),
         h.div
           .attr('data-review-layout-toggle', '')
           .class(styles.layouts)
@@ -1717,6 +1734,7 @@ export const ReviewNoDeps = ReviewDef.make({
       diff: null,
       file: '',
       layout: 'unified',
+      wrap: false,
       reveal: 0,
       chunks: {},
       place: null,
@@ -1810,6 +1828,7 @@ export const ReviewNoDeps = ReviewDef.make({
       return $.evolve({ editing: lineFor($.model, known), draft: '', error: '' })
     },
     ToggledLayout: ($, { layout }) => $.evolve({ layout }),
+    ToggledWrap: $ => $.evolve({ wrap: !$.model.wrap }),
     // Without the annotations plugin a line has nowhere to keep a comment: no input opens.
     OpenedEditor: ($, { file, line, side }) => ($.model.comments === null ? $.evolve({}) : $.evolve({ editing: { file, line, side }, draft: '', error: '' })),
     ClosedEditor: $ => $.evolve({ editing: null, draft: '' }),
@@ -1966,6 +1985,7 @@ export const ReviewNoDeps = ReviewDef.make({
                 ),
               h.div
                 .attr('data-review-files', '')
+                .attr('data-diff-wrap', model.wrap ? 'true' : 'false')
                 .class(styles.files)
                 .onMount(RevealFile({ file: model.file, reveal: model.reveal }).pipe(Mount.map(() => Component.noop)))
                 .children(

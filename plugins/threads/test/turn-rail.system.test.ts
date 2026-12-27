@@ -221,6 +221,8 @@ describe('web: the turn rail over the whole thread', () => {
           const imported = Schema.decodeUnknownSync(Imported)(
             yield* invoke('threads.import', { document: exported(Date.UTC(2026, 11, 21, 9, 30), { turns, gap }), asNew: true }),
           )
+          // Explicitly enable the rail so the phone viewport tests the rail too (phone defaults to the Messages list).
+          yield* invoke('config.set', { key: 'web.threadMarks', value: 'rail' })
           for (const viewport of [
             { name: 'desktop', width: 1280, height: 800 } satisfies Viewport,
             { name: 'phone', width: 390, height: 844, touch: true } satisfies Viewport,
@@ -322,6 +324,7 @@ describe('web: the turn rail over the whole thread', () => {
             Effect.retry(Schedule.spaced('200 millis')),
             Effect.timeout('60 seconds'),
           )
+          yield* invoke('config.set', { key: 'web.threadMarks', value: 'rail' })
           const failures: Array<string> = []
           for (const { hand, viewport } of lateHands) {
             const page = yield* openAt(viewport, '/')

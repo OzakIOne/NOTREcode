@@ -59,6 +59,30 @@ describe('thread list project groups', () => {
     )
   })
 
+  it('orders project groups by latest activity for recent, oldest for oldest, and alphabetically for title', () => {
+    const threads = [thread('a', '/work/alpha', 5), thread('b', '/work/zeta', 20), thread('c', '/work/mid', 12), thread('d', null, 99)]
+    assert.deepStrictEqual(
+      ThreadRow.projectGroups(threads, [], 'recent', ['/work/empty']).map(group => group.key),
+      ['/work/zeta', '/work/mid', '/work/alpha', '/work/empty', ''],
+      'recent puts most recently active projects first, empty projects after, No project last',
+    )
+    assert.deepStrictEqual(
+      ThreadRow.projectGroups(threads, [], 'oldest', ['/work/empty']).map(group => group.key),
+      ['/work/alpha', '/work/mid', '/work/zeta', '/work/empty', ''],
+      'oldest puts least recently active projects first',
+    )
+    assert.deepStrictEqual(
+      ThreadRow.projectGroups(threads, [], 'title').map(group => group.key),
+      ['/work/alpha', '/work/mid', '/work/zeta', ''],
+      'title keeps alphabetical A-Z order',
+    )
+    assert.deepStrictEqual(
+      ThreadRow.projectGroups(threads, [], 'title-desc').map(group => group.key),
+      ['/work/zeta', '/work/mid', '/work/alpha', ''],
+      'title-desc reverses alphabetical order',
+    )
+  })
+
   it('collapses a group without touching the others', () => {
     const threads = [thread('a', '/work/harness', 5), thread('b', null, 9)]
     const groups = ThreadRow.projectGroups(threads, [''])

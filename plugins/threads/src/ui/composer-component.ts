@@ -135,7 +135,7 @@ const styles = {
     // ceiling for a draft it cuts off (`composer-resize.ts`), on a desktop only.
     minHeight: 'var(--notre-composer-height, 44px)',
     maxHeight: 'var(--notre-composer-ceiling, max(var(--notre-composer-height, 0px), calc(7lh + 16px)))',
-    phone: { maxHeight: '30dvh', minHeight: '36px', paddingTop: 1 },
+    phone: { maxHeight: '30dvh', minHeight: '44px', paddingTop: 1.25, paddingBottom: 1.25, fontSize: 'field' },
     // Zen's idle composer is one row, whatever height the field was dragged to.
     '[data-wb-zen] [data-part="composer-card"]:not(:focus-within):not(:has([data-holds-draft])) &': { minHeight: '44px' },
     // Its line sits in the middle of that row on a phone too, and stays there when the field opens.

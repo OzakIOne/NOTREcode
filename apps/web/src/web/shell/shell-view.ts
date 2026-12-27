@@ -254,23 +254,9 @@ export const makeShellView = (options: ShellViewOptions) => {
       : region(h, model, { name: ShellRegions.phoneLead, input: {}, key: 'phone-lead', core: {} })
 
   /**
-   * A phone's new-thread page draws the thread list above its composer: agent workbenches on a phone open on the
-   * running and recent work beside a way to start new (plans/09-decisions.md, Phone landing).
+   * A phone's new-thread page stays focused on the composer instead of stacking the thread list above it.
    */
-  const landingThreads = (h: H, model: ShellModel) =>
-    model.panels.phone && model.threadTitles.length > 0
-      ? h.div
-          .class(classes(shellStyles.landing, phoneTargets))
-          .attr('data-landing-threads', '')
-          .children(
-            region(h, model, {
-              name: ShellRegions.phoneLanding,
-              input: {},
-              key: 'phone-landing',
-              core: {},
-            }),
-          )
-      : null
+  const landingThreads = (_h: H, _model: ShellModel) => null
 
   /** The first-run card: the slot's island reads the checklist, and the shell keeps the page's own gating. */
   const onboardingCard = (h: H, model: ShellModel, panel: string) => {

@@ -757,6 +757,7 @@ const accountCard = (
                       label: `${window.label}: ${Math.round(window.usedPercent)}% used`,
                       tone: 'auto',
                       size: 'md',
+                      brand,
                     }),
                   ),
                 ),

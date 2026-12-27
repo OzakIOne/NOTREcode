@@ -24,6 +24,7 @@
     "./agent-tile": "./src/agent-tile.ts",
     "./reference-chip": "./src/reference-chip.ts",
     "./anchored-panel": "./src/anchored-panel.ts",
+    "./swipe-dismiss": "./src/swipe-dismiss.ts",
     "./button-classes": "./src/button-classes.ts",
     "./header-chip": "./src/header-chip.ts",
     "./safe-triangle": "./src/safe-triangle.ts",

@@ -26,6 +26,13 @@ const styles = {
     display: 'block',
     backgroundColor: 'fg-muted',
     '&[data-tone="accent"]': { backgroundColor: 'accent' },
+    '&[data-brand="claude"]': { backgroundColor: 'maker-anthropic' },
+    '&[data-brand="codex"]': { backgroundColor: 'maker-openai' },
+    '&[data-brand="opencode"]': { backgroundColor: 'maker-opencode' },
+    '&[data-brand="google"]': { backgroundColor: 'maker-google' },
+    '&[data-brand="mistral"]': { backgroundColor: 'maker-mistral' },
+    '&[data-brand="vibe"]': { backgroundColor: 'maker-mistral' },
+    '&[data-brand="deepseek"]': { backgroundColor: 'maker-deepseek' },
     '&[data-tone="success"]': { backgroundColor: 'success' },
     '&[data-tone="warning"]': { backgroundColor: 'warning' },
     '&[data-tone="danger"]': { backgroundColor: 'danger' },
@@ -66,6 +73,8 @@ export const meterBar = <Msg>(
     readonly thresholds?: { readonly warning: number; readonly danger: number }
     /** Track height: `sm` 4 px (default), `md` 6 px, `lg` 8 px. */
     readonly size?: 'sm' | 'md' | 'lg'
+    /** Provider brand key (`claude`, `codex`, `google`…): tints healthy `accent` bars with the maker's brand colour. */
+    readonly brand?: string | null
   },
 ) => {
   const max = input.max ?? 100
@@ -79,7 +88,10 @@ export const meterBar = <Msg>(
     .class(styles.track)
     .attr('data-size', input.size ?? 'sm')
     .attr('aria-label', input.label)
-  const fill = h.div.class(styles.fill).attr('data-tone', tone)
+  const fill = h.div
+    .class(styles.fill)
+    .attr('data-tone', tone)
+    .attr('data-brand', tone === 'accent' && input.brand !== undefined && input.brand !== null ? input.brand : undefined)
   const keyed = input.key === undefined ? {} : { key: input.key }
   return input.role === 'progressbar'
     ? Progress(h, { ...keyed, props, view: bar => bar.root(track).children(bar.indicator(fill)) })

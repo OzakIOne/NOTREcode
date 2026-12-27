@@ -19,17 +19,22 @@ const styles = {
     display: 'none',
     phone: {
       position: 'relative',
-      display: 'grid',
-      gridAutoFlow: 'column',
-      gridAutoColumns: 'minmax(0, 1fr)',
-      alignItems: 'stretch',
-      $raw: { paddingBottom: 'env(safe-area-inset-bottom, 0px)' },
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 0.75,
+      width: '100%',
+      maxWidth: '480px',
+      marginInline: 'auto',
+      boxSizing: 'border-box',
+      paddingInline: 1.5,
+      paddingTop: 0.75,
+      $raw: { paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 6px)' },
       // A home-screen window shorter than the screen already ends above the home indicator (`theme-boot.js`).
-      ':root[data-ios-short] &': { paddingBottom: 0 },
-      backgroundColor: 'bg-sidebar',
-      borderTopWidth: '1px',
-      borderTopStyle: 'solid',
-      borderTopColor: 'border',
+      ':root[data-ios-short] &': { paddingBottom: 0.75 },
+      ':root[data-keyboard] &': { display: 'none' },
+      backgroundColor: 'bg',
+      borderTopWidth: 0,
       // The software keyboard takes the bottom of the screen while a field has the caret: the bar steps aside so the
       // composer keeps its room (Slack, Linear). It stays aside while the focus moves on inside the thread (the field's
       // form's Send or Add button): a bar coming back on that blur would move the button from under the press. The
@@ -40,6 +45,20 @@ const styles = {
         },
     },
   }),
+  dock: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    gap: 0.25,
+    flex: '1 1 auto',
+    minWidth: 0,
+    padding: 0.25,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border-strong',
+    borderRadius: 'xl',
+    backgroundColor: 'bg-raised',
+    boxShadow: 'popover',
+  }),
   item: css.class({
     position: 'relative',
     display: 'flex',
@@ -47,57 +66,64 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 0.25,
-    minWidth: 0,
-    minHeight: '56px',
-    padding: 0,
+    flex: '1 1 0',
+    minWidth: '46px',
+    minHeight: '44px',
+    paddingInline: 0.25,
+    paddingBlock: 0.25,
     border: 'none',
+    borderRadius: 'lg',
     backgroundColor: 'transparent',
     color: 'fg-muted',
-    fontSize: 'xs',
+    fontSize: '3xs',
     fontWeight: 'medium',
+    lineHeight: 'snug',
     cursor: 'pointer',
     touchAction: 'manipulation',
     userSelect: 'none',
-    // The place you are on reads at a glance: the accent and a heavier label, as GitHub's and Slack's bars mark it.
-    '&[aria-current="page"], &[aria-expanded="true"]': { color: 'accent', fontWeight: 'semibold' },
+    // Calm pill highlight on the active tab, matching Zen's floating dock.
+    '&[aria-current="page"], &[aria-expanded="true"]': { backgroundColor: 'bg-muted', color: 'fg' },
     '&:active': { backgroundColor: 'bg-active' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
   }),
-  // 24 px marks, as iOS's and Android's bars draw them: the 16 px of a desktop row read as small at arm's length.
-  icon: css.class({ position: 'relative', display: 'inline-flex', fontSize: 'xl', '& > span:first-child': { width: '24px', height: '24px' } }),
+  icon: css.class({ position: 'relative', display: 'inline-flex', '& > span:first-child': { width: '18px', height: '18px' } }),
   label: css.class({ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
-  badge: css.class({ position: 'absolute', top: '-6px', left: '12px' }),
-  // New floats over the page's bottom right, above the bar, as Gmail's and Slack's compose buttons do (visual council
-  // round 4): the bar keeps its four places and the thumb finds New where it rests.
+  badge: css.class({ position: 'absolute', top: '-6px', left: '10px' }),
+  fabWrap: css.class({
+    position: 'relative',
+    flex: 'none',
+    // A panel with its own bar along the bottom (`data-panel-bottom-bar`: the code viewer's keys) owns that corner.
+    'body:has([data-panel-bottom-bar]) &': { display: 'none' },
+  }),
+  // Detached round compose button beside the floating dock pill, with the same hold-and-slide quick-actions fan.
   fab: css.class({
-    position: 'absolute',
-    right: '16px',
-    bottom: '100%',
-    marginBottom: 2,
+    position: 'relative',
     zIndex: 11,
     // The hold-and-slide fan owns the finger: no pan and no text selection while it is held.
     touchAction: 'none',
     userSelect: 'none',
     display: 'grid',
     placeItems: 'center',
-    width: '56px',
-    height: '56px',
+    width: '46px',
+    height: '46px',
+    minWidth: '46px',
+    minHeight: '46px',
     padding: 0,
-    border: 'none',
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border-strong',
     borderRadius: 'full',
-    backgroundColor: 'accent',
-    color: 'bg',
+    backgroundColor: 'bg-raised',
+    color: 'fg',
     boxShadow: 'popover',
     cursor: 'pointer',
-    transitionProperty: 'transform',
+    transitionProperty: 'transform, background-color',
     transitionDuration: 'fast',
     transitionTimingFunction: 'out',
-    '& > span:first-child': { width: '24px', height: '24px' },
-    '&:active': { transform: 'scale(0.94)' },
+    '& > span:first-child': { width: '20px', height: '20px' },
+    _hover: { backgroundColor: 'bg-hover' },
+    '&:active': { transform: 'scale(0.95)', backgroundColor: 'bg-active' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
-    // A panel with its own bar along the bottom (`data-panel-bottom-bar`: the code viewer's keys) owns that corner:
-    // New would cover its last keys, and the bar's Threads place still opens one.
-    'body:has([data-panel-bottom-bar]) &': { display: 'none' },
   }),
   monogram: css.class({
     display: 'inline-flex',
@@ -110,12 +136,11 @@ const styles = {
   scrim: css.class({ position: 'fixed', inset: 0, zIndex: 10, backgroundColor: 'backdrop' }),
   menu: css.class({
     position: 'absolute',
-    right: '16px',
-    bottom: '100%',
-    marginBottom: 2,
+    right: 0,
+    bottom: 0,
     zIndex: 11,
-    width: '56px',
-    height: '56px',
+    width: '46px',
+    height: '46px',
     padding: 0,
     listStyle: 'none',
     visibility: 'hidden',
@@ -215,8 +240,8 @@ const styles = {
   }),
 }
 
-/** The kinds the bar's two places open: the threads plugin's list and the inbox plugin's panel. */
-const kinds = { threads: 'threads', inbox: 'notification-inbox' } as const
+/** The kinds the bar's places open: threads, inbox, and usage. */
+const kinds = { threads: 'threads', inbox: 'notification-inbox', usage: 'usage' } as const
 const threadKind = 'thread'
 
 const openPanel = (kind: string) => ShellMessage.PressedCommand({ command: { id: pageCommandId('panel.open'), input: { kind } } })
@@ -254,7 +279,7 @@ const quick = (
   if (shown === undefined) return null
   const offsets = offsetsFor(count)
   const angles = anglesFor(count)
-  return h.div.style({ display: 'contents' }).children(
+  return h.div.class(styles.fabWrap).children(
     more && open && h.div.key('phone-quick-scrim').class(styles.scrim).attr('aria-hidden', 'true').on('click', ShellMessage.ClosedQuickActions()),
     h.button
       .key('phone-nav-new')
@@ -391,28 +416,33 @@ const view = (
     .class(styles.bar)
     .attr('aria-label', 'App')
     .children(
-      options.known(kinds.threads) &&
-        item(h, { id: 'phone-nav-threads', label: 'Threads', icon: 'threads', onClick: openPanel(kinds.threads), current: shown === kinds.threads }),
-      // The bell's place on a phone (M68), so only for a person who may read notifications: a guest's `@guest` ceiling
-      // holds no `inbox.*` read, and its panel would only answer a refusal, as its rail draws no bell.
-      !viewer.guest() &&
-        options.known(kinds.inbox) &&
-        item(h, {
-          id: 'phone-nav-inbox',
-          label: 'Inbox',
-          icon: 'bell',
-          onClick: openPanel(kinds.inbox),
-          current: shown === kinds.inbox,
-          badge: options.badge(kinds.inbox),
-        }),
-      // A thread's page has its own composer: New floats over the lists and views only.
+      h.div.class(styles.dock).children(
+        options.known(kinds.threads) &&
+          item(h, { id: 'phone-nav-threads', label: 'Threads', icon: 'threads', onClick: openPanel(kinds.threads), current: shown === kinds.threads }),
+        // The bell's place on a phone (M68), so only for a person who may read notifications: a guest's `@guest` ceiling
+        // holds no `inbox.*` read, and its panel would only answer a refusal, as its rail draws no bell.
+        !viewer.guest() &&
+          options.known(kinds.inbox) &&
+          item(h, {
+            id: 'phone-nav-inbox',
+            label: 'Inbox',
+            icon: 'bell',
+            onClick: openPanel(kinds.inbox),
+            current: shown === kinds.inbox,
+            badge: options.badge(kinds.inbox),
+          }),
+        !viewer.guest() &&
+          options.known(kinds.usage) &&
+          item(h, { id: 'phone-nav-usage', label: 'Usage', icon: 'gauge', onClick: openPanel(kinds.usage), current: shown === kinds.usage }),
+        item(h, { id: 'phone-nav-search', label: 'Search', icon: 'search', onClick: ShellMessage.OpenedPalette({ from: '' }) }),
+        // `open-sidebar`: the control the sheet gives the focus back to when it closes (`ClosedSidebar`).
+        item(h, { id: 'open-sidebar', label: 'More', icon: 'dots', onClick: ShellMessage.ToggledSidebar() })
+          .attr('aria-haspopup', 'dialog')
+          .attr('aria-expanded', String(model.sidebarOpen))
+          .attr('aria-controls', 'sidebar'),
+      ),
+      // A thread's page has its own composer: New sits beside the floating dock on lists and views.
       !viewer.guest() && options.active !== threadKind && quick(h, model, options.shellActions),
-      item(h, { id: 'phone-nav-search', label: 'Search', icon: 'search', onClick: ShellMessage.OpenedPalette({ from: '' }) }),
-      // `open-sidebar`: the control the sheet gives the focus back to when it closes (`ClosedSidebar`).
-      item(h, { id: 'open-sidebar', label: 'More', icon: 'dots', onClick: ShellMessage.ToggledSidebar() })
-        .attr('aria-haspopup', 'dialog')
-        .attr('aria-expanded', String(model.sidebarOpen))
-        .attr('aria-controls', 'sidebar'),
     )
 }
 

@@ -2222,6 +2222,8 @@ const styles = {
     overflowY: 'auto',
     paddingInline: 1,
     paddingBlock: 1,
+    // Legacy DSH sessions clutter the phone thread list above Archived; hide them on phone.
+    phone: { display: 'none' },
   }),
   /** With sections under it, the list takes only its rows' height, so a short list leaves no gap above them. */
   listShrinks: css.class(listBase, { flex: '0 1 auto' }),
@@ -2295,29 +2297,14 @@ const styles = {
     cursor: 'pointer',
     // A phone's section heads are muted labels no larger than the rows, under the list's 18 px title (toolbar council
     // round 6, 2026-12-18; the settings nav's headings follow the same rule).
-    phone: { minHeight: '44px', fontSize: 'sm', fontWeight: 'semibold' },
+    phone: { minHeight: '44px', fontSize: '2xs', fontWeight: 'semibold', textTransform: 'uppercase', letterSpacing: 'open' },
   }),
   groupLabel: css.class({ flex: 1, minWidth: 0 }),
   /**
-   * A phone's one-tap filters (Telegram's folders over the chats): one row that scrolls sideways past both edges, so it
-   * costs the list 44 px however many projects there are. None on a wide page, whose View menu is one press away.
+   * Hidden on phone: avoids sideways scrolling filter chips; `#thread-filters` in the toolbar opens the filter menu.
    */
   filterRow: css.class({
     display: 'none',
-    phone: {
-      display: 'flex',
-      flex: 'none',
-      // The thumb targets reach up to the search field: the chips then stand closer to it than to the list they filter.
-      // The last chips fade out at the edge, which says that more follow; the end padding keeps the very last clear of it.
-      paddingLeft: 2,
-      paddingRight: 3,
-      marginBottom: 0.75,
-      $raw: { marginInline: '-16px', marginTop: '-6px' },
-      maskImage: 'linear-gradient(to right, black calc(100% - 24px), transparent)',
-      overflowX: 'auto',
-      overscrollBehaviorX: 'contain',
-      scrollbarWidth: 'none',
-    },
   }),
   /** The 44 px thumb target around a 32 px chip; the padding is the gap, so no press falls between two chips. */
   filterChip: css.class({
@@ -2338,7 +2325,7 @@ const styles = {
     userSelect: 'none',
     touchAction: 'manipulation',
     '&:first-child': { paddingInlineStart: 0 },
-    '&[aria-pressed="true"]': { color: 'accent-ink', fontWeight: 'medium' },
+    '&[aria-pressed="true"]': { color: 'bg', fontWeight: 'medium' },
     '& > span': {
       display: 'flex',
       alignItems: 'center',
@@ -2346,15 +2333,14 @@ const styles = {
       gap: 0.5,
       width: '100%',
       height: '32px',
-      paddingInline: 1,
+      paddingInline: 1.25,
       borderWidth: '1px',
       borderStyle: 'solid',
-      // Only a chosen chip has an edge: several can be chosen at once, and they stand out of a quiet row.
-      borderColor: 'transparent',
-      borderRadius: 'sm',
-      backgroundColor: 'bg-muted',
+      borderColor: 'border',
+      borderRadius: 'full',
+      backgroundColor: 'bg-raised',
     },
-    '&[aria-pressed="true"] > span': { borderColor: 'accent', backgroundColor: 'accent-subtle' },
+    '&[aria-pressed="true"] > span': { borderColor: 'fg', backgroundColor: 'fg' },
     '&:active > span': { backgroundColor: 'bg-active' },
   }),
   /** Between the states and the projects: two kinds of filter, which combine. */
@@ -2774,10 +2760,11 @@ const styles = {
       borderStyle: 'solid',
       borderColor: 'border',
       color: 'fg-muted',
-      phone: { width: '44px', minHeight: '40px' },
+      phone: { width: 'auto', minHeight: '40px', paddingInline: 1.25, gap: 0.5, fontSize: 'xs', whiteSpace: 'nowrap' },
     },
   }),
-  sortSpacer: css.class({ flex: 'none', width: '28px', phone: { width: '44px' } }),
+  sortDirectionLabel: css.class({ display: 'none', phone: { display: 'inline' } }),
+  sortSpacer: css.class({ flex: 'none', width: '28px', phone: { display: 'none' } }),
   sortArrow: css.class({ transition: 'transform 120ms ease', '[data-ascending="true"] > &': { transform: 'rotate(180deg)' } }),
   sheetHead: css.class({
     display: 'none',
@@ -2869,7 +2856,19 @@ const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     '&[aria-pressed="true"]': { color: 'fg' },
-    phone: { minHeight: '44px' },
+    phone: {
+      flex: '0 1 auto',
+      minHeight: '44px',
+      paddingInline: 1.5,
+      borderWidth: '1px',
+      borderStyle: 'solid',
+      borderColor: 'border',
+      borderRadius: 'full',
+      backgroundColor: 'bg-raised',
+      color: 'fg-muted',
+      fontWeight: 'medium',
+      '&[aria-pressed="true"]': { borderColor: 'fg', backgroundColor: 'fg', color: 'bg' },
+    },
   }),
   /** Beside Archived while the facts are out, unseen for the first 300 ms: a quick answer flashes nothing. A phone's New thread button floats at the end. */
   footerChecking: css.class({
@@ -5792,7 +5791,10 @@ const makeThreadList = (compact: boolean) =>
                             .attr('data-ascending', sortDirection.ascending ? 'true' : 'false')
                             .attr('aria-label', `${sortDirection.words}, reverse`)
                             .attr('data-tip', sortDirection.words)
-                            .children(h.span.class(classes(iconMasks.arrowDown, styles.sortArrow)).attr('aria-hidden', 'true'))
+                            .children(
+                              h.span.class(styles.sortDirectionLabel).children(sortDirection.words),
+                              h.span.class(classes(iconMasks.arrowDown, styles.sortArrow)).attr('aria-hidden', 'true'),
+                            )
                         : h.span.class(styles.sortSpacer).attr('aria-hidden', 'true'),
                     ),
                     h.div.class(styles.sortRow).children(
@@ -7450,7 +7452,7 @@ const makeThreadList = (compact: boolean) =>
               .attr('aria-pressed', inArchive ? 'true' : 'false')
               .attr('data-tip', inArchive ? 'Back to every thread' : 'Show archived threads')
               .on('click', ThreadListMessage.ChoseFilter({ filter: inArchive ? '' : 'archived' }))
-              .children(count === null ? 'Archived' : `Archived · ${count}`),
+              .children(inArchive ? '← Back to threads' : count === null ? 'Archived' : `Archived · ${count}`),
             ...(checking ? [h.span.class(styles.footerChecking).attr('data-part', 'list-checking').attr('role', 'status').children('Checking status…')] : []),
           ),
         ]

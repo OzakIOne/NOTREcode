@@ -160,18 +160,21 @@ export const shellStyles = {
         fontWeight: 'semibold',
       },
       // A list's heading sits over its card, not in it, as iOS's inset groups (visual council round 8): the rows are the
-      // card, rounded at its first and last row.
+      // card, rounded at its first and last row. Direct button rows get the same 12 px inset as wrapped Open/App rows
+      // (4 px wrapper + 8 px button) so icons, labels, chevrons and close buttons line up across every card.
       '& [role="menu"]:not(:where([popover] *))': { paddingBlock: 0, paddingInline: 0, backgroundColor: 'transparent' },
       '& [role="menu"]:not(:where([popover] *)) > :not(p)': { backgroundColor: 'bg-raised', paddingInline: 0.5 },
+      '& [role="menu"]:not(:where([popover] *)) > button': { paddingInline: 1.5 },
+      '& [role="menu"]:not(:where([popover] *)) > div:has([data-wb-switch-close])': { paddingRight: 0 },
       '& [role="menu"]:not(:where([popover] *)) > :is(:first-child, p + *):not(p)': { borderTopLeftRadius: 'xl', borderTopRightRadius: 'xl', paddingTop: 0.5 },
       '& [role="menu"]:not(:where([popover] *)) > :last-child:not(p)': { borderBottomLeftRadius: 'xl', borderBottomRightRadius: 'xl', paddingBottom: 0.5 },
       '& [role="menu"]:not(:where([popover] *)) > p:not(:first-child)': { paddingTop: 2 },
-      // A hairline between a card's rows, inset to the words as iOS's (visual council round 9).
-      '& [role="menu"]:not(:where([popover] *)) > button:not(:last-child)': { position: 'relative' },
-      '& [role="menu"]:not(:where([popover] *)) > button:not(:last-child)::before': {
+      // A hairline between a card's rows, inset to the words as iOS's (visual council round 9): 12 px inset + 30 px tile + 12 px gap.
+      '& [role="menu"]:not(:where([popover] *)) > :not(p):not(:last-child)': { position: 'relative' },
+      '& [role="menu"]:not(:where([popover] *)) > :not(p):not(:last-child)::before': {
         content: '""',
         position: 'absolute',
-        left: '46px',
+        left: '54px',
         right: 0,
         bottom: 0,
         height: '1px',
@@ -182,11 +185,13 @@ export const shellStyles = {
       '& > :last-child > [data-sheet-group]': { order: 2 },
       '& > :last-child > :last-child': { order: 3 },
       // A row that goes somewhere ends in a chevron; a row that acts in place (Theme, Copy URL, Pair) does not.
+      // 6 px right inset centers the chevron under the 44 px close button's × in the Open card above.
       '& :is([data-wb-rail-row], [data-wb-rail-add-kind], [data-ui-item="core:settings"] button, [data-ui-item="open-notifications"] button)::after': {
         // Empty alt text: the chevron is drawn, never read, so a row's accessible name stays its label.
         content: '"›" / ""',
         marginLeft: 'auto',
         paddingLeft: 1,
+        paddingRight: 0.75,
         color: 'fg-subtle',
         fontSize: 'xl',
         lineHeight: 'none',

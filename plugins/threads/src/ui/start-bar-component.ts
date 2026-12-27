@@ -5,6 +5,7 @@ import { Menu } from '@notrecode/web-plugin/menu'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { Clock, Effect, Schema } from 'effect'
 import { classes, truncate } from '@notrecode/web-plugin/design'
+import { isPhoneViewport, sheetBackdrop, sheetHandle, swipeDismiss } from '@notrecode/web-plugin/swipe-dismiss'
 import { css } from '@notrecode/design/css'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { KernelClient } from '@notrecode/web-plugin/client'
@@ -573,6 +574,7 @@ export const StartBarNoDeps = StartBarDef.make({
               filteredItems: rows.map(row => ({ value: row.value, label: row.label, group: row.section })),
               multiple: true,
               value: [],
+              modal: isPhoneViewport(),
               inputInPopup: true,
               autoHighlight: true,
               id: `${props.id}-where`,
@@ -606,11 +608,16 @@ export const StartBarNoDeps = StartBarDef.make({
                     h.span.class(truncate).children(whereLabel),
                     h.span.class(iconMasks.chevronDown).attr('aria-hidden', 'true'),
                   ),
+                combobox.backdrop(h.div.class(sheetBackdrop)),
                 combobox.positioner(h.div.class(styles.positioner)).children(
                   combobox
                     .popup(h.div.class(classes(styles.popup, styles.wide)))
                     .attr('id', `${props.id}-where-popup`)
                     .children(
+                      h.div
+                        .class(sheetHandle)
+                        .attr('aria-hidden', 'true')
+                        .onMount(swipeDismiss(() => StartBarMessage.ToggledWhere({ open: false }))),
                       h.div.class(styles.searchRow).children(
                         combobox
                           .input(h.input)
@@ -664,6 +671,7 @@ export const StartBarNoDeps = StartBarDef.make({
         key: 'start-host',
         props: {
           open: true,
+          modal: isPhoneViewport(),
           id: `${props.id}-host-menu`,
           triggerId: `${props.id}-host`,
           anchor: `${props.id}-host`,
@@ -689,36 +697,43 @@ export const StartBarNoDeps = StartBarDef.make({
           RequestedClose: ({ reason }) => (reason === 'trigger-press' ? undefined : StartBarMessage.ToggledHost({ open: false })),
         },
         view: menu =>
-          menu.positioner(h.div.class(styles.positioner)).children(
-            menu
-              .popup(h.div.class(styles.popup))
-              .attr('id', `${props.id}-host-popup`)
-              .attr('aria-label', 'Runs on')
-              .children(
-                h.div.class(styles.heading).attr('aria-hidden', 'true').children('Runs on'),
-                menu.radioGroup({ element: h.div.class(styles.list), value: `host:${props.host}` }).children(
-                  ...hosts.map(row =>
-                    menu
-                      .radioItem({ element: h.div, value: row.value, closeOnClick: true })
-                      .class(styles.entry)
-                      .attr('data-host-option', row.value)
-                      .children(
-                        row.selected ? h.span.class(classes(iconMasks.check, styles.check)).attr('aria-hidden', 'true') : h.span.class(styles.spacer),
-                        h.span.class(classes(styles.label, truncate)).children(row.label),
-                        row.meta !== undefined && row.meta !== '' && h.span.class(styles.hostState).children(row.meta),
-                      ),
+          h.span.children(
+            menu.backdrop(h.div.class(sheetBackdrop)),
+            menu.positioner(h.div.class(styles.positioner)).children(
+              menu
+                .popup(h.div.class(styles.popup))
+                .attr('id', `${props.id}-host-popup`)
+                .attr('aria-label', 'Runs on')
+                .children(
+                  h.div
+                    .class(sheetHandle)
+                    .attr('aria-hidden', 'true')
+                    .onMount(swipeDismiss(() => StartBarMessage.ToggledHost({ open: false }))),
+                  h.div.class(styles.heading).attr('aria-hidden', 'true').children('Runs on'),
+                  menu.radioGroup({ element: h.div.class(styles.list), value: `host:${props.host}` }).children(
+                    ...hosts.map(row =>
+                      menu
+                        .radioItem({ element: h.div, value: row.value, closeOnClick: true })
+                        .class(styles.entry)
+                        .attr('data-host-option', row.value)
+                        .children(
+                          row.selected ? h.span.class(classes(iconMasks.check, styles.check)).attr('aria-hidden', 'true') : h.span.class(styles.spacer),
+                          h.span.class(classes(styles.label, truncate)).children(row.label),
+                          row.meta !== undefined && row.meta !== '' && h.span.class(styles.hostState).children(row.meta),
+                        ),
+                    ),
                   ),
+                  menu.separator(h.div.class(styles.separator)),
+                  menu
+                    .item({ element: h.div, value: addMachineValue })
+                    .class(styles.entry)
+                    .attr('data-host-option', addMachineValue)
+                    .children(
+                      h.span.class(classes(iconMasks.plus, styles.check)).attr('aria-hidden', 'true'),
+                      h.span.class(classes(styles.label, truncate)).children('Add a machine…'),
+                    ),
                 ),
-                menu.separator(h.div.class(styles.separator)),
-                menu
-                  .item({ element: h.div, value: addMachineValue })
-                  .class(styles.entry)
-                  .attr('data-host-option', addMachineValue)
-                  .children(
-                    h.span.class(classes(iconMasks.plus, styles.check)).attr('aria-hidden', 'true'),
-                    h.span.class(classes(styles.label, truncate)).children('Add a machine…'),
-                  ),
-              ),
+            ),
           ),
       })
     const host = h.span.children(hostChip, model.hostOpen && hostMenu())

@@ -6,6 +6,7 @@ import { css } from '@notrecode/design/css'
 import { TurnSummary } from '../contracts.ts'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { anchoredPanel } from '@notrecode/web-plugin/anchored-panel'
+import { swipeDismiss } from '@notrecode/web-plugin/swipe-dismiss'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { classes, phoneTargets, srOnly, truncate } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
@@ -392,7 +393,10 @@ export const MessageList = MessageListDef.make({
                 .attr('data-part', 'messages')
                 .attr('aria-labelledby', titleId)
                 .children(
-                  h.div.class(anchoredPanel.handle).attr('aria-hidden', 'true'),
+                  h.div
+                    .class(anchoredPanel.handle)
+                    .attr('aria-hidden', 'true')
+                    .onMount(swipeDismiss(() => Message.Closed({ pressed: true }))),
                   h.div.class(anchoredPanel.header).children(
                     h.h2.attr('id', titleId).class(srOnly).children('Your messages'),
                     h.span.class(classes(iconMasks.search, styles.glass)).attr('aria-hidden', 'true'),

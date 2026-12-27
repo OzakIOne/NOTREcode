@@ -170,6 +170,7 @@ export const panelClasses = {
     '[data-wb-title-room="3"] &': { maxWidth: 'calc(100% - 98px)', touch: { maxWidth: 'calc(100% - 146px)' }, phone: { maxWidth: 'calc(100% - 146px)' } },
     '[data-wb-title-room="4"] &': { maxWidth: 'calc(100% - 128px)', touch: { maxWidth: 'calc(100% - 192px)' }, phone: { maxWidth: 'calc(100% - 192px)' } },
     backgroundColor: 'bg',
+    phone: { alignItems: 'center', gap: 1, paddingTop: 0.5, paddingBottom: 0.5 },
     // A side dock paints the sidebar's surface, so a header stuck there wears it too.
     '[data-wb-dock] &': { backgroundColor: 'bg-sidebar' },
     // The drag grip shows under the pointer or the keyboard (PP1).
@@ -202,7 +203,7 @@ export const panelClasses = {
     // `!important`: the body selector above is more specific than the phone condition, and a phone draws no grip.
     phone: { display: 'none !important' },
   }),
-  heading: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0, flex: '1 1 320px' }),
+  heading: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0, flex: '1 1 320px', phone: { flex: '1 1 auto' } }),
   titleRow: css.class({ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }),
   /** A control before the title, on its row (a page's way back): centred on the title, its icon on the text's edge. */
   leading: css.class({ display: 'inline-flex', flex: 'none', alignSelf: 'center', marginInlineStart: '-6px' }),

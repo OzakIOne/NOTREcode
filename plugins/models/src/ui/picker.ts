@@ -13,6 +13,7 @@ import { HoverIntent, hoverIntent, LeftAt } from '@notrecode/web-plugin/hover-in
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { RevealActiveListRow } from '@notrecode/web-plugin/keyboard-list'
 import { providerIcon } from '@notrecode/web-plugin/provider-icon'
+import { sheetHandle, swipeDismiss } from '@notrecode/web-plugin/swipe-dismiss'
 import { css } from '@notrecode/design/css'
 import { Clock, Effect, Option, Schema, Stream } from 'effect'
 import { ModelInfo, modelsList } from '../contracts.ts'
@@ -504,13 +505,18 @@ const styles = {
       width: 'auto',
       height: 'min(85dvh, 37rem)',
       gridTemplateColumns: 'minmax(0, 1fr)',
-      gridTemplateRows: 'minmax(0, 1fr)',
+      gridTemplateRows: 'auto minmax(0, 1fr)',
       borderBottomWidth: 0,
       borderBottomLeftRadius: 0,
       borderBottomRightRadius: 0,
       borderTopLeftRadius: 'xl',
       borderTopRightRadius: 'xl',
       $raw: { paddingBottom: 'max(12px, env(safe-area-inset-bottom))' },
+      ':root[data-keyboard] &': {
+        bottom: 'auto',
+        borderRadius: 0,
+        $raw: { top: 'var(--app-top, 0px)', height: 'var(--app-height, 85dvh)', paddingBottom: '8px' },
+      },
     },
   }),
   left: css.class({
@@ -531,7 +537,7 @@ const styles = {
     overflowY: 'auto',
     paddingInline: 2,
     paddingBlock: 1.75,
-    phone: { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border', paddingBlock: 1.25, gap: 1.25 },
+    phone: { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border', paddingInline: 1.5, paddingBlock: 1, gap: 1 },
   }),
   searchRow: css.class({
     display: 'flex',
@@ -739,8 +745,38 @@ const styles = {
     color: 'fg',
   }),
   sectionNote: css.class({ color: 'fg-muted', fontSize: 'sm', fontWeight: 'normal' }),
-  // DSH's segmented control: one track, the chosen segment raised on it.
-  segments: css.class({ display: 'grid', padding: 0.5, borderRadius: 'md', backgroundColor: 'bg-hover' }),
+  // DSH's segmented control: one track, the chosen segment raised on it. On a phone, the 44 px box stays the touch target
+  // while `::before` draws a sleek 34 px track / 30 px active pill so effort buttons stay compact.
+  segments: css.class({
+    display: 'grid',
+    padding: 0.5,
+    borderRadius: 'md',
+    backgroundColor: 'bg-hover',
+    phone: {
+      position: 'relative',
+      isolation: 'isolate',
+      display: 'flex',
+      flexWrap: 'nowrap',
+      overflowX: 'auto',
+      scrollbarWidth: 'none',
+      '&::-webkit-scrollbar': { display: 'none' },
+      paddingBlock: 0,
+      paddingInline: 0.25,
+      backgroundColor: 'transparent',
+      '&::before': {
+        content: '""',
+        position: 'absolute',
+        insetInline: 0,
+        insetBlock: '5px',
+        zIndex: -1,
+        borderWidth: '1px',
+        borderStyle: 'solid',
+        borderColor: 'border',
+        borderRadius: 'md',
+        backgroundColor: 'bg-muted',
+      },
+    },
+  }),
   segment: css.class({
     minHeight: '32px',
     paddingInline: 1,
@@ -753,7 +789,31 @@ const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg' },
     '&[aria-checked="true"]': { backgroundColor: 'bg-raised', color: 'fg', fontWeight: 'medium', boxShadow: 'control' },
-    phone: { minHeight: '44px' },
+    phone: {
+      position: 'relative',
+      isolation: 'isolate',
+      flex: '1 1 0',
+      minWidth: 'fit-content',
+      minHeight: '44px',
+      paddingInline: 0.75,
+      fontSize: 'xs',
+      whiteSpace: 'nowrap',
+      textAlign: 'center',
+      '&::before': {
+        content: '""',
+        position: 'absolute',
+        insetInline: 0,
+        insetBlock: '7px',
+        zIndex: -1,
+        borderWidth: '1px',
+        borderStyle: 'solid',
+        borderColor: 'transparent',
+        borderRadius: 'sm',
+        backgroundColor: 'transparent',
+      },
+      '&[aria-checked="true"]': { backgroundColor: 'transparent', boxShadow: 'none' },
+      '&[aria-checked="true"]::before': { backgroundColor: 'bg-raised', borderColor: 'border-strong', boxShadow: 'control' },
+    },
   }),
   fix: css.class({ alignSelf: 'flex-start', marginInline: 1, marginBottom: 1.25 }),
   addFallback: css.class({
@@ -1398,7 +1458,7 @@ export const PickerNoDeps = PickerDef.make({
                 h.div
                   .attr('id', 'picker-efforts')
                   .class(styles.segments)
-                  .style({ gridTemplateColumns: `repeat(${effortColumns(efforts.length)}, minmax(max-content, 1fr))` })
+                  .style(compact ? {} : { gridTemplateColumns: `repeat(${effortColumns(efforts.length)}, minmax(max-content, 1fr))` })
                   .attr('role', 'radiogroup')
                   .attr('aria-label', 'Reasoning effort')
                   .children(
@@ -1608,7 +1668,13 @@ export const PickerNoDeps = PickerDef.make({
                   .attr('id', 'model-picker')
                   .class(styles.panel)
                   .attr('aria-label', 'Model')
-                  .children(...panes()),
+                  .children(
+                    h.div
+                      .class(sheetHandle)
+                      .attr('aria-hidden', 'true')
+                      .onMount(swipeDismiss(() => PickerMessage.Dismissed())),
+                    ...panes(),
+                  ),
               ),
             ),
           ),

@@ -1097,6 +1097,7 @@ const styles = {
     flexDirection: 'column',
     minWidth: 0,
     minHeight: 0,
+    phone: { overflowX: 'clip' },
   }),
   /** What the marks take of the conversation while they show (`web.threadMarks`). */
   gutter: css.class({
@@ -1258,12 +1259,16 @@ const styles = {
     // fit and the rest move into the thread's ⋯; the 44 px row still clips a frame drawn before that measure. A module chip's words
     // (`data-header-chip-label`, as `headerChip.label` for an island) fold to its mark.
     phone: {
-      minHeight: '52px',
+      minHeight: '48px',
       // The title starts the row (the bottom bar is the way around), on the page's 16 px edge; the ⋯ keeps 8 px.
       paddingLeft: 2,
       paddingRight: 1,
       flexWrap: 'nowrap',
       gap: 0.5,
+      borderBottomWidth: '1px',
+      borderBottomStyle: 'solid',
+      borderBottomColor: 'border',
+      backgroundColor: 'bg',
       '& [data-wb-slot="thread.header.actions"]': {
         display: 'flex',
         flex: '0 1 auto',
@@ -1513,6 +1518,7 @@ const styles = {
     borderRadius: 'xl',
     backgroundColor: 'bg-raised',
     boxShadow: 'raised',
+    phone: { borderRadius: 'lg', boxShadow: 'none' },
     _focusWithin: { borderColor: 'fg-subtle', outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
     // While the run card asks a question, its choices are the field that counts: the composer steps back (flat, hairline)
     // until the person reaches for it.
@@ -1543,7 +1549,7 @@ const styles = {
    */
   attachments: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: 1, minWidth: 0, paddingInline: 1.5 }),
   /** t3code's toolbar under the composer: the folder, where it works, the machine; aligned with the card's controls. */
-  // A narrow pane (a phone) keeps it one row that scrolls sideways, as the card's start group does.
+  // Wraps cleanly on phone instead of creating a sideways scrollbar under the new-thread composer.
   startBar: css.class({
     display: 'flex',
     flexWrap: 'wrap',
@@ -1552,7 +1558,7 @@ const styles = {
     minWidth: 0,
     paddingTop: 0.5,
     paddingInline: 1,
-    '@container (inline-size < 30rem)': { flexWrap: 'nowrap', overflowX: 'auto', scrollbarWidth: 'none', paddingInline: 0 },
+    '@container (inline-size < 30rem)': { flexWrap: 'wrap', overflowX: 'visible', paddingInline: 0 },
   }),
   bar: css.class({
     display: 'flex',
@@ -1734,7 +1740,13 @@ const styles = {
     // A phone keeps it whole: shrunk, it slid under the end group and the ⓘ covered the +. The model chip gives way instead.
     // It still gives way, but only down to what it draws: the model chip keeps a readable name beside it (a 390 px row is
     // 356 px wide, and the seat needs 88 of them).
-    phoneLayout: { flexShrink: 0, overflowX: 'visible' },
+    // A phone keeps the composer row uncluttered: attach/context (+), model picker, and Send/Stop; secondary controls
+    // (agent presets, status waveform, ⋯) stay on desktop.
+    phoneLayout: {
+      flexShrink: 0,
+      overflowX: 'visible',
+      '& [data-ui-item="core:status"], & [data-ui-item="core:more"], & [data-ui-item*="agent-presets"], & [data-ui-item*="preset"]': foldedSeat,
+    },
     // A narrow composer folds the auto-retry tick into ⋯, where its toggle stays one entry.
     paneCompact: { '& [data-ui-item="core:quota"]': foldedSeat },
   }),
@@ -1751,7 +1763,7 @@ const styles = {
     minHeight: '32px',
     // A phone's busy row holds Stop, Steer and the seat at 44 px each: the model chip gives way, never the seat.
     // The gaps fold a step tighter there so the running-tool chip fits beside them.
-    phone: { gap: 0.25, minHeight: '44px' },
+    phone: { gap: 0.25, minHeight: '44px', '& [id$="composer-more"]': { display: 'none' } },
     paneTight: { gap: 0.5 },
     // A narrow composer folds the context gauge into ⋯, which opens its sheet from the row's end. Only the button
     // hides, so the sheet its hidden anchor opens stays visible.
@@ -2113,7 +2125,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
           .attr('data-part', 'thread-stage')
           .children(
             h.div
-              .class(classes(styles.conversation, marksOf(model).rail && styles.gutter))
+              .class(classes(styles.conversation, marksOf(model, inputs.phone).rail && styles.gutter))
               .attr('data-part', 'conversation')
               .children(
                 // Find in thread docks under the header, inside the conversation: a row of its own at 1280, a full-width
@@ -2125,7 +2137,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                   scrub !== null
                     ? h.div
                         .key('composer-column')
-                        .class(classes(styles.composerColumn, marksOf(model).rail && styles.overGutter))
+                        .class(classes(styles.composerColumn, marksOf(model, inputs.phone).rail && styles.overGutter))
                         .style(columnStyle(model))
                         .attr('data-replay-at', scrub.at)
                         .children(
@@ -2135,7 +2147,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                         )
                     : h.div
                         .key('composer-column')
-                        .class(classes(styles.composerColumn, marksOf(model).rail && styles.overGutter))
+                        .class(classes(styles.composerColumn, marksOf(model, inputs.phone).rail && styles.overGutter))
                         .style(columnStyle(model))
                         .children(
                           // Always there, its buttons inside it: one coming or going with a scroll must not shift the composer and the
@@ -2709,11 +2721,12 @@ const turnRefsOf = (turns: ReadonlyArray<TurnSummary>): ReadonlyArray<TurnRef> =
   turns.map(turn => ({ elementId: scopedId(`msg-${turn.id}`), title: turn.label, preview: turn.preview, kind: turnKind(turn) }))
 
 /**
- * What shows the thread's messages at a glance (`web.threadMarks`): the marks beside it, the Your messages button, or both. Left
- * alone it is the marks on every screen: the button is a choice (owner, 2026-12-24).
+ * What shows the thread's messages at a glance (`web.threadMarks`): the marks beside it, the Your messages button, or both.
+ * Desktop defaults to the hover-card rail; a phone defaults to the searchable Messages list button so touch screens don't
+ * lose 44 px to unlabeled tick marks. Explicit `web.threadMarks` overrides either.
  */
-const marksOf = ({ threadView: { threadMarks } }: ThreadPanelModel) => {
-  const shown = threadMarks ?? 'rail'
+const marksOf = ({ threadView: { threadMarks } }: ThreadPanelModel, phone: boolean) => {
+  const shown = threadMarks ?? (phone ? 'list' : 'rail')
   return { rail: shown !== 'list', button: shown !== 'rail' }
 }
 
@@ -2731,7 +2744,7 @@ const turnsRead = ({ replay, turnsFor, turnsMissed, turnsPartial, turnsReading }
 const jumpsView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: ThreadPanelInputs<M, RS>) => {
   const { at, open } = model.messages
   const turns = model.threadView.turns
-  const marks = marksOf(model)
+  const marks = marksOf(model, inputs.phone)
   const button = marks.button && turns.length > 0
   return h.div
     .class(styles.jumps)
@@ -2804,7 +2817,7 @@ const requestOnComposer = (model: ThreadPanelModel): boolean =>
 const working = (view: ThreadPanelModel['threadView']) => view.busy && view.runId !== '' && !TimelineRead.parked(view.toolStatus)
 
 const railView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: ThreadPanelInputs<M, RS>) => {
-  if (!marksOf(model).rail || model.threadView.turns.length === 0) return null
+  if (!marksOf(model, inputs.phone).rail || model.threadView.turns.length === 0) return null
   return (
     h.div
       .key(`rail:${inputs.panel}`)

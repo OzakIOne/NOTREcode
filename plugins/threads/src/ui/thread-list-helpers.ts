@@ -173,11 +173,11 @@ const drawnThreads = (threads: ReadonlyArray<Thread>, filter: ThreadFilter, unre
       : threads.filter(thread => thread.archivedAt === null)
 
 /**
- * Threads by project, named projects in name order and the projectless group last (QA C: web threads carry
- * `project: null`, so one group holds them until the create path records a project). A collapsed key hides only its
- * own rows; rows are drawn in the order `sort` names inside a group. Two folders with the same name are told apart by
- * the shortest parent suffix that does it, and the key stays the path a collapse remembers. A `known` project with no
- * thread yet (t3code's sidebar: a folder just added) still gets its group, empty.
+ * Threads by project, ordered to match `sort` (most recent activity first for `recent`, oldest first for `oldest`,
+ * alphabetical for `title` / `title-desc`) with empty projects after active ones and the projectless group last.
+ * A collapsed key hides only its own rows; rows are drawn in the order `sort` names inside a group. Two folders with
+ * the same name are told apart by the shortest parent suffix that does it, and the key stays the path a collapse
+ * remembers. A `known` project with no thread yet (t3code's sidebar: a folder just added) still gets its group, empty.
  */
 const projectGroups = (
   threads: ReadonlyArray<Thread>,
@@ -194,6 +194,14 @@ const projectGroups = (
     else group.push(thread)
   }
   const labels = distinguishingLabels([...byKey.keys()].filter(key => key !== ''))
+  const activityOf = (items: ReadonlyArray<Thread>): number => {
+    if (items.length === 0) return -1
+    let best = items[0]?.updatedAt ?? 0
+    for (const item of items) {
+      if (sort === 'oldest' ? item.updatedAt < best : item.updatedAt > best) best = item.updatedAt
+    }
+    return best
+  }
   return [...byKey.entries()]
     .map(([key, items]) => ({
       key,
@@ -201,7 +209,22 @@ const projectGroups = (
       threads: orderThreads(items, sort, naming),
       collapsed: collapsed.includes(key),
     }))
-    .sort((left, right) => (left.key === '' ? 1 : right.key === '' ? -1 : left.key.localeCompare(right.key)))
+    .sort((left, right) => {
+      if (left.key === '') return 1
+      if (right.key === '') return -1
+      if (sort === 'recent' || sort === 'oldest') {
+        const leftHas = left.threads.length > 0
+        const rightHas = right.threads.length > 0
+        if (leftHas !== rightHas) return leftHas ? -1 : 1
+        if (leftHas && rightHas) {
+          const leftAt = activityOf(left.threads)
+          const rightAt = activityOf(right.threads)
+          if (leftAt !== rightAt) return sort === 'oldest' ? leftAt - rightAt : rightAt - leftAt
+        }
+      }
+      if (sort === 'title-desc') return right.key.localeCompare(left.key)
+      return left.key.localeCompare(right.key)
+    })
 }
 
 /** The paired server a `server:<name>/<id>` row lives on (web-app's fleet threads); `''` for a thread of this server. */
