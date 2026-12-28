@@ -6523,7 +6523,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
                   ),
                 sub.positioner(h.div.class(styles.menuPositioner)).children(
                   sub
-                    .popup(h.div.class(classes(styles.menuPopup, styles.subPopup, name === 'states' && styles.statesPopup)))
+                    .popup(h.div.class(classes(styles.menuPopup, styles.subPopup, name === 'states' && styles.statesPopup, menuSheet)))
                     .attr('id', domId(`thread-${name}-menu`))
                     .children(
                       ticked === undefined
