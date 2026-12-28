@@ -18,6 +18,7 @@ import { loadedShellActions, loadShellActions, PaletteContext, PaletteRowAction 
 import { commandsOnly, everything, objectPage, rowActionsPage, capturePage, PaletteRows } from './palette-rows.ts'
 import { PaletteScopes, ScopesRead } from './palette-scopes.ts'
 import { RowObject } from './row-object.ts'
+import { searchChips } from './search-chips.ts'
 import { SearchPins } from './search-pins.ts'
 import { rowActions } from './row-actions.ts'
 import { bindingOf, isApple, keyLabel, shortcutFor, type Shortcut } from './shortcuts-list.ts'
@@ -387,58 +388,26 @@ const styles = {
   body: css.class({ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }),
   screenBody: css.class({ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0 }),
   screenMain: css.class({ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0, overflow: 'hidden' }),
+  /** Typed results stand on the chips and the field, by the thumb: a short list leaves its room at the top. */
+  screenResults: css.class({ justifyContent: 'flex-end' }),
   tilesHost: css.class({ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0, overflow: 'hidden' }),
   screenList: css.class({
-    flex: 1,
+    flex: '0 1 auto',
     minHeight: 0,
     minWidth: 0,
     padding: 0,
-    paddingBlockEnd: '12px',
     overflowY: 'auto',
-    scrollPaddingBlockEnd: '12px',
     overscrollBehavior: 'contain',
     // One left edge of 16 px for the typed rows and their section headings too, as the field, tabs and tiles keep.
     '& > p[id^="palette-section"]': { paddingInline: 2 },
     '& > div > button[role="option"]': { paddingLeft: 2 },
     '& > div > [data-pin-row] > button[role="option"]': { paddingLeft: 2 },
-  }),
-  scopeChips: css.class({
-    display: 'flex',
-    flex: 'none',
-    alignItems: 'stretch',
-    gap: 2.5,
-    boxSizing: 'border-box',
-    width: '100%',
-    maxWidth: '100%',
-    paddingInline: 2,
-    overflowX: 'auto',
-    overflowY: 'hidden',
-    overscrollBehaviorX: 'contain',
-    borderBottomWidth: '1px',
-    borderBottomStyle: 'solid',
-    borderBottomColor: 'border',
-  }),
-  scopeChip: css.class({
-    display: 'inline-flex',
-    flex: 'none',
-    alignItems: 'center',
-    minHeight: '44px',
-    padding: 0,
-    borderWidth: 0,
-    borderBottomWidth: '2px',
-    borderBottomStyle: 'solid',
-    borderBottomColor: 'transparent',
-    backgroundColor: 'transparent',
-    color: 'fg-muted',
-    font: 'inherit',
-    fontSize: 'base',
-    fontWeight: 'medium',
-    whiteSpace: 'nowrap',
-    cursor: 'pointer',
-    touchAction: 'manipulation',
-    '&[aria-pressed="true"]': { color: 'fg', borderBottomColor: 'fg' },
-    _hover: { color: 'fg' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
+    // Best result last on the screen and first in the document: the list opens scrolled to it, at the thumb.
+    '&[data-upward]': { display: 'flex', flexDirection: 'column-reverse' },
+    '&[data-upward] > *': { flex: 'none' },
+    '&[data-upward] > div': { flexDirection: 'column-reverse' },
+    // The one heading of an upward list (what an unmatched query could be used with) stays over its rows.
+    '&[data-upward] > p[id^="palette-section"]': { order: 1 },
   }),
   screenFieldWrap: css.class({
     position: 'relative',
@@ -446,17 +415,6 @@ const styles = {
     paddingInline: 2,
     paddingBlock: 1,
     backgroundColor: 'bg',
-    // A 24 px fade above the field so the rows below the scroll's edge do not cut hard.
-    '&::before': {
-      content: '""',
-      position: 'absolute',
-      left: 0,
-      right: 0,
-      bottom: '100%',
-      height: '24px',
-      backgroundImage: 'linear-gradient(to bottom, transparent, var(--notre-color-bg))',
-      pointerEvents: 'none',
-    },
   }),
   screenField: css.class({
     display: 'flex',
@@ -513,9 +471,9 @@ const styles = {
     minWidth: 0,
     padding: 2,
     backgroundColor: 'bg-sidebar',
-    borderBottomWidth: '1px',
-    borderBottomStyle: 'solid',
-    borderBottomColor: 'border',
+    borderTopWidth: '1px',
+    borderTopStyle: 'solid',
+    borderTopColor: 'border',
   }),
   cardMain: css.class({
     display: 'flex',
@@ -618,9 +576,9 @@ const styles = {
     paddingInline: 2,
     paddingBlock: 0.75,
     borderWidth: 0,
-    borderTopWidth: '1px',
-    borderTopStyle: 'solid',
-    borderTopColor: 'border',
+    borderBottomWidth: '1px',
+    borderBottomStyle: 'solid',
+    borderBottomColor: 'border',
     backgroundColor: 'transparent',
     color: 'fg',
     font: 'inherit',
@@ -813,6 +771,8 @@ const styles = {
   plateGlyph: css.class({ width: '16px', height: '16px' }),
   /** A read in flight: a 2 px accent strip in the field's own hairline, so a cached list never looks frozen. */
   loadingStrip: css.class({ flex: 'none', height: '2px', backgroundColor: 'accent' }),
+  /** Under the Search screen's results it lies over their last 2 px, so they stand still when a read starts or ends. */
+  screenLoadingStrip: css.class({ position: 'relative', zIndex: 1, $raw: { marginTop: '-2px' } }),
   /** The first open's rows, before any read answered: bars that say "loading", and that no key can select. */
   skeleton: css.class({ display: 'flex', flexDirection: 'column', gap: 1, padding: 0.75 }),
   skeletonRow: css.class({ display: 'flex', alignItems: 'center', gap: 1.25, minHeight: '40px', paddingBlock: 1, paddingInline: 1.5 }),
@@ -1916,10 +1876,9 @@ export const PaletteNoDeps = PaletteDef.make({
      * the rows read as what the query could be used with. A scoped list or a page names itself in the chip.
      */
     const fallbackShown = rows.some(row => row.fallback === true)
-    const firstResultKey =
-      screen && model.form === null && model.pageTitle === '' && model.captured === null && !onObject && !onRowActions && typed !== '' && !fallbackShown
-        ? rows[0]?.key
-        : undefined
+    /** The Search screen's rows grow up from the field, best first; a page with a header of its own reads downward. */
+    const upward = screen && model.form === null && model.pageTitle === '' && model.captured === null && !onObject && !onRowActions
+    const firstResultKey = upward && typed !== '' && !fallbackShown ? rows[0]?.key : undefined
     const headings = model.form === null && model.scope === everything && (typed === '' || fallbackShown)
     const headingOf = (row: BoundPaletteRow) => (row.fallback === true || row.group === 'Pinned' || row.group === 'Recent' ? row.group : 'Commands')
     const sections = rows.reduce<Array<{ readonly heading: string; readonly rows: Array<BoundPaletteRow> }>>((found, row) => {
@@ -1996,6 +1955,7 @@ export const PaletteNoDeps = PaletteDef.make({
         .attr('id', 'palette-list')
         .class(screen ? styles.screenList : gridShown ? styles.gridList : styles.list)
         .attr('role', 'listbox')
+        .attr('data-upward', upward ? '' : undefined)
         .attr('aria-label', chosenScope?.title ?? 'Commands')
         .children(
           // The first frame, before this open's scopes read answered: bars in the rows' shape, never a resting list that
@@ -2075,10 +2035,10 @@ export const PaletteNoDeps = PaletteDef.make({
         .on('click', PaletteMessage.MenuToggled())
         .children(chipTitle, h.span.class(iconMasks.chevronDown).attr('aria-hidden', 'true'))
 
-    /** The Search screen's scopes as one row of plain toggle buttons above the results. */
+    /** The Search screen's scopes as one row of plain toggle buttons between the results and the field. */
     const scopeChipsView = () =>
       h.div
-        .class(styles.scopeChips)
+        .class(classes(searchChips.row, searchChips.rowBelow))
         .attr('role', 'group')
         .attr('aria-label', 'Scopes')
         .children(
@@ -2092,7 +2052,7 @@ export const PaletteNoDeps = PaletteDef.make({
               .attr('type', 'button')
               .attr('aria-pressed', model.scope === option.id ? 'true' : 'false')
               .attr('data-palette-scope-chip', option.id)
-              .class(styles.scopeChip)
+              .class(classes(searchChips.chip, searchChips.chipBelow))
               .on('click', PaletteMessage.ScopeChosen({ scope: option.id }))
               .children(option.label),
           ),
@@ -2435,8 +2395,8 @@ export const PaletteNoDeps = PaletteDef.make({
         .on(
           'keydown',
           ({ key, meta, ctrl, alt }) => {
-            if (key === 'ArrowDown') return alt ? scopeCycle(1) : move(1)
-            if (key === 'ArrowUp') return alt ? scopeCycle(-1) : move(-1)
+            if (key === 'ArrowDown') return alt ? scopeCycle(1) : move(upward ? -1 : 1)
+            if (key === 'ArrowUp') return alt ? scopeCycle(-1) : move(upward ? 1 : -1)
             // ⌘K (and Mod+.) opens the highlighted row's own actions page.
             if ((key === 'k' || key === '.') && (meta || ctrl)) {
               return actionMessage
@@ -2473,7 +2433,7 @@ export const PaletteNoDeps = PaletteDef.make({
       return onObject ? PaletteMessage.ObjectBack() : onRowActions ? PaletteMessage.RowActionsBack() : PaletteMessage.Closed()
     }
 
-    /** The Search screen's last typed row: ask the agent about the query, through the palette's own ask message. */
+    /** The Search screen's typed row over the results: ask the agent about the query, through the palette's own ask message. */
     const askRowView = () =>
       h.button
         .attr('type', 'button')
@@ -2502,8 +2462,9 @@ export const PaletteNoDeps = PaletteDef.make({
       ]
     }
 
+    const askRow = upward && typed !== '' && !fallbackShown && settled && rows.length > 0 ? [askRowView()] : []
+
     const resultsContent = [
-      ...(loading ? [h.div.attr('id', 'palette-loading').class(styles.loadingStrip)] : []),
       ...(Object.keys(model.scoped.failures ?? {}).length === 0 ? [] : [failuresView()]),
       ...(model.form !== null && chosen !== undefined
         ? [formView(model.form, chosen)]
@@ -2512,8 +2473,9 @@ export const PaletteNoDeps = PaletteDef.make({
             ...(onObject ? objectHeader() : []),
             ...(onRowActions ? rowActionsHeader() : []),
             ...(h.props.needsReload && !onObject && !onRowActions ? [needsReloadLine()] : []),
-            listView(),
             ...notSearched(),
+            ...askRow,
+            listView(),
           ]),
       model.error === ''
         ? h.p.attr('id', 'palette-error').children('')
@@ -2521,16 +2483,6 @@ export const PaletteNoDeps = PaletteDef.make({
     ]
 
     if (screen) {
-      const showAskRow =
-        !tilesShown &&
-        typed !== '' &&
-        !fallbackShown &&
-        model.form === null &&
-        model.pageTitle === '' &&
-        !onObject &&
-        !onRowActions &&
-        settled &&
-        rows.length > 0
       const mainChildren = tilesShown
         ? [
             ...(h.props.needsReload ? [needsReloadLine()] : []),
@@ -2539,7 +2491,11 @@ export const PaletteNoDeps = PaletteDef.make({
               .attr('data-palette-tiles', '')
               .children(...pinnedAboveTiles(), h.slots.tiles ?? null),
           ]
-        : [scopeChipsView(), ...resultsContent, ...(showAskRow ? [askRowView()] : [])]
+        : [
+            ...resultsContent,
+            ...(loading ? [h.div.attr('id', 'palette-loading').class(classes(styles.loadingStrip, styles.screenLoadingStrip))] : []),
+            scopeChipsView(),
+          ]
       const fieldClose = model.query !== '' || model.focused === true
       return h.div
         .attr('id', 'palette-body')
@@ -2547,7 +2503,7 @@ export const PaletteNoDeps = PaletteDef.make({
         .attr('data-palette-screen', '')
         .on('keydown', escapeKey, { preventDefault: true })
         .children(
-          h.div.class(styles.screenMain).children(...mainChildren),
+          h.div.class(classes(styles.screenMain, !tilesShown && styles.screenResults)).children(...mainChildren),
           h.div.class(styles.screenFieldWrap).children(
             h.div.class(styles.screenField).children(
               h.span.class(iconMasks.search).attr('aria-hidden', 'true'),

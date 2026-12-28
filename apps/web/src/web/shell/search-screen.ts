@@ -17,10 +17,11 @@ import type { ShellBodyRequirements } from './shell-layout.ts'
 /**
  * The phone's Search screen (`web.searchOpensIn: 'screen'`): one screen in the work area above the phone's bar, as
  * Slack's and Linear's search screens put the field under the thumb and leave the bar reachable. With an empty field it
- * shows the rail's views as tiles, drawn by docklayout's own `phone-more` part, in one scrolling list under category
- * chips that follow the scroll and scroll their group to the top when tapped; a typed field hands over to the existing
- * palette body (`screen: true`), which replaces the tiles with its results and draws the first one as a large card. Its
- * own chunk, loaded on the first open like the palette body.
+ * shows the rail's views as tiles, drawn by docklayout's own `phone-more` part, in one scrolling list, with
+ * category chips by the field that follow the scroll and scroll their group to the top when tapped; a typed field hands
+ * over to the existing palette body (`screen: true`), which replaces the tiles with its results. For one hand, those
+ * grow up from the field: the best one is a large card right over the scope chips. Its own chunk, loaded on the first
+ * open like the palette body.
  */
 
 const SearchScreenProps = Schema.Struct({
@@ -129,7 +130,7 @@ export const makeSearchScreen = (inputs: { readonly layoutView: ReturnType<typeo
       const tileSheetOpen = tileSheetOpenIn(props.tiles.panels)
       const tiles = SearchTiles(h, {
         key: 'search-tiles',
-        props: props.tiles,
+        props: { ...props.tiles, chipsBelow: true },
         onEmit: event =>
           Match.valueTags(event, {
             Layout: event => SearchScreenMessage.LayoutMessage({ message: event.message }),

@@ -209,6 +209,48 @@ const checkSearchGrid = <E, R>(page: Page, shoot: (name: string) => Effect.Effec
     })
   })
 
+/** One hand on a phone: Search's filters, then its best result, stand right over the field at the bottom. */
+const checkSearchReach = <E, R>(page: Page, shoot: (name: string) => Effect.Effect<void, E, R>) =>
+  Effect.gen(function* () {
+    const boxes = () =>
+      Effect.promise(() =>
+        page.evaluate(() => {
+          const boxOf = (selector: string) => {
+            const box = document.querySelector(selector)?.getBoundingClientRect()
+            return { top: box?.top ?? Number.NaN, bottom: box?.bottom ?? Number.NaN }
+          }
+          return {
+            tiles: boxOf('[data-search-tiles-scroll]'),
+            categories: boxOf('#search-screen [role="group"][aria-label="Categories"]'),
+            field: boxOf('#palette-input'),
+            ask: boxOf('#palette-ask-row'),
+            list: boxOf('#palette-list'),
+            card: boxOf('[data-palette-card]'),
+            second: boxOf('#palette-list [role="option"]:not([data-palette-card] *)'),
+            scopes: boxOf('#search-screen [role="group"][aria-label="Scopes"]'),
+          }
+        }),
+      )
+    yield* Effect.promise(() => page.locator('#phone-nav-search').click())
+    yield* seeVisible(page, '#search-screen [data-search-category] >> nth=0')
+    yield* shoot('12-search-reach')
+    const rest = yield* boxes()
+    assert.isAtMost(rest.tiles.bottom, rest.categories.top + 1, 'the categories stand under the tiles')
+    assert.isAtMost(rest.categories.bottom, rest.field.top, 'and over the field')
+    assert.isAtMost(rest.field.top - rest.categories.bottom, 16, 'right over it')
+
+    yield* fill(page, '#palette-input', 'open')
+    yield* seeVisible(page, '#palette-ask-row')
+    yield* shoot('12-search-reach-typed')
+    const typed = yield* boxes()
+    assert.isAtMost(typed.field.top - typed.scopes.bottom, 16, 'the scopes stand right over the field')
+    assert.isAtMost(Math.abs(typed.scopes.top - typed.card.bottom), 2, 'the best result stands right over the scopes')
+    assert.isAtMost(typed.second.bottom, typed.card.top + 1, 'the next result stands over the best one')
+    assert.isAtMost(typed.ask.bottom, typed.list.top + 1, 'Ask stands over them all')
+    yield* pressKey(page, 'Escape')
+    yield* Effect.promise(() => page.locator('#search-screen').waitFor({ state: 'detached', timeout: 10_000 }))
+  })
+
 describe('web redesign: every view, desktop and phone, light and dark', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     for (const viewport of variants) {
@@ -368,7 +410,7 @@ describe('web redesign: every view, desktop and phone, light and dark', () => {
             yield* shoot('16-backlog')
             yield* checkPhone('backlog')
             yield* checkContrast('backlog')
-            if (!isPhone(viewport)) yield* checkSearchGrid(page, shoot)
+            yield* isPhone(viewport) ? checkSearchReach(page, shoot) : checkSearchGrid(page, shoot)
 
             // The primitives gallery: every component of DESIGN.md, no kernel connection.
             yield* Effect.promise(() => page.goto(`${new URL(page.url()).origin}/?gallery`))
