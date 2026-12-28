@@ -30,6 +30,23 @@ describe('stylesheet rules', () => {
     ])
   })
 
+  it('a :has() never ends in a bare * inside a :not()', () => {
+    const good = `const styles = {
+      // '&:not([data-bar]:has([data-plan]) *)': { … } is the shape this refuses.
+      chip: css.class({ '[data-bar]:not([data-sends], :has([data-plan])) &': { minWidth: '104px' } }),
+      seat: css.class({ '&:not(:has([data-plan] *))': { order: 1 }, '&:not([data-bar] *)': { order: 2 } }),
+    }`
+    assert.deepStrictEqual(StyleScan.wholePageOffenders({ path: 'good.ts', text: good }), [])
+    const bad = `const styles = {
+      chip: css.class({ '&:not([data-bar][data-sends] *):not([data-bar]:has([data-plan]) *)': { minWidth: '104px' } }),
+      seat: css.class({ '&:not([data-bar]:has(:is(a, b)) > *, [data-x])': { order: 1 } }),
+    }`
+    assert.deepStrictEqual(StyleScan.wholePageOffenders({ path: 'bad.ts', text: bad }), [
+      `bad.ts:2: '&:not([data-bar][data-sends] *):not([data-bar]:has([data-plan]) *)' restyles the whole page on every change`,
+      `bad.ts:3: '&:not([data-bar]:has(:is(a, b)) > *, [data-x])' restyles the whole page on every change`,
+    ])
+  })
+
   // A good recipe (container query, duration token, 44 px touch seat) is clean and a bad one is counted, so a rule that
   // stopped matching cannot pass as "no debt".
   it('a pane recipe sizes to its own box and spends a duration token', () => {

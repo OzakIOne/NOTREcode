@@ -66,6 +66,38 @@ const hoverOffenders = ({ path, text: source }: TreeFile): ReadonlyArray<string>
   return found
 }
 
+/** The argument of every `:not(…)` in a selector, by balanced parentheses. */
+const negations = (selector: string): ReadonlyArray<string> =>
+  [...selector.matchAll(/:not\(/gu)].map(match => {
+    const start = match.index + match[0].length
+    let depth = 1
+    let index = start
+    for (; index < selector.length; index += 1) {
+      if (selector[index] === '(') depth += 1
+      if (selector[index] === ')') depth -= 1
+      if (depth === 0) break
+    }
+    return selector.slice(start, index)
+  })
+
+/** `X:has(…) *` as one choice of a `:not()`: any element of the page under any `X`. */
+const underHas = /:has\((?:[^()]|\([^()]*\))*\)[^,]*[\s>+~]\*\s*(?:,|$)/u
+
+/**
+ * `&:not(X:has(…) *)`: Chrome files it as "anything under any `:has()` may change", so one row added anywhere restyles
+ * the whole page (1,534 elements instead of 407 per palette key, `verification/bench/web-frame`). Name the ancestor
+ * instead: `X:not(:has(…)) &`.
+ */
+const wholePageOffenders = ({ path, text: source }: TreeFile): ReadonlyArray<string> => {
+  if (!source.includes(':has(')) return []
+  const text = withoutComments(source)
+  return [...text.matchAll(selectorKeys)].flatMap(match => {
+    const selector = match[1] ?? match[2] ?? ''
+    if (!negations(selector).some(argument => underHas.test(argument))) return []
+    return [`${path}:${text.slice(0, match.index).split('\n').length}: '${selector}' restyles the whole page on every change`]
+  })
+}
+
 /**
  * The two pane rules a ported recipe keeps (the web design port, WW3). A pane is drawn inside a dock panel that can be
  * 360 px wide on a 1280 px screen, so its own layout cannot be keyed off the viewport: it sizes to its box (a container
@@ -134,11 +166,22 @@ export const hoverRules = treeRule({
   },
 })
 
+/** Selectors that make every change on the page restyle all of it. */
+export const wholePageRules = treeRule({
+  id: 'whole-page-rules',
+  reads: path => scanned.test(path) && path.endsWith('.ts') && !path.endsWith('.d.ts'),
+  scan: file => {
+    const found = wholePageOffenders(file)
+    return found.length === 0 ? undefined : found
+  },
+})
+
 /** The literal durations and viewport layouts of the ported pane recipes. */
 export const paneRecipes = treeRule({ id: 'pane-recipes', reads: path => paneBaseline.has(path), scan: file => paneStyleDebt(file.text) })
 
-/** The two readings, for the fixtures that prove what they match. */
+/** The readings, for the fixtures that prove what they match. */
 export class StyleScan {
   static readonly hoverOffenders = hoverOffenders
   static readonly paneStyleDebt = paneStyleDebt
+  static readonly wholePageOffenders = wholePageOffenders
 }

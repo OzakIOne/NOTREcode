@@ -4,7 +4,7 @@ import { glyphs, maskNames, masksFile } from './rules/glyphs.ts'
 import { drawnBy, notices, textOnly } from './rules/notices.ts'
 import { ownerNames } from './rules/owner-names.ts'
 import { pagePolls, plainTimers } from './rules/page-polls.ts'
-import { hoverRules, paneBaseline, paneRecipes } from './rules/styles.ts'
+import { hoverRules, paneBaseline, paneRecipes, wholePageRules } from './rules/styles.ts'
 import { urlState } from './rules/url-state.ts'
 import type { TreeReading } from './tree.ts'
 import { type Finding, lineVerdict, type TreeVerdict } from './verdict.ts'
@@ -204,6 +204,7 @@ export const pageVerdicts: ReadonlyArray<TreeVerdict> = [
     'every scanned recipe keeps its hover rules to a pointer that hovers',
     "write it as `_hover`, or under `hoverable: { '&:hover …': … }` for a pseudo-element or a :not(:hover)",
   ),
+  lineVerdict(wholePageRules, 'no scanned recipe restyles the whole page on every change', 'name the ancestor: `X:not(:has(…)) &`, not `&:not(X:has(…) *)`'),
   verdict(pagePolls.id, 'a page in a hidden tab reads nothing on a timer', pollFindings),
   verdict(paneRecipes.id, 'the ported pane recipes hold at their measured debt', paneFindings),
   verdict(urlState.id, 'every view module keeps its shareable choices in the URL', urlFindings),
