@@ -67,6 +67,25 @@ const holdingDriftedWatches = (client: TransportClient): TransportClient => ({
       .pipe(Stream.catchIf(contractDrift, () => Stream.fromEffectDrain(offerReload(operation.id)).pipe(Stream.concat(Stream.never)))),
 })
 
+/**
+ * A call by id for an id the held `ui.operations` answer lists under `queries` is a read: it shares in flight and leaves the
+ * page's other answers fresh. The kind comes only from that server answer, never from a name pattern; an unknown id, no
+ * held answer, or a caller's own `readOnly` goes through as it is. The client keeps the server's own answer, so nothing is
+ * decoded here, and a new generation replaces the answer a call reads.
+ */
+export class ReadQueriesById {
+  static readonly of = (client: TransportClient): TransportClient => ({
+    ...client,
+    invokeById: (operation, input, options) => {
+      const held = options?.readOnly === undefined ? client.remembered?.('ui.operations', {}) : undefined
+      const listed = typeof held === 'object' && held !== null && 'queries' in held ? held.queries : undefined
+      return Array.isArray(listed) && listed.includes(operation)
+        ? client.invokeById(operation, input, { ...options, readOnly: true })
+        : client.invokeById(operation, input, options)
+    },
+  })
+}
+
 const connectionFailure = (error: unknown) =>
   error instanceof Unauthenticated || error instanceof Disconnected || (error instanceof ProtocolError && error.kind !== 'contract')
 
@@ -169,6 +188,7 @@ export const kernelClientLayer = (options: {
     }).pipe(
       Effect.provide(answers.layer),
       Effect.flatMap(client => followReads(holdingDriftedWatches(holdingEndedReads(client)))),
+      Effect.map(ReadQueriesById.of),
       Effect.tap(followSettingReads),
       Effect.map(KernelClient.of),
     ),

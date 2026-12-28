@@ -523,22 +523,22 @@ export const makeMembersPlugin = (options: MembersPluginOptions = {}) =>
           // Renewing or narrowing a share revokes the capability it replaces first, so the wider one never outlives it;
           // it names the grantee, because the other peers' capabilities on the same thread stay live.
           yield* unsignShare({ thread: options.thread, participant: options.participant })
-          yield* kernel
-            .invokeEncoded('capabilities.grant', {
+          yield* Participants.asPartOf('members')(
+            kernel.invokeEncoded('capabilities.grant', {
               resource: options.thread,
               grantee: options.participant,
               operations: [...operations],
               ttlMs: ShareUntil.capabilityTtl({ until: options.until, now: options.at, standing: shareTtlMs }),
-            })
-            .pipe(
-              Effect.mapError(() =>
-                failure(
-                  'invalid',
-                  `the capability carrying the share of ${options.thread} with ${options.participant} could not be signed`,
-                  'Check that the federation plugin is enabled and its key is loadable (`notre doctor`), then share again.',
-                ),
+            }),
+          ).pipe(
+            Effect.mapError(() =>
+              failure(
+                'invalid',
+                `the capability carrying the share of ${options.thread} with ${options.participant} could not be signed`,
+                'Check that the federation plugin is enabled and its key is loadable (`notre doctor`), then share again.',
               ),
-            )
+            ),
+          )
         })
 
       /**

@@ -231,6 +231,7 @@ export const bestofCancel = defineOperation({
 export const bestofDiscard = defineOperation({
   id: 'bestof.discard',
   kind: 'mutation',
+  asksAs: 'discards attempts',
   description: `Discards the attempts a batch keeps nothing from: their workspaces are removed through workspaces.remove WITHOUT force, so one that still holds an unkept change is refused, per attempt, with the recovery. Threads and runs stay as evidence. \`force: true\` is the explicit opt-out and is never implied. ${mutates}`,
   input: Schema.Struct({
     batch: BatchId,

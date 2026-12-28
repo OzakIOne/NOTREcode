@@ -17,12 +17,12 @@ import mediaIsland, {
   MediaMessage,
   MediaNoDeps,
   mediaUrl,
-  ScrollToNewest,
+  LoadOlder,
 } from '../src/ui/media.ts'
 
 /**
- * The Media panel: every picture, card and file of a thread as Google Photos' day-grouped grid, newest at the bottom
- * like the chat. Writing-plugins rule 7: two panels read their own thread and keep their own filters. The viewer steps
+ * The Media panel: every picture, card and file of a thread as Google Photos' day-grouped grid, newest at the top
+ * of the grid. Writing-plugins rule 7: two panels read their own thread and keep their own filters. The viewer steps
  * through what the grid shows, and Jump to message is two page commands, opening the thread and revealing the message.
  */
 
@@ -124,7 +124,6 @@ describe('the Media panel', () => {
       one
         .resolve(mediaUrl.reading, mediaUrl.defaults)
         .resolve(LoadMedia, loaded('thread-a', threadA))
-        .resolve(ScrollToNewest, MediaMessage.Settled())
         .resolve(LoadThumbs, MediaMessage.Thumbs({ read: { 'thread-a\ndocs/phone.png': 'data:image/png;base64,AAAA' }, failed: {} }))
         .expect(Locator.attr('data-media-scope'))
         .toHaveAttribute('data-media-scope', 'thread-a')
@@ -137,23 +136,22 @@ describe('the Media panel', () => {
         .toHaveCount(1)
         .expect(Locator.attr('data-media-tile', 'm3:0'))
         .toHaveAttribute('aria-label', /Screenshot phone\.png, turn 2, from claude/u)
-        // The chat order: newest day first in the document, drawn from the bottom up.
         .expect(Locator.attr('data-media-scroller'))
-        .toHaveAttribute('data-media-order', 'chat')
+        .toHaveAttribute('data-media-order', 'newest')
       two
         .resolve(mediaUrl.reading, mediaUrl.defaults)
         .resolve(LoadMedia, loaded('thread-b', [other], 'p2'))
-        .resolve(ScrollToNewest, MediaMessage.Settled())
         .expect(Locator.attr('data-media-tile'))
         .toHaveCount(1)
       one
+        .click(Locator.attr('data-media-filter'))
         .click(Locator.attr('data-media-sender', 'agent'))
         .resolve(mediaUrl.writing, undefined)
         .expect(Locator.attr('data-media-tile'))
         .toHaveCount(2)
         .expect(Locator.attr('data-media-tile', 'm1:0'))
         .toBeAbsent()
-      two.expect(Locator.attr('data-media-tile', 'n1:0')).toExist().expect(Locator.attr('data-media-sender', '')).toHaveAttribute('aria-pressed', 'true')
+      two.expect(Locator.attr('data-media-tile', 'n1:0')).toExist().expect(Locator.attr('data-media-filter')).toHaveAttribute('aria-expanded', 'false')
     }),
   )
 
@@ -162,7 +160,6 @@ describe('the Media panel', () => {
       const s = yield* HtmlScene.make(MediaNoDeps, {})
       s.resolve(mediaUrl.reading, mediaUrl.defaults)
         .resolve(LoadMedia, loaded('thread-a', threadA))
-        .resolve(ScrollToNewest, MediaMessage.Settled())
         .resolve(LoadThumbs, MediaMessage.Thumbs({ read: {}, failed: { 'thread-a\ndocs/phone.png': 'the path is outside the workspace' } }))
         .expect(Locator.attr('data-media-unreadable', 'm3:0'))
         .toHaveAttribute('data-tip', 'the path is outside the workspace')
@@ -175,9 +172,9 @@ describe('the Media panel', () => {
         .expect(Locator.attr('data-media-title'))
         .toHaveText('Before and after · before.png → after.png')
         .expect(Locator.attr('data-media-facts'))
-        .toHaveText(/^1 of 3 · #1 · alice · /u)
-        // The pair is one stop: → goes from it to the next tile, never to its own after side.
-        .click(Locator.attr('data-media-next'))
+        .toHaveText(/^3 of 3 · #1 · alice · /u)
+        // The pair is one stop: ← goes from it to the next tile, never to its own after side.
+        .click(Locator.attr('data-media-previous'))
         .resolve(mediaUrl.writing, undefined)
         .expect(Locator.attr('data-media-viewer'))
         .toHaveAttribute('data-media-viewer', 'm2:0')
@@ -192,29 +189,20 @@ describe('the Media panel', () => {
     }),
   )
 
-  it.effect('a thread still being read says so, never that it is empty, and its rest arrives', () =>
+  it.effect('only the visible end asks for older items, including after a sparse page', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(MediaNoDeps, {})
       s.resolve(mediaUrl.reading, mediaUrl.defaults)
-        .resolve(LoadMedia, MediaMessage.Loaded({ instance: 'p1', scope: 'thread-a', items: [], readSoFar: 12_000 }))
-        .resolve(ScrollToNewest, MediaMessage.Settled())
-        .expect(Locator.attr('data-media-reading'))
-        .toHaveText('Still reading: 12,000 messages so far, oldest first. More pictures may appear.')
+        .resolve(LoadMedia, MediaMessage.Loaded({ instance: 'p1', scope: 'thread-a', items: [], cursor: 'older' }))
         .expect(Locator.attr('data-media-empty'))
-        .toHaveCount(0)
-
-      const story = yield* Story.make(MediaNoDeps, {})
-      story
-        .resolve(mediaUrl.reading, mediaUrl.defaults)
-        .resolve(LoadMedia, MediaMessage.Loaded({ instance: 'p1', scope: 'thread-a', items: [], readSoFar: 12_000 }))
-        .resolve(ScrollToNewest, MediaMessage.Settled())
-      assert.strictEqual(story.model.readSoFar, 12_000)
-      story.send(MediaMessage.Reloaded({ items: [card] }))
-      assert.strictEqual(story.model.readSoFar, null)
-      assert.deepStrictEqual(
-        story.model.items.map(({ id }) => id),
-        [card.id],
-      )
+        .toBeAbsent()
+        .mounted(NearView, true)
+        .expectExact(LoadOlder.make({ scope: 'thread-a', cursor: 'older' }))
+        .resolve(LoadOlder, MediaMessage.Appended({ items: [card], cursor: null }))
+        .expect(Locator.attr('data-media-tile'))
+        .toHaveCount(1)
+        .expect(Locator.attr('data-media-end'))
+        .toBeAbsent()
     }),
   )
 
@@ -225,7 +213,6 @@ describe('the Media panel', () => {
       const s = yield* Story.make(MediaNoDeps, {})
       s.resolve(mediaUrl.reading, mediaUrl.defaults)
         .resolve(LoadMedia, loaded('thread-a', []))
-        .resolve(ScrollToNewest, MediaMessage.Settled())
         .send(MediaMessage.CopySettled({ copied: true }))
       assert.strictEqual(s.model.notice, '')
       assert.deepStrictEqual(heard, ['Copied.'])
@@ -240,7 +227,6 @@ describe('the Media panel', () => {
       s.resolve(mediaUrl.reading, mediaUrl.defaults)
         .resolve(LoadMedia, loaded('thread-a', [served('1.aa')]))
         .resolve(LoadThumbs, MediaMessage.Thumbs({ read: {}, failed: {} }))
-        .resolve(ScrollToNewest, MediaMessage.Settled())
         .send(MediaMessage.Reloaded({ items: [served('2.bb')] }))
       assert.strictEqual(s.model.items[0]?.src, '/artifacts/a?token=1.aa')
       s.resolve(DecodeSwaps, MediaMessage.Decoded({ swaps: { 'm1:0': '/artifacts/a?token=2.bb' } }))
@@ -253,8 +239,21 @@ describe('the Media panel', () => {
       const s = yield* HtmlScene.make(MediaNoDeps, {})
       s.resolve(mediaUrl.reading, mediaUrl.defaults)
         .resolve(LoadMedia, loaded('thread-a', threadA))
-        .resolve(ScrollToNewest, MediaMessage.Settled())
-        .resolve(LoadThumbs, MediaMessage.Thumbs({ read: {}, failed: { 'thread-a\ndocs/phone.png': 'This file is gone.' } }))
+        .resolve(
+          LoadThumbs,
+          MediaMessage.Thumbs({ read: {}, failed: { 'thread-a\ndocs/phone.png': 'This file is gone.' }, gone: ['thread-a\ndocs/phone.png'] }),
+        )
+        .expect(Locator.attr('data-media-unreadable-card'))
+        .toBeAbsent()
+        .click(Locator.attr('data-media-filter'))
+        .click(Locator.attr('data-media-gone'))
+        .resolve(mediaUrl.writing, undefined)
+        .click(Locator.attr('data-media-clear'))
+        .resolve(mediaUrl.writing, undefined)
+        .expect(Locator.attr('data-media-unreadable-card'))
+        .toBeAbsent()
+        .click(Locator.attr('data-media-undo'))
+        .resolve(mediaUrl.writing, undefined)
         .expect(Locator.attr('data-media-unreadable-card'))
         .toExist()
         .expect(Locator.text('This file is gone.'))
@@ -277,7 +276,6 @@ describe('the Media panel', () => {
       const s = yield* HtmlScene.make(MediaNoDeps, {})
       s.resolve(mediaUrl.reading, mediaUrl.defaults)
         .resolve(LoadMedia, loaded('', [other, card]))
-        .resolve(ScrollToNewest, MediaMessage.Settled())
         .expect(Locator.attr('data-media-tile'))
         .toHaveCount(2)
         .fire(Locator.inside(Locator.attr('data-media-tile', 'n1:0'), Locator.tag('img')), 'error')
@@ -288,10 +286,10 @@ describe('the Media panel', () => {
     }),
   )
 
-  it.effect('a link names the filters, the order and the open item, and a panel with no thread is All media', () =>
+  it.effect('a link names the filters and the open item, and a panel with no thread is All media', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(MediaNoDeps, {})
-      s.resolve(mediaUrl.reading, { ...mediaUrl.defaults, kind: 'card', order: 'newest', open: 'm2:0' })
+      s.resolve(mediaUrl.reading, { ...mediaUrl.defaults, kind: 'card', open: 'm2:0' })
         .resolve(LoadMedia, loaded('', [...threadA, other]))
         .expect(Locator.attr('data-media-tile'))
         .toHaveCount(1)

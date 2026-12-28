@@ -826,6 +826,7 @@ export const backlogTrackerPush = defineOperation({
 export const backlogSync = defineOperation({
   id: 'backlog.sync',
   kind: 'mutation',
+  asksAs: { does: 'sends changes to a tracker', onlyWith: ['push'] },
   exposure: ['default'],
   description: `Syncs the configured trackers (or one \`source\`): sends local closes, reopens and comments to a source with \`push: true\`, then imports new open issues, mirrors remote edits and comments, and flags (never applies) a remote close, reopen or deletion. ${userAsked}`,
   input: Schema.Struct({ source: Schema.optionalKey(Schema.String) }),

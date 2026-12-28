@@ -123,3 +123,11 @@ Resume here (2026-12-07, r66): R1, R2a, R2c, R4, R5, R8, R9, R10, R11, R17, S1�
 - [ ] A refused live apply also restores the resolved profile (`profileRef` in packages/runtime/src/profiles.ts) (from ask `vdverxq3`) ^prfref55
 - [ ] Saving the default agent changes its model and its definition together or not at all: `agents.save` writes two settings, and a refused second one leaves the first (from ask `vdverxq3`) ^agtsave5
 - [ ] A pairing whose server list cannot be saved keeps the earlier token of that name, and says the one-time code is spent (from ask `vdverxq3`) ^prtkn6sv
+
+## Open work from the December 7 list
+
+- [ ] **PARTIAL** Settings › Export and import copy: one primary Download file, a preview with section names and no CLI text, no search bar there, "always included" for Settings — `797b6c0e5c`, `plugins/config/src/ui/portable.ts:324`; the preview still prints a CLI command (`plugins/config/src/service.ts:1060`) ^g65ak0p8
+
+### Earlier decisions
+
+- OW4. Export and import web copy (six items, incl. TUI ready signal) — r39-pending 17:50 (2026-12-06), VISION 10.129, `DECIDED` (lead's review of the owner's page)

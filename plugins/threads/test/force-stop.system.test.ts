@@ -44,7 +44,11 @@ describe('web: Stop becomes Force stop on a turn that runs on', () => {
                   name: 'shell_run',
                   params: { command, background: true },
                 })),
-                { id: `${viewport.name}-hang`, name: 'shell_run', params: { command: `while [ ! -e ${gate(viewport)} ]; do sleep 0.05; done` } },
+                {
+                  id: `${viewport.name}-hang`,
+                  name: 'shell_run',
+                  params: { command: `while [ ! -e ${gate(viewport)} ] && [ -d ${gates} ]; do sleep 0.05; done` },
+                },
               ],
             })),
           )
@@ -110,7 +114,10 @@ describe('web: Stop becomes Force stop on a turn that runs on', () => {
             yield* Effect.promise(() => force.click())
             yield* seeAttached(page, '#run-state[data-state="cancelled"]')
             yield* seeAttached(page, '#send')
-            yield* Effect.promise(() => page.getByText(`Force stop ended ${names}`).waitFor({ state: 'visible', timeout: 10_000 }))
+            // The turn rail's hidden hover card also holds this text, so the notice is looked for in the messages only.
+            const notice = page.locator('#messages').getByText(`Force stop ended ${names}`)
+            yield* Effect.promise(() => notice.waitFor({ state: 'visible', timeout: 10_000 }))
+            assert.strictEqual(yield* Effect.promise(() => notice.count()), 1, 'the notice is drawn once in the messages')
             yield* paths.shoot(page, `force-stop/${viewport.name}-02-cancelled.png`)
             yield* Effect.promise(() => page.close())
           }

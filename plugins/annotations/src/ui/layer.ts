@@ -1,9 +1,13 @@
+import { AnswerFiles } from '@notrecode/threads/contracts/answer-files'
+import { Draft, DraftFiles, FileEvent, type FileAction, fileDrop, fileInput, filesView, UploadAnswer } from '@notrecode/threads/web/answer-files'
+import { composerDrafted, PluginComposer } from '@notrecode/web-plugin/composer'
 import { Command, Component, Mount, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { IslandEvents, IslandParams, type IslandModule } from '@notrecode/web-plugin'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
-import { inlineError } from '@notrecode/web-plugin/design'
+import { iconMasks } from '@notrecode/web-plugin/icons'
+import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
 import { Intent, KernelClient } from '@notrecode/web-plugin/client'
 import { compactAge } from '@notrecode/web-plugin/compact-age'
 import { changeSignals } from '@notrecode/web-plugin/change-signals'
@@ -46,6 +50,7 @@ export const LayerMessage = UiSchema.TaggedEnum({
   Refused: {},
   Reported: { report: SurfaceReport },
   Annotated: {},
+  Files: FileEvent,
   Typed: { value: Schema.String },
   Saved: {},
   Cancelled: {},
@@ -78,7 +83,7 @@ export const LayerMessage = UiSchema.TaggedEnum({
 type LayerMessage = typeof LayerMessage.Type
 
 const Write = Schema.Union([
-  Schema.TaggedStruct('Add', { text: Schema.String, comment: Schema.String, messageId: Schema.String }),
+  Schema.TaggedStruct('Add', { attachments: AnswerFiles, text: Schema.String, comment: Schema.String, messageId: Schema.String }),
   Schema.TaggedStruct('Retry', { id: Schema.String }),
   Schema.TaggedStruct('Update', { id: Schema.String, comment: Schema.String }),
   Schema.TaggedStruct('Remove', { id: Schema.String }),
@@ -103,7 +108,14 @@ export class WriteDraft extends Command.Service<WriteDraft>()('annotations/Write
               // This runs a moment after the comment box closed: a passage the person began to select since then stays.
               const selection = window.getSelection()
               if (selection?.toString().trim() === write.text) selection.removeAllRanges()
-              return LocalDrafts.save(client, { key: Intent.fresh(), threadId, text: write.text, comment: write.comment, messageId: write.messageId })
+              return LocalDrafts.save(client, {
+                key: Intent.fresh(),
+                threadId,
+                ...(write.attachments ? { attachments: write.attachments } : {}),
+                text: write.text,
+                comment: write.comment,
+                messageId: write.messageId,
+              })
             }),
           Retry: write => LocalDrafts.retry(client, write.id),
           Update: write => LocalDrafts.edit(client, threadId, write.id, write.comment),
@@ -216,7 +228,7 @@ const LayerModel = Schema.Struct({
   /** The passage selected now, while the Annotate button or the comment box is up. */
   selection: Schema.NullOr(Passage),
   composing: Schema.Boolean,
-  comment: Schema.String,
+  drafts: Schema.Record(Schema.String, Draft),
   pins: Schema.Array(Pin),
   active: Schema.NullOr(Active),
   /** The pin the mouse is on, and the one whose popover it opened, by their first draft's id. */
@@ -282,7 +294,10 @@ const styles = {
     boxShadow: 'popover',
     animation: 'enter 160ms cubic-bezier(0.23, 1, 0.32, 1)',
   }),
-  actions: css.class({ display: 'flex', justifyContent: 'flex-end', gap: 1 }),
+  composer: css.class({ position: 'relative', minWidth: 0 }),
+  editor: css.class({ display: 'block', maxHeight: '30vh', overflowY: 'auto' }),
+  attach: css.class({ marginRight: 'auto' }),
+  actions: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1 }),
   // A small numbered pin in the margin, in the accent of the mark it stands for.
   pin: css.class({
     position: 'fixed',
@@ -422,6 +437,9 @@ const followPin = (active: typeof Active.Type | null, placed: Extract<SurfaceRep
 /** The hover intent while the mouse holds the popover open; one a press keeps, or none, is not its to move or close. */
 const hoverOf = (model: typeof LayerModel.Type): HoverIntent => (model.active === null || model.active.pinned ? hoverIntent.idle : model.hover)
 
+const draftKey = (thread: string, passage: typeof Passage.Type) => JSON.stringify([thread, passage.messageId, passage.text])
+const emptyDraft: Draft = { selected: [], custom: '' }
+
 const LayerDef = Html.component({ name: 'AnnotationsLayer', model: LayerModel, message: LayerMessage, events: IslandEvents })
 
 type LayerStep<R, L> = Component.Step<typeof LayerModel.Type, LayerMessage, typeof IslandEvents.Type, R, L>
@@ -441,7 +459,7 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
       annotations: [],
       selection: null,
       composing: false,
-      comment: '',
+      drafts: {},
       pins: [],
       active: null,
       hover: hoverIntent.idle,
@@ -496,21 +514,41 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
         Dismissed: () => $.evolve({ active: null, sentOpen: null }),
       })
     },
-    Annotated: $ =>
-      $.model.selection === null || $.model.threadId === '' || $.model.closed ? $.evolve({}) : $.evolve({ composing: true, comment: '', error: '' }),
-    Typed: ($, { value }) => $.evolve({ comment: value }),
+    Annotated: $ => ($.model.selection === null || $.model.threadId === '' || $.model.closed ? $.evolve({}) : $.evolve({ composing: true, error: '' })),
+    Files: ($, event) => {
+      const current = $.model.drafts[event.id] ?? emptyDraft
+      const { draft, command } = DraftFiles.change(current, event, LayerMessage.Files)
+      const next = $.evolve({ drafts: { ...$.model.drafts, [event.id]: draft } })
+      return command === undefined ? next : next.run(command)
+    },
+    Typed: ($, { value }) => {
+      if (!$.model.selection) return $
+      const id = draftKey($.model.threadId, $.model.selection)
+      return $.evolve({ drafts: { ...$.model.drafts, [id]: { ...($.model.drafts[id] ?? emptyDraft), custom: value } } })
+    },
     Saved: $ => {
       const passage = $.model.selection
       if (!$.model.composing) return $.evolve({})
       if (passage === null) return $.evolve({ composing: false })
-      return $.evolve({ composing: false, comment: '', selection: null, error: '' }).run(
+      const id = draftKey($.model.threadId, passage)
+      const draft = $.model.drafts[id] ?? emptyDraft
+      if (DraftFiles.heldBy(draft)) return $
+      const drafts = { ...$.model.drafts }
+      delete drafts[id]
+      return $.evolve({ composing: false, drafts, selection: null, error: '' }).run(
         WriteDraft.make({
           threadId: $.model.threadId,
-          write: { _tag: 'Add', text: passage.text, comment: $.model.comment.trim(), messageId: passage.messageId },
+          write: {
+            _tag: 'Add',
+            text: passage.text,
+            comment: draft.custom.trim(),
+            ...(draft.attachments?.length ? { attachments: draft.attachments } : {}),
+            messageId: passage.messageId,
+          },
         }),
       )
     },
-    Cancelled: $ => $.evolve({ composing: false, comment: '', selection: null }),
+    Cancelled: $ => $.evolve({ composing: false, selection: null }),
     Hovered: ($, { id }) => {
       if ($.model.active?.pinned === true) return $.evolve({})
       const hover = hoverOf($.model)
@@ -593,8 +631,15 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
     const card = () => {
       const passage = model.selection
       if (passage === null || !model.composing) return null
+      const id = draftKey(model.threadId, passage)
+      const draft = model.drafts[id] ?? emptyDraft
+      const scope = `annotation-${model.threadId}`
+      const file = (action: FileAction) => LayerMessage.Files({ id, threadId: model.threadId, action })
       return h.div
         .key('card')
+        .onMount(fileInput({ id: scope }).pipe(Mount.map(files => file({ _tag: 'Add', files }))))
+        .dropTarget(fileDrop)
+        .on('drop', ({ files }) => file({ _tag: 'Add', files }))
         .attr(layerUi, 'card')
         .attr('data-annotations', 'comment')
         .attr('role', 'dialog')
@@ -602,37 +647,54 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
         .class(styles.card)
         .style(cardPlace(passage))
         .children(
-          h.textarea
-            .class(commentField)
-            .attr('rows', '2')
-            .attr('aria-label', 'Comment')
-            .attr('placeholder', 'Add a comment, Enter to save')
-            .attr('data-annotations', 'comment-field')
-            .value(model.comment)
-            .onMount(FocusField({}))
-            .on('input', ({ value }) => LayerMessage.Typed({ value }))
-            .on(
-              'keydown',
-              ({ key, shift, composing }) => {
-                if (composing) return undefined
-                if (key === 'Enter' && !shift) return LayerMessage.Saved()
-                if (key === 'Escape') return LayerMessage.Cancelled()
-                return undefined
-              },
-              { preventDefault: true },
+          h.div.class(styles.composer).children(
+            h.div
+              .attr('data-thread', model.threadId)
+              .attr('data-menu-id', scope)
+              .onMount(PluginComposer.Completion({}).pipe(Mount.map(() => Component.noop))),
+            h.form.on('submit', LayerMessage.Saved(), { preventDefault: true }).children(
+              PluginComposer.Editor(h)
+                .class(classes(commentField, PluginComposer.field, styles.editor))
+                .attr('role', 'textbox')
+                .attr('aria-multiline', 'true')
+                .attr('aria-label', 'Comment')
+                .attr('placeholder', 'Add a comment, Enter to save')
+                .attr('data-annotations', 'comment-field')
+                .value(draft.custom)
+                .onMount(FocusField({}))
+                .on(composerDrafted, ({ value }) => LayerMessage.Typed({ value }))
+                .on(
+                  'keydown',
+                  ({ key, shift, composing }) => {
+                    if (composing) return undefined
+                    if (key === 'Enter' && !shift) return LayerMessage.Saved()
+                    if (key === 'Escape') return LayerMessage.Cancelled()
+                    return undefined
+                  },
+                  { preventDefault: true },
+                ),
             ),
+          ),
+          (!!draft.previews?.length || !!draft.arriving?.length || !!draft.failed?.length || !!draft.notice) &&
+            filesView(h, draft, file, buttonClasses.secondarySm, false, scope, 'compact'),
           model.error !== '' && h.p.attr('role', 'alert').class(inlineError).children(model.error),
-          h.div
-            .class(styles.actions)
-            .children(
-              h.button.attr('type', 'button').class(buttonClasses.secondarySm).on('click', LayerMessage.Cancelled()).children('Cancel'),
-              h.button
-                .attr('type', 'button')
-                .class(buttonClasses.primarySm)
-                .attr('data-annotations', 'save')
-                .on('click', LayerMessage.Saved())
-                .children('Annotate'),
-            ),
+          h.div.class(styles.actions).children(
+            h.button
+              .attr('type', 'button')
+              .attr('aria-label', 'Attach files')
+              .attr('data-tip', 'Attach files')
+              .class(classes(styles.attach, buttonClasses.composerPlus, phoneTargets))
+              .on('click', file({ _tag: 'Pick' }))
+              .children(h.span.class(iconMasks.plus).attr('aria-hidden', 'true')),
+            h.button.attr('type', 'button').class(buttonClasses.secondarySm).on('click', LayerMessage.Cancelled()).children('Cancel'),
+            h.button
+              .attr('type', 'button')
+              .class(buttonClasses.primarySm)
+              .attr('data-annotations', 'save')
+              .disabled(DraftFiles.heldBy(draft) !== '')
+              .on('click', LayerMessage.Saved())
+              .children('Annotate'),
+          ),
         )
     }
 
@@ -766,6 +828,6 @@ export const AnnotationsLayerNoDeps = LayerDef.make({
   },
 })
 
-export const AnnotationsLayer = AnnotationsLayerNoDeps.pipe(Component.provide([WriteDraft.layer, ReadSent.layer]))
+export const AnnotationsLayer = AnnotationsLayerNoDeps.pipe(Component.provide([WriteDraft.layer, ReadSent.layer, UploadAnswer.layer]))
 
 export default { component: AnnotationsLayer, events: IslandEvents } satisfies IslandModule

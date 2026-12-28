@@ -39,6 +39,7 @@ export interface StrictReading {
   readonly view: AccountView
   readonly now: number
   /** Past this, a quota reading no longer proves headroom (the plugin's `quotaTtlMs`). */
+  readonly maximumReadingAgeMs?: number
   readonly quotaTtlMs: number
   /** How many points before a full window an account stops when its provider would bill it (`stopBeforeFullPercent`). */
   readonly stopBefore: number
@@ -94,6 +95,15 @@ export const strictAccount = (reading: StrictReading): StrictAccount => {
     }
   const quota = view.quota
   const unknown: StrictAccount = { _tag: 'Eligible', id, quota: 'unknown' }
+  const guard = PlanGuard.verdict({
+    account: view.account,
+    quota,
+    now,
+    maximumReadingAgeMs: reading.maximumReadingAgeMs,
+    stopBefore: reading.stopBefore,
+    model: reading.model,
+  })
+  if (guard._tag === 'unknown') return { _tag: 'Unproven', id, reason: PlanGuard.reason(guard, now) }
   if (quota === null) return unknown
   // The lane this lease would spend: a CLI kind, whose plan windows name none (so they hold the whole account), or an
   // API key's own provider lane.
@@ -108,8 +118,7 @@ export const strictAccount = (reading: StrictReading): StrictAccount => {
       reason: `quota exhausted until ${quotaResetLabel(view.account.kind, resetAt)}${quota.reason === null ? '' : ` (${quota.reason})`}`,
     }
   }
-  const guard = PlanGuard.verdict({ account: view.account, quota, now, stopBefore: reading.stopBefore, model: reading.model })
-  if (guard._tag === 'full' || guard._tag === 'billed') {
+  if (guard._tag === 'maximum' || guard._tag === 'full' || guard._tag === 'billed') {
     const reason = PlanGuard.reason(guard, now)
     return guard.until === null ? skip(reason) : { _tag: 'Held', id, resetAt: guard.until, reason }
   }

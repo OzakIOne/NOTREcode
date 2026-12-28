@@ -110,6 +110,7 @@ const NeverExpires = Schema.Boolean.annotate({
 export const shareLinksCreate = defineOperation({
   id: 'shareLinks.create',
   kind: 'mutation',
+  asksAs: 'makes a thread public by a link',
   exposure: ['ui'],
   description:
     "Create a read-only public link to a thread's messages: text only, credentials and home paths redacted, optionally protected by a passphrase and an expiry. `scope` publishes the whole thread, a range of messages or an edited summary, and `hidden` leaves messages off (both need `mode: snapshot`). Without `expiresInHours` the link expires after `defaultExpiryDays`; `neverExpires` is the owner's, or anyone's when that default is 0. Refused when `publicPages` does not let the caller publish. The link is shown once. Runs only when the user asked.",
@@ -158,6 +159,7 @@ export const shareLinksRevoke = defineOperation({
 export const shareLinksReset = defineOperation({
   id: 'shareLinks.reset',
   kind: 'mutation',
+  asksAs: 'makes a new public link',
   exposure: ['ui'],
   description:
     'Mint a new link for a share and turn the old one off at once: same page, snapshot, passphrase and views, a new token shown once. The expiry restarts from now: `expiresInHours`, else `defaultExpiryDays`; `neverExpires` is the owner’s, or anyone’s when that default is 0. Refused for a revoked link. Runs only when the user asked.',

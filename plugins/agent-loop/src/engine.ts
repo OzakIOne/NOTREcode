@@ -1,3 +1,4 @@
+import { AskedAddress } from '@notrecode/runtime-contracts/asked-address'
 import { type ResolutionError } from '@notrecode/kernel/errors'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
@@ -31,7 +32,7 @@ export const postOnce = Effect.fn('post once')(function* (input: {
 
   return yield* kernel
     .invoke(messagesSend, { thread: input.threadId, parts: input.parts, ...(input.once === undefined ? {} : { once: input.once }) })
-    .pipe(withInvocation({ ...input.as, correlationId: input.key }))
+    .pipe(AskedAddress.partOf(messagesSend.id, input.threadId), withInvocation({ ...input.as, correlationId: input.key }))
 })
 
 interface ModelAnswer {

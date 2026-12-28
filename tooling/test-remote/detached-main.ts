@@ -301,7 +301,15 @@ const Sent = Schema.Struct({
   sentAt: Schema.Number,
   /** The files that may only go to a host with this machine's version of a tool, on a later move too. */
   needs: Schema.Array(Schema.Struct({ tool: Schema.String, version: Schema.String, files: Schema.Array(Schema.String) })),
-  parts: Schema.Array(Schema.Struct({ workerId: Schema.String, files: Schema.Array(Schema.String), workers: Schema.Number, expectedSeconds: Schema.Number })),
+  parts: Schema.Array(
+    Schema.Struct({
+      workerId: Schema.String,
+      sshTarget: Schema.optional(Schema.String),
+      files: Schema.Array(Schema.String),
+      workers: Schema.Number,
+      expectedSeconds: Schema.Number,
+    }),
+  ),
 })
 type Sent = typeof Sent.Type
 const encodeSent = Schema.encodeEffect(Schema.fromJsonString(Sent))
@@ -311,7 +319,7 @@ const decodeSent = Schema.decodeUnknownEffect(Schema.fromJsonString(Sent))
 interface Moves {
   readonly id: string
   readonly attempt: number
-  readonly parts: ReadonlyArray<Part>
+  readonly parts: Sent['parts']
   /** `status` for this request: what the host has, seen by its owner. */
   readonly status: ReadonlyArray<string>
   readonly landing: boolean
@@ -689,7 +697,7 @@ export const detached = Effect.fn('detached tests')(function* (asked: ReadonlyAr
       yield* fs.makeDirectory(path.dirname(sentFile), { recursive: true })
       yield* fs.writeFileString(sentFile, `${host.workerId}\n`, { flag: 'a' })
       // What a later `wait` needs to send this part to another host.
-      const parts = [...sent.parts.filter(other => other.files[0] !== part.files[0]), { ...part, workerId: host.workerId }]
+      const parts = [...sent.parts.filter(other => other.files[0] !== part.files[0]), { ...part, workerId: host.workerId, sshTarget: worker.sshTarget }]
       if (moved) yield* fs.writeFileString(`${sentFile}.json`, yield* Effect.orDie(encodeSent({ ...sent, parts })))
       yield* call(
         worker,
@@ -960,7 +968,7 @@ export const detached = Effect.fn('detached tests')(function* (asked: ReadonlyAr
         status,
         sentAt: yield* Clock.currentTimeMillis,
         needs,
-        parts,
+        parts: parts.map(part => ({ ...part, sshTarget: parsed.workers.find(worker => worker.workerId === part.workerId)?.sshTarget })),
       }
       const put = putter(sent, replaced)
       yield* Effect.forEach(
@@ -997,8 +1005,16 @@ export const detached = Effect.fn('detached tests')(function* (asked: ReadonlyAr
    * caller's own question says that it is silent.
    */
   const settle = Effect.fn('detached settle')(function* (moves: Moves, until: number, asksOn = true) {
-    const follow = Effect.fnUntraced(function* (first: Part) {
-      let part = first
+    const follow = Effect.fnUntraced(function* (first: Sent['parts'][number]) {
+      // A later wait may name the same machine differently. Never release a part from a reused name.
+      const source = parsed.workers.find(worker => (first.sshTarget === undefined ? worker.workerId === first.workerId : worker.sshTarget === first.sshTarget))
+      if (source === undefined) {
+        yield* Console.error(
+          `[remote] Cannot move ${moves.id} from ${first.workerId}. Include the original host in NOTRECODE_TEST_REMOTE_WORKERS and wait again.`,
+        )
+        return
+      }
+      let part: Part = { ...first, workerId: source.workerId }
       let silent = false
       for (let round = 0; ; round += 1) {
         const worker = parsed.workers.find(candidate => candidate.workerId === part.workerId)

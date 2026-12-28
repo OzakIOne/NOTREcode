@@ -60,3 +60,37 @@ The same thread just opened, an answer streaming, costs 31 to 34 MB of heap and 
 - **One thread, one tab.** Several open threads, pictures in full size and previews add their own memory and are not here.
 - **Find and a text selection hold the window whole**, so a tab with Find open over this thread still costs what the
   first column says.
+
+## Repeated thread switches on emi, 2026-12-27 (ask00064)
+
+Chromium visited 30 invented threads of 500 messages in order, then repeated the same order in one panel on a scratch server.
+Each answer contained about 830 characters. After the last answer appeared and two animation frames passed, CDP forced
+collection and read Runtime.getHeapUsage.usedSize. These are JavaScript heap readings in KiB, one run per column.
+The original run stopped after two passes. The longer runs checked whether the growth continued.
+
+| Visit | PR 151 | Panel and slot fixes | All fixes |
+| ----: | -----: | -------------------: | --------: |
+|     1 |  32766 |                33979 |     31713 |
+|    10 |  43483 |                43696 |     43766 |
+|    30 |  51701 |                48201 |     47225 |
+|    60 |  61046 |                53995 |     49385 |
+|    90 |      — |                58958 |     49759 |
+|   120 |      — |                63411 |     49916 |
+|   150 |      — |                67757 |     50486 |
+|   180 |      — |                71803 |     50593 |
+
+The second pass added 312 KiB per visit originally and 72 KiB after the fixes. From visit 60 to 180 the final run
+added 10 KiB per visit, including 3.6 KiB per visit over the last pass. This measures a finite run, with some
+variation between collections. The middle column uses aad63229c7aa8574 through 60 and afabca7f42a0f565 thereafter.
+The original and final runs were 2c8f4a6f27f9b067 and 597046eaac7bd81e. Scratch scripts and logs are in
+`.tmp/visited/2026-12-27/` in the measuring workspace.
+
+Heap paths in 13090c4df5aa132f showed about 7,000 turn previews held by the thread index and 1,200 message
+excerpts held by the slot registry. The index now follows mounted panels and slots weakly reference their children.
+Run 55eff0d22b8344c0 also showed posted rows holding a callback whose closure reached the model and its previous
+pages. Moving the registry callbacks out of that scope broke the chain. The transport separately keeps 128 replies.
+
+Keep the existing eight previous pages per panel by default. In this workload they held 640 rows from visit 10
+onward, including 320 answers (about 260 KiB of answer text before object overhead). This keeps recent switches
+immediate while the heap flattens on repeated visits. Set `web.recentThreads` to a smaller number for a tighter
+limit or zero to reload every previous page. The active view, reading anchor and saved drafts live outside that cache.

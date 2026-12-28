@@ -1,7 +1,8 @@
 import { principalOf } from '@notrecode/kernel/delegation'
 import { following } from '@notrecode/kernel/following'
-import { callerRootedAtOwner, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { ConfigLayers, InstallationConfigFile, ProjectConfigFile } from '@notrecode/runtime'
+import { SettingsRehearsal } from '@notrecode/runtime-contracts/settings-rehearsal'
 import { PersonSettings } from '@notrecode/runtime/person-settings'
 import { Clock, Effect, Option, PubSub, Ref, Schema, Semaphore, Stream } from 'effect'
 import {
@@ -1326,7 +1327,10 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
                 message: `${store.location(slot.target)} changed while the import was being prepared, so nothing was written`,
                 hint: 'Run the import again.',
               })
-          for (const slot of written) yield* store.write(slot.target, slot.after)
+          yield* SettingsRehearsal.writes(
+            'the import',
+            written.map(slot => store.write(slot.target, slot.after)),
+          )
           for (const item of effective) yield* PubSub.publish(changes, { key: item.key, scope: item.scope, value: item.to })
           yield* recordWrites({
             via: 'import',
@@ -1363,6 +1367,9 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
 
   type ImportInput = Parameters<typeof planImport>[0]
 
+  /** What applying an import would refuse this caller or ask a person for; `install` is the plugin manager's question. */
+  const mayImport = (input: ImportInput) => SettingsRehearsal.verdict(Option.some(store), planImport({ ...input, install: false }))
+
   /**
    * `install` first installs, through the plugin manager, the missing plugins the document names a source for, then
    * applies the import as if they had been there: their rows' settings land in the same run.
@@ -1385,6 +1392,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
         // A plugin that asks for permissions installs switched off: an import never grants them, a person does.
         .invoke('plugins.install', { source: plugin.source, enable: asks.get(plugin.id)?.permissions !== true })
         .pipe(
+          Participants.asPartOf('config'),
           Effect.flatMap(Schema.decodeUnknownEffect(Installed)),
           Effect.map((done): PluginInstall => ({ ...plugin, version: done.version, integrity: done.lock.integrity })),
           Effect.mapError(
@@ -1537,6 +1545,7 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
     search,
     export: exportConfig,
     import: importConfig,
+    mayImport,
     write,
     location,
     changes: Stream.unwrap(

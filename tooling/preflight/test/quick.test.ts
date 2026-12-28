@@ -133,6 +133,27 @@ describe('the quick preflight', () => {
     assert.sameMembers([...verdict.repaired], ['regen', 'fmt'])
   })
 
+  it('is red for any step that crashed, whatever that step is excused for, and says to run it on another host', () => {
+    const late =
+      ' FAIL  |unit| tooling/a.test.ts > one\nError: Test timed out in 10000ms.\n Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 9 passed (10)\n'
+    for (const crashed of [
+      outcome('fmt', 139),
+      outcome('related', 134),
+      outcome('tree-rules', 137),
+      outcome('rules', 139, late),
+      outcome('tests', 134, passed),
+      outcome('generated', 139),
+    ]) {
+      const verdict = QuickPreflight.verdictOf({ outcomes: [outcome('typecheck'), crashed], millis: 5, host: 'fleet-a' })
+      assert.isFalse(verdict.green, crashed.name)
+      assert.strictEqual(QuickPreflight.exitCode(verdict), 1, crashed.name)
+      assert.deepStrictEqual(verdict.reds, [`${crashed.name}: crashed on fleet-a (exit ${String(crashed.code)}), not checked: run it again on another host`])
+      assert.deepStrictEqual(verdict.repaired, [])
+      assert.strictEqual(verdict.steps.find(step => step.name === crashed.name)?.code, crashed.code)
+      assert.deepStrictEqual(QuickPreflight.crashedIn(verdict), [crashed.name])
+    }
+  })
+
   it('checks the operation tables in the small check, when the change can move them', () => {
     const small = (changed: ReadonlyArray<string>) => QuickPreflight.steps({ changed, deleted: [], nearby: [] })
     const command = small(['plugins/runs/src/count-by-kind.ts']).find(step => step.name === 'generated')?.command ?? []

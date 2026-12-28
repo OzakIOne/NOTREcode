@@ -51,6 +51,15 @@ const bindingOf = (panel: Panel): TabFacts['binding'] => {
   return typeof threadId === 'string' && threadId !== '' ? 'pinned' : 'follow'
 }
 
+/**
+ * Whether a tab's menu offers Generate title: the plugin that serves it is on, and the person may manage the thread —
+ * the right `threads.generateTitle` and `threads.rename` both need (`plugins/members/src/policy.ts`), read here off the
+ * `threads.access` answer the page already holds. A viewer's page is never handed an entry the server would refuse, and
+ * rights the page has not read yet (`null`, or a server without members) offer it: the server stays the one that decides.
+ */
+const generateTitleOffered = (plugins: ReadonlyArray<string>, rights: ReadonlyArray<string> | null): boolean =>
+  plugins.includes('thread-titles') && (rights === null || rights.includes('manage'))
+
 /** What the menu needs to know of a tab: its thread, its pin, where its group is and what Close… would close. */
 const factsOf = (model: ShellModel, panel: Panel, anchor: string): TabFacts | null => {
   const layout = model.panels.layout
@@ -66,6 +75,7 @@ const factsOf = (model: ShellModel, panel: Panel, anchor: string): TabFacts | nu
     pinned: panel.pinned === true,
     // A thread tab's title edits in a strip; any other tab's names its kind, in a strip or a sidebar's header.
     editable: panel.kind === shellKinds.thread ? threadId !== '' && dock === undefined : true,
+    generateTitle: threadId !== '' && generateTitleOffered(model.enabledPlugins, model.threads[panel.id]?.threadView.rights ?? null),
     othersClosable: group.panels.some(closable),
     rightClosable: group.panels.slice(group.panels.indexOf(panel.id) + 1).some(closable),
     place: dock ?? (Layouts.isFloating(layout, group.id) ? 'floating' : 'main'),
@@ -229,6 +239,7 @@ export class TabMenu {
   static readonly anchorFor = anchorFor
   static readonly keyFor = keyFor
   static readonly threadIdOf = threadIdOf
+  static readonly generateTitleOffered = generateTitleOffered
   static readonly act = ActOnThread
   static readonly saveNames = SavePanelNames
   static readonly layer = Layer.mergeAll(ActOnThread.layer, SavePanelNames.layer)

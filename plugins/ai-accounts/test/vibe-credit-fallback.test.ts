@@ -91,7 +91,7 @@ describe('a Vibe turn pays with the subscription first, then with API credit', (
       const admitted = yield* kernel.invoke(agentExternalAccount, ask({ strictQuota: true }))
       assert.strictEqual(admitted.account, 'mistral-key')
       const again = yield* kernel.invoke(agentExternalAccount, ask({ strictQuota: true, requiredAccount: 'mistral-key' }))
-      assert.deepStrictEqual(again, admitted)
+      assert.deepStrictEqual(again, { ...admitted, pick: { by: 'named', strategy: null, skipped: [] } })
     }).pipe(withEnv(env)),
   )
 
@@ -103,7 +103,8 @@ describe('a Vibe turn pays with the subscription first, then with API credit', (
       yield* spend(kernel)
       const first = yield* kernel.invoke(agentExternalAccount, ask())
       assert.strictEqual(first.account, 'mistral-key')
-      assert.deepStrictEqual(yield* kernel.invoke(agentExternalAccount, ask({ requiredAccount: 'mistral-key' })), first)
+      const again = yield* kernel.invoke(agentExternalAccount, ask({ requiredAccount: 'mistral-key' }))
+      assert.deepStrictEqual(again, { ...first, pick: { by: 'named', strategy: null, skipped: [] } })
     }).pipe(withEnv(env)),
   )
 

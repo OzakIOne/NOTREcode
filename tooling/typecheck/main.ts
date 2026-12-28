@@ -33,7 +33,7 @@ import { Orchestrator } from '../test-remote/orchestrator.ts'
  */
 
 const usage = [
-  'node tooling/typecheck/main.ts [--all] [--include <dir>...] [--no-cache] [--no-state] [<pkg>...] [-- <tsrs flags>]',
+  'node tooling/typecheck/main.ts [--all] [--include <path>...] [--no-cache] [--no-state] [<pkg>...] [-- <tsrs flags>]',
   '',
   '`node --run typecheck`: typecheck the packages a change can reach, plus the incremental state tsrs keeps for them.',
   '`node --run typecheck -- <pkg>`: typecheck one workspace package (full name, short name or directory).',
@@ -42,7 +42,7 @@ const usage = [
   'here slows every agent thread that machine hosts (`--allow-local` or NOTRECODE_TEST_REMOTE_ALLOW_LOCAL=1 runs it here).',
   '',
   '--all        typecheck the whole repository',
-  '--include    typecheck these repo-relative directories (comma separated), as the result cache names the units that moved',
+  '--include    typecheck these repo-relative directories and files (comma separated), as the result cache names the units that moved',
   '--no-cache   run tsrs even when no input changed',
   '--no-state   check from scratch: read and write no tsbuildinfo, as the landing gate does',
   '--allow-local run it here on the orchestrator (a machine with fleet workers configured), which refuses every typecheck by default',
@@ -132,8 +132,8 @@ const scopeNameOf = (include: ReadonlyArray<string>) =>
   }).pipe(Effect.provide(Digest.layerWebCrypto))
 
 /**
- * The tsconfig an `affected` run checks: the root compiler options, and the `include` directories of the affected
- * packages as absolute paths, because tsconfig patterns resolve against the config's own directory and tsrs matches an
+ * The tsconfig an `affected` run checks: the root compiler options, and the `include` directories and files of the
+ * affected packages as absolute paths, because tsconfig patterns resolve against the config's own directory and tsrs matches an
  * absolute entry where a `../` entry selects nothing (measured). Every ambient declaration file of the whole repository
  * (every `.d.ts` under the root include directories) rides along: an affected package reaches another package's module through an import, but never
  * that package's ambient `declare module` file, which the whole-repository check does see.
@@ -198,12 +198,13 @@ const tsrs = (options: {
       })
       for (const line of `${stdout}${stderr}`.split('\n')) if (line !== '') yield* Console.error(line)
       const code = yield* ChildEnd.code(handle)
-      if (ChildEnd.hostKilled(code)) {
-        return yield* new TypecheckFailed({
-          message: `tsrs was killed before it finished (exit ${code}): it judged nothing`,
-          hint: 'The host ended it, most often for memory: run node --run typecheck again once the host has room.',
-          code,
-        })
+      if (ChildEnd.crashed(code)) {
+        const message = `tsrs ended before it finished (exit ${code}): it judged nothing`
+        const hint = ChildEnd.hostKilled(code)
+          ? 'The host ended it, most often for memory: run node --run typecheck again once the host has room.'
+          : 'It crashed, which says nothing about the types: run node --run typecheck again, on another host if it crashes twice.'
+        yield* Console.error(`typecheck: ${message}. ${hint}`)
+        return yield* new TypecheckFailed({ message, hint, code })
       }
       if (code !== 0) {
         return yield* new TypecheckFailed({
@@ -245,7 +246,7 @@ interface Arguments {
   readonly noCache: boolean
   readonly noState: boolean
   readonly allowLocal: boolean
-  /** Repo-relative directories to check, when the result cache decided which units moved. */
+  /** Repo-relative directories and files to check, when the result cache decided which units moved. */
   readonly include: ReadonlyArray<string> | undefined
   /** Workspace package tokens named after `--` (`node --run typecheck -- <pkg>`). */
   readonly packages: ReadonlyArray<string>
@@ -263,7 +264,7 @@ const parse = (args: ReadonlyArray<string>): Effect.Effect<Arguments, UsageError
     const arg = head[index] ?? ''
     if (arg === '--include') {
       const value = head[index + 1]
-      if (value === undefined) return Effect.fail(new UsageError({ message: '--include needs at least one directory', hint: usage }))
+      if (value === undefined) return Effect.fail(new UsageError({ message: '--include needs at least one directory or file', hint: usage }))
       include.push(...value.split(',').filter(entry => entry !== ''))
       index += 1
     } else if (arg.startsWith('--include='))
@@ -314,18 +315,18 @@ const program = Effect.gen(function* () {
   const scoped = yield* Effect.gen(function* () {
     if (options.all) return undefined
     if (options.include !== undefined) {
-      // The result cache names the units that moved; a directory it names that is not there would check nothing.
+      // The result cache names the units that moved; a path it names that is not there would check nothing.
       for (const directory of options.include ?? []) {
         const resolved = path.resolve(root, directory)
         const inside = resolved === root || resolved.startsWith(`${root}${path.sep}`)
         const info = yield* fs.stat(resolved).pipe(Effect.orElseSucceed((): { readonly type: string } | undefined => undefined))
-        if (!inside || info?.type !== 'Directory')
-          return yield* new UsageError({ message: `--include ${directory} is not a directory inside this checkout`, hint: usage })
+        if (!inside || (info?.type !== 'Directory' && info?.type !== 'File'))
+          return yield* new UsageError({ message: `--include ${directory} is not a directory or file inside this checkout`, hint: usage })
       }
 
       return {
         mode: 'affected' as const,
-        reason: `--include names ${options.include?.length ?? 0} unit directories`,
+        reason: `--include names ${options.include?.length ?? 0} unit directories and files`,
         packages: [],
         include: [...(options.include ?? [])],
       }

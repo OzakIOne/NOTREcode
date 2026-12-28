@@ -19,11 +19,11 @@ describe('Settings › Memory keeps its search in the URL', () => {
         .resolve(LoadProposals, MemoryMessage.LoadedProposals({ proposals: [] }))
       memory
         .send(MemoryMessage.TypedQuery({ value: 'release notes' }))
-        .expectExact(memoryUrl.save({ q: 'release notes', view: 'notes' }))
+        .expectExact(memoryUrl.save({ kind: '', q: 'release notes', view: 'notes' }))
         .resolve(memoryUrl.writing, undefined)
 
       // Back: the address bar names no search, and the list is shown again.
-      memory.send(MemoryMessage.ReadUrl({ q: '', view: 'notes' }))
+      memory.send(MemoryMessage.ReadUrl({ kind: '', q: '', view: 'notes' }))
       assert.strictEqual(memory.model.query, '')
       assert.isNull(memory.model.hits)
 
@@ -32,7 +32,7 @@ describe('Settings › Memory keeps its search in the URL', () => {
       reloaded
         .resolve(LoadNotes, MemoryMessage.Loaded({ notes: [] }))
         .resolve(LoadProposals, MemoryMessage.LoadedProposals({ proposals: [] }))
-        .resolve(memoryUrl.reading, { q: 'release notes', view: 'notes' })
+        .resolve(memoryUrl.reading, { kind: '', q: 'release notes', view: 'notes' })
         .expectExact(SearchNotes.make({ query: 'release notes', archived: false }))
         .resolve(SearchNotes, MemoryMessage.Searched({ query: 'release notes', hits: [] }))
       assert.strictEqual(reloaded.model.query, 'release notes')
@@ -46,7 +46,7 @@ describe('Settings › Memory keeps its search in the URL', () => {
       memory
         .resolve(LoadNotes, MemoryMessage.Loaded({ notes: [] }))
         .resolve(LoadProposals, MemoryMessage.LoadedProposals({ proposals: [] }))
-        .resolve(memoryUrl.reading, { q: 'gateway', view: 'archived' })
+        .resolve(memoryUrl.reading, { kind: '', q: 'gateway', view: 'archived' })
         .resolve(LoadArchived, MemoryMessage.LoadedArchived({ notes: [] }))
         .expectExact(SearchNotes.make({ query: 'gateway', archived: true }))
         .resolve(SearchNotes, MemoryMessage.Searched({ query: 'gateway', hits: [] }))

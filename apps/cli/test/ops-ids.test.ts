@@ -63,6 +63,7 @@ agent.steer
 agent.steer.deliver
 agent.stopBackgroundCommand
 agent.threadRoute
+agent.timeLimit
 agent.tools
 agents.enable
 agents.events
@@ -206,6 +207,7 @@ federation.installation.info
 fleet.candidates
 fleet.drain
 fleet.enroll
+fleet.hostConnect
 fleet.hostForget
 fleet.hostSet
 fleet.hosts
@@ -319,6 +321,7 @@ memory.purify
 memory.reconcile
 memory.search
 memory.unarchive
+messages.find
 messages.list
 messages.send
 messages.watch
@@ -335,6 +338,8 @@ notify.publish
 notify.resolve
 onboarding.explainRepo
 onboarding.place
+onboarding.run
+onboarding.runEnd
 onboarding.skip
 onboarding.status
 operations.contracts
@@ -470,6 +475,7 @@ secrets.remove
 secrets.set
 servers.add
 servers.check
+servers.remove
 servers.suggest
 sessions.enable
 sessions.import
@@ -537,6 +543,7 @@ threads.adopt
 threads.archive
 threads.archiveHolds
 threads.create
+threads.createTemporary
 threads.diff
 threads.export
 threads.fork

@@ -139,10 +139,20 @@
     {
       "id": "messages",
       "title": "Post and read messages, live",
-      "summary": "messages.send stamps author, on-behalf-of, delegation chain and correlation from the invocation, and fields smuggled into the input are ignored. messages.list pages by seq oldest or newest; messages.watch sends a snapshot then one delta per message with a cursor, resumes after a reconnect without gaps or repeats, and a lagging watcher reads what it missed instead of losing it. A message sent from a composer others typed in names them after its author, \"Sam · with Lee\" (M41).",
+      "summary": "messages.send stamps author, on-behalf-of, delegation chain and correlation from the invocation, and fields smuggled into the input are ignored. messages.list pages by seq oldest or newest; messages.find finds any part of a word in one slice of a thread's text and tool calls, counts occurrences, and gives the cursor to go on, never loading the whole thread; messages.watch sends a snapshot then one delta per message with a cursor, resumes after a reconnect without gaps or repeats, and a lagging watcher reads what it missed instead of losing it. A message sent from a composer others typed in names them after its author, \"Sam · with Lee\" (M41). The web composer can recognise a file or recent thread locally. Confirm to insert a mention, dismiss with Escape or send the words unchanged. Names in drafts can wait for a press or stay off.",
       "surfaces": ["web", "cli", "agent"],
-      "operations": ["messages.send", "messages.list", "messages.watch", "presence.get"],
+      "operations": ["messages.send", "messages.list", "messages.find", "messages.watch", "presence.get"],
       "proof": [
+        {
+          "kind": "system",
+          "file": "plugins/threads/test/message-tint.system.test.ts",
+          "test": "only my bubbles follow the accent in both themes and can go back to grey"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/threads/artifacts/message-tint/desktop-light-after.webp",
+          "phone": "plugins/threads/artifacts/message-tint/phone-light-after.webp"
+        },
         {
           "kind": "unit",
           "file": "plugins/threads/test/messages.test.ts",
@@ -167,6 +177,11 @@
           "kind": "unit",
           "file": "plugins/threads/test/messages.test.ts",
           "test": "a watch fills the gap left by a writer on another connection, so deltas stay contiguous"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/threads/test/message-find.test.ts",
+          "test": "finds any part of a word, counts every occurrence in one message and lists newest first"
         },
         {
           "kind": "unit",
@@ -206,8 +221,29 @@
           "kind": "screenshot",
           "desktop": "plugins/threads/artifacts/desktop-02-conversation.png",
           "phone": "plugins/threads/artifacts/phone-02-conversation.png"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/threads/test/draft-name-index.test.ts",
+          "test": "makes no request and calls no model while letters arrive"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/threads/test/draft-names.system.test.ts",
+          "test": "the drawer asks which thread the words mean, Escape silences it, Enter sends"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/threads/artifacts/draft-names/desktop-01-asking.webp",
+          "phone": "plugins/threads/artifacts/draft-names/phone-01-asking.webp"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/threads/artifacts/draft-names/desktop-05-file.webp",
+          "phone": "plugins/threads/artifacts/draft-names/phone-05-file.webp"
         }
-      ]
+      ],
+      "settings": ["web.draftNames"]
     },
     {
       "id": "branches",
@@ -656,8 +692,8 @@
     },
     {
       "id": "timeline-groups",
-      "title": "The timeline folds a turn’s tool calls, thoughts and reports into quiet rows",
-      "summary": "The thread timeline groups a turn’s settled tool calls and the thoughts between them into one row keyed by its first call, keeps a call waiting on a person out of the group, and draws a subagents’ report as one line that stands for its message. A message an agent wrote draws the agent’s glyph on its tone in a square tile; a person keeps the round initial.",
+      "title": "The timeline folds a turn’s tool calls, thoughts and reports into quiet rows, and reads a summary as notes",
+      "summary": "The thread timeline groups a turn’s settled tool calls and the thoughts between them into one row keyed by its first call, keeps a call waiting on a person out of the group, and draws a subagents’ report as one line that stands for its message. A message an agent wrote draws the agent’s glyph on its tone in a square tile; a person keeps the round initial. Where a compaction summarized the messages above it, the same timeline draws that summary as three sections — Topics, Decisions and Follow-ups — one line per point, an empty section left out, and a point that names the message it came from opens that message wherever it sits in the thread, loading the page around it when it is not drawn. The row folds and unfolds with the counts it holds, `notre threads messages` names the same marker, and a summary written without sections still reads as the one line it always did.",
       "surfaces": [],
       "operations": [],
       "proof": [
@@ -710,6 +746,31 @@
           "kind": "unit",
           "file": "plugins/threads/test/timeline.effect.test.ts",
           "test": "an agent author draws its glyph on its tone in a square tile; a person keeps the round initial"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/threads/test/summary-notes.test.ts",
+          "test": "draws the sections the marker carries, an empty one left out, each point keeping the message it came from"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/threads/test/summary-notes.test.ts",
+          "test": "draws a summary written before sections as the one line it always was"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/threads/test/summary-notes.test.ts",
+          "test": "starts notes longer than a row folded, their row keeping the counts, and reads them open on the first press"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/threads/test/summary-notes.system.test.ts",
+          "test": "draws the notes folded with their counts, opens them on a press, and a point opens the message it came from"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/threads/artifacts/summary-notes/desktop-light-03-sections.webp",
+          "phone": "plugins/threads/artifacts/summary-notes/phone-light-03-sections.webp"
         }
       ]
     },

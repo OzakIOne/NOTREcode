@@ -172,8 +172,10 @@ static per-channel allowlist would silently drop a new plugin's tools, so neithe
    schema: an input that accepts `{}` but is not described as an object (`Schema.Struct({})`) is served as
    `{ type: 'object', properties: {} }`; other non-object inputs and streaming operations are not tools.
 2. **Same participants, guards and approvals.** The server never bypasses the kernel: stdio callers run as
-   `{ kind: 'mcp', id: 'mcp:<client name>', onBehalfOf: <installation participant> }`, HTTP callers as their bearer
-   token's participant. An `Ask` verdict returns `isError` with the reason and the command the user can run, and what
+   `{ kind: 'mcp', id: 'mcp:<client name>', onBehalfOf: <person> }`, HTTP callers as their bearer
+   token's participant. A command-line agent's call, over stdio or HTTP, acts for the person whose turn its thread is in,
+   read at each call (`agent.turn.person`); when that person cannot be read, it follows the rules for another person's
+   turn. A client outside any turn acts for the installation's person. An `Ask` verdict returns `isError` with the reason and the command the user can run, and what
    the client answers never approves. A Codex turn's own call waits on the thread's approval card instead
    (`CardApprovals`): a person's yes covers that call with that input, once, and goes with the turn. Denials, invalid input and operation failures are tool errors with the encoded `WireError`. The bearer
    token's grant travels with the call (`CallerGrant`), so `runs.start` refuses a kind the token was not granted, exactly
@@ -214,23 +216,7 @@ and per-thread scope.
 
 ## Tests
 
-1. [test/server.test.ts](test/server.test.ts) (in-process, `McpTest`): `tools/list` serves marked operations with the
-   `ops describe` input schema; `tools/call` runs as the MCP caller, an `Ask` guard returns the approval hint; resource
-   subscribe gets `resources/updated` when the watch emits; a reload adds a tool with `tools/list_changed`, removing it
-   hides it and the call answers not found.
-2. [test/client.system.test.ts](test/client.system.test.ts) (spawns [fixtures/fake-mcp-server.ts](test/fixtures/fake-mcp-server.ts),
-   a real Effect `McpServer` over stdio): tools registered as `mcp.fake.*` operations, `tools/list_changed` re-registration
-   after `add_tool`, `resources/updated` as an event, removal; an unstartable server is reported with a hint.
-3. [test/http.system.test.ts](test/http.system.test.ts): one installation's HTTP endpoint consumed by another's MCP
-   client with the bearer token from a `secret:` reference; the token's participant runs the call; missing or unknown
-   tokens get 401.
-4. [test/render.test.ts](test/render.test.ts): placeholders and formats, optional groups, dropped empty lines, status
-   lines, `empty` with the input, tables, and every built-in entry decodes with no operation both a tool and internal.
-5. [test/surface.test.ts](test/surface.test.ts): the surface selection, and through an MCP client on a 120-tool catalog
-   a small `tools/list`, search → describe → `tools.call` of a hidden tool, guards kept, `claude-code` flat.
-   `apps/cli/test/tool-context.system.test.ts` proves the same with the real catalog over `notre mcp serve` and in a browser.
-6. CLI: `plugins/mcp/test/mcp-cli.test.ts` (`notre tools`, `notre tool`, `notre mcp add/list/refresh/remove`) and
-   `apps/cli/test/mcp.system.test.ts` (an MCP client spawns `notre mcp serve`, creates and lists a thread).
+`pnpm exec vitest run plugins/mcp/test`
 
 ## Open
 

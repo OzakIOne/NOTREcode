@@ -2,7 +2,7 @@ import { Command, Component, Mount, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { type AlertDialogParts, Button, Dialog } from '@effect/ui-kit'
 import { css } from '@notrecode/design/css'
-import { fsReadImage } from '@notrecode/tools-core/contracts'
+import { fsReadImage, NotAnImage } from '@notrecode/tools-core/contracts'
 import { IslandEvents, IslandInstance, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
@@ -25,20 +25,16 @@ import { threadChanges } from './thread-changes.ts'
  * The Media panel: every picture, page card and file a thread's messages carry or name — or every thread's — as one
  * timeline, the way Google Photos lays out a library and Telegram lists a chat's shared media. Pictures sit in a
  * justified grid (their own aspect ratios, one row height), grouped by day under sticky headers, with hour dividers
- * inside a busy day; the newest is at the bottom, where the chat ends (a switch flips it to newest first). Each tile says
+ * inside a busy day. Newest messages come first. Each tile says
  * the turn, who sent it and when; a message holding a before/after pair shows the two side by side. A press opens the
  * viewer: ← and →, zoom, Jump to message, copy and download. The date rail at the side jumps to a day.
  *
  * It reads `artifacts.media` (and `fs.readImage` for an image a message names by workspace path, which refuses a path
  * outside the workspace) through the page's connection, so it sees what the person may read and nothing else. The
- * filters, the order and the open item live in the URL per panel (`PanelUrl`), so two Media panels keep their own.
+ * filters and the open item live in the URL per panel (`PanelUrl`), so two Media panels keep their own.
  */
 
-/** Items one read asks for: a long thread's whole history, which the panel then windows. */
-const readLimit = 2000
-
-/** Tiles drawn at once: the newest ones; "Show earlier" draws more. Days off-screen skip layout (`content-visibility`). */
-const windowSize = 120
+const readLimit = 24
 
 /** A day with more items than this gets hour dividers. */
 const busyDay = 24
@@ -46,25 +42,31 @@ const busyDay = 24
 /** Path images read per batch while their tiles are in the window. */
 const thumbBatch = 12
 
-/** Senders, kinds and order as the URL spells them; `''` is "all". */
+/** Senders, kinds and missing files as the URL spells them; `''` is "all". */
 const SenderFilter = Schema.Literals(['', 'person', 'agent'])
 const KindFilter = Schema.Literals(['', 'screenshot', 'image', 'card', 'file'])
-const Order = Schema.Literals(['chat', 'newest'])
+const Missing = Schema.Literals(['', 'show'])
 
 export const mediaUrl = PanelUrl.make({
   plugin: 'artifacts',
-  fields: { sender: SenderFilter, kind: KindFilter, thread: Schema.String, order: Order, open: Schema.String, removed: Schema.String },
-  defaults: { sender: '', kind: '', thread: '', order: 'chat', open: '', removed: '' },
+  fields: { sender: SenderFilter, kind: KindFilter, thread: Schema.String, missing: Missing, open: Schema.String, removed: Schema.String },
+  defaults: { sender: '', kind: '', thread: '', missing: '', open: '', removed: '' },
 })
 
-const UrlValues = Schema.Struct({ sender: SenderFilter, kind: KindFilter, thread: Schema.String, order: Order, open: Schema.String, removed: Schema.String })
+const UrlValues = Schema.Struct({
+  sender: SenderFilter,
+  kind: KindFilter,
+  thread: Schema.String,
+  missing: Missing,
+  open: Schema.String,
+  removed: Schema.String,
+})
 
 /** The items this panel removed from its list, as the address bar carries them: one `thread\nuri` per item, JSON. */
 const removedKeys = (text: string): ReadonlyArray<string> =>
   Option.getOrElse(Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)))(text), () => [])
 
-/** Set while the thread's messages are still being read: how many were so far. */
-const readSoFar = Schema.optionalKey(Schema.Int)
+const cursor = Schema.optionalKey(Schema.NullOr(Schema.String))
 
 export const MediaMessage = UiSchema.TaggedEnum({
   Folder: { show: Schema.Boolean },
@@ -73,14 +75,19 @@ export const MediaMessage = UiSchema.TaggedEnum({
   VisibleFile: { path: Schema.String, visible: Schema.Boolean },
   OpenFile: { path: Schema.String },
   FolderOpened: { instance: Schema.String, scope: Schema.String },
-  Loaded: { instance: Schema.String, scope: Schema.String, items: Schema.Array(MediaItemSchema), readSoFar },
-  Reloaded: { items: Schema.Array(MediaItemSchema), readSoFar },
+  Loaded: { instance: Schema.String, scope: Schema.String, items: Schema.Array(MediaItemSchema), cursor },
+  Reloaded: { items: Schema.Array(MediaItemSchema), cursor },
   ReadUrl: { values: UrlValues },
   PickedSender: { value: Schema.String },
   PickedKind: { value: Schema.String },
   PickedThread: { value: Schema.String },
-  Flipped: {},
-  ShowedEarlier: {},
+  Filters: {},
+  ToggleMissing: {},
+  ClearMissing: {},
+  Undo: {},
+  Older: { cursor: Schema.String },
+  Appended: { items: Schema.Array(MediaItemSchema), cursor },
+
   Opened: { id: Schema.String },
   Closed: {},
   Stepped: { delta: Schema.Number },
@@ -89,7 +96,11 @@ export const MediaMessage = UiSchema.TaggedEnum({
   Copied: {},
   CopySettled: { copied: Schema.Boolean },
   Scrubbed: { day: Schema.String },
-  Thumbs: { read: Schema.Record(Schema.String, Schema.String), failed: Schema.Record(Schema.String, Schema.String) },
+  Thumbs: {
+    read: Schema.Record(Schema.String, Schema.String),
+    failed: Schema.Record(Schema.String, Schema.String),
+    gone: Schema.optionalKey(Schema.Array(Schema.String)),
+  },
   /** Re-signed read handles the browser has decoded: each tile swaps to its new address with the picture already drawn. */
   Decoded: { swaps: Schema.Record(Schema.String, Schema.String) },
   Refreshed: {},
@@ -102,22 +113,40 @@ export const MediaMessage = UiSchema.TaggedEnum({
 })
 type MediaMessage = typeof MediaMessage.Type
 
-const readMedia = (scope: string) =>
-  KernelClient.use(client => client.invoke(artifactsMedia, { ...(scope === '' ? {} : { thread: scope }), limit: readLimit, partial: true }))
+const readMedia = (scope: string, after?: string) =>
+  KernelClient.use(client =>
+    client.invoke(artifactsMedia, { ...(scope === '' ? {} : { thread: scope }), limit: readLimit, ...(after ? { cursor: after } : {}) }),
+  )
 
 /** The media of the panel's thread as it is now, for a panel that already shows some. */
 const reloaded = (scope: string) =>
   readMedia(scope).pipe(
     Effect.match({
-      onSuccess: page => MediaMessage.Reloaded({ items: [...page.items], ...soFar(page.readSoFar) }),
+      onSuccess: page => MediaMessage.Reloaded({ items: [...page.items], cursor: page.next }),
       onFailure: error => MediaMessage.Failed({ message: describeError(error) }),
     }),
   )
 
-const soFar = (messages: number | undefined) => (messages === undefined ? {} : { readSoFar: messages })
+export class LoadOlder extends Command.Service<LoadOlder>()('media-island/LoadOlder', {
+  args: { scope: Schema.String, cursor: Schema.String },
+  success: MediaMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
 
-/** The pause before an open panel asks for the next part of a thread that is still being read. */
-const readOnAfter = '250 millis'
+      return ({ scope, cursor: after }: { scope: string; cursor: string }) =>
+        readMedia(scope, after).pipe(
+          Effect.provideService(KernelClient, client),
+          Effect.match({
+            onSuccess: page => MediaMessage.Appended({ items: page.items, cursor: page.next }),
+            onFailure: error => MediaMessage.Failed({ message: describeError(error) }),
+          }),
+        )
+    }),
+  )
+}
 
 /** The panel's first read: which panel it is (for its anchors), its thread, and that thread's media. */
 export class LoadMedia extends Command.Service<LoadMedia>()('media-island/LoadMedia', {
@@ -139,8 +168,7 @@ export class LoadMedia extends Command.Service<LoadMedia>()('media-island/LoadMe
           : readMedia(scope).pipe(
               Effect.provideService(KernelClient, client),
               Effect.match({
-                onSuccess: page =>
-                  MediaMessage.Loaded({ instance: instance.replace(/[^\w-]/gu, '-'), scope, items: [...page.items], ...soFar(page.readSoFar) }),
+                onSuccess: page => MediaMessage.Loaded({ instance: instance.replace(/[^\w-]/gu, '-'), scope, items: [...page.items], cursor: page.next }),
                 onFailure: error => MediaMessage.Failed({ message: describeError(error) }),
               }),
             )
@@ -179,6 +207,9 @@ const thumbKey = (item: Pick<MediaItem, 'thread' | 'uri'>) => `${item.thread}\n$
  * a path a message names through `fs.readImage` in its thread's workspace, which refuses one outside it. The read
  * handle's route is not one every page can reach (a dev page is another origin), and these reads are authorized.
  */
+const missingError = Schema.is(Schema.Struct({ _tag: Schema.Literals(['FileNotFound', 'NotAnImage', 'ArtifactNotFound']) }))
+const wrappedFailure = Schema.is(Schema.Struct({ error: Schema.Unknown }))
+
 export class LoadThumbs extends Command.Service<LoadThumbs>()('media-island/LoadThumbs', {
   args: { wanted: Schema.Array(Schema.Struct({ thread: Schema.String, uri: Schema.String })) },
   success: MediaMessage,
@@ -195,7 +226,16 @@ export class LoadThumbs extends Command.Service<LoadThumbs>()('media-island/Load
             const read = Effect.gen(function* () {
               if (id === undefined) {
                 const image = yield* client.invoke(fsReadImage, { path: want.uri, thread: want.thread })
-                return `data:${image.mediaType};base64,${image.base64}`
+                const src = `data:${image.mediaType};base64,${image.base64}`
+                // A valid extension alone does not mean these bytes can be drawn.
+                const probe = new Image()
+                probe.src = src
+                yield* Effect.tryPromise({
+                  try: () => probe.decode(),
+                  catch: cause => new NotAnImage({ path: want.uri, hint: `Check the picture format and try again. ${String(cause)}` }),
+                })
+
+                return src
               }
               const found = yield* client.invoke(artifactsGet, { id, include: 'base64' })
 
@@ -203,8 +243,11 @@ export class LoadThumbs extends Command.Service<LoadThumbs>()('media-island/Load
             })
             return read.pipe(
               Effect.match({
-                onSuccess: src => ({ key: thumbKey(want), src, why: src === '' ? 'The store holds no bytes for this file.' : '' }),
-                onFailure: error => ({ key: thumbKey(want), src: '', why: explainError(error).card }),
+                onSuccess: src => ({ key: thumbKey(want), src, gone: src === '', why: src === '' ? 'The store holds no bytes for this file.' : '' }),
+                onFailure: error => {
+                  const { card } = explainError(error)
+                  return { key: thumbKey(want), src: '', why: card, gone: missingError(error) || (wrappedFailure(error) && missingError(error.error)) }
+                },
               }),
             )
           },
@@ -213,6 +256,7 @@ export class LoadThumbs extends Command.Service<LoadThumbs>()('media-island/Load
           Effect.map(read =>
             MediaMessage.Thumbs({
               read: Object.fromEntries(read.filter(entry => entry.src !== '').map(entry => [entry.key, entry.src])),
+              gone: read.filter(entry => entry.gone).map(entry => entry.key),
               failed: Object.fromEntries(read.filter(entry => entry.src === '').map(entry => [entry.key, entry.why])),
             }),
           ),
@@ -226,23 +270,6 @@ const ScrollToDay = Command.make('media-island/ScrollToDay', { args: { anchor: S
   Effect.sync(() => {
     globalThis.document?.getElementById(anchor)?.scrollIntoView({ block: 'start' })
     return MediaMessage.Settled()
-  }),
-)
-
-/**
- * The chat order opens at the newest, as a chat does: the nearest box that scrolls around the grid (the panel's own
- * scroller, or the pane when the grid is taller than its scroller lets it be) goes to its end once the grid is drawn.
- */
-export const ScrollToNewest = Command.make('media-island/ScrollToNewest', { args: { instance: Schema.String } }, ({ instance }) =>
-  Effect.callback<MediaMessage>(resume => {
-    const settle = () => {
-      const grid = globalThis.document?.querySelector(`[data-media-instance="${CSS.escape(instance)}"] [data-media-scroller]`)
-      let box: Element | null = grid ?? null
-      while (box !== null && !(box.scrollHeight > box.clientHeight && /auto|scroll/u.test(getComputedStyle(box).overflowY))) box = box.parentElement
-      if (box !== null) box.scrollTop = box.scrollHeight
-      resume(Effect.succeed(MediaMessage.Settled()))
-    }
-    requestAnimationFrame(() => requestAnimationFrame(settle))
   }),
 )
 
@@ -270,23 +297,25 @@ const Model = Schema.Struct({
   scope: Schema.String,
   items: Schema.Array(MediaItemSchema),
   loaded: Schema.Boolean,
-  /** How many messages were read, while more are left; null once all are. */
-  readSoFar: Schema.NullOr(Schema.Int),
+  cursor: Schema.NullOr(Schema.String),
+  paging: Schema.Boolean,
+  filters: Schema.Boolean,
+  undo: Schema.Array(Schema.String),
   sender: SenderFilter,
   kind: KindFilter,
   thread: Schema.String,
-  order: Order,
+  missing: Missing,
   open: Schema.String,
   zoom: Schema.Boolean,
-  shown: Schema.Int,
+
   thumbs: Schema.Record(Schema.String, Schema.String),
   unreadable: Schema.Record(Schema.String, Schema.String),
   /** Path images asked for and not answered yet. */
   asked: Schema.Array(Schema.String),
   /** The cards this panel removed, by `thread\nuri`. */
   removed: Schema.Array(Schema.String),
-  /** The pictures whose fetch failed, by `thread\nuri`: never drawn as a broken image. */
-  broken: Schema.Array(Schema.String),
+  /** The pictures whose fetch failed, by `thread\nuri`: hidden until requested. */
+  gone: Schema.Array(Schema.String),
   notice: Schema.String,
   error: Schema.String,
 })
@@ -346,9 +375,9 @@ const keepServedSrcs = (before: ReadonlyArray<MediaItem>, after: ReadonlyArray<M
 }
 
 /** The items the filters keep, oldest first: the order the grid groups them in. */
-const visibleOf = (model: Model): ReadonlyArray<MediaItem> =>
+const matching = (model: Model): ReadonlyArray<MediaItem> =>
   model.items
-    .filter(item => !model.removed.includes(thumbKey(item)) && !model.broken.includes(thumbKey(item)))
+    .filter(item => !model.removed.includes(thumbKey(item)))
     .filter(
       item =>
         (model.kind === '' || item.kind === model.kind) &&
@@ -358,16 +387,24 @@ const visibleOf = (model: Model): ReadonlyArray<MediaItem> =>
     // Oldest message first, and inside a message the order it carries them (`<messageId>:<n>`).
     .toSorted((left, right) => left.at - right.at || left.seq - right.seq || placeOf(left) - placeOf(right))
 
-/** The window drawn: the newest `shown` of the visible items, oldest first. */
-const windowOf = (model: Model) => {
-  const visible = visibleOf(model)
-  return { visible, drawn: visible.slice(Math.max(0, visible.length - model.shown)) }
-}
+const visibleOf = (model: Model) =>
+  matching(model).filter(item => {
+    const key = thumbKey(item)
+    if (model.gone.includes(key)) return model.missing === 'show'
+    return !isPicture(item) || srcOf(model, item) !== '' || model.unreadable[key] !== undefined
+  })
 
-/** The path images of the drawn window nobody read or asked for yet, at most one batch. */
+const missingKeys = (model: Model) => [
+  ...new Set(
+    matching(model)
+      .map(thumbKey)
+      .filter(key => model.gone.includes(key)),
+  ),
+]
+
 const wantedOf = (model: Model) =>
-  windowOf(model)
-    .drawn.toReversed()
+  matching(model)
+    .toReversed()
     .filter(item => isPicture(item) && !isWeb(item) && !inlined(item) && servedSrc(item) === undefined)
     .filter(item => {
       const key = thumbKey(item)
@@ -377,7 +414,7 @@ const wantedOf = (model: Model) =>
     .map(item => ({ thread: item.thread, uri: item.uri }))
 
 const withThumbs = (next: Model) => {
-  const wanted = next.folder ? [] : wantedOf(next)
+  const wanted = next.folder || next.asked.length > 0 ? [] : wantedOf(next)
   return { next: { ...next, asked: [...next.asked, ...wanted.map(thumbKey)] }, wanted }
 }
 
@@ -460,20 +497,10 @@ const ratioOf = (item: MediaItem) =>
 
 const styles = {
   page: css.class({ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', boxSizing: 'border-box' }),
-  // One row that scrolls sideways on a phone, as Google Photos' and Telegram's filter chips do, instead of three rows.
-  bar: css.class({
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 1,
-    paddingBottom: 1.5,
-    '& > *': { flexShrink: 0 },
-    phone: { flexWrap: 'nowrap', overflowX: 'auto' },
-  }),
+  bar: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, paddingBottom: 1 }),
+  filters: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, paddingBottom: 1 }),
   body: css.class({ display: 'flex', flex: 1, minHeight: 0, gap: 1 }),
   scroller: css.class({ flex: 1, minWidth: 0, overflowY: 'auto', overscrollBehavior: 'contain' }),
-  // A short grid starts at the top like any gallery; a long one opens at the newest, at the bottom, like the chat.
-  fromBottom: css.class({ display: 'flex', flexDirection: 'column-reverse', '& > :first-child': { marginBottom: 'auto' } }),
   day: css.class({ flexShrink: 0, contentVisibility: 'auto', containIntrinsicSize: 'auto 480px', paddingBottom: 2 }),
   dayHead: css.class({
     position: 'sticky',
@@ -489,6 +516,8 @@ const styles = {
     fontWeight: 'semibold',
     color: 'fg',
   }),
+  // Keep the edge below the fold even when the first page contains only one picture.
+  firstPage: css.class({ minHeight: 'calc(100% + 2px)' }),
   stillReading: css.class({ margin: 0, paddingBlock: 1, color: 'fg-muted', fontSize: 'xs', fontVariantNumeric: 'tabular-nums' }),
   dayCount: css.class({ fontWeight: 'normal', color: 'fg-muted', fontSize: 'xs', fontVariantNumeric: 'tabular-nums' }),
   hour: css.class({ margin: 0, paddingBlock: 0.5, fontSize: '2xs', fontWeight: 'normal', color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
@@ -616,7 +645,7 @@ const styles = {
     fontVariantNumeric: 'tabular-nums',
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
   }),
-  earlier: css.class({ display: 'flex', justifyContent: 'center', paddingBlock: 1.5 }),
+
   // The viewer: Google Photos' and Apple Photos' full-screen stage in the page's own colour, the facts and actions on a bar
   // above the picture, ← and → at the sides.
   // Dark in either scheme, as every photo viewer is: the inverse surface in light, the page itself in dark.
@@ -780,25 +809,30 @@ const initial: Model = {
   scope: '',
   items: [],
   loaded: false,
-  readSoFar: null,
+  cursor: null,
+  paging: false,
+  filters: false,
+  undo: [],
   sender: '',
   kind: '',
   thread: '',
-  order: 'chat',
+  missing: '',
   open: '',
   zoom: false,
-  shown: windowSize,
   thumbs: {},
   unreadable: {},
   asked: [],
   removed: [],
-  broken: [],
+  gone: [],
   notice: '',
   error: '',
 }
 
-/** What ← and → walk, oldest first: the grid's tiles, so a before/after pair is one stop (its before side). */
-const stopsOf = (model: Model) => visibleOf(model).filter(item => !(item.pair === 'after' && partnerOf(model, item) !== undefined))
+/** What ← and → walk, newest first: the grid's tiles, so a before/after pair is one stop (its before side). */
+const stopsOf = (model: Model) =>
+  tilesOf(visibleOf(model))
+    .toReversed()
+    .map(tile => (tile._tag === 'Pair' ? tile.before : tile.item))
 
 /** The stop an item is: itself, or the before side of the pair it is the after side of. */
 const stopIndex = (model: Model, stops: ReadonlyArray<MediaItem>, id: string) => {
@@ -817,7 +851,12 @@ const stepOf = (model: Model, delta: number) => {
 
 /** A pair's other side, when the open item is one. */
 const partnerOf = (model: Model, item: MediaItem) =>
-  item.pair === null ? undefined : model.items.find(other => other.messageId === item.messageId && other.pair !== null && other.pair !== item.pair)
+  item.pair === null ? undefined : visibleOf(model).find(other => other.messageId === item.messageId && other.pair !== null && other.pair !== item.pair)
+
+const mergeItems = (head: ReadonlyArray<MediaItem>, tail: ReadonlyArray<MediaItem>) => {
+  const seen = new Set(head.map(item => item.id))
+  return [...head, ...tail.filter(item => !seen.has(item.id))]
+}
 
 export const MediaNoDeps = Def.make({
   init: $ =>
@@ -841,16 +880,18 @@ export const MediaNoDeps = Def.make({
     },
     FolderOpened: ($, { instance, scope }) =>
       $.evolve({ instance, scope, loaded: true, folder: true, reading: true }).run(LoadFolder.make({ thread: scope, cursor: '' })),
-    Loaded: ($, { instance, scope, items, readSoFar = null }) => {
-      const { next, wanted } = withThumbs({ ...$.model, instance, scope, items: [...items], readSoFar, loaded: true, error: '' })
-      return $.set(next).run(
-        ...(next.order === 'chat' ? [ScrollToNewest.make({ instance })] : []),
-        ...(wanted.length === 0 ? [] : [LoadThumbs.make({ wanted })]),
-      )
+    Loaded: ($, { instance, scope, items, cursor: after = null }) => {
+      const { next, wanted } = withThumbs({ ...$.model, instance, scope, items: [...items], cursor: after, paging: false, loaded: true, error: '' })
+      return $.set(next).run(...(wanted.length === 0 ? [] : [LoadThumbs.make({ wanted })]))
     },
-    Reloaded: ($, { items, readSoFar = null }) => {
+    Reloaded: ($, { items, cursor: after = null }) => {
       const { kept, swaps } = keepServedSrcs($.model.items, items)
-      const { next, wanted } = withThumbs({ ...$.model, items: kept, readSoFar, error: '' })
+      const { next, wanted } = withThumbs({
+        ...$.model,
+        items: mergeItems(kept, $.model.items),
+        cursor: items.some(item => $.model.items.some(old => old.id === item.id)) ? $.model.cursor : after,
+        error: '',
+      })
       const decode = Object.keys(swaps).length === 0 ? [] : [DecodeSwaps.make({ swaps })]
       return $.set(next).run(...decode, ...(wanted.length === 0 ? [] : [LoadThumbs.make({ wanted })]))
     },
@@ -867,24 +908,38 @@ export const MediaNoDeps = Def.make({
     },
     PickedSender: ($, { value }) => {
       const sender = Schema.is(SenderFilter)(value) ? value : ''
-      const { next, wanted } = withThumbs({ ...$.model, sender, shown: windowSize })
+      const { next, wanted } = withThumbs({ ...$.model, sender })
       return $.set(next).run(mediaUrl.save({ sender }, 'push'), ...(wanted.length === 0 ? [] : [LoadThumbs.make({ wanted })]))
     },
     PickedKind: ($, { value }) => {
       const kind = Schema.is(KindFilter)(value) ? value : ''
-      const { next, wanted } = withThumbs({ ...$.model, kind, shown: windowSize })
+      const { next, wanted } = withThumbs({ ...$.model, kind })
       return $.set(next).run(mediaUrl.save({ kind }, 'push'), ...(wanted.length === 0 ? [] : [LoadThumbs.make({ wanted })]))
     },
     PickedThread: ($, { value }) => {
-      const { next, wanted } = withThumbs({ ...$.model, thread: value, shown: windowSize })
+      const { next, wanted } = withThumbs({ ...$.model, thread: value })
       return $.set(next).run(mediaUrl.save({ thread: value }, 'push'), ...(wanted.length === 0 ? [] : [LoadThumbs.make({ wanted })]))
     },
-    Flipped: $ => {
-      const order = $.model.order === 'chat' ? 'newest' : 'chat'
-      return $.evolve({ order }).run(mediaUrl.save({ order }, 'push'), ...(order === 'chat' ? [ScrollToNewest.make({ instance: $.model.instance })] : []))
+    Filters: $ => $.evolve({ filters: !$.model.filters }),
+    ToggleMissing: $ => {
+      const missing = $.model.missing === '' ? 'show' : ''
+      return $.evolve({ missing }).run(mediaUrl.save({ missing }, 'push'))
     },
-    ShowedEarlier: $ => {
-      const { next, wanted } = withThumbs({ ...$.model, shown: $.model.shown + windowSize })
+    ClearMissing: $ => {
+      const undo = missingKeys($.model)
+      const removed = [...$.model.removed, ...undo]
+      return $.evolve({ removed, undo }).run(mediaUrl.save({ removed: JSON.stringify(removed) }, 'push'))
+    },
+    Undo: $ => {
+      const removed = $.model.removed.filter(key => !$.model.undo.includes(key))
+      return $.evolve({ removed, undo: [] }).run(mediaUrl.save({ removed: JSON.stringify(removed) }, 'push'))
+    },
+    Older: ($, { cursor: after }) =>
+      $.model.paging || $.model.folder || $.model.cursor !== after
+        ? $.evolve({})
+        : $.evolve({ paging: true }).run(LoadOlder.make({ scope: $.model.scope, cursor: after })),
+    Appended: ($, { items, cursor: after = null }) => {
+      const { next, wanted } = withThumbs({ ...$.model, items: mergeItems($.model.items, items), paging: false, cursor: after })
       return wanted.length === 0 ? $.set(next) : $.set(next).run(LoadThumbs.make({ wanted }))
     },
     Opened: ($, { id }) => $.evolve({ open: id, zoom: false, notice: '' }).run(mediaUrl.save({ open: id }, 'push')),
@@ -917,11 +972,12 @@ export const MediaNoDeps = Def.make({
       return $.evolve({ notice: 'This browser did not allow copying the image: use Download.' })
     },
     Scrubbed: ($, { day }) => $.evolve({}).run(ScrollToDay.make({ anchor: anchorOf($.model, day) })),
-    Thumbs: ($, { read, failed }) => {
+    Thumbs: ($, { read, failed, gone = [] }) => {
       const answered = new Set([...Object.keys(read), ...Object.keys(failed)])
       const { next, wanted } = withThumbs({
         ...$.model,
         thumbs: { ...$.model.thumbs, ...read },
+        gone: [...$.model.gone, ...gone],
         unreadable: { ...$.model.unreadable, ...failed },
         asked: $.model.asked.filter(key => !answered.has(key)),
       })
@@ -937,17 +993,16 @@ export const MediaNoDeps = Def.make({
       const removed = [...$.model.removed, key]
       return $.evolve({ removed, open: $.model.open === id ? '' : $.model.open }).run(mediaUrl.save({ removed: JSON.stringify(removed) }, 'push'))
     },
-    BrokeImage: ($, { key }) => ($.model.broken.includes(key) ? $.evolve({}) : $.evolve({ broken: [...$.model.broken, key] })),
+    BrokeImage: ($, { key }) =>
+      $.model.gone.includes(key)
+        ? $.evolve({})
+        : $.evolve({ gone: [...$.model.gone, key], unreadable: { ...$.model.unreadable, [key]: 'This picture could not be displayed.' } }),
     Settled: $ => $.evolve({}),
-    Failed: ($, { message }) => $.evolve({ error: message, loaded: true, readSoFar: null }),
+    Failed: ($, { message }) => $.evolve({ error: message, loaded: true, paging: false }),
   },
   subscriptions: ({ model }) => [
     model.loaded && !model.folder
       ? Subscription.make('media', model.scope, scope => threadChanges(scope).pipe(Stream.mapEffect(() => reloaded(scope))))
-      : false,
-    // Only an open panel asks for more, so closing it (or its folder view) ends a long first reading where it is.
-    model.loaded && !model.folder && model.readSoFar !== null
-      ? Subscription.make('mediaRest', model.scope, scope => Stream.fromEffectRepeat(Effect.andThen(Effect.sleep(readOnAfter), reloaded(scope))))
       : false,
     Subscription.make('mediaUrl', mediaUrl.changes.pipe(Stream.map(values => MediaMessage.ReadUrl({ values })))),
   ],
@@ -982,10 +1037,11 @@ const captionOf = Def.fragment((h, item: MediaItem) =>
   h.span
     .class(styles.caption)
     .attr('data-media-caption', '')
-    .children(`#${item.turn} · ${senderName(item)} · ${clock(item.at)}`),
+    .children(`${item.turn ? '#' + item.turn + ' · ' : ''}${senderName(item)} · ${clock(item.at)}`),
 )
 
-const label = (item: MediaItem) => `${kindLabel[item.kind]} ${item.name}, turn ${item.turn}, from ${senderName(item)} at ${clock(item.at)}`
+const label = (item: MediaItem) =>
+  `${kindLabel[item.kind]} ${item.name}${item.turn ? ', turn ' + item.turn : ''}, from ${senderName(item)} at ${clock(item.at)}`
 
 const tileView = Def.fragment((h, model: Model, tile: Tile) => {
   if (tile._tag === 'Pair') {
@@ -1055,8 +1111,6 @@ const tileView = Def.fragment((h, model: Model, tile: Tile) => {
 
 const dayView = Def.fragment((h, model: Model, day: Day) => {
   const count = day.hours.reduce((total, hour) => total + tilesOf(hour.items).length, 0)
-  // Chronological inside the day for the chat order; newest first otherwise. Pairs are found on the chronological list.
-  const newest = model.order === 'newest'
   return h.section
     .key(day.key)
     .attr('id', anchorOf(model, day.key))
@@ -1064,38 +1118,22 @@ const dayView = Def.fragment((h, model: Model, day: Day) => {
     .class(styles.day)
     .children(
       h.h2.class(styles.dayHead).children(dayLabel(day.at), h.span.class(styles.dayCount).children(String(count))),
-      ...(newest ? day.hours.toReversed() : day.hours).map(group => {
+      ...day.hours.toReversed().map(group => {
         const tiles = tilesOf(group.items)
         return h.div
           .key(group.hour === '' ? 'all' : group.hour)
           .children(
             group.hour !== '' && h.h3.class(styles.hour).attr('data-media-hour', group.hour).children(group.hour),
-            h.div.class(styles.grid).children(...(newest ? tiles.toReversed() : tiles).map(tile => tileView(h, model, tile))),
+            h.div.class(styles.grid).children(...tiles.toReversed().map(tile => tileView(h, model, tile))),
           )
       }),
     )
 })
 
-/** The order as two segments; a phone gets the short words so the filter row fits 390 px. */
-const orderView = Def.fragment((h, model: Model, words: { readonly oldest: string; readonly newest: string; readonly only: string }) =>
-  h.div.class(words.only).children(
-    PanelParts.segmented(h, {
-      label: 'Order',
-      value: model.order,
-      options: [
-        { value: 'chat', label: words.oldest },
-        { value: 'newest', label: words.newest },
-      ],
-      onPick: value => (value === model.order ? MediaMessage.Settled() : MediaMessage.Flipped()),
-      marker: 'data-media-order-pick',
-    }),
-  ),
-)
-
 const filtersView = Def.fragment((h, model: Model) => {
   const threads = [...new Map(model.items.map(item => [item.thread, item.threadTitle]))]
   return h.div
-    .class(styles.bar)
+    .class(styles.filters)
     .attr('data-media-filters', '')
     .children(
       h.div.class(styles.desktopOnly).children(
@@ -1176,8 +1214,17 @@ const filtersView = Def.fragment((h, model: Model) => {
           },
           onEmit: event => MediaMessage.PickedThread({ value: event.value }),
         }),
-      orderView(h, model, { oldest: 'Oldest first', newest: 'Newest first', only: styles.desktopOnly }),
-      orderView(h, model, { oldest: 'Oldest', newest: 'Newest', only: styles.phoneOnly }),
+      Button(h, { props: { type: 'button' }, onPress: MediaMessage.ToggleMissing() })
+        .class(buttonClasses.ghostSm)
+        .attr('aria-pressed', String(model.missing === 'show'))
+        .attr('data-media-gone', '')
+        .children(model.missing === 'show' ? 'Hide missing files' : 'Show missing files'),
+      model.missing === 'show' &&
+        missingKeys(model).length > 0 &&
+        Button(h, { props: { type: 'button' }, onPress: MediaMessage.ClearMissing() })
+          .class(buttonClasses.ghostSm)
+          .attr('data-media-clear', '')
+          .children('Remove missing (' + missingKeys(model).length + ')'),
     )
 })
 
@@ -1191,7 +1238,7 @@ const titleOf = (model: Model, item: MediaItem) => {
 /** The viewer's second line: where it is among what the grid shows, the turn, who sent it, when and in which thread. */
 const metaOf = (model: Model, item: MediaItem) => {
   const stops = stopsOf(model)
-  return `${stopIndex(model, stops, item.id) + 1} of ${stops.length} · #${item.turn} · ${senderName(item)} · ${dayLabel(item.at)} ${clock(item.at)}${model.scope === '' ? ` · ${item.threadTitle}` : ''}`
+  return `${stopIndex(model, stops, item.id) + 1} of ${stops.length} · ${item.turn ? '#' + item.turn + ' · ' : ''}${senderName(item)} · ${dayLabel(item.at)} ${clock(item.at)}${model.scope === '' ? ` · ${item.threadTitle}` : ''}`
 }
 
 /** The viewer's stage: the picture (or both sides of a pair), a page's or file's name with Open, never its markup. */
@@ -1402,7 +1449,11 @@ const folderView = Def.fragment((h, model: Model) =>
     !model.reading &&
       model.folderError === '' &&
       model.more !== null &&
-      h.button.attr('type', 'button').class(buttonClasses.secondarySm).on('click', MediaMessage.MoreFiles()).children('Show more'),
+      h.div
+        .key(model.more)
+        .class(styles.stillReading)
+        .onMount(NearView({ visibleOnly: true }).pipe(Mount.map(visible => (visible ? MediaMessage.MoreFiles() : MediaMessage.Settled()))))
+        .children('Loading…'),
   ),
 )
 
@@ -1410,48 +1461,59 @@ const folderView = Def.fragment((h, model: Model) =>
 const contentOf = Def.fragment((h, model: Model) => {
   if (!model.loaded) return PanelParts.loading(h, { label: 'Reading the media', rows: 3 })
   if (model.error !== '') return null
-  const { visible, drawn } = windowOf(model)
-  // Nothing found yet is not nothing there: the line above says how far the reading is.
-  if (model.items.length === 0 && model.readSoFar !== null) return PanelParts.loading(h, { label: 'Reading the media', rows: 3 })
-  if (visible.length === 0) {
+  const visible = visibleOf(model)
+  const pending = model.asked.length > 0 || model.paging
+  if (visible.length === 0 && !pending && model.cursor === null) {
     const none = model.items.length === 0
     const title = none ? (model.scope === '' ? 'No pictures or files yet' : 'No pictures or files in this thread yet') : 'Nothing matches'
     return h.div.attr('data-media-empty', '').children(
       PanelParts.empty(h, {
         icon: panelIcons.box,
         title,
-        text: none ? 'Paste a screenshot into a message, or ask the agent for one, and it lands here.' : 'Pick Everyone and All to see every item again.',
+        text: none ? 'Paste a screenshot into a message, or ask the agent for one, and it lands here.' : 'Check your filters or show missing files.',
       }),
     )
   }
-  const days = daysOf(drawn)
-  // The newest day comes first in the document either way: the chat order draws the column from the bottom up
-  // (`column-reverse`), so it opens at the newest without a scroll, as a chat does.
-  const newestFirst = days.toReversed()
-  const railDays = model.order === 'chat' ? days : newestFirst
-  const hidden = visible.length - drawn.length
-  const earlier =
-    hidden === 0
+  const days = daysOf(visible).toReversed()
+  const after = model.cursor
+  const end = pending
+    ? visible.length === 0
       ? null
-      : h.div.class(styles.earlier).children(
-          Button(h, { props: { type: 'button' }, onPress: MediaMessage.ShowedEarlier() })
-            .attr('data-media-earlier', String(hidden))
-            .class(buttonClasses.secondarySm)
-            .children(`Show ${Math.min(hidden, windowSize)} earlier`),
-        )
+      : h.div.class(styles.stillReading).children('Loading…')
+    : after === null
+      ? null
+      : h.div
+          .key(after)
+          .attr('data-media-end', '')
+          .class(styles.stillReading)
+          .onMount(NearView({ visibleOnly: true }).pipe(Mount.map(visible => (visible ? MediaMessage.Older({ cursor: after }) : MediaMessage.Settled()))))
+          .children('Loading…')
   return h.div.class(styles.body).children(
     h.div
       .attr('data-media-scroller', '')
-      .attr('data-media-order', model.order)
-      .class(model.order === 'chat' ? `${styles.scroller} ${styles.fromBottom}` : styles.scroller)
-      .children(...newestFirst.map(day => dayView(h, model, day)), earlier),
+      .attr('data-media-order', 'newest')
+      .class(styles.scroller)
+      .children(
+        h.div
+          .class(after === null ? '' : styles.firstPage)
+          .children(
+            ...days.map(day => dayView(h, model, day)),
+            after !== null &&
+              !pending &&
+              h.p
+                .class(styles.stillReading)
+                .children(visible.length === 0 ? 'No matches in recent messages. Scroll for older media.' : 'Scroll for older media'),
+            pending && visible.length === 0 && h.div.class(styles.stillReading).children('Loading…'),
+          ),
+        end,
+      ),
     !(days.length < 2) &&
       h.nav
         .attr('aria-label', 'Dates')
         .attr('data-media-rail', '')
         .class(styles.rail)
         .children(
-          ...railDays.map(day =>
+          ...days.map(day =>
             h.button
               .key(day.key)
               .attr('type', 'button')
@@ -1465,6 +1527,7 @@ const contentOf = Def.fragment((h, model: Model) => {
 })
 
 const view = Def.fragment((h, model: Model) => {
+  const active = [model.kind, model.sender, model.thread, model.missing].filter(Boolean).length
   return h.section
     .attr('data-media-panel', '')
     .attr('data-media-scope', model.scope)
@@ -1485,25 +1548,35 @@ const view = Def.fragment((h, model: Model) => {
             action: { label: 'Retry', onPress: MediaMessage.Refreshed() },
           }),
         ),
-      model.scope !== '' &&
-        PanelParts.segmented(h, {
-          label: 'Where from',
-          value: model.folder ? 'folder' : '',
-          options: [
-            { value: '', label: 'In messages' },
-            { value: 'folder', label: "In this thread's folder" },
-          ],
-          onPick: value => MediaMessage.Folder({ show: value === 'folder' }),
-          marker: 'data-media-from',
-        }),
-      !model.folder && model.items.length !== 0 && filtersView(h, model),
+      h.div.class(styles.bar).children(
+        model.scope !== '' &&
+          PanelParts.segmented(h, {
+            label: 'Where from',
+            value: model.folder ? 'folder' : '',
+            options: [
+              { value: '', label: 'Messages' },
+              { value: 'folder', label: 'Folder' },
+            ],
+            onPick: value => MediaMessage.Folder({ show: value === 'folder' }),
+            marker: 'data-media-from',
+          }),
+        !model.folder &&
+          Button(h, { props: { type: 'button' }, onPress: MediaMessage.Filters() })
+            .class(buttonClasses.ghostSm)
+            .attr('data-media-filter', '')
+            .attr('aria-expanded', String(model.filters))
+            .children(h.span.class(iconMasks.filter).attr('aria-hidden', 'true'), active ? 'Filter (' + active + ')' : 'Filter'),
+      ),
+      !model.folder && model.filters && filtersView(h, model),
       !model.folder &&
-        model.readSoFar !== null &&
-        h.p
-          .attr('role', 'status')
-          .attr('data-media-reading', String(model.readSoFar))
-          .class(styles.stillReading)
-          .children(`Still reading: ${model.readSoFar.toLocaleString('en')} messages so far, oldest first. More pictures may appear.`),
+        model.undo.length > 0 &&
+        h.div.class(styles.filters).children(
+          'Removed from Media',
+          Button(h, { props: { type: 'button' }, onPress: MediaMessage.Undo() })
+            .class(buttonClasses.ghostSm)
+            .attr('data-media-undo', '')
+            .children('Undo'),
+        ),
       model.folder ? folderView(h, model) : contentOf(h, model),
       viewerView(h, model),
     )
@@ -1511,6 +1584,6 @@ const view = Def.fragment((h, model: Model) => {
 
 export const MediaEvents = IslandEvents
 
-export const Media = MediaNoDeps.pipe(Component.provide([LoadMedia.layer, LoadThumbs.layer, LoadFolder.layer], { local: true }))
+export const Media = MediaNoDeps.pipe(Component.provide([LoadMedia.layer, LoadOlder.layer, LoadThumbs.layer, LoadFolder.layer], { local: true }))
 
 export default { component: Media, events: MediaEvents } satisfies IslandModule

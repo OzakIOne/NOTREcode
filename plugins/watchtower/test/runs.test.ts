@@ -6,14 +6,49 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { recoverRuns, runsPlugin, runsStart, runsWatch } from '@notrecode/runs'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
-import { Deferred, Effect, Fiber, Layer, Option, Queue, Schema, Stream } from 'effect'
+import { Deferred, Effect, Fiber, FileSystem, Layer, Option, Queue, Schema, Stream } from 'effect'
 import { TestClock } from 'effect/testing'
-import { type Fire, triggersList, triggersPlugin, triggersRun } from '../../triggers/src/index.ts'
+import { approvalsPlugin } from '../../tools-core/src/approvals.ts'
+import { type Fire, triggersGet, triggersList, triggersPlugin, triggersRun } from '../../triggers/src/index.ts'
 import { watchtowerReport, watchtowerRuns } from '../src/contracts.ts'
 import type { WatchtowerOptions } from '../src/options.ts'
 import { watchtowerPlugin } from '../src/plugin.ts'
-import { watchtowerScheduleId, watchtowerWeeklyPlugin } from '../src/weekly.ts'
+import { registerSchedule, watchtowerScheduleId, watchtowerWeeklyPlugin } from '../src/weekly.ts'
 import { copyFixture, database, temporaryDirectory } from './harness.ts'
+
+it.effect('a missing weekly schedule is checked once across boots until enabled', () =>
+  Effect.gen(function* () {
+    let reads = 0
+    const counter = definePlugin({
+      id: 'schedule-reads',
+      version: '1.0.0',
+      setup: Effect.succeed([
+        contribute(triggersGet).around({
+          name: 'count',
+          band: 'outermost',
+          wrap: next => input => {
+            reads += 1
+            return next(input)
+          },
+        }),
+      ]),
+    })
+    const home = yield* temporaryDirectory
+    const reconcile = (enabled: boolean) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const kernel = yield* makeKernel([runsPlugin(), triggersPlugin(), watchtowerPlugin({ home }), counter])
+          yield* registerSchedule(kernel, { enabled, cadence: '1 day' })
+        }),
+      )
+    yield* reconcile(false)
+    yield* reconcile(false)
+    assert.strictEqual(reads, 1)
+    yield* reconcile(true)
+    yield* reconcile(false)
+    assert.strictEqual(reads, 3)
+  }).pipe(Effect.provide(database), Effect.provide(NodeServices.layer)),
+)
 
 const ActionRun = Schema.Struct({ runId: Schema.String, kind: Schema.String })
 
@@ -36,6 +71,7 @@ const fixtureWorld = Effect.gen(function* () {
  */
 const boot = (input: { readonly options: WatchtowerOptions; readonly reportPath: string; readonly enabled: boolean }) =>
   makeKernel([
+    approvalsPlugin(),
     runsPlugin({ timerPollInterval: '8 days' }),
     triggersPlugin({ reconcileInterval: '7 days', restartDelay: '7 days' }),
     watchtowerPlugin(input.options),
@@ -132,6 +168,8 @@ describe('watchtower runs', () => {
         assert.isAbove(receipt?.finishedAt ?? 0, (receipt?.startedAt ?? 0) - 1)
         assert.strictEqual(receipt?.reportPath, world.reportPath, 'the receipt names the report it wrote')
         assert.isNull(receipt?.error)
+        const fs = yield* FileSystem.FileSystem
+        assert.isAbove((yield* fs.readFileString(world.reportPath)).length, 0, 'the report is there, and nobody was asked')
       }).pipe(Effect.provide(database), Effect.provide(NodeServices.layer)),
     15_000,
   )

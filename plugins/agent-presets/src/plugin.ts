@@ -1,12 +1,13 @@
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, type Invocation } from '@notrecode/kernel/invocation'
+import { Participants, CurrentInvocation, type Invocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { ApprovedChanges, type ChangedSetting, type ChangeRequest } from '@notrecode/runtime-contracts/approved-changes'
 import { configResolve } from '@notrecode/runtime-contracts/config-resolve'
+import { agentPresetsResolve, type PresetResolution, PresetResolveFailed } from '@notrecode/runtime-contracts/tool-policy'
 import { Effect, Clock, FileSystem, Option, Path, Schema, type Types } from 'effect'
 import { fileFor, loadCatalog, type PresetLocations } from './catalog.ts'
 import { PresetChanges, type Reach } from './changes.ts'
@@ -18,7 +19,6 @@ import {
   agentPresetsList,
   agentPresetsReach,
   agentPresetsRemove,
-  agentPresetsResolve,
   agentPresetsSet,
   agentPresetsShow,
   agentPresetsUpdate,
@@ -27,8 +27,6 @@ import {
   type PresetEntry,
   PresetModelRequired,
   PresetNotFound,
-  type PresetResolution,
-  PresetResolveFailed,
   PresetWriteFailed,
 } from './contracts.ts'
 import { agentPresetsExposures } from './exposures.ts'
@@ -227,17 +225,15 @@ export const agentPresetsPlugin = (options: AgentPresetsOptions = {}, dependenci
                 'Load the config built-in, or run notre presets disable <id> from notre.',
               )
             const kernel = yield* Kernel
-            yield* kernel
-              .invokeEncoded('config.set', { key: disabledSetting, value: ids })
-              .pipe(
-                Effect.mapError(error =>
-                  writeFailed(
-                    [...ids].join(', '),
-                    `saving ${disabledSetting} failed: ${error._tag}`,
-                    `Check the setting with notre config get ${disabledSetting}, then retry.`,
-                  ),
+            yield* Participants.asPartOf('agent-presets')(kernel.invokeEncoded('config.set', { key: disabledSetting, value: ids })).pipe(
+              Effect.mapError(error =>
+                writeFailed(
+                  [...ids].join(', '),
+                  `saving ${disabledSetting} failed: ${error._tag}`,
+                  `Check the setting with notre config get ${disabledSetting}, then retry.`,
                 ),
-              )
+              ),
+            )
           }),
         )
 

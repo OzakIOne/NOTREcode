@@ -125,3 +125,29 @@ of the workspace on it (2026-12-24, 16,785 files, three alternating pairs, load 
 
 The network is not in these numbers. A host that holds none of the files also has to receive them, about 380 MB for this
 repository.
+
+### First workspace command on emi, 2026-12-27
+
+Two fresh worker homes per version, same scratch checkout on emi, 18,909 files each, loopback,
+`warm.ts --tree . --cold --runs 1`. Baseline 62f2f51c32e9 already batches stamps during the first fill.
+Runs 0dd1ab286caf0461 and 5026f4d7eb1c6d7d. All times in milliseconds.
+
+| Step                                                              |  Before 1 |  Before 2 |   After 1 |   After 2 |
+| ----------------------------------------------------------------- | --------: | --------: | --------: | --------: |
+| Coordinator setup and enabling fleet in the scratch home          |      8089 |      6300 |      6315 |      7018 |
+| Worker spawn to socket creation                                   |      1219 |      1371 |      1087 |      1063 |
+| Socket creation to worker ready                                   |        61 |        56 |        62 |        57 |
+| Directory walk                                                    |       161 |       153 |       161 |       162 |
+| Rest of snapshot including reads, modes and hashes                |      6056 |      5381 |      4472 |      4627 |
+| Transfer including sender reads, protocol and worker blob storage |      7520 |      6765 |      5158 |      6032 |
+| Copy into the worker folder                                       |      2089 |      1908 |      2428 |      2804 |
+| First command                                                     |        18 |        14 |        15 |        17 |
+| **Cold call including reply, excluding setup, spawn and connect** | **15846** | **14222** | **12235** | **13643** |
+
+The bench connects before the local and empty-workspace controls. A workspace command already has a worker
+when it snapshots. The walk skips denied directories before descent. Transfer is elapsed time to the start
+of the fill less the snapshot span. It includes overlapping batches. No package install was needed.
+The sender used to reopen and hash every requested blob. It now reuses stable small files within a
+32 MiB command budget and gets executable bits from the stamps it already reads. The worker still
+needs independent writable copies. Those copies were slower in this sample. Two pairs on a shared host
+cannot predict performance over a network.

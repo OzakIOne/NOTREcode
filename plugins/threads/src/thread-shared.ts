@@ -276,12 +276,47 @@ export const sharing = (options: {
         Effect.map(
           acrossStretches(
             input.thread,
-            within(stretches, { after: 0, upto: input.before === undefined ? Number.MAX_SAFE_INTEGER : input.before - 1 }, 'desc'),
+            within(
+              stretches,
+              {
+                after: input.among?.after ?? 0,
+                upto: Math.min(input.before === undefined ? Number.MAX_SAFE_INTEGER : input.before - 1, input.among?.upto ?? Number.MAX_SAFE_INTEGER),
+              },
+              'desc',
+            ),
             input.limit,
             ({ thread, after, upto }, left) =>
               Effect.map(store.messageSizes({ thread, before: undefined, limit: left, among: { after, upto } }), rows => rows.map(row => ({ ...row, id: '' }))),
           ),
           rows => rows.map(({ seq, bytes }) => ({ seq, bytes })),
+        ),
+    })
+
+  const findMessages: OwnStore['findMessages'] = input =>
+    either(input.thread, {
+      whole: store.findMessages(input),
+      parts: stretches =>
+        acrossStretches(
+          input.thread,
+          within(
+            stretches,
+            {
+              after: Math.max(0, input.above ?? 0),
+              upto: input.below === undefined ? Number.MAX_SAFE_INTEGER : input.below - 1,
+            },
+            'desc',
+          ),
+          input.limit,
+          ({ thread, after, upto }, left) =>
+            store.findMessages({
+              thread,
+              below: undefined,
+              above: undefined,
+              among: { after, upto },
+              ...(input.pattern === undefined ? {} : { pattern: input.pattern }),
+              ...(input.asRedacted === true ? { asRedacted: true } : {}),
+              limit: left,
+            }),
         ),
     })
 
@@ -568,6 +603,7 @@ export const sharing = (options: {
     latestMessages,
     seqAhead,
     messageSizes,
+    findMessages,
     storedParts,
     searchMessages,
     searchEntries,

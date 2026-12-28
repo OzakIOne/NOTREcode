@@ -5,6 +5,7 @@ import { processState } from '@notrecode/kernel/process-state'
 import { Cause, Clock, Deferred, Duration, Effect, Fiber, FileSystem, Option, Path, Queue, Ref, Schedule, type Scope, Semaphore, Stream } from 'effect'
 import { ChildProcess, type ChildProcessSpawner } from 'effect/process'
 import { LogNotice } from './log-notice.ts'
+import { processStartedAt } from './tool-groups.ts'
 import type { OpenAsk } from './open-asks.ts'
 import {
   decodeKeeperFrame,
@@ -96,6 +97,12 @@ export interface SpooledLine {
 
 /** What a keeper's spool holds: its CLI's lines, the highest one a server acknowledged, and how the CLI ended if it did. */
 export interface Spooled {
+  /** The earliest line each run started reading after. A run that is not named here is unknown, never done. */
+  readonly readers?: ReadonlyArray<{ readonly id: string; readonly after: number }>
+  /** A reader went on before its start was on disk: `readers` misses one, so no line of the open session may be cut. */
+  readonly unrecorded?: boolean
+  /** The CLI session the lines belong to, as its newest `init` line names it. */
+  readonly identity?: string
   /** The token of the keeper that printed the lines, also once its record is gone. Null from one that does not write it. */
   readonly token: string | null
   readonly lines: ReadonlyArray<SpooledLine>
@@ -125,6 +132,15 @@ const keeperFailure = (message: string) =>
     hint: 'Retry agent.run. If it keeps failing, check that the installation home is writable (`notre doctor`), or look for `notre keeper` processes left running.',
   })
 
+/** What a keeper says when it refuses this server's protocol: a spec or frame from another build. `start` matches it. */
+const otherBuild = 'it could not read what this server sent it, which happens when the two run different builds'
+
+/**
+ * Programs that refused this server's protocol. The server's build does not change while it runs, so asking again gives
+ * the same answer: a new path is tried at once, a new build at the same path after a restart.
+ */
+const refusedPrograms = processState({ key: '@notrecode/agent-runtimes/keeper/client#refusedPrograms', make: () => new Set<string>() })
+
 /** Why a keeper that ended before it listened failed its turn, in plain words: its exit code names the step. */
 const neverListened = (options: { readonly exit: ChildProcessSpawner.ExitStatus; readonly directory: string }) => {
   const { exit } = options
@@ -134,10 +150,7 @@ const neverListened = (options: { readonly exit: ChildProcessSpawner.ExitStatus;
     return failed(`something ended it with ${exit.signal}`, 'Retry the run. If it happens again, check the memory left on this machine.')
   const code = Number(exit.code)
   if (code === keeperStartExits.spec)
-    return failed(
-      'it could not read what this server sent it, which happens when the two run different builds',
-      'Restart the server with `notre serve --restart`, so both run the same build, then retry the run.',
-    )
+    return failed(otherBuild, 'Restart the server with `notre serve --restart`, so both run the same build, then retry the run.')
   if (code === keeperStartExits.listen)
     return failed('it could not listen on 127.0.0.1', 'Check that this machine lets a program listen on 127.0.0.1, then retry the run.')
   if (code === keeperStartExits.record)
@@ -163,6 +176,67 @@ const find = Effect.fn('keeper find')(function* (options: { readonly home: strin
   return alive ? record : Option.none<KeeperRecord>()
 })
 
+/** `ps -o lstart=` has whole seconds: a CLI that started in the same second the record was written still matches. */
+const recordStartSlackMs = 1_000
+
+/** When the keeper last wrote its record: a pid whose process started after this is not the CLI the record named. */
+const recordWrittenAt = Effect.fn('keeper record written at')(function* (options: { readonly home: string; readonly runId: string }) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const stat = yield* fs.stat(recordOf({ path, home: options.home, runId: options.runId })).pipe(Effect.option)
+
+  return Option.isSome(stat) ? Option.flatMap(stat.value.mtime, date => Option.some(date.getTime())) : Option.none<number>()
+})
+
+/** Whether the pid is still the process the record named, or another program that got the number after it. */
+const recordedCli = Effect.fn('keeper recorded cli')(function* (options: { readonly pid: number; readonly writtenAt?: number | undefined }) {
+  if (options.writtenAt === undefined) {
+    yield* Effect.logWarning('the write time of a dead keeper record could not be read; nothing was stopped', { pid: options.pid })
+    return false
+  }
+  const started = yield* processStartedAt(options.pid)
+  if (started._tag === 'Absent') return false
+  if (started._tag === 'Unreadable') {
+    yield* Effect.logWarning('the start time of the pid a dead keeper record named could not be read; nothing was stopped', {
+      pid: options.pid,
+      recordWrittenAt: options.writtenAt,
+    })
+    return false
+  }
+  if (started.at <= options.writtenAt + recordStartSlackMs) return true
+  yield* Effect.logWarning('the pid a dead keeper record named is not the CLI it started; nothing was stopped', {
+    pid: options.pid,
+    startedAt: started.at,
+    recordWrittenAt: options.writtenAt,
+  })
+
+  return false
+})
+
+/**
+ * Stops the CLI a dead keeper left behind: its record names a CLI, the keeper process no longer runs and no connection can
+ * report its end. False when the keeper still runs, its record names another keeper or no CLI, or that pid now runs a
+ * program that started after the record was written.
+ */
+const stopOrphaned = Effect.fn('keeper stop orphaned')(function* (options: {
+  readonly home: string
+  readonly runId: string
+  /** The keeper the record must name, when the caller only knows that keeper's place. */
+  readonly keeperPid?: number | undefined
+}) {
+  const left = yield* recorded(options)
+  if (Option.isNone(left)) return false
+  if (options.keeperPid !== undefined && left.value.pid !== options.keeperPid) return false
+  if (left.value.childPid === null) return false
+  const host = yield* Host
+  if (yield* host.isAlive(left.value.pid)) return false
+  const writtenAt = yield* recordWrittenAt(options)
+  if (!(yield* recordedCli({ pid: left.value.childPid, writtenAt: Option.getOrUndefined(writtenAt) }))) return false
+  yield* host.signalGroup({ pid: left.value.childPid, signal: 'SIGKILL' }).pipe(Effect.ignore)
+
+  return true
+})
+
 /** How long a native keeper gets to listen before the built-in one takes its place: it needs some 20 ms on a busy host. */
 const nativeListenMs = 5_000
 
@@ -176,6 +250,7 @@ const nativeFallback = {
 /**
  * Starts a keeper for one CLI turn and returns its record once it listens. With `program` that is the native one, and
  * the built-in one when it does not start: a keeper runs its CLI only once a server attached, so the first ran nothing.
+ * A program that refused this server's protocol is not started again while this server runs (`refusedPrograms`).
  */
 const start = Effect.fn('keeper start')(function* (
   spawner: ChildProcessSpawner.ChildProcessSpawner['Service'],
@@ -195,9 +270,11 @@ const start = Effect.fn('keeper start')(function* (
     })
   const { program, ...rest } = spec
   // The native keeper neither starts a CLI's own server beside it, nor watches for a command left running, nor records
-  // that a session only reads: without that record the thread's next turn would stop the session as one that can write.
-  const builtInOnly = spec.steerServer !== undefined || spec.leftover !== undefined || spec.session?.onlyReads === true
-  if (program !== undefined && !builtInOnly) {
+  // that a session only reads or the preset tool list it is held to: without that record the thread's next turn would
+  // stop the session as one that can write or runs another list.
+  const builtInOnly =
+    spec.steerServer !== undefined || spec.leftover !== undefined || spec.session?.onlyReads === true || spec.session?.presetSignature !== undefined
+  if (program !== undefined && !builtInOnly && !refusedPrograms.has(program)) {
     // The arguments are only read by a person: they name the process as the built-in keeper's title does.
     const native = yield* startOne(spawner, {
       spec: { ...rest, listenTimeoutMs: Math.min(spec.listenTimeoutMs, nativeListenMs) },
@@ -208,12 +285,27 @@ const start = Effect.fn('keeper start')(function* (
       Effect.tap(reportHealth({ ...nativeFallback, status: 'recovered' })),
       Effect.asSome,
       Effect.catch(error =>
-        Effect.logWarning(
-          `The native keeper ${program} did not start (${error.message}): this session runs under the built-in one. Check the path, or stop using it with \`notre config unset agent-runtimes.keeperProgram\`.`,
-        ).pipe(
-          Effect.andThen(reportHealth({ ...nativeFallback, error: `${program}: ${error.message}`, notifyEveryMillis: Duration.toMillis('1 day') })),
-          Effect.as(Option.none<KeeperRecord>()),
-        ),
+        Effect.suspend(() => {
+          // Checked and added in one synchronous step, so two sessions that start together warn and report only once.
+          if (error.message.includes(otherBuild)) {
+            if (refusedPrograms.has(program)) return Effect.succeed(Option.none<KeeperRecord>())
+            refusedPrograms.add(program)
+
+            return Effect.logWarning(
+              `The native keeper ${program} does not speak the version this server does: sessions run under the built-in one until the server restarts. Build it again from this version (plugins/agent-runtimes/native/README.md) and name the new file with \`notre config set agent-runtimes.keeperProgram <path>\`, or stop using it with \`notre config unset agent-runtimes.keeperProgram\`.`,
+            ).pipe(
+              Effect.andThen(reportHealth({ ...nativeFallback, error: `${program}: ${error.message}`, notifyEveryMillis: Duration.toMillis('1 day') })),
+              Effect.as(Option.none<KeeperRecord>()),
+            )
+          }
+
+          return Effect.logWarning(
+            `The native keeper ${program} did not start (${error.message}): this session runs under the built-in one. Check the path, or stop using it with \`notre config unset agent-runtimes.keeperProgram\`.`,
+          ).pipe(
+            Effect.andThen(reportHealth({ ...nativeFallback, error: `${program}: ${error.message}`, notifyEveryMillis: Duration.toMillis('1 day') })),
+            Effect.as(Option.none<KeeperRecord>()),
+          )
+        }),
       ),
     )
     if (Option.isSome(native)) return native.value
@@ -306,6 +398,8 @@ const attach = Effect.fn('keeper attach')(function* <E, F>(options: {
   readonly authorize: Effect.Effect<void, F>
   /** The CLI's first stdin, sent with `Launch`, and whether it is all of it (`end`): a CLI that asks keeps it open. */
   readonly launch: { readonly input: string | null; readonly end: boolean }
+  /** The run that reads a warm session: its keeper notes where it started. */
+  readonly reader?: string | undefined
   /** The last line this server has: 0 reads every line, null only the ones printed from now on (a warm session's turn). */
   readonly after?: number | null | undefined
   /** The lines before `after` that no server stored come first: for a turn that does not know the keeper's mark. */
@@ -342,11 +436,28 @@ const attach = Effect.fn('keeper attach')(function* <E, F>(options: {
   const currentKill = Ref.get(writers).pipe(Effect.flatMap(current => current.kill))
   let started = false
   let attached = false
-  let child: number | null = null
+  // The record names the CLI a keeper already started: a keeper that dies before this connection hears its Welcome still
+  // leaves that CLI running, and stopping it needs its pid.
+  let child: number | null = options.record.childPid
+  // A pid heard from a live keeper on this connection is its CLI; one read from the record needs its start time checked.
+  let childHeard = false
   let cursor: number | null = options.after === undefined ? 0 : options.after
   /** The last line of the unbroken row a server stored: one Ack covers every line before it, so a gap must not be passed. */
   let marked = 0
-  const orphaned = Effect.suspend(() => (child === null ? Effect.void : Effect.ignore(host.signalGroup({ pid: child, signal: 'SIGKILL' }))))
+  const orphanIfDead = (pid: number) =>
+    Effect.gen(function* () {
+      if (!childHeard) {
+        const writtenAt = yield* recordWrittenAt({ home: options.record.owner.home, runId: options.record.runId })
+        if (!(yield* recordedCli({ pid, writtenAt: Option.getOrUndefined(writtenAt) }))) return
+      }
+      yield* host.signalGroup({ pid, signal: 'SIGKILL' }).pipe(Effect.ignore)
+    })
+  const orphaned = Effect.suspend(() => (child === null ? Effect.void : orphanIfDead(child)))
+  /** A connection that failed with the keeper gone leaves its CLI without an owner: stop it as a closed connection does. */
+  const stopIfKeeperGone = Effect.gen(function* () {
+    if (yield* host.isAlive(options.record.pid)) return
+    yield* orphaned
+  })
   while (true) {
     const outcome = yield* Effect.scoped(
       Effect.gen(function* () {
@@ -392,6 +503,7 @@ const attach = Effect.fn('keeper attach')(function* <E, F>(options: {
             _tag: 'Hello',
             token: options.record.token,
             after: cursor,
+            ...(options.reader === undefined ? {} : { reader: options.reader }),
             ...(options.unstored === true && !started ? { unstored: true } : {}),
             ...(options.control === false ? { control: false } : {}),
             ...(options.watch === 'quiet' ? { reap: true } : {}),
@@ -449,6 +561,7 @@ const attach = Effect.fn('keeper attach')(function* <E, F>(options: {
             })
           if (w.childPid !== null) {
             child = w.childPid
+            childHeard = true
             attached = true
             yield* options.onAttached({ childPid: w.childPid, kill: currentKill })
           }
@@ -460,6 +573,7 @@ const attach = Effect.fn('keeper attach')(function* <E, F>(options: {
           if (frame._tag === 'Launched' && !attached) {
             attached = true
             child = frame.childPid
+            childHeard = true
             yield* options.onAttached({ childPid: frame.childPid, kill: currentKill })
             continue
           }
@@ -493,7 +607,7 @@ const attach = Effect.fn('keeper attach')(function* <E, F>(options: {
           }
         }
       }),
-    )
+    ).pipe(Effect.onError(() => stopIfKeeperGone))
     if (outcome._tag === 'done') return outcome.result
     // A closed connection while the keeper lives is a hiccup, not the turn's failure: reconnect from the last line
     // handled. Only a dead keeper ends this attach, and its CLI has no owner left: stop it here by its process group.
@@ -576,6 +690,9 @@ const spoolPieces = processState({ key: '@notrecode/agent-runtimes/keeper/client
 const scanSpoolFile = Effect.fn('keeper spool file read')(function* (file: string, onLine: (line: SpooledLine) => void) {
   const fs = yield* FileSystem.FileSystem
   let count = 0
+  const readers = new Map<string, number>()
+  let unrecorded = false
+  let identity: string | undefined
   let acked = 0
   let token: Spooled['token'] = null
   let exit: Spooled['exit'] = null
@@ -589,6 +706,9 @@ const scanSpoolFile = Effect.fn('keeper spool file read')(function* (file: strin
       count = entry.seq
       onLine({ seq: entry.seq, text: entry.text })
     }
+    if (entry?._tag === 'Reader') readers.set(entry.id, Math.min(entry.after, readers.get(entry.id) ?? entry.after))
+    if (entry?._tag === 'Unrecorded') unrecorded = true
+    if (entry?._tag === 'Identity' && entry.seq === count) identity = entry.sessionId
     if (entry?._tag === 'Opened') token = entry.token
     if (entry?._tag === 'Ack') acked = Math.max(acked, entry.seq)
     if (entry?._tag === 'Exit') exit = { exitCode: entry.exitCode, signal: entry.signal, stderr: entry.stderr.join('\n') }
@@ -614,7 +734,14 @@ const scanSpoolFile = Effect.fn('keeper spool file read')(function* (file: strin
     while (Option.isSome(yield* spoolPieces.withPermits(1)(takePiece))) continue
     take(begun + decoder.decode())
 
-    return { token, acked, exit }
+    return {
+      token,
+      acked,
+      exit,
+      ...(identity === undefined ? {} : { identity }),
+      ...(unrecorded ? { unrecorded } : {}),
+      ...(readers.size ? { readers: Array.from(readers, ([id, after]) => ({ id, after })) } : {}),
+    }
   }).pipe(Effect.scoped, Effect.option)
 })
 
@@ -712,6 +839,7 @@ export const KeeperClient = {
   start,
   recorded,
   find,
+  stopOrphaned,
   attach,
   stop,
   finish,

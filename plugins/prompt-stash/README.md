@@ -57,12 +57,4 @@ program.pipe(Effect.provide(SqlitePlatform.node({ filename: 'notrecode.sqlite' }
 
 ## Tests
 
-`pnpm exec vitest run plugins/prompt-stash` — 10 in-process tests over a real SQLite file:
-
-1. Save, list and update: newest edit first, a monotone revision, a fresh prompt revision per write, an update keeping its stored title.
-2. A stale save and a stale remove both return `conflict` and change nothing; the matching remove empties the library.
-3. The prompt-count bound and the character bound return `limit` and keep what was stored.
-4. A contract-breaking title fails with `PromptInputInvalid` and a hint; the encoded boundary rejects a blank body and an update without an id with `InvalidInput`.
-5. Search: case-insensitive ordered subsequence over id, title and body, blank query keeps everything, `limit` caps rows.
-6. A second kernel on the same file reloads the library, and a clock that went backwards never lowers the revision.
-7. Default labels, equal-timestamp ordering, and that every operation's input has a JSON-Schema form an agent tool can use.
+`pnpm exec vitest run plugins/prompt-stash`

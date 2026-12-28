@@ -34,7 +34,7 @@ address. E did not review bundle size or test time.
 | 9   | Detect a project's setup and checks                                                  | Work item `^2fqpzjqg`                                                              |
 | 10  | Warn when two active threads edit the same file                                      | Work item `^59qx6ggv`                                                              |
 
-The work items are in [the open work list](../plans/work/open-work-2026-12-07.md).
+The work items are in [runtime hardening](../plans/work/runtime-hardening.md) and [weekly friction](../plans/work/weekly-friction.md).
 
 ## Rejected, or already done
 

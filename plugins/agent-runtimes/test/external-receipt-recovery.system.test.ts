@@ -38,7 +38,8 @@ const lifetime = <A, E>(
   plugins: NonNullable<SessionOptions['plugins']>,
   use: Effect.Effect<A, E, Kernel>,
   agentLoop?: SessionOptions['agentLoop'],
-) => session({ ...dirs, mode, plugins, ...(agentLoop === undefined ? {} : { agentLoop }) }, use)
+  options: { readonly config?: boolean } = {},
+) => session({ ...dirs, mode, plugins, ...(options.config === true ? { config: true } : {}), ...(agentLoop === undefined ? {} : { agentLoop }) }, use)
 
 /** A saved Vibe agent at high effort, and the catalog that says its model takes that level (Vibe sends only levels a catalog lists). */
 const savedThinker = {
@@ -439,11 +440,19 @@ describe('a turn whose CLI never started', () => {
     }),
   )
 
-  live('Retry of a turn of a saved agent that was deleted runs on the CLI alone', () =>
+  live('Retry of a turn of a saved agent that was deleted is refused and keeps the thread’s message', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
       const failed = yield* session(
-        { ...dirs, mode: 'vibe', keepers: true, agentLoop: savedThinker, plugins: thinkerPlugins, runtimeOptions: { keeperAttachTimeoutMs: 1 } },
+        {
+          ...dirs,
+          mode: 'vibe',
+          keepers: true,
+          config: true,
+          agentLoop: savedThinker,
+          plugins: thinkerPlugins,
+          runtimeOptions: { keeperAttachTimeoutMs: 1 },
+        },
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const thread = yield* kernel.invoke(threadsCreate, { title: 'deleted saved agent never launched' })
@@ -457,20 +466,25 @@ describe('a turn whose CLI never started', () => {
       assert.strictEqual(turnProbeOf(failed.detail.input).profile, 'vibe-thinker')
 
       const retried = yield* session(
-        { ...dirs, mode: 'vibe', keepers: true, plugins: thinkerPlugins },
+        { ...dirs, mode: 'vibe', keepers: true, config: true, plugins: thinkerPlugins },
         Effect.gen(function* () {
           const kernel = yield* Kernel
-          const summary = yield* kernel.invoke(runsRetry, { runId: failed.runId })
-          const done = yield* settled(summary.runId)
+          const retry = yield* kernel.invoke(runsRetry, { runId: failed.runId }).pipe(Effect.result)
 
-          return { summary, done, messages: yield* messagesOf(failed.threadId) }
+          return { retry, messages: yield* messagesOf(failed.threadId) }
         }),
       )
-      assert.notStrictEqual(retried.summary.runId, failed.runId, 'a new run, not a re-drive of the failed one')
-      assert.strictEqual(retried.done.state, 'completed', retried.done.reason ?? '')
-      assert.isUndefined(turnProbeOf(retried.done.input).profile, 'the deleted saved agent profile was dropped')
-      assert.isUndefined(turnProbeOf(retried.done.input).reasoningEffort)
-      assert.include(textOf(retried.messages), 'prompt:read the readme resume:none model:thinker thinking:none')
+      assert.isTrue(Result.isFailure(retried.retry), 'the retry is refused')
+      if (Result.isFailure(retried.retry)) {
+        const refusal = retried.retry.failure
+        assert.strictEqual(refusal._tag, 'RunStateConflict')
+        assert.include(refusal.message, 'the agent vibe-thinker of this thread was deleted, so the turn was not started. Choose another agent for this thread')
+        assert.include(
+          refusal.hint,
+          "Pick one in the composer's agent select. Messages already in the thread are read by the next turn; a queued message goes out with Send now.",
+        )
+      }
+      assert.strictEqual(countOf(textOf(retried.messages), 'read the readme'), 1, 'the thread message stays once')
     }),
   )
 
@@ -709,7 +723,7 @@ describe('Retry of a turn whose delivery is uncertain', () => {
     }),
   )
 
-  live('Retry of an uncertain turn of a saved agent that was deleted runs on the CLI alone', () =>
+  live('Retry of an uncertain turn of a saved agent that was deleted is refused and keeps the thread’s message', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
       const threadId = yield* lifetime(
@@ -727,6 +741,7 @@ describe('Retry of a turn whose delivery is uncertain', () => {
           return thread.id
         }),
         savedThinker,
+        { config: true },
       )
       const runId = WallClock.randomId()
       yield* lifetime(
@@ -762,15 +777,24 @@ describe('Retry of a turn whose delivery is uncertain', () => {
         thinkerPlugins,
         Effect.gen(function* () {
           const kernel = yield* Kernel
-          const summary = yield* kernel.invoke(runsRetry, { runId })
+          const retry = yield* kernel.invoke(runsRetry, { runId }).pipe(Effect.result)
 
-          return { summary, done: yield* settled(summary.runId), messages: yield* messagesOf(threadId) }
+          return { retry, messages: yield* messagesOf(threadId) }
         }),
+        undefined,
+        { config: true },
       )
-      assert.notStrictEqual(retried.summary.runId, runId, 'a new run, not a re-drive that refuses on the same intent')
-      assert.strictEqual(retried.done.state, 'completed', retried.done.reason ?? '')
-      assert.isUndefined(turnProbeOf(retried.done.input).profile, 'the deleted saved agent profile was dropped')
-      assert.include(textOf(retried.messages), 'read the readme resume:none model:thinker thinking:none')
+      assert.isTrue(Result.isFailure(retried.retry), 'the retry is refused')
+      if (Result.isFailure(retried.retry)) {
+        const refusal = retried.retry.failure
+        assert.strictEqual(refusal._tag, 'RunStateConflict')
+        assert.include(refusal.message, 'the agent vibe-thinker of this thread was deleted, so the turn was not started. Choose another agent for this thread')
+        assert.include(
+          refusal.hint,
+          "Pick one in the composer's agent select. Messages already in the thread are read by the next turn; a queued message goes out with Send now.",
+        )
+      }
+      assert.strictEqual(countOf(textOf(retried.messages), 'read the readme'), 1, 'the thread message stays once')
     }),
   )
 

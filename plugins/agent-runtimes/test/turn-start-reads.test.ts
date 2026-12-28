@@ -10,6 +10,7 @@ import { threadsPlugin } from '@notrecode/threads'
 import { type Message, messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, Layer, Ref } from 'effect'
 import { ExternalThreadHistory, steeredPartKind } from '../src/history.ts'
+import { UnreadMail } from '../src/unread-mail.ts'
 
 const agent = 'claude-code'
 const who = (id: string, kind: Invocation['participant']['kind']): Invocation => ({ participant: { id, kind }, scope: {}, correlationId: `corr-${id}` })
@@ -17,11 +18,12 @@ const alice = who('human:alice', 'human')
 const claude = who(`agent:${agent}`, 'agent')
 const codex = who('agent:codex', 'agent')
 
-/** One message of a thread: who wrote it, and for an answer the prompt its turn had read (absent: it answers all before it). */
+/** One message of a thread: who wrote it, and for an answer the prompt its turn had read (absent: a direct post without proof of a read). */
 interface Line {
   readonly by: Invocation
   readonly readThrough?: number
   readonly steered?: boolean
+  readonly quiet?: boolean
 }
 const person: Line = { by: alice }
 const answers = (count: number, readThrough?: number): ReadonlyArray<Line> =>
@@ -31,6 +33,7 @@ const extrasOf = (line: Line): Message['parts'] => [
   ...(line.readThrough === undefined
     ? []
     : [{ _tag: 'Extension' as const, kind: 'agent.step', data: { runId: 'run', step: 1, promptThrough: line.readThrough } }]),
+  ...(line.quiet === true ? [{ _tag: 'Extension' as const, kind: 'agent-mail', data: { wake: false } }] : []),
   ...(line.steered === true ? [{ _tag: 'Extension' as const, kind: steeredPartKind, data: { runId: 'run' } }] : []),
 ]
 
@@ -74,11 +77,17 @@ const threads: ReadonlyArray<{ readonly name: string; readonly lines: ReadonlyAr
   { name: 'nothing new after a long turn', lines: [person, ...answers(60, 1)], waiting: [] },
   { name: 'a message the long turn did not read', lines: [person, ...answers(10, 1), person, ...answers(60, 1)], waiting: [12] },
   { name: 'one a later turn did read', lines: [person, ...answers(5, 1), person, ...answers(5, 7), ...answers(60, 1)], waiting: [] },
-  { name: 'one an unstamped answer followed', lines: [person, ...answers(5, 1), person, ...answers(1), ...answers(60, 1)], waiting: [] },
+  { name: 'a direct post before any prompt was read', lines: [person, ...answers(1)], waiting: [1] },
+  { name: 'a stamped reply after a direct post', lines: [person, ...answers(1), ...answers(1, 1)], waiting: [] },
+  {
+    name: 'one followed by a direct messages.send from the same agent',
+    lines: [person, ...answers(5, 1), person, ...answers(1), ...answers(60, 1)],
+    waiting: [7],
+  },
   {
     name: 'one sent while a question written before this rule was open',
     lines: [person, ...answers(5, 1), person, ...answers(2), ...answers(5, 1)],
-    waiting: [],
+    waiting: [7],
   },
   { name: 'one sent while a question was open', lines: [person, ...answers(5, 1), person, ...answers(1, 1), ...answers(1, 0), ...answers(5, 1)], waiting: [7] },
   { name: 'a prompt whose turn was stopped on its question', lines: [person, ...answers(1, 1)], waiting: [] },
@@ -88,6 +97,18 @@ const threads: ReadonlyArray<{ readonly name: string; readonly lines: ReadonlyAr
 ]
 
 describe('what the start of a turn reads', () => {
+  it.effect('another turn’s output alone cannot wake a turn, but mail and a person can', () =>
+    threadOf([{ by: codex, readThrough: 0 }, { by: who('mail:quiet', 'agent'), quiet: true }, { by: who('mail:sender', 'agent') }, person], ({ thread }) =>
+      Effect.gen(function* () {
+        const messages = yield* ExternalThreadHistory.messages(thread)
+        assert.deepStrictEqual(
+          messages.map(message => UnreadMail.wakes(message, 'agent:claude-code')),
+          [false, false, true, true],
+        )
+      }),
+    ),
+  )
+
   it.effect('finds the messages the whole thread would', () =>
     Effect.forEach(threads, ({ name, lines, waiting }) =>
       threadOf(lines, ({ thread }) =>

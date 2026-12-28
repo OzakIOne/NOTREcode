@@ -1,3 +1,11 @@
+---
+work: plan
+id: xy3wge7d
+workstream: rcjhw814
+short: Secrets
+audience: internal
+---
+
 # Secret sharing across the owner's machines
 
 Owner-approved design (agreed with the notrecode lead, 2026-12-05). A run on one of the owner's machines (cachyos, a fleet
@@ -38,7 +46,7 @@ for good). None of them answers "this run, on that machine, may read this key, a
 | D18 | Each worker session makes an X25519 key in memory and advertises the public half in `Hello`; the values are sealed to it, so the plain-ws wire and the coordinator carry only envelopes. The worker opens them into the program's env (never `setup`'s) and masks its output to `[redacted:ENV]`. Output cannot also be masked on the coordinator: it never holds the value.                                                        | DECIDED                                        |
 | D19 | The coordinator checks the run's lease every `secretLeaseCheckMs` (30 s); a revoked grant ends the stream, and its finalizer cancels the program on the worker.                                                                                                                                                                                                                                                                     | DECIDED                                        |
 | D20 | The chat bridge reads its tokens through its own `secret:ALIAS` chain: `secret-sharing.ownerMachine { url, secrets, scope }` adds a read-only `owner-machine` store, last in the order, that holds only the listed aliases. Each read makes a key for itself, resolves over `peers.ask` under scope `bridge` (default), and keeps the value nowhere; an unreachable owner or a missing grant fails that read with the owner's hint. | DECIDED                                        |
-| D21 | An approval counts only through something the owner does in person: a signed-in web page of the owner, Touch ID or a passkey. The plugin holds no real key before this is built: `^apprv7hm` in [open work](open-work-2026-12-07.md). | DECIDED (orchestrator, 2026-12-24), not built |
+| D21 | An approval counts only through something the owner does in person: a signed-in web page of the owner, Touch ID or a passkey. The plugin holds no real key before this is built: `^apprv7hm` in [open work](#open-work-from-the-december-7-list). | DECIDED (orchestrator, 2026-12-24), not built |
 
 ## Slice 1 chunks
 
@@ -85,3 +93,19 @@ user. So D23's shared grants, audit and page are still open. The holder can now 
 trial with an invented key, and the owner starts it.
 
 After a restart nobody does anything. D21 (approval in person) comes before K2.
+
+## Open work from the December 7 list
+
+- [ ] **NOT STARTED** Secret sharing slice 2 (persistent grants), fleet `RunStream`, chat bridge and inbox card — secret-sharing-plan ^nrjvd59h
+- [ ] **NOT STARTED** A new version of the `secret` command is built by GitHub's Mac and copied to the owner's Mac. Today nixfiles builds it on the Mac itself, which brought the Swift toolchain along on 2026-12-24: 73 paths, 5.9 GiB, on a disk with under 8 GB free. Next: let secret-cli's GitHub check keep its Mac build where nix can fetch it, and prove that an apply then builds nothing. The toolchain already there stays until the owner answers the question about unused Nix packages ^secb7mac
+- [ ] **NOT STARTED** SecretBar is compiled again on the Mac only when its own source changes. Today every new revision of the secret-cli repository gives it a new source path, so Nix compiled it on 2026-12-24 (about two minutes) although nothing in it had changed. Wanted: nixfiles passes a source with a fixed name and only the `secretbar/` folder in it, and the same for `secret/`. Done when a revision that touches only docs changes neither build. ^secbsrc7
+- [ ] **NOT STARTED** A nixfiles switch on a machine whose vault is locked skips the steps that need the vault, says which ones it skipped, and names the command that runs them later. Asked by the orchestrator on 2026-12-25 for the next normal switch on m1; no switch for it now ^swvrd5kt
+  - Today three steps read the vault by themselves: `sshPrivateKey` (`modules/bitwarden.nix`), `t3codeSeedProviderInstances` (`modules/t3code.nix`) and `starboardMcp` (`modules/agents.nix`, through the launcher that `notre mcp add` starts). `secret status` is no help as a check, because it may start the daemon itself.
+  - Proposed, part 1, in secret-cli: `secret status --check --passive` asks only a daemon that already runs, starts and unlocks nothing, asks no question, and exits 1 when there is none or it is locked.
+  - Proposed, part 2, in nixfiles: `lib/activation.nix` runs that check once per switch. When it fails, the three steps are left out, existing files and settings stay, and the switch ends with one line that names them and says: run `secret unlock --store`, then `nixupdate` again. A step that needs no vault still runs.
+  - It passes when a test switch in a scratch home with a fake locked `secret` ends with exit 0, shows that line, and the fake records no call besides the check; with a fake unlocked one the three steps run as today.
+- [ ] **NOT STARTED** The `secret` command gets a time limit after which it locks itself. Which default the owner wants is a question to the owner ^secmac7t
+- [ ] **NOT STARTED** The approval of a shared secret is built as D21 of the [secret sharing plan](secret-sharing-plan.md) says, before `secret-sharing` holds a real key (orchestrator, 2026-12-24) ^apprv7hm
+- [ ] **PARTIAL** The key holder runs under an OS user of its own and agents of another user can ask it. Built: `serve --shared`, and a refusal to start on a folder somebody else owns. Missing: a machine that runs it so. It passes when an agent's user gets an answer through it and can open neither its folder nor its process's environment. The owner starts that trial, with an invented key, before step K2 of the [secret sharing plan](secret-sharing-plan.md) ^kh2wnsck
+- [ ] **NOT STARTED** Before the first real key: one real run between the owner's Mac and cachyos with a made-up key, through `fleet.exec { secrets }`. The trial of 2026-12-24 used two scratch homes on one Mac. Needs the owner's yes to switch the plugin on for it. It passes when the job reads the key, its output shows only the masked name, no file on either machine holds the value, the audit names the run, and a revoked grant ends the job and refuses the next one ^secrn2m4
+- [ ] **NOT STARTED** Prove with a second OS user on one machine that they can neither read a session's password nor use its tool address: the file modes are tested, a second account is not (2026-12-24) ^mcp2ndac

@@ -30,7 +30,12 @@ describe('web: compact rows with subagents at work', () => {
           const gate = path.join(gates, 'all.open')
           const script = JSON.stringify(
             tasks.flatMap(task => [
-              { match: task, toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e ${gate} ]; do sleep 0.05; done; echo released` } }] },
+              {
+                match: task,
+                toolCalls: [
+                  { name: 'shell_run', params: { command: `while [ ! -e ${gate} ] && [ -d ${path.dirname(gate)} ]; do sleep 0.05; done; echo released` } },
+                ],
+              },
               { match: task, text: ['Done.'] },
             ]),
           )
@@ -62,6 +67,9 @@ describe('web: compact rows with subagents at work', () => {
             yield* openThreads(page, viewport)
             const row = (id: string) => page.locator(`#threads [data-thread="${id}"]`)
             for (const id of running) yield* seeVisible(page, `#threads [data-thread="${id}"]`, 30_000)
+            const title = page.locator('#thread-filters > span:first-child')
+            assert.equal(yield* Effect.promise(() => title.textContent()), 'All threads')
+            assert.isTrue(yield* Effect.promise(() => title.evaluate(el => el.scrollWidth <= el.clientWidth)), viewport.name)
             const toggle = page.locator(`[data-row-children="${lead}"]`)
             if ((yield* Effect.promise(() => toggle.getAttribute('aria-expanded'))) === 'false') yield* Effect.promise(() => toggle.click())
             for (const id of running) yield* seeVisible(page, `#threads [data-child-of="${lead}"][data-thread="${id}"]`, 30_000)

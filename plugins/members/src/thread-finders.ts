@@ -15,7 +15,7 @@ const Repository = Schema.Struct({ root: Schema.optionalKey(Schema.String), thre
 const OfThread = Schema.Struct({ threadId: Schema.NullOr(Schema.String) })
 const GoalRow = Schema.Struct({ goal: Schema.NullOr(OfThread) })
 const PlanRow = Schema.Struct({ plan: Schema.NullOr(Schema.Struct({ plan: OfThread })) })
-const Folders = Schema.Array(Schema.Struct({ thread: Schema.String, path: Schema.String }))
+export const Folders = Schema.Array(Schema.Struct({ thread: Schema.String, path: Schema.String }))
 const Projects = Schema.Struct({ projects: Schema.Array(Schema.Struct({ path: Schema.String })) })
 
 const beyondRead = Verdict.deny('this lies outside the threads and projects you read, so only an owner or admin of the organization sees it')
@@ -34,6 +34,12 @@ const holds = (outer: string, inner: ReadonlyArray<string>) => {
 /** Of these folders, the innermost that holds it. */
 const nearest = <Row extends { readonly path: string }>(rows: ReadonlyArray<Row>, folder: ReadonlyArray<string>) =>
   rows.filter(({ path }) => holds(path, folder)).toSorted((one, other) => other.path.length - one.path.length)[0]
+
+/** The thread whose workspace holds a folder, by the innermost one. */
+export const threadOfFolder = (workspaces: typeof Folders.Type, folder: string) => {
+  const segments = segmentsOf(folder)
+  return segments === undefined ? undefined : nearest(workspaces, segments)?.thread
+}
 
 /** How a call that names a goal, a plan or a folder, or leaves out its own thread, comes to the thread it is decided on. */
 export const makeThreadFinders = (options: ThreadGuardsOptions) => {
@@ -120,5 +126,5 @@ export const makeThreadFinders = (options: ThreadGuardsOptions) => {
     })
   const inRepository = (operation: string, right: Right) => guarded(operation, Repository, (at, who) => onRepository(who, at, needsOf(operation, right)))
 
-  return { ...guards, only, byRole, own, found, goals, plans, onRepository, inRepository }
+  return { ...guards, needsOf, only, byRole, own, found, goals, plans, onRepository, inRepository }
 }

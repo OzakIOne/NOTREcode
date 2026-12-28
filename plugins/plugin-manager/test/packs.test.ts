@@ -1,13 +1,16 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { AgentLoopSettings } from '@notrecode/agent-loop'
+import { contribute } from '@notrecode/kernel/contribution'
+import { CurrentInvocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { definePlugin } from '@notrecode/kernel/plugin'
 import { mcpServersAdd, mcpServersConfig } from '@notrecode/mcp/contracts/servers'
 import { promptsList, promptsSave } from '@notrecode/prompt-stash/contracts'
 import { builtin } from '@notrecode/runtime'
 import { skillsAdd, skillsGet, skillsList } from '@notrecode/skills/contracts'
 import { triggersCreate, triggersGet, triggersList } from '@notrecode/triggers/contracts'
-import { Effect, FileSystem, Option, Path, Schema } from 'effect'
+import { Effect, FileSystem, Option, Path, Queue, Schema } from 'effect'
 import {
   type PackDocument,
   packsExport,
@@ -408,6 +411,65 @@ describe('packs schema 2', () => {
       }).pipe(Effect.provide(NodeServices.layer)),
     // One boot and five generations.
     6_000,
+  )
+
+  it.live('an agent’s pack adds its MCP servers in the name of the plugin manager, and removing it puts the earlier one back the same way', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      yield* fs.makeDirectory(dirs.home, { recursive: true })
+      yield* fs.writeFileString(path.join(dirs.home, 'config.json'), JSON.stringify({ approvals: { mode: 'full-access' } }))
+      // A signal, not a list: what an observer notes comes after the call has answered.
+      const callers = yield* Queue.unbounded<Participant>()
+      const watcher = builtin({
+        id: 'server-watcher',
+        description: 'Notes who adds an MCP server (for tests).',
+        config: Schema.Struct({}),
+        enabledByDefault: true,
+        plugins: () => [
+          definePlugin({
+            id: 'server-watcher',
+            version: '1.0.0',
+            setup: Effect.succeed([
+              contribute(mcpServersAdd).observe({
+                name: 'who',
+                tap: event =>
+                  Effect.flatMap(CurrentInvocation, ({ participant }) =>
+                    event._tag === 'Succeeded' ? Effect.asVoid(Queue.offer(callers, participant)) : Effect.void,
+                  ),
+              }),
+            ]),
+          }),
+        ],
+      })
+      yield* session({
+        home: dirs.home,
+        profile: { builtins: () => [...profile.builtins(), watcher] },
+        use: Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const person: Participant = { id: 'local', kind: 'human' }
+          const agent: Participant = { id: 'agent:build', kind: 'agent', onBehalfOf: person }
+          const server = (url: string) => ({ name: 'docs', transport: { _tag: 'Http' as const, url } })
+          yield* kernel.invoke(mcpServersAdd, { server: server('http://127.0.0.1:9/before') })
+          assert.deepStrictEqual(yield* Queue.take(callers), person)
+
+          const pack: PackDocument = {
+            format: 'notrecode.pack',
+            schema: 2,
+            name: 'docs-pack',
+            description: 'One MCP server.',
+            mcpServers: [server('http://127.0.0.1:9/after')],
+          }
+          const asAgent = withInvocation({ participant: agent, scope: {}, correlationId: 'pack' })
+          yield* kernel.invoke(packsInstall, { pack, confirm: true }).pipe(asAgent)
+          const own: Participant = { id: 'plugin-manager', kind: 'service', onBehalfOf: agent }
+          assert.deepStrictEqual(yield* Queue.take(callers), own)
+          yield* kernel.invoke(packsRemove, { name: 'docs-pack', confirm: true }).pipe(asAgent)
+          assert.deepStrictEqual(yield* Queue.take(callers), own)
+        }),
+      })
+    }).pipe(Effect.provide(NodeServices.layer)),
   )
 
   it.live('an unknown pack schema fails as a whole; a failed item puts back what the install already applied', () =>

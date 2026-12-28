@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { allowPeerOperations, capabilitiesAccept, capabilitiesList, type HeldCapability } from '@notrecode/federation/contracts'
 import { contribute, type EachContribution } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
@@ -26,11 +27,13 @@ const announce = (options: { readonly resource: string; readonly host: string; r
         const kernel = yield* Kernel
         const profile = yield* options.profile
         const avatar = profile.avatar === null ? null : yield* kernel.invoke(participantsAvatar, { hash: profile.avatar.hash })
-        yield* kernel.invokeEncoded('peers.call', {
-          resource: options.resource,
-          operation: participantsAnnounce.id,
-          input: { resource: options.resource, name: profile.name, color: profile.color, avatar },
-        })
+        yield* Participants.asPartOf('participants')(
+          kernel.invokeEncoded('peers.call', {
+            resource: options.resource,
+            operation: participantsAnnounce.id,
+            input: { resource: options.resource, name: profile.name, color: profile.color, avatar },
+          }),
+        )
       }),
     )
     yield* Effect.annotateCurrentSpan({ host: options.host, outcome: Exit.isSuccess(outcome) ? 'accepted' : 'refused' })

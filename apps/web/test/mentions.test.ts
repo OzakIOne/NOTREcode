@@ -143,6 +143,26 @@ const answered = (input: { readonly files?: ReadonlyArray<string> } = {}) => [
 const sources = { threadId: 't1', now, sources: answered() }
 
 describe('the mentions the composer offers', () => {
+  it('keeps skills above matching files and limits suggestions to the configured menus', () => {
+    const rows = MentionRows.rank({
+      ...sources,
+      query: 'megac',
+      sources: [
+        { source: builtin.file, rows: ['megacook/SKILL.md'] },
+        { source: builtin.skill, rows: [{ name: 'megacook', description: '<b>Plan</b>' }] },
+      ],
+    })
+    assert.strictEqual(rows[0]?.target, 'megacook')
+    assert.isTrue(rows.some(row => row.kind === 'file'))
+    for (const menu of ['/', '@'] as const) {
+      assert.deepStrictEqual(MentionRows.sourcesOf([builtin.skill], menu), [builtin.skill])
+      for (const menus of ['/', '@', 'both', 'off'] as const) {
+        const source = { ...builtin.skill, menus }
+        assert.deepStrictEqual(MentionRows.sourcesOf([source], menu), menus === 'both' || menus === menu ? [source] : [])
+      }
+    }
+  })
+
   it("a bare @ offers DSH's sections: skills, threads, folders and files together, agents, backlog; never the thread it is typed in", () => {
     const rows = MentionRows.rank({ ...sources, query: '' })
     assert.deepStrictEqual(
@@ -277,9 +297,10 @@ describe('the mentions the composer offers', () => {
       MentionRows.commandRows({ query: '', threadId: '', commands, skills }).map(row => row.target),
       ['file', 'mcp-servers', 'review'],
     )
-    // A command leaves the draft without its `/query`; a skill writes its `/name` in front of the rest.
+    // A command leaves the draft without its `/query`; a skill writes its mention in front of the rest.
     assert.strictEqual(MentionRows.insert({ draft: '/pl', kind: 'command', token: '', target: 'plan' }), '')
-    assert.strictEqual(MentionRows.insert({ draft: 'fix it', kind: 'slash', token: '', target: 'review' }), '/review fix it')
+    assert.strictEqual(MentionRows.insert({ draft: '/rev', kind: 'slash', token: '', target: 'review' }), '@skill:review ')
+    assert.strictEqual(MentionRows.insert({ draft: 'fix it', kind: 'slash', token: '', target: 'review' }), '@skill:review fix it')
   })
 
   it('a typed kind lists that kind only, and a target nothing matches lists nothing', () => {

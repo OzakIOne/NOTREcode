@@ -2,9 +2,13 @@ import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { type DragPreview, type DropEdge, DragPreviews, dragPreviewRow } from '@notrecode/web-plugin/drag-preview'
+import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { grabHandle, gripGlyph } from '@notrecode/web-plugin/grip'
 import { switchControl } from '@notrecode/web-plugin/switch'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { AccountNames } from '../account-names.ts'
+import { MistralCredit } from '../mistral-credit.ts'
+import { QuotaLanes } from '../quota-lanes.ts'
 import { QuotaSummary } from '../quota-summary.ts'
 import type { AccountKind, AccountView, QuotaWindow } from '../contracts.ts'
 import { panelGlyphs } from './panel-styles.ts'
@@ -124,6 +128,19 @@ const styles = {
   // A count of units says more than a percent (`75% · 5,234 left`, `1,766 of 7,000 used`): it runs on into a column its group leaves empty.
   wide: css.class({ gridColumn: 'span 2', minWidth: 0, paneCompact: { gridColumn: 'auto' } }),
   none: css.class({ color: 'fg-subtle', fontSize: 'xs' }),
+  // A signed-out account's own line under its windows: how old they are, and the way to read them again.
+  signedOut: css.class({
+    order: 1,
+    gridColumn: '2 / -1',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 1,
+    minWidth: 0,
+    color: 'fg-muted',
+    fontSize: 'xs',
+    paneCompact: { gridColumn: '1 / -1' },
+  }),
   // The state and the tools keep the last two columns, however many windows the row fills before them.
   state: css.class({
     gridColumn: '-3',
@@ -202,11 +219,15 @@ interface ListInput<M> {
   readonly now: number
   readonly onOpen: (account: string) => M
   readonly onToggle: (account: string, enabled: boolean) => M
+  /** Let threads use one lane of an account shown as two cards, or keep them off it. */
+  readonly onLane: (account: string, lane: string, enabled: boolean) => M
   readonly onMenu: (account: string, at: { readonly x: number; readonly y: number }) => M
   /** Put `account` in front of `before` in its kind, or at the end when `before` is null: a drop. */
   readonly onPlace: (account: string, before: string | null) => M
   /** One place earlier or later in its kind: Alt+↑/↓. */
   readonly onStep: (account: string, direction: 'earlier' | 'later') => M
+  /** Sign in again: where the account's sign-in line is. */
+  readonly onSignIn: M
   /** The account a row drag carries, or empty. */
   readonly drag: DragPreview
   readonly onDrag: (account: string) => M
@@ -223,9 +244,36 @@ interface ListInput<M> {
 /** What a dragged row carries, per kind: a row drops only among the accounts of its own kind. */
 const dragTypeOf = (kind: AccountKind) => `application/x-notrecode-account-${kind}`
 
+/** One card of the list: an account, or one of its lanes when the person asked for a card each. */
+interface Card {
+  readonly view: AccountView
+  readonly lane: string | null
+}
+
+const cardsOf = (view: AccountView): ReadonlyArray<Card> =>
+  MistralCredit.bills(view.account) && view.account.cards === 'two'
+    ? QuotaLanes.declaredLanes(view.account).map(lane => ({ view: laneView(view, lane), lane }))
+    : [{ view, lane: null }]
+
+/** What one lane's card reads: its own windows, and a spend only when it is this lane's. */
+const laneView = (view: AccountView, lane: string): AccountView => {
+  if (view.quota === null) return view
+  const windows = view.quota.windows.filter(window => {
+    const lanes = QuotaLanes.lanesOf(window)
+    return lanes.length === 0 || lanes.some(gate => QuotaLanes.covers(gate, lane))
+  })
+  const { limitedRoutes, ...quota } = view.quota
+  const limited = (limitedRoutes ?? []).filter(gate => QuotaLanes.covers(gate, lane))
+  return { ...view, quota: { ...quota, windows, ...(limited.length === 0 ? {} : { limitedRoutes: limited }) } }
+}
+
+/** The lanes a person keeps threads off, by name: what a card for the whole account says beside its name. */
+const lanesOff = (account: AccountView['account']) =>
+  MistralCredit.bills(account) ? QuotaLanes.declaredLanes(account).filter(lane => MistralCredit.laneIsOff(account, lane)) : []
+
 const row = <M>(
   h: Html.Tags<M>,
-  view: AccountView,
+  { view, lane }: Card,
   peers: ReadonlyArray<AccountView>,
   columns: ReadonlyArray<QuotaWindow>,
   width: number,
@@ -233,24 +281,32 @@ const row = <M>(
 ) => {
   const account = view.account
   const dragType = dragTypeOf(account.kind)
+  const key = lane === null ? account.id : `${account.id}:${lane}`
+  const title = lane === null ? account.displayName : `${account.displayName} · ${QuotaLanes.laneName(lane)}`
+  // A lane of an account that is off is off with it: the switch turns the account on first.
+  const laneSwitch = account.enabled ? lane : null
+  const on = account.enabled && (lane === null || !MistralCredit.laneIsOff(account, lane))
   const at = peers.findIndex(peer => peer.account.id === account.id)
   const status = AccountParts.accountStatus(view)
   const windows = view.quota?.windows ?? []
   const plan = view.quota?.plan ?? view.auth?.plan
-  const meta = [plan === undefined ? null : AccountParts.planLabel(plan), status.identity].filter(part => part !== null).join(' · ')
+  const off = lane === null && account.enabled ? lanesOff(account).map(QuotaLanes.laneName) : []
+  const meta = [off.length === 0 ? null : `${off.join(' and ')} off`, plan === undefined ? null : AccountParts.planLabel(plan), status.identity]
+    .filter(part => part !== null)
+    .join(' · ')
   // What the row says beside its windows: only what is not already in them (a healthy account says nothing, and a spent
   // one whose column reads Spent does not say Limit reached again).
   const spentShown = windows.some(window => columns.some(column => column.id === window.id) && QuotaSummary.isSpent(window, input.now))
-  const stateWords = !account.enabled ? 'Off' : status.health === 'healthy' || (status.health === 'limited' && spentShown) ? '' : status.label
+  const stateWords = !on ? 'Off' : status.health === 'healthy' || (status.health === 'limited' && spentShown) ? '' : status.label
   const name = h.button
     .attr('type', 'button')
     .attr('data-account-open', account.id)
-    .attr('aria-label', `Open ${account.displayName}`)
+    .attr('aria-label', `Open ${title}`)
     .class(styles.open)
     .on('click', input.onOpen(account.id))
     .children(
       AccountParts.providerMark(h, { kind: account.kind, provider: account.provider, size: 'glyph', label: AccountNames.product(account) }),
-      h.span.class(styles.nameLine).children(h.span.class(styles.name).children(account.displayName), h.span.class(styles.meta).children(meta)),
+      h.span.class(styles.nameLine).children(h.span.class(styles.name).children(title), h.span.class(styles.meta).children(meta)),
     )
   // A signed-out account says so once, at the row's end; an account that read nothing else says why across its columns.
   const cells =
@@ -264,18 +320,50 @@ const row = <M>(
         ]
       : columns.map(column => {
           const window = windows.find(each => each.id === column.id)
+          // The other card holds this column: nothing is missing here.
+          if (window === undefined && lane !== null && !QuotaLanes.lanesOf(column).some(gate => QuotaLanes.covers(gate, lane)))
+            return h.span.key(column.id).attr('data-window-elsewhere', column.id)
           return window === undefined
-            ? h.span.key(column.id).class(styles.none).attr('data-dim', '').children('—')
+            ? h.span
+                .key(column.id)
+                .class(styles.none)
+                .attr('data-dim', '')
+                .attr('data-window-unreported', column.id)
+                .attr('data-tip', `${account.displayName}'s last reading names no ${QuotaWindowView.labelOf(column)} limit`)
+                .children('Not reported')
             : h.div
                 .key(column.id)
                 .class(columns.length === 1 && width > 1 && QuotaWindowView.unitsOf(window) !== undefined ? styles.wide : '')
                 .attr('data-dim', '')
-                .children(QuotaWindowView.cell(h, { window, now: input.now }))
+                .children(QuotaWindowView.cell(h, { maximums: account.maximums, window, now: input.now }))
         })
+  // A key has no sign-in to renew: its card in Settings names the secret instead.
+  const signedOut =
+    status.health !== 'down' || account.kind === 'api'
+      ? null
+      : h.div
+          .key('signed-out')
+          .class(styles.signedOut)
+          .children(
+            h.span
+              .attr('data-part', 'account-old-reading')
+              .children(
+                windows.length === 0 || view.quota?.checkedAt == null
+                  ? 'No quota reading yet'
+                  : `Old reading, from ${TextKit.age({ now: input.now, at: view.quota.checkedAt, style: 'detail' })}`,
+              ),
+            h.button
+              .attr('type', 'button')
+              .attr('data-sign-in-again', account.id)
+              .attr('aria-label', `Sign in to ${account.displayName} again`)
+              .class(buttonClasses.secondarySm)
+              .on('click', input.onSignIn)
+              .children('Sign in again'),
+          )
   const tip = (status.health === 'down' ? status.detail : undefined) ?? (stateWords === '' ? undefined : stateWords)
   const state = h.span
     .class(styles.state)
-    .attr('data-health', account.enabled ? status.health : 'off')
+    .attr('data-health', on ? status.health : 'off')
     .attr('data-part', 'account-state')
     .attr('data-tip', tip)
     .attr('role', stateWords === '' ? undefined : 'img')
@@ -283,15 +371,15 @@ const row = <M>(
     .children(stateWords)
   const tools = h.div.class(styles.tools).children(
     switchControl(h, {
-      id: `account-shown-${account.id}`,
-      label: account.enabled ? `Turn off ${account.displayName}` : `Turn on ${account.displayName}`,
-      checked: account.enabled,
-      onToggle: input.onToggle(account.id, !account.enabled),
+      id: `account-shown-${key}`,
+      label: `Turn ${on ? 'off' : 'on'} ${laneSwitch === null ? account.displayName : title}`,
+      checked: on,
+      onToggle: laneSwitch === null ? input.onToggle(account.id, !account.enabled) : input.onLane(account.id, laneSwitch, !on),
       showLabel: false,
       size: 'small',
     })
-      .attr('data-account-enable', account.id)
-      .attr('data-tip', account.enabled ? 'On · used for model routing' : 'Off · not used for model routing'),
+      .attr('data-account-enable', key)
+      .attr('data-tip', on ? 'On · used for model routing' : 'Off · not used for model routing'),
     h.button
       .attr('type', 'button')
       .attr('aria-label', 'Account actions')
@@ -302,10 +390,11 @@ const row = <M>(
       .children(h.span.class(panelGlyphs.more).attr('aria-hidden', 'true')),
   )
   return h.li
-    .key(account.id)
+    .key(key)
     .class(styles.rowGrid, styles.row, dragPreviewRow)
     .attr('data-account-row', account.id)
-    .attr('data-disabled', account.enabled ? undefined : '')
+    .attr('data-account-lane', lane ?? undefined)
+    .attr('data-disabled', on ? undefined : '')
     .attr('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown')
     .attr('data-dragging', DragPreviews.draggingAttr(input.drag, account.id))
     .attr('data-drop-edge', DragPreviews.dropEdgeAttr(input.drag, account.id))
@@ -343,7 +432,7 @@ const row = <M>(
       h.div
         .class(styles.windows)
         .attr('data-part', 'account-windows')
-        .children(...cells),
+        .children(...cells, signedOut),
       state,
       tools,
     )
@@ -381,7 +470,7 @@ const list = <M>(h: Html.Tags<M>, input: ListInput<M>) => {
                 ...columns.map(column => h.span.key(column.id).class(styles.headLabel).children(QuotaWindowView.labelOf(column))),
               ),
             input.providerRow(kind),
-            h.ul.class(styles.rows).children(...views.map(view => row(h, view, views, columns, width, input))),
+            h.ul.class(styles.rows).children(...views.flatMap(cardsOf).map(card => row(h, card, views, columns, width, input))),
           )
       }),
     )

@@ -3,7 +3,7 @@ import { type WireError } from '@notrecode/kernel/errors'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
-import { Effect, Schema } from 'effect'
+import { Context, Effect, Schema } from 'effect'
 
 /**
  * One second opinion, asked across a plugin boundary. `decide.ask` answers a yes-or-no question against written
@@ -29,8 +29,16 @@ export const decisionAskId = 'decide.ask'
 export const DecisionVerdict = Schema.Literals(['pass', 'fail'])
 export type DecisionVerdict = typeof DecisionVerdict.Type
 
+/** One in-process link per question. Never serialized or supplied by the person or agent reviewing an item. */
+export interface DecisionReview {
+  outcome: 'accepted' | 'overruled' | null
+}
+
+export const CurrentDecisionReview = Context.Reference<DecisionReview | undefined>('notrecode/CurrentDecisionReview', { defaultValue: () => undefined })
+
 /** The three fields one advice call carries: the seam's input, and nothing about the working thread. */
 export interface DecisionQuestion {
+  readonly caller?: string
   /** What must be decided, in one question a yes or a no answers. */
   readonly question: string
   /** The conditions a pass requires, each concrete and checkable. */

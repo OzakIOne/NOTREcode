@@ -4,6 +4,7 @@ import type { ChildProcessSpawner } from 'effect/process'
 import { ApprovalModes, type ApprovalMode } from '@notrecode/runtime-contracts/approvals'
 import type { ExternalEvent } from './events.ts'
 import type { ExternalProtocolId } from './ids.ts'
+import type { PresetToolPolicy } from '@notrecode/runtime-contracts/tool-policy'
 import type { TurnIsolation } from '@notrecode/runtime-contracts/turn-isolation'
 import type { ExternalAgentFailure } from './turn.ts'
 import type { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
@@ -56,6 +57,18 @@ export interface ReadingHold {
    * the CLI's own temporary files. Null when the CLI's own sandbox holds its commands.
    */
   readonly shell: { readonly program: string; readonly cliFolder: string } | null
+}
+
+/**
+ * The tool list a thread's agent preset holds a turn to (`PresetToolPolicy`, resolved by `agentPresets.resolve`): the CLI
+ * offers no tool outside it and refuses any call that is not on it, NOTREcode's own MCP tools excepted. Carries the
+ * preset's id so a refusal can name it.
+ */
+export interface ExternalToolList {
+  /** The preset that names the list. */
+  readonly preset: string
+  /** The preset's tool policy, as `agentPresets.resolve` answered it. */
+  readonly policy: PresetToolPolicy
 }
 
 /** What one turn tells a protocol when it builds the CLI's arguments. */
@@ -127,6 +140,11 @@ export interface ExternalProtocolArgs {
   readonly isolation?: TurnIsolation | null
   /** The thread only reads: the CLI starts so that nothing it runs can write, whatever its mode. Absent or null holds nothing. */
   readonly onlyReads?: ReadingHold | null
+  /**
+   * The tool list the thread's agent preset names (`ExternalToolList`): a protocol with `holdsToToolList` starts its CLI
+   * held to it. Absent or null when the preset names no list, and on an isolated turn without tools.
+   */
+  readonly toolList?: ExternalToolList | null | undefined
 }
 
 /** One call a CLI asks permission for on its own stdin protocol: the request to answer, and the row's call. */
@@ -286,6 +304,11 @@ export interface ExternalProtocol {
    * program, or in the CLI's sandbox. Absent: it cannot be held, and a turn of such a thread is refused.
    */
   readonly holdsToReading?: 'shell-program' | 'own-sandbox'
+  /**
+   * `args` holds this CLI to `ExternalProtocolArgs.toolList`: it offers no tool outside the list and refuses every call
+   * that is not on it, NOTREcode's own MCP tools excepted. Absent: a turn whose preset names a list is refused.
+   */
+  readonly holdsToToolList?: true
   /** A model label for usage when the CLI reports none. */
   readonly defaultModel: string
   /**

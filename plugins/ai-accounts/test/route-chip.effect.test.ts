@@ -50,6 +50,13 @@ const routes = Message.RoutesLoaded({
 })
 
 describe('the route chip', () => {
+  it('never pairs a Codex answer with a previous Claude account', () => {
+    const claude = { id: 'a', displayName: 'Claude Work', kind: 'claude', provider: null }
+    const codex = { ...claude, id: 'b', displayName: 'Codex Work', kind: 'codex' }
+    assert.isNull(Load.accountFor('codex', [claude]))
+    assert.deepStrictEqual(Load.accountFor('codex', [claude, codex]), codex)
+  })
+
   it.effect('names the account, the model and the effort the thread runs on', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(RouteChipNoDeps, {})
@@ -82,11 +89,25 @@ describe('the route chip', () => {
         .childEmit(Menu, 'route-menu', opened)
         .resolve(LoadRoutes, routes)
       s.expect(Locator.attr('data-route-row', '0')).toHaveAttribute('data-current', 'true')
+      s.expect(Locator.attr('data-row-effort', 'high')).toHaveText(/· high$/u)
       // Owner round 38: each model with the turns it ran, by range, so a switch reads "turns 1" then "turns 2–3, 5".
       s.expect(Locator.attr('data-route-row', '0')).toHaveText(/Mistral Vibe 1 · deepseek-v4-1-flash · highTurns 2–3, 5 · .*Now$/u)
       s.expect(Locator.attr('data-route-row', '1')).toHaveAttribute('data-current', 'false')
       s.expect(Locator.attr('data-route-row', '1')).toHaveText(/Claude Work · claude-opus-5-5Turn 1 · /u)
       s.childEmit(Menu, 'route-menu', picked(1)).emitted(IslandEvents.OpenPanel({ kind: 'ai-accounts', params: { account: 'claude-work' } }))
+    }),
+  )
+
+  it.effect('the same model can have two recorded efforts', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(RouteChipNoDeps, {})
+      const rows = routes.rows.flatMap(row => (row.effort === null ? [] : [row, { ...row, effort: 'low' }]))
+      s.subscription('answers', Message.Refreshed())
+        .resolve(Load, Message.Loaded({ thread: 't1', route: vibe }))
+        .childEmit(Menu, 'route-menu', opened)
+        .resolve(LoadRoutes, Message.RoutesLoaded({ rows }))
+      s.expect(Locator.attr('data-route-row', '0')).toHaveText(/flash · high/u)
+      s.expect(Locator.attr('data-route-row', '1')).toHaveText(/flash · low/u)
     }),
   )
 
@@ -152,6 +173,19 @@ describe('the route chip', () => {
       s.click(Locator.attr('data-route-sheet-trigger', '')).resolve(LoadRoutes, routes)
       s.fireDocument('keydown', { key: 'Escape' })
       s.expect(Locator.attr('data-route-sheet', '')).toBeAbsent()
+    }),
+  )
+
+  it.effect('a list nobody opened is not busy; an opened one is until its routes are read', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(RouteChipNoDeps, {})
+      s.subscription('answers', Message.Refreshed()).resolve(Load, Message.Loaded({ thread: 't1', route: null }))
+      s.expect(Locator.attr('aria-busy', 'true')).toBeAbsent()
+      s.childEmit(Menu, 'route-menu', opened)
+      s.expect(Locator.attr('aria-busy', 'true')).toExist()
+      s.expect(Locator.attr('aria-busy', 'true')).toHaveText('Reading the thread’s routes…')
+      s.resolve(LoadRoutes, routes)
+      s.expect(Locator.attr('aria-busy', 'true')).toBeAbsent()
     }),
   )
 

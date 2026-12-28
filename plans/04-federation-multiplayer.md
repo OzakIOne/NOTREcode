@@ -15,13 +15,49 @@
 
 Borrowed ideas (the user asked "mirror atproto? torrents? iroh?"):
 
-| Source     | Borrow                                                                          | Avoid                                                                                                      |
-| ---------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| ATProto    | portable identity separate from hosting; signed repos                           | `did:plc` as a hard dependency (it relies on a centrally operated directory); public-by-default data model |
-| Iroh       | QUIC peer connectivity, NAT traversal, relays, blobs, gossip                    | assuming it runs in browsers or Cloudflare Workers (no UDP there)                                          |
-| BitTorrent | content addressing, swarms, seeders/leechers for artifacts, resources and tasks | copying its protocol                                                                                       |
-| Git/JJ     | history, content-addressed snapshots                                            | —                                                                                                          |
-| Matrix     | federated rooms as a reference                                                  | room-wide state resolution for everything                                                                  |
+| Source     | Borrow                                                                          | Avoid                                                                                                                                                                                                                                                    |
+| ---------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ATProto    | portable identity separate from hosting; signed repos                           | `did:plc` as a hard dependency (it relies on a centrally operated directory); its public records for anything private; its private spaces for anything but an opt-in copy into the person's own space ([below](#atproto-what-it-is-good-for-2026-12-28)) |
+| Iroh       | QUIC peer connectivity, NAT traversal, relays, blobs, gossip                    | assuming it runs in browsers or Cloudflare Workers (no UDP there)                                                                                                                                                                                        |
+| BitTorrent | content addressing, swarms, seeders/leechers for artifacts, resources and tasks | copying its protocol                                                                                                                                                                                                                                     |
+| Git/JJ     | history, content-addressed snapshots                                            | —                                                                                                                                                                                                                                                        |
+| Matrix     | federated rooms as a reference                                                  | room-wide state resolution for everything                                                                                                                                                                                                                |
+
+### ATProto: what it is good for (2026-12-28)
+
+`PREFERRED` (research for owner ask `nh5twzyj`, one reduced council round of two seats; the owner has the next step on a
+card). This corrects the earlier reason "public by default": ATProto has had private, permissioned spaces in public beta
+since 2026-12-01. They control who may read, but they are not end-to-end encrypted: the host and every authorised app can
+read the content ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data)).
+
+**The rule for private data** (owner, 2026-12-28, ask `zfz5f1yj`: "just a way to have ownership of my own data in a cloud
+that i may own"). Threads, messages, memory and usage may go to ATProto only as a copy the person turns on, into their own
+personal space. It is off by default, and NOTREcode's own database stays the source. The page that turns it on says plainly
+who can read the copy:
+
+- **On a host the person runs**: they, whoever runs the machine or cloud account under it, and each app they authorise.
+- **On a hosted account**: the hosting company as well (Bluesky, for an account there).
+- **In a space shared with others**: every member and every member's host. A deletion asks them to delete, and nothing
+  proves they did. So private data is never copied into a shared space.
+
+Nothing is public without an opt-in, and `did:plc` is never a requirement.
+
+| Use                                                      | Verdict                   | Why                                                                                                                                                               |
+| -------------------------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plugin, pack and skill releases                          | Best use, not now         | A publisher name that survives a change of host, and a list anyone can rebuild. npm, git and self-hosted catalogs already allow publishing without our permission |
+| "This is also my ATProto account" beside a publisher     | Optional, with releases   | Our `did:key` signature stays the only proof; the account and the key must name each other, or a copied record passes as the original                             |
+| Withdrawal notices and reviews                           | Not on ATProto            | Notices go in our own catalog first (`^w7dn4kzr` in [marketplace-plan](work/marketplace-plan.md)); reviews stay rejected (D9)                                     |
+| Shared public pages                                      | No                        | Our own server can delete its copy and end a link                                                                                                                 |
+| Finding people or installations, sign-in for shared work | Opt-in extra at most      | Invitations and our own keys work with no third party                                                                                                             |
+| Small shared notes in a space                            | Look again after the beta | Hosts can read them; needs its own sync and conflict handling                                                                                                     |
+| Encrypted backup in a space                              | Not as the backup         | Object storage the person owns is simpler for a full backup, and key recovery is ours either way                                                                  |
+| Threads, messages, memory                                | Opt-in copy only          | Into the person's own space, under the rule above. Never the source, never a shared space: writers have no common order there, and a deletion cannot be checked   |
+| Usage                                                    | Opt-in copy only          | Same rule. It shows when a person works and what they spend, so a hosted account shows that to its host                                                           |
+| Presence and hand-over                                   | No                        | Needs a live connection; hosted accounts have write limits                                                                                                        |
+
+Evidence, checked 2026-12-28: a CMS plugin registry on ATProto (EmDash) listed 447 packages from 162 publishers. It publishes no
+install counts, so this shows that the shape works, not that ATProto attracts authors. Not verified: creating a space from
+an ordinary hosted account, and the hosts' rules on storing other apps' files.
 
 ## Identity and addressing (`OPEN`, recommendation below)
 
@@ -70,6 +106,14 @@ a person who is signed in there. A project an agent adds or clones there carries
 
 What a person decides in a thread works the same there (`DECIDED` 2026-12-26, the orchestrator's decision): they answer a
 question, approve or reject, stop a turn, run a plan and change the approval mode from here, and only a person does.
+
+**Choosing a machine under "Runs on" makes it ready** (`DECIDED`, the orchestrator's decision, 2026-12-26). A person picks
+any connected machine of the fleet. The click starts NOTREcode there over the connection the fleet already has, pairs it
+with a one-time code that nobody sees, and gives it no more rights than a pairing by hand. The machine itself refuses a
+caller that is not a person or that it has not joined, and this side refuses a machine that is not for threads or paused.
+Allowed hours stop agents and not the owner, who can start a thread there at any time (`DECIDED` 2026-12-26, owner). A cancel or a failed start leaves no server and no pairing; a server that already ran is never stopped.
+A message sent early waits on the open page only: with the page closed it is a draft again. How:
+[plugins/fleet/README.md](../plugins/fleet/README.md#starting-notrecode-on-a-machine).
 
 ## Consistency per resource (`PREFERRED`)
 

@@ -32,7 +32,7 @@ Pass `--help` to a command group to see its commands. An unknown command gets a 
 
 ## Agents and accounts you already have
 
-1. **Official CLIs, never extracted tokens.** Claude Code, Codex and OpenCode run through their own CLIs (Copilot and
+1. **Your subscriptions, never extracted tokens.** Claude Code, Codex and OpenCode run through their own CLIs (Copilot and
    Mistral Vibe too), next to NOTREcode's own agent loop. API keys work as well, stored as `secret:ALIAS` references.
 2. **Several accounts per provider.** Each turn picks an account, skips a signed-out or exhausted one and falls back
    when a quota refuses. The status bar shows what each account has left and when it resets.

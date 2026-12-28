@@ -120,3 +120,25 @@ Shared generated files (`distribution.json`, `apps/web/package.json`, `pnpm-lock
 - V4: two views keep independent layouts (two instances, change one); switch, park on disable, restore on enable, undo; authz refusal test per operation.
 - V5: apply with views off turns views off; export → import round trip.
 - V6/V7: desktop and phone screenshots (`NOTRECODE_SCREENSHOTS=1`); the four VP1 combinations; each plugin off boots.
+
+## Open work from the December 7 list
+
+- [ ] **NOT STARTED** Compare dshfiles' always-visible tools — queue C ^y7rbe45y
+- [ ] **NOT STARTED** The where/branch combobox: existing workspaces, local vs remote filter, last change date, author, description (r17.4) — no revision found; no plan row (§4) ⚠ ^v0qga43j
+- [ ] **NOT STARTED** Real provider logos everywhere a logo appears (r18.7) — no revision titled so; ⚠ maker marks exist (r3-C3); no plan row (§4) ^b6pk297c
+- [ ] **NOT STARTED** Launcher "Choose a view" tiles draggable onto the layout (r14.2) — ⚠ no revision found ^5bpm5tjc
+- [ ] **NOT STARTED** Settings › General: too much space around About (r36.6) — ⚠ no revision found ^1nqvtpn2
+- [ ] **PARTIAL** Settings search shows a disabled plugin's settings collapsed with Enable; a filter atop the section nav (r36.7, r36.8) — decided in `research/settings-r35-2026-12-06.md:55-57`; a section pick keeps the query (`stusxkpn`); the rest ⚠ unverified ^g76qqbzt
+- [ ] **NOT STARTED** A person can hide one band of the thread's line for good (Quiet), and a new failure or need of it still shows (VISION item 67, RM-8 of web-thread-ux.md): built once with tests on the unlanded bookmark `keep/bands-quiet`, left out because its row of checks made the opened box busier than the design the owner chose ^qy3tb4nd
+- [ ] **NOT STARTED** The web shell reads the layout through a contract in `runtime-contracts`, not from docklayout: 20 files of `apps/web/src/web` import it today — accepted debt, tooling/composition/README.md §The guards; large ^aycntr01
+- [ ] **NOT STARTED** A Workstreams board card shows its plan's name whole on Linux too — found 2026-12-25 landing the panel (WH41): on cachyos `work-panel.system.test.ts` is red at "no source label is cut" ("Highlighting" on four cards), on main `b43f0e77635d` as well (run fbf5a1c6099a923c), and green on m1; waits because it is older than that change and the cause is not proven (likely a wider font there); starts again with a look at `cardTop` in `plugins/workstream/src/ui/work.ts` on cachyos ^h7cardsr
+
+### Earlier decisions
+
+- OW1. A user-settable display name for panels and plugins — r28.4 (2026-12-05), VISION 10.126, `DECIDED` (owner ask)
+- OW5. Where/branch picker with workspaces, local/remote, last change — r17.4 (2026-12-04), VISION 10.130, `DECIDED` (owner ask)
+- OW6. Real provider logos everywhere (⚠ may be covered by maker marks) — r18.7 (2026-12-04), `DECIDED` (owner ask), check first
+- OW8. Disabled plugin's settings collapsed in search with Enable; section-nav filter — r36.7/8 (2026-12-06), decided in research/settings-r35, `DECIDED`
+- OW9. Enable flicker, About spacing, Tasks black flash, backlog item layout shift — r36.3, r36.6, r35.14, r28.13, `DECIDED` (bugs)
+- OW11. Launcher tiles draggable onto the layout — r14.2 (2026-12-04), `DECIDED` (⚠ may exist)
+- OQ4. Tab menu Add to left sidebar; settings content width; Discover lost pictures; image paths snapshotted into artifacts — `DECIDED` (owner, queue C)

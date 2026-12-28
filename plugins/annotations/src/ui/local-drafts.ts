@@ -61,6 +61,7 @@ const shown = (threadId: string, listed: ReadonlyArray<Annotation>, state: Draft
       index: last + at + 1,
       text: draft.text,
       comment: draft.comment,
+      ...(draft.attachments ? { attachments: draft.attachments } : {}),
       messageId: draft.messageId,
       path: '',
       startLine: 0,
@@ -203,10 +204,19 @@ const sendWords = (client: KernelClient['Service'], drafts: DraftAnnotations, ke
     const written: Effect.Effect<Parameters<typeof stepDraft>[1] | null, unknown> =
       serverId === null
         ? // The first key again on every try: an add whose answer was lost is not made twice.
-          client.invoke(annotationsAdd, { threadId, text, comment, messageId, idempotencyKey: key }).pipe(
-            Effect.map(answer => answer.annotations.find(annotation => DraftAnnotations.same(annotation.id, key))),
-            Effect.map(held => (held === undefined ? null : ({ type: 'added', id: held.id, comment: held.comment } as const))),
-          )
+          client
+            .invoke(annotationsAdd, {
+              threadId,
+              text,
+              comment,
+              messageId,
+              ...(draft.attachments ? { attachments: draft.attachments } : {}),
+              idempotencyKey: key,
+            })
+            .pipe(
+              Effect.map(answer => answer.annotations.find(annotation => DraftAnnotations.same(annotation.id, key))),
+              Effect.map(held => (held === undefined ? null : ({ type: 'added', id: held.id, comment: held.comment } as const))),
+            )
         : client.invoke(annotationsUpdate, { threadId, id: serverId, comment }).pipe(Effect.as({ type: 'updated', comment } as const))
     return written.pipe(
       Effect.catchCause(cause => {

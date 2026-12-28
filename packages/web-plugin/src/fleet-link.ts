@@ -11,6 +11,13 @@ import type { KernelClient } from './client.ts'
 export const FleetLink = Schema.Struct({ host: Schema.String, status: Schema.String, lastSeenAt: Schema.NullOr(Schema.Number), readAt: Schema.Number })
 export type FleetLink = typeof FleetLink.Type
 
+/** The paired machine an open fleet thread (`server:<name>/<id>`) lives on; `''` for a thread of this server. */
+export const fleetHostOf = (threadId: string): string => {
+  if (!threadId.startsWith('server:')) return ''
+  const slash = threadId.indexOf('/')
+  return slash === -1 ? '' : threadId.slice('server:'.length, slash)
+}
+
 /** One of a machine's models, as a picker names it. */
 interface FleetModel {
   readonly id: string
@@ -21,6 +28,7 @@ interface FleetModel {
  * comes back on its own, so `watch` re-reads it (the web-app plugin's own module, `@notrecode/paired-servers/fleet-link`).
  */
 interface FleetLinksView {
+  startProgress(host: string): Stream.Stream<string, never, KernelClient>
   watch(threadId: string): Stream.Stream<FleetLink | null, never, KernelClient>
   /** The machine stopped answering: its last dial failed, or its link dropped and is redialing. */
   down(link: FleetLink | null): link is FleetLink
@@ -45,7 +53,12 @@ export interface FleetLinkView {
 }
 
 const empty: FleetLinkView = {
-  links: { watch: () => Stream.empty, down: (link): link is FleetLink => link !== null, sentence: link => `${link.host} is offline` },
+  links: {
+    startProgress: () => Stream.empty,
+    watch: () => Stream.empty,
+    down: (link): link is FleetLink => link !== null,
+    sentence: link => `${link.host} is offline`,
+  },
   catalog: {
     agents: () => Effect.succeed([]),
     models: () => Effect.succeed([]),

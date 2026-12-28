@@ -1,3 +1,4 @@
+import { DraftQuestions } from './draft-questions.ts'
 /**
  * The thread composer's field: a plain-text editor whose picked references are atomic inline nodes, as DSH's composer
  * draws them (`@dshfiles/rich-composer`'s Lexical editor and its `ReferenceChipNode`, MIT): accent text with an icon, the
@@ -284,6 +285,7 @@ export class ComposerEditor extends HTMLElement {
    */
   set sentDrafts(sent: SentDrafts) {
     const front = inFront(sent, this.#gone).join('')
+    if (sent.count !== this.#gone) DraftQuestions.reset(this)
     this.#gone = sent.count
     const value = this.value
     if (front !== '' && value !== front && value.startsWith(front)) this.#dropSent(front, value.slice(front.length))
@@ -382,6 +384,16 @@ export class ComposerEditor extends HTMLElement {
     globalThis.getSelection()?.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset)
   }
 
+  /** A paint range in draft offsets, independent of the person's selection and the width of mention chips. */
+  draftRange(start: number, end: number): Range {
+    const from = this.#pointAt(start)
+    const to = this.#pointAt(end)
+    const range = this.ownerDocument.createRange()
+    range.setStart(from.node, from.offset)
+    range.setEnd(to.node, to.offset)
+    return range
+  }
+
   set draftCaret(caret: typeof DraftCaret.Type | null) {
     if (caret !== null && caret.value === this.value) this.setSelectionRange(caret.offset, caret.offset)
   }
@@ -444,7 +456,9 @@ export class ComposerEditor extends HTMLElement {
   }
 
   #markEmpty() {
-    this.dataset.empty = this.value === '' ? 'true' : 'false'
+    const empty = this.value === ''
+    if (empty) DraftQuestions.reset(this)
+    this.dataset.empty = empty ? 'true' : 'false'
   }
 
   #faces(value: string, kept: ReadonlySet<string>, typingAt: number): ReadonlyArray<ReferenceFace> {

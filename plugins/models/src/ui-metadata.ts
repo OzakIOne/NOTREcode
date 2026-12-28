@@ -31,6 +31,16 @@ export const modelPicker = {
   source: { _tag: 'Island', module: '@notrecode/models/ui/picker' },
 } satisfies UiContribution
 
+export const sharedDefaultsControl = {
+  _tag: 'SettingControl',
+  plugin: 'models',
+  id: 'models.shared-defaults',
+  kind: 'model-groups',
+  title: 'Shared defaults',
+  requires: ['models.list'],
+  source: { _tag: 'Island', module: '@notrecode/models/ui/defaults' },
+} satisfies UiContribution
+
 const efforts = [...reasoningEfforts, 'default'] as const
 
 /**

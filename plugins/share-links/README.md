@@ -140,37 +140,11 @@ one line at 390 px. The server keeps each invitation's link, so Share copies it 
 
 ## Tests
 
-`pnpm exec vitest run plugins/share-links/test` — a live link renders a message sent after creation, a snapshot does not;
-`sk-proj-…`/`/Users/someone` become `[REDACTED:api-key]`/`~/x`, a `ToolResult` and an `AttachmentRef` never appear, a
-`<script>` title is escaped; revoke → 404 with the unknown token's exact body and `list` showing `revokedAt`; expiry through
-`TestClock`; passphrase 401/401/303 + grant/200, a grant bound to one link, and the sixth wrong passphrase a 429;
-`views` counting opens but not refreshes; `list` never carrying the token; `revoke` without `confirm` an `InvalidInput`.
+`pnpm exec vitest run plugins/share-links/test`
 
-`pnpm exec vitest run --project system packages/runtime/test/share-links-route.system.test.ts` — the mounted route: 200 with
-the exact CSP and the other five headers, no `<script>`, the redacted body; revoke → 404; an unknown token → the same 404
-body and headers; `PUT` → 405; with the plugin off, the same 404 page.
+`pnpm exec vitest run --project system packages/runtime/test/share-links-route.system.test.ts`
 
-`pnpm exec vitest run apps/cli/test/share-links.test.ts` — `plugins enable share-links`, `threads new`, `threads send`,
-`share-links create`, `list`, `revoke --yes`, `list` (empty) and `list --all`, asserting the token never appears in a list.
-
-Every security test was run with its guard removed first, so it is known to fail without it (2026-11-26, this workspace):
-
-| Guard removed                               | Test that failed                                      |
-| ------------------------------------------- | ----------------------------------------------------- |
-| token stored raw instead of its SHA-256 hex | `the row stores only the token's SHA-256 hex`         |
-| `redact` returning its input                | renders text only                                     |
-| every part serialized instead of dropped    | renders text only                                     |
-| `escapeHtml` returning its input            | renders text only                                     |
-| `revokedAt` not checked                     | revoking turns the link off at once                   |
-| `expiresAt` not checked                     | an expired link is a 404                              |
-| the passphrase requirement bypassed         | a protected link asks for its passphrase              |
-| a grant accepted for another link           | a protected link asks for its passphrase              |
-| the wrong-passphrase limiter disabled       | the sixth wrong passphrase within 15 minutes is a 429 |
-| the per-client view limiter disabled        | a client over the per-minute view limit is refused    |
-| a refresh counted as a view                 | views count opens, not the live page's refreshes      |
-| a snapshot read live instead of frozen      | a live link renders a message sent after creation     |
-| `confirm` made optional on revoke           | revoking turns the link off at once                   |
-| the CSP header removed                      | `GET /share/<token>` (system test)                    |
+`pnpm exec vitest run apps/cli/test/share-links.test.ts`
 
 ## Proof
 

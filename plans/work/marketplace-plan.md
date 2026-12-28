@@ -1,3 +1,11 @@
+---
+work: plan
+id: v4cwa4ra
+workstream: rcjhw814
+short: Market
+audience: internal
+---
+
 # Marketplace, onboarding and publishing
 
 Owner round 28 item 5. Research: [research/marketplace-2026-12-05.md](../../research/marketplace-2026-12-05.md).
@@ -22,6 +30,7 @@ Status tags as in [plans/README.md](../README.md). Rows marked `OPEN` wait for t
 | D13 | Discover's details page goes back with an icon arrow at the start of its title row (App Store, Raycast store), not a text button; the MCP popover's "Mentioned in draft" ordering is deferred (plans/31). Lead for the owner, 2026-12-06. | `DECIDED` |
 | D15 | The catalog document is versioned: version 1 (`{ version, plugins }`) stays readable, version 2 adds `packs` and a release's `path` (a plugin inside a repository subdirectory). `plugins.publish --write` always writes version 2, keeps a file's packs, and records the path so the install takes it. An unknown version is a source row that says so, never a failed page. Owner ask 2026-12-13, built with growing the registry in a follow-up; `plans/work/registries.md` S6 records it. | DECIDED |
 | D14 | Discover reads 1..N catalog sources, and anyone can host one (a git repository or any URL). `plugins.builtin.plugin-manager.config.catalog.sources: [{ url, name? }]` replaces `catalog.url` with no alias; the default is `[{ url: <the NOTREcode repository's notrecode.catalog.json>, name: 'notrecode' }]`. A source is an https URL, `github:owner/repo[#ref][:path]` (read as `raw.githubusercontent.com/owner/repo/<ref, default HEAD>/<path, default notrecode.catalog.json>`), or plain http on this machine only. `plugins.catalog` fetches every source at most 4 at a time, caches each under `<home>/cache/plugin-index/<hash of url>.json` (same 6 h), and merges them: on an id clash the first source in the list wins and the later ones report the id in `shadowed`; every entry carries `listedBy`; `plugins.catalog` answers `sources` (one status row per source: name, url, state, last good fetch, releases, shadowed, detail) instead of `catalog`, and a source that is down or not a catalog is one row, never a failed query. `plugins.catalog.sources` (query), `plugins.catalog.addSource` and `plugins.catalog.removeSource` (writes, only when the user asked) manage the list on every channel (`notre plugins catalog sources`, `add-source`, `remove-source`). Web Discover names a card's catalog when there are two or more, and its filter column ends with a Catalogs group (rows with state, count and remove; an address field that adds; JetBrains' Manage Plugin Repositories, Homebrew taps). Owner 2026-12-13. | DECIDED   |
+| D16 | A catalog can say that a plugin, a pack or one version of it was withdrawn, with a reason. New installs are blocked, an installation that has it gets a clear warning with one press to turn it off, and it is never turned off by itself. Orchestrator, 2026-12-28, from the research for ask `nh5twzyj`; the owner may veto. Not built (`^w7dn4kzr`). | DECIDED |
 
 ## Chunks
 
@@ -38,3 +47,25 @@ Status tags as in [plans/README.md](../README.md). Rows marked `OPEN` wait for t
 | M9    | Several catalog sources (D14): `catalog.sources`, per-source fetch and cache, first-wins merge with shadowed ids, `plugins.catalog.sources` / `addSource` / `removeSource`, Discover's card catalog name and Catalogs group | `plugins/plugin-manager/test/catalog-sources.test.ts`, `apps/web/test/discover.test.ts`, `plugins/plugin-manager/artifacts/plugins-catalog-sources.txt`, `apps/web/artifacts/discover-sources-*` | landed |
 
 Resume here: M1–M5 and M7–M9 landed; next the rest of M6 (theme and ⌘K steps). D7, D8, D11 and D12 are decided (2026-12-05).
+
+## Open work from the December 7 list
+
+- [ ] **PARTIAL** Discover: Core filter and every badge as a filter, URL filters rehydrate on return, the whole card is the link (r34.3, r34.6, r34.7) — research decided them (`research/discover-store-2026-12-06.md:38-46`); counted filters, grid/list/grouped and the Undo toast landed (`xomuvumm`, `trktvruo`, `lqnwlwwn`); these three ⚠ unverified — filters as a column `5c3012ded0`, URL state `7ef2952c2d`; the Core filter and badge filters are still open ^ppnm3fwh
+- [ ] **NOT STARTED** Enabling a plugin flickers "Turning on…" → "Turn on" before settling (r36.3) — ⚠ no revision found ^80t018fk
+- [ ] **PARTIAL** Registry sources and the private repositories row — queue C; the sources landed (`4bb6441573`, `a455ecc6e3`), ⚠ nobody checked the private repositories half ^zad1qawz
+- [ ] **PARTIAL** Marketplace M5, M7, M8, M6 — public index with signature badge landed (`sswxmnyy`); `notre plugins discover` on the catalog, recommended plugins as M8, theme and ⌘K steps open — public index and signature badge `7ef2952c2d`, Discover reads `plugins.catalog` (`plugins/plugin-manager/src/cli/discover.ts`), recommended rows (`plugins.recommended`); the theme and ⌘K steps are open ^c6mg82d4
+
+- [ ] **NOT STARTED** Withdrawal notices in our own catalog (D16), found with ask `nh5twzyj`. Waits because the orchestrator asked for it to be built later ("it is built later, not now", 2026-12-28); their mail starts it ^w7dn4kzr
+  - Shape: an optional `withdrawn` list in the version 2 document, `{ kind, id, version?, reason, since }`. It is separate from `plugins`, because a catalog lists one version per plugin and the notice must outlive the entry it is about. No `version` means every version.
+  - Who may say so: only the catalog a plugin was installed from. The lockfile does not record that today, so the install writes it down. Another catalog cannot withdraw it.
+  - Blocked: `plugins.install`, `packs.install` and `plugins.update` refuse before anything is placed or activated, on every channel, with the reason and the next step. The same version from the same source is refused when its address is typed by hand.
+  - Untouched: an installed copy keeps running, also after a restart, until a person turns it off.
+  - Fresh enough: today the catalog is read only when someone asks for it. A running installation reads it again when its copy is older than `catalog.maxAgeHours`. With no network the last copy counts, and the warning names its age.
+  - Taken back: removing the notice ends the warning and the block at the next read.
+  - Red tests to write first, new files: `plugins/plugin-manager/test/withdrawn-install.test.ts` ("a withdrawn version is refused before anything is written, by id and by address", "another version installs", "an update to a withdrawn version is refused and the old one stays", "a withdrawn pack is refused"), `withdrawn-installed.test.ts` ("an installed plugin that is withdrawn keeps running, also after a restart, and says why it was withdrawn", "one call turns it off", "a notice taken back ends the warning"), `withdrawn-sources.test.ts` ("a second catalog cannot withdraw what the first one installed", "a malformed notice costs that notice, not the catalog", "a stale copy is read again with no page open", "offline, the last copy still warns and names its age"), `withdrawn-ui.effect.test.ts` ("Discover shows Withdrawn and the reason in place of Install", "the installed plugin's row warns and offers one press to turn it off") and `apps/cli/test/plugins-withdrawn.test.ts` ("the list and a refused install name the reason and the next command").
+  - Follow: 824634f75131 (staging before placement in `plugins.install`, thread e6bb9066, which has no notice planned) if it has landed; check before placement. Ends with pictures of Discover and the installed list, desktop and phone, for the owner's review.
+- [ ] **NOT STARTED** The install command `notre plugins discover` suggests leaves out `--path` for a plugin in a subfolder (`plugins/plugin-manager/src/cli/discover.ts:78`), so the one for `scratchpad` probably fails. Read in the code on 2026-12-28, not run. Found with ask `nh5twzyj` and outside its scope; the next change to that file takes it. Red test: `apps/cli/test/plugins.test.ts`, "the suggested install command names the plugin's folder" ^ab3kq9mt
+
+### Earlier decisions
+
+- OW7. Discover Core filter, URL rehydrate, whole-card link — r34.3/6/7 (2026-12-06), decided in research/discover-store, `DECIDED`

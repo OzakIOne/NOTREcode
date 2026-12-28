@@ -1,11 +1,14 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { type AgentInfo, agentRun, agentsGet } from '@notrecode/agent-loop'
+import { type AgentInfo, agentRun, agentsGet, agentSteer } from '@notrecode/agent-loop'
 import { agentExternalAccount } from '@notrecode/agent-runtime-contracts/accounts'
 import type { AccountChoice } from '@notrecode/runtime-contracts/account-choice'
 import { contribute } from '@notrecode/kernel/contribution'
+import { localParticipant, withInvocation } from '@notrecode/kernel/invocation'
+import { runsGet } from '@notrecode/runs'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { runsRecord } from '@notrecode/runs/contracts'
 import { messagesSend, ModelChanges, threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, Ref, Schema } from 'effect'
 import { sessionMarkerKind } from '@notrecode/agent-runtime-contracts/ids'
@@ -200,6 +203,36 @@ describe('a CLI turn that carries an agent', () => {
   )
 
   it.live(
+    'mail queued behind a named route keeps its account when the turn ends',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const asked = yield* Ref.make<ReadonlyArray<Asked>>([])
+        yield* session(
+          { ...dirs, mode: 'claude', plugins: [threadSettings(), accountsAsked(asked)] },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const thread = yield* kernel.invoke(threadsCreate, { title: 'mail' })
+            yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'go' }] })
+            const route = { model: 'claude-code/claude-opus-5-5', account: 'spare', effort: null }
+            const first = yield* kernel.invoke(agentRun, { threadId: thread.id, route, wait: true })
+            const second = yield* kernel.invoke(agentSteer, { runId: first.runId, text: 'follow up' }).pipe(
+              withInvocation({
+                participant: { id: 'mail:sender', kind: 'automation', onBehalfOf: localParticipant },
+                scope: { thread: thread.id },
+                correlationId: 'mail',
+              }),
+            )
+            const run = yield* kernel.invoke(runsGet, { runId: second.runId })
+            assert.containsSubset(run.input, { account: 'spare', model: route.model })
+          }),
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    // The scratch server boots and starts two CLI turns.
+    30_000,
+  )
+
+  it.live(
     'an account a call named holds for that turn only; one a person picked holds for every later turn',
     () =>
       Effect.gen(function* () {
@@ -262,7 +295,16 @@ describe('a CLI turn that carries an agent', () => {
                 Ref.update(asked, all => [
                   ...all,
                   { ...(requiredAccount === undefined ? {} : { requiredAccount }), ...(warmAccount === undefined ? {} : { warmAccount }) },
-                ]).pipe(Effect.as({ account: 'spare', environment: {} })),
+                ]).pipe(
+                  Effect.as({
+                    account: 'spare',
+                    environment: {},
+                    pick:
+                      warmAccount === undefined
+                        ? { by: 'ranked' as const, strategy: 'priority', skipped: [{ account: 'work', reason: 'signed out: run its login' }] }
+                        : { by: 'warm' as const, strategy: null, skipped: [] },
+                  }),
+                ),
             }),
           ]),
         })
@@ -273,13 +315,24 @@ describe('a CLI turn that carries an agent', () => {
             const kept = { model: 'claude-code/claude-sonnet-4-5', account: 'spare', effort: null }
             for (const route of [null, kept]) {
               yield* Ref.set(asked, [])
+              const picks: Array<Schema.Json | undefined> = []
               const thread = yield* kernel.invoke(threadsCreate, { title: 'warm' })
               if (route !== null) yield* kernel.invoke(configSet, { key: 'agent-loop.modelRoute', value: route, scope: 'thread', thread: thread.id })
               for (const text of ['cache-call:2/0/40000', 'cache-call:2/40000/500']) {
                 yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text }] })
                 const turn = yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true })
                 assert.strictEqual(turn.state, 'completed')
+                const record = yield* kernel.invoke(runsRecord, { runId: turn.runId })
+                picks.push(record.entries.find(entry => entry.name === 'account-pick')?.data)
               }
+              assert.deepStrictEqual(
+                picks,
+                [
+                  { account: 'spare', from: null, by: 'ranked', strategy: 'priority', skipped: [{ account: 'work', reason: 'signed out: run its login' }] },
+                  { account: 'spare', from: 'spare', by: 'warm', strategy: null, skipped: [] },
+                ],
+                'each run keeps why it ran as its account',
+              )
               assert.deepStrictEqual(yield* Ref.get(asked), [{}, { warmAccount: 'spare' }], route === null ? 'no route' : 'an account nobody picked')
             }
           }),

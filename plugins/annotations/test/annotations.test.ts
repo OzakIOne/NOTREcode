@@ -21,10 +21,25 @@ import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import type { ModelRequest } from '@notrecode/models/contracts'
 import { Message, messagesList, messagesSend, messagesWatch, Quotes, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
+import { QuoteFiles } from '@notrecode/threads/contracts/quote-files'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { Deferred, Effect, Fiber, FileSystem, Path, Queue, Schema, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { scratch, session } from './harness.ts'
+
+/**
+ * Waits for the turn `annotations.send` started, whether it still runs or has already ended: once it has ended, a second
+ * `agent.run` has nothing to run. The agent's answer must be there either way.
+ */
+const sentTurnEnded = Effect.fn('sentTurnEnded')(function* (threadId: string) {
+  const kernel = yield* Kernel
+  yield* kernel.invoke(agentRun, { threadId, wait: true }).pipe(Effect.catchTag('NothingToRun', () => Effect.void))
+  const { messages } = yield* kernel.invoke(messagesList, { thread: threadId })
+  assert.isTrue(
+    messages.some(message => message.author.kind === 'agent'),
+    'the turn the send started answered',
+  )
+})
 
 /**
  * Annotations end to end on the runtime a release boots: drafts are one person's on one thread, the next message that
@@ -162,7 +177,16 @@ describe('annotations', () => {
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const thread = yield* kernel.invoke(threadsCreate, { title: 'Plan' })
-          yield* kernel.invoke(annotationsAdd, { threadId: thread.id, text: 'We retry three times.', comment: 'Make it configurable', messageId: 'm7' })
+          const related = yield* kernel.invoke(threadsCreate, { title: 'Retry policy reference' })
+          const comment = `Make it configurable @thread:${related.id}`
+          const file = { _tag: 'AttachmentRef', uri: 'artifact:trace', mediaType: 'text/plain', name: 'trace.txt' } as const
+          yield* kernel.invoke(annotationsAdd, {
+            threadId: thread.id,
+            text: 'We retry three times.',
+            comment,
+            messageId: 'm7',
+            attachments: [file],
+          })
           const added = yield* kernel.invoke(annotationsAdd, { threadId: thread.id, text: 'Ship on Friday' })
           const annotations = added.annotations.map(annotation => annotation.id)
 
@@ -170,9 +194,14 @@ describe('annotations', () => {
           const other = yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'hi' }], annotations }).pipe(as('bob'))
           assert.lengthOf(Quotes.of(other.parts), 0)
 
+          assert.notDeepInclude(other.parts, file)
           const sent = yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'See my notes' }], annotations })
+          assert.deepStrictEqual(
+            sent.parts.filter(part => part._tag === 'AttachmentRef'),
+            [file],
+          )
           assert.deepStrictEqual(Quotes.of(sent.parts), [
-            { text: 'We retry three times.', comment: 'Make it configurable', messageId: 'm7' },
+            { text: 'We retry three times.', comment, messageId: 'm7', fileUris: [file.uri] },
             { text: 'Ship on Friday', comment: '', messageId: '' },
           ])
           assert.lengthOf((yield* kernel.invoke(annotationsList, { threadId: thread.id })).annotations, 0, 'sent drafts are settled')
@@ -183,7 +212,9 @@ describe('annotations', () => {
           const prompt = JSON.stringify(requests[0]?.messages ?? [])
           assert.include(prompt, 'See my notes')
           assert.include(prompt, '> We retry three times.')
-          assert.include(prompt, 'Comment: Make it configurable')
+          assert.include(prompt, `Comment: ${comment}`)
+          assert.include(prompt, 'Retry policy reference')
+          assert.include(prompt, '[attached trace.txt (text/plain)]')
           assert.include(prompt, '> Ship on Friday')
         }),
       )
@@ -331,7 +362,7 @@ describe('annotations', () => {
           ])
 
           // Send started the turn there; it ends before the context is read, so the scratch home is idle at the end.
-          yield* kernel.invoke(agentRun, { threadId: fixes.id, wait: true })
+          yield* sentTurnEnded(fixes.id)
           const prompt = JSON.stringify(yield* kernel.invoke(agentContext, { threadId: fixes.id }))
           assert.include(prompt, 'src/upload.ts:4-5')
           assert.include(prompt, 'for (let attempt = 0; attempt < 3; attempt++)')
@@ -342,7 +373,7 @@ describe('annotations', () => {
           yield* kernel.invoke(annotationsAdd, { threadId: review.id, text: 'throw', comment: 'Say why', path: 'src/upload.ts', startLine: 12 })
           const fresh = yield* kernel.invoke(annotationsSend, { threadId: review.id, to: 'new', text: 'Please fix' })
           // Its turn started with the send; wait for it so the scratch home is idle when the test ends.
-          yield* kernel.invoke(agentRun, { threadId: fresh.threadId, wait: true })
+          yield* sentTurnEnded(fresh.threadId)
           assert.notInclude([review.id, fixes.id], fresh.threadId)
           assert.strictEqual((yield* kernel.invoke(threadsGet, { thread: fresh.threadId })).title, 'Comments on src/upload.ts')
           const posted = (yield* kernel.invoke(messagesList, { thread: fresh.threadId })).messages[0]
@@ -652,6 +683,10 @@ describe('annotations', () => {
           const drafts = () => Effect.map(kernel.invoke(annotationsList, { threadId: thread.id }), found => found.annotations.map(each => each.text))
 
           // Owner 2026-12-11: the queue row showed the words while the composer kept the 4 annotations. One truth: the row.
+          const upload = { _tag: 'AttachmentRef', uri: 'artifact:notes', mediaType: 'text/plain' } as const
+          const first = (yield* kernel.invoke(annotationsList, { threadId: thread.id })).annotations[0]?.id ?? ''
+          yield* kernel.invoke(annotationsUpdate, { threadId: thread.id, id: first, comment: 'why?', attachments: [upload] })
+          yield* kernel.invoke(annotationsUpdate, { threadId: thread.id, id: first, comment: 'why not a lock?' })
           const listed = () => Effect.map(kernel.invoke(annotationsList, { threadId: thread.id }), found => found.annotations.map(each => each.id))
           const unlisted = yield* kernel.invoke(agentQueueAdd, { threadId: thread.id, text: 'an agent queues this' })
           assert.lengthOf(Quotes.of(unlisted.queued.attachments), 0, 'a queued message that lists no draft carries none')
@@ -663,10 +698,20 @@ describe('annotations', () => {
           )
           assert.deepStrictEqual(yield* drafts(), [], 'the composer has none left once the queue answered')
           // Taken out (Remove, or Edit back into the composer): the drafts come back.
-          yield* kernel.invoke(agentQueueRemove, { threadId: thread.id, id: queued.queued?.id ?? '' })
+          const removed = yield* kernel.invoke(agentQueueRemove, { threadId: thread.id, id: queued.queued?.id ?? '' })
+          assert.deepStrictEqual(QuoteFiles.queued(queued.queued.attachments, undefined, 'Edit'), [upload])
+          assert.deepStrictEqual(QuoteFiles.queued(queued.queued.attachments, 0, 'Remove'), [upload])
+          assert.strictEqual(removed.restoredQuotes, 2)
+          assert.deepStrictEqual(QuoteFiles.queued(queued.queued.attachments, removed.restoredQuotes, 'Edit'), [])
+          assert.deepStrictEqual(QuoteFiles.queued([upload, ...queued.queued.attachments], 1, 'Remove'), [])
           assert.deepStrictEqual(yield* drafts(), ['Use a queue', 'Ship on Friday'])
           const again = yield* kernel.invoke(agentQueueAdd, { threadId: thread.id, text: 'look at these', annotations: yield* listed() })
           assert.lengthOf(Quotes.of(again.queued?.attachments ?? []), 2)
+          assert.deepStrictEqual(
+            again.queued.attachments.filter(part => part._tag === 'AttachmentRef'),
+            [upload],
+          )
+          assert.deepStrictEqual(QuoteFiles.split(again.queued.attachments).remaining, [])
 
           // The queued message's turn answers once the running one completed.
           const answered = yield* Effect.forkChild(

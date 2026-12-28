@@ -175,32 +175,7 @@ fold under one "N ended" line. Ports opened outside the process supervisor are n
 
 ## Tests
 
-`pnpm exec vitest run plugins/portals/test/portals.test.ts` — a real loopback listener and a real SQLite file, no mocks:
-
-1. open probes the port and records the default 8 hour TTL;
-2. a closed port is `not-listening`;
-3. a reserved port is `reserved` (never notrecode's own server);
-4. `TestClock` past `expiresAt` makes `connect` `expired`, and `list` marks it;
-5. `close` without `confirm: true` is an `InvalidInput`, and closing twice is idempotent;
-6. a participant without a members grant is `forbidden`;
-7. with members off, a non-owner is `members-off`;
-8. a reader without `manage` sees no `port`/`process` in `list`;
-9. `extend` moves the expiry forward within `maxTtlSeconds`;
-10. `extend` past `maxTtlSeconds` is `ApprovalRequired`, then reaches the requested lifetime with the issuer's grant;
-11. an agent acting for a manager opens, an agent acting for a reader does not.
-
-Each guard was removed once to prove its test can fail (2026-11-26, this workspace):
-
-| Guard removed                         | Test that failed                                    |
-| ------------------------------------- | --------------------------------------------------- |
-| the TCP probe                         | a closed port is `not-listening`                    |
-| the `reservedPorts` check             | a reserved port is `reserved`                       |
-| the `expiresAt` check                 | `connect` after `TestClock` is `expired`            |
-| the `threads.access` right check      | a participant without a grant is `forbidden`        |
-| the members-off fallback              | a non-owner with members off is `members-off`       |
-| `port`/`process` stripped for readers | a reader without `manage` sees no port              |
-| the `maxTtlSeconds` admit guard       | `extend` past `maxTtlSeconds` is `ApprovalRequired` |
-| the close/expiry tunnel stop          | `portals.close` stops the tunnel process            |
+`pnpm exec vitest run plugins/portals/test/portals.test.ts`
 
 ## What is not built here
 

@@ -1,4 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
+import { Option } from 'effect'
 import { RunningWork } from '../src/ui/running-work.ts'
 
 const threadId = 't1'
@@ -119,6 +120,16 @@ describe('what a thread waits on', () => {
         RunningWork.of(each).map(item => item.id),
         ['host:test:vitest', 'job:job-1', 'job:job-3', 'run:tests-1'],
       )
+  })
+
+  it('reads a process whose command its reader does not see', () => {
+    const row = { name: 'web', command: '[redacted:arguments]', status: 'running', startedAt: 1_000, terminal: false, pid: 100 }
+    const read = Option.getOrThrow(RunningWork.decodeProcesses([{ ...row, cwd: '', env: {}, log: '' }]))
+    assert.deepStrictEqual(read, [row])
+    assert.deepStrictEqual(
+      RunningWork.of({ ...input, processes: read, hostProcesses: [] }).map(item => item.id),
+      ['job:job-1', 'job:job-3', 'run:tests-1'],
+    )
   })
 
   it('drops a host test runner a thread’s own process already names', () => {

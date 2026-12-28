@@ -73,6 +73,4 @@ Design choices behind it:
 
 ## Tests
 
-`pnpm exec vitest run plugins/themes/test`: every theme decodes as a contribution, every text role of every scheme of
-every theme keeps 4.5:1 (rings and field edges 3:1), every decoration is one of this package's exports, and every scene
-is one self-contained SVG with a resting picture.
+`pnpm exec vitest run plugins/themes/test`

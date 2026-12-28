@@ -12,6 +12,7 @@ const requestOf = (request: ApprovalRequestInput, now: number): ApprovalRequest 
   cwd: request.cwd,
   account: request.account ?? null,
   ...(request.callId === undefined ? {} : { callId: request.callId }),
+  ...(request.alike === undefined || request.alike.length === 0 ? {} : { alike: request.alike.map(call => call.callId) }),
   digest: approvalDigest(request),
   ...(request.once === true || request.change !== undefined ? { once: true as const } : {}),
   ...(request.change === undefined ? {} : { change: request.change, until: now + changeWaitMillis }),

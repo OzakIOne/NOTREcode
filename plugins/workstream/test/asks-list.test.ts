@@ -6,7 +6,8 @@ import { makeKernel } from '@notrecode/kernel/kernel'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
-import { Effect, Exit, FileSystem, Path, Schema } from 'effect'
+import { Deferred, Effect, Exit, Fiber, FileSystem, Path, Schema } from 'effect'
+import { makeBoardSource } from '../src/board-source.ts'
 import { workstreamAsksDecide, workstreamAsksList, workstreamLink } from '../src/contracts.ts'
 import { workstreamPlugin } from '../src/plugin.ts'
 
@@ -50,6 +51,37 @@ const ids = (rows: ReadonlyArray<{ readonly id: string }>) => rows.map(row => ro
 const asAgent = (thread: string): Invocation => ({ participant: { id: 'agent:coder', kind: 'agent' }, scope: { thread }, correlationId: thread })
 
 describe('workstream.asks.list', () => {
+  it.effect('overlapping boards share one fresh read of the work file', () =>
+    Effect.gen(function* () {
+      const scratch = yield* scratchRepository
+      const fs = yield* FileSystem.FileSystem
+      const started = yield* Deferred.make<void>()
+      const gate = yield* Deferred.make<void>()
+      let reads = 0
+      const source = yield* makeBoardSource(({ root }) =>
+        Effect.gen(function* () {
+          reads += 1
+          const text = yield* fs.readFileString(scratch.file).pipe(Effect.orDie)
+          yield* Deferred.succeed(started, undefined)
+          yield* Deferred.await(gate)
+
+          return { root, text }
+        }),
+      )
+      const read = (since: number) => source({ root: scratch.root, jj: false, changelog: false, since })
+      const first = yield* Effect.forkChild(read(0))
+      yield* Deferred.await(started)
+      yield* fs.writeFileString(scratch.file, 'edited')
+      const burst = yield* Effect.forEach(Array.from({ length: 20 }), (_, i) => Effect.forkChild(read(i + 1), { startImmediately: true }))
+      yield* Deferred.succeed(gate, undefined)
+      assert.strictEqual((yield* Fiber.join(first)).text, asks)
+      for (const result of yield* Effect.forEach(burst, Fiber.join)) assert.strictEqual(result.text, 'edited')
+      assert.strictEqual(reads, 2)
+      yield* fs.writeFileString(scratch.file, 'newer')
+      assert.strictEqual((yield* read(22)).text, 'newer')
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.effect('lists asks only, narrowed by the same filters the board takes', () =>
     Effect.gen(function* () {
       const scratch = yield* scratchRepository

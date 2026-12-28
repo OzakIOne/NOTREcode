@@ -1,4 +1,6 @@
 import type { DropTarget, Edge } from '@notrecode/runtime-contracts/layout'
+import type { GestureState } from './gesture-schema.ts'
+import type { LayoutMessage } from './ui/model.ts'
 
 /**
  * Reading the drawn layout: which drop target is under the pointer and how large a branch is. These run only in
@@ -195,5 +197,15 @@ const pointerMove = (event: PointerEvent, path: number[], tracking: boolean, res
   }
 }
 
+/** What a move or a key during a gesture means for the layout; `undefined` when it means nothing. */
+const messageFor = (event: Event, gesture: GestureState, path: string): LayoutMessage | undefined => {
+  const tracking = gesture === 'pressed' || gesture === 'dragging'
+  if (event instanceof KeyboardEvent)
+    return tracking && (event.key === 'Meta' || event.key === 'Control') ? { _tag: 'ChangedDragCopy', copy: copyHeld(event) } : undefined
+  if (event.type !== 'pointermove' || !(event instanceof PointerEvent)) return undefined
+
+  return { _tag: 'PointerMoved', ...pointerMove(event, path === '' ? [] : path.split('.').map(Number), tracking, gesture === 'resizing') }
+}
+
 /** Reading the drawn layout during a gesture. */
-export const LayoutDom = { pointerMove, dropTargetAt, branchExtent, dockReach, rootSize, copyHeld, edgeBandTarget }
+export const LayoutDom = { messageFor, pointerMove, dropTargetAt, branchExtent, dockReach, rootSize, copyHeld, edgeBandTarget }

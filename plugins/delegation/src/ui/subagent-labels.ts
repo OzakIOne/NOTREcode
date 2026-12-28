@@ -36,6 +36,15 @@ const coarse = (millis: number): string => {
   return `${String(Math.floor(seconds / 86_400))}d`
 }
 
+/** What is left of a live subagent's time limit: `42m left`, `stopping` once it passed, `''` without one. */
+const left = (row: { readonly finishedAt?: number | null; readonly timeLimitAt?: number }, now: number): string => {
+  if (row.timeLimitAt === undefined || typeof row.finishedAt === 'number') return ''
+  const remaining = row.timeLimitAt - now
+  if (remaining <= 0) return 'stopping'
+
+  return remaining < 60_000 ? `${String(Math.ceil(remaining / 1000))}s left` : `${String(Math.ceil(remaining / 60_000))}m left`
+}
+
 /**
  * When a live subagent last did something: its newest step, or the start of its present turn or wait when that is newer.
  * Null when nothing says it, never its first start instead.
@@ -68,6 +77,7 @@ export class SubagentLabels {
   static readonly since = since
   static readonly elapsed = elapsed
   static readonly lastStep = lastStep
+  static readonly left = left
   static readonly liveTimes = liveTimes
   static readonly panelOf = panelOf
 }

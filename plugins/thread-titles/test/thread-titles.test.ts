@@ -59,7 +59,7 @@ const titled = <A, E>(input: {
       threadsPlugin,
       modelsPlugin(),
       scriptedModels({ provider: 'scripted', models: ['titler'], price, turns: input.turns, onPrompt: prompt => prompts.push(prompt) }),
-      threadTitlesPlugin({ model: 'scripted/titler' }),
+      threadTitlesPlugin({ model: { model: 'scripted/titler', account: null, effort: null } }),
       probe,
     ])
     return yield* input.use({ kernel, prompts, settled: Queue.take(settled) })
@@ -159,6 +159,85 @@ describe('thread-titles', () => {
           yield* kernel.invoke(messagesSend, { thread: generic.id, parts: [{ _tag: 'Text', text: 'Ran the command.' }] }).pipe(withInvocation(agent))
           assert.deepStrictEqual(yield* settled, { renamed: true, skipped: null })
           assert.strictEqual(yield* titleOf(kernel, generic.id), 'Find the task runner')
+        }),
+    }),
+  )
+
+  it.effect("replaces a subagent's title still equal to the skill that launched it", () =>
+    titled({
+      turns: [{ text: ['Review the authentication change'] }],
+      use: ({ kernel, prompts, settled }) =>
+        Effect.gen(function* () {
+          const parent = yield* kernel.invoke(threadsCreate, { title: 'Parent' }).pipe(withInvocation(alice))
+          const child = yield* kernel.invoke(threadsCreate, { title: 'code-review' }).pipe(withInvocation(agent))
+          yield* kernel
+            .invoke(threadsLink, { threadId: child.id, parentId: parent.id, kind: 'subagent' })
+            .pipe(withInvocation({ ...agent, scope: { thread: parent.id } }))
+          yield* kernel
+            .invoke(messagesSend, {
+              thread: child.id,
+              parts: [
+                { _tag: 'Extension', kind: 'agent.subagent-named', data: { title: 'code-review' } },
+                { _tag: 'ToolCall', callId: 'c1', tool: 'Skill', input: { skill: 'caveman' } },
+              ],
+            })
+            .pipe(withInvocation(agent))
+          yield* answer(kernel, child.id, 'The review found one problem.')
+          assert.deepStrictEqual(yield* settled, { renamed: true, skipped: null })
+          assert.strictEqual(yield* titleOf(kernel, child.id), 'Review the authentication change')
+          assert.strictEqual(prompts.length, 1)
+        }),
+    }),
+  )
+
+  it.effect("keeps a subagent's title equal to a skill's name when no skill part records it", () =>
+    titled({
+      turns: [{ text: ['Generated'] }],
+      use: ({ kernel, prompts, settled }) =>
+        Effect.gen(function* () {
+          const parent = yield* kernel.invoke(threadsCreate, { title: 'Parent' }).pipe(withInvocation(alice))
+          const child = yield* kernel.invoke(threadsCreate, { title: 'code-review' }).pipe(withInvocation(agent))
+          yield* kernel
+            .invoke(threadsLink, { threadId: child.id, parentId: parent.id, kind: 'subagent' })
+            .pipe(withInvocation({ ...agent, scope: { thread: parent.id } }))
+          yield* kernel
+            .invoke(messagesSend, {
+              thread: child.id,
+              parts: [{ _tag: 'ToolCall', callId: 'c1', tool: 'Skill', input: { skill: 'caveman' } }],
+            })
+            .pipe(withInvocation(agent))
+          yield* answer(kernel, child.id, 'The review found one problem.')
+          assert.deepStrictEqual(yield* settled, { renamed: false, skipped: 'named' })
+          assert.strictEqual(yield* titleOf(kernel, child.id), 'code-review')
+          assert.strictEqual(prompts.length, 0)
+        }),
+    }),
+  )
+
+  it.effect("keeps a skill subagent's title renamed by a person after the start", () =>
+    titled({
+      turns: [{ text: ['Generated'] }],
+      use: ({ kernel, prompts, settled }) =>
+        Effect.gen(function* () {
+          const parent = yield* kernel.invoke(threadsCreate, { title: 'Parent' }).pipe(withInvocation(alice))
+          const child = yield* kernel.invoke(threadsCreate, { title: 'code-review' }).pipe(withInvocation(agent))
+          yield* kernel
+            .invoke(threadsLink, { threadId: child.id, parentId: parent.id, kind: 'subagent' })
+            .pipe(withInvocation({ ...agent, scope: { thread: parent.id } }))
+          yield* kernel
+            .invoke(messagesSend, {
+              thread: child.id,
+              parts: [
+                { _tag: 'Extension', kind: 'agent.subagent-named', data: { title: 'code-review' } },
+                { _tag: 'ToolCall', callId: 'c1', tool: 'Skill', input: { skill: 'caveman' } },
+              ],
+            })
+            .pipe(withInvocation(agent))
+          yield* kernel.invoke(threadsRename, { thread: child.id, title: 'Auth review' }).pipe(withInvocation(alice))
+          yield* answer(kernel, child.id, 'The review found one problem.')
+          assert.deepStrictEqual(yield* settled, { renamed: false, skipped: 'named' })
+          assert.strictEqual(yield* titleOf(kernel, child.id), 'Auth review')
+          assert.strictEqual(prompts.length, 0)
         }),
     }),
   )

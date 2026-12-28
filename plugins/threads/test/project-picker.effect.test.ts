@@ -3,7 +3,16 @@ import { Locator, Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { Combobox, ComboboxEvents } from '@effect/ui-kit'
 import { Effect } from 'effect'
-import { AddProject, BrowseFolders, LoadProjects, LoadThread, PickerMessage, ProjectPickerEvents, ProjectPickerNoDeps } from '../src/ui/project-picker.ts'
+import {
+  AddProject,
+  BrowseFolders,
+  LoadProjects,
+  LoadThread,
+  OpenAfterHost,
+  PickerMessage,
+  ProjectPickerEvents,
+  ProjectPickerNoDeps,
+} from '../src/ui/project-picker.ts'
 
 /**
  * t3code's folder picker as data (`ui/project-picker.ts`): a typed path reads its folder once and filters
@@ -23,6 +32,28 @@ const listing = (directory: string, folders: ReadonlyArray<ReturnType<typeof fol
 })
 
 describe('the folder picker', () => {
+  it.effect('Clone waits for the requested folder, including after a failed listing', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(ProjectPickerNoDeps, { id: 'thread-folder', mode: 'choose', project: '', threadId: '', host: 'studio', openInitially: true })
+      s.resolve(OpenAfterHost, PickerMessage.Toggled({ open: true })).resolve(
+        BrowseFolders,
+        PickerMessage.Browsed({ query: '~/', result: listing('/h', []), error: '' }),
+      )
+      s.send(PickerMessage.Picked({ value: 'open:/h/dev' })).keepPending(BrowseFolders)
+      s.send(PickerMessage.Picked({ value: 'clone' }))
+      assert.isTrue(s.model.open)
+      s.resolve(BrowseFolders, PickerMessage.Browsed({ query: '~/dev/', result: null, error: 'Unavailable' }))
+      s.send(PickerMessage.Picked({ value: 'clone' }))
+      assert.isTrue(s.model.open)
+      s.send(PickerMessage.Typed({ value: '~/dev/' })).keepPending(BrowseFolders)
+      s.send(PickerMessage.Typed({ value: 'https://example.com/app.git' }))
+      s.send(PickerMessage.Picked({ value: 'clone' }))
+      assert.isTrue(s.model.open)
+      s.resolve(BrowseFolders, PickerMessage.Browsed({ query: '~/dev/', result: listing('/h/dev', []), error: '' }))
+      s.send(PickerMessage.Picked({ value: 'clone' })).emitted(ProjectPickerEvents.RequestedClone({ source: 'https://example.com/app.git', parent: '~/dev' }))
+    }),
+  )
+
   it.effect('Add project: a typed folder is read once, Enter on a folder opens it, and its own row adds it', () =>
     Effect.gen(function* () {
       const s = yield* Story.make(ProjectPickerNoDeps, { id: 'add-project', mode: 'add', project: '', threadId: '' })

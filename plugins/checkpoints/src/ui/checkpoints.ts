@@ -196,6 +196,7 @@ const CheckpointsModel = Schema.Struct({
   /** The hint of the refusal a panel opened without its `threadId` param draws, `''` while it has one. */
   refusal: Schema.String,
   error: Schema.String,
+  received: Schema.Boolean,
   busy: Schema.Boolean,
 })
 
@@ -304,11 +305,21 @@ const rowView = CheckpointsDef.fragment((h, model: CheckpointsModel, checkpoint:
 
 export const CheckpointsNoDeps = CheckpointsDef.make({
   init: $ =>
-    $.set({ threadId: '', checkpoints: [], diffOf: '', diff: null, diffLoading: false, pending: null, notice: '', refusal: '', error: '', busy: false }).run(
-      LoadCheckpoints.make(),
-    ),
+    $.set({
+      received: false,
+      threadId: '',
+      checkpoints: [],
+      diffOf: '',
+      diff: null,
+      diffLoading: false,
+      pending: null,
+      notice: '',
+      refusal: '',
+      error: '',
+      busy: false,
+    }).run(LoadCheckpoints.make()),
   update: {
-    Loaded: ($, { threadId, checkpoints }) => $.evolve({ threadId, checkpoints, busy: false, error: '' }),
+    Loaded: ($, { threadId, checkpoints }) => $.evolve({ received: true, threadId, checkpoints, busy: false, error: '' }),
     // The answer settles the request this island made, never a row it has since left: A finishing after B was clicked
     // keeps B selected, so its patch cannot draw under the wrong checkpoint.
     LoadedDiff: ($, { checkpointId, diff }) => (checkpointId === $.model.diffOf ? $.evolve({ diff, diffLoading: false }) : $.evolve({})),
@@ -336,12 +347,12 @@ export const CheckpointsNoDeps = CheckpointsDef.make({
         ? reload
         : reload.emit(IslandEvents.OpenPanel({ kind: threadKind, params: { threadId: result.conversation.threadId } }))
     },
-    Refused: ($, { hint }) => $.evolve({ threadId: '', checkpoints: [], refusal: hint, busy: false, error: '' }),
+    Refused: ($, { hint }) => $.evolve({ received: true, threadId: '', checkpoints: [], refusal: hint, busy: false, error: '' }),
     Failed: ($, { message }) => $.evolve({ busy: false, pending: null, error: message }),
   },
   view: (h, model) => {
     const key = { 'data-checkpoints-panel': '' }
-    if (model.threadId === '' && model.error === '')
+    if (model.received && model.threadId === '' && model.error === '')
       return h.section
         .attrs(key)
         .attr('data-panel-page', '')
@@ -363,17 +374,21 @@ export const CheckpointsNoDeps = CheckpointsDef.make({
           ? h.p.attrs({ 'data-checkpoints-error': '' })
           : h.p.attrs({ 'data-checkpoints-error': '' }).attr('role', 'alert').class(panelClasses.error).children(model.error),
         model.notice === '' ? [] : h.p.attrs({ 'data-checkpoints-notice': '' }).attr('role', 'status').class(panelClasses.note).children(model.notice),
-        model.checkpoints.length === 0
+        !model.received
           ? model.error === ''
-            ? h.p
-                .attrs({ 'data-checkpoints-empty': '' })
-                .class(panelClasses.note)
-                .children('No checkpoint yet: one is recorded at the start of every agent turn.')
+            ? PanelParts.loading(h, { label: 'Reading checkpoints', marker: 'data-checkpoints-loading' })
             : []
-          : h.ul
-              .attrs({ 'data-checkpoint-list': '' })
-              .class(panelClasses.list)
-              .children(...model.checkpoints.map(checkpoint => rowView(h, model, checkpoint))),
+          : model.checkpoints.length === 0
+            ? model.error === ''
+              ? h.p
+                  .attrs({ 'data-checkpoints-empty': '' })
+                  .class(panelClasses.note)
+                  .children('No checkpoint yet: one is recorded at the start of every agent turn.')
+              : []
+            : h.ul
+                .attrs({ 'data-checkpoint-list': '' })
+                .class(panelClasses.list)
+                .children(...model.checkpoints.map(checkpoint => rowView(h, model, checkpoint))),
       )
   },
 })

@@ -153,8 +153,9 @@ describe('ui-metadata entries', () => {
       assert.strictEqual(entry.slot, 'thread.composer.dock', entry.id)
       assert.include(bands, entry.plugin, `${entry.id} folds and says nothing`)
     }
-    // The questions fold; the queue's rows are the thread panel's own item (`core:queue`), so its band stands alone.
-    assert.strictEqual(bands.filter(plugin => plugin === 'agent-loop').length, 2)
+    // The questions fold, and the visual reviews say their own number beside them; the queue's rows are the thread panel's
+    // own item (`core:queue`), so its band stands alone.
+    assert.strictEqual(bands.filter(plugin => plugin === 'agent-loop').length, 3)
   })
 
   it('refuse a command on a panel kind and a command that is not a page command', () => {

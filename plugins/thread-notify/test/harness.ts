@@ -18,7 +18,7 @@ const alice = human('alice', { correlationId: 'test' })
 
 /** An agent caller acting inside `threadId`: what an agent tool call carries (its run's thread scope). */
 export const agentOn = (threadId: string, agent = 'lead'): Invocation => ({
-  participant: { id: `agent:${agent}`, kind: 'agent' },
+  participant: { id: `agent:${agent}`, kind: 'agent', onBehalfOf: alice.participant },
   scope: { thread: threadId },
   correlationId: 'test',
 })

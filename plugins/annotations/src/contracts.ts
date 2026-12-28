@@ -1,4 +1,5 @@
 import { defineOperation } from '@notrecode/kernel/operation'
+import { AnswerFiles } from '@notrecode/threads/contracts/answer-files'
 import { Quote } from '@notrecode/threads/contracts'
 import { Schema } from 'effect'
 
@@ -37,6 +38,7 @@ export const Annotation = Schema.Struct({
   index: Schema.Int,
   text: Schema.String,
   comment: Schema.String,
+  attachments: AnswerFiles,
   messageId: Schema.String,
   /** The workspace file the passage is from; `''` for a passage of the thread. */
   path: Schema.String,
@@ -142,6 +144,7 @@ export const annotationsAdd = defineOperation({
     threadId: ThreadId,
     text: QuoteText,
     comment: Schema.optionalKey(Comment),
+    attachments: AnswerFiles,
     messageId: Schema.optionalKey(MessageId),
     path: Schema.optionalKey(FilePath),
     startLine: Schema.optionalKey(Line.annotate({ description: 'The first quoted line of `path`, 1-based.' })),
@@ -169,8 +172,9 @@ export const annotationsUpdate = defineOperation({
   id: 'annotations.update',
   kind: 'mutation',
   exposure: ['default', 'guest'],
-  description: 'Change the comment of one draft annotation. Runs only when the user asked. Returns the thread’s drafts.',
-  input: Schema.Struct({ threadId: ThreadId, id: AnnotationId, comment: Comment }),
+  description:
+    'Change a draft annotation’s comment. Omit attachments to keep its files or pass an empty list to remove them. Runs only when the user asked. Returns the thread’s drafts.',
+  input: Schema.Struct({ threadId: ThreadId, id: AnnotationId, comment: Comment, attachments: AnswerFiles }),
   output: AnnotationDrafts,
   error: Schema.Union([AnnotationNotFound, AnnotationStorageFailure]),
 })

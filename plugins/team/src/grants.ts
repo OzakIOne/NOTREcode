@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import type { WireError } from '@notrecode/kernel/errors'
 import type { KernelShape } from '@notrecode/kernel/kernel-service'
 import { sharesList, type IssuedShare, type SharingError } from '@notrecode/federation/contracts'
@@ -144,9 +145,9 @@ export const reconcile = Effect.fn('team reconcile')(function* (options: {
   for (const want of options.wanted) {
     if (kept.has(key(want))) continue
     if (!Visibility.visible(want.level)) continue
-    yield* kernel
-      .invokeEncoded('threads.share', { thread: want.thread, with: want.participant, rights: [...want.rights] })
-      .pipe(Effect.mapError(asShareFailure({ operation: 'threads.share', plugin: 'members' })))
+    yield* Participants.asPartOf('team')(kernel.invokeEncoded('threads.share', { thread: want.thread, with: want.participant, rights: [...want.rights] })).pipe(
+      Effect.mapError(asShareFailure({ operation: 'threads.share', plugin: 'members' })),
+    )
     if (had.has(key(want))) renewed += 1
     else granted += 1
   }

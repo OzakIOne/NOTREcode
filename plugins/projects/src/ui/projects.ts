@@ -1,6 +1,5 @@
 import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html, HtmlCommand } from '@effect/ui/html'
-import { folderPicker } from '@notrecode/web-plugin/folder-picker'
 import { IslandEvents, IslandInstance, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { changeEvents } from '@notrecode/web-plugin/change-signals'
@@ -37,8 +36,7 @@ export const ProjectsMessage = UiSchema.TaggedEnum({
   PickedAction: { action: Schema.String },
   ClosedImage: {},
   ImageChosen: { path: Schema.String, image: Schema.NullOr(Schema.String) },
-  AddedProject: { path: Schema.String },
-  OpenedPicker: {},
+  AskedProject: {},
   SectionAsked: { event: IslandEvents },
 })
 
@@ -65,7 +63,6 @@ const ProjectsModel = Schema.Struct({
   now: Schema.Number,
   actionsOpen: Schema.Boolean,
   imageOpen: Schema.Boolean,
-  reload: Schema.Number,
 })
 type ProjectsModel = typeof ProjectsModel.Type
 
@@ -87,13 +84,6 @@ export class ReadPanel extends Command.Service<ReadPanel>()('projects-island/Rea
     }),
   )
 }
-
-const OpenAddPicker = Command.make('projects/OpenAddPicker', { args: {} }, () =>
-  Effect.sync(() => {
-    folderPicker.open('projects-add')
-    return Component.noop
-  }),
-)
 
 const mergeRows = (current: Readonly<Record<string, PartValue>>, rows: ReadonlyArray<{ readonly project: string; readonly value: PartValue }>) => {
   const next = { ...current }
@@ -128,7 +118,6 @@ export const ProjectsNoDeps = ProjectsDef.make({
       now: 0,
       actionsOpen: false,
       imageOpen: false,
-      reload: 0,
     }).run(ReadPanel.make({})),
   update: {
     Opened: ($, { project, tab, scope }) =>
@@ -183,8 +172,7 @@ export const ProjectsNoDeps = ProjectsDef.make({
     ClosedImage: $ => $.evolve({ imageOpen: false }),
     ImageChosen: ($, { path, image }) =>
       $.evolve({ imageOpen: false }).emit(IslandEvents.RunCommand({ command: 'threads.project.image', input: { path, image } })),
-    AddedProject: $ => $.evolve({ reload: $.model.reload + 1 }),
-    OpenedPicker: $ => $.run(OpenAddPicker.make({})),
+    AskedProject: $ => $.emit(IslandEvents.OpenPanel({ kind: 'thread', params: { threadId: '', add: 'project' } })),
     SectionAsked: ($, { event }) => $.emit(event),
   },
   subscriptions: $ => {
@@ -193,7 +181,7 @@ export const ProjectsNoDeps = ProjectsDef.make({
       'projects-url',
       projectsUrl.changes.pipe(Stream.map(values => ProjectsMessage.UrlChanged({ project: values.project, tab: values.tab }))),
     )
-    const list = Subscription.make('projects-list', $.model.reload, () =>
+    const list = Subscription.make('projects-list', 0, () =>
       LiveRead.follow({
         changes: changeEvents({ watch: ['threads.watch'], reloads: true }),
         read: KernelClient.use(client =>
@@ -236,8 +224,7 @@ export const ProjectsNoDeps = ProjectsDef.make({
             now: model.now,
           },
           onOpen: project => ProjectsMessage.OpenProject({ project }),
-          onAdded: path => ProjectsMessage.AddedProject({ path }),
-          onOpenPicker: () => ProjectsMessage.OpenedPicker(),
+          onAdd: ProjectsMessage.AskedProject(),
         }),
       )
     const known = model.projects.find(each => each.path === model.project)

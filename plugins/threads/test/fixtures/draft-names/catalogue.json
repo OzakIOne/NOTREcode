@@ -1,0 +1,125 @@
+{
+  "parts": [
+    {
+      "id": "RightPanel",
+      "label": "Right panel"
+    },
+    {
+      "id": "PropertiesSection",
+      "label": "Properties section",
+      "inside": "RightPanel"
+    },
+    {
+      "id": "LayersList",
+      "label": "Layers list",
+      "inside": "RightPanel"
+    },
+    {
+      "id": "LeftSidebar",
+      "label": "Left sidebar"
+    },
+    {
+      "id": "InvoiceTable",
+      "label": "Invoice table"
+    },
+    {
+      "id": "TotalsRow",
+      "label": "Totals row"
+    },
+    {
+      "id": "CheckoutButton",
+      "label": "Checkout button"
+    },
+    {
+      "id": "PlanPicker",
+      "label": "Plan picker"
+    },
+    {
+      "id": "SettingsDialog",
+      "label": "Settings dialog"
+    },
+    {
+      "id": "SearchBox",
+      "label": "Search box"
+    },
+    {
+      "id": "TopBar",
+      "label": "Top bar"
+    },
+    {
+      "id": "EmptyState",
+      "label": "Empty state"
+    },
+    {
+      "id": "ReceiptCard",
+      "label": "Receipt card"
+    },
+    {
+      "id": "DateRangeMenu",
+      "label": "Date range menu"
+    },
+    {
+      "id": "TeamSwitcher",
+      "label": "Team switcher"
+    }
+  ],
+  "threads": [
+    {
+      "id": "t-webhooks",
+      "label": "Retry failed webhooks"
+    },
+    {
+      "id": "t-rounding",
+      "label": "Round totals per invoice"
+    },
+    {
+      "id": "t-redesign",
+      "label": "Billing page redesign"
+    },
+    {
+      "id": "t-postgres",
+      "label": "Move to Postgres 18"
+    },
+    {
+      "id": "t-flaky",
+      "label": "Flaky checkout test"
+    },
+    {
+      "id": "t-dark",
+      "label": "Dark mode colours"
+    },
+    {
+      "id": "t-export",
+      "label": "Faster invoice export"
+    },
+    {
+      "id": "t-invites",
+      "label": "Team invites by email"
+    }
+  ],
+  "files": [
+    "src/billing/totals.ts",
+    "src/billing/rounding.ts",
+    "src/billing/invoice.ts",
+    "src/billing/tax.ts",
+    "src/billing/export-csv.ts",
+    "src/webhooks/retry.ts",
+    "src/webhooks/verify-signature.ts",
+    "src/db/schema.ts",
+    "src/db/migrate.ts",
+    "src/db/client.ts",
+    "src/auth/session.ts",
+    "src/auth/invite.ts",
+    "src/server/routes.ts",
+    "src/server/config.ts",
+    "src/server/index.ts",
+    "src/mail/receipt-mail.ts",
+    "src/lib/date.ts",
+    "src/lib/money.ts",
+    "src/lib/log.ts",
+    "test/checkout.test.ts",
+    "test/totals.test.ts",
+    "README.md",
+    "package.json"
+  ]
+}

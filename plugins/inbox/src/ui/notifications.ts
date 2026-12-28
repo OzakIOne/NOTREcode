@@ -81,7 +81,7 @@ const rowsRead = (view: InboxFilter) =>
       // requests under Needs action (M68): an older inbox without that view still lists what waits.
       const [page, counts, answered] = yield* Effect.all([
         client.invoke(inboxList, { status: 'all', view, limit: 100 }),
-        Effect.option(client.invoke(inboxCounts, {})),
+        Effect.option(client.invoke(inboxCounts, {}, { maxAge: 5_000 })),
         view === 'needs-action'
           ? Effect.orElseSucceed(
               Effect.map(client.invoke(inboxList, { status: 'all', view: 'answered', limit: answeredShown }), found => found.items),

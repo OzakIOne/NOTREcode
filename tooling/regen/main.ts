@@ -26,7 +26,7 @@ file holding conflict markers (git's <<<<<<< or jj's %%%%%%%/+++++++): a generat
 const always = [...alwaysInputs, 'tooling/regen/*.ts']
 
 class RegenFailed extends Schema.TaggedError<RegenFailed>()('RegenFailed', { message: Schema.String, hint: Schema.String, code: Schema.optional(Schema.Int) }) {
-  /** The host's own code when it killed every generator that failed, so the landing gate runs the step again. */
+  /** The code of a generator that crashed, so no caller takes it for an outdated file; the landing gate runs the step again when the host killed it. */
   override readonly [Runtime.errorExitCode] = this.code ?? 1
 }
 
@@ -216,15 +216,17 @@ const check = Effect.fn('regen check')(function* (options: {
   for (const failure of failed) yield* Console.error(`${failure.name}:\n${failure.verdict.output}`)
   const stale = failed.filter(failure => failure.verdict.kind === 'stale')
   const broken = failed.filter(failure => failure.verdict.kind === 'failed')
+  const crash = ChildEnd.crashOf(failed.map(failure => failure.code))
   if (stale.length === 0)
     return yield* new RegenFailed({
       message: `could not check: ${broken.map(failure => failure.name).join(', ')}`,
       hint: 'No check called a generated file stale, so running the generators again may not help: fix what its own output names. On a copy of the tree with no node_modules, install first.',
-      code: ChildEnd.combine(broken.map(failure => failure.code)),
+      code: crash ?? 1,
     })
   return yield* new RegenFailed({
     message: `stale: ${stale.flatMap(failure => failure.verdict.paths).join(', ')}${broken.length === 0 ? '' : `; could not check: ${broken.map(failure => failure.name).join(', ')}`}`,
     hint: 'Run node --run regen in this tree, then commit the regenerated files. A write in a copy — a scratch clone, a remote-test.sh copy — is thrown away with the copy, so the same stale check repeats there forever.',
+    code: crash ?? 1,
   })
 })
 

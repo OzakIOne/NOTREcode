@@ -1,8 +1,7 @@
 import type { Migration } from '@notrecode/storage'
-import { calmPause } from '@notrecode/storage/calm-pause'
 import type { Message, Thread } from '@notrecode/threads/contracts'
 import { MessagePages, type ReadPage } from '@notrecode/threads/message-pages'
-import { Array, Clock, Duration, Effect, RcMap, Schema, Semaphore } from 'effect'
+import { Array, Clock, Effect, RcMap, Schema, Semaphore } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { ArtifactStorageFailure } from './contracts.ts'
 import { MediaFound, MediaIndex } from './media.ts'
@@ -41,13 +40,7 @@ export const mediaReadsMigration: Migration = {
   ),
 }
 
-/** The first step of a reading, the most messages and bytes a step takes, and how long one may hold the server. */
-const firstStep = 50
-const largestStep = 500
 const stepBytes = 1_000_000
-const stepMillis = 20
-/** The shortest pause between two steps; a longer step is followed by a pause as long as it took. */
-const shortestPause = 5
 
 /** A reading nobody opened for this long is dropped, and starts over if someone does. Its use is noted once a day. */
 const day = 86_400_000
@@ -57,7 +50,7 @@ const ReadRow = Schema.Struct({
   id: Schema.Int,
   mark: Schema.String,
   read_to: Schema.Int,
-  messages: Schema.Int,
+  windows: Schema.fromJsonString(Schema.Array(Schema.Tuple([Schema.Int, Schema.Int]))),
   turn: Schema.Int,
   used_at: Schema.Int,
 })
@@ -82,11 +75,9 @@ export interface MediaReading<E, R> {
   /** What the kept rows depend on beside the messages: when it differs, the thread is read from its start. */
   readonly mark: string
   readonly page: ReadPage<Message, E, R>
-  readonly until?: { readonly at?: number | undefined; readonly messages?: number | undefined } | undefined
+  readonly before?: number | undefined
+  readonly size: number
 }
-
-/** How the next step is sized: at most twice the last, and what `stepMillis` lets through at its pace. */
-const nextSize = (size: number, took: number) => Math.max(1, Math.min(size * 2, largestStep, Math.floor((size * stepMillis) / Math.max(took, 0.01))))
 
 export const makeMediaReads = Effect.fnUntraced(function* (sql: SqlClient.SqlClient) {
   // One step at a time per thread and reader: two open views wait for the same step and go on from it, neither repeats it.
@@ -94,7 +85,7 @@ export const makeMediaReads = Effect.fnUntraced(function* (sql: SqlClient.SqlCli
 
   const readOf = (asked: { readonly thread: Thread; readonly reader: string }) =>
     Effect.flatMap(
-      sql`SELECT id, mark, read_to, messages, turn, used_at FROM artifact_media_reads WHERE thread = ${asked.thread.id} AND reader = ${asked.reader}`,
+      sql`SELECT id, mark, read_to, windows, turn, used_at FROM artifact_media_reads WHERE thread = ${asked.thread.id} AND reader = ${asked.reader}`,
       decodeReads,
     ).pipe(
       Effect.map(rows => rows[0]),
@@ -104,82 +95,112 @@ export const makeMediaReads = Effect.fnUntraced(function* (sql: SqlClient.SqlCli
   const dropRead = (id: number) =>
     Effect.andThen(sql`DELETE FROM artifact_media_found WHERE read_id = ${id}`, sql`DELETE FROM artifact_media_reads WHERE id = ${id}`)
 
-  /** Moves the reading on and keeps what the step found, together, unless another process moved it first or it is gone. */
+  // Inclusive sequence ranges, newest first. A burst can leave a gap between the latest page and
+  // an older cached window. Only a scroll to that gap reads it. Before migration all reads began at zero.
+  const ranges = (row: ReadRow) => (row.windows.length ? row.windows : [[0, row.read_to] as const])
+  const covering = (row: ReadRow, before: number) => ranges(row).find(([low, high]) => low < before && high >= Math.min(before - 1, row.read_to))
+  const merged = (from: ReadRow | undefined, low: number, high: number) => {
+    const all = [...(from ? ranges(from) : []), [low, high] as const].sort((a, b) => b[1] - a[1])
+    const result: Array<[number, number]> = []
+    for (const [start, end] of all) {
+      const last = result.at(-1)
+      if (last && last[0] <= end + 1) last[0] = Math.min(last[0], start)
+      else result.push([start, end])
+    }
+    return result
+  }
+
   const keep = (input: {
     readonly asked: { readonly thread: Thread; readonly reader: string; readonly mark: string }
     readonly from: ReadRow | undefined
-    readonly readTo: number
+    readonly oldest: number
+    readonly high: number
     readonly messages: ReadonlyArray<Message>
   }) =>
     Effect.gen(function* () {
-      const { asked, from, readTo, messages } = input
+      const { asked, from, high, oldest, messages } = input
       const now = yield* Clock.currentTimeMillis
       const live = from?.mark === asked.mark ? from : undefined
+      const readTo = Math.max(high, live?.read_to ?? 0)
+      const windows = JSON.stringify(merged(live, oldest, high))
       const { found, turn } = MediaIndex.foundIn({ messages, turn: live?.turn ?? 0 })
       if (from !== undefined && live === undefined) yield* dropRead(from.id)
       const moved = yield* Effect.flatMap(
         live === undefined
-          ? sql`INSERT INTO artifact_media_reads (thread, reader, mark, read_to, messages, turn, used_at)
-              VALUES (${asked.thread.id}, ${asked.reader}, ${asked.mark}, ${readTo}, ${messages.length}, ${turn}, ${now})
+          ? sql`INSERT INTO artifact_media_reads (thread, reader, mark, read_to, windows, messages, turn, used_at)
+              VALUES (${asked.thread.id}, ${asked.reader}, ${asked.mark}, ${readTo}, ${windows}, ${messages.length}, ${turn}, ${now})
               ON CONFLICT (thread, reader) DO NOTHING RETURNING id`
-          : sql`UPDATE artifact_media_reads SET read_to = ${readTo}, messages = messages + ${messages.length}, turn = ${turn}, used_at = ${now}
-              WHERE id = ${live.id} AND read_to = ${live.read_to} RETURNING id`,
+          : sql`UPDATE artifact_media_reads SET read_to = ${readTo}, windows = ${windows}, messages = messages + ${messages.length}, turn = ${turn}, used_at = ${now}
+              WHERE id = ${live.id} AND read_to = ${live.read_to} AND windows = ${JSON.stringify(live.windows)} RETURNING id`,
         decodeIds,
       )
       const id = moved[0]?.id
       if (id === undefined || !Array.isReadonlyArrayNonEmpty(found)) return
-      const rows = yield* Effect.forEach(found, entry => Effect.map(encodeFound(entry), json => ({ read_id: id, seq: entry.seq, found: json })))
-      yield* sql`INSERT INTO artifact_media_found ${sql.insert(rows)}`
+      // Only a read starting at the beginning knows absolute turn numbers.
+      const follows = live !== undefined && oldest === live.read_to + 1 && covering(live, Number.MAX_SAFE_INTEGER)?.[0] === 0
+      const rows = yield* Effect.forEach(found, entry =>
+        Effect.map(encodeFound({ ...entry, turn: oldest === 0 ? entry.turn - (live?.turn ?? 0) : follows ? entry.turn : 0 }), json => ({
+          read_id: id,
+          seq: entry.seq,
+          found: json,
+        })),
+      )
+      yield* sql`INSERT OR IGNORE INTO artifact_media_found ${sql.insert(rows)}`
     }).pipe(sql.withTransaction, Effect.mapError(storageFailure))
 
-  /** One page after the point the thread was read to. `ended`: no message is left after it. */
-  const step = Effect.fn('artifacts media step')(function* <E, R>(asked: MediaReading<E, R>, size: number) {
+  const readWindow = Effect.fnUntraced(function* <E, R>(asked: MediaReading<E, R>) {
     const from = yield* readOf(asked)
-    const after = from?.mark === asked.mark ? from.read_to : 0
-    const [took, page] = yield* Effect.timed(
+    const live = from?.mark === asked.mark ? from : undefined
+    const page = (order: 'asc' | 'desc', after: number | undefined, size = asked.size) =>
       MessagePages.upTo(asked.page, {
-        query: { thread: asked.thread.id, limit: size, maxBytes: stepBytes },
+        query: { thread: asked.thread.id, order, maxBytes: stepBytes },
         atMost: size,
-        after: after === 0 ? undefined : after,
-        // One page a step, also when its bytes ended it early.
+        after,
         enough: () => true,
-      }),
-    )
-    const readTo = Math.max(after, page.next ?? 0, page.messages.at(-1)?.seq ?? 0)
-    if (readTo > after) yield* keep({ asked, from, readTo, messages: page.messages })
-    yield* Effect.annotateCurrentSpan({ thread: asked.thread.id, messages: page.messages.length })
-
-    return { took: Duration.toMillis(took), read: page.messages.length, ended: page.next === null }
+      })
+    const before = asked.before ?? Number.MAX_SAFE_INTEGER
+    // A cached read must still pass the caller's current messages.list guards. On reopening, this
+    // also finds new messages without reading old rows. A burst larger than a page starts at its tip.
+    if (live !== undefined && covering(live, before)) {
+      const fresh = yield* page('asc', live.read_to)
+      if (fresh.next === null || asked.before !== undefined) {
+        const readTo = fresh.messages.at(-1)?.seq ?? live.read_to
+        if (fresh.next === null && readTo > live.read_to) yield* keep({ asked, from, oldest: live.read_to + 1, high: readTo, messages: fresh.messages })
+        return
+      }
+    }
+    const previous = live ? ranges(live).find(([, high]) => high < before) : undefined
+    const size = previous ? Math.min(asked.size, before - previous[1] - 1) : asked.size
+    const older = yield* page('desc', asked.before, size)
+    const high = live && before <= live.read_to ? before - 1 : older.messages[0]?.seq
+    if (high !== undefined) yield* keep({ asked, from, oldest: older.next ?? 0, high, messages: older.messages.toReversed() })
   })
 
-  /**
-   * Reads on from where the thread was read to, a step at a time with a pause after each, to its end or to `until`, and
-   * answers everything found so far. Always takes one step, so a guard that refuses the thread refuses what was kept of it.
-   */
   const read = Effect.fn('artifacts media read')(function* <E, R>(asked: MediaReading<E, R>) {
-    let size = firstStep
-    let messages = 0
-    let ended = false
-    while (true) {
-      const lock = RcMap.get(locks, JSON.stringify([asked.thread.id, asked.reader]))
-      const done = yield* Effect.scoped(Effect.flatMap(lock, each => each.withPermit(step(asked, size))))
-      messages += done.read
-      ended = done.ended
-      if (ended || messages >= (asked.until?.messages ?? Infinity)) break
-      if ((yield* Clock.currentTimeMillis) >= (asked.until?.at ?? Infinity)) break
-      size = nextSize(size, done.took)
-      yield* calmPause(Math.max(shortestPause, Math.round(done.took)))
-    }
-    const kept = yield* readOf(asked)
-    if (kept?.mark !== asked.mark) return { found: [], messages: 0, ended }
-    const now = yield* Clock.currentTimeMillis
-    if (now - kept.used_at > day) yield* Effect.mapError(sql`UPDATE artifact_media_reads SET used_at = ${now} WHERE id = ${kept.id}`, storageFailure)
-    const rows = yield* sql`SELECT found FROM artifact_media_found WHERE read_id = ${kept.id} ORDER BY seq`.pipe(
-      Effect.flatMap(decodeFound),
-      Effect.mapError(storageFailure),
-    )
+    const lock = RcMap.get(locks, JSON.stringify([asked.thread.id, asked.reader]))
+    return yield* Effect.scoped(
+      Effect.flatMap(lock, each =>
+        each.withPermit(
+          Effect.gen(function* () {
+            yield* readWindow(asked)
+            const kept = yield* readOf(asked)
+            if (kept?.mark !== asked.mark) return { found: [], next: null }
+            const now = yield* Clock.currentTimeMillis
+            if (now - kept.used_at > day) yield* Effect.mapError(sql`UPDATE artifact_media_reads SET used_at = ${now} WHERE id = ${kept.id}`, storageFailure)
+            const oldest = covering(kept, asked.before ?? Number.MAX_SAFE_INTEGER)?.[0] ?? 0
+            const rows = yield* sql`SELECT found FROM artifact_media_found WHERE read_id = ${kept.id}
+          AND seq >= ${oldest} AND seq < ${asked.before ?? Number.MAX_SAFE_INTEGER} ORDER BY seq DESC LIMIT ${asked.size + 1}`.pipe(
+              Effect.flatMap(decodeFound),
+              Effect.mapError(storageFailure),
+            )
+            const found = rows.slice(0, asked.size).map(row => row.found)
+            const next = rows.length > asked.size ? (found.at(-1)?.seq ?? null) : oldest || null
 
-    return { found: rows.map(row => row.found), messages: kept.messages, ended }
+            return { found, next }
+          }),
+        ),
+      ),
+    )
   })
 
   /** Drops what was kept of these threads, for every reader: they were deleted. */

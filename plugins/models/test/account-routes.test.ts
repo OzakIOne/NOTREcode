@@ -1,6 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import type { ModelRequest, ModelRoute } from '../src/contracts.ts'
+import { planRoutes } from '../src/routes.ts'
 import { modelsRoutes } from '../src/routes-contracts.ts'
 import { scriptedModels } from '../src/scripted.ts'
 import type { ModelsSettings } from '../src/settings.ts'
@@ -129,6 +130,28 @@ describe('account routes', () => {
       ])
     }),
   )
+
+  it('a usable account whose plan window rounds to 0% left stays in its place with that window’s reset', () => {
+    const until = 5_000
+    const plan = planRoutes({
+      routes: [
+        { model: flash, account: { ids: [mathias], rest: 'any' } },
+        { model: glm, account: mine },
+      ],
+      payersOf: provider =>
+        provider === 'go'
+          ? [
+              { id: mathias, usable: true, reason: null, until, left: 0.2 },
+              { id: mine, usable: true, reason: null, until: null, left: 64 },
+            ]
+          : [],
+    })
+    assert.deepStrictEqual(plan.attempts, [
+      { model: flash, account: mathias, route: 0, left: 0.2, until },
+      { model: flash, account: mine, route: 0, left: 64, until: null },
+      { model: glm, account: mine, route: 1, left: 64, until: null },
+    ])
+  })
 
   it.effect('an account refused once is not asked again for a later model in the same call', () =>
     Effect.gen(function* () {

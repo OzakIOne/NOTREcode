@@ -50,6 +50,11 @@
           "test": "holds the turn, and is named after its run and home"
         },
         {
+          "kind": "system",
+          "file": "plugins/agent-runtimes/test/keeper-native.system.test.ts",
+          "test": "that refuses this server is started once for two sessions, and both run under the built-in keeper"
+        },
+        {
           "kind": "unit",
           "file": "plugins/agent-runtimes/test/keeper-wire.test.ts",
           "test": "have the same version in the native keeper"

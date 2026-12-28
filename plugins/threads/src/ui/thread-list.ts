@@ -1,5 +1,5 @@
 import { Command, Component, Mount, Subscription, UiSchema } from '@effect/ui'
-import { pageCode, pagePart } from '@notrecode/web-plugin/page-part'
+import { pageCode } from '@notrecode/web-plugin/page-part'
 import { KeyboardList } from '@notrecode/web-plugin/keyboard-list'
 import { Link } from '@notrecode/web-plugin/link'
 import { ListKeys } from '@notrecode/web-plugin/list-keys'
@@ -22,15 +22,16 @@ import {
   threadsUnarchive,
   threadsWatch,
 } from '../contracts.ts'
-import { Array, Clock, Duration, Effect, Layer, Option, Queue, Record, Schema, Stream } from 'effect'
+import { Array, Clock, Duration, Effect, Layer, Match, Option, Queue, Record, Schema, Stream } from 'effect'
 import { classes, inlineError, phoneTargets, popupHeight, srOnly, truncate } from '@notrecode/web-plugin/design'
+import { boardLane } from '@notrecode/web-plugin/board-lane'
 import { css } from '@notrecode/design/css'
 import { shapeGlyph, ThreadGlyph, type ThreadShape } from './thread-glyph.ts'
 import { shellChannel, ShellSnapshot, threadOrderChannel, threadPinsChannel } from '@notrecode/web-plugin/shell-channel'
 import { PendingGuess, ThreadGuessEvent, ThreadGuesses } from '@notrecode/web-plugin/thread-guesses'
 import { pageApprovalViews } from '@notrecode/web-plugin/approval-views'
 import { changeSignals } from '@notrecode/web-plugin/change-signals'
-import { pageSlots, pageTurns } from '@notrecode/web-plugin/page-sources'
+import { pageOperations, pageSlots, pageTurns } from '@notrecode/web-plugin/page-sources'
 import { registryVersions, slotItems } from '@notrecode/web-plugin/slot-items'
 import { pageRegistry } from '@notrecode/web-plugin/page-registry'
 import { ReachEdge } from '@notrecode/web-plugin/reach-edge'
@@ -53,8 +54,23 @@ import { PageAddress } from '@notrecode/web-plugin/page-address'
 import { pageScope, scopedProject } from '@notrecode/web-plugin/scoped-project'
 import { viewToneOf } from '@notrecode/web-plugin/view-tint'
 import { pageSettings } from '@notrecode/web-plugin/page-settings'
-import { ListScope, ListUrl, type ListUrlState, ListViews, RememberListViews, SavedView, SortChoice, ThreadFilter, ThreadGroup, sortOrder } from './list-url.ts'
 import { ThreadSort } from '../thread-sort.ts'
+import {
+  layoutChanges,
+  layoutUrl,
+  ListScope,
+  ListUrl,
+  type ListUrlState,
+  ListViews,
+  RememberListViews,
+  SavedView,
+  SortChoice,
+  sortOrder,
+  ThreadFilter,
+  ThreadGroup,
+  ThreadLayout,
+} from './list-url.ts'
+import { type BoardMove, StateGroup, ThreadBoard } from './thread-board.ts'
 import { readListFolds, RememberListFolds } from './list-folds.ts'
 import { LastSections, readLastSections, rememberLastSections } from './last-sections.ts'
 import { DisplayChoice, DisplayOption, InstallationDisplay, readDisplayChoice, RememberListDisplay, resolveListDisplay } from './list-display.ts'
@@ -66,7 +82,6 @@ import { type CreatorNaming, ThreadRow, type ThreadProjectGroup } from './thread
 import { RowUsage, rowCardLines } from './thread-row-card.ts'
 import { projectNames } from './project-names.ts'
 import { projectDragData, projectDragSource } from '@notrecode/web-plugin/project-drag'
-import { folderPicker } from '@notrecode/web-plugin/folder-picker'
 import { maxActiveSubagents, reviewWait, reviewWaitWords, type ThreadSection, ThreadSections } from '../thread-sections.ts'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { SlotWords } from '@notrecode/runs/slot-place'
@@ -74,9 +89,16 @@ import { prefetchThreadPanel } from './thread-prefetch.ts'
 import { agentShortName, modelShortName } from './model-short-name.ts'
 import { CreatorFace, creatorFace, readCreators } from './row-creator.ts'
 import { keepRowFocus } from './row-focus.ts'
-
-/** t3code's Add project: the folder picker over the server's folders (lazy: a list nobody adds to never loads it). */
-const ProjectPicker = pagePart('ProjectPicker', () => import('./project-picker.ts').then(module => module.ProjectPicker))
+import {
+  clearGeneratingTitle,
+  generateThreadTitle,
+  generatingTitleChanges,
+  generatingTitleIds,
+  titleOutcomeToast,
+  TitleGenerationOutcome,
+} from './title-generation.ts'
+import { textShimmer } from '@notrecode/web-plugin/text-shimmer'
+import { type BandStep, DragBand } from './drag-select.ts'
 
 /**
  * The sidebar's thread list as an Effect UI component (`plans/30-effect-ui.md`, phase 3): one `threads.list` page, more
@@ -278,7 +300,7 @@ const readKnownProjects = (_version: number) =>
   Stream.fromEffect(
     Effect.gen(function* () {
       const contracts = yield* pageCode(() => import('../projects-contracts.ts'))
-      const result = yield* KernelClient.use(client => client.invoke(contracts.projectsList, {}))
+      const result = yield* KernelClient.use(client => client.invoke(contracts.projectsList, {}, { maxAge: 5_000 }))
 
       return ThreadListMessage.ReceivedKnownProjects({
         paths: result.projects.map(project => project.path),
@@ -388,8 +410,8 @@ export const ThreadListMessage = UiSchema.TaggedEnum({
   /** `projects.list` answered: the folders threads run in, newest use first. */
   /** `projects.list`: the known paths, and each one's picture (`image`, set or found in its folder), `null` for none. */
   ReceivedKnownProjects: { paths: Schema.Array(Schema.String), icons: Schema.optionalKey(Schema.Record(Schema.String, Schema.NullOr(Schema.String))) },
-  /** The Add project picker added a folder (`projects.add`). */
-  AddedProject: { path: Schema.String },
+  /** Open a draft with Runs on ready to pick a machine. */
+  AskedProject: {},
   /** A project's Remove from the list: its threads stay (`projects.remove`). */
   RemovedProject: { project: Schema.String },
   ProjectRemoved: { project: Schema.String, error: Schema.String },
@@ -417,6 +439,15 @@ export const ThreadListMessage = UiSchema.TaggedEnum({
   SearchLeft: {},
   UrlState: { q: Schema.String, sort: SortChoice, filter: Schema.String, group: ThreadGroup, project: Schema.String, by: Schema.String },
   ChoseGroup: { group: ThreadGroup },
+  /** Display's Layout picked: the list or the board, kept in the address under this panel's own name (`layoutUrl`). */
+  ChoseLayout: { layout: ThreadLayout },
+  /** This panel's layout, read from the address by a Command (`layoutUrl.load`): a view's init cannot see its panel. */
+  LayoutOpened: { layout: ThreadLayout },
+  /** A card picked up on the board (`data-board-card`), and the drag that ended: what a column says meanwhile. */
+  Dragged: { threadId: Schema.String },
+  Dropped: {},
+  /** A card dropped on a column: the one command that column stands for, or nothing (`ThreadBoard.moveFor`). */
+  DroppedOn: { threadId: Schema.String, to: StateGroup },
   /** The View menu opened or closed; Clear filters (`ResetList`) shows every thread of every project again. */
   ToggledFilters: { open: Schema.Boolean },
   /** A row's \"N subagents ⌄\" opened or closed the threads it delegated to, drawn under it. */
@@ -573,9 +604,16 @@ export const ThreadListMessage = UiSchema.TaggedEnum({
   ToggledSelection: { threadId: Schema.String },
   ArchiveSelected: {},
   ArchivedSelected: { archived: Schema.Array(Schema.String), refusedThreadId: Schema.NullOr(Schema.String), refusedReason: Schema.String },
-  UndoSelected: {},
-  UndoneSelected: { restored: Schema.Array(Schema.String), refusedThreadId: Schema.NullOr(Schema.String), refusedReason: Schema.String },
-  DismissedBatch: {},
+  /**
+   * The band a mouse drag draws (`drag-select.ts`): where it began, then the drawn rows it covers at each pointer position
+   * and whether Shift or Cmd adds them.
+   */
+  BeganBand: { row: Schema.String },
+  PassedRow: { rows: Schema.Array(Schema.String), add: Schema.Boolean },
+  EndedBand: {},
+  CancelledBand: {},
+  /** The rows a finished archive folded into one stack have left: the notice goes up here, once. */
+  RowsFolded: {},
   Refresh: {},
   Failed: { message: Schema.String },
   /** `at`: a right click's pointer, which the menu opens at; absent (or 0, 0 from the context-menu key) under the row's `⋯`. */
@@ -592,6 +630,12 @@ export const ThreadListMessage = UiSchema.TaggedEnum({
   CommittedRename: { threadId: Schema.String },
   CancelledRename: {},
   Renamed: { threadId: Schema.String, title: Schema.String },
+  /** Generate title chose on a row (menu, key or palette action): asks the title model and keeps the row busy. */
+  GenerateTitle: { threadId: Schema.String },
+  /** `threads.generateTitle` answered or failed: the row's title updates and the outcome becomes a toast. */
+  TitleGenerationDone: { outcome: TitleGenerationOutcome },
+  /** Every surface's generating titles changed (`generatingTitles` channel): another tab's call shows on the row too. */
+  TitleGeneratingChanged: { threads: Schema.Array(Schema.String) },
   ForkThread: { threadId: Schema.String },
   Forked: { threadId: Schema.String, title: Schema.String },
   /** The page's toast Undo, for a view it removed: `page.thread.viewundo` tells the list with the view it kept. */
@@ -694,9 +738,20 @@ const activeFirst = (
   ]
 }
 
+/**
+ * The grouping the list reads: while the board is drawn (`Display › Layout`) its columns are the state groups, so the
+ * sections, the rows and the page request read this, and `model.group` keeps the person's own choice for the list they go
+ * back to (review 2026-12-27: choosing Board left a project grouping standing, and the board drew five empty columns).
+ */
+const readGroup = (scope: { readonly group: ThreadGroup; readonly layout?: ThreadLayout }): ThreadGroup => (scope.layout === 'board' ? 'state' : scope.group)
+
 /** Whether a list is about projects: grouped by project, or limited to one or more picked or layout projects. */
-const aboutProjects = (scope: { readonly group: ThreadGroup; readonly project: string; readonly layoutProjects: ReadonlyArray<string> | null }): boolean =>
-  scope.group === 'project' || ListScope.projects(scope.project).length > 0 || scope.layoutProjects !== null
+const aboutProjects = (scope: {
+  readonly group: ThreadGroup
+  readonly layout?: ThreadLayout
+  readonly project: string
+  readonly layoutProjects: ReadonlyArray<string> | null
+}): boolean => readGroup(scope) === 'project' || ListScope.projects(scope.project).length > 0 || scope.layoutProjects !== null
 
 /** One `threads.list` input as this list builds it: a page size, and only the fields that apply. */
 interface ListInput {
@@ -1123,6 +1178,8 @@ interface PageScope {
   readonly filter: string
   readonly by: string
   readonly group: ThreadGroup
+  /** The panel's own layout when it is the model read now: a board asks for the state grouping (`readGroup`). */
+  readonly layout?: ThreadLayout
   readonly feed: ThreadFeedState
 }
 
@@ -1531,6 +1588,35 @@ const adjustCounts = (counts: Counts | null, from: ThreadSection, to: ThreadSect
   }
 }
 
+/**
+ * A mark pressed anywhere, drawn before `threads.mark` answers (`MarkThread`, and a card dropped on Pinned or Earlier): the
+ * row's facts and the counts one press moves. `null` when nothing was read for the row yet, so the caller only runs the
+ * command.
+ */
+const markDrawn = (
+  model: SectionInput & { readonly pendingMarks: Readonly<Record<string, PendingMark>> },
+  input: { readonly threadId: string; readonly mark: RowMark },
+): { readonly facts: Readonly<Record<string, Facts>>; readonly pendingMarks: Readonly<Record<string, PendingMark>>; readonly counts: Counts | null } | null => {
+  const current = model.facts[input.threadId]
+  if (current === undefined) return null
+  const pending = pendingMark(input.mark, current, model.now)
+  const facts = { ...model.facts, [input.threadId]: withPendingMark(current, pending) }
+  return {
+    facts,
+    pendingMarks: { ...model.pendingMarks, [input.threadId]: pending },
+    counts: adjustCounts(model.counts, sectionOfModel(model, input.threadId), sectionOfModel({ ...model, facts }, input.threadId)),
+  }
+}
+
+/** What dropping `thread` on `to` does (`ThreadBoard.moveFor`): the board's rule, read from the row's own facts. */
+const dropOf = (model: SectionInput, thread: Thread, to: StateGroup): BoardMove =>
+  ThreadBoard.moveFor({
+    from: ThreadBoard.groupOfSection(sectionOfModel(model, thread.id)),
+    to,
+    pinned: model.facts[thread.id]?.pinned === true,
+    archived: thread.archivedAt !== null,
+  })
+
 export class MarkThread extends Command.Service<MarkThread>()('thread-list-island/MarkThread', {
   args: { threadId: Schema.String, mark: Schema.String },
   success: ThreadListMessage,
@@ -1773,36 +1859,18 @@ export class ArchiveSelected extends Command.Service<ArchiveSelected>()('thread-
   )
 }
 
-/** Restores exactly the rows the batch archived: no other id, and no other privilege, reaches this list. */
-export class UndoSelected extends Command.Service<UndoSelected>()('thread-list-island/UndoSelected', {
-  args: { threadIds: Schema.Array(Schema.String) },
+/**
+ * Waits out the fold the rows a batch archived make into one stack: they leave, and the one notice goes up, when it
+ * ends. `millis` is 0 under a Reduce Motion request, so the rows leave at once (`drag-select.ts`'s `foldMillis`).
+ */
+export class FoldRows extends Command.Service<FoldRows>()('thread-list-island/FoldRows', {
+  args: { millis: Schema.Number },
   success: ThreadListMessage,
 }) {
   static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* KernelClient
-
-      return ({ threadIds }: { readonly threadIds: ReadonlyArray<string> }) =>
-        Effect.gen(function* () {
-          const restored: Array<string> = []
-          let refused: { readonly threadId: string; readonly reason: string } | null = null
-          // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- one restore at a time and it stops at the first refusal, so the notice names one row and keeps the rest
-          for (const threadId of threadIds) {
-            const answered = yield* client.invoke(threadsUnarchive, { thread: threadId }).pipe(Effect.result)
-            if (answered._tag === 'Success') restored.push(answered.success.id)
-            else {
-              refused = { threadId, reason: describeError(answered.failure) }
-              break
-            }
-          }
-
-          return ThreadListMessage.UndoneSelected({
-            restored,
-            refusedThreadId: refused === null ? null : refused.threadId,
-            refusedReason: refused === null ? '' : refused.reason,
-          })
-        })
-    }),
+    Effect.succeed(({ millis }: { readonly millis: number }) =>
+      millis <= 0 ? Effect.succeed(ThreadListMessage.RowsFolded()) : Effect.sleep(Duration.millis(millis)).pipe(Effect.as(ThreadListMessage.RowsFolded())),
+    ),
   )
 }
 
@@ -1841,6 +1909,21 @@ export class RenameThread extends Command.Service<RenameThread>()('thread-list-i
           Effect.map(thread => ThreadListMessage.Renamed({ threadId: thread.id, title: thread.title })),
           Effect.catch(error => Effect.succeed(ThreadListMessage.Failed({ message: describeError(error) }))),
         )
+    }),
+  )
+}
+
+/** Asks the chosen title model for a new title from the thread as it is now, one call per thread at a time. */
+export class GenerateTitle extends Command.Service<GenerateTitle>()('thread-list-island/GenerateTitle', {
+  args: { threadId: Schema.String },
+  success: ThreadListMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ threadId }: { readonly threadId: string }) =>
+        generateThreadTitle({ client, threadId }).pipe(Effect.map(outcome => ThreadListMessage.TitleGenerationDone({ outcome })))
     }),
   )
 }
@@ -1971,7 +2054,11 @@ interface RenderedList {
   readonly collapsed: ReadonlyArray<string>
 }
 
-/** The rows the list draws right now, in the order it draws them. A row it does not draw cannot be picked. */
+/**
+ * The threads the filter keeps, grouped by project with the folded project groups left out: what a batch may pick from, in
+ * no screen order at all — the list is drawn by state, by project, by host or by creator, and a drag reads its rows from
+ * the drawn list (`drag-select.ts`'s `drawn`). What J/K walk is the view's own `order`.
+ */
 const renderedThreads = (model: RenderedList): ReadonlyArray<Thread> =>
   ThreadRow.projectGroups(
     model.threads.filter(thread => inScope(model, thread)),
@@ -2200,7 +2287,7 @@ const namedThreads = (model: Pick<ActiveInput, 'counts' | 'filter'>): Counts['ac
 const activeSubagentRows = (model: DrawnInput): ReadonlyArray<{ readonly thread: Thread; readonly ancestors: ReadonlyArray<string> }> => {
   const states = ListScope.states(model.filter)
   const running = states.includes('working')
-  if (model.counts === null || (model.group !== 'state' && !running) || (states.length > 0 && !running)) return []
+  if (model.counts === null || (readGroup(model) !== 'state' && !running) || (states.length > 0 && !running)) return []
   // A loaded thread of its own is a row already, also under a folded section.
   const listed = new Set(model.threads.map(thread => thread.id))
   const known = new Map(knownThreads(model).map(thread => [thread.id, thread]))
@@ -2269,6 +2356,7 @@ const activeKey = (
 /** What decides which loaded rows the list draws: its presets, grouping, folds, opened rows and search. */
 type DrawnInput = SettleInput &
   ActiveInput & {
+    readonly layout: ThreadLayout
     readonly project: string
     readonly layoutProjects: ReadonlyArray<string> | null
     readonly collapsed: ReadonlyArray<string>
@@ -2321,8 +2409,12 @@ const sectionsToKeep = (model: DrawnInput & { readonly painted: boolean }): stri
   )
 }
 
-/** Whether a state section is folded: its state group's header folds it, and every group starts open. */
-const sectionFolded = (model: Pick<DrawnInput, 'collapsed' | 'quietHead' | 'compact'>, section: Section) => {
+/**
+ * Whether a state section is folded: its state group's header folds it, and every group starts open. A fold is the list's
+ * own control — the board has none — so a section folded there still draws its column's cards.
+ */
+const sectionFolded = (model: Pick<DrawnInput, 'collapsed' | 'quietHead' | 'compact' | 'layout'>, section: Section) => {
+  if (model.layout === 'board') return false
   const group = stateGroups.find(each => each.sections.includes(section))
   // Under the quiet head a section without a heading cannot unfold, so it never stays folded.
   if (group !== undefined && model.quietHead === true && model.compact !== true && phoneScreen() && group.key !== 'pinned') return false
@@ -2353,7 +2445,7 @@ const drawnRoots = (model: DrawnInput): ReadonlyArray<Thread> => {
   const { read, facts, threads, placeOf } = placesOf(model)
   const rows = threads.filter(thread => placeOf(thread) === 'row')
   const below = belowOf(read)
-  return model.group === 'state'
+  return readGroup(model) === 'state'
     ? rows.filter(
         thread =>
           !sectionFolded(
@@ -2361,11 +2453,11 @@ const drawnRoots = (model: DrawnInput): ReadonlyArray<Thread> => {
             sectionIn(read, below, { id: thread.id, archived: thread.archivedAt !== null, facts: facts[thread.id] ?? unreadPlacement(model, thread) }),
           ),
       )
-    : model.group === 'none'
+    : readGroup(model) === 'none'
       ? rows
-      : (model.group === 'host'
+      : (readGroup(model) === 'host'
           ? ThreadRow.hostGroups(rows, model.collapsed)
-          : model.group === 'creator'
+          : readGroup(model) === 'creator'
             ? // Only the keys matter here: which creator's group is folded.
               ThreadRow.creatorGroups(rows, model.collapsed, 'recent', ThreadRow.creatorNaming({ reader: viewer, names: {} }))
             : ThreadRow.projectGroups(rows, model.collapsed)
@@ -2380,7 +2472,7 @@ const drawnRoots = (model: DrawnInput): ReadonlyArray<Thread> => {
  */
 const drawnRows = (model: DrawnInput): ReadonlySet<string> => {
   if (model.query.trim() !== '') return new Set(model.hits.map(hit => hit.thread.id))
-  if (model.group === 'state' && !model.factsRead) return new Set()
+  if (readGroup(model) === 'state' && !model.factsRead) return new Set()
   const { facts, threads, placeOf } = placesOf(model)
   const extras = threads.filter(thread => {
     const place = placeOf(thread)
@@ -2395,7 +2487,7 @@ const drawnRows = (model: DrawnInput): ReadonlySet<string> => {
       .filter(id => !drawn.has(id))
     return children.length === 0 ? drawn : withOpened(children, new Set([...drawn, ...children]))
   }
-  const active = model.group === 'state' && sectionFolded(model, 'active') ? [] : activeSubagentRows(model).map(entry => entry.thread)
+  const active = readGroup(model) === 'state' && sectionFolded(model, 'active') ? [] : activeSubagentRows(model).map(entry => entry.thread)
   const top = [...drawnRoots(model), ...extras, ...active].map(thread => thread.id)
   return withOpened(top, new Set(top))
 }
@@ -2425,10 +2517,11 @@ const creatorIds = (
     readonly sort: SortChoice
     readonly listSort: ThreadSort
     readonly group: ThreadGroup
+    readonly layout: ThreadLayout
   },
 ): string =>
   // Started by, the creator order and its groups name the creators too, whether the rows draw faces or not.
-  (model.creators && model.listDisplayLoaded) || model.by !== '' || sortOrder(model.sort, model.listSort) === 'creator' || model.group === 'creator'
+  (model.creators && model.listDisplayLoaded) || model.by !== '' || sortOrder(model.sort, model.listSort) === 'creator' || readGroup(model) === 'creator'
     ? [...new Set(knownThreads(model).flatMap(thread => (ThreadRow.hostOf(thread.id) === '' ? [thread.createdBy.id] : [])))].sort().join(',')
     : ''
 
@@ -2477,27 +2570,17 @@ const paintedAfter = (model: PaintInput) => model.painted || !firstPaintPending(
 /** An archived row is read-only, so a batch never takes one: the Archived view offers no selection at all. */
 const selectableThreads = (model: RenderedList): ReadonlyArray<Thread> => renderedThreads(model).filter(thread => thread.archivedAt === null)
 
+/** What the list does with one step of a mouse's band (`drag-select.ts`): one message per tag, and nothing else. */
+const bandMessage = (step: BandStep) =>
+  Match.valueTags(step, {
+    Began: ({ row }) => ThreadListMessage.BeganBand({ row }),
+    Passed: ({ rows, add }) => ThreadListMessage.PassedRow({ rows, add }),
+    Ended: () => ThreadListMessage.EndedBand(),
+    Cancelled: () => ThreadListMessage.CancelledBand(),
+  })
+
 /** The title the notice names a row by; the row is still drawn unless it was archived, so the id is the last resort. */
 const titleOf = (threads: ReadonlyArray<Thread>, threadId: string): string => threads.find(thread => thread.id === threadId)?.title ?? threadId
-
-/**
- * What the batch notice says: how many rows changed, and the one that did not with the plain reason its operation
- * gave. A failed Undo keeps the ids it could not restore, so the button stays and can be pressed again.
- */
-const batchNoticeText = (input: {
-  readonly done: number
-  readonly total: number
-  readonly verb: 'archived' | 'restored'
-  readonly refusal: { readonly title: string; readonly reason: string } | null
-}): string => {
-  const counted = `${input.verb === 'archived' ? 'Archived' : 'Restored'} ${input.done === 1 ? '1 thread' : `${input.done} threads`}`
-  if (input.refusal === null) return `${counted}.`
-  if (input.done === 0)
-    return input.verb === 'archived'
-      ? `Could not archive “${input.refusal.title}”: ${input.refusal.reason}`
-      : `Could not restore “${input.refusal.title}”: ${input.refusal.reason}`
-  return `${counted} of ${input.total}. “${input.refusal.title}” could not be ${input.verb}: ${input.refusal.reason}`
-}
 
 /** The receipt a purge leaves: the row that went, and that it is not coming back. */
 const purgeToastText = (title: string, forks: { readonly gone: number; readonly left: number }): string => {
@@ -2600,7 +2683,17 @@ const threeLines = { overflow: 'hidden', WebkitLineClamp: '3' } as const
 
 const styles = {
   /** The panel's body: the list fills it, the other plugins' sections sit under it. */
-  host: css.class({ display: 'flex', flex: 1, flexDirection: 'column', height: '100%', minHeight: 0, minWidth: 0 }),
+  host: css.class({
+    display: 'flex',
+    flex: 1,
+    flexDirection: 'column',
+    height: '100%',
+    minHeight: 0,
+    minWidth: 0,
+    // A band over the rows is a gesture, not a selection of their text (`drag-select.ts` marks the island while it draws).
+    '&[data-banding]': { userSelect: 'none' },
+    '&[data-banding] *': { userSelect: 'none' },
+  }),
   /**
    * Other plugins' sections under the rows (a DSH group): right after the last row when the list is short, never pushed
    * out of view by a long one (at most 45% of the panel, scrolling on its own), as Slack keeps its sections in reach.
@@ -3087,7 +3180,7 @@ const styles = {
     position: 'relative',
     display: 'flex',
     alignItems: 'center',
-    gap: 1,
+    gap: 0.5,
     marginBottom: 1,
     containerType: 'inline-size',
     // A slot item keeps its control's width: a shrunk box lets the next icon draw over it.
@@ -3156,8 +3249,7 @@ const styles = {
   }),
   quietSortWords: css.class({ flex: 1, minWidth: 0 }),
   quietActiveCount: css.class({ flex: 'none', color: 'fg-muted', paddingInline: 0.5, fontSize: 'sm', fontVariantNumeric: 'tabular-nums' }),
-  /** The quiet head's Add project picker trigger stays unseen: its row lives in the view menu. */
-  quietPicker: css.class({ '& #add-project-trigger': { display: 'none' } }),
+
   /** The phone's bar floats its own New (`#phone-nav-new`) over the list: the head's would be a second one. */
   newThread: css.class({ flex: 'none', marginInlineEnd: 'auto', gap: 0.5, paddingInline: 1, phone: { display: 'none' } }),
   /**
@@ -3678,22 +3770,16 @@ const styles = {
     cursor: 'pointer',
     phone: { width: '22px', height: '22px' },
   }),
-  batchNotice: css.class({
-    display: 'flex',
-    alignItems: 'center',
-    gap: 2,
-    marginBottom: 1,
-    paddingBlock: 1,
-    paddingInline: 1.25,
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border',
-    borderRadius: 'md',
-    backgroundColor: 'bg-raised',
-    color: 'fg',
-    fontSize: 'sm',
+  /**
+   * A row a finished archive folds into one stack (`drag-select.ts`, Apple Mail): it rises by its own height, once per
+   * place it holds in the pile, onto the first row's line and thins out. Under a Reduce Motion request there is no fold
+   * at all: the rows leave at once, which `foldMillis` already decided before this ever shows.
+   */
+  rowFolding: css.class({
+    pointerEvents: 'none',
+    animation: 'fold 200ms var(--notre-ease-out) both',
+    '@media (prefers-reduced-motion: reduce)': { display: 'none' },
   }),
-  batchMessage: css.class({ flex: 1, minWidth: 0 }),
 }
 
 /**
@@ -3702,11 +3788,6 @@ const styles = {
  */
 const rowActionsRef = (threadId: string) => Html.ref(`thread-row-actions-${threadId}`, 'button')
 const searchFieldRef = Html.ref('thread-list-search-field', 'input')
-/** Opens the quiet head's hidden Add project picker from its view menu row. */
-const OpenFolderPicker = Command.make('thread-list/OpenFolderPicker', { args: { pickerId: Schema.String } }, ({ pickerId }) =>
-  Effect.sync(() => folderPicker.open(pickerId)).pipe(Effect.as(Component.noop)),
-)
-
 /** Puts the caret back on the row's own control; a row that left the list answers `found: false` and nothing moves. */
 const returnFocus = (threadId: string) => HtmlCommand.Focus.make({ ref: rowActionsRef(threadId) }).pipe(Command.asNoop)
 
@@ -3737,6 +3818,9 @@ const cursorTarget = (order: ReadonlyArray<string>, threadId: string, key: strin
 /** `group` is the marker the row's hover and focus conditions (`_groupHover`, `_groupFocusWithin`) look for. */
 const rowClass = classes('group')
 
+/** What a board card carries while it is dragged (the Backlog board's own type is its own: the two never mix). */
+const dragType = 'application/x-notrecode-thread'
+
 /** A thread another installation hosts carries its owner key in its id, as an owner-keyed `notre://…` resource. */
 const isRemoteThread = (threadId: string): boolean => threadId.startsWith('notre://')
 
@@ -3757,6 +3841,7 @@ type RowMenuParts = MenuParts
  */
 const rowMenuPlan = (thread: Thread, facts: Facts | undefined) => {
   const archived = thread.archivedAt !== null
+  const generateTitle = !archived && pageOperations.serves(['threads.generateTitle'])
   const marks: ReadonlyArray<RowMenuEntry> = archived
     ? []
     : [
@@ -3780,6 +3865,7 @@ const rowMenuPlan = (thread: Thread, facts: Facts | undefined) => {
         : []),
       ...marks,
       { value: 'rename', label: 'Rename', icon: 'pencil' },
+      ...(generateTitle ? [{ value: 'generate-title', label: 'Generate title', icon: 'bolt', key: 'G' } satisfies RowMenuEntry] : []),
       { value: 'side', label: 'Show in thread panel', icon: 'sidebar' },
       { value: 'copy-link', label: 'Copy thread link', icon: 'link' },
     ] satisfies ReadonlyArray<RowMenuEntry>,
@@ -3811,6 +3897,8 @@ const rowAction = (thread: Thread, value: string, rowKey = thread.id): ThreadLis
   switch (value) {
     case 'rename':
       return ThreadListMessage.BeganRename({ threadId: rowKey, title: thread.title })
+    case 'generate-title':
+      return ThreadListMessage.GenerateTitle({ threadId: thread.id })
     case 'side':
       return ThreadListMessage.Selected({ threadId: thread.id, title: thread.title, newTab: true, ...(rowKey === thread.id ? {} : { rowKey }) })
     case 'copy-link':
@@ -3828,9 +3916,10 @@ const rowAction = (thread: Thread, value: string, rowKey = thread.id): ThreadLis
   }
 }
 
-/** The keys a focused row answers (DSH's): P pins, E marks done, H snoozes an hour, U marks unread. */
+/** The keys a focused row answers (DSH's): P pins, E marks done, H snoozes an hour, U marks unread, G generates a title. */
 const rowShortcut = (thread: Thread, facts: Facts | undefined, key: string): ThreadListMessage | undefined => {
   if (thread.archivedAt !== null) return undefined
+  if (key.toLowerCase() === 'g') return pageOperations.serves(['threads.generateTitle']) ? ThreadListMessage.GenerateTitle({ threadId: thread.id }) : undefined
   const value = { p: facts?.pinned === true ? 'unpin' : 'pin', e: facts?.done === true ? 'undone' : 'done', h: 'snooze-hour', u: 'unread' }[key.toLowerCase()]
   return value === undefined ? undefined : rowAction(thread, value)
 }
@@ -3838,20 +3927,8 @@ const rowShortcut = (thread: Thread, facts: Facts | undefined, key: string): Thr
 /** The list's sections (`thread-sections.ts`); Done and Archived start folded. */
 type Section = ThreadSection
 
-/**
- * The list's state groups (the design's NEEDS YOU, RUNNING, EARLIER): each gathers the sections `threads.counts` counts
- * (`thread-sections.ts`). A failed last turn asks for the person like a question does; a thread that only waits stands
- * under Waiting (owner 2026-12-23: two such threads read as running); finished and done rows are Earlier. Pinned keeps its own group, and Archived is the Archived view's only one.
- */
-type StateGroup = 'needs-you' | 'pinned' | 'running' | 'waiting' | 'earlier' | 'archived'
-const stateGroups: ReadonlyArray<{ readonly key: StateGroup; readonly title: string; readonly sections: ReadonlyArray<Section> }> = [
-  { key: 'needs-you', title: 'Needs you', sections: ['needs-you', 'failed'] },
-  { key: 'pinned', title: 'Pinned', sections: ['pinned'] },
-  { key: 'running', title: 'Running', sections: ['active'] },
-  { key: 'waiting', title: 'Waiting', sections: ['waiting'] },
-  { key: 'earlier', title: 'Earlier', sections: ['idle', 'done'] },
-  { key: 'archived', title: 'Archived', sections: ['archived'] },
-]
+/** The state groups, their titles and their sections (`thread-board.ts`): the rows' grouping, and the board's columns. */
+const stateGroups: ReadonlyArray<{ readonly key: StateGroup; readonly title: string; readonly sections: ReadonlyArray<Section> }> = ThreadBoard.stateGroups
 
 /** Each row state's mark and the words a screen reader says for it. */
 const glyphs = ThreadGlyph.marks
@@ -3894,6 +3971,8 @@ const ThreadListDef = Html.component({
     /** The Show states ticked (`ListScope.states`), `|`-separated; `''` for every unarchived thread. */
     filter: Schema.String,
     group: ThreadGroup,
+    /** How the rows are drawn (`Display › Layout`): down the list, or as the state groups' board (`thread-board.ts`). */
+    layout: ThreadLayout,
     project: Schema.String,
     /** Started by's picks (`ListScope.creators`), `|`-separated; `''` for every creator's threads (multiplayer M77). */
     by: Schema.String,
@@ -3919,6 +3998,8 @@ const ThreadListDef = Html.component({
     displayChoice: DisplayChoice,
     /** Whether `threads.listDisplay` arrived: until then the rows keep the list's loading state, so no row swaps its lead. */
     listDisplayLoaded: Schema.Boolean,
+    /** The thread a drag carries on the board (`''` when none): each column says what it would do with it. */
+    dragging: Schema.String,
     /** One line per row (the default) or a second line with what the run does or asks (`list-display.ts`). */
     dense: Schema.Boolean,
     /** The maker's logo of the model a row last ran. */
@@ -4050,6 +4131,7 @@ const ThreadListDef = Html.component({
      * page loaded wears no chip until its next event reaches the list.
      */
     activity: Schema.Array(ThreadActivity),
+    generatingTitles: Schema.Array(Schema.String),
     opened: Schema.String,
     menu: Schema.String,
     /** Where a right click opened the row menu (client px), for the thread it names; `null`, or another thread, under the row's `⋯`. */
@@ -4066,15 +4148,12 @@ const ThreadListDef = Html.component({
     selecting: Schema.Boolean,
     selected: Schema.Array(Schema.String),
     /**
-     * The notice a finished batch leaves: what changed, and the rows an Undo would restore with their titles, so a
-     * failed restore still names the row it could not bring back. It stays until the person dismisses it or undoes it.
+     * The band a mouse drag draws, while it draws it: the row it began on, and the selection it puts back when the drag is
+     * cancelled. Gone with the release.
      */
-    batch: Schema.NullOr(
-      Schema.Struct({
-        message: Schema.String,
-        undo: Schema.Array(Schema.Struct({ threadId: Schema.String, title: Schema.String })),
-      }),
-    ),
+    band: Schema.NullOr(Schema.Struct({ from: Schema.String, base: Schema.Array(Schema.String) })),
+    /** The rows a finished archive folds into one stack before they leave the list. `null` while nothing folds. */
+    folding: Schema.NullOr(Schema.Struct({ ids: Schema.Array(Schema.String) })),
   }),
   message: ThreadListMessage,
   events: IslandEvents,
@@ -4146,6 +4225,8 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         displayOpen: false,
         displayChoice,
         listDisplayLoaded: false,
+        layout: pinnedMode ? 'list' : layoutUrl.readShared().layout,
+        dragging: '',
         dense: display.dense,
         modelLogos: display.modelLogos,
         modelNames: display.modelNames,
@@ -4206,6 +4287,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         error: '',
         registry: pageSlots.version(),
         activity: [],
+        generatingTitles: generatingTitleIds(),
         opened: '',
         menu: '',
         menuPoint: null,
@@ -4217,7 +4299,8 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         cursor: '',
         selecting: false,
         selected: [],
-        batch: null,
+        band: null,
+        folding: null,
       })
       if (pinnedMode) return seeded.run(ReadPinnedProject.make())
       return (
@@ -4236,6 +4319,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         ? []
         : [
             Subscription.make('url', ListUrl.changes.pipe(Stream.map(() => ThreadListMessage.UrlState(ListUrl.read())))),
+            Subscription.make('layout', layoutChanges.pipe(Stream.map(layout => ThreadListMessage.LayoutOpened({ layout })))),
             // The page's project scope (VP7): while it is on, the bubbles choose the project instead of the picker.
             Subscription.make(
               'scoped-project',
@@ -4306,6 +4390,10 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           Stream.filter(request => request._tag === 'Ran' && request.operation === 'threads.mark'),
           Stream.map(() => ThreadListMessage.RemoteMarked()),
         ),
+      ),
+      Subscription.make(
+        'generating-titles',
+        generatingTitleChanges.pipe(Stream.map(threads => ThreadListMessage.TitleGeneratingChanged({ threads: [...threads] }))),
       ),
       Subscription.make(
         'hosts',
@@ -4409,6 +4497,11 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
               ),
             ),
           ]),
+      // The band a mouse draws over the rows (`drag-select.ts`): only while the list offers its selection mode, which is
+      // the one place a press and a drag on a row means nothing yet — outside it the same press drags the row into the
+      // layout. A phone's landing draws none of it, and a finger's pointer never starts one. `drag-select.ts` finds its rows
+      // by the sidebar's ids, so a pinned list has no band.
+      Subscription.make('band', !pinnedMode && $.model.selecting && !$.model.compact, on => (on ? DragBand.steps.pipe(Stream.map(bandMessage)) : Stream.empty)),
     ],
     update: {
       ReceivedShell: ($, { snapshot }) => $.evolve({ activeThreadId: snapshot.activeThreadId, openThreadIds: snapshot.openThreadIds }),
@@ -4459,17 +4552,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
       ReceivedKnownProjects: ($, { paths, icons }) =>
         $.evolve({ known: paths, projects: [...new Set([...$.model.projects, ...paths])].sort(), ...(icons === undefined ? {} : { icons }) }),
       // A folder just added shows under its own header: the list groups by project, as t3code's sidebar does.
-      AddedProject: $ => {
-        if (!pinnedMode) ListUrl.write({ group: 'project' }, 'push')
-        const next = $.evolve({ group: 'project', knownVersion: $.model.knownVersion + 1 })
-        return crossesPage($.model, { ...$.model, group: 'project' })
-          ? next.run(
-              LoadThreadsPage.make(
-                pageRequest({ filter: $.model.filter, by: $.model.by, group: 'project', feed: $.model.feed }, $.model.project, $.model.layoutProjects),
-              ),
-            )
-          : next
-      },
+      AskedProject: $ => $.emit(IslandEvents.OpenPanel({ kind: 'thread', params: { threadId: '', add: 'project' } })),
       RemovedProject: ($, { project }) => $.run(RemoveProject.make({ project })),
       ProjectRemoved: ($, { project, error }) =>
         error === ''
@@ -4485,11 +4568,16 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           [...$.model.threads, ...Object.values($.model.childPages).flatMap(page => page.threads)].find(thread => thread.id === threadId)?.title ?? threadId
         // The page's own toast, wherever the page is (`shell-toast.ts`), with the Undo it declares: the page runs
         // `page.thread.unarchive`, so it still works with the list unmounted (a phone's drawer put away).
-        toasts.show({ message: ThreadRow.archiveToast(title, also), action: { label: 'Undo', command: 'thread.unarchive', input: { threadId } } })
+        toasts.show({
+          message: ThreadRow.archiveToast(title, also),
+          action: { label: 'Undo', command: 'thread.unarchive', input: { threadIds: [threadId] } },
+        })
+        clearGeneratingTitle(threadId)
         return $.evolve({
           feed: ThreadFeed.archivedHere($.model.feed, [threadId]),
           threads: $.model.threads.filter(thread => thread.id !== threadId),
           ...withoutApart($.model, new Set([threadId])),
+          generatingTitles: $.model.generatingTitles.filter(id => id !== threadId),
         })
       },
       RestoreThread: ($, { threadId }) => $.evolve({ menu: '' }).run(UnarchiveThread.make({ threadId })),
@@ -4505,10 +4593,16 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         const title = titleOf($.model.threads, threadId)
         const gone = new Set(purged)
         toasts.show({ message: gone.has(threadId) ? purgeToastText(title, { gone: gone.size - 1, left: forksLeft }) : purgeSkipText(title, reason) })
+        for (const id of gone) clearGeneratingTitle(id)
         const feed = purged.reduce((left, id) => ThreadFeed.purgedHere(left, id), $.model.feed)
         // Only the server's own `purged` list takes a row off the page: a skipped thread is still there, and the list
         // reads the page again to show it where it now belongs.
-        const next = $.evolve({ feed, threads: $.model.threads.filter(thread => !gone.has(thread.id)), ...withoutApart($.model, gone) })
+        const next = $.evolve({
+          feed,
+          threads: $.model.threads.filter(thread => !gone.has(thread.id)),
+          ...withoutApart($.model, gone),
+          generatingTitles: $.model.generatingTitles.filter(id => !gone.has(id)),
+        })
         return next.run(LoadThreadsPage.make(pageRequest({ ...$.model, feed }, $.model.project, $.model.layoutProjects)))
       },
       ToggledSelecting: $ => $.evolve({ selecting: !$.model.selecting, selected: [] }),
@@ -4523,57 +4617,54 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
       // Frozen at the human's submit: a page that arrives mid-batch cannot widen what the batch touches.
       ArchiveSelected: $ => {
         const threadIds = [...new Set($.model.selected)].slice(0, maxSelected)
-        return threadIds.length === 0 ? $.evolve({}) : $.evolve({ selected: threadIds }).run(ArchiveSelected.make({ threadIds }))
+        return threadIds.length === 0 ? $.evolve({}) : $.evolve({ selected: threadIds, band: null }).run(ArchiveSelected.make({ threadIds }))
       },
       ArchivedSelected: ($, { archived, refusedThreadId, refusedReason }) => {
         const done = new Set(archived)
         const remaining = $.model.selected.filter(threadId => !done.has(threadId))
-        const batch = {
-          message: batchNoticeText({
-            done: archived.length,
-            total: $.model.selected.length,
-            verb: 'archived',
+        // The one notice goes up with the answer, not with the fold: a list closed during those 200 ms would otherwise
+        // swallow it, though the threads are archived, and its Undo with it.
+        toasts.show({
+          message: DragBand.notice({
+            count: archived.length,
             refusal: refusedThreadId === null ? null : { title: titleOf($.model.threads, refusedThreadId), reason: refusedReason },
           }),
-          undo: archived.map(threadId => ({ threadId, title: titleOf($.model.threads, threadId) })),
-        }
+          ...(archived.length === 0 ? {} : { action: { label: 'Undo', command: 'thread.unarchive', input: { threadIds: archived } } }),
+        })
         const feed = ThreadFeed.archivedHere($.model.feed, archived)
+        // A row leaves only on its own confirmation: the refused one is still there, and still picked. Only the rows wait
+        // for the fold (`FoldRows`: 200 ms, none under a Reduce Motion request).
         const next = $.evolve({
           feed,
-          // A row leaves only on its own confirmation: the refused one is still there, and still picked.
-          threads: $.model.threads.filter(thread => !done.has(thread.id)),
-          ...withoutApart($.model, done),
           selected: remaining,
           selecting: remaining.length > 0,
-          batch,
+          band: null,
+          folding: archived.length === 0 ? null : { ids: archived },
         })
-        return next.run(LoadThreadsPage.make(pageRequest({ ...$.model, feed }, $.model.project, $.model.layoutProjects)))
+        return archived.length === 0 ? next : next.run(FoldRows.make({ millis: DragBand.foldMillis() }))
       },
-      UndoSelected: $ =>
-        $.model.batch === null || $.model.batch.undo.length === 0
-          ? $.evolve({})
-          : $.evolve({}).run(UndoSelected.make({ threadIds: $.model.batch.undo.map(entry => entry.threadId) })),
-      UndoneSelected: ($, { restored, refusedThreadId, refusedReason }) => {
-        const batch = $.model.batch
-        if (batch === null) return $.evolve({})
-        const done = new Set(restored)
-        const remaining = batch.undo.filter(entry => !done.has(entry.threadId))
-        const message = batchNoticeText({
-          done: restored.length,
-          total: batch.undo.length,
-          verb: 'restored',
-          refusal:
-            refusedThreadId === null
-              ? null
-              : { title: batch.undo.find(entry => entry.threadId === refusedThreadId)?.title ?? refusedThreadId, reason: refusedReason },
-        })
-        // Nothing left to restore: the notice has said what it came to say and goes. A refusal keeps its ids, so the
-        // person can press Undo again instead of hunting the row down in the Archived view.
-        return $.evolve({ batch: remaining.length === 0 && refusedThreadId === null ? null : { message, undo: remaining } }).run(
-          LoadThreadsPage.make(pageRequest($.model, $.model.project, $.model.layoutProjects)),
-        )
+      // The stack is gone: the rows leave the list and its pages are read again. The notice is already up.
+      RowsFolded: $ => {
+        const folding = $.model.folding
+        if (folding === null) return $.evolve({})
+        const gone = new Set(folding.ids)
+        const next = $.evolve({ folding: null, threads: $.model.threads.filter(thread => !gone.has(thread.id)), ...withoutApart($.model, gone) })
+        return next.run(LoadThreadsPage.make(pageRequest($.model, $.model.project, $.model.layoutProjects)))
       },
-      DismissedBatch: $ => $.evolve({ batch: null }),
+      // The band's rows come from `drag-select.ts`, which reads them off the drawn list: this keeps them to rows the list
+      // still offers to a batch, and unions them with what the press found when Shift or Cmd adds.
+      BeganBand: ($, { row }) => $.evolve({ band: { from: row, base: $.model.selected } }),
+      PassedRow: ($, { rows, add }) => {
+        const band = $.model.band
+        if (band === null) return $.evolve({})
+        const drawn = new Set(selectableThreads($.model).map(thread => thread.id))
+        const kept = rows.filter(threadId => drawn.has(threadId))
+        if (kept.length === 0) return $.evolve({})
+        return $.evolve({ selected: DragBand.selection({ base: band.base.filter(threadId => drawn.has(threadId)), band: kept, add, cap: maxSelected }) })
+      },
+      EndedBand: $ => ($.model.band === null ? $.evolve({}) : $.evolve({ band: null })),
+      // Escape during the band: the selection goes back to what the press found.
+      CancelledBand: $ => ($.model.band === null ? $.evolve({}) : $.evolve({ band: null, selected: $.model.band.base })),
       Refresh: $ => $.evolve({}).run(LoadThreadsPage.make(refreshRequest($.model, $.model.project, $.model.layoutProjects))),
       ReceivedPage: ($, { threads: read, next, append, empty, refresh, since, asked }) => {
         const page = ThreadFeed.page($.model.feed, { threads: read, since, asked }, $.model.threads)
@@ -4683,7 +4774,9 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         // `threads.list` and `threads.search` narrow to the creators picked, so every other pick reads its own first page.
         const again = searchAgain($.model, by)
         return $.evolve({ by, selected: [], ...again.fields }).run(
-          LoadThreadsPage.make(pageRequest({ filter: $.model.filter, by, group: $.model.group, feed: $.model.feed }, $.model.project, $.model.layoutProjects)),
+          LoadThreadsPage.make(
+            pageRequest({ filter: $.model.filter, by, group: readGroup($.model), feed: $.model.feed }, $.model.project, $.model.layoutProjects),
+          ),
           ...again.search,
         )
       },
@@ -4696,7 +4789,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         const again = searchAgain($.model, '')
         return $.evolve({ by: '', filtersOpen: false, viewSubmenu: '', selected: [], ...again.fields }).run(
           LoadThreadsPage.make(
-            pageRequest({ filter: $.model.filter, by: '', group: $.model.group, feed: $.model.feed }, $.model.project, $.model.layoutProjects),
+            pageRequest({ filter: $.model.filter, by: '', group: readGroup($.model), feed: $.model.feed }, $.model.project, $.model.layoutProjects),
           ),
           ...again.search,
         )
@@ -4824,7 +4917,8 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
       ChoseListAction: ($, { value }) => {
         if (value === 'search')
           return $.evolve({ filtersOpen: false, viewSubmenu: '', searchOpen: true }).run(HtmlCommand.Focus.make({ ref: searchFieldRef }).pipe(Command.asNoop))
-        if (value === 'add-project') return $.evolve({ filtersOpen: false, viewSubmenu: '' }).run(OpenFolderPicker.make({ pickerId: domId('add-project') }))
+        if (value === 'add-project')
+          return $.evolve({ filtersOpen: false, viewSubmenu: '' }).emit(IslandEvents.OpenPanel({ kind: 'thread', params: { threadId: '', add: 'project' } }))
         if (value === 'select') return $.evolve({ filtersOpen: false, viewSubmenu: '', selecting: !$.model.selecting, selected: [] })
         const filter = ListScope.onlyArchived($.model.filter) ? '' : 'archived'
         if (!pinnedMode) {
@@ -5039,7 +5133,11 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           ListUrl.write({ group: next }, 'push')
           ListViews.remember()
         }
-        const evolved = $.evolve({ group: next })
+        // The board is the state grouping, its columns being what a run does: another grouping draws the list again.
+        const leavesBoard = next !== 'state' && $.model.layout === 'board'
+        const evolved = $.evolve({ group: next, ...(leavesBoard ? { layout: 'list' as const } : {}) }).run(
+          ...(leavesBoard ? [layoutUrl.save({ layout: 'list' })] : []),
+        )
         return crossesPage($.model, { ...$.model, group: next })
           ? evolved.run(
               LoadThreadsPage.make(
@@ -5048,20 +5146,29 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
             )
           : evolved
       },
+      ChoseLayout: ($, { layout }) => $.evolve({ layout, displayOpen: false }).run(layoutUrl.save({ layout })),
+      LayoutOpened: ($, { layout }) => $.evolve({ layout }),
+      Dragged: ($, { threadId }) => $.evolve({ dragging: threadId }),
+      Dropped: $ => $.evolve({ dragging: '' }),
+      /**
+       * A card dropped on a column runs the message the card's own menu and keys already send (`MarkThread`,
+       * `ArchiveThread`, `RestoreThread`): a drag can do nothing a keyboard and a menu cannot, and a column that no command
+       * sets (`Running`, `Waiting`, `Needs you`) takes no card at all.
+       */
+      DroppedOn: ($, { threadId, to }) => {
+        const thread = knownThreads($.model).find(each => each.id === threadId)
+        const move = thread === undefined ? undefined : dropOf($.model, thread, to)
+        if (move === undefined || move._tag === 'Refused') return $.evolve({ dragging: '' })
+        if (move.command === 'archive') return $.evolve({ dragging: '', menu: '' }).run(ArchiveThread.make({ threadId }))
+        if (move.command === 'unarchive') return $.evolve({ dragging: '', menu: '' }).run(UnarchiveThread.make({ threadId }))
+        const mark: RowMark = move.command === 'pin' ? 'pin' : 'unpin'
+        const drawn = markDrawn($.model, { threadId, mark })
+        return (drawn === null ? $.evolve({ dragging: '' }) : $.evolve({ dragging: '', ...drawn })).run(MarkThread.make({ threadId, mark }))
+      },
       MarkThread: ($, { threadId, mark }) => {
-        const current = $.model.facts[threadId]
-        if (current === undefined) return $.evolve({ menu: '' }).run(MarkThread.make({ threadId, mark }))
         // Optimistic: the row takes the mark and its section at once, while `threads.mark` is in flight.
-        const pending = pendingMark(mark, current, $.model.now)
-        const facts = { ...$.model.facts, [threadId]: withPendingMark(current, pending) }
-        const from = sectionOfModel($.model, threadId)
-        const to = sectionOfModel({ ...$.model, facts }, threadId)
-        return $.evolve({
-          menu: '',
-          facts,
-          pendingMarks: { ...$.model.pendingMarks, [threadId]: pending },
-          counts: adjustCounts($.model.counts, from, to),
-        }).run(MarkThread.make({ threadId, mark }))
+        const drawn = markDrawn($.model, { threadId, mark })
+        return (drawn === null ? $.evolve({ menu: '' }) : $.evolve({ menu: '', ...drawn })).run(MarkThread.make({ threadId, mark }))
       },
       // The marks moved a row between sections: read the facts again to reconcile the server's answer.
       Marked: ($, { threadId, mark }) => {
@@ -5235,13 +5342,35 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           if (!removed) return $.evolve({ feed: overtaken })
           return $.evolve({ feed: overtaken, ...withoutApart($.model, new Set([change.thread])) })
         }
-        if (event._tag === 'Removed')
+        if (event._tag === 'Removed') {
+          clearGeneratingTitle(change.thread)
           return $.evolve({
             feed,
             threads: $.model.threads.filter(thread => thread.id !== event.thread),
             ...withoutApart($.model, new Set([event.thread])),
+            generatingTitles: $.model.generatingTitles.filter(id => id !== event.thread),
           })
+        }
         const thread = event.thread
+        if (thread.archivedAt !== null && $.model.generatingTitles.includes(thread.id)) {
+          clearGeneratingTitle(thread.id)
+          const generatingTitles = $.model.generatingTitles.filter(id => id !== thread.id)
+          const loaded = $.model.threads.find(row => row.id === thread.id)
+          if (loaded !== undefined)
+            return $.evolve({
+              feed,
+              generatingTitles,
+              threads: $.model.threads.map(row => (row.id === thread.id ? thread : row)),
+              hits: $.model.hits.map(hit => (hit.thread.id === thread.id ? { ...hit, thread } : hit)),
+              factsAt: loaded.updatedAt === thread.updatedAt ? Record.remove($.model.factsAt, thread.id) : $.model.factsAt,
+            })
+          return $.evolve({
+            feed,
+            generatingTitles,
+            threads: $.model.threads,
+            factsAt: $.model.factsAt,
+          })
+        }
         const loaded = $.model.threads.find(row => row.id === thread.id)
         if (loaded !== undefined)
           return $.evolve({
@@ -5282,7 +5411,9 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         // Only a Show with Archived ticked asks for archived threads, so crossing that boundary needs a page of its own.
         return crossesPage($.model, { ...$.model, filter })
           ? next.run(
-              LoadThreadsPage.make(pageRequest({ filter, by: $.model.by, group: $.model.group, feed: $.model.feed }, $.model.project, $.model.layoutProjects)),
+              LoadThreadsPage.make(
+                pageRequest({ filter, by: $.model.by, group: readGroup($.model), feed: $.model.feed }, $.model.project, $.model.layoutProjects),
+              ),
             )
           : next
       },
@@ -5295,7 +5426,9 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         const next = $.evolve({ filter, selected: [], selecting: ListScope.onlyArchived(filter) ? false : $.model.selecting })
         return crossesPage($.model, { ...$.model, filter })
           ? next.run(
-              LoadThreadsPage.make(pageRequest({ filter, by: $.model.by, group: $.model.group, feed: $.model.feed }, $.model.project, $.model.layoutProjects)),
+              LoadThreadsPage.make(
+                pageRequest({ filter, by: $.model.by, group: readGroup($.model), feed: $.model.feed }, $.model.project, $.model.layoutProjects),
+              ),
             )
           : next
       },
@@ -5394,6 +5527,26 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           hits: $.model.hits.map(hit => (hit.thread.id === threadId ? { ...hit, thread: { ...hit.thread, title } } : hit)),
           renaming: null,
         }),
+      GenerateTitle: ($, { threadId }) => {
+        if ($.model.generatingTitles.includes(threadId)) return $.evolve({ menu: '', submenu: '' })
+        return $.evolve({ menu: '', submenu: '', generatingTitles: [...$.model.generatingTitles, threadId] }).run(GenerateTitle.make({ threadId }))
+      },
+      TitleGenerationDone: ($, { outcome }) => {
+        const toast = titleOutcomeToast(outcome)
+        if (toast !== null) toasts.show(toast)
+        const generatingTitles = $.model.generatingTitles.filter(id => id !== outcome.threadId)
+        if (outcome._tag !== 'Renamed') return $.evolve({ generatingTitles })
+        return $.evolve({
+          generatingTitles,
+          threads: withTitle($.model.threads, outcome.threadId, outcome.title),
+          hits: $.model.hits.map(hit => (hit.thread.id === outcome.threadId ? { ...hit, thread: { ...hit.thread, title: outcome.title } } : hit)),
+          childPages: Record.map($.model.childPages, page =>
+            page.threads.some(thread => thread.id === outcome.threadId) ? { ...page, threads: withTitle(page.threads, outcome.threadId, outcome.title) } : page,
+          ),
+          activeThreads: $.model.activeThreads.map(thread => (thread.id === outcome.threadId ? { ...thread, title: outcome.title } : thread)),
+        })
+      },
+      TitleGeneratingChanged: ($, { threads }) => $.evolve({ generatingTitles: [...threads] }),
       ForkThread: ($, { threadId }) => $.evolve({ menu: '' }).run(ForkThread.make({ threadId })),
       Forked: ($, { threadId, title }) => $.evolve({ menu: '' }).emit(opened({ threadId, title, newTab: false })),
       SectionAsked: ($, { event }) => $.emit(event),
@@ -5944,6 +6097,11 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
       // Who started it has one order (Me first, then people, then agents), so its row draws no arrow to reverse.
       const flippable = sortDirection.flipped !== resolvedSort
       const groupWords = { state: 'State', project: 'Project', host: 'Machine', creator: 'Started by', none: 'None' } satisfies Record<ThreadGroup, string>
+      const layoutWords = { list: 'List', board: 'Board' } satisfies Record<ThreadLayout, string>
+      const layouts: ReadonlyArray<{ readonly value: ThreadLayout; readonly label: string }> = [
+        { value: 'list', label: 'List' },
+        { value: 'board', label: 'Board · by state' },
+      ]
       const projectWords = (project: string) => (project === '' ? 'All' : project === noProject ? 'No project' : ThreadRow.projectLabel(project))
       /** One name, or the first and how many more: the button stays one short line. */
       const fewWords = (names: ReadonlyArray<string>, none: string) =>
@@ -6159,6 +6317,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         // next letters would pick by type-to-pick.
         const items = editingView === null ? listed : listed.map(item => ({ ...item, disabled: true }))
         const displayItems = [
+          { value: 'view:layout', label: 'Layout' },
           { value: 'view:sort', label: 'Sort' },
           ...(flippable ? [{ value: 'sort:flip', label: 'Reverse order' }] : []),
           { value: 'view:group', label: 'Group' },
@@ -6181,6 +6340,8 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           if (kind === 'sort' && Schema.is(ThreadSort)(option))
             return option === resolvedSort && model.listSortLoaded ? undefined : ThreadListMessage.ChoseSort({ sort: option })
           if (kind === 'group' && Schema.is(ThreadGroup)(option)) return ThreadListMessage.ChoseGroup({ group: option })
+          if (kind === 'layout' && Schema.is(ThreadLayout)(option))
+            return option === model.layout ? undefined : ThreadListMessage.ChoseLayout({ layout: option })
           if (kind === 'by') return option === '@all' ? ThreadListMessage.ChoseAnyCreator() : ThreadListMessage.PickedCreator({ key: option })
           if (kind === 'project')
             return option === allProjects ? ThreadListMessage.ChoseProject({ project: '' }) : ThreadListMessage.PickedProject({ project: option })
@@ -6236,7 +6397,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
             )
         const submenu = (
           menu: RowMenuParts,
-          name: 'states' | 'project' | 'by' | 'sort' | 'group',
+          name: 'states' | 'project' | 'by' | 'sort' | 'group' | 'layout',
           label: string,
           current: string,
           entries: ReadonlyArray<{
@@ -6724,6 +6885,19 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
                   .attr('aria-label', 'Display')
                   .children(
                     sheetHead('Display', ThreadListMessage.ToggledDisplayMenu({ open: false })),
+                    // Linear's Display puts the layout first: the list or the board, before how it is sorted and grouped.
+                    h.div.class(styles.sortRow).children(
+                      submenu(
+                        menu,
+                        'layout',
+                        'Layout',
+                        layoutWords[model.layout],
+                        layouts.map(each => ({ value: `layout:${each.value}`, label: each.label })),
+                        `layout:${model.layout}`,
+                        true,
+                      ),
+                      h.span.class(styles.sortSpacer).attr('aria-hidden', 'true'),
+                    ),
                     h.div.class(styles.sortRow).children(
                       submenu(
                         menu,
@@ -6779,6 +6953,24 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
               ),
             ),
         })
+        // The owner's quick switch (question 03f0a537): one icon in the head, the same message and the same address key
+        // Display's Layout row writes, so the two ways read one setting. Its label names the press, not the state now.
+        const nextLayout: ThreadLayout = model.layout === 'board' ? 'list' : 'board'
+        const shape =
+          pinnedMode || model.compact || ListScope.onlyArchived(model.filter)
+            ? null
+            : h.span
+                .key('layout')
+                .class(styles.headControl)
+                .children(
+                  Button(h, { props: { type: 'button' }, onPress: ThreadListMessage.ChoseLayout({ layout: nextLayout }) })
+                    .attr('id', domId('thread-layout-toggle'))
+                    .attr('aria-label', nextLayout === 'board' ? 'Show as board' : 'Show as list')
+                    .attr('data-tip', nextLayout === 'board' ? 'Show as board' : 'Show as list')
+                    .attr('data-layout-toggle', nextLayout)
+                    .class(classes(styles.headButton, styles.headIcon, styles.headGhost))
+                    .children(h.span.class(nextLayout === 'board' ? iconMasks.kanban : iconMasks.rows).attr('aria-hidden', 'true')),
+                )
         // Bulk select is a mode, not a way of showing the list: its own button, pressed while the mode is on and staying
         // put so a second press leaves it (owner, 2026-12-18: it vanished and the toolbar jumped), as the bar's Done does.
         const select =
@@ -6790,8 +6982,9 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
                 .attr('data-tip', model.selecting ? 'Stop selecting' : 'Select threads')
                 .class(classes(styles.headButton, styles.headIcon, styles.headGhost))
                 .children(h.span.class(iconMasks.listChecks).attr('aria-hidden', 'true'))
-            : null
-        return { filters, display, select }
+            : // Keep the other buttons under the pointer when the first row arrives between press and release.
+              h.span.class(styles.headIcon).attr('aria-hidden', 'true')
+        return { filters, display, select, shape }
       }
 
       /** t3code's Add project, a folder-plus in the head (owner: a menu row buried it): the path field over the recent projects and Browse folders…. */
@@ -6803,18 +6996,14 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
               .class(styles.headControl)
               .attr('data-add-project', '')
               .children(
-                ProjectPicker(h, {
-                  key: 'add-project',
-                  props: {
-                    id: domId('add-project'),
-                    mode: 'add',
-                    project: '',
-                    threadId: '',
-                    headTrigger: classes(styles.headButton, styles.headIcon, styles.headGhost),
-                    besideAnchor: domId('thread-list-toolbar'),
-                  },
-                  onEmit: event => (event._tag === 'Added' ? ThreadListMessage.AddedProject({ path: event.path }) : undefined),
-                }),
+                h.button
+                  .attr('type', 'button')
+                  .attr('id', domId('add-project-trigger'))
+                  .attr('aria-label', 'Add project')
+                  .attr('data-tip', 'Add project')
+                  .class(classes(styles.headButton, styles.headIcon, styles.headGhost))
+                  .on('click', ThreadListMessage.AskedProject())
+                  .children(h.span.class(iconMasks.folderPlus).attr('aria-hidden', 'true')),
               )
 
       /**
@@ -7082,6 +7271,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
       }
 
       const rowBody = (thread: Thread, rowKey: string) => {
+        const generating = model.generatingTitles.includes(thread.id)
         if (model.renaming?.threadId === rowKey)
           return [
             h.div.class(styles.renaming).children(
@@ -7146,6 +7336,9 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
             .ref(rowSelectRef(rowKey))
             .attr('tabindex', rowKey === rover ? '0' : '-1')
             .class(largeIcon ? styles.largeSelect : styles.select)
+            // The row's own drag handle: a press here drags the thread into the layout, and in selection mode the band a
+            // mouse draws instead (`drag-select.ts`, `pressedRow`).
+            .attr('data-row-select', '')
             .attr('aria-current', rowKey === activeRowKey ? 'page' : undefined)
             .on('focus', ({ focusVisible }) => (focusVisible ? ThreadListMessage.PointedRow({ thread: rowKey }) : undefined))
             .on('blur', () => ThreadListMessage.LeftRow({ thread: rowKey, at: null }))
@@ -7240,8 +7433,9 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
                             ]
                           : []),
                         h.span
-                          .class(classes(styles.title, truncate, titleTone(thread.id)))
+                          .class(classes(styles.title, truncate, titleTone(thread.id), generating ? textShimmer : false))
                           .attr('data-part', 'row-title')
+                          .attr('data-shimmer', generating ? '' : undefined)
                           .children(thread.title),
                         ...backgroundJobBadge(thread),
                         ...rowNote(thread),
@@ -7266,7 +7460,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
 
       /** Whether a parent draws its subagents under it: opened by the person, or running while Expand subagents is on. */
       // Under the state groups only once painted: a waiting subagent whose state is still to be read would show as running.
-      const isExpanded = (threadId: string) => (model.painted || model.group !== 'state') && opensChildren(model, threadId)
+      const isExpanded = (threadId: string) => (model.painted || readGroup(model) !== 'state') && opensChildren(model, threadId)
 
       /** A parent's chevron and count (the design's `⌄ 5`): down while its subagents are drawn under it, right while folded. */
       const childToggle = (thread: Thread, rowKey: string) => {
@@ -7349,88 +7543,111 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
        * chevron and the quick actions sit above it. `parent`: the opened row this one is drawn under, `depth` steps in;
        * `through`: the levels whose tree line goes on below it.
        */
-      const row = (thread: Thread, parent: string | undefined, rowKey: string, depth = 1, through: ReadonlyArray<number> = []) =>
-        h.li
-          .key(rowKey)
-          .class(
-            classes(
-              rowClass,
-              styles.row,
-              parent === undefined ? false : styles.nested,
-              offline(thread.id) ? styles.rowOffline : false,
-              largeIcon ? styles.rowLarge : model.dense ? false : styles.rowRegular,
-            ),
+      const row = (thread: Thread, parent: string | undefined, rowKey: string, depth = 1, through: ReadonlyArray<number> = []) => {
+        // The place this row holds in the stack a finished archive folds it into: the first one stays, the next rises a
+        // row's height onto it, and so on (`fold` in the design preset).
+        const foldAt = model.folding === null ? -1 : model.folding.ids.indexOf(thread.id)
+        return (
+          (
+            boardDrawn
+              ? h.li
+                  .draggable({ [dragType]: thread.id }, { effectAllowed: 'move' })
+                  .on('dragstart', () => ThreadListMessage.Dragged({ threadId: thread.id }))
+                  .on('dragend', () => ThreadListMessage.Dropped())
+              : h.li
           )
-          .style(parent === undefined ? {} : { '--tree-depth': String(depth) })
-          .attr('data-child-of', parent)
-          .attr('data-active', rowKey === activeRowKey ? 'true' : 'false')
-          .attr('data-open', model.menu === rowKey ? 'true' : 'false')
-          .attr('data-thread', thread.id)
-          .attr('id', domId(`row-${rowKey}`))
-          .on('keydown', ({ key }) => closesOnEscape(rowKey, key), { preventDefault: true })
-          // A phone's long press asks for it too (the shell's `row-press.ts`): the row has no ⋯ there.
-          .attr('data-press-menu', '')
-          // A phone's swipe toward the start runs the row's Done (or Dismiss): `row-press.ts`'s `rowSwipe`.
-          .attr('data-swipe-row', thread.archivedAt === null && model.renaming?.threadId !== rowKey && !model.selecting ? '' : undefined)
-          // A right click opens the same menu, at the pointer (DSH's context menu).
-          // Where its menu opened, readable as state: `x,y` at the pointer, absent when it hangs off the row's `⋯`.
-          .attr('data-menu-point', rowMenuPoint(rowKey))
-          .on(
-            'contextmenu',
-            ({ x, y }) => (model.renaming?.threadId === rowKey ? undefined : ThreadListMessage.ToggledRowMenu({ threadId: rowKey, at: { x, y } })),
-            { preventDefault: true },
-          )
-          .children(
-            // The row's own block is the hover target, not the item: the subagent lines a plugin draws under it
-            // (`thread.row.children`) are other threads, and pointing at one opened this row's card (owner 2026-12-17).
-            h.div
-              .class(classes(styles.rowMain, parent === undefined ? false : styles.elbow, largeIcon ? styles.rowMainLarge : false))
-              .attr('data-row-hover', rowKey)
-              .on('mouseenter', ThreadListMessage.PointedRow({ thread: rowKey }))
-              .on('mouseleave', payload => ThreadListMessage.LeftRow({ thread: rowKey, at: hoverIntent.at(payload) }))
-              .children(
-                // The batch's own control: a real checkbox, so a keyboard and a screen reader reach it, named by the row, and
-                // inside a label so the whole square beside the title picks the row instead of the 22 px box alone.
-                ...(model.selecting && model.renaming?.threadId !== rowKey && thread.archivedAt === null
-                  ? [
-                      h.label
-                        .attr('data-pick', thread.id)
-                        .class(styles.pickTarget)
-                        .children(
-                          h.input
-                            .attr('type', 'checkbox')
-                            .attr('id', domId(`pick-${rowKey}`))
-                            .class(styles.pick)
-                            .attr('aria-label', `Select ${thread.title}`)
-                            .checked(model.selected.includes(thread.id))
-                            .on('click', ThreadListMessage.ToggledSelection({ threadId: thread.id })),
-                        ),
-                    ]
-                  : []),
-                ...rowBody(thread, rowKey),
-                ...(model.renaming?.threadId === rowKey
-                  ? []
-                  : [
-                      // Outside the trail, which ignores the pointer and hides under the hover actions: the chevron stays pressable.
-                      ...childToggle(thread, rowKey),
-                      ...(largeIcon
-                        ? []
-                        : [
-                            h.div.class(styles.trail).children(
-                              // A paired machine that did not answer: the row says so in words, not only in its muted colour.
-                              ...(offline(thread.id) ? [h.span.class(styles.hostOffline).attr('data-part', 'row-offline').children('offline')] : []),
-                              ...modelMark(thread),
-                              h.span.class(styles.age).attr('data-part', 'row-age').children(ageWords(thread)),
-                            ),
-                          ]),
-                      rowTools(thread, rowKey),
-                    ]),
+            .key(rowKey)
+            .class(
+              classes(
+                rowClass,
+                styles.row,
+                parent === undefined ? false : styles.nested,
+                offline(thread.id) ? styles.rowOffline : false,
+                largeIcon ? styles.rowLarge : model.dense ? false : styles.rowRegular,
+                foldAt === -1 ? false : styles.rowFolding,
               ),
-            ...treeLines(through),
-            // Its running subagents are the opened list's head (owner 2026-12-17): a closed chevron draws no child at all. A
-            // sub-thread's chevron opens its own the same way (owner 2026-12-17: it flipped and drew nothing).
-            ...(isExpanded(thread.id) && (parent === undefined || childCount(thread.id) > 0) ? rowChildren(thread.id, rowKey) : []),
-          )
+            )
+            .style(
+              foldAt === -1
+                ? parent === undefined
+                  ? {}
+                  : { '--tree-depth': String(depth) }
+                : { '--tree-depth': String(depth), '--fold-index': String(foldAt) },
+            )
+            .attr('data-child-of', parent)
+            .attr('data-folding', foldAt === -1 ? undefined : '')
+            .attr('data-active', rowKey === activeRowKey ? 'true' : 'false')
+            .attr('data-open', model.menu === rowKey ? 'true' : 'false')
+            .attr('data-thread', thread.id)
+            .attr('id', domId(`row-${rowKey}`))
+            .attr('aria-busy', model.generatingTitles.includes(thread.id) ? 'true' : undefined)
+            .on('keydown', ({ key }) => closesOnEscape(rowKey, key), { preventDefault: true })
+            // A phone's long press asks for it too (the shell's `row-press.ts`): the row has no ⋯ there.
+            .attr('data-press-menu', '')
+            .attr('data-board-card', boardDrawn ? '' : undefined)
+            // A phone's swipe toward the start runs the row's Done (or Dismiss): `row-press.ts`'s `rowSwipe`.
+            .attr('data-swipe-row', thread.archivedAt === null && model.renaming?.threadId !== rowKey && !model.selecting ? '' : undefined)
+            // A right click opens the same menu, at the pointer (DSH's context menu).
+            // Where its menu opened, readable as state: `x,y` at the pointer, absent when it hangs off the row's `⋯`.
+            .attr('data-menu-point', rowMenuPoint(rowKey))
+            .on(
+              'contextmenu',
+              ({ x, y }) => (model.renaming?.threadId === rowKey ? undefined : ThreadListMessage.ToggledRowMenu({ threadId: rowKey, at: { x, y } })),
+              { preventDefault: true },
+            )
+            .children(
+              // The row's own block is the hover target, not the item: the subagent lines a plugin draws under it
+              // (`thread.row.children`) are other threads, and pointing at one opened this row's card (owner 2026-12-17).
+              h.div
+                .class(classes(styles.rowMain, parent === undefined ? false : styles.elbow, largeIcon ? styles.rowMainLarge : false))
+                .attr('data-row-hover', rowKey)
+                .on('mouseenter', ThreadListMessage.PointedRow({ thread: rowKey }))
+                .on('mouseleave', payload => ThreadListMessage.LeftRow({ thread: rowKey, at: hoverIntent.at(payload) }))
+                .children(
+                  // The batch's own control: a real checkbox, so a keyboard and a screen reader reach it, named by the row, and
+                  // inside a label so the whole square beside the title picks the row instead of the 22 px box alone.
+                  ...(model.selecting && model.renaming?.threadId !== rowKey && thread.archivedAt === null
+                    ? [
+                        h.label
+                          .attr('data-pick', thread.id)
+                          .class(styles.pickTarget)
+                          .children(
+                            h.input
+                              .attr('type', 'checkbox')
+                              .attr('id', domId(`pick-${rowKey}`))
+                              .class(styles.pick)
+                              .attr('aria-label', `Select ${thread.title}`)
+                              .checked(model.selected.includes(thread.id))
+                              .on('click', ThreadListMessage.ToggledSelection({ threadId: thread.id })),
+                          ),
+                      ]
+                    : []),
+                  ...rowBody(thread, rowKey),
+                  ...(model.renaming?.threadId === rowKey
+                    ? []
+                    : [
+                        // Outside the trail, which ignores the pointer and hides under the hover actions: the chevron stays pressable.
+                        ...childToggle(thread, rowKey),
+                        ...(largeIcon
+                          ? []
+                          : [
+                              h.div.class(styles.trail).children(
+                                // A paired machine that did not answer: the row says so in words, not only in its muted colour.
+                                ...(offline(thread.id) ? [h.span.class(styles.hostOffline).attr('data-part', 'row-offline').children('offline')] : []),
+                                ...modelMark(thread),
+                                h.span.class(styles.age).attr('data-part', 'row-age').children(ageWords(thread)),
+                              ),
+                            ]),
+                        rowTools(thread, rowKey),
+                      ]),
+                ),
+              ...treeLines(through),
+              // Its running subagents are the opened list's head (owner 2026-12-17): a closed chevron draws no child at all. A
+              // sub-thread's chevron opens its own the same way (owner 2026-12-17: it flipped and drew nothing).
+              ...(isExpanded(thread.id) && (parent === undefined || childCount(thread.id) > 0) ? rowChildren(thread.id, rowKey) : []),
+            )
+        )
+      }
 
       const hitRow = (hit: ThreadSearchHit) => {
         const at = hit.message === undefined ? {} : { message: hit.message }
@@ -7966,9 +8183,9 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
 
       /** The groups a project, machine or creator grouping draws `rows` under; none for the state sections or a plain list. */
       const groupsOf = (rows: ReadonlyArray<Thread>): ReadonlyArray<ThreadProjectGroup> => {
-        if (model.group === 'state' || model.group === 'none') return []
-        if (model.group === 'host') return ThreadRow.hostGroups(rows, model.collapsed, resolvedSort, naming)
-        if (model.group === 'creator') return ThreadRow.creatorGroups(rows, model.collapsed, resolvedSort, naming)
+        if (readGroup(model) === 'state' || readGroup(model) === 'none') return []
+        if (readGroup(model) === 'host') return ThreadRow.hostGroups(rows, model.collapsed, resolvedSort, naming)
+        if (readGroup(model) === 'creator') return ThreadRow.creatorGroups(rows, model.collapsed, resolvedSort, naming)
         return ThreadRow.projectGroups(
           rows,
           model.collapsed,
@@ -7983,7 +8200,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
 
       /** The state groups before the first reads answered: each row where it stands (`standingOf`). */
       const firstSections = (rows: ReadonlyArray<Thread>, countOf: (sections: ReadonlyArray<Section>, inside: number) => number) => {
-        if (model.group !== 'state') return []
+        if (readGroup(model) !== 'state') return []
         const standing = new Map(rows.map(thread => [thread.id, standingOf(model, thread, belowRows)]))
         return stateGroups.flatMap(group => {
           const inside = rows.filter(thread => group.sections.some(section => section === standing.get(thread.id)))
@@ -8034,7 +8251,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           return section === 'needs-you' || section === 'failed' || ancestorsOf.get(thread.id)?.length === 0 ? section : 'active'
         }
         // The other groupings draw them among their rows; only the Running filter names any there.
-        const besides = model.group === 'state' ? [] : subagentRows.map(entry => entry.thread)
+        const besides = readGroup(model) === 'state' ? [] : subagentRows.map(entry => entry.thread)
         const runningWords = [
           ...(working === 0 ? [] : [String(working)]),
           ...(inLine === 0 ? [] : [`${inLine} in line`]),
@@ -8065,7 +8282,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
                   },
                 ]
               }),
-          flat: model.group === 'none' ? ThreadRow.orderThreads([...ordered, ...besides], resolvedSort, naming) : [],
+          flat: readGroup(model) === 'none' ? ThreadRow.orderThreads([...ordered, ...besides], resolvedSort, naming) : [],
           groups: groupsOf([...threads.filter(thread => placeOf(thread) === 'row'), ...besides]),
           extras: extraLists(threads.filter(thread => !subagentIds.has(thread.id))),
         }
@@ -8082,7 +8299,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
       const order: ReadonlyArray<string> = searchActive
         ? model.hits.map(hit => hit.thread.id)
         : [
-            ...(model.group === 'state'
+            ...(readGroup(model) === 'state'
               ? listed.sections
                   .filter(entry => !groupCollapsed(entry.key))
                   .flatMap(entry => {
@@ -8091,7 +8308,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
                       ? rows.flatMap(thread => rowKeysIn([thread]))
                       : rows.flatMap(thread => [makeRowKey(thread.id), ...expandedChildren(thread).map(child => makeRowKey(child.id))])
                   })
-              : model.group === 'none'
+              : readGroup(model) === 'none'
                 ? aboutProjects(model)
                   ? rowKeysIn(inOrder(listed.flat))
                   : rowIdsIn(listed.flat)
@@ -8145,6 +8362,142 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         return target === undefined || target === rowKey ? undefined : ThreadListMessage.MovedCursor({ threadId: target })
       }
 
+      /** Whether the rows draw as the board: Display's Layout, and not while a search replaces them with its hits. */
+      const boardDrawn = model.layout === 'board' && !searchActive
+
+      /** Whether the first reads answered: before that the list holds the sections' place (`stateUnread`). */
+      const firstReads = readGroup(model) === 'state' && !model.painted
+      const stateUnread = firstReads && listed.sections.length === 0
+
+      /**
+       * The end of the rows, in the list and under the board alike (one page feeds every column): Show older where the last
+       * page drew nothing the list shows, else the sentinel that reads the next page as it comes into view. The board's foot
+       * stands under the columns whatever the lane shows, so it takes the button (`press`): a sentinel there would read every
+       * page at once.
+       */
+      const pageTail = (mode: 'auto' | 'press' = 'auto') => {
+        if (model.next === null || stateUnread) return []
+        return mode === 'press' || firstReads || !model.lastPage.some(id => drawnRows(model).has(id))
+          ? [
+              // The last page drew nothing (its rows sit under a folded section or group): newest first, so the pages after it
+              // would not either, and reaching the end must not read them one after another.
+              h.li.key(`threads-older:${model.next}`).children(
+                h.button
+                  .attr('type', 'button')
+                  .attr('id', domId('threads-older'))
+                  .class(classes(styles.childrenMore, phoneTargets))
+                  .attr('aria-busy', model.loadingMore ? 'true' : undefined)
+                  .on('click', ThreadListMessage.ReachedEnd())
+                  .children('Show older'),
+              ),
+            ]
+          : [
+              // Keyed by the cursor: each page mounts a fresh observer, which reports at once while the end is still in reach.
+              h.li
+                .key(`threads-more:${model.next}`)
+                .attr('id', domId('threads-more'))
+                .class(styles.sentinel)
+                .attr('aria-hidden', 'true')
+                .onMount(reachEnd)
+                .children(h.span.children(model.slowMore ? 'Loading…' : ''), h.span.class(srOnly).children('Load more threads')),
+            ]
+      }
+
+      /**
+       * The board (`Display › Layout`, Linear's): the list's state groups as columns, each drawing the list's own rows, so
+       * a card's title, mark, menu, keys and click are the row's — nothing is drawn twice. A card carried to another
+       * column runs the one command that column stands for (`ThreadBoard.moveFor`); a column a run sets (`Running`,
+       * `Waiting`, `Needs you`) takes none and says so while a card is carried.
+       *
+       * Two elements: the lane, and the foot under it for what a column cannot hold — the orphan and draft groups, and the
+       * pages after this one, which one shared read feeds to every column.
+       */
+      const boardView = () => {
+        const carried = model.dragging === '' ? undefined : knownThreads(model).find(thread => thread.id === model.dragging)
+        const column = (key: StateGroup) => {
+          const group = stateGroups.find(each => each.key === key)
+          const title = group?.title ?? key
+          const entry = listed.sections.find(each => each.key === key)
+          const rows = entry?.inside ?? []
+          const move = carried === undefined ? undefined : dropOf(model, carried, key)
+          // What this column says about the card in hand: it takes it, it refuses it (and why), or nothing is carried.
+          const stand = move === undefined ? 'idle' : move._tag === 'Move' ? 'accepts' : 'refused'
+          // A column that takes the card says what the drop does, in the command's own word, whether it is empty or full: the
+          // card is not always going to stay (a pinned thread that runs goes back to Running), so the word is the command's.
+          // Both words stand in the header row, right of the count: nothing under it moves when a drag starts.
+          const says = move === undefined ? '' : move._tag === 'Move' ? ThreadBoard.doing(move.command) : move.why
+          return (
+            h.section
+              .key(key)
+              .attr('id', `thread-board-column-${key}`)
+              .attr('data-column', key)
+              .class(boardLane.column)
+              .attrs(boardLane.attributes({ carried: stand, computed: !ThreadBoard.settable(key) }))
+              .attr('aria-label', `${title}, ${entry?.count ?? 0}`)
+              // A column takes the drop its own command sets and, where it takes none, accepts nothing at all: the kit leaves
+              // that drag alone, so the browser draws the no-drop cursor and no drop comes. `ThreadBoard.moveFor` is what the
+              // columns read, and `DroppedOn` re-checks it if a drop lands anyway.
+              .dropTarget({ accepts: stand === 'refused' ? [] : [dragType], dropEffect: 'move' })
+              .on('drop', ({ data }) => ThreadListMessage.DroppedOn({ threadId: data[dragType] ?? '', to: key }))
+              .children(
+                h.div
+                  .class(boardLane.columnHead)
+                  .attr('data-part', 'column-head')
+                  .children(
+                    h.h3.class(boardLane.columnName).children(title),
+                    h.span
+                      .class(boardLane.count)
+                      .attr('data-part', 'column-count')
+                      .children(String(entry?.count ?? 0)),
+                    ...(says === ''
+                      ? []
+                      : [
+                          h.span
+                            .class(boardLane.says)
+                            .attr('data-part', move?._tag === 'Move' ? 'drop-doing' : 'drop-why')
+                            .attr('role', 'status')
+                            .children(says),
+                        ]),
+                  ),
+                h.ul.class(boardLane.cards).children(
+                  ...(rows.length === 0
+                    ? [
+                        // Nothing is known yet: the quiet skeleton holds the column's place, never "Nothing here".
+                        firstReads
+                          ? h.li
+                              .key('reading')
+                              .children(PanelParts.loading(h, { label: 'Reading what each thread is doing', rows: 2, marker: 'data-threads-loading' }))
+                          : h.li
+                              .key('nothing')
+                              .class(boardLane.note)
+                              .attr('data-part', 'column-note')
+                              .children(stand === 'accepts' ? boardLane.dropping : 'Nothing here'),
+                      ]
+                    : groupItems(key, rows)),
+                ),
+              )
+          )
+        }
+        const lane = h.div
+          .attr('id', 'thread-board')
+          .class(boardLane.lane)
+          .attr('data-board', '')
+          .attr('aria-label', 'Threads, as a board')
+          .attr('aria-busy', firstReads ? 'true' : undefined)
+          .children(...ThreadBoard.columnsOf({ archived: ListScope.showsArchived(model.filter) }).map(column))
+        const extras = model.painted ? listed.extras.map(extra => extraGroup(extra.key, extra.title, extra.threads)) : []
+        const tail = pageTail('press')
+        if (extras.length === 0 && tail.length === 0) return [lane]
+        return [
+          lane,
+          h.ul
+            .attr('id', 'thread-board-foot')
+            .class(boardLane.foot)
+            .attr('role', 'list')
+            .children(...extras, ...tail),
+        ]
+      }
+
       const listView = () => {
         if (searchActive)
           return model.hits.length === 0
@@ -8179,8 +8532,6 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
             text: model.startsThreads ? 'Start a thread to see it here.' : 'Threads shared with you will appear here.',
             ...(model.startsThreads ? { action: { label: 'New thread', onPress: ThreadListMessage.StartedNew() } } : {}),
           })
-        const firstReads = model.group === 'state' && !model.painted
-        const stateUnread = firstReads && listed.sections.length === 0
         const sectionItems = () => {
           if (stateUnread)
             return [
@@ -8190,12 +8541,10 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
                 .key('threads-facts-loading')
                 .children(PanelParts.loading(h, { label: 'Reading what each thread is doing', rows: 3, marker: 'data-threads-loading' })),
             ]
-          if (model.group === 'state') {
-            return listed.sections.map(entry => stateSection(entry.key, entry.title, entry.inside, entry.words))
-          }
-          if (model.group === 'none') return inOrder(listed.flat).flatMap(withChildren)
+          if (readGroup(model) === 'state') return listed.sections.map(entry => stateSection(entry.key, entry.title, entry.inside, entry.words))
+          if (readGroup(model) === 'none') return inOrder(listed.flat).flatMap(withChildren)
           return listed.groups.map(group =>
-            model.group === 'host' ? hostSection(group) : model.group === 'creator' ? creatorSection(group) : projectSection(group),
+            readGroup(model) === 'host' ? hostSection(group) : readGroup(model) === 'creator' ? creatorSection(group) : projectSection(group),
           )
         }
         return h.ul
@@ -8204,36 +8553,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           .attr('role', 'list')
           .attr('aria-label', 'Threads')
           .attr('aria-busy', firstReads ? 'true' : undefined)
-          .children(
-            ...sectionItems(),
-            ...listed.extras.map(extra => extraGroup(extra.key, extra.title, extra.threads)),
-            ...(model.next === null || stateUnread
-              ? []
-              : firstReads || !model.lastPage.some(id => drawnRows(model).has(id))
-                ? [
-                    // The last page drew nothing (its rows sit under a folded section or group): newest first, so the
-                    // pages after it would not either, and reaching the end must not read them one after another.
-                    h.li.key(`threads-older:${model.next}`).children(
-                      h.button
-                        .attr('type', 'button')
-                        .attr('id', domId('threads-older'))
-                        .class(classes(styles.childrenMore, phoneTargets))
-                        .attr('aria-busy', model.loadingMore ? 'true' : undefined)
-                        .on('click', ThreadListMessage.ReachedEnd())
-                        .children('Show older'),
-                    ),
-                  ]
-                : [
-                    // Keyed by the cursor: each page mounts a fresh observer, which reports at once while the end is still in reach.
-                    h.li
-                      .key(`threads-more:${model.next}`)
-                      .attr('id', domId('threads-more'))
-                      .class(styles.sentinel)
-                      .attr('aria-hidden', 'true')
-                      .onMount(reachEnd)
-                      .children(h.span.children(model.slowMore ? 'Loading…' : ''), h.span.class(srOnly).children('Load more threads')),
-                  ]),
-          )
+          .children(...sectionItems(), ...listed.extras.map(extra => extraGroup(extra.key, extra.title, extra.threads)), ...pageTail())
       }
 
       /**
@@ -8296,7 +8616,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
        * list, so a 200-thread list keeps its density under them.
        */
       const summaryView = () => {
-        if (model.compact || quietHead || model.group !== 'state' || searchActive || !model.painted) return null
+        if (model.compact || quietHead || readGroup(model) !== 'state' || searchActive || !model.painted) return null
         const countIn = (section: StateGroup) => listed.sections.find(entry => entry.key === section)?.count ?? 0
         // A card for a section with nothing in it is dead weight (visual council round 8): only the counts that hold some.
         const card = (section: 'needs-you' | 'running' | 'waiting' | 'earlier', label: string, count = countIn(section)) => {
@@ -8353,37 +8673,6 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
             ]
           : []
 
-      /**
-       * The notice a finished batch leaves: what changed, then Undo for the rows that did, and Dismiss. It has no timer
-       * of its own, because a batch is several receipts and one toast with one Undo would lose the rest.
-       */
-      const batchView = () => {
-        const batch = model.batch
-        if (batch === null) return []
-        return [
-          h.div
-            .attr('id', domId('batch-notice'))
-            .class(styles.batchNotice)
-            .attr('role', 'status')
-            .attr('aria-live', 'polite')
-            .children(
-              h.span.attr('id', domId('batch-message')).class(styles.batchMessage).children(batch.message),
-              ...(batch.undo.length === 0
-                ? []
-                : [
-                    Button(h, { props: { type: 'button' }, onPress: ThreadListMessage.UndoSelected() })
-                      .attr('id', domId('batch-undo'))
-                      .class(buttonClasses.ghostSm)
-                      .children('Undo'),
-                  ]),
-              Button(h, { props: { type: 'button' }, onPress: ThreadListMessage.DismissedBatch() })
-                .attr('id', domId('batch-dismiss'))
-                .class(buttonClasses.ghostSm)
-                .children('Dismiss'),
-            ),
-        ]
-      }
-
       // What an item another plugin put in the list asks the page for: a command, a panel, or the list's tab named after
       // the project its head shows (the Discord layout's project panel), passed on.
       const passOn = (event: IslandEvents) =>
@@ -8432,32 +8721,15 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           // landing draws no toolbar: the rows are what it is for.
           !model.compact &&
             (() => {
-              const { filters, display, select } = viewMenu()
+              const { filters, display, select, shape } = viewMenu()
               if (quietHead)
                 return [
                   h.div
                     .attr('id', domId('thread-list-toolbar'))
                     .class(classes(styles.toolbar, styles.quietToolbar))
                     .children(filters, ...toolbarItems),
+                  shape,
                   display,
-                  ...(model.startsThreads && !pinnedMode
-                    ? [
-                        h.span.class(styles.quietPicker).children(
-                          ProjectPicker(h, {
-                            key: 'add-project',
-                            props: {
-                              id: domId('add-project'),
-                              mode: 'add',
-                              project: '',
-                              threadId: '',
-                              returnFocus: domId('thread-filters'),
-                              besideAnchor: domId('thread-list-toolbar'),
-                            },
-                            onEmit: event => (event._tag === 'Added' ? ThreadListMessage.AddedProject({ path: event.path }) : undefined),
-                          }),
-                        ),
-                      ]
-                    : []),
                 ]
               return h.div
                 .attr('id', domId('thread-list-toolbar'))
@@ -8471,6 +8743,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
                       .class(classes(styles.headButton, styles.headGhost, styles.newThread))
                       .children(h.span.class(iconMasks.plus).attr('aria-hidden', 'true'), h.span.class(styles.newWord).children('New')),
                   model.scoped === null && addProject(),
+                  shape,
                   display,
                   select,
                   filters,
@@ -8511,10 +8784,9 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
             ? h.p.attr('id', domId('thread-list-error')).children('')
             : h.p.attr('id', domId('thread-list-error')).class(inlineError).attr('role', 'alert').children(model.error),
           ...selectionBar(),
-          ...batchView(),
           filterRowView(),
           summaryView(),
-          listView(),
+          ...(boardDrawn ? [boardView()] : [listView()]),
           ...(searchActive && !model.searching && model.notSearched.length > 0
             ? [
                 h.p
@@ -8536,7 +8808,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         const inArchive = ListScope.onlyArchived(model.filter)
         const count = model.counts?.archived ?? null
         // Said once for the whole list, where nothing moves when it goes (Apple Mail's foot).
-        const checking = model.group === 'state' && !searchActive && !model.painted && !model.factsRead && listed.sections.length > 0
+        const checking = readGroup(model) === 'state' && !searchActive && !model.painted && !model.factsRead && listed.sections.length > 0
         return [
           h.div.class(styles.footer).children(
             h.button
@@ -8555,6 +8827,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
       return h.div
         .attr('id', domId('thread-list-island'))
         .attr('data-threads-panel', model.compact ? undefined : '')
+        .attr('data-layout', model.layout)
         .class(classes(styles.host, phoneTargets))
         .onMount(RowPrefetch())
         .children(list, ...sections, ...footer())
@@ -8577,9 +8850,10 @@ export const threadListCommandLayers = [
   ArchiveThread.layer,
   UnarchiveThread.layer,
   PurgeThread.layer,
+  GenerateTitle.layer,
   AskPurge.layer.pipe(Layer.provide(PageDialog.layer)),
   ArchiveSelected.layer,
-  UndoSelected.layer,
+  FoldRows.layer,
   RenameThread.layer,
   RemoveProject.layer,
   ForkThread.layer,

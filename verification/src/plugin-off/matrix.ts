@@ -118,7 +118,13 @@ export const closureOf = (off: ReadonlyArray<string>, dependents: ReadonlyMap<st
 
 /** The installation config a row boots with: `plugins.builtin.<id>.enabled = false` for its whole closure. */
 export const rowConfig = (closure: ReadonlyArray<string>) => ({
-  plugins: { builtin: Object.fromEntries(closure.map(id => [id, { enabled: false }])) },
+  // The shell can connect before a fresh home's first visit navigates to setup. Keep the palette under test.
+  plugins: {
+    builtin: {
+      web: { config: { setupOpens: 'never' } },
+      ...Object.fromEntries(closure.map(id => [id, { enabled: false }])),
+    },
+  },
 })
 
 const stackLine = /^\s+at .+[:(]\d+:\d+\)?$/mu

@@ -246,80 +246,12 @@ Until then it is a provider an installation must switch on with all of the above
 
 ## Tests
 
-1. `test/microvm.test.ts` (unit, 17): engine choice per host shape (complete KVM Linux → jailed Firecracker, no sudo →
-   rootless Firecracker, Apple Silicon → smolvm/microsandbox, no KVM → gVisor, plain docker refused unless opted in,
-   refusals naming every missing piece, `engines` order, `isolation` modes); probe is read-only; each engine's token
-   handover never puts the token on argv; rootless scripts use no sudo; Firecracker teardown order; Firecracker
-   snapshot (resume trap armed before the snapshot), fork (hard-linked memory, own snapshot without a batch) and
-   restore start (load paused → MMDS → resume, token once); smolvm pool claim (no refill in the fork), refill and batch
-   scripts; unconfigured provider and probe fail with hints. Mutation check: making `allowPlainDocker` default to true
-   again turns the refusal test red.
-2. `test/guest-init.system.test.ts`: the real guest init outside a VM (fake `curl` serving MMDS from files, fake `notre`
-   and `ip`): starts the worker with the document's token; a new document stops it, moves eth0 to the given address
-   and starts the new machine's worker.
-3. `test/image.system.test.ts` (real mke2fs: `NOTRECODE_MKE2FS_PATH`, /sbin or /usr/sbin, else skipped with a log
-   line): build, cached by content hash, `rebuild` gives the same sha256, a changed file gives a new hash, `debugfs`
-   reads the init, the `notre` wrapper, the recipe file and the worker back. Mutation check: without the fixed time
-   variables (and with `SOURCE_DATE_EPOCH` unset in the caller) the rebuilt sha256 differs and the test is red.
-4. `plugins/compute-microvm/test/microvm.system.test.ts` (fake hosts behind a fake ssh, real worker processes, 5): Firecracker
-   (fake `firecracker` plays the guest) provision → `fleet.run` → release with tap/NAT/slot removed and the cost in
-   `usage.report`; Firecracker `compute.fork` of 2 (one snapshot between pause and resume, two copies restored on
-   taps `mvm2`/`mvm3` with their own MMDS token and address, the prepared state carried over, the snapshot removed,
-   everything gone after release); gVisor fallback with its warning, released by the idle reaper; smolvm +
-   `compute.fork` of 2 through one batch branch; smolvm warm pool (a failed refill reaches `health.list` and the fork
-   still succeeds; with the refill held on a FIFO the fork has returned and the pool is empty; the refill then fills
-   it and reports recovery; the next fork takes the slot; releasing the source waits for the last refill and empties
-   everything). Mutation check: running the refill inline (no `forkIn`) times the warm-pool test out.
-5. `test/smolvm-real.system.test.ts` against a real smolvm (default `/tmp/boat-lab`, else skipped with a log line):
-   create, token through `--secret-env`, cold fork, warm-pool fork, batch of 2, all keep the prepared state and stop
-   the inherited worker, destroy all. Passed 2026-11-25 on the M4 (guest `Linux 6.18.60`, 68.5 s; 0 smolvm processes
-   left). Warm-pool fork before the refill moved: 14 874 ms incl. refill (load 30); after: 3 233 ms, with the cold
-   fork 5 075 ms and the refill of one slot 11 923 ms now off the fork's path (load 18–25).
-6. `plugins/compute-microvm/test/microvm-real.system.test.ts` via `pnpm run verify:periodic --only compute/microvm-real`
-   (ledger CP5): read-only probe of real hosts. 2026-11-25: Pi (Linux aarch64, KVM yes, docker, no
-   firecracker/smolvm/msb/runsc) and VPS (Linux x86_64, no KVM, docker, no runsc)
-   (results written to `verification/results/`, machine-local). With the secure default both now refuse until
-   gVisor is installed or `allowPlainDocker: true` is set.
-7. `plugins/compute/test/microvm-lifecycle.system.test.ts` (with `NOTRECODE_VERIFY_FC_FORK=1` also a fork; it logs each
-   machine's console tail before destroying it) via `pnpm run verify:periodic --only
-   compute/microvm-lifecycle` (ledger CP6): **a real Firecracker microVM**. Passed 2026-11-25 on the Raspberry Pi 4
-   (no passwordless sudo, so rootless): resource gate (5197 MB available memory, 3428 MB free disk, load 0.86 on 4
-   cores), Firecracker v1.18.0 + CI kernel 6.1.155 + a 308 MB busybox/Node rootfs under `~/.cache/notrecode-fc-check`,
-   provision → the worker inside the VM enrolled through MMDS → `fleet.run` ran in the guest → release, 5.4 s; then
-   the directory was removed and 0 processes, 0 tap devices were left
-   (results written to `verification/results/`, machine-local). A bare Firecracker boot on the Pi takes 0.46 s.
-8. `test/image-real.system.test.ts` (`NOTRECODE_VERIFY_FC_IMAGE=1`, run by the same check, ledger CP7):
-   `compute.microvm.image.build` on the real host over ssh (the host's busybox, Node and their `ldd` libraries, the
-   real mke2fs), then the same call finds it by hash (`cached: true`). The check points the lifecycle's
-   `rootfsImage` at that image instead of building its own. Passed 2026-11-25 on the Pi: the built image booted,
-   enrolled through MMDS and ran `fleet.run`; after cleanup 0 processes, 0 taps, 0 new network namespaces, directory
-   gone (gate 5213 MB available, 3734 MB free disk, load 0.46 on 4 cores;
-   results written to `verification/results/`, machine-local).
+`pnpm exec vitest run plugins/compute-microvm/test`
 
-9. `test/cloud-adapter.system.test.ts` (the managed backend, `microvm-cloud`; a scoped `msb` fixture that records
-   every argv and plays the sandbox, and a **real** `@notrecode/fleet/worker-main` behind the image's `notre`): an
-   installation with no secret resolver, a bare-name `msb`, a floating tag or no `coordinatorUrl` is refused with the
-   setting named and starts no child at all; the lifecycle argv is pinned (create by name from the digest,
-   `exec --remote --stream --no-tty` with the launch wrapper, `stop`/`rm` by exact name, never `--label`); and one
-   lifecycle runs end to end — create, start, a real worker enrolling, `fleet.run` returning the workspace's own
-   payload from `vm-cloud-1`, then destroy, after which the recorded argv contain neither the enrollment token nor the
-   API key while the key did reach the CLI child's environment. Mutation check: a token passed as an argument, or a
-   teardown by label, turns it red.
-10. `test/container.system.test.ts` (a fake `docker` on a local host, adapter `start`/`destroy`): the loopback URL
-    rewrite and `--add-host`, `hostAlias: null`, both `No such container` answers count as removed, a daemon error or
-    another container's absence fails start before any `run`, and a failed removal fails destroy and keeps the machine
-    directory. Mutation check: the former `rm --force … >/dev/null 2>&1` turns three of them red.
-11. `test/docker-real.system.test.ts` via `pnpm run verify:periodic --only compute/docker-real` (ledger CP1): a real
-    container worker on the local daemon joins through `host.docker.internal`, runs `fleet.run` on demand and is
-    removed by the idle reaper.
-
-Recorded CLI output (`NOTRECODE_SCREENSHOTS=1`): [compute-microvm-session.txt](../../plugins/compute/artifacts/compute-microvm-session.txt),
-[compute-microvm-gvisor.txt](../../plugins/compute-microvm/artifacts/compute-microvm-gvisor.txt),
-[compute-microvm-fork.txt](../../plugins/compute-microvm/artifacts/compute-microvm-fork.txt),
-[compute-microvm-probe-real.txt](../../plugins/compute-microvm/artifacts/compute-microvm-probe-real.txt),
-[compute-microvm-image.txt](../../plugins/compute-microvm/artifacts/compute-microvm-image.txt) — render specs over real
-in-process sessions, like the compute plugin's (plans/17 CP4). `notre compute microvm image build` is generated from the
-exposure once the runtime loads the plugin (`notre ops exposed --refresh`), like `microvm probe`.
+Run `pnpm run verify:periodic --only compute/microvm-real` to probe hosts or use `--only compute/docker-real` for Docker.
+For Firecracker, run `pnpm run verify:periodic --only compute/microvm-lifecycle`. Set `NOTRECODE_VERIFY_FC_FORK=1`
+to include a fork and `NOTRECODE_VERIFY_FC_IMAGE=1` to build an image. The local image test needs `mke2fs`
+(set `NOTRECODE_MKE2FS_PATH` if needed). The smolvm test expects a checkout at `/tmp/boat-lab`.
 
 ## Open
 

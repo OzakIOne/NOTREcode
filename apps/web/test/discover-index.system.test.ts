@@ -1,10 +1,8 @@
 import { assert, describe, it } from '@effect/vitest'
-import { KeyIdentities } from '@notrecode/federation/identity'
+import { testPublisher } from '@notrecode/relay/testing'
 import { makeNodeHttpServer } from '@notrecode/transport'
 import type { Page } from '@playwright/test'
-import { Effect, Layer, Option, Ref, Schema } from 'effect'
-import * as SecureRandom from 'effect/crypto/SecureRandom'
-import * as Signature from 'effect/crypto/Signature'
+import { Effect, Option, Ref, Schema } from 'effect'
 import { Base64 } from 'effect/encoding'
 import { HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { paletteRow, platform, seeVisible, type Viewport } from '@notrecode/web-testing'
@@ -52,8 +50,7 @@ const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QD
 
 /** The index a publisher would commit: one signed release with a screenshot, one forged, one unsigned and recommended. */
 const indexHost = Effect.gen(function* () {
-  const keys = yield* KeyIdentities
-  const publisher = yield* keys.generate
+  const publisher = yield* testPublisher
   const shot = yield* Effect.fromResult(Base64.decode(pixel))
   const server = yield* makeNodeHttpServer({ port: 0, host: '127.0.0.1' })
   const url = HttpServer.formatAddress(server.address)
@@ -109,10 +106,8 @@ const indexHost = Effect.gen(function* () {
   return { url: `${url}/notrecode.catalog.json` }
 })
 
-const identities = KeyIdentities.layer.pipe(Layer.provide(Signature.layerWebCrypto), Layer.provide(SecureRandom.layerWebCrypto))
-
 describe('web: Discover with the public catalog', () => {
-  it.layer(Layer.merge(platform, identities), { excludeTestServices: true })(it => {
+  it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
       'lists index releases with their signature verdict, filters to Not installed, and opens a release page with its screenshot',
       () =>

@@ -142,6 +142,8 @@ export const ExternalTurnInput = Schema.Struct({
   sessionCompactWindow: Schema.optionalKey(Count),
   /** The compaction window drawn for a session this turn opens; a turn that only resumes `sessionId` never uses it. */
   newCompactWindow: Schema.optionalKey(Count),
+  /** Local context budget. It never raises a provider limit. */
+  contextCap: Schema.optionalKey(Count),
   /**
    * The model alias the stored session was opened with, when the marker recorded one: a CLI that refuses `--model` on a
    * resume (Vibe) keeps running that alias, so a turn that selects none reports and stores this one instead of claiming
@@ -212,6 +214,11 @@ export const ExternalTurnInput = Schema.Struct({
   instructions: Schema.optionalKey(Schema.String),
   /** What this turn is kept away from (`agent.run { isolation }`), frozen when it was claimed so a replay keeps it. */
   isolation: Schema.optionalKey(TurnIsolation),
+  /**
+   * The preset the agent profile of this turn names (`profile.preset`), frozen when it was claimed: the runtime resolves
+   * the thread's preset as that profile names it, so a turn of another thread or agent takes its own limits.
+   */
+  agentPreset: Schema.optionalKey(Schema.String),
 })
 export type ExternalTurnInput = typeof ExternalTurnInput.Type
 

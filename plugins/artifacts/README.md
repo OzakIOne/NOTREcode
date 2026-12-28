@@ -132,7 +132,7 @@ Export `NOTRECODE_SECRET_<ALIAS>` on the server. A missing block, endpoint or re
 
 ## Design: the Media panel
 
-Every picture of a thread by day, newest at the bottom like the chat with a Newest first switch per panel, as its own
+Every picture of a thread by day, newest first, as its own
 panel kind beside the thread rather than a strip inside it. A justified grid for pictures, fixed 4:3
 tiles for pages and files, sticky day headers and a date rail (hidden on a phone), a viewer with ← →, actual size, copy,
 download and Jump to message. A message holding exactly two pictures pairs them as before/after side by side.
@@ -141,10 +141,11 @@ thread's workspace. "In this thread's folder" lists the pictures and pages under
 as the caller only once it is opened, 200 names at a time, each thumbnail when its tile is on screen (GitHub Actions keeps
 a run's artifacts apart from its log the same way). Clean-up's rows lead there. Not built: a virtual grid for thousands of pictures, use in the next message.
 
-How far a thread was read, and the files found up to there, stay in the database, so opening Media again reads only the
-messages after that point, also after a restart. A first reading goes oldest message first in steps of at most 500
-messages, sized to hold the server about 20 ms, with a pause as long as the step after each. The panel asks for one second of it at a time and
-says how many messages were read so far; closing the panel stops it there. Two open views wait for the same step.
+Media reads the newest 50 messages for the first 24 items, stopping earlier at the byte limit. Scroll to the end of the
+list to read older pages. A page may be empty when none of its messages has a matching file. Follow `next` until it is null.
+The server keeps the ranges it has read and their matches across restarts. Two views share these reads. Opening the panel
+again checks for new messages, and a burst larger than a page leaves a gap to read only when scrolling reaches it.
+The turn number is omitted in the panel when the number of earlier turns is unknown.
 
 What keeps a kept row right:
 
@@ -152,7 +153,7 @@ What keeps a kept row right:
 - A fork: its own thread id, so its own reading.
 - A deleted thread: `threads.purge` deletes what was kept of it; archived messages come back under the same numbers.
 - A new finder, another plugin on `messages.list`, or a thread made anew under the same id: that thread is read again from
-  its start when someone opens its media, no other.
+  its newest messages when someone opens its media, no other.
 - An agent's reading lasts until the server restarts, because the redaction of its pages can change with a setting.
 
 A reading nobody opened for 30 days is dropped by `artifacts.prune`. Numbers: `verification/bench/media-reads`.
@@ -178,7 +179,7 @@ and swipe between items on a phone; see [plans/31](../../plans/31-deferred.md).
 
 ## Tests
 
-`pnpm exec vitest run plugins/artifacts` (53 in-process tests, `test/s3-store.test.ts` proving the S3 store and its R2 preset against a loopback S3 server that verifies every SigV4 signature): `test/source-guards.test.ts` covers the guards (remote MCP and relay callers refused for `path` with a hint, directly and through `messages.send`; `allowRemotePaths` limited to the workspace root (`..` and a foreign absolute path refused, the local participant unaffected); an agent inside its workspace, refused for `..`, a foreign absolute path and a symbolic link out, and without `workspace.root`; a host resolving to a private or metadata address refused before any request; a redirect to `169.254.169.254` refused, a same-host redirect followed, a redirect loop stopped at `maxRedirects`); digest dedupe and the file on disk, the SQLite store, handles (wrong artifact, tampered, expired with `TestClock`), removal opt-in, `maxBytes` (text, base64), `maxTotalBytes`, exactly-one-source, retention and prune with `TestClock`, path and URL sources against a loopback HTTP stub (private host refused, oversize body, non-http), sniffing; `messages.send` attachments (pinned, thread-tagged, references only, attachments-only messages, failure without posting, the hint without the plugin); model attachments through the scripted provider's prompt (vision file part, non-vision description, text inlining and descriptions, tool-result screenshot, image budget) and over HTTP for Anthropic (`image` base64 block) and an OpenAI-compatible server (`image_url` data URL). `packages/runtime/test/artifacts-route.system.test.ts` serves a handle over the server profile (200, 403, 400, HTML downloaded). CLI: `apps/cli/test/attachments.test.ts` (recorded output in `plugins/artifacts/artifacts/chat-attach*.txt`, `plugins/artifacts/artifacts/artifacts-list.txt`, `plugins/artifacts/artifacts/print-mention-image.txt`). Web: `apps/web/test/attachments.system.test.ts` (screenshots `plugins/artifacts/artifacts/{desktop,phone}-attachments-*.png`). TUI: `apps/tui/test/__screens__/attachment-chip-80x16.txt`.
+`pnpm exec vitest run plugins/artifacts`
 
 ## Open
 

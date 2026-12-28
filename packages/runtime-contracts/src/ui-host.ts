@@ -270,7 +270,13 @@ export const uiHostPlugin = (options: UiHostOptions = {}) =>
         contribute(uiOperations).impl({
           name: 'served',
           strength: 'default',
-          run: () => Effect.flatMap(Kernel, kernel => Effect.map(kernel.operations, operations => ({ operations: operations.map(operation => operation.id) }))),
+          run: () =>
+            Effect.flatMap(Kernel, kernel =>
+              Effect.map(kernel.operations, operations => ({
+                queries: operations.filter(operation => operation.kind === 'query').map(operation => operation.id),
+                others: operations.filter(operation => operation.kind !== 'query').map(operation => operation.id),
+              })),
+            ),
         }),
         // Each item's and card's query is read through the kernel by operation id, so the host knows no plugin's query.
         contribute(uiStatusItems).impl({

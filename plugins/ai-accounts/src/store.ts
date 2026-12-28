@@ -1,9 +1,21 @@
+import { Kernel } from '@notrecode/kernel/kernel-service'
+import { accountAnnouncement } from './contracts.ts'
 import type { Migration } from '@notrecode/storage'
 import { Clock, Effect, Option, PubSub, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { AccountSlug } from './account-slug.ts'
 import { type ClaudeAllowRecord, ClaudeProfileSettings } from './claude-settings.ts'
-import { Account, type AccountChange, AccountKind, AccountStoreFailure, AuthStatus, Quota, type QuotaReadingSpan, QuotaWindow } from './contracts.ts'
+import {
+  Account,
+  type AccountCards,
+  type AccountChange,
+  AccountKind,
+  AccountStoreFailure,
+  AuthStatus,
+  Quota,
+  type QuotaReadingSpan,
+  QuotaWindow,
+} from './contracts.ts'
 import { makeOtherServers } from './other-servers.ts'
 
 /**
@@ -189,6 +201,29 @@ export const migrations: ReadonlyArray<Migration> = [
       ) WITHOUT ROWID`,
     ),
   },
+  {
+    id: '018-ai-accounts-maximums',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => sql`ALTER TABLE ai_accounts ADD COLUMN maximums TEXT`),
+  },
+  {
+    id: '019-ai-accounts-reset-opt-in',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => sql`ALTER TABLE ai_accounts ADD COLUMN use_before_reset INTEGER NOT NULL DEFAULT 0`),
+  },
+  {
+    // A Mistral API-key account's Vibe lane (on unless a person switches it off) and whether the list draws its lanes apart.
+    id: '018-ai-accounts-mistral-lanes',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.andThen(
+        sql`ALTER TABLE ai_accounts ADD COLUMN run_vibe INTEGER NOT NULL DEFAULT 1`,
+        sql`ALTER TABLE ai_accounts ADD COLUMN cards TEXT NOT NULL DEFAULT 'one'`,
+      ),
+    ),
+  },
+  {
+    // When a person chose the thread's account: a turn that ran since says which account really answers.
+    id: '018-ai-accounts-sticky-pinned-at',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => sql`ALTER TABLE ai_accounts_sticky ADD COLUMN pinned_at INTEGER NOT NULL DEFAULT 0`),
+  },
 ]
 
 /** One account's own model settings as stored; `inherit` pauses the rest without dropping it. */
@@ -232,8 +267,12 @@ const AccountRow = Schema.Struct({
   priority: Schema.Number,
   labels: Schema.String,
   models: Schema.NullOr(Schema.String),
+  use_before_reset: Schema.Number,
+  maximums: Schema.NullOr(Schema.String),
   allow_extra_usage: Schema.Number,
   spend_credit: Schema.Number,
+  run_vibe: Schema.Number,
+  cards: Schema.String,
   expected_identity: Schema.NullOr(Schema.String),
   created_at: Schema.Number,
 })
@@ -284,7 +323,12 @@ const storeFailure = (what: string) => () =>
 const fromRow = Effect.fn('from row')(function* (row: AccountRow) {
   const labels = yield* decodeLabels(row.labels)
   const models = row.models === null ? null : yield* decodeLabels(row.models)
+  const kernel = yield* Effect.serviceOption(Kernel)
+  const announcement =
+    row.kind === 'codex' && Option.isSome(kernel) ? yield* kernel.value.invoke(accountAnnouncement, {}).pipe(Effect.orElseSucceed(() => null)) : null
   const account = yield* decodeAccount({
+    ...(announcement ? { announcement } : {}),
+    ...(row.kind === 'codex' ? { useFullyBeforeAnnouncedReset: row.use_before_reset === 1 } : {}),
     id: row.id,
     kind: row.kind,
     displayName: row.display_name,
@@ -296,8 +340,9 @@ const fromRow = Effect.fn('from row')(function* (row: AccountRow) {
     priority: row.priority,
     labels,
     ...(models === null ? {} : { models }),
+    ...(row.maximums === null ? {} : { maximums: yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(row.maximums) }),
     allowExtraUsage: row.allow_extra_usage === 1,
-    ...(row.kind === 'api' && row.provider === 'mistral' ? { spendCredit: row.spend_credit === 1 } : {}),
+    ...(row.kind === 'api' && row.provider === 'mistral' ? { spendCredit: row.spend_credit === 1, runVibe: row.run_vibe === 1, cards: row.cards } : {}),
     ...(row.expected_identity === null ? {} : { expectedIdentity: row.expected_identity }),
     createdAt: row.created_at,
   })
@@ -391,13 +436,18 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
     id: string,
     change: {
       readonly displayName: string
+      readonly useFullyBeforeAnnouncedReset: boolean | undefined
+      readonly maximumWindow: 'weekly' | 'session' | 'monthly' | undefined
+      readonly maximumPercent: number | undefined
       readonly allowExtraUsage: boolean
       readonly spendCredit: boolean
+      readonly runVibe: boolean
+      readonly cards: AccountCards
       readonly models: ReadonlyArray<string> | null
       readonly labels: ReadonlyArray<string>
     },
   ) =>
-    sql`UPDATE ai_accounts SET display_name = ${change.displayName}, allow_extra_usage = ${change.allowExtraUsage ? 1 : 0}, spend_credit = ${change.spendCredit ? 1 : 0}, models = ${change.models === null ? null : JSON.stringify(change.models)}, labels = ${JSON.stringify(change.labels)} WHERE id = ${id}`.pipe(
+    sql`UPDATE ai_accounts SET use_before_reset = COALESCE(${change.useFullyBeforeAnnouncedReset === undefined ? null : Number(change.useFullyBeforeAnnouncedReset)}, use_before_reset), maximums = CASE WHEN ${change.maximumWindow ?? null} IS NULL THEN maximums ELSE NULLIF(json_patch(COALESCE(maximums, '{}'), ${JSON.stringify({ [change.maximumWindow ?? '']: change.maximumPercent ?? null })}), '{}') END, display_name = ${change.displayName}, allow_extra_usage = ${change.allowExtraUsage ? 1 : 0}, spend_credit = ${change.spendCredit ? 1 : 0}, run_vibe = ${change.runVibe ? 1 : 0}, cards = ${change.cards}, models = ${change.models === null ? null : JSON.stringify(change.models)}, labels = ${JSON.stringify(change.labels)} WHERE id = ${id}`.pipe(
       Effect.asVoid,
       Effect.mapError(storeFailure('update the account')),
       announce(id, 'updated'),
@@ -461,6 +511,12 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
   const fold = (input: { readonly from: string; readonly into: string }) =>
     Effect.gen(function* () {
       const { from, into } = input
+      const source = yield* get(from)
+      if (Option.isSome(source) && source.value.account.maximums !== undefined)
+        return yield* new AccountStoreFailure({
+          message: `${from} has a usage maximum.`,
+          hint: `Set the same maximum on ${into}, then clear it on ${from} in AI accounts before merging.`,
+        })
       const count = (query: Effect.Effect<ReadonlyArray<{ readonly moved: number }>, unknown>) => Effect.map(query, found => found[0]?.moved ?? 0)
       const pins = yield* count(sql<{ readonly moved: number }>`SELECT COUNT(*) AS moved FROM ai_accounts_sticky WHERE account_id = ${from}`)
       yield* sql`UPDATE ai_accounts_sticky SET account_id = ${into} WHERE account_id = ${from}`
@@ -482,7 +538,12 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
       yield* sql`INSERT OR REPLACE INTO ai_account_ids (old_id, new_id) VALUES (${from}, ${into})`
 
       return { pins, usage }
-    }).pipe(sql.withTransaction, Effect.mapError(storeFailure('fold the account')), announce(input.from, 'removed'), announce(input.into, 'updated'))
+    }).pipe(
+      sql.withTransaction,
+      Effect.mapError(error => (error instanceof AccountStoreFailure ? error : storeFailure('fold the account')())),
+      announce(input.from, 'removed'),
+      announce(input.into, 'updated'),
+    )
 
   const states = (ids: ReadonlyArray<string>) =>
     Effect.gen(function* () {
@@ -607,8 +668,10 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
           readonly thread_id: string
           readonly kind: string
           readonly account_id: string
+          readonly pinned: number
+          readonly pinned_at: number
           readonly provider: string | null
-        }>`SELECT s.thread_id, s.kind, s.account_id, a.provider FROM ai_accounts_sticky s JOIN ai_accounts a ON a.id = s.account_id
+        }>`SELECT s.thread_id, s.kind, s.account_id, s.pinned, s.pinned_at, a.provider FROM ai_accounts_sticky s JOIN ai_accounts a ON a.id = s.account_id
           WHERE ${sql.in('s.thread_id', threads)} ORDER BY s.thread_id, s.kind`.pipe(Effect.mapError(storeFailure('read the thread accounts')))
 
   /** Every kind's account `thread` was last routed to, and whether a person chose it. */
@@ -617,7 +680,8 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
       readonly kind: string
       readonly account_id: string
       readonly pinned: number
-    }>`SELECT kind, account_id, pinned FROM ai_accounts_sticky WHERE thread_id = ${thread} ORDER BY kind`.pipe(
+      readonly pinned_at: number
+    }>`SELECT kind, account_id, pinned, pinned_at FROM ai_accounts_sticky WHERE thread_id = ${thread} ORDER BY kind`.pipe(
       Effect.mapError(storeFailure('read the thread accounts')),
     )
 
@@ -632,8 +696,11 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
   const pin = (thread: string, kind: string, account: string | null) =>
     (account === null
       ? sql`UPDATE ai_accounts_sticky SET pinned = 0 WHERE thread_id = ${thread} AND kind = ${kind}`
-      : sql`INSERT INTO ai_accounts_sticky (thread_id, kind, account_id, pinned) VALUES (${thread}, ${kind}, ${account}, 1)
-          ON CONFLICT (thread_id, kind) DO UPDATE SET account_id = excluded.account_id, pinned = 1`
+      : Effect.flatMap(
+          Clock.currentTimeMillis,
+          now => sql`INSERT INTO ai_accounts_sticky (thread_id, kind, account_id, pinned, pinned_at) VALUES (${thread}, ${kind}, ${account}, 1, ${now})
+          ON CONFLICT (thread_id, kind) DO UPDATE SET account_id = excluded.account_id, pinned = 1, pinned_at = excluded.pinned_at`,
+        )
     ).pipe(Effect.asVoid, Effect.mapError(storeFailure('record the thread account')), announce(account ?? '', 'state'))
 
   /** What the settings writer recorded for one Claude profile, or null when it never wrote there. */

@@ -1,5 +1,6 @@
 import { Config, Effect, Schema } from 'effect'
 import { ModelId, Account, ModelRoute, Price, type ModelRequest } from './contracts.ts'
+import { ModelGroups } from './model-groups.ts'
 import { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 
 /**
@@ -20,6 +21,7 @@ const PickedAccount = Schema.Struct({ ...Account.fields, apiKey: Account.fields.
 const PickedRoute = Schema.Struct({ ...ModelRoute.fields, model: ModelId.annotate({ [settingKindKey]: 'model' }) })
 
 export const ModelsSettings = Schema.Struct({
+  defaults: Schema.optionalKey(ModelGroups),
   accounts: Schema.optionalKey(Schema.Array(PickedAccount)),
   /**
    * Each chain starts with the model callers ask for; retryable failures move to the next entry. An entry is a model id

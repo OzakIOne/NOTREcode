@@ -50,7 +50,8 @@ export const planRoutes = (input: { readonly routes: ReadonlyArray<ModelRoute>; 
       const key = `${entry.model}|${account ?? ''}`
       if (seen.has(key)) continue
       seen.add(key)
-      attempts.push({ model: entry.model, account, route, left: payers.find(payer => payer.id === account)?.left ?? null })
+      const payer = payers.find(payer => payer.id === account)
+      attempts.push({ model: entry.model, account, route, left: payer?.left ?? null, until: payer?.until ?? null })
     }
     for (const skip of expanded.skipped) skipped.push({ model: entry.model, account: skip.account, route, reason: skip.reason, until: skip.until })
   }

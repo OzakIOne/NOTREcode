@@ -79,6 +79,7 @@ const SecretRef = Schema.String.check(Schema.isPattern(/^secret:[A-Za-z_][A-Za-z
 export const accountsImportFrom = defineOperation({
   id: 'accounts.importFrom',
   kind: 'mutation',
+  asksAs: { does: 'imports accounts', onlyWith: ['apply'] },
   exposure: ['admin'],
   description:
     "Imports the AI accounts another harness already signed in, with no second sign-in: `source: dsh` reads DSH's account metadata (<DSH_HOME>/plugins/ai-accounts/accounts.json, bounded; keys, tokens and file contents are never read or shown) and previews, or with `apply` creates, one account per row through accounts.add, keeping the DSH id and pointing at the official CLI home DSH already uses (adopted, never owned or copied). Codex maps to its effective home (the shared one, a private shadow, or a DSH-managed one), Claude to its CLAUDE_CONFIG_DIR, Vibe to its VIBE_HOME; a keyed OpenCode Go, Mistral or Command Code row becomes an API-key account on `secret:<the variable DSH names>` when notrecode's secrets or the keys DSH saved hold that name (the key is resolved server-side at call time, never read here or copied); an OpenCode or Copilot CLI home only when `homes` names one. A person at this installation runs it: agents and remote callers are refused. Runs only when the user asked.",

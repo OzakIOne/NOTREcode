@@ -507,6 +507,38 @@ describe.concurrent('codex app-server: one process per thread', () => {
     }),
   )
 
+  live('a retry notice the server sends says the stream comes back: the turn goes on and its answer is kept', () =>
+    Effect.gen(function* () {
+      const session = yield* serverOf({ mode: ['--fake-retry-then-answer'] })
+      const events = yield* eventsOfTurn(session, 'first')
+      assert.match(textsOf(events).join('\n'), /prompt:first thread:thr_1/, 'the answer after the notice is the turn’s answer')
+      assert.deepStrictEqual(
+        events.flatMap(event => (event._tag === 'Failure' ? [event.message] : [])),
+        [],
+        'a notice that the server will retry is no failure',
+      )
+    }),
+  )
+
+  live('a final error after a retry notice fails the turn with that error, not with the notice', () =>
+    Effect.gen(function* () {
+      const session = yield* serverOf({ mode: ['--fake-retry-then-final'] })
+      const events = yield* eventsOfTurn(session, 'first')
+      assert.deepStrictEqual(
+        events.flatMap(event => (event._tag === 'Failure' ? [event.message] : [])),
+        ['stream disconnected before completion: error sending request'],
+      )
+    }),
+  )
+
+  live('a server that dies after a retry notice leaves the turn failed', () =>
+    Effect.gen(function* () {
+      const session = yield* serverOf({ mode: ['--fake-retry-then-crash'] })
+      const exit = yield* Effect.exit(Stream.runCollect(session.turn('first')))
+      assert.isTrue(Exit.isFailure(exit), 'a turn its server left without a completion is not a completed turn')
+    }),
+  )
+
   live('says why the server stopped when its reason is read after its exit', () =>
     Effect.gen(function* () {
       // What prints the reason waits until the server was reaped, so the exit always comes first; the trap outlives the
@@ -664,6 +696,8 @@ describe('codex app-server protocol', () => {
     ])
     const [refused] = eventsOf({ method: 'error', params: { threadId: 'thr_1', error: { message: 'model_not_in_accessible_catalog' } } }) ?? []
     assert.match(refused?._tag === 'Failure' ? refused.message : '', /codex --version.*update Codex/)
+    // A notice that the server will retry ends nothing and reads as no failure: the turn goes on until its own end.
+    assert.deepStrictEqual(eventsOf({ method: 'error', params: { threadId: 'thr_1', willRetry: true, error: { message: 'Reconnecting... 1/5' } } }), [])
   })
 
   it('leaves a reply, an unknown method and a plain line unhandled', () => {

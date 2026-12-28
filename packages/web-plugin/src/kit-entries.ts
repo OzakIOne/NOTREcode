@@ -1,4 +1,5 @@
 import { askCardKit } from './ask-card.kit.ts'
+import { boardLaneKit } from './board-lane.kit.ts'
 import { buttonKit } from './button-classes.kit.ts'
 import { cardTabsKit } from './card-tabs.kit.ts'
 import { checkboxKit } from './checkbox.kit.ts'
@@ -14,8 +15,11 @@ import { designKit } from './design.kit.ts'
 import { dialogChromeKit } from './dialog-chrome.kit.ts'
 import { drawerKit } from './drawer.kit.ts'
 import { effectUiKitKit } from './effect-ui-kit.kit.ts'
+import { fallbackListKit } from './fallback-list.kit.ts'
 import { dragPreviewKit } from './drag-preview.kit.ts'
+import { rowDragKit } from './row-drag.kit.ts'
 import { gripKit } from './grip.kit.ts'
+import { groupHeadingKit } from './group-heading.kit.ts'
 import { headerChipKit } from './header-chip.kit.ts'
 import { iconsKit } from './icons.kit.ts'
 import type { KitEntry } from './kit.ts'
@@ -74,11 +78,14 @@ export const kitEntries: ReadonlyArray<KitEntry> = [
   qrKit,
   markdownKit,
   stackCardKit,
+  groupHeadingKit,
   askCardKit,
   panelKit,
   designKit,
   gripKit,
+  boardLaneKit,
   dragPreviewKit,
+  rowDragKit,
   dialogChromeKit,
   drawerKit,
   identityKit,
@@ -91,5 +98,6 @@ export const kitEntries: ReadonlyArray<KitEntry> = [
   sandboxedPageKit,
   partsKit,
   settingControlsKit,
+  fallbackListKit,
   ...effectUiKitKit,
 ]

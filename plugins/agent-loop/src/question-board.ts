@@ -1,5 +1,6 @@
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import type { Question, QuestionBoard, QuestionBoardCounts, QuestionRow, WorkLink } from './question-contracts.ts'
+import { Refusal } from './refusal.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /**
@@ -22,6 +23,7 @@ const saidOf = (answer: {
   readonly attachments?: ReadonlyArray<{ readonly name?: string; readonly uri: string }>
   readonly custom: string | null
 }): string =>
+  Refusal.said(answer) ??
   [...answer.selected, ...(answer.attachments ?? []).map(file => file.name ?? file.uri), ...(answer.custom === null ? [] : [answer.custom])].join(', ')
 
 const answered = (question: Question): string => `→ ${saidOf(question.answer ?? { selected: [], custom: null })}`
@@ -138,7 +140,15 @@ export const questionRowOf = (question: Question): QuestionRow => {
     threadId: question.threadId,
     anchor: null,
     text: question.question,
-    ...(question.review === undefined ? {} : { review: { changes: question.review.changes } }),
+    ...(question.review === undefined
+      ? {}
+      : {
+          review: {
+            changes: question.review.changes,
+            ...(question.review.comment === undefined ? {} : { comment: question.review.comment }),
+            ...(question.review.refused === undefined ? {} : { refused: question.review.refused }),
+          },
+        }),
     detail: questionDetail(question),
     cardDetail: '',
     cardText: '',
@@ -237,9 +247,14 @@ const cardOf = (rows: ReadonlyArray<QuestionRow>): ReadonlyArray<QuestionRow> =>
   return [...waiting, ...(asked === undefined || waiting.includes(asked) ? [] : [asked]), ...(newest === undefined || waiting.includes(newest) ? [] : [newest])]
 }
 
+/** A visual review that waits is a line above the composer, with its number: the thread card leaves it there. */
+const listedOf = (rows: ReadonlyArray<QuestionRow>): ReadonlyArray<QuestionRow> => rows.filter(row => row.review === undefined || !row.needsPerson)
+
 const countsOf = (rows: ReadonlyArray<QuestionRow>): QuestionBoardCounts => ({
   total: rows.length,
   needsYou: waitingOf(rows).length,
+  waiting: waitingOf(listedOf(rows)).length,
+  listed: listedOf(rows).length,
   open: rows.filter(row => row.status === 'open').length,
   answered: rows.filter(row => row.status === 'answered').length,
   history: rows.filter(row => historyOf.has(row.status)).length,
@@ -290,16 +305,18 @@ export const questionBoardOf = (rows: ReadonlyArray<QuestionRow>, options: { rea
     cardWho: row.direction === 'me-asked' ? viewer : (row.participant ?? ''),
     cardWhoName: QuestionNames.asker(row, viewer),
   }))
-  const card = cardOf(sorted)
+  const card = cardOf(listedOf(sorted))
   const latest = card.find(row => !row.needsPerson && row.status !== 'open' && !historyOf.has(row.status))
   const marked = latest === undefined ? sorted : sorted.map(row => (row.id === latest.id ? latestOf(row, viewer) : row))
+  const listed = listedOf(marked)
   return {
     viewer,
     rows: marked,
+    listed,
     card: latest === undefined ? card : card.map(row => marked.find(each => each.id === row.id) ?? row),
-    unanswered: marked.filter(row => row.needsPerson || row.status === 'open'),
+    unanswered: listed.filter(row => row.needsPerson || row.status === 'open'),
     answered: marked.filter(row => row.status === 'answered'),
     counts: countsOf(marked),
-    settled: marked.length > 0 && marked.every(row => row.status === 'answered') ? 'answered' : '',
+    settled: listed.length > 0 && listed.every(row => row.status === 'answered') ? 'answered' : '',
   }
 }

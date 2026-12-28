@@ -26,7 +26,7 @@ export const plansBuiltin = {
   manifest: {
     tags: ['agents'] as const,
     area: 'models' as const,
-    requires: { plugins: ['threads', 'runs', 'decide'] },
+    requires: { plugins: ['threads', 'runs'] },
     capabilities: { operations: ['plans.*'] },
   },
   load: async () => [(await import('./plugin.ts')).plansPlugin()],

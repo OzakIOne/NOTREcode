@@ -32,6 +32,14 @@ const readWorkflows = Effect.gen(function* () {
 })
 
 describe('the release runner', () => {
+  it.effect('publishes the notes for the tagged version on creation and rerun', () =>
+    Effect.gen(function* () {
+      const release = (yield* readWorkflows).find(workflow => workflow.file === releaseWorkflow)?.text ?? ''
+      assert.include(release, 'notes="docs/releases/$TAG.md"')
+      for (const action of ['create', 'edit']) assert.match(release, new RegExp('gh release ' + action + ' .*--notes-file'))
+    }).pipe(Effect.provide(NodeServices.layer)),
+  )
+
   it('names a workflow that reaches for the release label or variable', () => {
     assert.deepStrictEqual(
       leaks([

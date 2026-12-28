@@ -31,6 +31,10 @@ describe('the Workspaces board scenes', () => {
       'workspace-pull-requests-loading',
       'workspace-pull-requests-phone',
       'workspace-pull-requests-populated',
+      'workspace-spare-all',
+      'workspace-spare-held',
+      'workspace-spare-phone',
+      'workspace-spare-phone-long',
     ])
   })
 

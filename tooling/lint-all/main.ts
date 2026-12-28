@@ -96,7 +96,7 @@ const summaryLine = (outcomes: ReadonlyArray<StepOutcome>): string => {
 }
 
 class LintStepsRed extends Schema.TaggedError<LintStepsRed>()('LintStepsRed', { message: Schema.String, code: Schema.Int }) {
-  /** 1 for findings; the host's own code when it killed every red step, so the gate runs the lint again. */
+  /** 1 for findings; the host's own code when it killed every red step, so the gate runs the lint again. `--crash-first` changes it. */
   override readonly [Runtime.errorExitCode] = this.code
   override readonly [Runtime.errorReported] = false
 }
@@ -146,7 +146,11 @@ const testsOfBoundaries = Effect.fn('lint boundary tests')(function* () {
   return listed.flat().toSorted()
 })
 
-/** `--steps <a,b>`, `--oxlint-files <file>` (one path per line), `--floor-runs-guards` and `--allow-local`. */
+/** `--crash-first`: ends with the code of a step that crashed even when another has findings, for the preflight and the handover check. */
+const endOf = (input: { readonly codes: ReadonlyArray<number>; readonly crashFirst: boolean }) =>
+  (input.crashFirst ? ChildEnd.crashOf(input.codes) : undefined) ?? ChildEnd.combine(input.codes)
+
+/** `--steps <a,b>`, `--oxlint-files <file>` (one path per line), `--floor-runs-guards`, `--crash-first` and `--allow-local`. */
 const stepsFromArgs = Effect.fn('lint steps select')(function* (args: ReadonlyArray<string>) {
   const fs = yield* FileSystem.FileSystem
   const value = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
@@ -185,7 +189,10 @@ const program = Effect.gen(function* () {
   const summary = summaryLine(outcomes)
   if (outcomes.every(outcome => outcome.code === 0)) return yield* Console.log(summary)
   yield* Console.error(summary)
-  return yield* new LintStepsRed({ message: summary, code: ChildEnd.combine(outcomes.map(outcome => outcome.code)) })
+  return yield* new LintStepsRed({
+    message: summary,
+    code: endOf({ codes: outcomes.map(outcome => outcome.code), crashFirst: args.includes('--crash-first') }),
+  })
 })
 
 if (import.meta.main) program.pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain)

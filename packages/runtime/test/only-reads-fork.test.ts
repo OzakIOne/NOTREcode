@@ -6,7 +6,7 @@ import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
 import { ConfigStore, LiveConfig } from '@notrecode/runtime-contracts/services'
 import { lockedThreads } from '@notrecode/threads/ancestry'
 import { threadsArchive, threadsCreate, threadsFork, threadsList, threadsPurge } from '@notrecode/threads/contracts'
-import { Effect, FileSystem, Layer } from 'effect'
+import { Effect, FileSystem, Layer, Option } from 'effect'
 import { local, type ProfileOptions } from '../src/index.ts'
 import { onlyBuiltins } from '../src/testing.ts'
 import { environment, platform, scratch } from './harness.ts'
@@ -99,6 +99,30 @@ describe('a fork that takes over its thread’s settings', () => {
         const held = yield* kernel.invoke(threadsFork, { threadId: thread.id })
         yield* config.copySettings({ from: thread.id, to: held.id })
         assert.strictEqual((yield* config.resolve({ key: 'approvals.onlyReads', threadId: held.id })).value, true, 'its thread only reads, so it does')
+      }).pipe(Effect.provide(booted(dirs)))
+    }).pipe(Effect.provide(platform)),
+  )
+})
+
+describe('a copy whose thread holds no approval setting', () => {
+  it.live('holds none either: an empty one is no setting, and every later write to that thread would be refused', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* Effect.gen(function* () {
+        const kernel = yield* Kernel
+        const store = yield* ConfigStore
+        const config = yield* LiveConfig
+        const documentOf = (thread: string) => Effect.map(store.read({ scope: 'thread', thread }), Option.getOrNull)
+        const bare = (yield* kernel.invoke(threadsCreate, { title: 'main' })).id
+        yield* config.copySettings({ from: bare, to: bare })
+        assert.deepStrictEqual(yield* documentOf(bare), {})
+
+        const named = (yield* kernel.invoke(threadsCreate, { title: 'other' })).id
+        yield* store.write({ scope: 'thread', thread: named }, { approvals: { mode: 'ask' } })
+        yield* config.copySettings({ from: named, to: bare })
+        assert.deepStrictEqual(yield* documentOf(bare), { approvals: { mode: 'ask' } })
+        yield* config.copySettings({ from: named, to: bare, settings: { 'approvals.mode': null } })
+        assert.deepStrictEqual(yield* documentOf(bare), {})
       }).pipe(Effect.provide(booted(dirs)))
     }).pipe(Effect.provide(platform)),
   )

@@ -1,4 +1,5 @@
-import { Effect, Option } from 'effect'
+import { Effect, type FileSystem, Option, type Path } from 'effect'
+import { GitCommandFailed } from './command-errors.ts'
 import type { Git } from './git.ts'
 import type { Jj } from './jj.ts'
 import { PullRequestRefused } from './pull-request-contracts.ts'
@@ -13,6 +14,20 @@ export interface RepositoryRootDependencies {
   readonly jj: Jj
   readonly git: Git
 }
+
+/** Added workspaces point at the shared repository. Its backing Git store can be outside the checkout. */
+export const jjGitDir = Effect.fn('pull request jj git directory')(function* (fs: FileSystem.FileSystem, path: Path.Path, root: string) {
+  const pointer = yield* fs.readFileString(path.join(root, '.jj', 'repo')).pipe(Effect.option)
+  const repoDir = Option.isSome(pointer) ? path.resolve(root, '.jj', pointer.value.trim()) : path.join(root, '.jj', 'repo')
+  const target = yield* fs.readFileString(path.join(repoDir, 'store', 'git_target')).pipe(Effect.option)
+  if (Option.isSome(target)) return path.resolve(repoDir, 'store', target.value.trim())
+  return yield* new GitCommandFailed({
+    command: `read ${path.join(repoDir, 'store', 'git_target')}`,
+    exitCode: -1,
+    stderr: 'this jj repository has no git backend',
+    hint: 'Pull requests are read through git: re-create the repository with `jj git init --colocate`, or open it from a git clone.',
+  })
+})
 
 /**
  * The repository a folder sits in, asked of the CLIs themselves: jj first (a colocated checkout is Jujutsu's), then

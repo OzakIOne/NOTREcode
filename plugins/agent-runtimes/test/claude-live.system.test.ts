@@ -27,6 +27,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { ExternalTurnInput, ExternalTurnOutput } from '@notrecode/agent-runtime-contracts/turn'
 import { KeeperClient } from '../src/keeper/client.ts'
 import { KeeperTurns } from '../src/keeper/turns.ts'
+import { encodeKeeperRecord } from '../src/keeper/wire.ts'
 import { Host } from '@notrecode/host'
 import { ClaudeSessions } from '../src/claude-session.ts'
 import { SessionLines } from '../src/session-lines.ts'
@@ -3142,6 +3143,69 @@ const lostJobRead = (threadId: string) =>
     return textOf(told)
   })
 
+/**
+ * What a wait that ran out saw: whether the CLI and its keeper live, their state and parent pid, the files in the keepers
+ * folder and the last lines of each keeper log there.
+ */
+const timedOutWait = (input: {
+  readonly wait: string
+  readonly home: string
+  readonly childPid?: number | undefined
+  readonly keeperPid?: number | undefined
+}) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const host = yield* Host
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const keepers = path.join(input.home, 'agent-runtimes', 'keepers')
+    const names = yield* fs.readDirectory(keepers).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+    const stateOf = (pid: number) =>
+      Effect.gen(function* () {
+        const alive = yield* host.isAlive(pid)
+        const looked = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const handle = yield* spawner.spawn(
+              ChildProcess.make('ps', ['-o', 'pid=,ppid=,stat=,command=', '-p', String(pid)], { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' }),
+            )
+            const [out, err, code] = yield* Effect.all(
+              [Stream.mkString(Stream.decodeText(handle.stdout)), Stream.mkString(Stream.decodeText(handle.stderr)), handle.exitCode],
+              { concurrency: 'unbounded' },
+            )
+
+            return { out, err, code: Number(code) }
+          }),
+        ).pipe(Effect.option)
+        if (Option.isNone(looked)) return `pid ${String(pid)}: alive=${String(alive)}, ps could not start`
+        const line = looked.value.out.trim().replaceAll('\n', ' | ')
+
+        return `pid ${String(pid)}: alive=${String(alive)}, ps exit ${String(looked.value.code)}${line === '' ? '' : `, ${line}`}${looked.value.err.trim() === '' ? '' : ` (stderr: ${looked.value.err.trim()})`}`
+      })
+    const processes = [
+      ...(input.childPid === undefined ? ['CLI: not known'] : [`CLI: ${yield* stateOf(input.childPid)}`]),
+      ...(input.keeperPid === undefined ? [] : [`keeper: ${yield* stateOf(input.keeperPid)}`]),
+    ]
+    const logs = yield* Effect.forEach(
+      names.filter(name => name.endsWith('.end.jsonl') || name.endsWith('.spool.jsonl') || name.endsWith('.wake.json')),
+      name =>
+        fs.readFileString(path.join(keepers, name)).pipe(
+          Effect.orElseSucceed(() => ''),
+          Effect.map(text => {
+            const lines = text.split('\n').filter(line => line !== '')
+            const tail = lines.slice(-5).map(line => (line.length > 400 ? `${line.slice(0, 400)}…` : line))
+            return `${name}: ${lines.length === 0 ? '(empty)' : `${String(lines.length)} line(s), last: ${tail.join(' | ')}`}`
+          }),
+        ),
+    )
+
+    return [
+      `timed out after 10 seconds: ${input.wait}`,
+      ...processes,
+      `keepers folder (${keepers}): ${names.length === 0 ? '(missing or empty)' : names.join(', ')}`,
+      ...logs,
+    ].join('\n')
+  })
+
 describe('warm sessions with a process killed', () => {
   /** A warm turn on `text` whose CLI prints its first line; `under` then ends that CLI. The run, the thread and what was started. */
   const cliEndsUnder = <E>(
@@ -3762,12 +3826,43 @@ describe('warm sessions with a process killed', () => {
           const thread = yield* kernel.invoke(threadsCreate, { title: 'wake keeper killed' })
           yield* fs.writeFileString(output, '12 passed')
           assert.strictEqual((yield* turn(thread.id, 'start a BACKGROUND task')).state, 'completed')
-          yield* wakesOf.pipe(Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: names => names.length > 0 }), Effect.timeout('10 seconds'))
+          yield* wakesOf.pipe(
+            Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: names => names.length > 0 }),
+            Effect.timeout('10 seconds'),
+            Effect.catchTag('TimeoutError', () =>
+              Effect.gen(function* () {
+                const records = yield* Effect.forEach(yield* sessionsOf(dirs.home), name =>
+                  KeeperClient.recorded({ home: dirs.home, runId: name.slice(0, -'.json'.length) }),
+                )
+                const childPid = records.find(Option.isSome)?.value.childPid ?? undefined
+                const keeperPid = records.find(Option.isSome)?.value.pid
+                const detail = yield* timedOutWait({
+                  wait: 'the first wait, for a pending wake file in agent-runtimes/keepers',
+                  home: dirs.home,
+                  ...(childPid === null || childPid === undefined ? {} : { childPid }),
+                  ...(keeperPid === undefined ? {} : { keeperPid }),
+                })
+                return yield* Effect.die(new Error(detail))
+              }),
+            ),
+          )
           const record = yield* sessionKeeper(dirs.home)
           yield* host.signal({ pid: record.pid, signal: 'SIGKILL' })
-          yield* host
-            .isAlive(record.childPid)
-            .pipe(Effect.repeat({ schedule: Schedule.spaced('50 millis'), while: alive => alive }), Effect.timeout('10 seconds'))
+          yield* host.isAlive(record.childPid).pipe(
+            Effect.repeat({ schedule: Schedule.spaced('50 millis'), while: alive => alive }),
+            Effect.timeout('10 seconds'),
+            Effect.catchTag('TimeoutError', () =>
+              Effect.gen(function* () {
+                const detail = yield* timedOutWait({
+                  wait: 'the second wait, for the CLI to end after its session keeper was killed with SIGKILL',
+                  home: dirs.home,
+                  childPid: record.childPid,
+                  keeperPid: record.pid,
+                })
+                return yield* Effect.die(new Error(detail))
+              }),
+            ),
+          )
           yield* wakesOf.pipe(Effect.repeat({ schedule: Schedule.spaced('100 millis'), until: names => names.length === 0 }), Effect.timeout('15 seconds'))
           // Its CLI ended with the keeper, and the job with the CLI: the turn that reads so runs before the session closes.
           const read = yield* lostJobRead(thread.id)
@@ -3775,6 +3870,59 @@ describe('warm sessions with a process killed', () => {
           assert.include(read, `Its output is in \`${output}\`.`)
         }),
       )
+    }),
+  )
+
+  // A watcher that arms after its keeper died found no live keeper to attach to, and left its CLI running on under a task.
+  live('a wake re-armed after its keeper died stops the CLI its record left running', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* reapedAtEnd(dirs.home)
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const host = yield* Host
+      const keepers = path.join(dirs.home, 'agent-runtimes', 'keepers')
+      yield* fs.makeDirectory(keepers, { recursive: true })
+      const child = yield* ChildProcess.make('sleep', ['120'], { detached: true, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
+      yield* Effect.addFinalizer(() => host.signalGroup({ pid: child.pid, signal: 'SIGKILL' }).pipe(Effect.ignore))
+      const keeperId = 'session-0000000000000001'
+      const goneKeeper = 9_999_999
+      yield* fs.writeFileString(
+        path.join(keepers, `${keeperId}.json`),
+        encodeKeeperRecord({
+          runId: keeperId,
+          pid: goneKeeper,
+          port: 1,
+          token: 'token',
+          childPid: child.pid,
+          owner: { home: dirs.home, pid: host.pid },
+          account: null,
+          background: { tasks: 1, polls: 0 },
+        }),
+      )
+      const wake = path.join(keepers, WarmSpool.wakeFileOf({ keeperId, cli: goneKeeper, after: 0 }))
+      yield* session(
+        { ...dirs, mode: 'claude', keepers: true, claudeBinary: '/bin/false', runtimeOptions: { claudeSessions: true } },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'a wake re-armed after its keeper died' })
+          yield* fs.writeFileString(
+            wake,
+            JSON.stringify({
+              turn: { threadId: thread.id, agent: 'claude-code', user: { id: 'user:local', kind: 'human' }, after: 0, through: 0, sessionId: 'cli-session' },
+              keeperId,
+              cli: goneKeeper,
+              after: 0,
+              taskIds: [],
+              names: [],
+              armedPid: goneKeeper,
+            }),
+          )
+          yield* kernel.invoke(runsRecover, {})
+          yield* fs.exists(wake).pipe(Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: exists => !exists }), Effect.timeout('10 seconds'))
+        }),
+      )
+      yield* host.isAlive(child.pid).pipe(Effect.repeat({ schedule: Schedule.spaced('50 millis'), while: alive => alive }), Effect.timeout('10 seconds'))
     }),
   )
 
@@ -4310,7 +4458,7 @@ describe('a wake run across a server stop', () => {
  * The account seam of a restart: it leases `leases` to an open request and, asked for one exact account, leases it while
  * `admits` names it and refuses it otherwise (spent, refused or disabled).
  */
-const leasingOnly = (options: { readonly home: string; readonly leases: string; readonly admits: ReadonlyArray<string> }) =>
+const leasingOnly = (options: { readonly home: string; readonly leases: string; readonly admits: ReadonlyArray<string>; readonly pinned?: boolean }) =>
   definePlugin({
     id: 'test-claude-code-account',
     version: '1.0.0',
@@ -4320,7 +4468,9 @@ const leasingOnly = (options: { readonly home: string; readonly leases: string; 
         name: 'claude-code-account',
         strength: 'normal',
         run: request => {
-          const account = request.requiredAccount ?? options.leases
+          const warm = request.warmAccount
+          const preferred = !options.pinned && warm !== undefined && options.admits.includes(warm) ? warm : options.leases
+          const account = request.requiredAccount ?? preferred
           if (request.requiredAccount !== undefined && !options.admits.includes(account))
             return Effect.fail(new ExternalAccountUnavailable({ agent: request.agent, message: `${account} is spent`, hint: 'Sign another account in.' }))
           return Effect.succeed({ account, environment: { CLAUDE_CONFIG_DIR: `${options.home}/${account}` } })
@@ -4550,7 +4700,7 @@ describe('a stopped turn tried again in a session that holds its message', () =>
  * A warm session on `claude-first` whose run a restart ended, then a second message whose turn leases `claude-second`
  * while the seam still leases `claude-first` only if `admits` names it.
  */
-const afterRestart = (admits: ReadonlyArray<string>) =>
+const afterRestart = (admits: ReadonlyArray<string>, pinned = false) =>
   Effect.gen(function* () {
     const dirs = yield* scratch
     yield* reapedAtEnd(dirs.home)
@@ -4563,7 +4713,7 @@ const afterRestart = (admits: ReadonlyArray<string>) =>
       keepers: true,
       claudeBinary: claude,
       runtimeOptions: { claudeSessions: true },
-      plugins: [leasingOnly({ home: dirs.home, leases: account, admits: admitted })],
+      plugins: [leasingOnly({ home: dirs.home, leases: account, admits: admitted, pinned })],
     })
     const crashed = yield* session(leasing('claude-first', ['claude-first']), serverDiesMidTurn('drift', 'first message'))
     // The turn is named before its keeper has started the CLI: the first claude is running before the restart is played.
@@ -4606,6 +4756,15 @@ describe('a warm Claude Code session whose run a restart ended', () => {
       assert.deepStrictEqual(after.keepers, ['claude-first'], `one keeper on the thread's session: ${after.names.join(', ')}`)
       assert.lengthOf(after.spawns, 1, 'one claude answered both runs')
       assert.notInclude(after.accounts, 'claude-second', 'the joined turn is counted on the account its session runs on')
+    }),
+  )
+
+  live('a thread pin wins over a still usable live session on another account', () =>
+    Effect.gen(function* () {
+      const after = yield* afterRestart(['claude-first', 'claude-second'], true)
+      assert.strictEqual(after.run.state, 'completed', after.run.reason ?? '')
+      assert.deepStrictEqual(after.keepers, ['claude-second'])
+      assert.include(after.accounts, 'claude-second')
     }),
   )
 

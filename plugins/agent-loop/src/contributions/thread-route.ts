@@ -47,9 +47,9 @@ export const threadRouteDomain: ContributionDomain = {
           const kernel = yield* Kernel
           // Best effort, as a turn keeps its route: a process without the config plugin cannot save a thread setting.
           const keep = (route: ThreadModelRoute) =>
-            kernel
-              .invokeEncoded('config.set', { key: 'agent-loop.modelRoute', value: route, scope: 'thread', thread: input.threadId })
-              .pipe(Effect.catchCause(cause => Effect.logWarning(`thread ${input.threadId} did not keep its automation route`, cause)))
+            Participants.asPartOf('agent-loop')(
+              kernel.invokeEncoded('config.set', { key: 'agent-loop.modelRoute', value: route, scope: 'thread', thread: input.threadId }),
+            ).pipe(Effect.catchCause(cause => Effect.logWarning(`thread ${input.threadId} did not keep its automation route`, cause)))
           if (input.route !== undefined) {
             yield* keep(input.route)
             return { source: 'call' as const, route: input.route }

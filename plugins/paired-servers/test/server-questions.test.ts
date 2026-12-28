@@ -101,7 +101,7 @@ const row: QuestionRow = {
   line: null,
 }
 
-const counts = { total: 1, needsYou: 1, open: 1, answered: 0, history: 0, landed: 0, withdrawn: 0, missingWorkLink: 0 }
+const counts = { total: 1, needsYou: 1, waiting: 1, listed: 1, open: 1, answered: 0, history: 0, landed: 0, withdrawn: 0, missingWorkLink: 0 }
 
 const operations = [
   agentInterrupt,
@@ -130,7 +130,7 @@ const workOn = (reached: Array<readonly [string, unknown]>) => {
       contribute(questionsGet).impl({ name: 'b', run: input => seen(questionsGet.id, input, question(input.id ?? '')) }),
       contribute(questionsBoard).impl({
         name: 'b',
-        run: () => Effect.succeed({ viewer: 'owner', rows: [row], card: [row], unanswered: [row], answered: [], counts, settled: '' as const }),
+        run: () => Effect.succeed({ viewer: 'owner', rows: [row], card: [row], listed: [row], unanswered: [row], answered: [], counts, settled: '' as const }),
       }),
       contribute(questionsWatch).impl({
         name: 'b',
@@ -209,8 +209,8 @@ describe("a question in a paired server's thread", () => {
       )
       const board = yield* a.invoke(questionsBoard, { threadId: 'server:b/thread_b' }).pipe(withInvocation(owner))
       assert.deepStrictEqual(
-        [board.rows, board.card, board.unanswered].map(rows => rows.map(each => [each.id, each.threadId])),
-        Array.from({ length: 3 }, () => [['q:server:b/question-one', 'server:b/thread_b']]),
+        [board.rows, board.card, board.listed, board.unanswered].map(rows => rows.map(each => [each.id, each.threadId])),
+        Array.from({ length: 4 }, () => [['q:server:b/question-one', 'server:b/thread_b']]),
       )
       yield* a.invoke(questionsGet, { id: 'server:b/question-one' }).pipe(withInvocation(owner))
       assert.deepStrictEqual(reached, [[questionsGet.id, { id: 'question-one' }]])

@@ -3,7 +3,7 @@ import { contribute } from '@notrecode/kernel/contribution'
 import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { Effect } from 'effect'
-import { fsList, fsMentions, fsReadText, fsWrite, workspaceRoot } from '../src/contracts.ts'
+import { fsList, fsMentions, fsReadText, fsReveal, fsWrite, workspaceRoot } from '../src/contracts.ts'
 import { threadsGet, ThreadNotFound } from '@notrecode/threads/contracts'
 import { agentIn, alice, workspace } from './harness.ts'
 
@@ -71,6 +71,10 @@ describe('fs.list', () => {
       )
       const read = yield* kernel.invoke(fsReadText, { path: 'only-b.txt', thread: 'thread-b' }).pipe(withInvocation(alice))
       assert.strictEqual(read.text, 'from b')
+      // Only B has this link. Resolving against the server checkout would report a missing file.
+      yield* other.fs.symlink(main, other.path.join(other.root, 'outside'))
+      const refused = yield* Effect.flip(kernel.invoke(fsReveal, { thread: 'thread-b', path: 'outside/missing' }))
+      assert.strictEqual(refused._tag, 'PathOutsideWorkspace')
       const agent = yield* kernel.invoke(fsList, { thread: 'thread-b' }).pipe(withInvocation(agentIn('thread-a')))
       assert.deepStrictEqual(agent.entries, [])
     }),

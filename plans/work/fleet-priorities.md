@@ -60,3 +60,15 @@ encryption on shared servers, OpenCode plugin compatibility, the Promise-based p
 From ask j5d3n81e (does work go to my fleet by default). The proposal is in [research](../../research/fleet-default-use-2026-12-24.md).
 
 - [ ] Tests, type checks and lint go to a connected machine by themselves, off until at least 50 real runs per kind of work (time here, time there, how often the result differed) show it pays. The time limits in the proposal are guesses until then, and no council seat has read the points added after round 2. It needs the warm project folder first, and an owner or council yes: two council rounds ended at a median of 7, below the 8 it needs. ^f7dq2wkn
+
+## Open work from the December 7 list
+
+- [ ] **IN FLIGHT** Triage the older cachyos lines one by one — `research/lead-tools/triage-cachyos-2026-12-11.md` written and still waiting on the owner's review; no branch deleted ^sf0jnay0
+- [ ] **PARTIAL** The cachyos server stops sleeping while work runs — nixfiles `7edec12f`, `750628ee`, `00f7b06f` (SSH and landq gates under `systemd-inhibit`, `ed21997e`); ⚠ no overnight proof; cachyos answered the lander again on 2026-12-13 00:50 ^fzmnjsn5
+- [ ] **NOT STARTED** VNC to cachyos works (owner: not a priority; nixfiles) (checklist row 31) ^2tts2fqh
+- [ ] **PARTIAL** Host view defaults to the notrecode filter and shows which threads use the most CPU/memory (r29.6) — default scope `notrecode` at `plugins/host-monitor/src/ui/host.ts:726`; per-thread ranking ⚠ unverified ^00s4jdvs
+- [ ] **NOT STARTED** A Windows worker's light reading takes its free memory from the host's own number instead of asking for `vm_stat` and `df`, which Windows lacks (found beside owner ask swr9twz4; it waits because that ask was about the Mac; starts when a Windows worker shows a dash for memory) ^w1nfr33m
+- [ ] m1 needs about 61 s to fill the folder of a workspace's first fleet command (about 17,400 files), against 8.9 s for the whole command on cachyos. Find which step takes it (checkout, file clone, install) from the spans of one first command, then shorten it. It waits for a moment when no landing is checked on m1, because the measurement needs the machine calm ^m1fd7rst
+- [ ] **NOT STARTED** Polish the Fleet page with what the last two council seats left for later (Opus 8, GPT 8; nobody decided it yet). It waits because the page passed without it; it starts again when the owner has looked at the pictures, or when the page is changed next ^fpgkw7nt
+  - In words: a disk that is nearly full, how many machines need attention (in the header), how much work "This machine" takes instead of a dash under Slots, what the Load numbers mean
+  - Shorter: the text on what work goes where, the space in the phone cards, one muted note instead of five dashes on a machine that is away, the hardware line on one line. From the round before: tags instead of a cut-off note

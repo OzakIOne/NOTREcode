@@ -37,6 +37,7 @@ export const QueuedMessage = Schema.Struct({
    * agent.interrupt that turn, then agent.queue.send, sends it now. Null otherwise, and cleared when the row is sent.
    */
   heldBy: Schema.NullOr(Schema.String),
+  grouped: Schema.optionalKey(Schema.Boolean),
   /** When a message refused for now sends itself again (ms since the epoch); null otherwise. */
   retryAt: Schema.NullOr(Schema.Number),
   /** Its message is already in the thread and only its turn did not start: sending it again never posts it twice. */
@@ -164,7 +165,7 @@ export const agentQueueRemove = defineOperation({
     threadId: Schema.String.annotate({ description: 'Thread id holding the queued message.' }),
     id: Schema.String.annotate({ description: 'Queued message id, as agent.queue.list prints it.' }),
   }),
-  output: Schema.Struct({ removed: Schema.NullOr(QueuedMessage), place: Schema.NullOr(Schema.Int) }),
+  output: Schema.Struct({ removed: Schema.NullOr(QueuedMessage), place: Schema.NullOr(Schema.Int), restoredQuotes: Schema.optionalKey(Schema.Int) }),
   error: QueueFailure,
 })
 
@@ -217,8 +218,11 @@ export const agentQueueSendAll = defineOperation({
   kind: 'mutation',
   exposure: ['ui', 'guest'],
   description:
-    "Sends every `queued` message of a thread now, first to last, each whole with its pictures, files and annotations and each as its own message: the running turn reads them at its next step; with no turn running the first one starts a turn and the others join it. It stops at the first message that does not go (`stopped` says which and why: a turn that reads nothing until it ends, or a refusal); that one and those after it keep their places. `failed` and `uncertain` messages are left alone. A call while the thread's queue is already being sent sends nothing. Runs only when the user asked.",
-  input: Schema.Struct({ threadId: Schema.String.annotate({ description: 'Thread id whose whole queue is sent.' }) }),
+    "Merge all (mode next) sends the waiting messages together in the next turn, each with its own attachments. Later arrivals stay separate. Split (mode split) gives each message its own turn. By default sends every `queued` message of a thread now, first to last, each whole with its pictures, files and annotations and each as its own message: the running turn reads them at its next step; with no turn running the first one starts a turn and the others join it. It stops at the first message that does not go (`stopped` says which and why: a turn that reads nothing until it ends, or a refusal); that one and those after it keep their places. `failed` and `uncertain` messages are left alone. A call while the thread's queue is already being sent sends nothing. Runs only when the user asked.",
+  input: Schema.Struct({
+    threadId: Schema.String.annotate({ description: 'Thread id whose whole queue is sent.' }),
+    mode: Schema.optionalKey(Schema.Literals(['next', 'split']).annotate({ description: 'Merge all (next) or Split (split). Omit to send now.' })),
+  }),
   output: Schema.Struct({
     sent: Schema.Array(Schema.Struct({ id: Schema.String, runId: Schema.String, messageId: Schema.optionalKey(Schema.String) })).annotate({
       description: 'The messages that went, in order: the queued id, the turn that reads it, and the posted message while that running turn holds it.',

@@ -22,7 +22,7 @@ interface Setup {
   readonly binary?: string
   readonly cwd?: string
   readonly attachTimeoutMs?: number
-  readonly session?: { readonly idleMs: number; readonly backgroundPinMs: number; readonly unansweredMs: number }
+  readonly session?: { readonly idleMs: number; readonly backgroundPinMs: number; readonly unansweredMs: number; readonly threadId?: string }
 }
 
 const poll = Schedule.spaced('5 millis')
@@ -76,6 +76,8 @@ const open = Effect.fn('helper open')(function* (helper: string, setup: Setup) {
       .replace(/"signal":"(Unknown: ChildProcess\.exitCode|Process interrupted)(?:[^"\\]|\\.)*"/g, '"signal":"SIGNAL"')
       // Each says in its own words why the system refused to start the CLI.
       .replace(/the CLI could not start: [^"]*"/g, 'the CLI could not start"')
+      // Each names a refused write to the log in its own words.
+      .replace(/(\\"bytes\\":\d+,\\"reason\\":\\")[^"\\]*/g, '$1REASON')
   const connect = Effect.gen(function* () {
     const connection = yield* socketLines(yield* dialKeeper(listening.port))
     const frames: Array<string> = []
@@ -92,8 +94,17 @@ const open = Effect.fn('helper open')(function* (helper: string, setup: Setup) {
       frames,
       raw: connection.write,
       send: (frame: Parameters<typeof encodeClientFrame>[0]) => connection.write(encodeClientFrame(frame)),
-      hello: (after: number | null = 0, control?: false) =>
-        connection.write(encodeClientFrame({ _tag: 'Hello', token: listening.token, after, pid: 1, ...(control === false ? { control } : {}) })),
+      hello: (after: number | null = 0, control?: false, reader?: string) =>
+        connection.write(
+          encodeClientFrame({
+            _tag: 'Hello',
+            token: listening.token,
+            after,
+            pid: 1,
+            ...(control === false ? { control } : {}),
+            ...(reader === undefined ? {} : { reader }),
+          }),
+        ),
       /** Waits for a frame that holds `text`. */
       sees: (text: string) => until(() => frames.some(frame => frame.includes(text))),
       ended: until(() => closed),
@@ -183,6 +194,77 @@ const startsTool = [
   `printf '%s 1 %s Fri Dec 25 11:46:12 2026    \\n%s %s %s Fri Dec 25 11:46:12 2026    \\n' $$ $$ $tool $$ $tool > rows`,
   `echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-1","name":"Bash","input":{"command":"sleep 300"}}]}}'`,
 ].join('\n')
+
+/**
+ * Where each run started reading, the session a line names, and an end with nothing left to do or, with `asks`, a
+ * request nobody answered. A cleanup of old logs reads these entries, so both keepers must write the same ones.
+ */
+const readSession = (asks: boolean) => (helper: string) =>
+  Effect.gen(function* () {
+    const script = [
+      `echo '{"type":"system","subtype":"init","session_id":"s-\\u00e9"}'`,
+      `echo '{"type":"system","subtype":"init"}'`,
+      `echo 'no JSON: "init" "session_id"'`,
+      ...(asks ? [`echo '{"type":"control_request","request_id":"r-1"}'`] : []),
+      'echo last; read go; echo end',
+    ].join('; ')
+    const lines = asks ? 5 : 4
+    const turn = yield* open(helper, { script, session: { ...session, idleMs: 60_000, threadId: 'thread "one"' } })
+    const first = yield* turn.connect
+    yield* first.hello(0, undefined, 'run-1')
+    yield* first.sees('Welcome')
+    yield* turn.launch(first, null, false)
+    yield* first.sees(`"seq":${lines},`)
+    // Later than its first start, then earlier: only the earliest one counts.
+    for (const after of [3, 4, 1]) {
+      const reader = yield* turn.connect
+      yield* reader.hello(after, false, 'run-2')
+      yield* reader.sees('Welcome')
+    }
+    const reading = yield* turn.spooled
+    yield* first.send({ _tag: 'Write', text: 'go\n' })
+    yield* first.sees('"_tag":"Exit"')
+    const spool = yield* turn.spooled
+    const written = ['"_tag":"Identity"', '"after":0', '"after":3', '"after":1'].every(entry => spool.includes(entry))
+    if (!written || spool.includes('"after":4') || spool.includes('"settled"') === asks) return yield* Effect.die(`not what a cleanup needs: ${spool}`)
+    yield* first.send({ _tag: 'Done' })
+
+    return { frames: first.seen(), reading, spool, left: yield* turn.left }
+  })
+
+/**
+ * A run that starts reading while the disk refuses the log: it reads on, and once the disk takes the log again it holds
+ * that start and says for good that a reader went on before its start was kept. Linux only: a Mac has no `prlimit`.
+ */
+const refusedReader = (helper: string) =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const turn = yield* open(helper, { script: 'echo one; read go; echo end', session: { ...session, idleMs: 60_000, threadId: 'thread' } })
+    const limit = (size: string) =>
+      spawner
+        .exitCode(ChildProcess.make('prlimit', [`--fsize=${size}:`, '--pid', String(turn.child.pid)], { stdout: 'ignore', stderr: 'ignore' }))
+        .pipe(Effect.orElseSucceed(() => -1))
+    const first = yield* turn.connect
+    yield* first.hello(0, undefined, 'run-1')
+    yield* first.sees('Welcome')
+    yield* turn.launch(first, null, false)
+    yield* first.sees('"seq":1')
+    if (Number(yield* limit('0')) !== 0) return 'skipped: no prlimit here'
+    const reader = yield* turn.connect
+    yield* reader.hello(0, false, 'run-2')
+    yield* reader.sees('"text":"one"')
+    const refused = yield* turn.spooled
+    if (refused.includes('run-2') || refused.includes('Unrecorded')) return yield* Effect.die(`the disk did not refuse: ${refused}`)
+    yield* limit('unlimited')
+    yield* turn.spooled.pipe(Effect.repeat({ schedule: poll, until: spool => spool.includes('Unrecorded') }), Effect.timeout('20 seconds'))
+    yield* first.send({ _tag: 'Write', text: 'go\n' })
+    yield* first.sees('"_tag":"Exit"')
+    const spool = yield* turn.spooled
+    if (!spool.includes('"id":"run-2","after":0')) return yield* Effect.die(`the start is still missing: ${spool}`)
+    yield* first.send({ _tag: 'Done' })
+
+    return { frames: first.seen(), spool, left: yield* turn.left }
+  })
 
 const scenarios = {
   'line endings': wholeTurn({ script: String.raw`printf 'a\r\nb\rc\n\n  d \ne\r'; sleep 0.2; printf '\nlast'` }),
@@ -299,6 +381,9 @@ const scenarios = {
   'a stopped session whose lines no server stored': stoppedSession(0),
   'a stopped session with one line not stored': stoppedSession(1),
   'a stopped session whose lines are all stored': stoppedSession(2),
+  'where each run started reading, and an end with nothing left': readSession(false),
+  'where each run started reading, and an end with a request open': readSession(true),
+  'a run that starts reading while the disk refuses (Linux only)': refusedReader,
   'a CLI that dies while its command runs': (helper: string) =>
     Effect.gen(function* () {
       // The helper notes the command's group a second after the line that announces it.

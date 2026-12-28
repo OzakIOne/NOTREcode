@@ -421,8 +421,10 @@ const updateWith = (options: {
         results,
         Effect.gen(function* () {
           if (results.length === 0) return yield* out.line('no installed plugins to update')
-          for (const each of results)
+          for (const each of results) {
             yield* out.line(each.changed ? `${each.id}: ${each.from.slice(0, 19)}… → ${each.to.slice(0, 19)}…` : `${each.id}: up to date`)
+            for (const saved of each.kept ?? []) yield* out.line(saved.change)
+          }
         }),
       )
     }),

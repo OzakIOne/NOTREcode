@@ -1,22 +1,27 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { agentLoopPlugin, agentRun } from '@notrecode/agent-loop'
-import { agentCliFallback } from '@notrecode/agent-loop/contracts'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { agentLoopPlugin, AgentLoopSettings, agentRun, ThreadSettings } from '@notrecode/agent-loop'
+import { AgentLoopFailure, agentCliFallback } from '@notrecode/agent-loop/contracts'
+import { withConfigBuiltin } from '@notrecode/config/builtin'
+import { principalOf } from '@notrecode/kernel/delegation'
+import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { contribute } from '@notrecode/kernel/contribution'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
+import { human } from '@notrecode/kernel-test/invocation'
 import { modelsPlugin, scriptedModels, type ScriptedStep, type ScriptedTurn } from '@notrecode/models'
 import type { ModelRequest } from '@notrecode/models/contracts'
-import { runsKinds, runsList } from '@notrecode/runs/contracts'
+import { runsGet, runsKinds, runsList } from '@notrecode/runs/contracts'
+import { turnUserOf } from '@notrecode/runs/turn-user'
 import { builtin, local } from '@notrecode/runtime'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { type Message, messagesList, messagesSend, messagesWatch, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
 import { triggersCreate, triggersPlugin, triggersRun } from '@notrecode/triggers'
 import { ConfigProvider, Deferred, Effect, FileSystem, Layer, Option, Path, Ref, Schema, type Scope, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { agentChildren, delegationUnresolved } from '../src/contracts.ts'
-import { limitResumeOf } from '../src/limit-resume.ts'
+import { agentsSend } from '../../agent-mail/src/index.ts'
+import { agentChildren, agentDelegate, delegationUnresolved } from '../src/contracts.ts'
+import { LimitResume } from '../src/limit-resume.ts'
 import { delegationPlugin } from '../src/plugin.ts'
 
 /**
@@ -41,8 +46,8 @@ const stalled =
 const failedAt = 1_797_590_000_000
 const hour = 60 * 60_000
 
-const plan = (input: Partial<Parameters<typeof limitResumeOf>[0]> & { readonly reason: string | null }) =>
-  limitResumeOf({
+const plan = (input: Partial<Parameters<typeof LimitResume.of>[0]> & { readonly reason: string | null }) =>
+  LimitResume.of({
     failedRun: 'run-1',
     state: 'failed',
     failedAt,
@@ -138,6 +143,7 @@ const session = <A, E>(
   plugins: ReadonlyArray<Plugin> = [],
   afterMinutes = 0,
   script: (request: ModelRequest) => ScriptedTurn = router,
+  enabled = true,
 ) => {
   const turns: ReadonlyArray<ScriptedStep> = Array.from({ length: 60 }, () => script)
   const extra = [
@@ -152,7 +158,9 @@ const session = <A, E>(
       id: 'agent-loop',
       description: 'Native agent loop.',
       enabledByDefault: true,
-      config: NoConfig,
+      config: AgentLoopSettings,
+      threadSettings: ThreadSettings.fields,
+      threadOnlySettings: ThreadSettings.threadOnlyFields,
       plugins: () => [
         agentLoopPlugin({
           defaultModel: 'scripted/default',
@@ -167,11 +175,11 @@ const session = <A, E>(
   const runtime = local({
     project: null,
     pluginLoad: 'off',
-    builtins: distribution => [...distribution.filter(entry => entry.id !== 'triggers' && entry.id !== 'delegation'), ...extra],
+    builtins: distribution => withConfigBuiltin([...distribution.filter(entry => entry.id !== 'triggers' && entry.id !== 'delegation'), ...extra]),
     // Every minute in a live installation; the sweep's own clock here, so the test reads the resume without waiting.
     plugins: [
       triggersPlugin({ reconcileInterval: '50 millis', restartDelay: '50 millis' }),
-      delegationPlugin({ limitResume: { afterMinutes, checkEveryMillis: 50 } }),
+      delegationPlugin({ limitResume: { afterMinutes, checkEveryMillis: 50, ...(enabled ? {} : { enabled: false }) } }),
       ...plugins,
     ],
   })
@@ -252,6 +260,8 @@ describe('a child whose turn hit a limit is started again by a new message', () 
     // Boots the local runtime (SQLite, every built-in) and runs scripted turns for a coordinator, its child and a resume.
     60_000,
   )
+
+  const messageWithin = (threadId: string, matches: (text: string) => boolean) => firstMessage(threadId, matches).pipe(Effect.timeoutOption('10 seconds'))
 
   it.live(
     'a server leaves the child alone when another one on the same database claimed it after the sweep read it',
@@ -361,7 +371,7 @@ describe('a child whose turn hit a limit is started again by a new message', () 
                 yield* Deferred.await(sweptWhole)
                 assert.strictEqual(yield* resumes(apples.threadId), 0, 'the second server leaves a claimed child to the first')
                 yield* Deferred.succeed(release, undefined)
-                yield* firstMessage(parent.id, text => text.includes('### apples — completed'))
+                yield* firstMessage(parent.id, text => text.includes('went on by itself and finished'))
                 assert.strictEqual(yield* resumes(apples.threadId), 1)
               }),
               [saysSwept],
@@ -404,7 +414,7 @@ describe('a child whose turn hit a limit is started again by a new message', () 
             yield* Deferred.await(refused)
             const apples = (yield* kernel.invoke(agentChildren, { threadId: parent.id })).find(child => child.title === 'apples')
             assert.isDefined(apples)
-            yield* firstMessage(parent.id, text => text.includes('### apples — completed'))
+            yield* firstMessage(parent.id, text => text.includes('went on by itself and finished'))
             assert.strictEqual(yield* resumes(apples.threadId), 1)
           }),
           [refuseOnce],
@@ -470,6 +480,352 @@ describe('a child whose turn hit a limit is started again by a new message', () 
     60_000,
   )
 
+  const cliRoom = (ready: Deferred.Deferred<void>) =>
+    definePlugin({
+      id: 'fixture-cli-room',
+      version: '0.0.0',
+      operations: [agentCliFallback],
+      setup: Effect.succeed([
+        contribute(agentCliFallback).around({
+          name: 'a CLI has room',
+          wrap: () => () => inSweep(Deferred.await(ready), Effect.succeed({ harness: 'vibe', model: 'vibe/deepseek-v4-1-flash-1017' })),
+        }),
+      ]),
+    })
+
+  it.live(
+    'the one report for a limit stop says it continues by itself on the CLI it moves to, and the resumed answer reports once',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-limit-report-now-' })
+        const ready = yield* Deferred.make<void>()
+        yield* session(
+          home,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const parent = yield* delegateApples
+            const told = yield* messageWithin(parent.id, text => text.includes('stopped on a limit, continues by itself'))
+            assert.isTrue(Option.isSome(told), 'the coordinator was never told that its child continues by itself')
+            const report = Option.getOrThrow(told)
+            assert.include(report, 'stopped on a limit, continues by itself on vibe')
+            assert.notInclude(report, '### apples — failed')
+            assert.include(report, 'cancels the resume')
+            yield* Deferred.succeed(ready, undefined)
+
+            const finished = yield* messageWithin(parent.id, text => text.includes('went on by itself and finished'))
+            assert.isTrue(Option.isSome(finished), 'the resumed answer never reached the coordinator')
+            assert.include(Option.getOrThrow(finished), 'counted: 3')
+            const apples = (yield* kernel.invoke(agentChildren, { threadId: parent.id })).find(child => child.title === 'apples')
+            assert.isDefined(apples)
+            assert.strictEqual(yield* resumes(apples.threadId), 1)
+            const { messages } = yield* kernel.invoke(messagesList, { thread: parent.id, limit: 200 })
+            assert.strictEqual(messages.filter(message => textPart(message).includes('### apples — failed')).length, 0)
+            assert.strictEqual(messages.filter(message => textPart(message).includes('stopped on a limit, continues by itself')).length, 1)
+            assert.strictEqual(messages.filter(message => textPart(message).includes('went on by itself and finished')).length, 1)
+          }),
+          [cliRoom(ready)],
+          600,
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    60_000,
+  )
+
+  it.live(
+    'a limit stop that waits for the reset says it continues by itself at the reset time, not that it failed',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-limit-report-wait-' })
+        yield* session(
+          home,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const parent = yield* delegateApples
+            const told = yield* messageWithin(parent.id, text => text.includes('stopped on a limit, continues by itself at '))
+            assert.isTrue(Option.isSome(told), 'the coordinator was never told when its child continues by itself')
+            const report = Option.getOrThrow(told)
+            assert.notInclude(report, '### apples — failed')
+            assert.match(report, /stopped on a limit, continues by itself at \d{4}-\d{2}-\d{2}T/u)
+            const apples = (yield* kernel.invoke(agentChildren, { threadId: parent.id })).find(child => child.title === 'apples')
+            assert.isDefined(apples)
+            assert.strictEqual(yield* resumes(apples.threadId), 0)
+          }),
+          [],
+          600,
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    60_000,
+  )
+
+  it.live(
+    'with the resume switched off the report stays failed and nothing starts the child again',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-limit-report-off-' })
+        yield* session(
+          home,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const parent = yield* delegateApples
+            const told = yield* messageWithin(parent.id, text => text.includes('### apples — failed'))
+            assert.isTrue(Option.isSome(told), 'the failure was never reported')
+            const apples = (yield* kernel.invoke(agentChildren, { threadId: parent.id })).find(child => child.title === 'apples')
+            assert.isDefined(apples)
+            assert.strictEqual(yield* resumes(apples.threadId), 0)
+          }),
+          [],
+          0,
+          router,
+          false,
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    60_000,
+  )
+
+  it.live(
+    'the resume does not start after the coordinator delegated a child with the same title, and a message starts the stopped child itself',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-limit-duplicate-' })
+        const script = (request: ModelRequest): ScriptedTurn => {
+          const text = textOf(request)
+          if (request.system?.includes('WORKER') === true) {
+            if (text.includes('stopped on a limit') || text.includes('finish the apples')) return { text: ['counted: 3'] }
+            if (text.includes('second task')) return { text: ['second: 1'] }
+            return { fail: 'quota' }
+          }
+          return router(request)
+        }
+        yield* session(
+          home,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const invocation = yield* CurrentInvocation
+            const parent = yield* delegateApples
+            const told = yield* messageWithin(parent.id, text => text.includes('stopped on a limit, continues by itself at '))
+            assert.isTrue(Option.isSome(told), 'the coordinator was never told its child continues by itself')
+            const apples = (yield* kernel.invoke(agentChildren, { threadId: parent.id })).find(child => child.title === 'apples')
+            assert.isDefined(apples)
+            const duplicate = yield* kernel
+              .invoke(agentDelegate, { threadId: parent.id, tasks: [{ task: 'Task: second task', agent: 'worker', title: '  APPLES  ' }] })
+              .pipe(
+                withInvocation({
+                  ...invocation,
+                  participant: { id: 'agent:coordinator', kind: 'agent' },
+                  scope: { thread: parent.id },
+                  correlationId: 'duplicate-work',
+                }),
+              )
+            const other = duplicate.children[0]
+            assert.isDefined(other)
+            const notice = yield* messageWithin(parent.id, text => text.includes('not started again'))
+            assert.isTrue(Option.isSome(notice), 'the coordinator was never told the resume did not start')
+            const text = Option.getOrThrow(notice)
+            assert.include(text, 'not started again')
+            assert.include(text, other.threadId)
+            assert.include(text, 'Send it a message')
+            assert.strictEqual(yield* resumes(apples.threadId), 0, 'the stopped child was started again after its work was given away')
+
+            yield* kernel.invoke(agentsSend, { to: `thread:${apples.threadId}`, body: 'Please finish the apples.' }).pipe(
+              withInvocation({
+                ...invocation,
+                participant: { id: 'agent:coordinator', kind: 'agent' },
+                scope: { thread: parent.id },
+                correlationId: 'start-stopped-child',
+              }),
+            )
+            const finished = yield* messageWithin(parent.id, text => text.includes('### apples — completed'))
+            assert.isTrue(Option.isSome(finished), 'a message did not start the stopped child, or its result was not reported')
+            assert.include(Option.getOrThrow(finished), 'counted: 3')
+            const { messages } = yield* kernel.invoke(messagesList, { thread: parent.id, limit: 200 })
+            assert.strictEqual(messages.filter(message => textPart(message).includes('### apples — completed')).length, 1)
+          }),
+          [],
+          600,
+          script,
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    60_000,
+  )
+
+  it.live(
+    'a promised resume that cannot start tells the coordinator once that the child failed after all',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-limit-refused-' })
+        const counting = yield* Ref.make(false)
+        const passes = yield* Ref.make(0)
+        const swept = yield* Deferred.make<void>()
+        const ready = yield* Deferred.make<void>()
+        const refuseResume = definePlugin({
+          id: 'fixture-refuse-resume',
+          version: '0.0.0',
+          operations: [agentRun, runsKinds],
+          setup: Effect.succeed([
+            contribute(agentRun).around({
+              name: 'refuse the resume',
+              wrap: next => input => inSweep(Effect.die(new AgentLoopFailure({ message: 'the model is gone', hint: 'Pick another.' })), next(input)),
+            }),
+            contribute(runsKinds).around({
+              name: 'wait for the report, then count sweeps after the notice',
+              wrap: next => input =>
+                inSweep(
+                  Effect.gen(function* () {
+                    // Held before the claim: a sweep that claims the child ahead of its report leaves nothing to promise.
+                    yield* Deferred.await(ready)
+                    if (!(yield* Ref.get(counting))) return
+                    const count = yield* Ref.updateAndGet(passes, value => value + 1)
+                    if (count >= 2) yield* Deferred.succeed(swept, undefined)
+                  }),
+                  next(input),
+                ),
+            }),
+          ]),
+        })
+        yield* session(
+          home,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const parent = yield* delegateApples
+            const promised = yield* messageWithin(parent.id, text => text.includes('stopped on a limit, continues by itself'))
+            assert.isTrue(Option.isSome(promised), 'the coordinator was never told its child continues by itself')
+            yield* Deferred.succeed(ready, undefined)
+            const failed = yield* messageWithin(parent.id, text => text.includes('failed after all'))
+            assert.isTrue(Option.isSome(failed), 'the coordinator was never told the promised resume could not start')
+            assert.include(Option.getOrThrow(failed), '### apples — failed')
+            yield* Ref.set(counting, true)
+            yield* Deferred.await(swept).pipe(Effect.timeout('10 seconds'))
+            const { messages } = yield* kernel.invoke(messagesList, { thread: parent.id, limit: 200 })
+            assert.strictEqual(messages.filter(message => textPart(message).includes('failed after all')).length, 1)
+          }),
+          [refuseResume],
+          0,
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    60_000,
+  )
+
+  it.live(
+    'a resume that joins under another run id follows that run and reports it once as continuing, not failed',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-limit-joined-' })
+        const ready = yield* Deferred.make<void>()
+        const joinedDifferentRun = definePlugin({
+          id: 'fixture-joined-run',
+          version: '0.0.0',
+          operations: [agentRun, runsKinds],
+          setup: Effect.succeed([
+            contribute(runsKinds).around({
+              name: 'wait for the report',
+              wrap: next => input => inSweep(Deferred.await(ready), next(input)),
+            }),
+            contribute(agentRun).around({
+              name: 'joined under another run id',
+              wrap: next => input =>
+                Effect.gen(function* () {
+                  const invocation = yield* CurrentInvocation
+                  if (invocation.correlationId !== 'delegation-limit-resume') return yield* next(input)
+                  const started = yield* next({ ...input, runId: 'joined-resumed-run' })
+
+                  return { ...started, started: false }
+                }),
+            }),
+          ]),
+        })
+        yield* session(
+          home,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const parent = yield* delegateApples
+            const promised = yield* messageWithin(parent.id, text => text.includes('stopped on a limit, continues by itself'))
+            assert.isTrue(Option.isSome(promised), 'the coordinator was never told its child continues by itself')
+            yield* Deferred.succeed(ready, undefined)
+            const finished = yield* messageWithin(parent.id, text => text.includes('went on by itself and finished'))
+            assert.isTrue(Option.isSome(finished), 'the joined turn under another run id was never reported as finished')
+            assert.include(Option.getOrThrow(finished), 'counted: 3')
+            const { messages } = yield* kernel.invoke(messagesList, { thread: parent.id, limit: 200 })
+            assert.strictEqual(messages.filter(message => textPart(message).includes('failed after all')).length, 0)
+            assert.strictEqual(messages.filter(message => textPart(message).includes('went on by itself and finished')).length, 1)
+            const apples = (yield* kernel.invoke(agentChildren, { threadId: parent.id })).find(child => child.title === 'apples')
+            assert.isDefined(apples)
+            assert.strictEqual(yield* resumes(apples.threadId), 1)
+          }),
+          [joinedDifferentRun],
+          0,
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    60_000,
+  )
+
+  it.live(
+    'a resume start that fails without a promise is tried once and its message is posted only once',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-limit-unpromised-' })
+        const firstAttempt = yield* Deferred.make<void>()
+        const counting = yield* Ref.make(false)
+        const passes = yield* Ref.make(0)
+        const after = yield* Deferred.make<void>()
+        const refuseUnpromised = definePlugin({
+          id: 'fixture-unpromised-refusal',
+          version: '0.0.0',
+          operations: [agentRun, runsKinds],
+          setup: Effect.succeed([
+            contribute(agentRun).around({
+              name: 'refuse the resume once',
+              wrap: next => input =>
+                inSweep(
+                  Effect.gen(function* () {
+                    yield* Deferred.succeed(firstAttempt, undefined)
+                    return yield* Effect.die(new AgentLoopFailure({ message: 'the model is gone', hint: 'Pick another.' }))
+                  }),
+                  next(input),
+                ),
+            }),
+            contribute(runsKinds).around({
+              name: 'count sweeps after the first attempt',
+              wrap: next => input =>
+                inSweep(
+                  Effect.gen(function* () {
+                    if (!(yield* Ref.get(counting))) return
+                    const count = yield* Ref.updateAndGet(passes, value => value + 1)
+                    if (count >= 2) yield* Deferred.succeed(after, undefined)
+                  }),
+                  next(input),
+                ),
+            }),
+          ]),
+        })
+        yield* session(
+          home,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const parent = yield* kernel.invoke(threadsCreate, { title: 'fruit inventory' })
+            yield* kernel.invoke(messagesSend, { thread: parent.id, parts: [{ _tag: 'Text', text: 'Count the fruit.' }] })
+            yield* kernel.invoke(agentRun, { threadId: parent.id, agent: 'coordinator', wait: true })
+            const first = yield* Deferred.await(firstAttempt).pipe(Effect.timeoutOption('10 seconds'))
+            assert.isTrue(Option.isSome(first), 'the sweep never tried the resume')
+            yield* Ref.set(counting, true)
+            const more = yield* Deferred.await(after).pipe(Effect.timeoutOption('10 seconds'))
+            assert.isTrue(Option.isSome(more), 'the sweep stopped running')
+            const apples = (yield* kernel.invoke(agentChildren, { threadId: parent.id })).find(child => child.title === 'apples')
+            assert.isDefined(apples)
+            assert.strictEqual(yield* resumes(apples.threadId), 1, 'a failed start posted its resume message more than once')
+          }),
+          [refuseUnpromised],
+          0,
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    60_000,
+  )
+
   // Work item v7k3h8mq: @executor waited for its API accounts' reset though its Vibe account had room.
   it.live(
     'before the reset, the child starts again as soon as its agent has a CLI with room, and not earlier',
@@ -508,7 +864,7 @@ describe('a child whose turn hit a limit is started again by a new message', () 
           Effect.gen(function* () {
             const kernel = yield* Kernel
             const parent = yield* delegateApples
-            yield* firstMessage(parent.id, text => text.includes('### apples — completed')).pipe(Effect.timeout('30 seconds'))
+            yield* firstMessage(parent.id, text => text.includes('went on by itself and finished')).pipe(Effect.timeout('30 seconds'))
             const apples = (yield* kernel.invoke(agentChildren, { threadId: parent.id })).find(child => child.title === 'apples')
             assert.isDefined(apples)
             const { messages } = yield* kernel.invoke(messagesList, { thread: apples.threadId, limit: 200 })
@@ -534,6 +890,23 @@ describe('a child whose turn hit a limit is started again by a new message', () 
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
         const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-limit-resume-' })
+        // Who arms the report of the resumed turn: its trigger, and every wake it makes, acts for them.
+        const armedFor: Array<string> = []
+        const whoArms = definePlugin({
+          id: 'who-arms',
+          version: '0.0.0',
+          operations: [triggersCreate],
+          setup: Effect.succeed([
+            contribute(triggersCreate).around({
+              name: 'who arms the resume',
+              wrap: next => input =>
+                inSweep(
+                  Effect.map(CurrentInvocation, ({ participant }) => armedFor.push(principalOf(participant).id)),
+                  next(input),
+                ),
+            }),
+          ]),
+        })
         yield* session(
           home,
           Effect.gen(function* () {
@@ -555,7 +928,7 @@ describe('a child whose turn hit a limit is started again by a new message', () 
             assert.include(Option.getOrThrow(started), 'Task: count apples')
 
             // Its answer, not another failure, reaches the coordinator and closes the open failure.
-            const reported = yield* firstMessage(parent.id, text => text.includes('### apples — completed')).pipe(Effect.timeoutOption('20 seconds'))
+            const reported = yield* firstMessage(parent.id, text => text.includes('went on by itself and finished')).pipe(Effect.timeoutOption('20 seconds'))
             assert.isTrue(Option.isSome(reported), 'the resumed answer never reached the coordinator')
             assert.deepStrictEqual(yield* kernel.invoke(delegationUnresolved, { threadId: parent.id }), [])
 
@@ -566,7 +939,17 @@ describe('a child whose turn hit a limit is started again by a new message', () 
               1,
               'a child is started again once per failure',
             )
-          }),
+
+            // The resumed turn acts for the person of the turn it resumes, and so does what it wakes.
+            const turns = yield* kernel.invoke(runsList, { kind: 'agent.turn', threadId: apples.threadId })
+            const users = yield* Effect.forEach(turns, turn => Effect.map(kernel.invoke(runsGet, { runId: turn.runId }), run => turnUserOf(run.input)))
+            assert.deepStrictEqual(
+              users.map(user => Option.getOrNull(Option.map(user, found => principalOf(found).id))),
+              ['alice', 'alice'],
+            )
+            assert.deepStrictEqual(armedFor, ['alice'])
+          }).pipe(Effect.provideService(CurrentInvocation, human('alice', { correlationId: 'test' }))),
+          [whoArms],
         )
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // Boots the local runtime (SQLite, every built-in) and runs scripted turns for a coordinator, its child and a resume.

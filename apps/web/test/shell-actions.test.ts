@@ -640,11 +640,28 @@ describe('shell actions: one list for the palette and WebMCP', () => {
     assert.include(settings, 'Open settings as a tab')
   })
 
+  it('Merge all schedules the next turn and becomes Split in the palette', () => {
+    const action = shellActions.find(item => item.name === 'thread.queue.sendall')
+    assert.isDefined(action)
+    assert.deepStrictEqual(action.palette(everything), [])
+    for (const [mode, label] of [
+      ['next', 'Merge all'],
+      ['split', 'Split'],
+    ] as const) {
+      const rows = action.palette({ ...everything, queueAction: mode })
+      assert.deepStrictEqual(
+        rows.map(row => [row.label, row.input]),
+        [[label, { mode }]],
+      )
+    }
+  })
+
   it('every shell action is a palette row, or says why the palette leaves it out', () => {
     const listed = new Set([
       ...['', 'theme', 'profile', 'tab', 'attach'].flatMap(query =>
         shellActions.filter(action => action.palette({ ...everything, query }).length > 0).map(action => action.name),
       ),
+      ...shellActions.filter(action => action.palette({ ...everything, queueAction: 'next' }).length > 0).map(action => action.name),
       // The new-thread page's own rows (where it works) show only there.
       ...shellActions.filter(action => action.palette({ ...everything, threadId: '', busy: false, runId: '' }).length > 0).map(action => action.name),
       // A replaying thread's own rows (step, back to live) show only while it replays.
@@ -841,6 +858,19 @@ describe('run control: agent-loop page commands under their old ids', () => {
     } finally {
       for (const remove of removes) remove()
     }
+  })
+
+  it('renames a thread through page.thread.rename with an optional expectedTitle for Undo', () => {
+    const action = pageActions().find(each => each.name === 'thread.rename')
+    const plain = action?.run({ m: ShellMessage, model: withThread(''), input: { threadId: 't1', title: 'Hello' }, correlationId: '' })
+    assert.deepStrictEqual(plain, [ShellMessage.ActedOnThread({ threadId: 't1', act: { _tag: 'Rename', title: 'Hello' } })])
+    const undo = action?.run({
+      m: ShellMessage,
+      model: withThread(''),
+      input: { threadId: 't1', title: 'Hello', expectedTitle: 'Plan the launch' },
+      correlationId: '',
+    })
+    assert.deepStrictEqual(undo, [ShellMessage.ActedOnThread({ threadId: 't1', act: { _tag: 'Rename', title: 'Hello', expectedTitle: 'Plan the launch' } })])
   })
 
   it('keeps the decisions in the human UI under both ids', () => {

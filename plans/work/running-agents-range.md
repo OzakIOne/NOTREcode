@@ -151,3 +151,9 @@ The five points, as the seats left them: (1) a floor that starts work is worth i
 | Flash | `deepseek-v4.1-flash-free` | 6/10 |
 
 Median 7 of three providers; `council:check` counted the round (`.tmp/running-range/2026-12-26/council-r1`, archived as `running-agents-range-2026-12-26`). Folded in: D2's two counts, D3's inherited ask, D6's spend brake, D7's fault kinds, D8's two homes, D9's paged report, the deficit over `occupied`, and S2 before S3. Not taken: Opus's per-day start budget beside the spend brake (one brake, not two), and Astra's "keep 32 provisionally" without paging, which Opus measured at 192 000 characters, about 48 000 tokens, for one turn.
+
+## Open work from the December 7 list
+
+- [ ] **NOT STARTED** A subagent that waits on a person's approval no longer shows above its parent thread's composer (main 0d30cfa43399 dropped that row): decide where the parent thread shows it, and test that place (VISION item 67) ^d0ckappr
+- [ ] **WAITS FOR THE OWNER** The Subagents card's tab says "Running 1" over a subagent that only waits. Yes or no: call that tab "Active"? The owner chose the names "Running" and "All" on 2026-12-18, so nothing changes before their answer; the orchestrator puts it on the morning list with `plugins/delegation/artifacts/row-subagents/wide-09-subagents-card.webp` (ask 7ckyd2b4) ^tbrn7q4w
+- [ ] **NOT STARTED** A subagent that waits for a fleet test job names the job, not its place in the test queue (ask 7ckyd2b4). Nothing reads a running Claude command's output today: its file is named only in the call's first result, and its last line is often empty (`| tail`). Surer: ask the test queue by run id; its host script already works out the place (`queued-before`). No new operation before both are weighed. Starts after the marker check, step B and the readable wait line ^hvyq3rnm

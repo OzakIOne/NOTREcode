@@ -38,7 +38,7 @@
     "apps/web/src/web/shell/shell-update.ts": 7,
     "apps/web/src/web/shell/shell-view.ts": 11,
     "apps/web/src/web/shell/tab-menu.ts": 1,
-    "apps/web/src/web/shell/thread-tab-acts.ts": 2,
+    "apps/web/src/web/shell/thread-tab-acts.ts": 1,
     "apps/web/src/web/shell/thread-titles.ts": 1,
     "apps/web/src/web/shell/turn-steps.ts": 4,
     "apps/web/src/web/ui-control/snapshot.ts": 1,

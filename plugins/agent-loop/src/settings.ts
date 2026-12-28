@@ -1,7 +1,7 @@
 import type { AccountChoice } from '@notrecode/runtime-contracts/account-choice'
 import { Effect } from 'effect'
 import { type AgentApprovalMode, type AgentMode, AgentModelMissing, AgentNotFound, type AgentRoute } from './contracts.ts'
-import type { PresetToolPolicy } from './seams.ts'
+import type { PresetToolPolicy } from '@notrecode/runtime-contracts/tool-policy'
 import type { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 import { type AgentLoopSettings, type CompactionSettings, defaultAgentCatalog, defaultTools, type DeferredMode, type EditFormat } from './settings-contracts.ts'
 import { modelRetryDefaults, type ModelRetrySettings } from './model-retry.ts'

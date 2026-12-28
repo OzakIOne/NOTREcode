@@ -214,6 +214,11 @@
       // test/fixtures/*.{ts,mjs} are processes tests spawn (fake LSP and MCP servers).
       "entry": ["bench/*.ts", "scripts/*.ts", "smoke*.ts", "test/smoke.ts", "ui/*.js", "ui/scenes.ts", "test/fixtures/*.{ts,mjs}"],
     },
+    "plugins/approved-command": {
+      // `install/test/printed-command.ts` prints the exact install command the plugin gives a person; the container proof
+      // spawns it by path (`node plugins/approved-command/install/test/printed-command.ts …`), so it is an entry.
+      "entry": ["install/test/printed-command.ts"],
+    },
     "plugins/*/test": {
       // `node plugins/<id>/test/smoke.ts`: opt-in checks against a real provider CLI, spawned by verification/; a test
       // package's `fixtures/*.{ts,mjs}` are processes its tests spawn by path (fake MCP servers),

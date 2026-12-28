@@ -66,7 +66,28 @@ const catalog = {
   accounts: (host: string) => Effect.flatMap(loadedCatalog, loaded => loaded.accounts(host)),
 }
 
+// The fleet contract is only needed when a person asks to start a machine.
+const fleet = pageCode(() => import('@notrecode/fleet/contracts'))
+
 export class FleetLinks {
+  static readonly startProgress = (host: string) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const client = yield* KernelClient
+        const { fleetWatch, hostStartStepWords } = yield* fleet
+
+        return client.stream(fleetWatch, {}).pipe(
+          Stream.map(({ hosts }) => {
+            const step = hosts.find(machine => machine.id === host)?.connecting
+            return step == null ? '' : hostStartStepWords[step]
+          }),
+        )
+      }),
+    ).pipe(
+      Stream.changes,
+      Stream.catch(() => Stream.make('')),
+    )
+
   static readonly watch = watch
   static readonly down = down
   static readonly sentence = sentence

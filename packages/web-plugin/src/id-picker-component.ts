@@ -3,6 +3,7 @@ import { Html } from '@effect/ui/html'
 import { Combobox } from '@effect/ui-kit'
 import { SettingRequirement } from '@notrecode/runtime-contracts/settings'
 import { Effect, Option, Schema } from 'effect'
+import { iconMasks } from './icons.ts'
 import { classes } from './design.ts'
 import { css } from '@notrecode/design/css'
 import { KernelClient } from './client.ts'
@@ -140,7 +141,7 @@ const styles = {
     minWidth: 0,
     minHeight: '32px',
     paddingBlock: 0,
-    paddingInline: 1,
+    paddingInline: 1.25,
     borderWidth: '1px',
     borderStyle: 'solid',
     borderColor: 'border-strong',
@@ -158,7 +159,7 @@ const styles = {
   }),
   value: css.class({ flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   empty: css.class({ color: 'fg-subtle' }),
-  chevron: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs' }),
+  chevron: css.class({ flex: 'none', color: 'fg-muted' }),
   positioner: css.class({ margin: 0, padding: 0, border: 0, backgroundColor: 'transparent', overflow: 'visible', outline: 'none' }),
   popup: css.class({
     display: 'flex',
@@ -247,6 +248,9 @@ const IdPickerProps = Schema.Struct({
   requires: Schema.Array(SettingRequirement),
   /** Whether the empty row is offered: only where the setting may be unset. */
   clearable: Schema.Boolean,
+  /** A caller with a richer catalog can provide its available models, including CLI choices. */
+  choices: Schema.optionalKey(PickedIds.fields.models),
+  placeholder: Schema.optionalKey(Schema.String),
 })
 
 const IdPickerDef = Html.component({
@@ -421,7 +425,10 @@ export class LoadPickedIds extends Command.Service<LoadPickedIds>()('id-picker/L
  * pick. The empty row reads `No model` or `Any account` and takes the value back out.
  */
 export const IdPicker = IdPickerDef.make({
-  init: $ => $.set({ open: false, query: '', picked: null }).run(LoadPickedIds.make({})),
+  init: $ => {
+    const start = $.set({ open: false, query: '', picked: null })
+    return $.props.choices === undefined ? start.run(LoadPickedIds.make({})) : start
+  },
   update: {
     RequestedOpen: $ => $.evolve({ open: true }),
     RequestedClose: $ => $.evolve({ open: false }),
@@ -438,11 +445,11 @@ export const IdPicker = IdPickerDef.make({
   view: (h, model) => {
     const props = h.props
     // The ids the form lists, read as this field opens (a secret's aliases come from the secrets plugin's own control).
-    const ids = idsFor(props.kind, model.picked ?? emptyPicked)
+    const ids = idsFor(props.kind, props.choices ? { ...emptyPicked, models: props.choices } : (model.picked ?? emptyPicked))
     const shown = pickerOptions({ ids, value: props.value, requires: props.requires, clearable: props.clearable })
     const chosen = shown.find(item => item.value === props.value && item.value !== '')
     // Unset, a field that needs a capability names the model it runs: the default is a value a person must be able to read.
-    const fallback = props.value === '' && model.picked !== null ? defaultLabelOf({ ids, requires: props.requires }) : undefined
+    const fallback = props.placeholder ?? (props.value === '' && model.picked !== null ? defaultLabelOf({ ids, requires: props.requires }) : undefined)
     return h.span.attr('data-id-picker-needs', props.requires.join(' ')).children(
       Combobox(h, {
         key: 'id-picker',
@@ -470,7 +477,7 @@ export const IdPicker = IdPickerDef.make({
                 fallback === undefined
                   ? combobox.value(h.span).class(chosen === undefined ? classes(styles.value, styles.empty) : styles.value)
                   : h.span.class(classes(styles.value, styles.empty)).attr('data-id-picker-default', props.id).children(fallback),
-                h.span.class(styles.chevron).attr('aria-hidden', 'true').children('▾'),
+                h.span.class(classes(iconMasks.chevronDown, styles.chevron)).attr('aria-hidden', 'true'),
               ),
             combobox.positioner(h.div.class(styles.positioner)).children(
               combobox

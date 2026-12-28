@@ -57,6 +57,7 @@ export const styles = {
   }),
   action: css.class({
     border: 0,
+    minHeight: '28px',
     paddingBlock: 0.25,
     paddingInline: 0.75,
     borderRadius: 'sm',

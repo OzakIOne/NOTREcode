@@ -36,14 +36,23 @@ const widePng = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAADklEQVR4nGP4z8D
 describe('artifacts.media', () => {
   it.live('finds a pasted picture after ten thousand text messages on the first read', () =>
     Effect.gen(function* () {
-      const kernel = yield* artifactsKernel({ scratch: yield* scratch })
+      const { counter, rows } = yield* rowCounter
+      const kernel = yield* artifactsKernel({ scratch: yield* scratch, providers: [counter] })
       const thread = (yield* kernel.invoke(threadsCreate, { title: 'Long conversation' })).id
       const plain = yield* kernel.invoke(messagesSend, { thread, parts: [{ _tag: 'Text', text: 'hello' }] })
       const picture = yield* kernel.invoke(messagesSend, { thread, parts: [], attachments: [{ base64: pngBase64, name: 'late.png' }] })
       const document = yield* kernel.invoke(threadsExport, { threadId: thread })
       const messages = Array.from({ length: 10_000 }, (_, i) => ({ ...plain, seq: i + 1, id: `plain-${i}` }))
       const copy = yield* kernel.invoke(threadsImport, { asNew: true, document: { ...document, messages: [...messages, { ...picture, seq: 10_001 }] } })
-      const page = yield* kernel.invoke(artifactsMedia, { thread: copy.id })
+      yield* Ref.set(rows, 0)
+      const page = yield* kernel.invoke(artifactsMedia, { thread: copy.id, limit: 24 })
+      assert.strictEqual(yield* Ref.getAndSet(rows, 0), 50)
+      assert.isNotNull(page.next)
+      const second = yield* kernel.invoke(artifactsMedia, { thread: copy.id, limit: 24, cursor: page.next ?? '' })
+      assert.deepStrictEqual(second.items, [])
+      assert.strictEqual(yield* Ref.getAndSet(rows, 0), 50)
+      yield* kernel.invoke(artifactsMedia, { thread: copy.id, limit: 24 })
+      assert.strictEqual(yield* Ref.get(rows), 0)
       assert.deepStrictEqual(
         page.items.map(item => item.name),
         ['late.png'],
@@ -304,27 +313,57 @@ describe('artifacts.media', () => {
     }).pipe(withInvocation(alice), Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
-  it.live('a partial answer says how far it read, and the same call goes on to the same answer', () =>
+  it.live('a new picture cannot move a cursor into older messages', () =>
     Effect.gen(function* () {
-      // Every page takes longer than one partial answer may.
-      const slow = definePlugin({
-        id: 'slow-pages',
-        version: '1',
-        setup: Effect.succeed([
-          contribute(messagesList).around({ name: 'slow-pages', band: 'innermost', wrap: next => input => Effect.delay(next(input), '1100 millis') }),
-        ]),
-      })
-      const kernel = yield* artifactsKernel({ scratch: yield* scratch, providers: [slow] })
-      const thread = (yield* kernel.invoke(threadsCreate, { title: 'Slow' })).id
+      const kernel = yield* artifactsKernel({ scratch: yield* scratch })
+      const thread = (yield* kernel.invoke(threadsCreate, { title: 'Scrolling' })).id
+      const send = (index: number) => kernel.invoke(messagesSend, { thread, parts: [{ _tag: 'Text', text: `see out/${index}.png` }] })
       yield* Effect.forEach(
-        Array.from({ length: 51 }, (_, index) => `see out/${index}.png`),
-        text => kernel.invoke(messagesSend, { thread, parts: [{ _tag: 'Text', text }] }),
+        Array.from({ length: 51 }, (_, index) => index),
+        send,
       )
-      const first = yield* kernel.invoke(artifactsMedia, { thread, partial: true })
-      assert.deepStrictEqual([first.items.length, first.readSoFar], [50, 50])
-      const rest = yield* kernel.invoke(artifactsMedia, { thread, partial: true })
-      assert.deepStrictEqual([rest.items.length, rest.readSoFar], [51, undefined])
-      assert.deepStrictEqual(rest, yield* kernel.invoke(artifactsMedia, { thread }))
+      const first = yield* kernel.invoke(artifactsMedia, { thread, limit: 50 })
+      assert.strictEqual(first.items[0]?.name, '50.png')
+      assert.strictEqual(first.items.length, 50)
+      yield* send(51)
+      const newest = yield* kernel.invoke(artifactsMedia, { thread, limit: 1 })
+      assert.strictEqual(newest.items[0]?.name, '51.png')
+      const rest = yield* kernel.invoke(artifactsMedia, { thread, cursor: first.next ?? '' })
+      assert.deepStrictEqual(
+        rest.items.map(item => item.name),
+        ['0.png'],
+      )
+      assert.isNull(rest.next)
+    }).pipe(withInvocation(alice), Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('a burst of new messages keeps the older window and reads the gap only on scroll', () =>
+    Effect.gen(function* () {
+      const { counter, rows } = yield* rowCounter
+      const kernel = yield* artifactsKernel({ scratch: yield* scratch, providers: [counter] })
+      const thread = (yield* kernel.invoke(threadsCreate, { title: 'Burst' })).id
+      const send = (text: string) => kernel.invoke(messagesSend, { thread, parts: [{ _tag: 'Text', text }] })
+      yield* send('see out/old.png')
+      yield* kernel.invoke(artifactsMedia, { thread, limit: 24 })
+      yield* Effect.forEach(
+        Array.from({ length: 110 }, (_, i) => String(i)),
+        send,
+      )
+      yield* send('see out/new.png')
+      yield* Ref.set(rows, 0)
+      const latest = yield* kernel.invoke(artifactsMedia, { thread, limit: 24 })
+      assert.deepStrictEqual(
+        latest.items.map(item => item.name),
+        ['new.png'],
+      )
+      assert.isAtMost(yield* Ref.getAndSet(rows, 0), 100)
+      const older = yield* kernel.invoke(artifactsMedia, { thread, cursor: latest.next ?? '' })
+      assert.deepStrictEqual(
+        older.items.map(item => item.name),
+        ['old.png'],
+      )
+      assert.strictEqual(yield* Ref.get(rows), 61)
+      assert.isNull(older.next)
     }).pipe(withInvocation(alice), Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
@@ -387,8 +426,8 @@ describe('artifacts.media', () => {
         const sql = yield* SqlClient.SqlClient
         const plans = yield* Effect.forEach(
           [
-            sql`EXPLAIN QUERY PLAN SELECT id, mark, read_to, messages, turn, used_at FROM artifact_media_reads WHERE thread = 't' AND reader = 'r'`,
-            sql`EXPLAIN QUERY PLAN SELECT found FROM artifact_media_found WHERE read_id = 1 ORDER BY seq`,
+            sql`EXPLAIN QUERY PLAN SELECT id, mark, read_to, windows, turn, used_at FROM artifact_media_reads WHERE thread = 't' AND reader = 'r'`,
+            sql`EXPLAIN QUERY PLAN SELECT found FROM artifact_media_found WHERE read_id = 1 AND seq >= 10 AND seq < 80 ORDER BY seq DESC LIMIT 51`,
             sql`EXPLAIN QUERY PLAN DELETE FROM artifact_media_found WHERE read_id IN (SELECT id FROM artifact_media_reads WHERE thread = 't')`,
             sql`EXPLAIN QUERY PLAN SELECT id FROM artifact_media_reads WHERE used_at < 1 ORDER BY used_at LIMIT 200`,
           ],

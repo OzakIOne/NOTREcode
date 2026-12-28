@@ -1,8 +1,51 @@
-import type { MessagePart } from './contracts.ts'
+import { MessagePart } from './contracts.ts'
 import { migrate, type Migration, rewriteInBatches } from '@notrecode/storage'
 import { dropFullTextTable } from '@notrecode/storage/drop-full-text'
-import { Clock, Duration, Effect, Option } from 'effect'
+import { Clock, Duration, Effect, Option, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
+import { shownText } from './tool-content-redaction.ts'
+
+/**
+ * The words a reader is shown for each `Text` part, in SQL: `ThreadSearch.textOfParts` is the same rule in JavaScript.
+ * `differentIn` compares it with the stored entries, so both must agree.
+ */
+const shownWordsSql = "coalesce(json_extract(part.value, '$.redacted'), json_extract(part.value, '$.text'))"
+
+const DecodeParts = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(MessagePart)))
+
+/** The words a reader is shown from a message's stored parts; `undefined` when they do not decode, so nothing is changed. */
+const shownWordsOf = (parts: string): string | undefined => Option.getOrUndefined(Option.map(DecodeParts(parts), list => ThreadSearch.textOfParts(list)))
+
+/** An entry of the index with the stored parts of its message: what a hold compares with the words a reader is shown. */
+interface ShownRow {
+  readonly entry: number
+  readonly text: string
+  readonly parts: string
+}
+
+/** The entries whose stored words are not the words a reader is shown, with those words. */
+const shownCorrections = (rows: ReadonlyArray<ShownRow>): ReadonlyArray<{ readonly entry: number; readonly shown: string }> =>
+  rows.flatMap(row => {
+    const shown = shownWordsOf(row.parts)
+    return shown === undefined || shown === row.text ? [] : [{ entry: row.entry, shown }]
+  })
+
+/** Writes corrections in the caller's transaction: an entry whose shown words are empty leaves the index. */
+const applyShownCorrections = (sql: SqlClient.SqlClient, corrections: ReadonlyArray<{ readonly entry: number; readonly shown: string }>) =>
+  Effect.forEach(
+    corrections,
+    correction =>
+      correction.shown === ''
+        ? Effect.andThen(
+            sql`DELETE FROM thread_search_inserted WHERE entry = ${correction.entry}`,
+            sql`DELETE FROM thread_search_entries WHERE rowid = ${correction.entry}`,
+          )
+        : sql`UPDATE thread_search_entries SET text = ${correction.shown} WHERE rowid = ${correction.entry}`,
+    { discard: true },
+  )
+
+/** Entries of messages looked up per statement when a restore or a cold hold corrects them. */
+const shownLookupRows = 200
 
 /** One word or identifier of a query, as the index is asked for it. */
 export interface SearchWord {
@@ -53,6 +96,9 @@ const authorRows = 50
 
 /** Entries read between two saves of how far that got, when none of them was inserted by a service. */
 const authorSaveRows = 5_000
+
+/** Service-written entries one `holdShownWords` step reads, and commits when it corrected any of them. */
+const shownBatchRows = 10
 
 /**
  * The full-text index over `thread_search_entries`: the words of each entry under its rowid, and no text of its own (the
@@ -193,6 +239,78 @@ export class ThreadSearchIndex {
   }
 
   /**
+   * Brings the entries of service-written messages with `redacted` parts to the words a reader is shown, from where the last hold stopped. Read first: a start with nothing to correct takes
+   * no write lock. Each step reads `shownBatchRows` service entries and commits its corrections with the watermark, before
+   * `rest` runs, so a hold cut between two steps keeps what it did. An entry whose shown words are empty leaves the index.
+   */
+  static holdShownWords(sql: SqlClient.SqlClient, options: { readonly rest?: Effect.Effect<void> } = {}) {
+    const rest = options.rest ?? Effect.yieldNow
+    const save = (rowid: number) =>
+      sql`INSERT INTO thread_search_backfill (source, last_rowid) VALUES ('shown words', ${rowid})
+        ON CONFLICT (source) DO UPDATE SET last_rowid = excluded.last_rowid`
+
+    return Effect.gen(function* () {
+      const [stored] = yield* sql<{ last_rowid: number }>`SELECT last_rowid FROM thread_search_backfill WHERE source = 'shown words'`
+      const [newest] = yield* sql<{ last: number | null }>`SELECT max(rowid) AS last FROM thread_search_entries`
+      const last = newest?.last ?? 0
+      // A place past the newest entry says that rows were numbered again: the hold starts over.
+      let saved = stored !== undefined && stored.last_rowid <= last ? stored.last_rowid : 0
+      let persisted = saved
+      while (true) {
+        const batch = yield* sql<{ entry: number }>`SELECT entry FROM thread_search_inserted WHERE entry > ${saved} ORDER BY entry LIMIT ${shownBatchRows}`
+        const upTo = batch.at(-1)?.entry
+        if (upTo === undefined) break
+        const rows = yield* sql<{ entry: number; text: string; parts: string }>`SELECT e.rowid AS entry, e.text AS text, m.parts AS parts
+          FROM thread_search_entries e JOIN messages m ON m.id = e.id
+          WHERE e.rowid IN ${sql.in(batch.map(row => row.entry))} AND instr(m.parts, '"redacted"') > 0`
+        const corrections = shownCorrections(rows)
+        if (corrections.length > 0) {
+          yield* Effect.gen(function* () {
+            yield* applyShownCorrections(sql, corrections)
+            yield* save(upTo)
+          }).pipe(sql.withTransaction)
+          persisted = upTo
+        }
+        saved = upTo
+        yield* rest
+      }
+      if (saved !== persisted) yield* save(saved)
+    }).pipe(Effect.withSpan('threads search shown words'))
+  }
+
+  /**
+   * Corrects the entries of messages (by id) whose parts hold `redacted`, to the words a reader is shown. A restore and an
+   * archived-segment hold use it, each in its own transaction; the one rule the start hold applies too.
+   */
+  static correctMessages(sql: SqlClient.SqlClient, messages: ReadonlyArray<{ readonly id: string; readonly parts: string }>) {
+    const redacted = messages.filter(message => message.parts.includes('"redacted"'))
+    const partsOf = new Map(redacted.map(message => [message.id, message.parts] as const))
+    const batches = Array.from({ length: Math.ceil(redacted.length / shownLookupRows) }, (_, index) =>
+      redacted.slice(index * shownLookupRows, (index + 1) * shownLookupRows).map(message => message.id),
+    )
+
+    return Effect.forEach(
+      batches,
+      ids =>
+        Effect.flatMap(
+          sql<{ entry: number; id: string; text: string }>`SELECT rowid AS entry, id, text FROM thread_search_entries
+            WHERE kind = 'message' AND id IN ${sql.in(ids)}`,
+          rows =>
+            applyShownCorrections(
+              sql,
+              shownCorrections(
+                rows.flatMap(row => {
+                  const parts = partsOf.get(row.id)
+                  return parts === undefined ? [] : [{ entry: row.entry, text: row.text, parts }]
+                }),
+              ),
+            ),
+        ),
+      { discard: true },
+    )
+  }
+
+  /**
    * Drops the index that kept its own copy of the text, a day after its successor was filled: a server of the earlier
    * build may still be finishing its work, or take its port back, and it writes that table with every message.
    */
@@ -261,7 +379,10 @@ export class ThreadSearchIndex {
     const rest = options.rest ?? Effect.sleep('100 millis')
     const source = options.every === undefined ? 'messages' : 'every message'
     // Grouped by rowid: by id, SQLite walks the ids of every message to find the few in the range.
-    const differentIn = (after: number, upTo: number) => sql`SELECT m.id, m.thread_id, 'message', group_concat(json_extract(part.value, '$.text'), ' ') AS words
+    const differentIn = (
+      after: number,
+      upTo: number,
+    ) => sql`SELECT m.id, m.thread_id, 'message' AS kind, group_concat(${sql.literal(shownWordsSql)}, ' ') AS words
       FROM messages m, json_each(m.parts) part
       WHERE m.rowid > ${after} AND m.rowid <= ${upTo} AND json_extract(part.value, '$._tag') = 'Text'
       GROUP BY m.rowid
@@ -274,8 +395,15 @@ export class ThreadSearchIndex {
         ON CONFLICT (source) DO UPDATE SET last_rowid = excluded.last_rowid`
     const indexRange = (after: number, upTo: number) =>
       Effect.gen(function* () {
-        const written = yield* sql<{ id: string }>`INSERT INTO thread_search_entries (id, thread_id, kind, text) ${differentIn(after, upTo)}
-          ON CONFLICT (id) DO UPDATE SET text = excluded.text RETURNING id`
+        // Two plain statements, not an upsert: only a plain update replaces the words of the index. The update first, then the entries still missing.
+        const updated = yield* sql<{ id: string }>`UPDATE thread_search_entries
+          SET text = (SELECT group_concat(${sql.literal(shownWordsSql)}, ' ') FROM messages m, json_each(m.parts) part
+            WHERE m.id = thread_search_entries.id AND json_extract(part.value, '$._tag') = 'Text')
+          WHERE id IN (SELECT id FROM (${differentIn(after, upTo)}))
+          RETURNING id`
+        const added = yield* sql<{ id: string }>`INSERT INTO thread_search_entries (id, thread_id, kind, text) ${differentIn(after, upTo)}
+          RETURNING id`
+        const written = [...updated, ...added]
         // Noted here: `noteInserted` has run before the weekly walk, and looks at newer entries only.
         yield* sql`INSERT OR IGNORE INTO thread_search_inserted (entry)
           SELECT e.rowid FROM thread_search_entries e JOIN messages m ON m.id = e.id
@@ -435,11 +563,14 @@ export class ThreadSearch {
     return likePattern(term)
   }
 
-  /** The text of a message's `Text` parts, as one entry; non-text parts are not searchable. */
+  /**
+   * The words a reader is shown from a message's `Text` parts, as one entry: `shownText` of each, so a part's `redacted`
+   * words replace its `text`. Non-text parts are not searchable.
+   */
   static textOfParts(parts: ReadonlyArray<MessagePart>): string {
     return parts
       .filter((part): part is Extract<MessagePart, { _tag: 'Text' }> => part._tag === 'Text')
-      .map(part => part.text)
+      .map(shownText)
       .join(' ')
   }
 

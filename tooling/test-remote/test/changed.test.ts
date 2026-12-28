@@ -20,11 +20,15 @@ const filesFor = (input: {
   readonly changed: ReadonlyArray<string>
   readonly guards?: 'touched' | 'all'
   readonly seconds?: Readonly<Record<string, number>>
-}) =>
-  ChangedFiles.filesFor({
+  /** The checkout's unit files when a test needs more than the default ones. */
+  readonly universe?: ReadonlyArray<string>
+}) => {
+  const known = input.universe ?? universe
+
+  return ChangedFiles.filesFor({
     selection: input.selection,
     changed: input.changed,
-    universe: Effect.succeed([...universe, ...input.changed.filter(file => file.endsWith('.test.ts') && !universe.includes(file))]),
+    universe: Effect.succeed([...known, ...input.changed.filter(file => file.endsWith('.test.ts') && !known.includes(file))]),
     durations: input.seconds ?? {},
     // Every test looks for its own snapshot, so that alone is no recorded input.
     traces: new Map([
@@ -34,6 +38,14 @@ const filesFor = (input: {
     text: file => Effect.succeed(file === importer ? "import { thing } from '../../../plugins/a/src/thing.ts'" : ''),
     guards: input.guards ?? 'touched',
   })
+}
+
+/** The run and what is left, read from the last line: a bounded answer runs `files` and counts every other selected file in `left`. */
+const counted = (answer: { readonly files: ReadonlyArray<string>; readonly left: string | undefined }) => {
+  const [, run = '', left = ''] = /Narrowed: (\d+) unit files in this run, (\d+) left/u.exec(answer.left ?? '') ?? []
+
+  return { files: answer.files.length, run: Number(run), left: Number(left) }
+}
 
 const selected = (files: ReadonlyArray<string>, unrecorded: ReadonlyArray<string> = []): Extract<Selection, { _tag: 'Selected' }> => ({
   _tag: 'Selected',
@@ -150,6 +162,54 @@ describe('the unit files a change needs', () => {
       assert.includeMembers([...answer.files], [near, rules])
       assert.include(answer.left ?? '', 'node --run test:select')
       assert.notInclude(answer.left ?? '', 'far-699')
+    }),
+  )
+
+  it.effect('take at most 300 files when more than 600 have no record and more than 300 are connected, and guards all keeps every connected one', () =>
+    Effect.gen(function* () {
+      const connected = Array.from({ length: 320 }, (_, index) => `plugins/y/test/connected-${String(index)}.test.ts`)
+      const cold = Array.from({ length: 650 }, (_, index) => `plugins/x/test/cold-${String(index)}.test.ts`)
+      const shape = selected([...connected, ...cold], cold)
+      const answer = yield* filesFor({ selection: shape, changed: ['plugins/a/src/thing.ts'] })
+      assert.isAtMost(answer.files.length, 300)
+      assert.equal(counted(answer).run + counted(answer).left, 970)
+      const preflight = yield* filesFor({ selection: shape, changed: ['plugins/a/src/thing.ts'], guards: 'all' })
+      assert.includeMembers([...preflight.files], connected)
+      assert.equal(counted(preflight).run + counted(preflight).left, 970)
+    }),
+  )
+
+  it.effect('take at most 300 files of a Full selection the cut would fill, and count the rest', () =>
+    Effect.gen(function* () {
+      const samePackage = Array.from({ length: 320 }, (_, index) => `plugins/a/test/same-${String(index)}.test.ts`)
+      const everything = [...universe, ...samePackage]
+      const answer = yield* filesFor({
+        selection: { _tag: 'Full', reason: 'added', paths: ['plugins/a/src/thing.ts'] },
+        changed: ['plugins/a/src/thing.ts'],
+        seconds: Object.fromEntries(everything.map(file => [file, 0])),
+        universe: everything,
+      })
+      assert.isAtMost(answer.files.length, 300)
+      assert.equal(counted(answer).run + counted(answer).left, everything.length)
+    }),
+  )
+
+  it.effect('take at most 300 files when more than 300 test files were edited, and count the rest', () =>
+    Effect.gen(function* () {
+      const edited = Array.from({ length: 320 }, (_, index) => `plugins/e/test/edited-${String(index)}.test.ts`)
+      const answer = yield* filesFor({ selection: selected(edited), changed: edited })
+      assert.equal(answer.files.length, 300)
+      assert.equal(counted(answer).run + counted(answer).left, 320)
+    }),
+  )
+
+  it.effect('take at most 300 files when up to 600 have no record, the ones of a changed package first', () =>
+    Effect.gen(function* () {
+      const cold = Array.from({ length: 500 }, (_, index) => `plugins/x/test/cold-${String(index)}.test.ts`)
+      const answer = yield* filesFor({ selection: selected([...cold, near], cold), changed: ['plugins/a/src/thing.ts'] })
+      assert.isAtMost(answer.files.length, 300)
+      assert.include(answer.files, near)
+      assert.equal(counted(answer).run + counted(answer).left, 501)
     }),
   )
 })

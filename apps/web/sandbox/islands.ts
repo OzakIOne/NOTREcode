@@ -1,3 +1,4 @@
+import { css } from '@notrecode/design/css'
 import { ContextColumnBounds } from '@notrecode/web-plugin/context-column'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { Context, Effect, Layer, Schema, type Scope } from 'effect'
@@ -119,6 +120,25 @@ const pressUntilShown = (root: Element, options: { readonly press: string; reado
  * A box of a panel's height to mount into: an island that fills its panel (`height: 100%`) or opens a fixed sheet on a
  * phone has no height of its own, so the frame would picture its first row, or the 44-px button the sheet came from.
  */
+/** A folded rail's own column: 60 px, the sidebar's tone and its hairline, so the island draws where it really sits. */
+const railColumn = css.class({
+  boxSizing: 'border-box',
+  inlineSize: '60px',
+  paddingBlock: 1,
+  paddingInline: 0.5,
+  backgroundColor: 'bg-sidebar',
+  borderRightWidth: '1px',
+  borderRightStyle: 'solid',
+  borderColor: 'border',
+})
+
+const railBox = (element: Element): HTMLElement => {
+  const box = document.createElement('div')
+  box.className = railColumn
+  element.append(box)
+  return box
+}
+
 const panelBox = (element: Element, height: string): HTMLElement => {
   const box = document.createElement('div')
   box.style.height = height
@@ -172,8 +192,25 @@ const drawn = {
   },
   // The thread list, with its one-tap filters on a phone (`plugins/threads/ui/scenes.ts`).
   threads: {
-    draw: ({ element, client, state }: SceneDraw) =>
+    draw: ({ element, client, state, scene }: SceneDraw) =>
       Effect.gen(function* () {
+        // The threads over a folded sidebar's rail (`threads-rail-*`): the island draws in a 60 px column, the rail's own
+        // width, so a picture of it is a picture of the rail's section.
+        if (scene.startsWith('threads-rail')) {
+          const rail = yield* loading(() => import('@notrecode/threads/ui/rail-threads'))
+          yield* mountIsland({
+            component: rail.default.component,
+            events: rail.default.events,
+            props: {},
+            element: railBox(element),
+            layer: kernelLayer(client),
+            onEvent: () => {},
+          })
+          // A crowded rail waits for its last tile, which counts what it leaves out.
+          if (scene === 'threads-rail-twelve') yield* whenDrawn(element, '[data-rail-threads-more]', 'show')
+          if (scene === 'threads-rail-three') yield* whenDrawn(element, '[data-rail-thread]', 'show')
+          return
+        }
         const list = yield* loading(() => import('@notrecode/threads/ui/thread-list'))
         const phone = state === 'phone'
         yield* mountIsland({
@@ -618,7 +655,10 @@ const drawn = {
   // The Goal card is a `ContextCard`: the shell's context column draws it.
   goals: { draw: (draw: SceneDraw) => drawContextColumn(draw) },
   // The Background commands card too, unfolded as after a press on its heading: its rows and their Stop are what it shows.
-  delegation: { draw: (draw: SceneDraw) => drawContextColumn(draw, { 'delegation.background-jobs': { open: true, attention: null } }) },
+  delegation: {
+    draw: (draw: SceneDraw) =>
+      drawContextColumn(draw, { 'delegation.background-jobs': { open: true, attention: null }, 'delegation.subagents': { open: true, attention: null } }),
+  },
   projects: {
     draw: ({ element, client, state }: SceneDraw) =>
       Effect.gen(function* () {
@@ -1048,6 +1088,33 @@ const drawn = {
           props: declared.propsOf(scene),
           element,
           layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, { threadId: sceneThread, name: 'notreui' })),
+          onEvent: () => {},
+        })
+      }),
+  },
+  'thread-titles': {
+    draw: ({ element, client, scene }: SceneDraw) =>
+      Effect.gen(function* () {
+        const module = yield* loading(() => import('@notrecode/thread-titles/ui/title-model'))
+        const value = scene === 'thread-titles-empty' ? null : { model: 'codex/gpt-6-sol', account: 'codex-work', effort: 'high' }
+        yield* mountIsland({
+          component: module.default.component,
+          events: module.default.events,
+          props: {},
+          element,
+          layer: Layer.merge(
+            kernelLayer(client),
+            Layer.succeed(IslandParams, {
+              id: 'setting-thread-titles-model',
+              setting: 'thread-titles.model',
+              label: 'Model',
+              value: JSON.stringify(value),
+              kind: 'title-model',
+              requires: '[]',
+              optional: 'true',
+              invalid: 'false',
+            }),
+          ),
           onEvent: () => {},
         })
       }),

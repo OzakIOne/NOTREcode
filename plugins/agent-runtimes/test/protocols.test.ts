@@ -553,6 +553,8 @@ describe('codex exec --json', () => {
         ledger: 'session',
         time: { _tag: 'ToolsMarked' },
       },
+      // Last, after the usage: it takes back a recoverable failure, and the readers of the usage read the first event.
+      { _tag: 'Completed' },
     ])
     // Codex 0.179 names what it wrote to the prompt cache; that part is inside `input_tokens`, like the cached reads.
     assert.deepStrictEqual(
@@ -573,6 +575,7 @@ describe('codex exec --json', () => {
           ledger: 'session',
           time: { _tag: 'ToolsMarked' },
         },
+        { _tag: 'Completed' },
       ],
     )
     assert.deepStrictEqual(eventsOf(codexProtocol, { type: 'turn.failed', error: { message: 'quota' } }), [{ _tag: 'Failure', message: 'quota' }])
@@ -583,6 +586,14 @@ describe('codex exec --json', () => {
     const [event] = eventsOf(codexProtocol, { type: 'error', message: 'model_not_in_accessible_catalog: gpt-6.2-sol' })
     assert.strictEqual(event?._tag, 'Failure')
     assert.match(event?._tag === 'Failure' ? event.message : '', /^model_not_in_accessible_catalog: gpt-6\.2-sol\. .*codex --version.*update Codex/)
+  })
+
+  it('marks an error line recoverable, since the CLI may retry it, and leaves turn.failed unmarked', () => {
+    const retry = 'Reconnecting... 1/5 (stream disconnected before completion: error sending request)'
+    assert.deepStrictEqual(eventsOf(codexProtocol, { type: 'error', message: retry }), [{ _tag: 'Failure', message: retry, recoverable: true }])
+    const final = 'stream disconnected before completion: error sending request'
+    assert.deepStrictEqual(eventsOf(codexProtocol, { type: 'error', message: final }), [{ _tag: 'Failure', message: final, recoverable: true }])
+    assert.deepStrictEqual(eventsOf(codexProtocol, { type: 'turn.failed', error: { message: final } }), [{ _tag: 'Failure', message: final }])
   })
 
   it('recommends its protocol arguments', () => {
@@ -895,6 +906,15 @@ describe('claude code arguments', () => {
 
 describe('Claude Code’s token diet', () => {
   const input = { prompt: 'hi', sessionId: null, fullAccess: false }
+  it('a model context budget lowers the Claude window without raising a smaller one or changing other CLIs', () => {
+    const protocol = ClaudeCliPolicy.apply(claudeCodeProtocol, {})
+    const capped = ClaudeCliPolicy.capped(protocol, 64000)
+    assert.strictEqual(capped.environment?.['CLAUDE_CODE_AUTO_COMPACT_WINDOW'], '64000')
+    assert.strictEqual(ClaudeCliPolicy.capped(capped, 128000), capped)
+    assert.strictEqual(ClaudeCliPolicy.capped(protocol, 32000), protocol)
+    assert.strictEqual(ClaudeCliPolicy.capped(codexProtocol, 64000), codexProtocol)
+  })
+
   const disallowedOf = (options?: Parameters<typeof ClaudeCliPolicy.apply>[1]) => {
     const args = ClaudeCliPolicy.apply(claudeCodeProtocol, options ?? {}).args(input)
     const at = args.indexOf('--disallowedTools')

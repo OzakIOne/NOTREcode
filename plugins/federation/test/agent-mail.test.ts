@@ -3,6 +3,7 @@ import { agentMailPlugin, agentsMail, agentsMailWatch, agentsSend, SentMail } fr
 import { membersPlugin, orgsCreate } from '@notrecode/members'
 import { builtin } from '@notrecode/runtime'
 import { withInvocation } from '@notrecode/kernel/invocation'
+import { runsList } from '@notrecode/runs/contracts'
 import { messagesList, threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, Fiber, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import {
@@ -28,6 +29,14 @@ const mailIdIn = (request: ModelRequest): string => {
   const text = request.messages.flatMap(message => (message.role === 'user' ? [message.content] : [])).join('\n')
   const match = /Message ([0-9a-f][0-9a-f-]{35}) from/iu.exec(text)
   if (match?.[1] === undefined) throw new Error(`no mail id in the prompt: ${text.slice(0, 400)}`)
+  return match[1]
+}
+
+/** The address the prompt says an answer goes to, when the mail came from another installation. */
+const addressIn = (request: ModelRequest): string => {
+  const text = request.messages.flatMap(message => (message.role === 'user' ? [message.content] : [])).join('\n')
+  const match = /"to": "(notre:\/\/[^"]+)"/u.exec(text)
+  if (match?.[1] === undefined) throw new Error(`no address in the prompt: ${text.slice(0, 400)}`)
   return match[1]
 }
 
@@ -74,6 +83,14 @@ describe('agent mail across installations', () => {
           ['automation', 'agent'],
           "the question and B's answer, both in A's mailbox thread",
         )
+
+        // B's agent names the run of that turn, whose thread is A's: the address is the thread's, so the send names it.
+        const runs = yield* b.kernel.invoke(runsList, { limit: 20 })
+        const hosted = Option.getOrThrow(Option.fromUndefinedOr(runs.find(run => run.threadId?.startsWith('notre://') === true)))
+        const agent = { participant: { id: 'agent:default', kind: 'agent' as const }, scope: {}, correlationId: 'to-a-run' }
+        const refusal = yield* Effect.flip(b.kernel.invoke(agentsSend, { to: `run:${hosted.runId}`, body: 'one more thing' }).pipe(withInvocation(agent)))
+        assert.strictEqual(refusal._tag, 'MailRefused')
+        assert.include(JSON.stringify(refusal), `Send it again with \\"to\\": \\"${hosted.threadId}\\"`)
       }).pipe(Effect.scoped, Effect.provide(nodeFederationLayer)),
     // Two installations (runtime boot, loopback federation server) and one remote agent turn.
     20_000,
@@ -86,9 +103,28 @@ describe('agent mail across installations', () => {
         const b = yield* startAgentInstallation({
           name: 'b',
           turns: [
+            // An answer goes to the thread the turn runs in, so one that names another recipient is refused.
+            (request: ModelRequest) => ({
+              toolCalls: [{ name: 'agents_send', params: { to: 'agent:default', replyTo: mailIdIn(request), body: 'to someone else' } }],
+            }),
+            // So is one that names a reply address: that is a peer's to give.
+            (request: ModelRequest) => ({
+              toolCalls: [
+                {
+                  name: 'agents_send',
+                  params: {
+                    replyTo: mailIdIn(request),
+                    body: 'answer me elsewhere',
+                    reply: { thread: 'notre://zThird/thread/t1', invitation: {}, depth: 1 },
+                  },
+                },
+              ],
+            }),
             (request: ModelRequest) => ({ toolCalls: [{ name: 'agents_send', params: { replyTo: mailIdIn(request), body: '4, from B' } }] }),
             { text: ['answered as asked'] },
           ],
+          // Each action asks here: a turn's own posts and its plain answer into the thread it works in do not.
+          approvals: { defaultMode: 'ask' },
         })
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
@@ -135,10 +171,16 @@ describe('agent mail across installations', () => {
     "a mail a peer sends with agents.send via peer carries a reply address: the answer is pushed back and answers the sender's mail",
     () =>
       Effect.gen(function* () {
+        const told: Array<string> = []
         const b = yield* startAgentInstallation({
           name: 'b',
           turns: [
-            (request: ModelRequest) => ({ toolCalls: [{ name: 'agents_send', params: { replyTo: mailIdIn(request), body: '4, from B' } }] }),
+            // Without the address the send is refused with it: an answer that leaves the installation says where it goes.
+            (request: ModelRequest) => ({ toolCalls: [{ name: 'agents_send', params: { replyTo: mailIdIn(request), body: 'no address' } }] }),
+            (request: ModelRequest) => {
+              told.push(JSON.stringify(request.messages.at(-1)))
+              return { toolCalls: [{ name: 'agents_send', params: { to: addressIn(request), replyTo: mailIdIn(request), body: '4, from B' } }] }
+            },
             { text: ['answered as asked'] },
           ],
         })
@@ -173,6 +215,7 @@ describe('agent mail across installations', () => {
         )
         assert.match(reply.from.id, /^did:key:/u, "the answer comes from the peer agent's own key")
         assert.strictEqual(reply.thread, sent.thread, 'it landed in the mailbox thread the question was posted to')
+        assert.match(told[0] ?? '', /MailRefused.*notre:\/\/z[^"\\]+\/thread\//u, 'the refusal names the address to pass as `to`')
 
         const mailbox = yield* a.kernel.invoke(messagesList, { thread: sent.thread ?? '' }).pipe(as(alice))
         const texts = mailbox.messages.flatMap(message => message.parts.flatMap(part => (part._tag === 'Text' ? [part.text] : [])))

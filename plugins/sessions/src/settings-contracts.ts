@@ -69,6 +69,7 @@ const SkippedItem = Schema.Struct({ id: Schema.String, reason: Schema.String })
 export const sessionsSettingsApply = defineOperation({
   id: 'sessions.settings.apply',
   kind: 'mutation',
+  asksAs: 'imports the settings of another harness',
   // `true`: it runs other plugins' writes, and no contract names what those call in turn. A write must not stop half-way.
   callsOthersById: true,
   description:

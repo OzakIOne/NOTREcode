@@ -613,7 +613,15 @@ const read = (input: { readonly path: string; readonly text: string }): Markdown
         bodyLines.push(raw.trim().replace(/^[-*+]\s+/u, ''))
         cursor += 1
       }
-      items.push(bodyLines.length === 0 ? read.success.item : { ...read.success.item, body: bodyLines.join('\n') })
+      // A wrapped checklist can end with its block id. Once the checkbox has one, every id below it is a reference.
+      const item = read.success.item
+      const last = bodyLines.at(-1) ?? ''
+      const mark = item.id === null ? idMark.exec(last.split(/\s+/u).at(-1) ?? '') : null
+      if (mark !== null) {
+        // Keep even an id-only line in the count: moveItem moves the entire Markdown block.
+        bodyLines[bodyLines.length - 1] = last.slice(0, -mark[0].length).trimEnd()
+      }
+      items.push(bodyLines.length === 0 ? item : { ...item, id: mark?.[1] ?? item.id, body: bodyLines.join('\n') })
       index = cursor
       continue
     }

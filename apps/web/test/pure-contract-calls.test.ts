@@ -2,6 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
+import { parseSync } from 'oxc-parser'
 import { pureContractCalls } from '../src/pure-contract-calls.ts'
 
 /**
@@ -111,10 +112,60 @@ describe('pureContractCalls', () => {
           '  }),',
         ].join('\n'),
       )
-      assert.include(code ?? '', "/* @__PURE__ */ defineOperation({ id: 'notes.last',  })")
+      // The last help text goes up to the brace now, so its comma goes with it: one space, not the stray comma of before.
+      assert.include(code ?? '', "/* @__PURE__ */ defineOperation({ id: 'notes.last', })")
       assert.include(code ?? '', 'The action’s text.')
       const own = "import { Schema } from 'effect'\nexport const id = Schema.String.annotate({ description: 'A command’s field.' })\n"
       assert.include(mark(own, '/checkout/apps/web/src/web/shell-actions.ts') ?? '', 'A command’s field.', 'no server holds the text of a page command')
+    }),
+  )
+
+  // A page build stopped on `{ [settingKindKey]: 'title-model', , }`: the last property's help text was cut up to its
+  // own end, which leaves the comma that followed it behind.
+  it.effect('a help text that is the last property goes with its trailing comma, so the file still parses', () =>
+    Effect.sync(() => {
+      const mark = handlerOf(pureContractCalls())
+      const code = mark(
+        [
+          "import { Schema } from 'effect'",
+          "export const settingKindKey = Symbol.for('notrecode.setting')",
+          'export const model = Schema.String.annotate({',
+          "  [settingKindKey]: 'title-model',",
+          '  description:',
+          "    'The text that goes.',",
+          '})',
+          'export const both = Schema.String.annotate({',
+          "  [settingKindKey]: 'kept-kind',",
+          "  description: 'One text that goes.',",
+          "  title: 'Another text that goes.',",
+          '})',
+          'export const noComma = Schema.String.annotate({',
+          "  [settingKindKey]: 'no-comma',",
+          "  description: 'The only text'",
+          '})',
+          'export const commentAfter = Schema.String.annotate({',
+          "  [settingKindKey]: 'commented',",
+          "  description: 'Cut with its comma,'",
+          '  // a comment between the last property and the brace',
+          '})',
+          '',
+        ].join('\n'),
+        'contracts.ts',
+      )
+      const marked = code ?? ''
+      assert.deepStrictEqual(
+        parseSync('contracts.ts', marked).errors.map(error => error.message),
+        [],
+        `the marked file parses: ${marked}`,
+      )
+      assert.notInclude(marked, 'The text that goes.')
+      assert.notInclude(marked, 'One text that goes.')
+      assert.notInclude(marked, 'Another text that goes.')
+      assert.notInclude(marked, 'The only text')
+      assert.notInclude(marked, 'Cut with its comma')
+      assert.include(marked, '})', 'each call keeps its closing brace')
+      for (const kept of ["'title-model'", "'kept-kind'", "'no-comma'", "'commented'"]) assert.include(marked, kept, `the other key stays: ${kept}`)
+      assert.notInclude(marked, ', ,')
     }),
   )
 })

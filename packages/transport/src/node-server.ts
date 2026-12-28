@@ -19,12 +19,15 @@ export interface RunningServer {
 /**
  * The `ws` options every browser-facing Node listener passes: no client tracking (the connection registry owns it) and
  * `permessage-deflate` negotiated on the upgrade, so a browser's large JSON frames travel compressed with no client
- * change. Frames under 1 KiB stay text: below that the codec costs more than it saves. Every browser already offers
+ * change. Every frame is compressed, small ones too, because `ws` applies its size threshold only when the server gives
+ * up its shared compression window (`serverNoContextTakeover`), which this server does not do. Measured on a simulated
+ * line (150 ms, 10 Mbit/s, 60 answers in a burst, one host): 52 kB with the page answer after 227 ms; plain small frames
+ * 68 to 75 kB and about 181 ms; no compression 321 kB and 377 ms. So the shared window stays. Every browser already offers
  * the extension; a client that does not negotiate it, or one on this machine (`onThisMachine`), receives plain text.
  */
 export const browserWebSocketOptions = {
   clientTracking: false,
-  perMessageDeflate: { threshold: 1024 },
+  perMessageDeflate: true,
 } satisfies NonNullable<NodeHttpServer.Options['websocket']>
 
 /**

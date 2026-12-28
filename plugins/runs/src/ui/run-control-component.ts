@@ -5,6 +5,7 @@ import { RunReason } from '../run-control.ts'
 import { Clock, Schedule, Schema, Stream } from 'effect'
 import { classes, inlineError, srOnly } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
+import { fleetHostOf } from '@notrecode/web-plugin/fleet-link'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { providerIcon } from '@notrecode/web-plugin/provider-icon'
 import { askCard, askChoice, AskNumbers } from '@notrecode/web-plugin/ask-card'
@@ -225,9 +226,7 @@ const styles = {
   approval: css.class({
     boxSizing: 'border-box',
     display: 'grid',
-    gridTemplateRows: 'minmax(0, 1fr) auto auto',
     gap: 1,
-    maxHeight: '40dvh',
     overflow: 'hidden',
     paddingBlock: 1.5,
     paddingInline: 1.75,
@@ -237,6 +236,25 @@ const styles = {
     borderRadius: 'md',
     backgroundColor: 'bg-raised',
   }),
+  // Several calls behind one answer: the title and what the calls do stay above the scroller, with the answers below it.
+  approvalOne: css.class({ maxHeight: '40dvh', gridTemplateRows: 'minmax(0, 1fr) auto auto' }),
+  approvalSeveral: css.class({
+    maxHeight: '40dvh',
+    gridTemplateRows: 'auto minmax(0, 1fr) auto auto',
+    // On the message box it grows with its calls first, and scrolls them after that.
+    '[data-part="thread-request"] &': { maxHeight: '52dvh' },
+  }),
+  /** The title and the effects share a line while both fit it. */
+  severalHead: css.class({
+    display: 'flex',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    columnGap: 1,
+    rowGap: 0.25,
+    minWidth: 0,
+  }),
+  effects: css.class({ margin: 0, fontSize: 'xs', fontWeight: 'medium', overflowWrap: 'anywhere' }),
   /**
    * What a card says, which scrolls inside it: the row above the answers is the only part that gives way. A Tab stop of
    * its own, since a browser does not make a scroller one (Safari never does): a keyboard reaches what the card cannot
@@ -281,7 +299,10 @@ const styles = {
   titleCut: css.class({ display: '-webkit-box', overflow: 'hidden', $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' } }),
   // The target keeps the title's line: a mono run of the file or command, wrapping anywhere on a phone.
   target: css.class({ fontFamily: 'mono', fontSize: 'sm', fontWeight: 'normal', overflowWrap: 'anywhere' }),
-  risk: css.class({ flex: 'none', color: 'warning-ink', fontSize: 'xs', fontWeight: 'medium', whiteSpace: 'nowrap' }),
+  risk: css.class({ flex: 'none', fontSize: 'xs', fontWeight: 'medium', whiteSpace: 'nowrap' }),
+  // The warning colour marks what one call does beyond the others of its kind; what they all do reads quiet.
+  warns: css.class({ color: 'warning-ink' }),
+  quiet: css.class({ color: 'fg-muted' }),
   where: css.class({
     margin: 0,
     color: 'fg-muted',
@@ -339,6 +360,23 @@ const styles = {
   asker: css.class({ color: 'fg', fontWeight: 'medium' }),
   changeAfter: css.class({ fontWeight: 'medium' }),
   notes: css.class({ display: 'grid', gap: 0.25, margin: 0, padding: 0, listStyle: 'none', color: 'fg-muted', fontSize: 'xs', overflowWrap: 'anywhere' }),
+  // Several calls behind one answer: rows apart by a hairline, never a box each.
+  calls: css.class({ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', margin: 0, padding: 0, listStyle: 'none' }),
+  oneCall: css.class({
+    display: 'grid',
+    gridTemplateColumns: 'auto minmax(0, 1fr)',
+    alignItems: 'baseline',
+    columnGap: 1,
+    paddingBlock: 0.75,
+    '&:not(:first-child)': { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' },
+  }),
+  // The call that needs the closest look stays at the foot of the list until its own place scrolls in, under its own number.
+  pinnedCall: css.class({ position: 'sticky', bottom: '0px', zIndex: 2, backgroundColor: 'bg-raised' }),
+  callNumber: css.class({ color: 'fg-muted', fontSize: 'xs', fontVariantNumeric: 'tabular-nums' }),
+  callSaid: css.class({ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 0.5, minWidth: 0 }),
+  // What the call does goes under a command that fills the line.
+  callHead: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1, rowGap: 0.25, minWidth: 0 }),
+  callLines: css.class({ whiteSpace: 'pre-wrap' }),
   more: css.class({ justifySelf: 'start', maxWidth: '100%', width: '100%' }),
   moreToggle: css.class({ color: 'fg-muted', cursor: 'pointer', fontSize: 'xs' }),
   reason: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs', whiteSpace: 'pre-line' }),
@@ -936,13 +974,85 @@ export const RunControl = RunControlDef.make({
           ),
       ]
     }
+    // One answer for several calls: each one reads here, since a yes runs them all.
+    const alike = declared === null && change === undefined ? (facts.alike ?? []) : []
     /**
      * The block under the title holds the call's own lines, whole and scrollable. It repeats the title's first line, so the
      * title keeps to two lines there; where no block draws them, the title is the only place they read and stays whole.
      */
-    const showsLines = change === undefined && declared === null && hasArgs && facts.mayDecide && reading.lines.length > 0
+    const showsLines = alike.length === 0 && change === undefined && declared === null && hasArgs && facts.mayDecide && reading.lines.length > 0
+    const readCall = (call: NonNullable<RunControlFacts['call']>) =>
+      ToolViews.approval({ view: pageToolViews.of(call.operation ?? operation), label: call.tool, input: call.input ?? {}, cwd })
+    const several = [facts.call, ...alike].map(call => (call === null ? null : { call, read: readCall(call) }))
+    /** The first call that does more than the others of its kind, when its row is short enough to keep on the glass. */
+    const pinned = several.findIndex(each => each !== null && each.read.special && each.read.target.length <= 120 && each.read.lines.length <= 4)
+    /** What the calls do, counted: what only some do first and by number, so it reads before anyone scrolls. */
+    const effects = () => {
+      const found = new Map<string, { readonly warns: boolean; readonly calls: Array<number> }>()
+      for (const [index, each] of several.entries()) {
+        const effect = each === null ? 'Not loaded' : each.read.risk
+        if (effect === null) continue
+        const entry = found.get(effect) ?? { warns: each === null || each.read.special, calls: [] }
+        entry.calls.push(index + 1)
+        found.set(effect, entry)
+      }
+      return [...found]
+        .toSorted(([, one], [, other]) => Number(other.warns) - Number(one.warns) || one.calls.length - other.calls.length)
+        .map(([effect, { warns, calls }]) => ({
+          warns,
+          text: warns ? `${effect}: ${calls.length} (${calls.length === 1 ? 'call' : 'calls'} ${calls.join(', ')})` : `${effect}: ${calls.length}`,
+        }))
+    }
+    // A yes for the whole thread is no answer to a list that holds such a call, or one this page cannot read.
+    const asksCloser = alike.length > 0 && several.some(each => each === null || each.read.special)
+    const callRow = (each: (typeof several)[number], index: number) => {
+      const row = h.li.attr('data-part', 'approval-call').class(classes(styles.oneCall, index === pinned && styles.pinnedCall))
+      const number = h.span.class(styles.callNumber).children(`${index + 1}`)
+      if (each === null)
+        return row.children(
+          number,
+          h.span
+            .class(styles.reason)
+            .children(`Call ${index + 1} is not loaded on this page yet. It shows here when it arrives; if it does not, reload the page.`),
+        )
+      const { call, read } = each
+      const target = read.target || call.target || ''
+      // A command of several lines reads as one text; what a file gets has a block of its own under the file's name.
+      const goesOn = target !== '' && read.lines[0]?.text === target
+      const shown = read.lines.slice(0, goesOn ? 5 : 4)
+      const rest = read.lines.slice(shown.length)
+      return row.children(
+        number,
+        h.div
+          .class(styles.callSaid)
+          .children(
+            (target !== '' || read.special) &&
+              h.div
+                .class(styles.callHead)
+                .children(
+                  h.code.class(classes(styles.title, styles.target, styles.callLines)).children(goesOn ? shown.map(line => line.text).join('\n') : target),
+                  read.special && h.span.class(classes(styles.risk, styles.warns)).children(read.risk ?? ''),
+                ),
+            !goesOn && shown.length > 0 && h.div.class(styles.preview).children(...shown.map(lineView)),
+            rest.length > 0 &&
+              h.details
+                .class(styles.more)
+                .children(
+                  h.summary.class(styles.moreToggle).children(`Show ${rest.length} more ${rest.length === 1 ? 'line' : 'lines'}`),
+                  h.div.class(styles.preview).children(...rest.map(lineView)),
+                ),
+          ),
+      )
+    }
     const previewOf = () => {
       if (change !== undefined) return changeOf(change)
+      if (alike.length > 0 && facts.mayDecide)
+        return [
+          h.ol
+            .attr('id', id('approval-calls'))
+            .class(styles.calls)
+            .children(...several.map(callRow)),
+        ]
       if (!hasArgs || declared !== null) return []
       if (!facts.mayDecide)
         return [
@@ -980,26 +1090,37 @@ export const RunControl = RunControlDef.make({
             .map(row => row.label.toLowerCase())
             .join(', ')}`
     const reaches = change === undefined ? [] : (facts.changeNotes ?? change.notesNow?.asked ?? [])
-    const asksChange = agent !== null && change !== undefined
-    const whereText = [asksChange ? null : agent, things, account, cwd === null ? null : ToolViews.shortPath({ path: cwd })]
+    const saysAsker = agent !== null && (change !== undefined || alike.length > 0)
+    // A call on another machine names it first: the folder alone reads as one of this machine.
+    const machine = fleetHostOf(facts.threadId) || null
+    const whereText = [machine, saysAsker ? null : agent, things, account, cwd === null ? null : ToolViews.shortPath({ path: cwd })]
       .filter(part => part !== null)
       .join(' · ')
     // A batch is answered in its form above the message box: this card keeps only the count and Skip all, never a second form.
     const question = facts.asksQuestion && facts.question !== null && facts.question.batch === undefined ? facts.question : null
     const where =
-      whereText === '' || facts.asksQuestion
+      (whereText === '' && !saysAsker) || facts.asksQuestion
         ? []
         : [
             h.p
               .attr('id', id('approval-where'))
-              .attr('data-tip', [agent, account, cwd].filter(part => part !== null).join(' · '))
+              .attr('data-tip', [machine, agent, account, cwd].filter(part => part !== null).join(' · '))
               .class(change === undefined ? styles.where : styles.whereWhole)
-              .children(...(asksChange ? ['Asked by agent ', h.span.class(styles.asker).children(agent), ' · '] : []), whereText),
+              .children(...(saysAsker ? ['Asked by agent ', h.span.class(styles.asker).children(agent), whereText === '' ? '' : ' · '] : []), whereText),
             ...(reaches.length === 0 ? [] : [h.p.attr('id', id('approval-change-reach')).class(styles.reaches).children(reaches.join(' '))]),
           ]
     // An approval for one call names its input in the sentence it parked with, so a viewer who may not decide does not read it.
     const namesArgs = askedCommand !== null || (pending.request?.once === true && !facts.mayDecide)
-    const why = declared !== null || namesArgs || change !== undefined ? '' : (afterAsk(pending.reason) ?? pending.reason)
+    const said = afterAsk(pending.reason) ?? pending.reason
+    // The title counts the calls and the rows show them, so of several only the guard's reason is left to say.
+    const firstLine = (said.split('\n')[0] ?? '').replace(/ · one answer for \d+ calls$/u, '')
+    // A reason that names the first call's own target speaks of that call alone, so it is not said of them all. The
+    // sentence holds a long target cut and on one line, so its start is what is looked for.
+    const targetStart = targetText.replaceAll(/\s+/gu, ' ').trim().slice(0, 80)
+    const namesFirst = targetStart !== '' && firstLine.includes(targetStart)
+    const reasonOfAll = namesFirst ? '' : firstLine
+    const reasonSaid = alike.length === 0 ? said : reasonOfAll
+    const why = declared !== null || namesArgs || change !== undefined ? '' : reasonSaid
     // ⌘/Ctrl+Enter answers with the card's main button: Allow once, or the primary answer a declared wait offers.
     const primaryIndex = declared === null ? -1 : declared.findIndex(each => each.primary)
     // A question answered in place sends with Send when it has one (several choices); its own words go in the composer.
@@ -1010,9 +1131,11 @@ export const RunControl = RunControlDef.make({
       return primaryIndex === -1 || question !== null ? undefined : RunControlMessage.ClickedDeclared({ index: primaryIndex })
     }
     const primaryAnswer = primaryOf()
+    const readingName = [reading.verb, reading.noun].filter(part => part !== '').join(' ')
     const title = () => {
       if (change !== undefined) return [change.title]
       if (declared !== null) return [question?.text ?? facts.question?.text ?? ApprovalQuestions.text({ text: pending.reason, agent })]
+      if (alike.length > 0) return [`${readingName} · ${alike.length + 1} calls`]
       if (targetText === '') return [reading.noun === '' ? reading.verb : `${reading.verb} ${reading.noun}`]
       return [reading.verb, ' ', h.code.attr('id', id('approval-target')).class(styles.target).children(targetText)]
     }
@@ -1155,12 +1278,15 @@ export const RunControl = RunControlDef.make({
           const look = declaredLook(each)
           return answer(look.label, look.style, `approval-declared-${index}`, RunControlMessage.ClickedDeclared({ index }), look.tip, styles.declaredAnswer)
         })
-    const yes = change === undefined ? 'Allow once' : 'Allow this change'
+    const yesOnce = change === undefined ? 'Allow once' : 'Allow this change'
+    const yes = alike.length === 0 ? yesOnce : `Allow all ${alike.length + 1}`
+    const no = alike.length === 0 ? 'Reject' : 'Reject all'
+    const offersThread = pending.request?.once !== true && !asksCloser
     const actionButtons =
       declared === null
         ? [
-            answer(facts.rejectReason.trim() === '' ? 'Reject' : 'Reject with reason', buttonClasses.secondarySm, 'reject', RunControlMessage.ClickedReject()),
-            ...(facts.pendingApproval?.request?.once === true
+            answer(facts.rejectReason.trim() === '' ? no : `${no} with reason`, buttonClasses.secondarySm, 'reject', RunControlMessage.ClickedReject()),
+            ...(!offersThread
               ? []
               : [answer('Allow for this thread', buttonClasses.secondarySm, 'approve-thread', RunControlMessage.ClickedApproveForThread())]),
             // A change stays after the call, so its yes does not say "once".
@@ -1169,19 +1295,48 @@ export const RunControl = RunControlDef.make({
         : declaredAnswers(declared)
     // A batch's count and an approval keep the quiet card; a single question has the one amber edge.
     const asks = facts.asksQuestion && facts.question?.batch === undefined
+    const head = h.div.class(asks ? askCard.head : styles.head).children(
+      asks && h.span.class(askCard.mark).attr('aria-hidden', 'true'),
+      h.p
+        .attr('id', id('approval-title'))
+        .attr('data-cut', showsLines ? 'title' : undefined)
+        .class(classes(asks ? askCard.question : styles.title, showsLines && styles.titleCut))
+        .children(...title()),
+      ...(reading.risk === null || alike.length > 0 || !facts.mayDecide || declared !== null || change !== undefined
+        ? []
+        : [h.span.attr('id', id('approval-risk')).class(classes(styles.risk, styles.warns)).children(reading.risk)]),
+    )
+    const effectsSaid = alike.length > 0 && facts.mayDecide ? effects() : []
     return h.div
       .attr('id', id('run-control'))
       .class(styles.runControl)
       .children(
         h.div
           .attr('id', id('approval'))
-          .class(asks ? askCard.card : styles.approval)
+          .class(asks ? askCard.card : classes(styles.approval, alike.length > 0 ? styles.approvalSeveral : styles.approvalOne))
           .attr('role', 'group')
           .attr('aria-labelledby', id('approval-title'))
           // ⌘/Ctrl+Enter allows once from anywhere in the card (Cursor's Run ⌘⏎); outside it the composer keeps the key.
           .on('keydown', event => (event.key === 'Enter' && (event.meta || event.ctrl) && facts.mayDecide ? primaryAnswer : undefined))
           .attr('data-waiting-on', facts.asksQuestion ? 'answer' : undefined)
           .children(
+            alike.length > 0 &&
+              h.div
+                .key('several')
+                .class(styles.severalHead)
+                .children(
+                  head,
+                  effectsSaid.length > 0 &&
+                    h.p
+                      .attr('id', id('approval-effects'))
+                      .class(styles.effects)
+                      .children(
+                        ...effectsSaid.flatMap(({ text, warns }, index) => [
+                          index === 0 ? '' : ' · ',
+                          h.span.class(warns ? styles.warns : styles.quiet).children(text),
+                        ]),
+                      ),
+                ),
             // What the call is and does scrolls here, so a long command never pushes the answers past the card's edge.
             // A Tab stop of its own, but only on a capped card: a question's card gives way at no edge, so nothing of it
             // can be out of a keyboard's reach and it takes no stop (Vercel's dialogs, DESIGN K5).
@@ -1201,19 +1356,11 @@ export const RunControl = RunControlDef.make({
                           .children(providerIcon(h, { agent, provider: '', model: '' }).attr('data-part', 'asker-mark'), h.span.children(`${agent} asked you`)),
                       ]
                     : []),
-                  h.div.class(asks ? askCard.head : styles.head).children(
-                    asks && h.span.class(askCard.mark).attr('aria-hidden', 'true'),
-                    h.p
-                      .attr('id', id('approval-title'))
-                      .attr('data-cut', showsLines ? 'title' : undefined)
-                      .class(classes(asks ? askCard.question : styles.title, showsLines && styles.titleCut))
-                      .children(...title()),
-                    ...(reading.risk === null || !facts.mayDecide || declared !== null || change !== undefined
-                      ? []
-                      : [h.span.attr('id', id('approval-risk')).class(styles.risk).children(reading.risk)]),
-                  ),
-                  ...where,
+                  alike.length === 0 && head,
+                  // Of several calls the calls come first: who asks and where reads after them.
+                  ...(alike.length === 0 ? where : []),
                   ...previewOf(),
+                  ...(alike.length === 0 ? [] : where),
                   ...(why === '' ? [] : [h.p.attr('id', id('approval-reason')).class(styles.reason).children(why)]),
                   ...questionForm,
                 ),
@@ -1231,6 +1378,15 @@ export const RunControl = RunControlDef.make({
               : actionButtons.length === 0
                 ? []
                 : [
+                    // One yes for these calls sits beside one for every later call: the card says how far that one goes.
+                    alike.length > 0 &&
+                      declared === null &&
+                      offersThread &&
+                      h.p
+                        .key('scope')
+                        .attr('id', id('approval-scope'))
+                        .class(styles.reason)
+                        .children(`“Allow for this thread” covers every later “${readingName}” too, whatever it does.`),
                     // Keyed, with the field under it: the call's preview may come in above them while a thumb is on an answer.
                     h.div
                       .key('answers')
@@ -1246,7 +1402,8 @@ export const RunControl = RunControlDef.make({
                         .attr('type', 'text')
                         .attr('enterkeyhint', 'send')
                         .attr('aria-label', 'Why not? Reject sends this to the agent')
-                        .attr('placeholder', 'Why not? Reject sends this to the agent')
+                        // The rows' numbers let a no say what may run: the agent reads it and asks again for that.
+                        .attr('placeholder', alike.length === 0 ? 'Why not? Reject sends this to the agent' : 'Why not? Or which to keep: “only 1 and 2”')
                         .value(facts.rejectReason)
                         .disabled(facts.answering)
                         .on('input', ({ value }) => RunControlMessage.TypedReason({ value }))

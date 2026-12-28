@@ -17,7 +17,6 @@
   },
   "dependencies": {
     "@effect/ui": "catalog:",
-    "@notrecode/design": "workspace:*",
     "@notrecode/host": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",

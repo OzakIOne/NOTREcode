@@ -116,11 +116,33 @@ describe('the Subagents card body', () => {
       const waits = row('waits', { startedAt: 0, stateSince: 7_000, current: null, waitingOn: 'Run the unit tests' })
       const s = yield* loaded('waits', [waits, unknown], 0)
       const part = (id: string, name: string) => Locator.inside(Locator.attr('data-subagent', id), Locator.attr('data-part', name))
+      // The waiting one is listed under its own tab (owner 2026-12-27), not among the ones that work.
+      s.expect(Locator.inside(Locator.attr('data-part', 'subagents-card'), Locator.attr('data-subagent', 'waits'))).toBeAbsent()
+      s.childEmit(cardTabsChild.component, 'subagents-tabs', cardTabsChild.selected('waiting'))
       s.expect(Locator.attr('data-subagent', 'waits')).toHaveAttribute('data-state', 'waiting')
       s.expect(part('waits', 'subagent-outcome')).toHaveText('Waiting · Run the unit tests')
       s.expect(part('waits', 'subagent-time')).toHaveText('3s')
+      s.childEmit(cardTabsChild.component, 'subagents-tabs', cardTabsChild.selected('running'))
       s.expect(Locator.attr('data-subagent', 'unknown')).toHaveAttribute('data-state', 'running')
       s.expect(part('unknown', 'subagent-time')).toHaveText('')
+    }),
+  )
+
+  // Owner 2026-12-23: "an optional time limit could be set at creation time or later on".
+  it.effect('a subagent with a time limit says what is left of it, one past it says it is stopping, and one without says nothing', () =>
+    Effect.gen(function* () {
+      const now = 10_000
+      const limited = row('limited', { timeLimitAt: now + 42 * 60_000 - 1000 })
+      const passed = row('passed', { timeLimitAt: now - 1_000 })
+      const settled = row('settled', { state: 'finished', mark: 'passed', finishedAt: 9_000, timeLimitAt: now + 60_000 })
+      const s = yield* loaded('limits', [limited, passed, row('free'), settled], 1, now)
+      const limit = (id: string) => Locator.inside(Locator.attr('data-subagent', id), Locator.attr('data-part', 'subagent-limit'))
+      s.expect(limit('limited')).toHaveText('42m left')
+      s.expect(limit('passed')).toHaveText('stopping')
+      s.expect(limit('free')).toHaveCount(0)
+      s.childEmit(cardTabsChild.component, 'subagents-tabs', cardTabsChild.selected('all'))
+      s.expect(Locator.attr('data-subagent', 'settled')).toHaveCount(1)
+      s.expect(limit('settled')).toHaveCount(0)
     }),
   )
 
@@ -165,6 +187,51 @@ describe('the Subagents card body', () => {
       settled.expect(Locator.attr('data-card-tab', 'running')).toHaveAttribute('aria-selected', 'true')
       settled.expect(Locator.attr('data-part', 'subagents-none')).toBeAbsent()
       settled.expect(Locator.attr('data-part', 'subagent-row')).toHaveCount(0)
+    }),
+  )
+
+  // Owner 2026-12-27 (ask c49gc8dn): "we should have a waiting tab here i think". The card said "Running 41" over the
+  // header's "15 running · 26 waiting": a child parked on its background work, a person or an armed wake does not work.
+  it.effect("splits the live subagents into Running and Waiting, each count the header's own, and opens on Running", () =>
+    Effect.gen(function* () {
+      const working = Array.from({ length: 15 }, (_, index) => row(`work-${String(index + 1)}`))
+      const parked = Array.from({ length: 26 }, (_, index) => row(`parked-${String(index + 1)}`, { current: null, waitingOn: 'Run the unit tests' }))
+      const s = yield* loaded('split', [...working, ...parked], 572)
+      s.expect(Locator.attr('data-card-tab', 'running')).toHaveText('Running15')
+      s.expect(Locator.attr('data-card-tab', 'waiting')).toHaveText('Waiting26')
+      s.expect(Locator.attr('data-card-tab', 'all')).toHaveText('All613')
+      s.expect(Locator.attr('data-card-tab', 'running')).toHaveAttribute('aria-selected', 'true')
+      s.expect(Locator.attr('data-part', 'subagent-row')).toHaveCount(8)
+      s.expect(Locator.attr('data-subagent', 'work-1')).toExist()
+      s.childEmit(cardTabsChild.component, 'subagents-tabs', cardTabsChild.selected('waiting'))
+      const drawn = () => Locator.all(s.root, Locator.attr('data-subagent')).map(node => node.attrs?.['data-subagent'])
+      s.expect(Locator.attr('data-card-tab', 'waiting')).toHaveAttribute('aria-selected', 'true')
+      assert.deepStrictEqual(drawn().slice(0, 3), ['parked-1', 'parked-2', 'parked-3'])
+      assert.deepStrictEqual(
+        drawn().filter(id => id?.startsWith('work-')),
+        [],
+      )
+      s.expect(Locator.attr('data-part', 'subagent-row')).toHaveCount(8)
+      s.click(Locator.attr('data-part', 'subagents-more'))
+      s.expect(Locator.attr('data-part', 'subagent-row')).toHaveCount(26)
+      s.childEmit(cardTabsChild.component, 'subagents-tabs', cardTabsChild.selected('all'))
+      assert.deepStrictEqual(drawn().slice(0, 2), ['work-1', 'work-2'])
+    }),
+  )
+
+  it.effect('opens on Waiting when nothing works and something waits, and a tab with nothing under it draws nothing', () =>
+    Effect.gen(function* () {
+      const waits = yield* loaded('only-waits', [row('parked', { current: null, waitingOn: 'Run the unit tests' })], 3)
+      waits.expect(Locator.attr('data-card-tab', 'waiting')).toHaveAttribute('aria-selected', 'true')
+      waits.expect(Locator.attr('data-part', 'subagent-row')).toHaveCount(1)
+      waits.childEmit(cardTabsChild.component, 'subagents-tabs', cardTabsChild.selected('running'))
+      waits.expect(Locator.attr('data-card-tab', 'running')).toHaveText('Running0')
+      waits.expect(Locator.attr('data-part', 'subagent-row')).toHaveCount(0)
+      waits.expect(Locator.attr('data-part', 'subagents-none')).toBeAbsent()
+      // The person's pick outlives the mount, the Waiting tab too.
+      waits.childEmit(cardTabsChild.component, 'subagents-tabs', cardTabsChild.selected('waiting'))
+      const again = yield* loaded('only-waits', [row('parked', { current: null, waitingOn: 'Run the unit tests' })], 3)
+      again.expect(Locator.attr('data-card-tab', 'waiting')).toHaveAttribute('aria-selected', 'true')
     }),
   )
 

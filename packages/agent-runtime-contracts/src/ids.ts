@@ -57,3 +57,8 @@ export const subagentPartKind = 'agent.subagent'
  * `{ parent: <the call that launched it>, threadId }`. A subagent reads as any other thread (owner 2026-12-14).
  */
 export const subagentThreadPartKind = 'agent.subagent-thread'
+/**
+ * The part kind on the first message of a subagent's thread when its runtime named it: `{ title: <the created title> }`,
+ * so generated titles can replace it while a chosen title stays.
+ */
+export const subagentNamedPartKind = 'agent.subagent-named'

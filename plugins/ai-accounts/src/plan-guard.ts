@@ -1,5 +1,5 @@
 import { Match } from 'effect'
-import type { Quota, QuotaWindow } from './contracts.ts'
+import type { Account, Quota, QuotaWindow } from './contracts.ts'
 
 /**
  * Keeps an account inside its plan when nobody allowed extra usage. A provider with extra usage on does not refuse a turn
@@ -23,6 +23,8 @@ const nearlyFullProof = 15 * minute
 type Known = Pick<Quota, 'windows' | 'extraUsage' | 'checkedAt' | 'fullReadAt' | 'billedUntil'>
 
 type PlanVerdict =
+  | { readonly _tag: 'maximum'; readonly until: number | null; readonly labels: readonly string[] }
+  | { readonly _tag: 'unknown'; readonly labels: readonly string[] }
   | { readonly _tag: 'clear' }
   /** The reading itself says these windows are full, or as good as: `until` is the last of their resets, when one is named. */
   | { readonly _tag: 'full'; readonly until: number | null; readonly labels: ReadonlyArray<string> }
@@ -79,14 +81,49 @@ const fullAt = (window: QuotaWindow, taken: number, now: number, stopBefore: num
 }
 
 const verdict = (input: {
-  readonly account: { readonly allowExtraUsage: boolean }
-  readonly quota: Known
+  readonly account: Pick<Account, 'allowExtraUsage' | 'maximums' | 'announcement' | 'useFullyBeforeAnnouncedReset'> & Partial<Pick<Account, 'kind'>>
+  readonly maximumReadingAgeMs?: number | undefined
+  readonly quota: Known | null
   readonly now: number
   readonly stopBefore: number
   readonly model?: TurnModel
 }): PlanVerdict => {
   const { account, quota, now, stopBefore } = input
-  if (!applies(account, quota)) return clear
+  // Uncertain usage waits for a step boundary. A confirmed billing stop must still interrupt immediately.
+  let pending: PlanVerdict = clear
+  const reset = account.announcement
+  const release =
+    account.kind === 'codex' &&
+    account.useFullyBeforeAnnouncedReset === true &&
+    reset?.kind === 'regular' &&
+    reset.missed < 2 &&
+    now >= reset.startsAt &&
+    now < reset.at &&
+    now < reset.validUntil
+  if (account.maximums !== undefined) {
+    const held: string[] = []
+    const unknown: string[] = []
+    let until: number | null = 0
+    for (const kind of ['session', 'weekly', 'monthly'] as const) {
+      const limit = account.maximums[kind]
+      if (limit === undefined) continue
+      const windows = quota?.windows.filter(window => window.kind === kind) ?? []
+      if (quota === null || windows.length === 0 || now - readAt(quota) >= (input.maximumReadingAgeMs ?? 30 * minute)) {
+        unknown.push(kind)
+        continue
+      }
+      for (const window of windows) {
+        if (window.resetsAt !== null && window.resetsAt <= now) unknown.push(kind)
+        else if (!release && window.usedPercent >= limit) {
+          held.push(`${window.label} ${limit}% maximum`)
+          until = until === null || window.resetsAt === null ? null : Math.max(until, window.resetsAt)
+        }
+      }
+    }
+    if (held.length > 0) return { _tag: 'maximum', labels: held, until }
+    if (unknown.length > 0) pending = { _tag: 'unknown', labels: unknown }
+  }
+  if (quota === null || !applies(account, quota)) return pending
   if (quota.billedUntil !== undefined && quota.billedUntil > now) return { _tag: 'billed', until: quota.billedUntil }
   const windows = windowsOf(quota, input.model)
   const full = windows.filter(window => (window.resetsAt === null || window.resetsAt > now) && window.usedPercent + stopBefore >= 100)
@@ -94,6 +131,7 @@ const verdict = (input: {
     const resets = full.flatMap(window => (window.resetsAt === null ? [] : [window.resetsAt]))
     return { _tag: 'full', until: resets.length === 0 ? null : Math.max(...resets), labels: full.map(window => window.label) }
   }
+  if (pending._tag === 'unknown') return pending
   const taken = readAt(quota)
   const old = windows.filter(window => fullAt(window, taken, now, stopBefore) <= now)
   return old.length === 0 ? clear : { _tag: 'old', labels: old.map(window => window.label), readAt: taken }
@@ -152,6 +190,8 @@ const billedUntil = (input: {
 /** Why routing skips the account, in one line that says what the owner decided. */
 const reason = (found: Exclude<PlanVerdict, { readonly _tag: 'clear' }>, now: number) =>
   Match.valueTags(found, {
+    maximum: ({ labels }) => `${labels.join(', ')} reached. Raise the maximum in AI accounts or wait for reset.`,
+    unknown: ({ labels }) => `${labels.join(', ')} usage unknown. Refresh usage in AI accounts.`,
     full: ({ labels }) => `${labels.join(', ')}; extra usage is off for this account, so it stops before the provider bills it`,
     billed: () => 'the provider billed extra usage on this login, from here or from another app; extra usage is off for this account, so it stops',
     old: ({ labels, readAt: taken }) =>

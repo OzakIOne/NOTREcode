@@ -63,7 +63,7 @@
       "summary": "A skill is a folder with a SKILL.md. Agents list the installed and project skills, then read one on demand, so an installed skill costs no context until its description matches: which module owns what, and where the folder lives.",
       "surfaces": ["web", "cli", "agent", "mcp"],
       "operations": ["skills.list", "skills.get"],
-      "settings": ["skills.projectRoots"],
+      "settings": ["skills.menus", "skills.projectRoots"],
       "proof": [
         {
           "kind": "unit",

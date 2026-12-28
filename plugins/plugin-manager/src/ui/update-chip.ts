@@ -61,7 +61,7 @@ export class LoadBehind extends Command.Service<LoadBehind>()('update-chip/LoadB
       const client = yield* KernelClient
 
       return () =>
-        client.invoke(installationUpdates, {}).pipe(
+        client.invoke(installationUpdates, {}, { maxAge: 5_000 }).pipe(
           Effect.match({
             onSuccess: status => UpdateChipMessage.Loaded({ behind: status.behind }),
             onFailure: () => UpdateChipMessage.Loaded({ behind: 0 }),

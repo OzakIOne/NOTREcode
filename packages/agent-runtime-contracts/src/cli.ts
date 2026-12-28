@@ -16,6 +16,7 @@ const ExternalModelChoice = Schema.Struct({
   available: Schema.Boolean,
   /** The reasoning efforts it takes, least first; empty when it takes none, or nobody knows of one. */
   efforts: Schema.Array(ReasoningEffort),
+  description: Schema.optionalKey(Schema.String),
   /**
    * Set on an alias (`opus`): the exact id it resolves to today (`claude-opus-5-5`). A picker shows the alias once with
    * this id beside it instead of listing the same model twice; the exact id stays a choice of its own, so a turn that

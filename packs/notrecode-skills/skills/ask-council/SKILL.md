@@ -5,6 +5,11 @@ description: Convene a council of models from different providers as parallel re
 
 # Ask the council
 
+For model discovery in Codex, call `list_agent_models` without arguments. Use the models and efforts it returns
+in place of the provider queries below. Where only `list_subagent_models` is exposed, follow those queries.
+If neither tool is available, mark model selection blocked and leave seats unassigned.
+With no completed round, report the blocker first and withhold the decision.
+
 ## Which council for which question
 
 | Question                                                                  | Council                                                                                   |

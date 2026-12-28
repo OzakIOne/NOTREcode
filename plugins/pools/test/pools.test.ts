@@ -6,7 +6,8 @@ import { KeyIdentities } from '@notrecode/federation'
 import { fleetPlugin } from '@notrecode/fleet'
 import { modelsInvoke } from '@notrecode/models/contracts'
 import { usageCorrectCopies } from '@notrecode/runtime-contracts/usage'
-import { toolsCorePlugin } from '@notrecode/tools-core'
+import { approvalsPlugin, toolsCorePlugin } from '@notrecode/tools-core'
+import type { Participant } from '@notrecode/kernel/invocation'
 import { Effect, Exit, FileSystem, Layer, Schema, Stream } from 'effect'
 import { Digest, SecureRandom, Signature } from 'effect/crypto'
 import { TestClock } from 'effect/testing'
@@ -226,6 +227,27 @@ describe('pools', () => {
       assert.deepStrictEqual(used.output._tag === 'Command' ? [used.output.result.exitCode, used.output.result.stdout] : null, [0, 'leased\n'])
       assert.deepInclude(used.receipt, { giver: 'bob', taker: 'alice', measuredBy: 'fleet.run', tokens: 0, verified: true })
       assert.strictEqual(used.receipt.slotMillis, used.output._tag === 'Command' ? used.output.result.durationMs : -1)
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('a command an agent runs on a lease is asked about by what it says', () =>
+    Effect.gen(function* () {
+      const coordinator = yield* makeTestCoordinator({ leaseTtlMs: 10_000, heartbeatMs: 1_000 }).pipe(
+        Effect.provide(Layer.mergeAll(SecureRandom.layerWebCrypto, Digest.layerWebCrypto)),
+      )
+      const kernel = yield* localInstallation({ plugins: [toolsCorePlugin(), fleetPlugin({ coordinator }), approvalsPlugin()] })
+      const agent: Participant = { id: 'agent:build', kind: 'agent', onBehalfOf: alice }
+      yield* kernel.invoke(poolsCreate, { id: 'team' }).pipe(as(alice))
+      yield* kernel.invoke(poolsJoin, { pool: 'team' }).pipe(as(bob))
+      yield* kernel.invoke(poolsJoin, { pool: 'team' }).pipe(as(agent))
+      yield* kernel.invoke(poolsOffer, { pool: 'team', offer: { capacity: { _tag: 'Compute', labels: ['linux'], slots: 2 } } }).pipe(as(bob))
+      const lease = yield* kernel.invoke(poolsLease, { pool: 'team', need: { _tag: 'Compute', labels: ['linux'] } }).pipe(as(agent))
+
+      const asked = failureOf(
+        yield* Effect.exit(kernel.invoke(poolsUse, { pool: 'team', lease: lease.id, use: { _tag: 'Command', command: 'echo leased' } }).pipe(as(agent))),
+      )
+      assert.include(asked, 'approval mode ask')
+      assert.include(asked, 'echo leased')
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

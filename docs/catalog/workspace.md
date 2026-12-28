@@ -13,3 +13,4 @@ One workspace per thread beside the project, a jj workspace or a git worktree, s
 ## Key settings
 
 1. `workspace.autoWorkspace`: create a workspace for a thread automatically on its first file change.
+2. `workspace.minFreeGb`: refuse a new workspace while the disk has less free (6 GB; 0 never refuses).

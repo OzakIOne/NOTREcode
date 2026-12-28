@@ -12,6 +12,7 @@ import { Clock, Effect, Option, Schema, Stream } from 'effect'
 import { ThreadSubagent } from '../contracts.ts'
 import { SubagentList } from './subagent-list.ts'
 import { threadChanges } from './thread-changes.ts'
+import { waitsOnly } from './subagent-state.ts'
 import { ThreadSubagentsSource } from './thread-subagents-source.ts'
 
 /**
@@ -23,9 +24,13 @@ import { ThreadSubagentsSource } from './thread-subagents-source.ts'
  * otherwise) and on a live wall-second tick while one runs. Each thread's last answer is kept for the page's life: the
  * card mounts again with every tab switch, and draws that answer at once while it reads again (owner 2026-12-17).
  *
- * Two quiet tabs (owner 2026-12-18, research/context-card-tabs-2026-12-18.md): Running, the default, and All, with a
- * red ✗n for the failed ones. A thread opened with nothing running starts on All; after that the person's choice sticks
- * for the thread, and nothing switches under them when a subagent starts or settles.
+ * Three quiet tabs (owner 2026-12-18, research/context-card-tabs-2026-12-18.md; the Waiting one, owner 2026-12-27, ask
+ * c49gc8dn): Running for the subagents that really work now, Waiting for the live ones parked on their background work, a
+ * person or an armed wake (`subagent-state.ts`, the rule the thread's header counts with), and All, with a red ✗n for the
+ * failed ones. The first read picks the tab: Running when something works, else Waiting when something waits, else All;
+ * after that the person's choice sticks for the thread, and nothing switches under them when a subagent starts or
+ * settles. The Waiting rows keep the read's own order: a row carries the words of its wait, not the time it ends at, so
+ * sorting them by when each wakes would be a guess.
  */
 
 export const SubagentsCardMessage = UiSchema.TaggedEnum({
@@ -38,15 +43,25 @@ export const SubagentsCardMessage = UiSchema.TaggedEnum({
   /** The page's subagent window settings, now and after each change. */
   Windowed: { shown: Schema.Number, more: Schema.Number },
   ShowMore: {},
-  SelectedView: { view: Schema.Literals(['running', 'all']) },
+  SelectedView: { view: Schema.Literals(['running', 'waiting', 'all']) },
   OpenedThread: { threadId: Schema.String },
   RevealedCall: { callId: Schema.String },
 })
 
 /** The tab each thread's card shows, kept for the page's life like its answer. */
-const viewByThread = new Map<string, 'running' | 'all'>()
+type CardView = 'running' | 'waiting' | 'all'
 
-const firstView = (rows: ReadonlyArray<ThreadSubagent>) => (rows.every(row => row.mark !== 'running') ? 'all' : 'running')
+const viewByThread = new Map<string, CardView>()
+
+/** What the card's first read shows: what works, else what waits, else everything. */
+const firstView = (split: { readonly running: ReadonlyArray<ThreadSubagent>; readonly waiting: ReadonlyArray<ThreadSubagent> }): CardView =>
+  split.running.length > 0 ? 'running' : split.waiting.length > 0 ? 'waiting' : 'all'
+
+/** The live rows split by the one rule: what really works, and what is parked and only waits. */
+const splitOf = (rows: ReadonlyArray<ThreadSubagent>) => {
+  const live = rows.filter(row => row.mark === 'running')
+  return { running: live.filter(row => !waitsOnly(row)), waiting: live.filter(row => waitsOnly(row)) }
+}
 
 export class RecallCard extends Command.Service<RecallCard>()('subagents-card/Recall', { args: {}, success: SubagentsCardMessage }) {
   /** The answer the page's one subagents source holds for the thread, drawn until the card's own read answers. */
@@ -138,19 +153,19 @@ const Model = Schema.Struct({
   more: Schema.Number,
   pressed: Schema.Number,
   /** The tab shown; `''` until the first answer picks it. */
-  view: Schema.Literals(['', 'running', 'all']),
+  view: Schema.Literals(['', 'running', 'waiting', 'all']),
 })
 
 /**
  * The tab the card keeps: the one already shown, else the one picked earlier for the thread, else the first answer with
  * rows decides (an empty answer decides nothing).
  */
-const viewOf = (shown: '' | 'running' | 'all', threadId: string, rows: ReadonlyArray<ThreadSubagent>): '' | 'running' | 'all' => {
+const viewOf = (shown: '' | CardView, threadId: string, rows: ReadonlyArray<ThreadSubagent>): '' | CardView => {
   if (shown !== '') return shown
   const earlier = viewByThread.get(threadId)
   if (earlier !== undefined) return earlier
   if (rows.length === 0) return ''
-  const picked = firstView(rows)
+  const picked = firstView(splitOf(rows))
   viewByThread.set(threadId, picked)
   return picked
 }
@@ -177,6 +192,7 @@ export const SubagentsCardNoDeps = Def.make({
     RevealedCall: ($, { callId }) => $.emit(IslandEvents.RunCommand({ command: 'timeline.tool.reveal', input: { callId } })),
   },
   subscriptions: ({ model }) => {
+    // A live row's elapsed time runs, a waiting one's too: the tick follows every live row, not only the working ones.
     const running = model.rows.some(row => row.mark === 'running')
     return [
       Subscription.make('rows', cardReads),
@@ -186,9 +202,9 @@ export const SubagentsCardNoDeps = Def.make({
     ]
   },
   view: (h, model) => {
-    const active = model.rows.filter(row => row.mark === 'running')
+    const split = splitOf(model.rows)
     const view = model.view === '' ? 'running' : model.view
-    const listed = view === 'running' ? active : model.rows
+    const listed = view === 'running' ? split.running : view === 'waiting' ? split.waiting : model.rows
     const drawn = model.shown + model.pressed * model.more
     const onOpen = (row: ThreadSubagent) =>
       row.threadId !== null
@@ -199,7 +215,8 @@ export const SubagentsCardNoDeps = Def.make({
     return h.div
       .class(styles.card)
       .attr('data-part', 'subagents-card')
-      .attr('data-subagents-active', String(active.length))
+      .attr('data-subagents-active', String(split.running.length + split.waiting.length))
+      .attr('data-subagents-waiting', String(split.waiting.length))
       .attr('data-subagents-finished', String(model.finished))
       .children(
         model.rows.length > 0 &&
@@ -208,10 +225,16 @@ export const SubagentsCardNoDeps = Def.make({
             label: 'Subagents',
             value: view,
             tabs: [
-              { value: 'running', label: 'Running', count: active.length },
-              { value: 'all', label: 'All', count: active.length + model.finished, failed: model.rows.filter(row => row.mark === 'failed').length },
+              { value: 'running', label: 'Running', count: split.running.length },
+              { value: 'waiting', label: 'Waiting', count: split.waiting.length },
+              {
+                value: 'all',
+                label: 'All',
+                count: split.running.length + split.waiting.length + model.finished,
+                failed: model.rows.filter(row => row.mark === 'failed').length,
+              },
             ],
-            onSelect: value => SubagentsCardMessage.SelectedView({ view: value === 'all' ? 'all' : 'running' }),
+            onSelect: value => SubagentsCardMessage.SelectedView({ view: value === 'all' ? 'all' : value === 'waiting' ? 'waiting' : 'running' }),
             body: [
               listed.length > 0 && SubagentList(h, { rows: listed.slice(0, drawn), now: model.now, onOpen, label: 'Subagents', stacked: true }),
               listed.length > drawn &&

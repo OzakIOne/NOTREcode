@@ -553,6 +553,8 @@ const failed = {
     overflowWrap: 'anywhere',
     '&[data-tone="warning"]': { backgroundColor: 'warning-subtle' },
     '&[data-tone="danger"]': { backgroundColor: 'danger-subtle' },
+    // In a tight pane Retry goes under the words, which would otherwise wrap into a narrow column.
+    paneTight: { flexWrap: 'wrap' },
   }),
   /** Level with the title's first line, also when the words wrap. */
   icon: css.class({
@@ -563,10 +565,10 @@ const failed = {
     '&[data-tone="warning"]': { color: 'warning-ink' },
     '&[data-tone="danger"]': { color: 'danger-ink' },
   }),
-  words: css.class({ display: 'grid', gap: 0.25, flex: 1, minWidth: 0 }),
+  words: css.class({ display: 'grid', gap: 0.25, flex: 1, minWidth: 0, paneTight: { flexBasis: 'calc(100% - 32px)' } }),
   title: css.class({ margin: 0, fontWeight: 'medium', color: 'fg' }),
   reason: css.class({ margin: 0, color: 'fg-muted' }),
-  retry: css.class({ flex: 'none', phone: { minHeight: '44px', minWidth: '44px' } }),
+  retry: css.class({ flex: 'none', paneTight: { marginInlineStart: '28px' }, phone: { minHeight: '44px', minWidth: '44px' } }),
 }
 
 /**
@@ -584,7 +586,7 @@ export class PanelParts {
           .class(panelClasses.heading)
           .children(
             h.div
-              .class(options.leadingPhoneOnly === true ? panelClasses.titleRowLed : panelClasses.titleRow)
+              .class(options.leading !== undefined && options.leading.length > 0 ? panelClasses.titleRowLed : panelClasses.titleRow)
               .children(
                 !(options.leading === undefined || options.leading.length === 0) &&
                   h.span.class(options.leadingPhoneOnly === true ? panelClasses.leadingPhone : panelClasses.leading).children(options.leading),

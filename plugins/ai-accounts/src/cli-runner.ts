@@ -1,4 +1,5 @@
 import { type WireError } from '@notrecode/kernel/errors'
+import { Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { Deferred, Duration, Effect, Fiber, Option, PlatformError, Queue, Record, Ref, Schema, Stream } from 'effect'
 import { ChildProcess, type ChildProcessSpawner } from 'effect/process'
@@ -301,6 +302,7 @@ const fleetStatus = (workerId: string, call: CliCall): Effect.Effect<CliOutput, 
     const reply = yield* kernel
       .invokeEncoded('fleet.run', { command, workerId, placement: 'remote', timeoutMs: Duration.toMillis(Duration.fromInputUnsafe(call.timeout)) })
       .pipe(
+        Participants.asPartOf('ai-accounts'),
         Effect.mapError(
           error =>
             new CliUnavailable({

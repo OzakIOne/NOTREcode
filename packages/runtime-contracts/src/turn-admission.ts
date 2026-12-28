@@ -23,3 +23,23 @@ export const agentTurnAdmits = defineOperation({
     }),
   }),
 })
+
+/**
+ * Whose turn a thread's agent is in: the person the running turn was started for, else the one of the thread's newest
+ * turn, because a command-line agent's session goes on in the background after its turn. `NoTurn` says the thread never
+ * had one; `Unknown` that there is one whose person cannot be read, which no caller may take for the owner.
+ */
+export const agentTurnPerson = defineOperation({
+  id: 'agent.turn.person',
+  kind: 'query',
+  seam: true,
+  version: '1',
+  description:
+    'The person a thread’s turn runs for. Internal: the MCP server asks it for a call from a command-line agent, so the call acts for the person whose turn it serves; the agent loop answers it.',
+  input: Schema.Struct({ threadId: Schema.String }),
+  output: Schema.Union([
+    Schema.Struct({ _tag: Schema.Literal('Person'), person: ParticipantSchema }),
+    Schema.Struct({ _tag: Schema.Literal('NoTurn') }),
+    Schema.Struct({ _tag: Schema.Literal('Unknown') }),
+  ]),
+})

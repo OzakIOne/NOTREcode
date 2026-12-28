@@ -1,8 +1,8 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Host } from '@notrecode/host'
-import { Deferred, Effect, Fiber, FileSystem, Option, Path, Ref, Schedule, Stream } from 'effect'
-import { ChildProcessSpawner } from 'effect/process'
+import { Deferred, Effect, Fiber, FileSystem, Logger, Option, Path, Ref, Schedule, Stream } from 'effect'
+import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { agentRun } from '@notrecode/agent-loop'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { runsApprove, runsCancel, runsGet, runsRecover, runsWatch } from '@notrecode/runs'
@@ -178,6 +178,125 @@ describe('keeper', () => {
         assert.isFalse(yield* fs.exists(turn.marker), 'attached but never launched: the CLI never ran')
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // A keeper starts as a node process from source: seconds on a loaded machine.
+    40_000,
+  )
+
+  it.live(
+    'attaching to the record of a keeper that died before the connection stops its orphaned CLI',
+    () =>
+      Effect.gen(function* () {
+        const host = yield* Host
+        const turn = yield* fakeTurn({
+          attachTimeoutMs: 10_000,
+          session: { idleMs: 60_000, backgroundPinMs: 60_000, unansweredMs: 60_000 },
+          script: 'echo up; while :; do sleep 1; done',
+        })
+        const cli = yield* Deferred.make<number>()
+        // The first server reads its turn's line and leaves: the warm keeper and its CLI run on.
+        yield* KeeperClient.attach({
+          record: turn.record,
+          authorize: Effect.void,
+          launch: { input: null, end: false },
+          onAttached: handle => Deferred.succeed(cli, handle.childPid ?? 0).pipe(Effect.asVoid),
+          onLine: () => Effect.void,
+          until: text => Effect.succeed(text.includes('up')),
+        }).pipe(Effect.scoped)
+        const childPid = yield* Deferred.await(cli)
+        assert.isAbove(childPid, 1, 'the keeper started its CLI')
+        yield* Effect.addFinalizer(() => host.signalGroup({ pid: childPid, signal: 'SIGKILL' }).pipe(Effect.ignore))
+        const record = Option.getOrThrow(
+          yield* KeeperClient.find({ home: turn.home, runId: 'run-keeper-test' }).pipe(
+            Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: found => Option.exists(found, each => each.childPid === childPid) }),
+            Effect.timeout('10 seconds'),
+          ),
+        )
+        // The keeper dies with no connection attached: the CLI has no owner left to stop it.
+        yield* host.signal({ pid: record.pid, signal: 'SIGKILL' })
+        yield* exited(record.pid)
+        assert.isTrue(yield* host.isAlive(childPid), 'the CLI ran on after its keeper was killed')
+        // A server that finds only the dead keeper's record stops the CLI it named.
+        yield* KeeperClient.attach({
+          record,
+          authorize: Effect.void,
+          launch: { input: null, end: false },
+          onAttached: () => Effect.void,
+          onLine: () => Effect.void,
+        }).pipe(Effect.scoped, Effect.ignore)
+        yield* exited(childPid)
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    // A keeper starts as a node process from source: seconds on a loaded machine.
+    40_000,
+  )
+
+  it.live(
+    'the record of a dead keeper naming a process that started after it was written stops nothing',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const host = yield* Host
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'keeper-reused-pid-' })
+        const keepers = path.join(home, 'agent-runtimes', 'keepers')
+        yield* fs.makeDirectory(keepers, { recursive: true })
+        const runId = 'run-reused-pid'
+        const child = yield* ChildProcess.make('sleep', ['120'], { detached: true, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
+        yield* Effect.addFinalizer(() => host.signalGroup({ pid: child.pid, signal: 'SIGKILL' }).pipe(Effect.ignore))
+        const recordPath = KeeperClient.recordOf({ path, home, runId })
+        yield* fs.writeFileString(
+          recordPath,
+          JSON.stringify({
+            runId,
+            pid: 9_999_999,
+            port: 1,
+            token: 'token',
+            childPid: child.pid,
+            owner: { home, pid: host.pid },
+            account: null,
+          }),
+        )
+        const written = 1_700_000_000
+        yield* fs.utimes(recordPath, written, written)
+        const stopped = yield* KeeperClient.stopOrphaned({ home, runId })
+        assert.isFalse(stopped, 'a pid that started long after the record was written is not its CLI')
+        assert.isTrue(yield* host.isAlive(child.pid), 'the program that holds the reused pid still runs')
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    40_000,
+  )
+
+  it.live(
+    'the record of a dead keeper naming a pid that no longer exists stops nothing and logs nothing',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const host = yield* Host
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'keeper-gone-pid-' })
+        const keepers = path.join(home, 'agent-runtimes', 'keepers')
+        yield* fs.makeDirectory(keepers, { recursive: true })
+        const runId = 'run-gone-pid'
+        // A process that has ended: its pid is free again, so the record names a pid that no longer exists.
+        const ended = yield* ChildProcess.make('true', [], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
+        yield* ended.exitCode
+        yield* fs.writeFileString(
+          KeeperClient.recordOf({ path, home, runId }),
+          JSON.stringify({
+            runId,
+            pid: 9_999_999,
+            port: 1,
+            token: 'token',
+            childPid: ended.pid,
+            owner: { home, pid: host.pid },
+            account: null,
+          }),
+        )
+        const logged: Array<unknown> = []
+        const logger = Logger.make<unknown, void>(options => {
+          logged.push(options.message)
+        })
+        const stopped = yield* KeeperClient.stopOrphaned({ home, runId }).pipe(Effect.provide(Logger.layer([logger], { mergeWithExisting: false })))
+        assert.isFalse(stopped, 'a pid that no longer exists is not a CLI to stop')
+        assert.deepStrictEqual(logged, [], 'nothing is logged for a pid that no longer exists')
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     40_000,
   )
 

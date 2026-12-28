@@ -72,3 +72,53 @@ Not changed: threads shared by another server are matched by the whole query as 
 ## Why no index of tool output
 
 Measured on 2026-12-24 on a copy with 17.7 days of history: a word index of the results alone is 60 to 134 MB, and grows by about 16 MB a day at 1,000 characters a result. Reading without an index took 10.1 s the first time and 1.7 s after on the longest thread, 0.9 and 0.3 s at most on 99 of 100 threads (Python, loaded host). The orchestrator decided against the index the same day.
+
+## The find bar asks the server
+
+Owner ask `kk1a4s0z` (2026-12-28): "searching a word just goes "searching..." for ages on long thread and makes the scrollbar grow more and more so i guess its
+going to read & load the whole thread -> not ok … we need to improve that with a different & much faster strategy".
+
+- [x] Find in thread asks the server; the page loads only what stands around the chosen match (ask kk1a4s0z). In a real browser, desktop and phone: first match after 0.4 s, the scrollbar the same height while typing and counting, one page read for the jump (run `6b35dc35b44e4a04`). ^fndsrv28
+
+Measured on emi (12 cores, shared with other runs) on a scratch thread of 100,000 messages, 40,000 with text (21 MB), run `a790cd78750156e5`:
+
+| Way to find any part of a word | Time to the whole answer | Longest hold |
+|---|---|---|
+| Today: the page reads every page of 80 | 1,250 calls, 75.5 MB, 3.5 s in the server alone (no network, no drawing) | 8 ms |
+| `threads.search` | 13 to 28 ms for a rare whole word; part of a word ("destneed") finds nothing after 1.0 to 1.4 s | 58 ms |
+| The index's word list, then its words | 143 to 207 ms for the word list alone, which holds the words of every thread; nothing for `=>` | 34 ms |
+| The thread's stored text, 500 at a time, newest first | 3 to 7 ms for a common word (stops at 500 messages), 60 to 165 ms for a rare or absent one | 26 ms |
+
+Decision: a new read, `messages.find`, beside `threads.search`, over the text `thread_search_entries` already holds. No new index. `threads.search` ranks messages by
+words; the bar counts occurrences of any part of a word in order, so one operation would have two meanings for `query`, `limit` and `matches`. They share the store
+reads and the tool-call walk.
+
+One question reads a slice: 10,000 messages with text at most, and for tool calls 30 MB or 500 ms. The answer says where it stopped. For messages the bar asks the
+next slice by itself, to the start of the thread or 500 matches, and says that it is still counting; a new letter, Escape or closing the bar stops the rest (the
+coordinator, 2026-12-28; the owner may veto). For tool calls it goes further back only when the reader presses. So the bar asks about messages and tool calls in two
+separate questions. Only the places and counts of matches go to the page, never the older messages. Target: first answer under 100 ms of server time, under 50 kB, no
+hold over 50 ms; a jump is one page.
+
+Built and measured on the same thread (runs `dcccd024cdff28aa` and `e7aa9d92bc9cb1ca`): the first answer about messages is one call of 3 to 92 ms and 16 kB at most,
+the whole thread four calls and 208 to 371 ms; tool calls answer first after 1 to 504 ms. Neither run held the server longer than 34 ms. One earlier run on a
+busy m1 held it 61 to 112 ms for one question, where the old way held it 104 ms as well. Table: verification/bench/thread-search.
+
+The contract (`plugins/threads/src/contracts.ts`):
+
+- Input: `thread`, `query` (1 to 500 characters), `kinds` (`user`, `agent`, `tools`; not empty), `before?` (seq: only older messages, to go on from `searchedTo`),
+  `after?` (seq: only newer messages, for what arrived since).
+- Output: `found`, newest first: `{ id, seq, callId, count }`, `callId` `''` for the message's own text, `count` its occurrences; `newest`, the newest seq of the thread
+  when it was searched (0 for an empty thread); `searchedTo`, `null` when everything asked for was searched, else the seq from which `before` goes on;
+  `toolsHidden`, true when the caller asked for `tools` and may not read them.
+- An answer ends once it holds 500 occurrences; the message that passes 500 is whole, so a count is never cut inside a message.
+- With text and tools both asked for, `searchedTo` is the newer of the two stops, and `found` holds nothing older than it.
+- Matching is that of `FindInThread`: trimmed, case-insensitive, not overlapping; both sides count with the same function.
+
+### Closing the find bar
+
+Decided 2026-12-28 (the coordinator's decision, the owner may veto). It replaces "closing puts the reader back". Closing with a
+match current closes the bar only: the window stays around the match, `following` is not switched on, and the way back to the
+newest message stays offered while `later` is set. With no match current (nothing found, or the field emptied) and a bar that
+moved the reader, closing puts them back at the saved place. A page still loading around the match lands on it with the bar
+closed. Pages loaded for the search are let go by the normal bounded trim once the bar is closed, without moving the row the
+reader is looking at.

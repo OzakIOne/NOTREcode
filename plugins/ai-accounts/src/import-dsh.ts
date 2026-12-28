@@ -362,16 +362,14 @@ const importAccounts = Effect.fn('dsh accounts import')(function* (options: Impo
         if (placement.provider !== null) input.provider = placement.provider
         input.secret = placement.secret
       }
-      const added = yield* kernel
-        .invokeEncoded('accounts.add', input)
-        .pipe(
-          Effect.mapError(error =>
-            failed(
-              `accounts.add refused the row ${each.row.instanceId}: ${error.message}`,
-              'Read the message, fix that row (or the id it derives from), then re-run; the accounts this run already created stay.',
-            ),
+      const added = yield* Participants.asPartOf('ai-accounts')(kernel.invokeEncoded('accounts.add', input)).pipe(
+        Effect.mapError(error =>
+          failed(
+            `accounts.add refused the row ${each.row.instanceId}: ${error.message}`,
+            'Read the message, fix that row (or the id it derives from), then re-run; the accounts this run already created stay.',
           ),
-        )
+        ),
+      )
       const account = yield* Schema.decodeUnknownEffect(Account)(added).pipe(
         Effect.mapError(() => failed('accounts.add answered in an unknown shape', 'Update notrecode: dsh-compat and ai-accounts disagree.')),
       )

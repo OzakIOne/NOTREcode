@@ -1,5 +1,5 @@
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { Participants, CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { Clock, Effect, Layer, Option, Schema } from 'effect'
@@ -159,7 +159,9 @@ export const federatedMaintenanceContributions = [
       Effect.gen(function* () {
         yield* requireGranted({ providers: input.providers })
         const kernel = yield* Kernel
-        const answer = yield* kernel.invokeEncoded('harness.update', input).pipe(Effect.mapError(error => asPeerFacing('harness.update', error)))
+        const answer = yield* Participants.asPartOf('ai-accounts')(kernel.invokeEncoded('harness.update', input)).pipe(
+          Effect.mapError(error => asPeerFacing('harness.update', error)),
+        )
         return yield* Schema.decodeUnknownEffect(HarnessUpdateReport)(answer).pipe(
           Effect.mapError(
             () =>

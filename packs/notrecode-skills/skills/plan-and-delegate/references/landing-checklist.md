@@ -44,7 +44,7 @@ Run each from the repo root and require exit 0:
 3. A change to config, plugins or the CLI also runs `apps/cli/test/remote-*.test.ts` and
    `apps/cli/test/render-parity*.test.ts`: the render baselines drift on main within the hour otherwise.
 4. A lint cap was never raised to pass; no helper commit edits a size budget: the landing script
-   ([tooling/land-line](../../../../tooling/land-line/README.md)) sets each from the integrated build, with its measured
+   ([tooling/land-line](../../../../../tooling/land-line/README.md)) sets each from the integrated build, with its measured
    numbers in a `Budget-Raise:` trailer.
 5. The lander's verdict came in under 3 minutes (`gate …` in the VERDICT line). A slower one names its step; a
    selection the record refused (`FULL on the Linux CI host`) is the exception, not the rule. A new test that reads the tree

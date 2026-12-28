@@ -120,6 +120,13 @@ const threadOf = (records: ReadonlyArray<ReplayRecord>): { readonly threadId: st
   return undefined
 }
 
+/**
+ * The view's commands that only a page carries out: a playback runs the view without a DOM. They are left out, and the
+ * answers only a page makes are not witnessed either, so an archive recorded with a page still plays.
+ */
+const pageCommands = new Set(['LandOnNewest', 'MeasureWindow'])
+const pageAnswers = new Set(['LandedOnNewest', 'MeasuredWindow'])
+
 /** A recorded frame is not part of the pilot: the shell's render boundary is not instrumented yet. */
 const isUnsupported = (record: ReplayRecord): boolean => record.kind === 'render'
 
@@ -150,7 +157,8 @@ const play = Effect.fn('web play')(function* (input: {
 }): Effect.fn.Return<ReplayRun, ReplayViewDivergence, Scope.Scope> {
   const until = input.until
   const records = input.records.filter(record => record.seq <= until)
-  const witnesses = records.filter(record => record.kind === 'witness')
+  // A page answer never comes from a playback (`pageCommands`), so an archive recorded with a page still plays.
+  const witnesses = records.filter(record => record.kind === 'witness').filter(record => !pageAnswers.has(record.message))
   const connection: ReplayConnectionInterface = (yield* replayConnection({
     records,
     participant: input.participant,
@@ -167,7 +175,7 @@ const play = Effect.fn('web play')(function* (input: {
   /** Runs a Command the way the page would: under the replay's kernel, clock and seeded Random. */
   const under = (command: ThreadViewStep['commands'][number]): Effect.Effect<ReadonlyArray<ViewMessage>> => {
     const work =
-      command._tag === 'Interrupt'
+      command._tag === 'Interrupt' || (command._tag === 'Effect' && pageCommands.has(command.name))
         ? Effect.succeed([])
         : command._tag === 'Effect'
           ? Effect.map(command.effect, message => [message])
@@ -175,6 +183,8 @@ const play = Effect.fn('web play')(function* (input: {
     return VirtualTime.with({ clock, seed: input.manifest.seed, effect: Effect.provide(work, services) })
   }
 
+  // The find bar's code loads before the first message: a recorded Find message is applied by the code the page loads for it.
+  yield* ThreadViewPart.loadFind
   let model = Recording.open(ThreadViewPart.init().model, input.thread.threadId, input.thread.title, undefined)
   const produced: Array<string> = []
   const markers: Array<ReplayMarker> = []

@@ -58,7 +58,7 @@ const program = Effect.gen(function* () {
 
 ## Tests
 
-`test/discovery.test.ts` (real temp directory trees, through the kernel): nesting order and scopes, workspace detection, symlink dedupe, input errors, imports with cycles, code spans and missing files, depth limit, external-import policy, `applyTo` filtering and `list` statuses, cache hit, edit invalidation, the racy same-size edit, and file creation/deletion. `test/import-trust.test.ts`: `externalImports: 'trusted'` against a served `trust.status` — untrusted, changed and unreadable verdicts skip the outside import with `notre trust grant` as the recovery, a trusted project loads it, global documents are unaffected, and the trust floor is read once per discovery and never when no import leaves the workspace. `test/parsing.test.ts`: glob anchoring, import extraction, frontmatter decoding. `test/environment.test.ts`: the environment block off by default (the same documents, byte for byte), the exact five lines when on, the same bytes on a second turn, one line changed by a changed effort, a fact nobody knows left out, and no account name, address or secret in it.
+`pnpm exec vitest run plugins/instructions/test`
 
 ## Open
 

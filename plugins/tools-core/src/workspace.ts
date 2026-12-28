@@ -1,4 +1,4 @@
-import { callerRootedAtOwner } from '@notrecode/kernel/invocation'
+import { callerRootedAtOwner, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { invoke } from '@notrecode/kernel/kernel-service'
 import { Config, Context, Effect, FileSystem, Layer, Option, Path, type PlatformError } from 'effect'
 import { FsFailure, PathOutsideWorkspace, workspaceReadRoots, workspaceRoot } from './contracts.ts'
@@ -11,6 +11,20 @@ import { isNotFound, toFsFailure } from './fs-errors.ts'
  */
 export class Workspace extends Context.Service<Workspace, { readonly root: string | null }>()('notrecode/tools-core/Workspace') {
   static readonly layer = (root: string | null): Layer.Layer<Workspace> => Layer.succeed(Workspace, { root })
+
+  /**
+   * Resolves in the thread a client names. A call that names `thread` and carries no thread of its own (the web page)
+   * resolves in that thread's workspace; an agent's call keeps its own, so `thread` never widens what it reaches. Only
+   * the resolution moves: receipts stay the caller's, so a page read never lets the thread's agent write blind.
+   */
+  static readonly clientResolver =
+    (resolve: Resolver) =>
+    (input: string, thread: string | undefined, access: Access = 'write', locate = false) =>
+      Effect.gen(function* () {
+        const invocation = yield* CurrentInvocation
+        if (thread === undefined || invocation.scope.thread !== undefined) return yield* resolve(input, access, locate)
+        return yield* resolve(input, access, locate).pipe(withInvocation({ ...invocation, scope: { ...invocation.scope, thread } }))
+      })
 }
 
 export interface Resolved {

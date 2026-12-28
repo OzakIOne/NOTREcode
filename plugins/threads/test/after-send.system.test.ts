@@ -179,7 +179,10 @@ describe('web: what a thread does after a send', () => {
           const gates = yield* fs.makeTempDirectoryScoped({ prefix: 'after-send-' })
           const gateOf = (scene: (typeof scenes)[number]) => path.join(gates, `${scene.setting}-${scene.place}`)
           const holds = (gate: string) => [
-            { name: 'shell_run', params: { command: `while [ ! -e ${gate} ]; do sleep 0.05; done`, description: 'Run the test suite' } },
+            {
+              name: 'shell_run',
+              params: { command: `while [ ! -e ${gate} ] && [ -d ${path.dirname(gate)} ]; do sleep 0.05; done`, description: 'Run the test suite' },
+            },
           ]
           const script = scenes.flatMap(scene => [
             // The steer ends this command; the next one holds the turn halfway through its answer until the test read the page.
@@ -261,6 +264,39 @@ describe('web: what a thread does after a send', () => {
         }).pipe(Effect.scoped),
       // Boots the dev server and Chromium once, then runs ten turns over five threads of 400 messages.
       240_000,
+    )
+
+    it.effect(
+      'goes to a message sent before the page hears of the scroll that led away from the newest one',
+      () =>
+        Effect.gen(function* () {
+          const { openAt, pageErrors, invoke } = yield* openSession(JSON.stringify(viewports.map(({ name }) => ({ text: [`Answer on ${name}`] }))), {
+            artifacts,
+          })
+          yield* invoke('config.set', { key: 'web.afterSend', value: 'go' })
+          for (const viewport of viewports) {
+            const { id } = Schema.decodeUnknownSync(Imported)(yield* invoke('threads.import', { document: exported(viewport.name), asNew: true }))
+            const page = yield* openAt(viewport, `/?panel=p1&view=thread&thread=${encodeURIComponent(id)}`)
+            yield* seeVisible(page, row(rows), 20_000)
+            yield* fill(page, '#message-draft', 'Sent right after a scroll')
+            // One task: the browser tells of a scroll in its next frame, so the press comes first. A busy page gives the same order.
+            const from = yield* Effect.promise(() =>
+              page.evaluate(() => {
+                const box = document.querySelector('[id^="thread-scroll"]')
+                box?.scrollBy({ top: -700, behavior: 'instant' })
+                document.querySelector('#message-draft')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+                return box?.scrollTop ?? 0
+              }),
+            )
+            assert.isBelow(from, -600, 'the reader is above the newest message')
+            yield* seeVisible(page, `#messages [data-message-id]:has-text("Answer on ${viewport.name}")`, 20_000)
+            assert.isTrue(yield* reachesEnd(page), `${viewport.name}: the send goes to the message`)
+            yield* Effect.promise(() => page.close())
+          }
+          assert.deepStrictEqual(pageErrors, [], 'no page errors')
+        }).pipe(Effect.scoped),
+      // Boots the dev server and Chromium once, then opens a 400-message thread twice.
+      120_000,
     )
   })
 })

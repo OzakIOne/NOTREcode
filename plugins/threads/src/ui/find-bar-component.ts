@@ -1,7 +1,8 @@
 import { Component, Mount, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
-import { FindInThread, FindKind } from '@notrecode/threads/find-in-thread'
+import { FindInThread } from '@notrecode/threads/find-in-thread'
+import { FindKind } from '@notrecode/threads/find-kinds'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { classes } from '@notrecode/web-plugin/design'
 import type { MarkOwner } from '@notrecode/web-plugin/find-marks'
@@ -29,6 +30,14 @@ const FindBarProps = Schema.Struct({
   count: Schema.Int,
   truncated: Schema.Boolean,
   loading: Schema.Boolean,
+  /** The tool calls have older messages not searched yet: the bar says so and offers to go on. */
+  toolsMore: Schema.Boolean,
+  /** The caller asked for tool calls and may not read them. */
+  toolsHidden: Schema.Boolean,
+  /** Why the last request failed; `''` when none. */
+  error: Schema.String,
+  /** Bumps on each jump, so the current word is brought into view once per jump. */
+  jumps: Schema.Int,
   /** The match whose words are marked; null without one, and for a match inside a tool call. */
   match: Schema.NullOr(Schema.Struct({ messageId: Schema.String, occurrence: Schema.Int })),
   /** Moves when more rows are drawn, so the marks are painted again. */
@@ -37,8 +46,20 @@ const FindBarProps = Schema.Struct({
 
 const Direction = Schema.Literals(['older', 'newer'])
 const Scope = Schema.Literals(['all', 'user', 'agent', 'tools'])
-const FindBarMessage = UiSchema.TaggedEnum({ Closed: {}, Typed: { value: Schema.String }, Stepped: { direction: Direction }, Scoped: { kind: Scope } })
-const FindBarEvents = UiSchema.TaggedEnum({ Closed: {}, Typed: { value: Schema.String }, Stepped: { direction: Direction }, Scoped: { kind: Scope } })
+const FindBarMessage = UiSchema.TaggedEnum({
+  Closed: {},
+  Typed: { value: Schema.String },
+  Stepped: { direction: Direction },
+  Scoped: { kind: Scope },
+  Asked: { what: Schema.Literals(['tools', 'retry']) },
+})
+const FindBarEvents = UiSchema.TaggedEnum({
+  Closed: {},
+  Typed: { value: Schema.String },
+  Stepped: { direction: Direction },
+  Scoped: { kind: Scope },
+  Asked: { what: Schema.Literals(['tools', 'retry']) },
+})
 
 const styles = {
   /** The docked row under the thread's header: the bar sits at its end at 1280, across the pane at 390. */
@@ -94,6 +115,40 @@ const styles = {
     textAlign: 'right',
     whiteSpace: 'nowrap',
   }),
+  /** A still accent dot: the bar is counting, beside the count it already holds. */
+  searching: css.class({ flex: 'none', width: '6px', height: '6px', borderRadius: 'sm', backgroundColor: 'accent' }),
+  /** The plain line under the scopes: what the server left unsearched, or why a request failed, and one way on. */
+  note: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    gap: 0.5,
+    minWidth: 0,
+    paddingInlineStart: '26px',
+    color: 'fg-muted',
+    fontSize: 'xs',
+    phone: { paddingInlineStart: '8px' },
+  }),
+  noteText: css.class({ flex: 1, minWidth: 0 }),
+  noteButton: css.class({
+    display: 'inline-flex',
+    flex: 'none',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: '22px',
+    paddingInline: 1,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    color: 'fg',
+    fontSize: 'xs',
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+    _hover: { backgroundColor: 'bg-hover' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    phone: { minWidth: '44px', minHeight: '44px', paddingInline: 1.5 },
+  }),
   button: css.class({ display: 'inline-flex', flex: 'none', alignItems: 'center', justifyContent: 'center', phone: { minWidth: '44px', minHeight: '44px' } }),
   flip: css.class({ transform: 'rotate(180deg)' }),
   /** DSH's All / User / Agent / Tools scope: a quiet chip per kind, the searched ones filled and bold. */
@@ -147,7 +202,7 @@ const findOwnerOf = (panel: string): MarkOwner => {
  */
 const FindMarks = Mount.make(
   'ThreadFindMarks',
-  { args: { root: Schema.String, query: Schema.String, messageId: Schema.String, occurrence: Schema.Int } },
+  { args: { root: Schema.String, query: Schema.String, messageId: Schema.String, occurrence: Schema.Int, revealKey: Schema.Int } },
   (_node: Element, args) =>
     Effect.gen(function* () {
       const { FindMarks: marks } = yield* pageCode(() => import('@notrecode/web-plugin/find-marks'))
@@ -155,7 +210,18 @@ const FindMarks = Mount.make(
       if (root === null) return Component.noop
       const owner = findOwnerOf(args.root)
       for (let attempt = 0; attempt < 40; attempt += 1) {
-        if (marks.paint({ root, owner, query: args.query, messageId: args.messageId, occurrence: args.occurrence })) break
+        if (
+          marks.paint({
+            root,
+            owner,
+            query: args.query,
+            messageId: args.messageId,
+            occurrence: args.occurrence,
+            reveal: true,
+            revealKey: args.revealKey,
+          })
+        )
+          break
         yield* Effect.sleep(Duration.millis(50))
       }
 
@@ -182,6 +248,7 @@ export const FindBar = FindBarDef.make({
     Typed: ($, { value }) => $.emit(FindBarEvents.Typed({ value })),
     Stepped: ($, { direction }) => $.emit(FindBarEvents.Stepped({ direction })),
     Scoped: ($, { kind }) => $.emit(FindBarEvents.Scoped({ kind })),
+    Asked: ($, { what }) => $.emit(FindBarEvents.Asked({ what })),
   },
   view: h => {
     const props = h.props
@@ -190,11 +257,26 @@ export const FindBar = FindBarDef.make({
         .key('find-cleared')
         .class(styles.cleared)
         .onMount(FindCleared({ root: props.root }))
-    const label = (() => {
-      if (props.query.trim() === '') return ''
-      if (props.loading) return 'Searching…'
-      if (props.count === 0) return 'No results'
-      return FindInThread.label({ index: props.index, count: props.count, truncated: props.truncated })
+    const label = FindInThread.resultLabel({
+      query: props.query,
+      index: props.index,
+      count: props.count,
+      truncated: props.truncated,
+      more: props.toolsMore,
+      searching: props.loading,
+      failed: props.error !== '',
+    })
+    const note = (() => {
+      if (props.query.trim() === '') return null
+      if (props.error !== '') return { text: `Search failed: ${props.error}`, action: 'retry' as const, button: 'Try again' }
+      if (props.toolsHidden) return { text: 'Tool calls are hidden from you', action: null, button: '' }
+      if (props.toolsMore)
+        return {
+          text: props.count === 0 ? 'No match in the tool calls searched yet' : 'Tool calls go further back',
+          action: 'tools' as const,
+          button: 'Search older tool calls',
+        }
+      return null
     })()
     const keyed = (payload: { readonly key: string; readonly shift: boolean; readonly composing: boolean }) => {
       if (payload.key === 'Escape') return FindBarMessage.Closed()
@@ -230,10 +312,12 @@ export const FindBar = FindBarDef.make({
                 .onMount(FindFocus({ opens: props.opens }))
                 .on('input', ({ value }) => FindBarMessage.Typed({ value }))
                 .on('keydown', keyed, { preventDefault: true }),
+              props.loading && h.span.attr('data-find-searching', '').attr('aria-hidden', 'true').class(styles.searching),
               h.span
                 .attr('id', props.countId)
                 .attr('role', 'status')
                 .attr('aria-live', 'polite')
+                .attr('aria-busy', props.loading ? 'true' : 'false')
                 .attr('data-find-count', '')
                 .class(styles.count)
                 .children(label),
@@ -290,11 +374,29 @@ export const FindBar = FindBarDef.make({
                     .children(text)
                 }),
               ),
+            note !== null &&
+              h.div
+                .attr('data-part', 'thread-find-note')
+                .class(styles.note)
+                .children(
+                  h.span.class(styles.noteText).children(note.text),
+                  ...(note.action === null
+                    ? []
+                    : [
+                        h.button
+                          .attr('type', 'button')
+                          .attr('data-find-more', note.action)
+                          .class(styles.noteButton)
+                          .disabled(props.loading)
+                          .on('click', FindBarMessage.Asked({ what: note.action }))
+                          .children(note.button),
+                      ]),
+                ),
             props.match !== null &&
               h.div
-                .key(`find-marks:${String(props.index)}:${props.drawn}`)
+                .key(`find-marks:${String(props.jumps)}:${String(props.index)}:${props.drawn}`)
                 .class(styles.cleared)
-                .onMount(FindMarks({ root: props.root, query: props.query, ...props.match })),
+                .onMount(FindMarks({ root: props.root, query: props.query, revealKey: props.jumps, ...props.match })),
           ),
       )
   },

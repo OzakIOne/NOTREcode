@@ -3,7 +3,7 @@ import { EventBus, type EventBusShape, EventTopic } from '@notrecode/events-bus/
 import { DecisionCallers } from '@notrecode/runtime-contracts/decision-advice'
 import { contribute } from '@notrecode/kernel/contribution'
 import { minIdPrefix, resolveIdPrefix } from '@notrecode/kernel/id-prefix'
-import { CallerGrant, CallerSession, type Invocation, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { Participants, CallerGrant, CallerSession, type Invocation, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { type KernelShape, Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -609,7 +609,9 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
           Effect.gen(function* () {
             const base = { threadId: thread }
             const selection = checkIds === undefined ? base : { ...base, checks: [...checkIds] }
-            const receipt = yield* kernel.invoke(checksRun, isolated === undefined ? selection : { ...selection, isolatedTimeoutChecks: [...isolated] })
+            const receipt = yield* Participants.asPartOf('integration-queue')(
+              kernel.invoke(checksRun, isolated === undefined ? selection : { ...selection, isolatedTimeoutChecks: [...isolated] }),
+            )
             const done = yield* kernel.invoke(checksDone, { threadId: thread })
 
             return { receipt, done }

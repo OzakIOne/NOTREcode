@@ -1,7 +1,7 @@
 import { contributeEach, type EachContribution } from '@notrecode/kernel/contribution'
 import { OperationDenied } from '@notrecode/kernel/errors'
 import { CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
-import type { Kernel } from '@notrecode/kernel/kernel-service'
+import { Kernel } from '@notrecode/kernel/kernel-service'
 import { redactedArguments, redactedResult } from '@notrecode/threads/contracts'
 import { Effect, Option, Schema, Stream } from 'effect'
 import { answering, narrowed, rest, type ThreadReadsOptions } from './thread-rows.ts'
@@ -25,7 +25,7 @@ const MailsInput = Schema.StructWithRest(
   Schema.Struct({ limit: Schema.optionalKey(Schema.Number), ids: Schema.optionalKey(Schema.Array(Schema.String)) }),
   rest,
 )
-const MailInput = Schema.StructWithRest(Schema.Struct({ id: Schema.String }), rest)
+const ById = Schema.StructWithRest(Schema.Struct({ id: Schema.String }), rest)
 const FilesInput = Schema.StructWithRest(
   Schema.Struct({ thread: Schema.optionalKey(Schema.String), limit: Schema.optionalKey(Schema.Number), cursor: Schema.optionalKey(Schema.String) }),
   rest,
@@ -42,8 +42,22 @@ const File = Schema.StructWithRest(
 )
 type File = typeof File.Type
 const Files = Schema.Struct({ artifacts: Schema.Array(File), next: OfThread, totalBytes: Schema.Number })
-const BacklogInput = Schema.StructWithRest(Schema.Struct({ thread: Schema.optionalKey(Schema.String) }), rest)
-const Backlog = Schema.StructWithRest(Schema.Struct({ items: Schema.Array(Schema.Unknown) }), rest)
+const BacklogInput = Schema.StructWithRest(Schema.Struct({ thread: Schema.optionalKey(Schema.String), limit: Schema.optionalKey(Schema.Number) }), rest)
+const ReadyInput = Schema.StructWithRest(Schema.Struct({ id: Schema.optionalKey(Schema.String), limit: Schema.optionalKey(Schema.Number) }), rest)
+const Ids = Schema.Array(ById)
+const TaskInput = Schema.StructWithRest(Schema.Struct({ task: Schema.String }), rest)
+const Item = Schema.StructWithRest(Schema.Struct({ id: Schema.String, project: OfThread }), rest)
+const Backlog = Schema.StructWithRest(Schema.Struct({ items: Schema.Array(Item) }), rest)
+const decodeBacklog = Schema.decodeUnknownEffect(Backlog)
+const decodeItem = Schema.decodeUnknownEffect(Schema.StructWithRest(Schema.Struct({ item: Item }), rest))
+const Projects = Schema.Struct({
+  projects: Schema.Array(
+    Schema.StructWithRest(
+      Schema.Struct({ path: Schema.String, addedAt: Schema.NullOr(Schema.Number), lastUsedAt: Schema.Number, threads: Schema.Number }),
+      rest,
+    ),
+  ),
+})
 const Placed = Schema.StructWithRest(Schema.Struct({ thread: OfThread, project: OfThread }), rest)
 const Drafts = Schema.Struct({ drafts: Schema.Array(Placed) })
 const Boards = Schema.Struct({ boards: Schema.Array(Placed) })
@@ -66,6 +80,7 @@ const limits = {
   drafts: { most: 200, usual: 50 },
   goals: { most: 200, usual: 50 },
   plans: { most: 100, usual: 20 },
+  items: 1000,
 }
 const cursorOf = ({ createdAt, id }: File) => `${createdAt}:${id}`
 
@@ -75,15 +90,19 @@ const cursorOf = ({ createdAt, id }: File) => `${createdAt}:${id}`
  * Selected by id: members depends on none of these plugins.
  */
 export const makeThreadLists = (options: ThreadReadsOptions): ReadonlyArray<EachContribution> => {
+  const projectsRead = (projects: ReadonlyArray<string | null>) =>
+    Effect.map(
+      Effect.filter([...new Set(projects)], project => options.readsProject(project)),
+      read => new Set(read),
+    )
   /** The rows the caller reads, each by its thread, or by its project when it has none. */
   const readable = <Row>(rows: ReadonlyArray<Row>, of: (row: Row) => { readonly thread: string | null; readonly project?: string | null }) =>
     Effect.gen(function* () {
       const places = rows.map(row => ({ row, ...of(row) }))
       const known = yield* options.readableIds([...new Set(places.flatMap(({ thread }) => thread ?? []))])
-      const projects = new Set(places.flatMap(({ thread, project = null }) => (thread === null ? [project] : [])))
-      const read = new Map(yield* Effect.forEach(projects, project => Effect.map(options.readsProject(project), reads => [project, reads] as const)))
+      const read = yield* projectsRead(places.flatMap(({ thread, project = null }) => (thread === null ? [project] : [])))
 
-      return places.flatMap(({ row, thread, project = null }) => ((thread === null ? read.get(project) === true : known.has(thread)) ? [row] : []))
+      return places.flatMap(({ row, thread, project = null }) => ((thread === null ? read.has(project) : known.has(thread)) ? [row] : []))
     })
   const reads = (thread: string) => Effect.map(options.readableIds([thread]), known => known.has(thread))
 
@@ -148,6 +167,58 @@ export const makeThreadLists = (options: ThreadReadsOptions): ReadonlyArray<Each
       }),
     })
 
+  /** Of these items, the ones the caller reads: the board is the installation's, and an item in a project follows that project. */
+  const itemsRead = Effect.fn('members read items')(function* (items: ReadonlyArray<typeof Item.Type>) {
+    if (!(yield* options.readsProject(null))) return new Set<string>()
+    const read = yield* projectsRead(items.map(({ project }) => project))
+
+    return new Set(items.flatMap(({ id, project }) => (project === null || read.has(project) ? [id] : [])))
+  })
+  const itemOf = (id: string) =>
+    Effect.gen(function* () {
+      const detail = yield* (yield* Kernel).invokeEncoded('backlog.get', { id }).pipe(Effect.flatMap(decodeItem))
+
+      return [detail.item]
+    }).pipe(
+      Effect.orElseSucceed(() => []),
+      options.asLookup,
+    )
+  /** The same for rows that name an item without its project. */
+  const readableItems = Effect.fn('members read item rows')(function* (rows: typeof Ids.Type) {
+    if (rows.length === 0) return rows
+    const { items } = yield* (yield* Kernel).invokeEncoded('backlog.list', { limit: limits.items }).pipe(
+      Effect.flatMap(decodeBacklog),
+      Effect.orElseSucceed(() => ({ items: [] })),
+      options.asLookup,
+    )
+    const listed = new Set(items.map(({ id }) => id))
+    const others = yield* Effect.forEach(
+      rows.filter(({ id }) => !listed.has(id)),
+      ({ id }) => itemOf(id),
+      { concurrency: 8 },
+    )
+    const read = yield* itemsRead([...items, ...others.flat()])
+
+    return rows.filter(({ id }) => read.has(id))
+  })
+  /** One item, for whoever reads it: to anybody else it does not exist. */
+  const oneItem = <I>(operation: string, input: Schema.Codec<I, unknown>, named: (asked: I) => { readonly id: string; readonly noun: string }) =>
+    answering(options, operation, input, Schema.Unknown, (run, asked) =>
+      Effect.gen(function* () {
+        const { id, noun } = named(asked)
+        if ((yield* itemsRead(yield* itemOf(id))).size > 0) return yield* run(asked)
+
+        return yield* hidden(operation, id, noun)
+      }),
+    )
+  const hidden = (operationId: string, id: string, noun: string) =>
+    new OperationDenied({
+      operationId,
+      reason: `there is no ${noun} ${id} you may read`,
+      by: 'members/access',
+      hint: '`notre backlog list` shows the ones you do. An owner or admin of the organization can add you to it.',
+    })
+
   return [
     narrowed(
       options,
@@ -175,7 +246,7 @@ export const makeThreadLists = (options: ThreadReadsOptions): ReadonlyArray<Each
       asked => (asked.ids === undefined ? { ...asked, limit: limits.mails.most } : asked),
     ),
     // Which mail a short id names depends on who asks, so the answer itself is judged.
-    answering(options, 'agents.mail', MailInput, Mail, (run, asked) =>
+    answering(options, 'agents.mail', ById, Mail, (run, asked) =>
       Effect.gen(function* () {
         const mail = yield* run(asked)
         if ((yield* readableMails([mail])).length > 0) return mail
@@ -237,13 +308,40 @@ export const makeThreadLists = (options: ThreadReadsOptions): ReadonlyArray<Each
       }),
     ),
 
-    // The board is the installation's, not a thread's.
-    narrowed(options, 'backlog.list', BacklogInput, Backlog, (answer, { thread }) =>
-      Effect.gen(function* () {
-        const shows = (yield* options.readsProject(null)) && (thread === undefined || (yield* reads(thread)))
+    // The board is the installation's, not a thread's, and an item in a project is read with that project.
+    narrowed(
+      options,
+      'backlog.list',
+      BacklogInput,
+      Backlog,
+      (answer, { thread, limit = limits.items }) =>
+        Effect.gen(function* () {
+          if (thread !== undefined && !(yield* reads(thread))) return { ...answer, items: [] }
+          const read = yield* itemsRead(answer.items)
 
-        return shows ? answer : { ...answer, items: [] }
+          return { ...answer, items: answer.items.filter(({ id }) => read.has(id)).slice(0, limit) }
+        }),
+      asked => ({ ...asked, limit: limits.items }),
+    ),
+    // A task is an item of the board that was published, so both are read by whoever reads the item.
+    narrowed(options, 'tasks.list', Schema.Unknown, Ids, readableItems),
+    // Asked for one item it refuses, as an empty answer says that nothing keeps the item from being started.
+    answering(options, 'backlog.ready', ReadyInput, Ids, (run, asked) =>
+      Effect.gen(function* () {
+        const { id, limit = limits.items } = asked
+        if (id === undefined) return (yield* readableItems(yield* run({ ...asked, limit: limits.items }))).slice(0, limit)
+        if ((yield* itemsRead(yield* itemOf(id))).size > 0) return yield* run(asked)
+
+        return yield* hidden('backlog.ready', id, 'item')
       }),
+    ),
+    oneItem('backlog.get', ById, ({ id }) => ({ id, noun: 'item' })),
+    ...['tasks.get', 'tasks.receipts'].map(operation => oneItem(operation, TaskInput, ({ task }) => ({ id: task, noun: 'task' }))),
+    // Its numbers hold the threads the caller reads, so a project used in one of them is known to the caller already.
+    narrowed(options, 'projects.list', Schema.Unknown, Projects, ({ projects }) =>
+      Effect.map(projectsRead(projects.map(({ path }) => path)), read => ({
+        projects: projects.filter(({ path, addedAt, lastUsedAt, threads }) => threads > 0 || lastUsedAt > (addedAt ?? 0) || read.has(path)),
+      })),
     ),
     narrowed(
       options,

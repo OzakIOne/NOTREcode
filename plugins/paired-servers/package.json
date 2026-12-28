@@ -21,6 +21,7 @@
     "@notrecode/ai-accounts": "workspace:*",
     "@notrecode/cli-plugin": "workspace:*",
     "@notrecode/design": "workspace:*",
+    "@notrecode/fleet": "workspace:*",
     "@notrecode/host-open": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/members": "workspace:*",
@@ -92,6 +93,7 @@
         "module": "./cli/servers",
         "export": "removeCommand",
         "operations": [
+          "servers.remove",
           "config.get",
           "config.set",
           "config.unset",
@@ -103,7 +105,10 @@
         "json": "{name, removed: true}",
         "remote": {
           "localOnly": "edits this installation's server list"
-        }
+        },
+        "replaces": [
+          "servers.remove"
+        ]
       }
     ],
     "cliGroups": [

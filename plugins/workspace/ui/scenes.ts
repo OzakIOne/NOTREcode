@@ -1,5 +1,5 @@
 import { defineScenes, type PluginScenes } from '@notrecode/ui-scenes/contracts'
-import type { LandingProject, LandingRow, LandingState } from '../src/contracts.ts'
+import type { LandingProject, LandingRow, LandingSpare, LandingState } from '../src/contracts.ts'
 import { LandingModel } from '../src/landing-model.ts'
 import type { PullRequestListItem } from '../src/vcs-source-contracts.ts'
 import type { PullRequestRow } from '../src/repository-pull-request-contracts.ts'
@@ -35,6 +35,7 @@ const project = (path: string, rows: ReadonlyArray<LandingRow>): LandingProject 
   name: path.split('/').at(-1) ?? path,
   counts: LandingModel.counts(rows),
   autoLand: false,
+  spare: null,
   rows: [...rows],
 })
 
@@ -53,6 +54,24 @@ const projects: ReadonlyArray<LandingProject> = [
     row('unk1', 'Import the old themes', 'blocked', { reason: LandingModel.unread, pending: null, behind: null, changedAt: null }),
   ]),
 ]
+
+const [first, ...others] = projects
+const heldText = 'Less than 8 GB free: free some space, or a new thread makes its own workspace the usual way.'
+/** One project that keeps spare workspaces; `held` is why one is missing. */
+const withSpare = (spare: LandingSpare) => (first === undefined ? [] : [{ ...first, spare }, ...others])
+/** The same, under a name too long for a phone's line: it is cut, and a press reads it whole. */
+const withLongName = (spare: LandingSpare) =>
+  first === undefined
+    ? []
+    : [
+        {
+          ...first,
+          project: '/home/dev/a-quite-long-project-directory-name-for-a-phone-that-definitely-exceeds-the-width-of-the-phone',
+          name: 'a-quite-long-project-directory-name-for-a-phone-that-definitely-exceeds-the-width-of-the-phone',
+          spare,
+        },
+        ...others,
+      ]
 
 const board = (list: ReadonlyArray<LandingProject>) => ({ ok: true as const, output: { projects: list, activity: 'known' } })
 
@@ -471,6 +490,34 @@ export default defineScenes({
       state: 'phone',
       viewport: 'phone',
       fixtures: [{ operation: 'workspaces.landing', reply: board(projects) }],
+    },
+    {
+      id: 'workspace-spare-all',
+      label: 'A project keeps both spare workspaces, and the page says nothing about them',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'workspaces.landing', reply: board(withSpare({ size: 2, ready: 2, held: null })) }],
+    },
+    {
+      id: 'workspace-spare-held',
+      label: 'Too little disk space for more spare workspaces, in two words',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'workspaces.landing', reply: board(withSpare({ size: 2, ready: 1, held: { reason: 'disk', text: heldText } })) }],
+    },
+    {
+      id: 'workspace-spare-phone',
+      label: 'The same reason on a phone, under the project name',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: [{ operation: 'workspaces.landing', reply: board(withSpare({ size: 2, ready: 1, held: { reason: 'disk', text: heldText } })) }],
+    },
+    {
+      id: 'workspace-spare-phone-long',
+      label: 'A project name too long for a phone, cut above its counts',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: [{ operation: 'workspaces.landing', reply: board(withLongName({ size: 2, ready: 1, held: { reason: 'disk', text: heldText } })) }],
     },
     { id: 'workspace-pull-requests-empty', label: 'No open pull request', state: 'empty', viewport: 'desktop', fixtures: listed([]) },
     { id: 'workspace-pull-requests-loading', label: 'Reading the pull requests', state: 'loading', viewport: 'desktop', fixtures: [server] },

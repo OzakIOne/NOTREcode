@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -189,13 +190,13 @@ const reap = (deps: Deps) => (input: { readonly ids: ReadonlyArray<string> } & C
           return Effect.succeed({ id, removed: false, message: item?.blocker ?? 'Not a current leftover: run leftovers.list again.' })
         const thread = id.slice('workspace:'.length)
         if (item.gone === true)
-          return kernel.invoke(workspacesRemove, { thread, confirm: true, force: true }).pipe(
+          return Participants.asPartOf('workspace')(kernel.invoke(workspacesRemove, { thread, confirm: true, force: true })).pipe(
             Effect.map((): Outcome => ({ id, removed: true, message: 'Record forgotten; its checkout was already gone.' })),
             Effect.catch((error): Effect.Effect<Outcome> =>
               Effect.succeed({ id, removed: false, message: `Forgetting the workspace failed: ${leftoverFailure(error).message}` }),
             ),
           )
-        return kernel.invoke(workspacesRemove, { thread, confirm: true }).pipe(
+        return Participants.asPartOf('workspace')(kernel.invoke(workspacesRemove, { thread, confirm: true })).pipe(
           Effect.map((): Outcome => ({ id, removed: true, message: 'Workspace forgotten and its folder deleted.' })),
           Effect.catchTag('WorkspaceHasChanges', (error): Effect.Effect<Outcome> =>
             Effect.succeed({

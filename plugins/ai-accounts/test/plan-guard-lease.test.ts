@@ -3,7 +3,16 @@ import { agentExternalAccount, agentExternalPlanCheck, agentExternalRoom } from 
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { Clock, Effect, Tracer } from 'effect'
 import { TestClock } from 'effect/testing'
-import { accountsAdd, accountsList, accountsMarkRefused, accountsObserveRateLimits, type Identity, type ObservedWindow, type Quota } from '../src/contracts.ts'
+import {
+  accountsAdd,
+  accountsList,
+  accountsMarkRefused,
+  accountsObserveRateLimits,
+  accountsUseForThread,
+  type Identity,
+  type ObservedWindow,
+  type Quota,
+} from '../src/contracts.ts'
 import { accountsUpdate } from '../src/panel-contracts.ts'
 import { PlanGuard } from '../src/plan-guard.ts'
 import { accountsKernel, recordingTracer, withStore } from './harness.ts'
@@ -512,6 +521,58 @@ describe('a login the provider is billing', () => {
       yield* TestClock.adjust(4 * hour)
       const after = yield* kernel.invoke(agentExternalPlanCheck, { agent: 'claude-code', threadId: 't1', account: 'cc-billed', model: 'opus' })
       assert.isNull(after.stop, 'the session started over')
+    }),
+  )
+})
+
+describe('account maximum', () => {
+  it('keeps an immediate billing stop when a capped window is missing or stale', () => {
+    const quota = reading({ account: 'cc-limit', now: 0, session: 99 })
+    const check = (value: Quota, now: number) =>
+      PlanGuard.verdict({ account: { allowExtraUsage: false, maximums: { weekly: 40 } }, quota: value, now, stopBefore: 2 })._tag
+    assert.strictEqual(check({ ...quota, windows: quota.windows.filter(window => window.kind === 'session') }, 0), 'full')
+    assert.strictEqual(check(quota, 31 * minute), 'full')
+    assert.strictEqual(check({ ...quota, billedUntil: hour }, 31 * minute), 'billed')
+  })
+
+  it('grants time only for a current reading and never infers headroom after reset', () => {
+    const quota = reading({ account: 'cc-limit', now: 0, session: 5, weekly: 5, bills: false })
+    const check = (now: number, value: Quota | null, maximumReadingAgeMs = 30 * minute) =>
+      PlanGuard.verdict({ account: { allowExtraUsage: true, maximums: { weekly: 40 } }, quota: value, now, maximumReadingAgeMs, stopBefore: 2 })._tag
+    assert.strictEqual(check(0, null), 'unknown')
+    assert.strictEqual(check(10 * minute, quota), 'clear')
+    assert.strictEqual(check(10 * minute, quota, 9 * minute), 'unknown')
+    assert.strictEqual(check(30 * minute, quota), 'unknown')
+    assert.strictEqual(check(5 * day, { ...quota, checkedAt: 5 * day - minute }), 'unknown')
+    assert.strictEqual(check(5 * day, reading({ account: quota.account, now: 5 * day, session: 5, weekly: 0 })), 'clear')
+  })
+  it.effect('holds only the chosen login at either maximum, even during a turn, and clears independently', () =>
+    Effect.gen(function* () {
+      const { kernel, database } = yield* accountsKernel()
+      const account = 'cc-limit'
+      yield* kernel.invoke(accountsAdd, { id: account, kind: 'claude' })
+      const now = yield* Clock.currentTimeMillis
+      const check = () => kernel.invoke(agentExternalPlanCheck, { agent: request.agent, threadId: request.threadId, account, model: 'opus' })
+      yield* record(database, reading({ account, now, session: 15, weekly: 39, bills: false }))
+      yield* kernel.invoke(accountsUpdate, { account, maximumWindow: 'weekly', maximumPercent: 40 })
+      assert.isNull((yield* check()).stop)
+      yield* record(database, reading({ account, now, session: 15, weekly: 40, bills: false }))
+      assert.match((yield* check()).stop?.message ?? '', /40%/)
+      yield* kernel.invoke(accountsUpdate, { account, maximumWindow: 'session', maximumPercent: 15 })
+      const error = yield* Effect.flip(kernel.invoke(agentExternalAccount, strict))
+      assert(error._tag === 'ExternalAccountUnavailable')
+      assert.strictEqual(error.resetAt, now + 5 * day)
+      yield* kernel.invoke(accountsUpdate, { account, maximumWindow: 'weekly', clearMaximum: true })
+      assert.strictEqual((yield* check()).stop?.until, now + 4 * hour)
+      yield* kernel.invoke(accountsAdd, { id: 'cc-next', kind: 'claude' })
+      yield* record(database, reading({ account: 'cc-next', now, session: 20, weekly: 45, bills: false }))
+      yield* kernel.invoke(accountsUseForThread, { thread: 't1', account })
+      const moved = yield* kernel.invoke(agentExternalAccount, strict)
+      assert.strictEqual(moved.account, 'cc-next')
+      assert.match(moved.pinNotice ?? '', /cc-limit.*maximum.*cc-next/)
+      yield* Effect.flip(kernel.invoke(agentExternalAccount, { ...strict, requiredAccount: account }))
+      yield* kernel.invoke(accountsUpdate, { account, maximumWindow: 'session', clearMaximum: true })
+      assert.isNull((yield* check()).stop)
     }),
   )
 })

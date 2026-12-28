@@ -7,6 +7,7 @@ import { Clock, Config, Effect, type FileSystem, Option, type Path, Redacted, Sc
 import { Base64 } from 'effect/encoding'
 import { GitCommandFailed } from './command-errors.ts'
 import type { Git, GitResult } from './git.ts'
+import { jjGitDir } from './pull-request-root.ts'
 import type { VcsKind } from './vcs-contracts.ts'
 import { PullRequestForgeFailed, type PullRequestNotFound, type PullRequestRefs, PullRequestUnfetchable } from './vcs-source-contracts.ts'
 
@@ -225,18 +226,7 @@ export const makePullRequestFetch = ({ fs, path, git: runner, ledgerFile }: Pull
 
   /** The git directory refs are written to: the common dir of a git checkout, jj's backing store (colocated or not). */
   const gitDirOf = Effect.fn('pull-request git-dir')(function* (root: string, vcs: VcsKind) {
-    if (vcs === 'jj') {
-      const pointer = yield* fs.readFileString(path.join(root, '.jj', 'repo')).pipe(Effect.option)
-      const repoDir = Option.isSome(pointer) ? path.resolve(root, '.jj', pointer.value.trim()) : path.join(root, '.jj', 'repo')
-      const target = yield* fs.readFileString(path.join(repoDir, 'store', 'git_target')).pipe(Effect.option)
-      if (Option.isSome(target)) return path.resolve(repoDir, 'store', target.value.trim())
-      return yield* new GitCommandFailed({
-        command: `read ${path.join(repoDir, 'store', 'git_target')}`,
-        exitCode: -1,
-        stderr: 'this jj repository has no git backend',
-        hint: 'Pull requests are read through git: re-create the repository with `jj git init --colocate`, or open it from a git clone.',
-      })
-    }
+    if (vcs === 'jj') return yield* jjGitDir(fs, path, root)
     const { answer, command } = yield* run(['rev-parse', '--path-format=absolute', '--git-common-dir'], root)
     if (answer.exitCode !== 0)
       return yield* new GitCommandFailed({

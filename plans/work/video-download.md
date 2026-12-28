@@ -55,4 +55,4 @@ bytes), `allowHosts`. A download that is cut or refused leaves no artifact.
 - [ ] (ask00080) Prove that a guest who may not read a stored video is refused by `animations.frames`, as `artifacts.get`
       refuses them: it needs a kernel with members, a thread that carries the artifact and an invitation, none of which
       the tweet-context suite builds today. The read goes through the dispatched `artifacts.get`, so the guard chain
-      already applies; the test shows it. ^vdgue001
+      already applies; the test shows it. ^vdgst001

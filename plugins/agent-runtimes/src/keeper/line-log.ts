@@ -1,4 +1,4 @@
-import { Clock, Duration, Effect, Exit, FileSystem, Option, PlatformError, Schedule, Scope, Semaphore, SubscriptionRef } from 'effect'
+import { Clock, Duration, Effect, Exit, Fiber, FileSystem, Option, PlatformError, Schedule, Schema, Scope, Semaphore, SubscriptionRef } from 'effect'
 import { LogNotice } from './log-notice.ts'
 import { decodeSpoolEntry, encodeSpoolEntry, type SpoolEntry } from './wire.ts'
 
@@ -11,6 +11,16 @@ import { decodeSpoolEntry, encodeSpoolEntry, type SpoolEntry } from './wire.ts'
  * doubled, and when all is written. A reader behind the memory gets the older lines from the spool, a piece at a time.
  */
 
+/** The line in which the CLI names its session. */
+const init = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      type: Schema.Literal('system'),
+      subtype: Schema.Literal('init'),
+      session_id: Schema.String,
+    }),
+  ),
+)
 /** What stays in memory: a server that reconnects is behind by what its predecessor had not handled, rarely this much. */
 const tailLines = 5_000
 const tailBytes = 8 * 1024 * 1024
@@ -21,6 +31,8 @@ const markBytes = 256 * 1024
 const retryEvery = Duration.seconds(5)
 /** How long after a failed copy of a removed spool the next one is tried: a copy writes the whole session again. */
 const copyAgainEvery = Duration.minutes(1)
+/** How long a reader waits for its start to be on disk before it goes on without. */
+const registerWithin = Duration.millis(500)
 /** From this much unwritten text on, the thread is told again each time it doubled. */
 const tellAgainBytes = 32 * 1024 * 1024
 
@@ -38,6 +50,7 @@ export const makeLineLog = Effect.fnUntraced(function* (options: {
   readonly tailLines?: number | undefined
   readonly tailBytes?: number | undefined
   readonly retryEvery?: Duration.Input | undefined
+  readonly registerWithin?: Duration.Input | undefined
 }) {
   const fs = yield* FileSystem.FileSystem
   const scope = yield* Effect.scope
@@ -84,7 +97,13 @@ export const makeLineLog = Effect.fnUntraced(function* (options: {
 
   const last = () => first + tail.length - 1
   const sizeOf = (from: number, through: number) => tail.slice(from - first, through - first + 1).reduce((sum, line) => sum + line.length, 0)
-  const allWritten = () => written === last() && !ackOwed && !exitOwed
+  /** The earliest line each run started reading after, and the runs whose start the spool still lacks. */
+  const readers = new Map<string, number>()
+  const readersOwed = new Set<string>()
+  /** A reader went on before its start was on disk, for good: no line of this open session may ever be cut. */
+  let unrecorded = false
+  let unrecordedOwed = false
+  const allWritten = () => readersOwed.size === 0 && !unrecordedOwed && written === last() && !ackOwed && !exitOwed
 
   const keep = (text: string) => {
     tail.push(text)
@@ -112,12 +131,20 @@ export const makeLineLog = Effect.fnUntraced(function* (options: {
       const entry = encodeSpoolEntry({ _tag: 'Line', seq: through, text: tail[through - first] ?? '' })
       size += entry.length
       entries.push(entry)
+      const text = tail[through - first]
+      if (text?.includes('"session_id"') && text.includes('"init"')) {
+        const session = init(text)
+        if (Option.isSome(session)) entries.push(encodeSpoolEntry({ _tag: 'Identity', sessionId: session.value.session_id, seq: through }))
+      }
     }
     const whole = through === last()
+    if (whole) for (const id of readersOwed) entries.push(encodeSpoolEntry({ _tag: 'Reader', id, after: readers.get(id) ?? 0 }))
+    const marked = whole && unrecordedOwed
+    if (marked) entries.push(encodeSpoolEntry({ _tag: 'Unrecorded' }))
     if (whole && ackOwed && ack !== undefined) entries.push(encodeSpoolEntry(ack))
     if (whole && exitOwed && exit !== undefined) entries.push(encodeSpoolEntry(exit))
 
-    return { through, whole, bytes: encoder.encode(`${entries.join('\n')}\n`) }
+    return { through, whole, marked, bytes: encoder.encode(`${entries.join('\n')}\n`) }
   }
 
   /** The file is not as long as what was written: a write failed halfway, or somebody else changed it. */
@@ -128,6 +155,8 @@ export const makeLineLog = Effect.fnUntraced(function* (options: {
       opened = false
       ackOwed = ack !== undefined
       exitOwed = exit !== undefined
+      for (const id of readers.keys()) readersOwed.add(id)
+      unrecordedOwed = unrecorded
       unwrittenSize += sizeOf(first, written)
       written = first - 1
       while (marks.length > 0 && (marks.at(-1)?.at ?? 0) >= size) marks.pop()
@@ -202,7 +231,10 @@ export const makeLineLog = Effect.fnUntraced(function* (options: {
       written = piece.through
       torn = false
       opened = true
+      // Set without the lock, so possibly while this piece was on its way: only what the piece held is no longer owed.
+      if (piece.marked) unrecordedOwed = false
       if (piece.whole) {
+        readersOwed.clear()
         ackOwed = false
         exitOwed = false
       }
@@ -303,6 +335,38 @@ export const makeLineLog = Effect.fnUntraced(function* (options: {
     return next
   })
 
+  /** Answers whether the start is on disk. The sync runs outside the lock, so a slow one holds back no line. */
+  const record = Effect.fnUntraced(function* (id: string, after: number) {
+    const spool = yield* locked(
+      Effect.gen(function* () {
+        if ((readers.get(id) ?? Number.POSITIVE_INFINITY) > after) {
+          readers.set(id, after)
+          readersOwed.add(id)
+        }
+        yield* writeAndShow
+
+        return refusal === undefined ? file : undefined
+      }),
+    )
+    if (spool === undefined) return false
+    yield* spool.sync
+
+    return spool === file && !unlinked
+  })
+  const register = Effect.fnUntraced(function* (id: string, after: number) {
+    if (over || exit !== undefined || (readers.get(id) ?? Number.POSITIVE_INFINITY) <= after) return
+    const recording = yield* Effect.forkIn(record(id, after), scope)
+    const recorded = yield* Fiber.join(recording).pipe(
+      Effect.timeoutOption(options.registerWithin ?? registerWithin),
+      Effect.map(Option.getOrElse(() => false)),
+      Effect.catch(error => Effect.as(Effect.logWarning('the keeper could not sync where a reader started', { error: error.message }), false)),
+    )
+    if (recorded || unrecorded) return
+    unrecorded = true
+    unrecordedOwed = true
+    yield* Effect.forkIn(locked(writeAndShow), scope)
+  })
+
   return {
     /** How many lines there are, for whoever waits for the next. */
     printed,
@@ -320,6 +384,12 @@ export const makeLineLog = Effect.fnUntraced(function* (options: {
           yield* writeAndShow
         }),
       ),
+    /**
+     * Notes where a run started reading, on disk before the reader is welcomed. A broken connection does not retire its
+     * run, so the earliest start stays. No reader is kept out or waits long: when the disk refuses or is slow it goes on
+     * as if nothing were noted, and the session says for good that a reader is not recorded.
+     */
+    register,
     acknowledge: (seq: number) =>
       locked(
         Effect.suspend(() => {

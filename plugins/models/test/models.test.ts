@@ -1,9 +1,11 @@
+import { resolveModelDefaults } from '@notrecode/runtime-contracts/model-defaults'
 import { assert, describe, it } from '@effect/vitest'
 import { usageRequests } from '@notrecode/usage/contracts'
 import { usageReport } from '@notrecode/runtime-contracts/usage'
-import { Effect, Stream, Tracer } from 'effect'
-import { modelsAccount, modelsInvoke, modelsList, modelsRecommend, type ModelRequest } from '../src/contracts.ts'
-import { type ModelsSettings } from '../src/settings.ts'
+import { Effect, Schema, Stream, Tracer } from 'effect'
+import { modelsAccount, modelsInvoke, modelsLimits, modelsList, modelsRecommend, type ModelRequest } from '../src/contracts.ts'
+import { ModelGroups } from '../src/model-groups.ts'
+import type { ModelsSettings } from '../src/settings.ts'
 import { offlineModels, scriptedModels } from '../src/scripted.ts'
 import { anthropicProvider } from '../src/anthropic.ts'
 import { deepseekProvider } from '../src/deepseek.ts'
@@ -526,3 +528,52 @@ describe('models.account', () => {
     }),
   )
 })
+
+it.effect('explicit model groups share effort and cap only on listed routes, with independent provider overrides', () =>
+  Effect.gen(function* () {
+    const seen: Array<string | undefined> = []
+    const kernel = yield* modelsKernel(
+      ['primary', 'backup', 'other'].map(provider =>
+        scriptedModels({
+          provider,
+          models: ['m'],
+          repeat: true,
+          turns: [
+            (request: ModelRequest) => {
+              seen.push(request.reasoningEffort)
+              return { text: ['ok'] }
+            },
+          ],
+        }),
+      ),
+      { defaults: { writer: { routes: ['primary/m', 'backup/m'], effort: 'medium', contextCap: 64000, providers: { backup: { contextCap: 32000 } } } } },
+    )
+    for (const model of ['primary/m', 'backup/m', 'other/m']) yield* collect(kernel, ask(model, 'hi'))
+    yield* collect(kernel, { ...ask('primary/m', 'hi'), reasoningEffort: 'high' })
+    const backup = yield* kernel.invoke(resolveModelDefaults, { model: 'backup/m' })
+    assert.deepStrictEqual(backup, { effort: 'medium', effortSource: 'writer', contextCap: 32000, contextSource: 'backup' })
+    assert.strictEqual((yield* kernel.invoke(modelsLimits, { model: 'primary/m' }))?.contextWindow, 64000)
+    assert.isNull((yield* kernel.invoke(resolveModelDefaults, { model: 'other/m' })).contextCap)
+    assert.deepStrictEqual(seen, ['medium', 'medium', undefined, 'high'])
+  }),
+)
+
+it('refuses ambiguous route membership', () => {
+  assert.isFalse(Schema.is(ModelGroups)({ first: { routes: ['primary/m'] }, second: { routes: ['primary/m'] } }))
+})
+
+it.effect('a provider can override only effort and the shared cap cannot raise the catalog limit', () =>
+  Effect.gen(function* () {
+    const model = 'anthropic/claude-opus-4-5'
+    const kernel = yield* modelsKernel([scriptedModels({ turns: [] })], {
+      defaults: { writer: { routes: [model], effort: 'low', contextCap: 300000, providers: { anthropic: { effort: 'high' } } } },
+    })
+    assert.deepStrictEqual(yield* kernel.invoke(resolveModelDefaults, { model }), {
+      effort: 'high',
+      effortSource: 'anthropic',
+      contextCap: 200000,
+      contextSource: 'Model limit',
+    })
+    assert.strictEqual((yield* kernel.invoke(resolveModelDefaults, { model, effort: 'medium' })).effortSource, 'Turn')
+  }),
+)

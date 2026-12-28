@@ -6,7 +6,8 @@ import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { runsCancel, runsStart } from '@notrecode/runs'
 import { messagesList, messagesSend, threadsArchive, threadsCreate, threadsUnarchive } from '@notrecode/threads/contracts'
-import { Duration, Effect, Option, Ref, Schema } from 'effect'
+import { Duration, Effect, Option, Ref, Schema, Sink, Stream } from 'effect'
+import { ChildProcessSpawner } from 'effect/process'
 import { TestClock } from 'effect/testing'
 import { type Fire, triggersCreate, triggersHistory, triggersList, type TriggerSpec } from '../src/index.ts'
 import { as, boot, type Recorded, scratch, status, supervise } from './harness.ts'
@@ -221,4 +222,138 @@ describe('a wait that nothing can end any more', () => {
       assert.deepStrictEqual(yield* Ref.get(woken), [live.id, archived.id, archived.id])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
+})
+
+/** A pull request as `gh pr view` prints it, with the checks the rollup holds. */
+const pullRequest = (state: 'OPEN' | 'CLOSED' | 'MERGED', rollup: ReadonlyArray<{ readonly status: string; readonly conclusion?: string }> = []) => ({
+  state,
+  url: 'https://github.com/acme/app/pull/12',
+  title: 'Speed up the parser',
+  mergedAt: state === 'MERGED' ? '2026-12-01T00:00:00Z' : null,
+  reviewDecision: null,
+  headRefOid: 'a1',
+  comments: [],
+  statusCheckRollup: rollup,
+})
+
+/** A `gh` that answers `pr view` with the snapshot the test holds at that moment. No real `gh` runs. */
+const prGh = (snapshot: { current: unknown }) =>
+  ChildProcessSpawner.make(command => {
+    if (command._tag !== 'StandardCommand') return Effect.die(new Error('a pipeline is not answered here'))
+    const stdout = Stream.encodeText(Stream.make(JSON.stringify(snapshot.current)))
+    const stderr = Stream.empty
+    const exitCode = Effect.succeed(ChildProcessSpawner.ExitCode(0))
+
+    return Effect.succeed(
+      ChildProcessSpawner.makeHandle({
+        pid: ChildProcessSpawner.ProcessId(1),
+        exitCode,
+        exitStatus: Effect.map(exitCode, code => ({ _tag: 'Exited', code })),
+        isRunning: Effect.succeed(false),
+        kill: () => Effect.void,
+        stdin: Sink.drain,
+        stdout,
+        stderr,
+        all: Stream.merge(stdout, stderr),
+        getInputFd: () => Sink.drain,
+        getOutputFd: () => Stream.empty,
+        unref: Effect.succeed(Effect.void),
+      }),
+    )
+  })
+
+describe('a pull request wait that its pull request closes', () => {
+  const pullRequestSetup = (snapshot: { current: unknown }) =>
+    Effect.gen(function* () {
+      const { db } = yield* scratch
+      const calls = yield* Ref.make<ReadonlyArray<Recorded>>([])
+      const woken = yield* Ref.make<ReadonlyArray<string>>([])
+      const kernel = yield* boot({
+        db,
+        calls,
+        spawner: prGh(snapshot),
+        triggers: { reconcileInterval: '1 day', restartDelay: '1 day' },
+        plugins: [turnsPlugin(woken)],
+      })
+      const thread = yield* as(kernel.invoke(threadsCreate, { title: 'waits for the pull request' }))
+      const arm = (events: ReadonlyArray<string>, once: boolean) =>
+        as(
+          kernel.invoke(triggersCreate, {
+            name: 'pull request wait',
+            source: { type: 'github.pr', config: { repo: 'acme/app', number: 12, every: '1 minute', events } },
+            once,
+            action: { _tag: 'Wake', threadId: thread.id },
+          }),
+        )
+
+      return { kernel, arm }
+    })
+
+  it.effect('a one-time wait for merged ends, and says so, when its pull request is closed without a merge', () => {
+    const snapshot = { current: pullRequest('OPEN') }
+
+    return Effect.gen(function* () {
+      const { kernel, arm } = yield* pullRequestSetup(snapshot)
+      const trigger = yield* arm(['merged'], true)
+      const fires = yield* supervise(kernel)
+
+      assert.isTrue(Option.isNone(yield* nextWithin(fires.next, '3 minutes')), 'an open pull request is waited for')
+      snapshot.current = pullRequest('CLOSED')
+      const ended = Option.getOrThrow(yield* nextWithin(fires.next, '5 minutes'))
+      assert.deepInclude(ended, {
+        triggerId: trigger.id,
+        outcome: 'ended',
+        reason: 'PR acme/app#12 was closed without a merge; if it is reopened, set a new wait',
+      })
+      assert.deepStrictEqual(yield* enabled(kernel), [false])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+  })
+
+  it.effect('a one-time wait for checks goes on while its pull request is closed and the checks run, and fires when they finish', () => {
+    const snapshot = { current: pullRequest('OPEN', [{ status: 'IN_PROGRESS' }]) }
+
+    return Effect.gen(function* () {
+      const { kernel, arm } = yield* pullRequestSetup(snapshot)
+      yield* arm(['checks'], true)
+      const fires = yield* supervise(kernel)
+
+      assert.isTrue(Option.isNone(yield* nextWithin(fires.next, '3 minutes')))
+      snapshot.current = pullRequest('CLOSED', [{ status: 'IN_PROGRESS' }])
+      assert.isTrue(Option.isNone(yield* nextWithin(fires.next, '5 minutes')), 'the checks still run: the wait goes on')
+      snapshot.current = pullRequest('CLOSED', [{ status: 'COMPLETED', conclusion: 'SUCCESS' }])
+      const fired = Option.getOrThrow(yield* nextWithin(fires.next, '5 minutes'))
+      assert.strictEqual(fired.event.key, 'pr:acme/app#12:checks:a1:passing')
+      assert.isTrue(Option.isNone(yield* nextWithin(fires.next, '5 minutes')), 'the finished check fired once')
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+  })
+
+  it.effect('a one-time wait for a reopened pull request goes on while it is closed, and fires when it is reopened', () => {
+    const snapshot = { current: pullRequest('CLOSED') }
+
+    return Effect.gen(function* () {
+      const { kernel, arm } = yield* pullRequestSetup(snapshot)
+      yield* arm(['reopened'], true)
+      const fires = yield* supervise(kernel)
+
+      assert.isTrue(Option.isNone(yield* nextWithin(fires.next, '10 minutes')), 'a closed pull request can still be reopened')
+      snapshot.current = pullRequest('OPEN')
+      const fired = Option.getOrThrow(yield* nextWithin(fires.next, '5 minutes'))
+      assert.strictEqual(fired.event.key, 'pr:acme/app#12:reopened:open')
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+  })
+
+  it.effect('a wait that is not one-time for checks is not ended by its pull request closing', () => {
+    const snapshot = { current: pullRequest('OPEN', [{ status: 'IN_PROGRESS' }]) }
+
+    return Effect.gen(function* () {
+      const { kernel, arm } = yield* pullRequestSetup(snapshot)
+      yield* arm(['checks'], false)
+      const fires = yield* supervise(kernel)
+
+      assert.isTrue(Option.isNone(yield* nextWithin(fires.next, '3 minutes')))
+      snapshot.current = pullRequest('CLOSED', [{ status: 'IN_PROGRESS' }])
+      assert.isTrue(Option.isNone(yield* nextWithin(fires.next, '10 minutes')), 'a standing wait does not end')
+      assert.deepStrictEqual(yield* enabled(kernel), [true])
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+  })
 })

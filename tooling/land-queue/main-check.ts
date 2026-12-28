@@ -46,6 +46,13 @@ import { type DeferredList, SystemDeferred } from './system-deferred.ts'
  *                              seconds of the tests the changes since the last checked commit reach, best first
  *                              (cut-first.ts): what the landing gates cut at their budget. A red of them is rerun alone and
  *                              told at once, with the landing it most likely came from. The files do not run again after it
+ *   main_check_deferred_seconds optional, 25200 unless set: recorded test seconds the after-push run may spend per day on
+ *                              the always-run files (system cut/reached/own and near unit files). A safety stop, not the
+ *                              normal case: the busiest day calculated needs 6.06 of the 7 worker-hours. Files over it stay
+ *                              on their list, are named as not run once that day, never count as passed, and go first on
+ *                              the next day
+ *   main_check_deferred_never  optional names (`one two`): no after-push file starts on these landers. Only this run
+ *                              leaves them out; the `never=` and `spare=` lines alone say where gates may go
  *   main_check_leads           optional, told about a new red: `thread:<id>` or `agent:<id>` (NOTREcode), else a DSH session
  *   main_check_notify          optional log that gets one line per new red
  *   main_check_hold_until      optional ISO time (`2026-12-24T07:00`, this machine's clock without a zone): no unit run
@@ -69,8 +76,14 @@ import { type DeferredList, SystemDeferred } from './system-deferred.ts'
  * system files landing gates left out. Each gate leaves a list per commit on its lander (`system-deferred/<sha>`); this
  * collects them into `<fleet>/main-check/system-deferred/`, and once the commit is on main runs their files on main's
  * tip, one at a time, on a lander with no gate (`deferred-system.sh` in `<LANDER_WT>-system`). A gate that starts there
- * stops the run within seconds and the rest waits for the next free lander. A file leaves its list only when it ran to
- * its end; a red is told to `main_check_leads` with the landings that left the file out.
+ * stops the run within seconds and the rest waits for the next free lander. Unit files reuse the signed pass store, so
+ * one that already passed on the same content is not run again; system files are never cached and always run. A file
+ * leaves its list only when it ran to its end, was served from a pass, or no project has it; a red is told to
+ * `main_check_leads` with the landings that left the file out.
+ *
+ * The run stops at `main_check_deferred_seconds` recorded seconds a day. Once a day is used up nothing starts, no lander
+ * is asked, and the files that wait are named once as not run and marked in their lists: they run first on the next day,
+ * before newer files of any kind. A file over the limit is never counted as passed and never leaves a list unrun.
  */
 
 interface ExecResult {
@@ -118,6 +131,15 @@ class RunFailed extends Schema.TaggedError<RunFailed>()('RunFailed', { message: 
 
 /** The longest one coverage recording holds main-check: the next commit waits for it. */
 const coverageTimeoutSeconds = 900
+
+/**
+ * Recorded test seconds the after-push run may spend per day on its always-run files (system cut/reached/own and near
+ * unit files). Calculated, not measured, from the ready gate logs of 2026-12-27 (104 logs, 107 pushes): removing repeats
+ * leaves 2.00 worker-hours of near unit files and 4.06 of system files, 6.06 in all, against 9.20 recorded worker-hours
+ * of one full system run. The limit is a safety stop, not the normal case: that busiest day fits with 0.94 h to spare,
+ * and a file a push leaves out must still run. What does not fit waits, named, and goes first on the next day.
+ */
+const DEFERRED_DAILY_SECONDS = 25_200
 
 const two = (value: number) => String(value).padStart(2, '0')
 
@@ -172,6 +194,8 @@ const program = Effect.gen(function* () {
   const totalSeconds = Math.round((Number(parsed.get('main_check_total_minutes') ?? '') || 90) * 60)
   const coverageSeconds = Math.max(0, Number(parsed.get('main_check_coverage_seconds') ?? '') || 0)
   const firstSeconds = Math.max(0, Number(parsed.get('main_check_first_seconds') ?? '1200') || 0)
+  const deferredSetting = parsed.get('main_check_deferred_seconds')
+  const deferredDailySeconds = deferredSetting === undefined || deferredSetting === '' ? DEFERRED_DAILY_SECONDS : Math.max(0, Number(deferredSetting) || 0)
   const leads = parsed.get('main_check_leads') ?? ''
   const notify = parsed.get('main_check_notify') ?? ''
   const firstHost = parsed.hosts[0]
@@ -925,11 +949,55 @@ const program = Effect.gen(function* () {
       return list.files.length === 0 ? fs.remove(file, { force: true }) : fs.writeFileString(file, SystemDeferred.format(list))
     }
 
+    /** The local day and the recorded seconds already spent today by the after-push run. */
+    const secondsFile = path.join(deferredDir, 'recorded-seconds')
+    /** The day whose waiting files were last named as not run: that line goes out once a day, not every minute. */
+    const namedFile = path.join(deferredDir, 'named-day')
+    const usedToday = Effect.gen(function* () {
+      const day = stamp(yield* Clock.currentTimeMillis).slice(0, 10)
+      const [saved = '', used = ''] = trimAll(yield* readText(secondsFile)).split(/\s+/u)
+
+      return { day, used: saved === day ? Number(used) || 0 : 0 }
+    })
+
+    /**
+     * What a day whose limit is used up says and does: no lander is asked again today, so a start every minute costs
+     * nothing; the files that wait are named once, marked to run first tomorrow, and never counted as passed.
+     */
+    const spentUp = Effect.fnUntraced(function* (day: string) {
+      const known = yield* readLists(deferredDir)
+      const waiting = SystemDeferred.queue(known)
+      if (waiting.length === 0) return
+      if (trimAll(yield* readText(namedFile)) === day) {
+        yield* say(`recorded limit ${String(deferredDailySeconds)}s for ${day} used up; ${String(waiting.length)} file(s) still wait, named earlier today`)
+        return
+      }
+      yield* say(
+        `recorded limit ${String(deferredDailySeconds)}s for ${day} used up; ${String(waiting.length)} file(s) left, nobody runs them today, they go first tomorrow: ${waiting.join(', ')}`,
+      )
+      yield* fs.writeFileString(namedFile, `${day}\n`)
+      yield* Effect.forEach(SystemDeferred.leftOver(known, waiting, day), store, { discard: true })
+    })
+
     /** One turn on one free lander; true when it finished a file, so another turn is worth it. */
     const deferredPass = Effect.gen(function* () {
-      const landers = parsed.hosts
+      const start = yield* usedToday
+      if (start.used >= deferredDailySeconds) {
+        yield* spentUp(start.day)
+        return false
+      }
+      // `main_check_deferred_never` leaves a lander out of this run alone; where gates may go stays in `never=` and `spare=`.
+      const settings = {
+        never: parsed.get('never') ?? '',
+        mainCheckDeferredNever: parsed.get('main_check_deferred_never') ?? '',
+        spare: parsed.get('spare') ?? '',
+      }
+      const candidates = parsed.hosts
         .map(QueueConfRules.host)
-        .filter(host => host.config !== '' && !SystemDeferred.resting({ name: host.name, never: parsed.get('never') ?? '', spare: parsed.get('spare') ?? '' }))
+        .filter(host => host.config !== '')
+        .map(host => ({ host, setting: SystemDeferred.exclusion({ name: host.name, ...settings }) }))
+      const landers = candidates.flatMap(({ host, setting }) => (setting === undefined ? [host] : []))
+      const excluded = candidates.flatMap(({ host, setting }) => (setting === undefined ? [] : [{ name: host.name, setting }]))
       const visits = (yield* Effect.forEach(landers, visit, { concurrency: 4 })).filter(seen => seen !== undefined)
       const tip = yield* mainTip
       const fetched = yield* exec('git', [`--git-dir=${repo}`, 'fetch', '-q', 'origin', 'refs/heads/main'], { cwd: fleetPath })
@@ -939,18 +1007,34 @@ const program = Effect.gen(function* () {
       }
       yield* promote(tip)
       const known = yield* readLists(deferredDir)
-      const wanted = SystemDeferred.queue(known)
+      const waiting = SystemDeferred.queue(known)
+      // Bound the remote command even when many pushes left large lists. Further rounds drain the rest.
+      const wanted = waiting.slice(0, 200)
       if (wanted.length === 0) return false
+      const { day, used } = start
+      const left = Math.max(0, deferredDailySeconds - used)
       const listed = yield* exec('git', [`--git-dir=${repo}`, 'ls-tree', '-r', '--name-only', tip, '--', ...wanted], { cwd: fleetPath })
       const present = new Set(listed.stdout.split('\n'))
       const gone = listed.code === 0 ? wanted.filter(file => !present.has(file)) : []
       if (gone.length > 0) yield* say(`no longer on main, dropped: ${gone.join(', ')}`)
-      const lists = known.map(list => SystemDeferred.after(list, { done: gone, interrupted: undefined, notRun: [] }))
+      const lists = known.map(list => SystemDeferred.after(list, { cached: [], done: gone, interrupted: undefined, notRun: [] }))
       yield* Effect.forEach(lists, store, { discard: true })
       const files = wanted.filter(file => !gone.includes(file))
-      if (files.length === 0) return false
+      if (files.length === 0) return gone.length > 0
       const free = visits.find(seen => !seen.gating && seen.worktree !== '')
       if (free === undefined) {
+        if (landers.length === 0 && excluded.length > 0) {
+          const who = excluded.map(({ name, setting }) => `${name} (${setting})`).join(', ')
+          if (trimAll(yield* readText(namedFile)) === day) {
+            yield* say(`no machine may run the after-push files; ${String(files.length)} file(s) still wait, named earlier today`)
+            return false
+          }
+          yield* say(
+            `no machine may run the after-push files: ${who}; ${String(files.length)} file(s) wait: ${files.join(', ')}. Change one of those settings (never=, main_check_deferred_never=, spare=) in the queue config to let a lander run them`,
+          )
+          yield* fs.writeFileString(namedFile, `${day}\n`)
+          return false
+        }
         yield* say(`${String(files.length)} file(s) wait for a lander with no gate: ${files.join(', ')}`)
         return false
       }
@@ -963,12 +1047,22 @@ const program = Effect.gen(function* () {
           `rm -f ${QueueConfRules.quote(`${o}/remote.rc`)}; trap ${QueueConfRules.quote(`cat ${QueueConfRules.quote(`${o}/remote.rc`)} 2>/dev/null`)} EXIT`,
           // Linux file systems without clones would copy 2 GB of packages into this worktree.
           ...prepareScript({ sha: tip, w, o, install: '$([ "$(uname)" = Linux ] && echo --package-import-method=hardlink)' }),
-          `LANDER_CONFIG=${QueueConfRules.quote(free.host.config)} nice -n 15 bash tooling/land-queue/deferred-system.sh --out "$O" --owner "$PPID" --lock ${landLock} ${files.map(QueueConfRules.quote).join(' ')}`,
+          `LANDER_CONFIG=${QueueConfRules.quote(free.host.config)} nice -n 15 bash tooling/land-queue/deferred-system.sh --out "$O" --owner "$PPID" --lock ${landLock} --recorded-seconds ${String(left)} ${files.map(QueueConfRules.quote).join(' ')}`,
           `:`,
         ].join('\n'),
       )
       yield* Console.log(trimTrailingNewlines(ran.stdout))
       const report = SystemDeferred.report(ran.stdout)
+      // Nothing started and nothing left the lists, with files over the limit: the rest of the day cannot fit them either,
+      // so book it. Without this a start every minute prepared a worktree and planned for nothing until midnight.
+      const moved = gone.length + report.done.length + report.cached.length
+      if (report.spent === 0 && moved === 0 && report.overLimit.length > 0) {
+        yield* fs.writeFileString(secondsFile, `${day} ${String(deferredDailySeconds)}\n`)
+      } else if (report.spent > 0) yield* fs.writeFileString(secondsFile, `${day} ${String(used + report.spent)}\n`)
+      if (report.overLimit.length > 0)
+        yield* say(
+          `${String(report.overLimit.length)} file(s) over today's recorded limit (${String(Math.max(0, left - report.spent))}s left), not run: ${report.overLimit.join(', ')}`,
+        )
       if (!report.ended) {
         const why = /^rc=.*reason=(.*)$/mu.exec(ran.stdout)?.[1] ?? (trimAll(ran.stderr).split('\n').at(-1) || 'the connection ended')
         yield* say(`WARNING the run on ${free.host.name} did not finish (${why}); what it had not run waits, next try in 15 min`)
@@ -990,7 +1084,7 @@ const program = Effect.gen(function* () {
             list =>
               `${list.sha.slice(0, 12)} ${list.branches.join(' ')}: ${list.files.flatMap(entry => (fresh.some(red => red.file === entry.file) ? [entry.file] : [])).join(', ')}`,
           )
-        const message = `main-check: NEW system red on main ${tip.slice(0, 12)} (run after the push on ${free.host.name}, failed twice):
+        const message = `main-check: NEW deferred test red on main ${tip.slice(0, 12)} (run after the push on ${free.host.name}, failed twice):
 ${fresh
   .slice(0, 15)
   .map(red => red.id)
@@ -1005,16 +1099,16 @@ Fix or quarantine today (AGENTS.md toolchain 9). Logs: ${free.host.name}:${o}/lo
         if (notify !== '') {
           const at = clockMinutes(yield* Clock.currentTimeMillis)
           yield* fs
-            .writeFileString(notify, fresh.map(red => `${at} MAIN-RED (system) ${red.id} after ${tip.slice(0, 12)}\n`).join(''), { flag: 'a' })
+            .writeFileString(notify, fresh.map(red => `${at} MAIN-RED (deferred) ${red.id} after ${tip.slice(0, 12)}\n`).join(''), { flag: 'a' })
             .pipe(Effect.ignore)
         }
       }
-      const waiting = SystemDeferred.queue(rest)
+      const still = SystemDeferred.queue(rest)
       yield* say(
-        `${String(report.done.length)} ran, ${String(report.reds.length)} red (${String(fresh.length)} new), ${String(report.flaky.length)} flaky, ${String(report.notRun.length)} not run, ${String(waiting.length)} waiting${waiting.length === 0 ? '' : `: ${waiting.join(', ')}`}`,
+        `${String(report.done.length)} ran${report.cached.length === 0 ? '' : ` (${String(report.cached.length)} cached from a stored pass)`}, ${String(report.reds.length)} red (${String(fresh.length)} new), ${String(report.flaky.length)} flaky, ${String(report.notRun.length)} not run, ${String(still.length)} waiting${still.length === 0 ? '' : `: ${still.join(', ')}`}`,
       )
 
-      return report.ended && report.done.length + report.notRun.length > 0
+      return report.ended && report.done.length + report.cached.length + report.notRun.length > 0
     })
 
     const deferredRun = Effect.gen(function* () {

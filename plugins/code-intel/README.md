@@ -230,43 +230,9 @@ const applied = await kernel.invoke(codeRename, {
 
 ## Tests
 
-- `test/protocol.test.ts`: `Content-Length` framing, UTF-8 byte counts, every split point, several frames per chunk,
-  header case, resynchronization after a bad header, malformed bodies, severity mapping.
-- `test/format.test.ts`: format-on-write on `fs.write`, `fs.edit` and `fs.applyPatch` (add, update, move, delete),
-  failure and timeout reported in `formatError` with the edit kept, disabled formatting, extension filtering,
-  detection end-to-end from `package.json` + `node_modules/.bin`, and the detection order for all six formatters.
-- `test/servers.test.ts`: default resolution local → `PATH`, candidate priority, configured override, disabled
-  language, missing command reported.
-- `test/receipt.test.ts`: a formatted write still lets the same thread edit the file (receipt refreshed).
-- `test/encoded.test.ts`: `formatted`, `formatError` and `diagnostics` survive `kernel.invokeEncoded`.
-- `test/lsp.system.test.ts`: the real JSON-RPC client against a tiny fake LSP server process: initialize, id-matched
-  responses, out-of-order responses, request timeout, push diagnostics (cached for unchanged text, freshly pulled for
-  changed text), pull diagnostics when `diagnosticProvider` is advertised, rename and code-action features decoded from
-  `initialize`, `sync` versions and `versionOf`, the raw diagnostics JSON a quickfix needs, initialize timeout, shutdown
-  killing the child on scope close.
-- `test/diagnostics.system.test.ts`: diagnostics in `fs.write` / `fs.applyPatch` results (errors first, 1-based,
-  workspace-relative), empty answer vs no answer, `code.diagnostics` checked/unchecked/caps/timeouts, `code.symbols`
-  mapping and caps, the symbol search with no server.
-- `test/workspace-edit.test.ts`: the pure edit engine: 0-based LSP positions on LF, CRLF and past-the-end ranges,
-  overlapping edits, `changes` vs `documentChanges` planning (create, rename, delete, rename onto an existing file,
-  stale version, outside the root), hunks with two distant runs, the full-file fallback, a CRLF refusal, and the hash
-  changing with one before text.
-- `test/refactor.system.test.ts`: rename and code actions against the fake server: preview diff and hash with the disk
-  untouched, apply through `fs.applyPatch` with a read receipt, a file the server names but never opened, a stale hash,
-  a stale document version, a null answer, the action list (applicable, command, disabled, edit-and-command),
-  `code.applyAction` create/rename/delete, `allowDelete`, an unknown title, the approval ask and the granted re-run, the
-  same flow with no trusted issuer, a CRLF file and a path outside the workspace.
-- `test/tsrs.system.test.ts`: optional, real `tsrs --lsp` from this checkout: a type error introduced by the edit comes
-  back as a diagnostic. Skips when the binary is absent.
-- `test/tsrs-refactor.system.test.ts`: optional, real `tsrs --lsp`: a rename across three files, including one the
-  client never opened, and `source.organizeImports` listed and applied. Skips when the binary is absent.
-- `test/navigation.test.ts`: the navigation decoders (`Location`, `Location[]`, `LocationLink`; every hover shape;
-  nested `DocumentSymbol` vs flat `SymbolInformation`), uri → path with `external`, reference grouping and the limit,
-  and the snapshot pool's eviction choice under the count and memory caps.
-- `test/navigation.system.test.ts`: the four operations against the fake server in a stand-in `vcs.snapshot` folder,
-  each naming its commit and `partial`; an untrusted snapshot starts no server; a server without hover answers with a
-  note; a snapshot server never stops the live one; a released export stops its server.
-- `test/typescript-server.system.test.ts`: optional, real `typescript-language-server`; skips when not installed.
+`pnpm exec vitest run plugins/code-intel/test`
+
+The live server tests skip missing binaries. Install `typescript-language-server` and the checkout’s `tsrs` to run both servers.
 
 ## Open
 

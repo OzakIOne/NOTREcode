@@ -4,12 +4,12 @@ import { PreviewCard } from '@effect/ui-kit'
 import { css } from '@notrecode/design/css'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
-import { KernelClient } from '@notrecode/web-plugin/client'
+import { Connection, KernelClient } from '@notrecode/web-plugin/client'
 import { classes, idText } from '@notrecode/web-plugin/design'
 import { codeSpan } from '@notrecode/web-plugin/markdown-blocks'
 import { chipStyles } from '@notrecode/web-plugin/reference-chip'
-import { Clock, Effect, Option, Schema } from 'effect'
-import { HeldRun, RunState, runsGet } from '../contracts.ts'
+import { Clock, Effect, Option, Predicate, Schema } from 'effect'
+import { HeldRun, type RunDetail, RunState, runsGet } from '../contracts.ts'
 import { runsPanel } from '../ui-metadata.ts'
 import { runMarkOf, runShortId } from './run-states.ts'
 
@@ -52,6 +52,32 @@ export class ReadParams extends Command.Service<ReadParams>()('run-chip/ReadPara
   )
 }
 
+// Inline UUIDs can name messages or threads. Remember only a confirmed miss on this page's connection.
+// Bound its lifetime too, since a caller can supply a run id before the run starts.
+const missing = new WeakMap<KernelClient['Service'], Map<string, number>>()
+
+export const readChipRun = Effect.fn('run chip read')(function* (client: KernelClient['Service'], runId: string) {
+  const page = Connection.of(client)
+  const absent = missing.get(page) ?? new Map<string, number>()
+  missing.set(page, absent)
+  const now = yield* Clock.currentTimeMillis
+  const until = absent.get(runId)
+  if (until !== undefined && until > now) return Option.none<RunDetail>()
+  absent.delete(runId)
+
+  return yield* client.invoke(runsGet, { runId }).pipe(
+    Effect.tapError(error =>
+      Effect.sync(() => {
+        if (!Predicate.isTagged(error, 'RunNotFound')) return
+        const oldest = absent.keys().next()
+        if (absent.size >= 1000 && !oldest.done) absent.delete(oldest.value)
+        absent.set(runId, now + 60_000)
+      }),
+    ),
+    Effect.option,
+  )
+})
+
 const ThreadTitle = Schema.Struct({ title: Schema.String })
 
 /**
@@ -65,7 +91,7 @@ export class Resolve extends Command.Service<Resolve>()('run-chip/Resolve', { ar
 
       return ({ runId, reading }) =>
         Effect.gen(function* () {
-          const run = yield* client.invoke(runsGet, { runId }).pipe(Effect.option)
+          const run = yield* readChipRun(client, runId)
           if (Option.isNone(run)) return Message.Missing()
           const other = run.value.threadId !== null && run.value.threadId !== reading ? run.value.threadId : null
           const title =

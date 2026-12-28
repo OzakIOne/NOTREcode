@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { messagesList, messagesSend, type ThreadArchived, threadsGet, type ThreadNotFound, type ThreadsStorageFailure } from '@notrecode/threads/contracts'
@@ -26,9 +27,9 @@ const setThreadMode = Effect.fnUntraced(function* (threadId: string, mode: 'buil
   const hint = 'Load the config built-in (it serves config.set), or run `notre config set agent-loop.mode <build|plan> --thread <id>`.'
   if (Option.isNone(yield* Effect.option(kernel.operation('config.set'))))
     return yield* new AgentLoopFailure({ message: 'config.set is not loaded, so the thread mode cannot be saved', hint })
-  yield* kernel
-    .invokeEncoded('config.set', { key: 'agent-loop.mode', value: mode, scope: 'thread', thread: threadId })
-    .pipe(Effect.mapError(error => new AgentLoopFailure({ message: `saving the thread mode failed: ${error._tag}`, hint })))
+  yield* Participants.asPartOf('agent-loop')(
+    kernel.invokeEncoded('config.set', { key: 'agent-loop.mode', value: mode, scope: 'thread', thread: threadId }),
+  ).pipe(Effect.mapError(error => new AgentLoopFailure({ message: `saving the thread mode failed: ${error._tag}`, hint })))
 })
 
 /**

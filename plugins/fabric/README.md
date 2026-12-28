@@ -61,5 +61,4 @@ Inspired by [Fabric](https://stevekrouse.com/fabric) by Steve Krouse and written
 
 ## Tests
 
-1. `test/fabric.test.ts`: the plugin in a real kernel with web-tools, against a small local app (`test/app-server.ts`) written from the protocol page. No test reaches an outside site.
-2. `test/fabric-cli.test.ts`: the commands as typed, recorded.
+`pnpm exec vitest run plugins/fabric/test`

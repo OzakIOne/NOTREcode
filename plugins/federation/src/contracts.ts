@@ -131,6 +131,7 @@ export const identitiesEnsure = defineOperation({
 export const capabilitiesGrant = defineOperation({
   id: 'capabilities.grant',
   kind: 'mutation',
+  asksAs: 'gives someone on another installation access',
   exposure: ['admin'],
   description:
     'Sign a capability letting one participant of another installation use peer operations (`peers.operations`) on a resource this installation owns. Returns an invitation to hand over out of band. Runs only when the user asked.',
@@ -222,6 +223,7 @@ export type ExportDone = typeof ExportDone.Type
 export const hostingExport = defineOperation({
   id: 'hosting.export',
   kind: 'mutation',
+  asksAs: { does: 'moves a thread to another installation', onlyWith: ['confirm'] },
   description:
     'Hand a thread this installation hosts to another installation: fences local writes, pushes an owner-signed bundle, commits the owner-signed redirect. It takes the messages, the stored attachments (re-stored on the target by content hash, keeping pinned or unpinned) and the thread-scope settings; settings holding a secret: reference stay. A setting the target does not know (plugin missing or older) is listed as won’t move: unknown on target and the move proceeds without it. Message parts and thread-setting values pass the redaction rules of this installation (plugins.builtin.federation.config.redaction) and the preview counts what they change; `unredacted: true` ships them as stored and runs only when the user asked for it. Without `confirm` it changes nothing and returns a preview of what leaves (counts and bytes); `confirm: true` moves it. Only the owner key can sign the redirect. Reverse by exporting it back. Runs only when the user asked.',
   input: Schema.Struct({

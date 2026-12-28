@@ -647,38 +647,7 @@ red-tree-minutes cap (`LANDQ_POST_MERGE_RED_MINUTES`, default 30) is reached; `p
 
 ## Tests
 
-`pnpm exec vitest run plugins/integration-queue` (77): the exposure test pins all four tool ids; the post-merge suite (`test/post-merge.test.ts`) pins the scoped selection, bisection, shadow logging, the blocked-revert hold and the revert-mode ledger; the system tests drive a
-real `jj` repository and the real runs engine — two threads land in order with `batchSize: 1` (the second's check sees the
-first's file, and `startedAt` of the second follows `settledAt` of the first), a conflicted thread parks with
-`notre integrations enqueue` in its thread while a clean sibling lands, a failing check refuses the landing with a `failed`
-receipt and an unchanged base, a queued entry survives a restart and lands on the next boot, and a queued entry can be
-cancelled once. The batch suite (`test/batch.system.test.ts`) gates with a real check command that is red when one
-entry's file is in the stack: a green batch of four lands in one gate run on a stack that leaves no bookmark behind, a
-failed batch is bisected to its culprit in three gate runs with the other three landed, a conflicting entry is taken out
-and landed alone afterwards, and `batchSize: 1` behaves exactly like the old queue. The gate's cache suite
-(`test/gate-consults-cache.test.ts`) counts `checks.run` through a contribution: a pass a trusted key signed for the
-stacked tree skips the run and the entry lands with `cached from m1`, while a pass for another tree, a stranger's key or
-a stack that reports no tree still run the checks. The host-lock suite (`test/host-lock.system.test.ts`) drives two
-kernels with their own queue database and their own repository against one lock path: neither stages while the other
-holds it, a holder that dies mid-stage frees the path for the one waiting (and both leave the file alone), and a path
-that cannot be taken refuses the entry instead of landing it. The timeout-gate suite
-(`test/timeout-gate.system.test.ts`) prints real Vitest reporter text from a `/bin/sh` check: a watchdog-only red lands
-after one isolated rerun that both receipts agree is the same candidate, while a mixed red, a run the watchdog killed,
-a rerun that is red too and a rerun on another revision all refuse — the last two naming the original receipt — and a
-batch of four whose red no receipt proves is still bisected with no rerun recorded. The remote suite (`test/remote.system.test.ts`) drives a real bare
-origin: a landed batch reaches it, a base that moved before the stack is fetched and landed on top of, a base that moved
-while the gate ran keeps the competing tip because the stack is re-stacked and re-gated instead of published, and a push
-the remote refuses withholds the landing and names the `jj git push` that publishes it. Two cases pair publication on and
-off on the same timed landing: with `remote.push` on, the remote's base moves to the exact commit the local base moved to,
-carries the landed file and touches no other ref, and the receipt the landing was decided on passed the check that looked
-for that file; with `push: false`, the entry still settles `landed` with a recorded landing phase and every remote ref
-stays where it was.
-
-The guards were broken once each to prove the tests bite: dropping the unique index and the `NOT EXISTS` makes the second
-thread refuse (two claims of one target), skipping the rebase makes its check find no `a.txt` (refused), and returning
-`passed` from `checks` lets the failing check land. The landing-phase proof was broken too: publishing the same landing
-with `remote.push` off leaves the local base moved and `phases.push` recorded while the remote-tip assertion goes red,
-which is the difference between a timed landing and a published one.
+`pnpm exec vitest run plugins/integration-queue`
 
 ## Limits
 

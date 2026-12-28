@@ -84,7 +84,7 @@ export const agentContext = defineOperation({
   kind: 'query',
   exposure: ['ui', 'guest'],
   description:
-    'The exact prompt the next model call on a thread would send (system prompt with instructions and memory, messages after compaction, tools), with estimated tokens by section, the share of the context window, the frozen prefix the provider cache serves, the cache hit rate, the newest step that broke that prefix and its section, and what compaction would drop. Read-only.',
+    'The exact prompt the next model call on a thread would send (system prompt with instructions and memory, messages after compaction, tools), with estimated tokens by section, the share of the context window, the cached prefix, its hit rate, the newest step that broke it and in which section, and what compaction would drop.',
   input: Schema.Struct({
     threadId: Schema.String,
     agent: Schema.optionalKey(Schema.String),

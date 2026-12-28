@@ -300,34 +300,6 @@ const swatches = {
 const styles = {
   part: css.class({ display: 'contents' }),
   anchor: css.class({ position: 'relative', display: 'inline-flex' }),
-  // DSH's round `+`: 32 px, quiet until hovered.
-  plus: css.class({
-    // A narrow row takes the room from the chips beside it.
-    flexShrink: 0,
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    // Round in every pane: a full row takes its room from the model's name.
-    flex: 'none',
-    width: '32px',
-    height: '32px',
-    padding: 0,
-    border: 0,
-    borderRadius: 'full',
-    backgroundColor: 'bg-hover',
-    color: 'fg',
-    cursor: 'pointer',
-    _hover: { backgroundColor: 'bg-active' },
-    '&[data-popup-open]': { backgroundColor: 'bg-active' },
-    phone: { width: '44px', height: '44px' },
-    touch: { width: '44px', height: '44px' },
-    // Under either phone setting the plus is bare: no fill, no border, a 20 px glyph in its 44 px target.
-    ':is([data-phone-header="project"], [data-new-page-choosers]) &': {
-      backgroundColor: 'transparent',
-      color: 'fg-muted',
-      '& > span': { width: '20px', height: '20px' },
-    },
-  }),
   // While planning: a quiet accent chip in the row, its × leaving plan mode.
   planChip: css.class({
     display: 'inline-flex',
@@ -582,7 +554,7 @@ const plusButton = (h: Html.H<ThreadContextMessage>, model: ThreadContextModel) 
     .attr('aria-controls', headerId(model.facts, 'mentions'))
     .attr('aria-label', 'Commands, skills and files')
     .attr('data-tip', 'Commands, skills and files')
-    .class(classes(styles.plus, phoneTargets))
+    .class(classes(buttonClasses.composerPlus, phoneTargets))
     .on('click', ThreadContextMessage.PressedPlus())
     .children(h.span.class(iconMasks.plus).attr('aria-hidden', 'true'))
 

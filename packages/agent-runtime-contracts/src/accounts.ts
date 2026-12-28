@@ -17,6 +17,22 @@ export const ExternalRateLimitWindow = Schema.Struct({
 })
 export type ExternalRateLimitWindow = typeof ExternalRateLimitWindow.Type
 
+/** An account that was passed over, and why, in words a person reads (`quota exhausted until …`, `signed out: …`). */
+const SkippedAccount = Schema.Struct({ account: Schema.String, reason: Schema.String })
+
+/**
+ * Why a turn runs as the account it got. `named`: the turn asked for exactly this one. `pinned`: a person chose it for the
+ * thread. `warm`: its prompt cache still holds the conversation. `ranked`: nothing held the thread, so `strategy` ordered
+ * the accounts. `skipped` are the ones it could not use.
+ */
+export const AccountPick = Schema.Struct({
+  by: Schema.Literals(['named', 'pinned', 'warm', 'ranked']),
+  /** What ordered the accounts of a `ranked` pick: a routing strategy, or `listed` for the order an agent names them in. */
+  strategy: Schema.NullOr(Schema.String),
+  skipped: Schema.Array(SkippedAccount),
+})
+export type AccountPick = typeof AccountPick.Type
+
 /** No account can run this agent's turn; the message lists why each one was skipped. */
 export class ExternalAccountUnavailable extends Schema.TaggedError<ExternalAccountUnavailable>()('ExternalAccountUnavailable', {
   agent: Schema.String,
@@ -28,10 +44,13 @@ export class ExternalAccountUnavailable extends Schema.TaggedError<ExternalAccou
    * the caller waits only on a reset the CLI actually reported.
    */
   resetAt: Schema.optionalKey(Schema.Number),
+  /** The accounts the message lists, as data: a lease that then finds another account names them in its `pick`. */
+  skipped: Schema.optionalKey(Schema.Array(SkippedAccount)),
 }) {}
 
 /** The account a turn runs as and the environment that selects its CLI profile: a string sets a variable, null removes it. */
 export const ExternalAccountLease = Schema.Struct({
+  pinNotice: Schema.optionalKey(Schema.String),
   account: Schema.NullOr(Schema.String),
   environment: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   /**
@@ -53,6 +72,8 @@ export const ExternalAccountLease = Schema.Struct({
    * nobody can name afterwards. Absent: the turn named its own model, or no list is set.
    */
   model: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** Why this account: recorded with the run. Absent when the account plugin does not say. */
+  pick: Schema.optionalKey(AccountPick),
 })
 export type ExternalAccountLease = typeof ExternalAccountLease.Type
 
@@ -151,7 +172,7 @@ export const agentExternalPlanCheck = defineOperation({
   }),
   output: Schema.Struct({
     /** Set when the account has to stop now: why, in one line a person reads, and when the plan resets if that is known. */
-    stop: Schema.NullOr(Schema.Struct({ message: Schema.String, until: Schema.NullOr(Count) })),
+    stop: Schema.NullOr(Schema.Struct({ atStep: Schema.optionalKey(Schema.Boolean), message: Schema.String, until: Schema.NullOr(Count) })),
     nextCheckMs: Count,
   }),
   matchKey: input => input.agent,

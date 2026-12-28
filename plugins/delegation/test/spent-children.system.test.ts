@@ -5,11 +5,13 @@ import { agentQueueAdd } from '@notrecode/agent-loop/queue'
 import { delegationPlugin } from '@notrecode/delegation'
 import { agentDelegate } from '@notrecode/delegation/contracts'
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
+import { principalOf } from '@notrecode/kernel/delegation'
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
-import { runsList, runsStart } from '@notrecode/runs'
+import { runsGet, runsList, runsStart } from '@notrecode/runs'
 import type { RunSummary } from '@notrecode/runs/contracts'
+import { turnUserOf } from '@notrecode/runs/turn-user'
 import { configResolve } from '@notrecode/runtime-contracts/config-resolve'
 import { drainGateContribution } from '@notrecode/runtime-contracts/serve-restart'
 import { HostLifetime } from '@notrecode/runtime-contracts/services'
@@ -112,9 +114,13 @@ const boot = (
         const invocation = yield* CurrentInvocation
         const [first, ...rest] = options.tasks.map(task => ({ task, title: task, agent: 'claude-code', model: 'claude-code/sonnet' }))
         if (first === undefined) return
-        const { children } = yield* kernel
-          .invoke(agentDelegate, { threadId: parent.id, tasks: [first, ...rest] })
-          .pipe(Effect.provideService(CurrentInvocation, { ...invocation, participant: { id: 'agent:default', kind: 'agent' }, scope: { thread: parent.id } }))
+        const { children } = yield* kernel.invoke(agentDelegate, { threadId: parent.id, tasks: [first, ...rest] }).pipe(
+          Effect.provideService(CurrentInvocation, {
+            ...invocation,
+            participant: { id: 'agent:default', kind: 'agent', onBehalfOf: invocation.participant },
+            scope: { thread: parent.id },
+          }),
+        )
         yield* Effect.forEach(children, child => eventually(turnsOf(child.threadId), runs => runs.some(parked)), { concurrency: 'unbounded' })
         yield* use({ parent: parent.id, children: children.map(child => child.threadId), look: Ref.set(looking, true) })
       }),
@@ -158,6 +164,12 @@ describe('children whose program has no account with room', () => {
           const [apples = '', pears = ''] = children
           const before = yield* kernel.invoke(threadsGet, { thread: apples })
           yield* kernel.invoke(configSet, { key: 'approvals.mode', scope: 'thread', thread: apples, value: 'ask' })
+          yield* kernel.invoke(configSet, {
+            key: 'agent-loop.modelRoute',
+            scope: 'thread',
+            thread: parent,
+            value: { model: 'scripted/default', account: null, effort: null },
+          })
           yield* kernel.invoke(agentQueueAdd, { threadId: apples, text: 'then the plums' })
           yield* kernel.invoke(agentQueueAdd, { threadId: apples, text: 'then the figs' })
           yield* look
@@ -176,6 +188,18 @@ describe('children whose program has no account with room', () => {
             assert.strictEqual((yield* said(child)).filter(text => text.includes('Its last turn was cut off')).length > 0, true)
           }
           assert.strictEqual((yield* turnsOf(pears)).filter(run => run.kind === 'agent.external.codex').length, 1, 'the cut-off order runs once')
+          const person = principalOf((yield* CurrentInvocation).participant)
+          for (const [thread, kind] of [
+            [pears, 'agent.external.codex'],
+            [parent, 'agent.turn'],
+          ] as const) {
+            const runs = yield* eventually(turnsOf(thread), found => found.some(run => run.kind === kind))
+            const users = yield* Effect.forEach(
+              runs.filter(run => run.kind === kind),
+              run => Effect.map(kernel.invoke(runsGet, { runId: run.runId }), found => Option.map(turnUserOf(found.input), principalOf)),
+            )
+            for (const user of users) assert.deepStrictEqual(user, Option.some(person), 'who it goes on for')
+          }
           const answers = (yield* said(apples)).join('\n')
           assert.isBelow(answers.indexOf('then the plums'), answers.indexOf('then the figs'), 'what waited goes out in its order')
           assert.isBelow(answers.indexOf('count apples'), answers.indexOf('then the plums'))

@@ -8,6 +8,10 @@ describe("a CLI subagent's own thread", () => {
     Effect.sync(() => {
       assert.strictEqual(SubagentThreads.title(SubagentThreads.nameOf({ description: 'Map the plugin', prompt: 'Read it' })), 'Map the plugin')
       assert.strictEqual(SubagentThreads.title(SubagentThreads.nameOf({ prompt: 'Find the fold\nand report' })), 'Find the fold')
+      assert.strictEqual(SubagentThreads.title(SubagentThreads.nameOf({ skill: 'code-review', args: 'review the diff' })), 'code-review')
+      assert.strictEqual(SubagentThreads.title(SubagentThreads.nameOf({ description: 'Review the diff', skill: 'code-review' })), 'Review the diff')
+      const longSkill = `review-${'x'.repeat(120)}`
+      assert.strictEqual(SubagentThreads.title(SubagentThreads.nameOf({ skill: longSkill })), `${longSkill.slice(0, 119)}…`)
       assert.strictEqual(SubagentThreads.title(null), 'Subagent')
       // Owner 2026-12-16: a launch that names no subagent is named by its task's or first message's first line.
       assert.strictEqual(SubagentThreads.title(null, 'Find the fold'), 'Find the fold')
@@ -61,11 +65,18 @@ describe("a CLI subagent's own thread", () => {
       launches.noteResult('launch', { output: 'Started. agentId: agent-7' })
       launches.noteCall('resume', 'SendMessage', { to: 'agent-7', message: 'go on' })
       launches.noteCall('stray', 'SendMessage', { to: 'not-a-launch', message: 'hi' })
+      launches.noteCall('skill', 'Skill', { skill: 'code-review', args: 'review the diff' })
+      launches.noteResult('skill', { output: 'notes quote agentId: agent-7 from another helper' })
+      launches.noteCall('skill-own', 'Skill', { skill: 'release-notes', args: '' })
+      launches.noteResult('skill-own', { output: 'Started helper agentId: agent-8' })
+      launches.noteCall('resume-own', 'SendMessage', { to: 'agent-8', message: 'go on' })
 
-      assert.strictEqual(launches.size, 3)
+      assert.strictEqual(launches.size, 6)
       assert.strictEqual(launches.launchOf('resume'), 'launch')
+      assert.strictEqual(launches.launchOf('resume-own'), 'skill-own')
       assert.strictEqual(launches.launchOf('stray'), 'stray')
       assert.deepStrictEqual(launches.inputOf('launch'), { description: 'Map', prompt: 'Read it' })
+      assert.deepStrictEqual(launches.inputOf('skill'), { skill: 'code-review', args: 'review the diff' })
       assert.isUndefined(launches.inputOf('write-0'))
     }),
   )

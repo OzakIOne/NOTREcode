@@ -4,6 +4,7 @@ import { BrowserHost } from '@effect/ui/html'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, beforeEach, describe, it } from '@effect/vitest'
+import { OperationDenied } from '@notrecode/kernel/errors'
 import { ToolViews } from '@notrecode/runtime-contracts/tool-view'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
@@ -586,6 +587,60 @@ describe('the Working row', () => {
       assert.notInclude([...s.subscriptions], Subscription.keyOf('work', ['t1', 'r1', '1000']))
       s.expect(Locator.attr('data-part', 'turn-work')).toBeAbsent()
     }),
+  )
+
+  it.effect('draws the running work when a process says no command and the machine’s processes are refused', () =>
+    Effect.gen(function* () {
+      const kernel = yield* SceneKernel.make({
+        scene: 'live-work-hidden-command',
+        fixtures: [
+          {
+            operation: 'processes.list',
+            reply: {
+              ok: true,
+              output: [
+                {
+                  name: 'web',
+                  command: '[redacted:arguments]',
+                  cwd: '',
+                  thread: 't1',
+                  env: {},
+                  ports: {},
+                  restart: { policy: 'never', maxRestarts: 3 },
+                  status: 'running',
+                  pid: 41,
+                  exitCode: null,
+                  restarts: 0,
+                  startedAt: 1_000,
+                  updatedAt: 1_000,
+                  log: '',
+                  note: null,
+                  terminal: false,
+                },
+              ],
+            },
+          },
+          { operation: 'runs.list', reply: { ok: true, output: [{ runId: 'tests-1', kind: 'tests.run', state: 'running', createdAt: 5_000 }] } },
+        ],
+      })
+      const asked: Array<string> = []
+      const client: typeof kernel.client = {
+        ...kernel.client,
+        invokeById: (operation, input, options) => {
+          asked.push(operation)
+          return operation === 'host.processes'
+            ? Effect.fail(new OperationDenied({ operationId: operation, by: 'members', reason: 'only an owner or admin reads it' }))
+            : kernel.client.invokeById(operation, input, options)
+        },
+      }
+      const [first] = yield* workWatch(['t1', 'run-1', '1000']).pipe(
+        Stream.take(1),
+        Stream.runCollect,
+        Effect.provideService(KernelClient, KernelClient.of(client)),
+      )
+      assert.includeMembers(asked, ['processes.list', 'host.processes'])
+      assert.deepStrictEqual(first?._tag === 'WorkLoaded' ? first.items.map(item => item.id) : [], ['run:tests-1'])
+    }).pipe(Effect.scoped),
   )
 
   /**

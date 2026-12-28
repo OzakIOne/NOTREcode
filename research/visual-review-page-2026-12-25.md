@@ -100,6 +100,24 @@ ticked box and only the chosen view is filled; the list shows the typed words un
 colour from the list, so "Send review" is the only blue button. Points 3 and 4 stay as known limits. The owner decides
 whether it lands.
 
+## Reviews and questions as one design (2026-12-27)
+
+The owner had ten waiting reviews in one thread, each a row with its own button, and choices whose pictures were cut. Compared from
+memory, not re-checked signed in: GitHub's pull request review ("Request changes" needs words, files are done one after the
+other with a count), Linear's inbox and Superhuman (the next item opens by itself), Figma's prototype view (one thing large, one
+action). Two seats (Opus 5.6, Haiku 5.5) scored drawings of each step.
+
+| Question                | Kept                                                                                       | Not kept, and why                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Where a refusal lives   | In the strip that holds the review's comment; words are required (the orchestrator's pick) | A menu under "Send review": it hides "no" and covers the picture                   |
+| Several waiting reviews | One line with the number, then a tab in the order they were asked                          | A row and a button for each                                                        |
+| A question's large view | The review's window, the choices beside one large picture                                  | A second viewer                                                                    |
+| Pictures on the card    | Whole, at the card's size; a press opens the gallery                                       | Cut at the frame: the orchestrator allowed the change, the first brief had kept it |
+| Small pictures          | Real size, said on the page and to the agent                                               | Enlarging them                                                                     |
+
+Opus gave the drawings 6 to 8 of 10 and Haiku 5 to 7, both lowest for the cut pictures on the card (4 and 5), which this change repairs.
+The built screens were not scored.
+
 ## Skip
 
 1. Colouring every changed pixel: text that moves by one pixel lights up whole pages. The outlines say so instead ("most of it").

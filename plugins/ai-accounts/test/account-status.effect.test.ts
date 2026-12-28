@@ -143,6 +143,9 @@ describe('the status bar account chips', () => {
     assert.isTrue(inUseBy({ account: { id: 'claude-r', enabled: true }, routed }))
     assert.isFalse(inUseBy({ account: { id: 'claude-r', enabled: false }, routed }))
     assert.isFalse(inUseBy({ account: { id: 'claude-w', enabled: true }, routed }))
+    const stoodIn = [{ account: 'claude-r', standIn: 'claude-w' }]
+    assert.isTrue(inUseBy({ account: { id: 'claude-w', enabled: true }, routed: stoodIn }), 'the stand-in is the one in use')
+    assert.isFalse(inUseBy({ account: { id: 'claude-r', enabled: true }, routed: stoodIn }))
   })
 
   // Owner 2026-12-11: DSH's usage popover is resizable from its corner; ours had one fixed size.
@@ -170,6 +173,20 @@ describe('the status bar account chips', () => {
         .subscription(chipsRead(0), loaded([]))
         .expect(Locator.attr('data-account-chip', 'codex-default'))
         .toBeAbsent()
+    }),
+  )
+
+  it.effect('story: only a different thread at subscription asks for another read', () =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(AccountStatusNoDeps, {})
+      s.subscription(chipsRead(0), loaded([chip()]))
+      s.resolve(LoadRules, AccountStatusMessage.LoadedRules({ rules: [] }))
+      s.resolve(RefreshAccounts, loaded([chip()]))
+      s.subscription('focused', AccountStatusMessage.Followed({ thread: '' }))
+      assert.strictEqual(s.model.asked, 0)
+      s.subscription('focused', AccountStatusMessage.Followed({ thread: 'thread-2' }))
+      assert.strictEqual(s.model.asked, 1)
+      s.subscription(chipsRead(1), loaded([chip()]))
     }),
   )
 

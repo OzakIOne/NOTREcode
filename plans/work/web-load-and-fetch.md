@@ -288,7 +288,7 @@ The owner asked not to file these upstream; they stay here as notes.
 ## Pictures (owner, 2026-12-24)
 
 Reading ahead, small copies and addresses kept per page are in ([plans/09](../09-decisions.md)). What is left is in the
-[Worklist](open-work-2026-12-07.md) (`^pctw8rk3`, `^shtkeys4`).
+[artifact delivery](#open-work-from-the-december-7-list) (`^pctw8rk3`) and [shortcuts](shortcuts-any-action.md) (`^shtkeys4`).
 
 ## The open Host panel
 
@@ -312,3 +312,30 @@ twice one after the other, then L6.
 2026-12-23: L5 is covered by the page's sync layer ([apps/web](../../apps/web/README.md#how-the-page-syncs)): the views of a
 thread share one `agent.events` and one new-messages watch. L7's chunks are fetched on hover (`thread-prefetch.ts`); a
 prefetch of the messages is dropped by measure (plans/09 "Web page sync").
+
+## Open work from the December 7 list
+
+- [ ] **NOT STARTED** `notre serve` starts slowly after a reboot — queue C; ⚠ not measured; no plan row (§4) — still ⚠ unmeasured; the 12-12 boot line cut one-shot boots (`a5615ba4d3`, `da6cb50545`), not serve ^bm4g1nqv
+- [ ] **PARTIAL** The first `notre threads list` after a server restart is slow: 12 s once (2026-12-26, 05:36), 4.3 s at the 11:04 restart, 108 s after the start, then 2.3 and 3.3 s (Mac, load 32). In the 4.3 s run the list itself took 57 ms, but reached the server about 4 s in; other work held the server for 2.5 s of that. It gets better with `dbrsp3m8` (upkeep later, in slices): time it again after that. The 12 s run left no such record ^f1rst12s
+- [ ] **NOT STARTED** Serve `GET /artifacts/<id>` without waiting for the server's main thread, on the same origin: measure a worker thread that reads the entry and the file against the lookup of today (owner's message of 2026-12-24, "showing & opening images takes ages") ^pctw8rk3
+- [ ] **NOT STARTED** (ask j2cs371h) Read the owner's number on the live page once: one hover and one opened picture, one tab, read only; keep the trace if the hover hangs. Waits until the picture changes run live and thread 7547c14d has finished its series ^wvpcq6h2
+- [ ] **NOT STARTED** (ask j2cs371h) Find why a picture is sometimes drawn 0.7 to 0.9 s after its preview reached the page (two cases in run 9ed23a9271007a0a, connection slowed by 600 ms). Waits because the look at the slow cases was one bounded step; starts when the orchestrator asks for it or the owner still sees slow pictures ^drawate1
+- [ ] **NOT STARTED** (ask j2cs371h) Read in this order: the open picture's preview, its two neighbours' previews, its whole file, then nothing until the person moves. Keep it only if a step gets faster and the open picture is sharp at most about 0.2 s later at the median (orchestrator, mail 35984cf1). Starts after the look at the slow cases, as its own change ^nxtprv5w
+- [ ] **NOT STARTED** `notre threads list` and `accounts.list` ask the running server only when it runs the command's own build, which an estimate puts at 16 % of a day with 25 restarts. Otherwise they run in the command: 1.3 s and 1.0 s at the median against 0.6 s and 0.3 s (M4, load 10, 5 runs). An older server may ignore a new filter and answer a wrong list, so ask it only when both sides hold the same contract for that operation. From the latency brief of 2026-12-24 ^b7dgap3k
+- [ ] **PARTIAL** Web time to first interaction under 1 s (r38.13) — desktop 288/302 ms served; a 4× phone on Wi-Fi ~1.0 s warm; next steps DECIDED in plans/03 row 186, not built ^byymgw61
+- [ ] **IN FLIGHT** Read the plugin UI list once per load from the browser's copy — `tmptumpk` in `agent-web-ux-integ34` / `lxzwzvwo` in r43-platform ^8qnbfzg8
+- [ ] **NOT STARTED** web-load-and-fetch targets (≤ 35 calls to open a thread, 0 chunk fetches on click) ⚠ not re-measured ^h9d05hkn
+- [ ] **NOT STARTED** About 12 MB of the server's growth at start from 13 to 24 December has no single cause: +3.8 MB to 19 December in steps of at most 1.1 MB, +0.8 on the 20th, +2.3 to the 21st, +2.6 to the 22nd, +0.4 and +2.0 after. First step: bisect 20 to 22 December with the same measure, memory held after a collection (mail 9553ef37) ^gr0wth12
+  - Start only once the long-thread and database-read lines are live, and measure what a server that has run for some hours holds, not only what it holds at its start (orchestrator, mail f8c39abd)
+  - Already measured on 2026-12-24, 4 h of real updates on Linux, memory with swap: a `--pinned` server went from 341 to 373 MB, one from the bundle from 141 to 240 MB (one run)
+  - Both lines are live since 2026-12-25 08:44. A 6-minute trial on Linux, held memory after a collection: a server that ran 63 agent turns in 7 threads went from 90 to 109 MB, an idle one from 90 to 100 MB. Too short to tell growth from warm-up
+  - One plugin reload took a `--pinned` server from 386 to 515 MB, and it still had 529 MB four minutes later (no collection forced, one run): the best lead so far
+  - The question for the run: is held memory paid once, at the first reload, or again for every different plugin reloaded? Measure held memory after a collection, and process memory, before any reload, after the first, after the same plugin again, then after a second, third and fourth plugin
+  - Measured on 2026-12-25 over 8.2 h: a bundle server with 1,464 short turns in 147 threads held 90 MB at the start, 104 after an hour, 110.4 after four, 112.9 at the end. The last four hours grew by about 0.6 MB an hour, cause unknown; open handles stayed at 51
+  - Read from the code, not measured, once per server: the first reload loads Vite into the server. Once per plugin: `module-graph.ts` makes a Vite server and a module runner for each, and `hot-plugins.ts` keeps them until the server ends
+  - Also once per plugin: its graph loads its own copies of the workspace files it imports, schemas included. By a count of static imports, delegation loads 132 files, 24 of them its own; the middle one of 142 plugins loads 47, 9 its own
+  - Old versions: Node never unloads the copy from the start; one replaced loader is kept per package; the old generation stays while a call, a stream or a pinned run holds it. The run must note whether one was open
+  - Compiled code is a small part: 50 saves of one plugin added about 10 MB in all (`verification/bench/hmr/README.md`). That run never reloaded different plugins. Memory freed but not yet given back can also explain part of the 130 MB
+  - The memory check of `--hot` cannot answer it: it leaves out the first reload and takes its baseline from the next three
+  - No 24-hour growth run (orchestrator, mail 57d01dda): about 0.6 MB an hour is about 14 MB a day (calculated), and the server restarts more often than that. It is a known number, not open work. The reload question has its own short run (^re10adqs)
+- [ ] **NOT STARTED** Build the one shared fetch of a repository's agents ([plans/09](../09-decisions.md), "One fetch for all agents of a repository"): `notre vcs fetch`, the update check and the two fetches in `workspaces.ts` go through it. Test: ten at once, 0 failures, at most 2 fetches; a failed one fails for all who share it, unrepeated; asking after it began gets the next one; a dead holder frees the turn; the retry with `--ignore-working-copy` also drops the git copies of names it removed ^fch3wqvn

@@ -98,8 +98,16 @@ export const ExternalEvent = Schema.Union([
   /**
    * `cause`: the specific error a CLI printed mid-run (Command Code's `run_error`), which a later, generic Failure on its
    * result line extends instead of replacing.
+   * `recoverable`: an error the CLI may recover from by itself (Codex's `error` line, which its retry notice shares), so a
+   * turn that then completes (`Completed`) takes it back. A failure without the mark is never taken back.
    */
-  Schema.TaggedStruct('Failure', { message: Schema.String, cause: Schema.optionalKey(Schema.Literal(true)) }),
+  Schema.TaggedStruct('Failure', {
+    message: Schema.String,
+    cause: Schema.optionalKey(Schema.Literal(true)),
+    recoverable: Schema.optionalKey(Schema.Literal(true)),
+  }),
+  /** The CLI finished its turn with an answer (Codex's `turn.completed`, after its `Usage`): it takes back a recoverable failure. */
+  Schema.TaggedStruct('Completed', {}),
   /**
    * What started a turn the person did not: a background task that reported (`task`, its summary) or a message another
    * agent or session sent this one (`agent`, its text). A turn a person's message started carries none.

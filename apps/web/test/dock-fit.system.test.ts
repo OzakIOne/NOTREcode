@@ -9,7 +9,7 @@ import { openSession, pairedTools, platform, seeAttached, type Viewport, webmcpB
  * as a dashed column one letter wide). Each kind opens in the left sidebar, the right sidebar, the right sidebar's
  * stacked lower half and the centre, and its body must keep every element inside the pane (a scroller of its own may
  * scroll), never wrap a sentence into a column under 20 ch, keep its header's controls inside the header, keep each
- * control at least 28 px tall (DESIGN.md's compact row) and never wrap a row of filters or actions past two rows
+ * control at least 28 px tall (DESIGN.md's compact row) except the turn rail's marks and never wrap a row of filters or actions past two rows
  * (PP9: narrow is a density problem, not only an overflow one).
  * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/chrome-r13/dock/<kind>-<place>.png` for review.
  */
@@ -78,6 +78,8 @@ const misfits = (page: Page, panel: string) =>
         const bands: Array<{ top: number; bottom: number }> = []
         for (const child of children) {
           const box = child.getBoundingClientRect()
+          // A heading only a screen reader hears is a 1 px box, not a row a person sees.
+          if (box.width <= 1 || box.height <= 1) continue
           const middle = box.top + box.height / 2
           const band = bands.find(known => middle >= known.top && middle <= known.bottom)
           if (band === undefined) bands.push({ top: box.top, bottom: box.bottom })
@@ -89,6 +91,9 @@ const misfits = (page: Page, panel: string) =>
         return bands.length
       }
       const heading = body.querySelector('h1, h2, h3, [data-panel-header], input, button')
+      // A turn mark is a 10 px tick on the rail's timeline, not the only way to a turn: previous and next, measured below, reach the same turns at full size.
+      const railMark = '[data-part="turn-rail"] [data-turn-mark]'
+      const rails = new Set<Element>()
       for (const element of body.querySelectorAll('*')) {
         if (!visible(element) || element.closest('[hidden], [aria-hidden="true"], svg') !== null) continue
         if ([...reported].some(parent => parent.contains(element))) continue
@@ -114,9 +119,13 @@ const misfits = (page: Page, panel: string) =>
         // field (a token input's entry) is aimed at through the bordered box it sits in, so that box is what is measured.
         const target = element.matches(control) && box.width > 1 && box.height > 1 ? drawnBox(element, box) : null
         if (target !== null && target.height < 27.5) {
-          reported.add(element)
-          found.push(`a ${Math.round(target.height)} px control: ${describe(element)}`)
-          continue
+          const rail = element.matches(railMark) ? element.closest('[data-part="turn-rail"]') : null
+          if (rail === null) {
+            reported.add(element)
+            found.push(`a ${Math.round(target.height)} px control: ${describe(element)}`)
+            continue
+          }
+          rails.add(rail)
         }
         const own = getComputedStyle(element)
         if ((own.display === 'flex' || own.display === 'inline-flex') && own.flexWrap === 'wrap' && own.flexDirection.startsWith('row')) {
@@ -142,6 +151,12 @@ const misfits = (page: Page, panel: string) =>
           found.push(`a ${Math.round(width / ch)} ch column: ${describe(element)}`)
         }
       }
+      for (const rail of rails)
+        for (const part of ['turn-previous', 'turn-next']) {
+          const step = rail.querySelector(`[data-part="${part}"]`)
+          const height = step !== null && visible(step) ? step.getBoundingClientRect().height : 0
+          if (height < 27.5) found.push(`turn marks without a full-size ${part}: ${Math.round(height)} px`)
+        }
       for (const header of body.querySelectorAll('[data-panel-header]')) {
         if (!visible(header)) continue
         const edge = header.getBoundingClientRect()

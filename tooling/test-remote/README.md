@@ -114,7 +114,7 @@ Two reads answer what an agent otherwise opens an ssh session for:
   A job of the job runner counts with the number in its folder's file `workers`, and anything else with a file in `other-workers`
   named by its pid; without a number it is a full place, the cores divided by three (two on a Mac). `taken_workers` in `disk.sh` counts
   all of it, and whoever starts work holds `workers.lock` meanwhile. A left-over system file of main-check counts as one worker there.
-- **A closed host** starts nothing: no run and no job of the job runner. Three kinds of lines in the same `host-limits` close it, each by itself,
+- **A closed host** starts nothing: no run and no job of the job runner. Four kinds of lines in the same `host-limits` close it, each by itself,
   and what already runs goes on to its end:
   - `boot ID`, on a host that may have gone down for a reason, names the start of the machine it was opened for. After a restart the ids differ,
     however the machine came back, until somebody opens it:
@@ -123,6 +123,8 @@ Two reads answer what an agent otherwise opens an ssh session for:
   - `hours 08:00 20:00` opens it between those times only, by its own clock; `hours 22:00 06:00` goes past midnight.
   - `free-disk 20480 /mnt/c` closes it while the disk of that path has fewer MB free, for a disk the lanes are not on (theirs has its own floor):
     under WSL the Linux disk is a file that grows on the Windows one. It opens again by itself.
+  - `quiet FILE MINUTES`, for a PC someone plays on (section "A PC someone plays on"): it closes the host while FILE says `yes`, and
+    until FILE has said `no` for MINUTES. FILE is written by `play-watch.sh`; a FILE that is older than 120 s, or cannot be read, closes it too.
 
   A line of these that nobody can read, or a disk that does not answer within 5 s, closes the host as well. What waits starts within seconds of the opening.
   Until then `ls`, `submit` and `wait` say why it is closed, `waits.tsv` gives the reason `closed`, new runs go to an open host, and one that waits moves
@@ -135,7 +137,8 @@ Two reads answer what an agent otherwise opens an ssh session for:
   elsewhere either, unless you say `--fresh`.
 - **A run goes where it starts first.** Each host says how many seconds a short run and any run would wait there, by the times it
   recorded. Under `workers N` the waiting runs count as sharing those N workers, whatever each asks for. While a run waits, `run` and the older verbs look again after 3, 5, 10, 20 and then every 30 s, and send it to a host that would start it at
-  least 5 s sooner. The first host gives it back with the same rename that starts a run, so it never runs twice. A run sent with
+  least 5 s sooner and save at least 5% of the current estimated wait.
+  The first host gives it back with the same rename that starts a run, so it never runs twice. A run sent with
   `submit` stays where it was sent: nobody is there to look.
 - **The output arrives while the run runs**, each line with its host's name when several are configured. A typecheck, a handover check and a preflight still
   print theirs at the end.
@@ -292,6 +295,11 @@ of `unit --changed`, so of those files it runs:
   input when the change is in its own package;
 - the touched test files, then the closest tests, up to 60 recorded seconds, and no single file over 30.
 
+An answer runs at most 300 files (`mostRun` in `changed.ts`). Past that cap the files are ranked: the tree rules, the touched
+test files, the touched tree guards, the closest tests (one, two, then three steps away from a changed file), the tests of a
+changed package, then the rest; recorded before unrecorded, shorter before longer, then by name. `guards: 'all'` keeps its old
+answer and is not capped.
+
 The last lines name every file left out and why, and the landing gate still runs every guard. **A guard that reads the tree in a
 child process has no recorded input: outside its own package only the gate runs it.** The preflight answers for the gate, so it
 keeps every guard and takes the gate's 900 recorded seconds.
@@ -302,7 +310,35 @@ guards, the tests of a touched package and the tests that import a changed modul
 fill the budget with files nothing connects to the change. **A test that reaches the change only through other modules, in
 another package, is left to the unit run on main.** The verdict says so: `Green (narrowed)`, then a last line with the
 files that ran, the files left and why. `wait <id>` prints that line too. The 40 changes landed before 2026-12-23 need 66
-to 292 of 3,104 unit files this way.
+to 292 of 3,104 unit files this way. The last line has the form `Narrowed: <run> unit files in this run, <left> left to main`
+(or `to gate`), with `run + left` equal to the files selected.
+
+### A PC someone plays on
+
+A test host can also be a Windows PC used for games, with the runs in its Linux side (WSL). It closes to test runs while someone plays,
+and opens by itself after 15 quiet minutes. `play-watch.sh FILE QUEUE` is the watcher, a systemd user service on that PC;
+`play-watch.sh unit FILE QUEUE` prints the unit and installs nothing.
+
+- **What it reads**, every 10 s, through `play-watch.ps1`: whether a program fills the screen (yes or no), the graphics load in percent, how much of
+  it is the PC's own Linux side, and the seconds since the last key, mouse or controller input. It tells programs apart by process number only and
+  never reads the name of one or anything of a window. The one program it looks up is the WSL machine (`vmmemWSL`), once at its start.
+- **What it stores**: one line in FILE, `yes SINCE` or `no SINCE`, each time in place of the one before. The four numbers are not stored,
+  and no history is kept, in the journal neither.
+- **What counts as playing**: a full screen or a load of at least `NOTRECODE_PLAY_LOAD` (10), unless there was no input for 2 hours.
+  Measured: 18 to 31 in a game, 0 to 1 on the empty desktop. A video may count too, which only keeps the host closed.
+  The load of the Linux side is left out, so a graphics job there does not close the host. When that load cannot be told apart, all of it counts.
+  Unknown counts as playing: a FILE older than `NOTRECODE_PLAY_STALE_SECONDS` (120) closes the host too.
+
+Another program asks with `play-watch.sh answer FILE`: it prints `yes SINCE`, `no SINCE` or `unknown`, and succeeds only for `no`.
+A graphics job of the PC's own Linux side asks it every few seconds and ends on anything but `no`. A job that fills the card can push the load of a
+light game in a window under the limit: it has to rest now and then for 20 s, so that one whole reading shows that game. Not measured yet: whether
+Windows gives such a job's load to `vmmemWSL`. If not, its load counts as playing and ends the job.
+
+While the answer is `yes`, the slice `fj.slice` has one processor thread (`CPUQuota=100%`) and the watcher touches `QUEUE/slowed`. The limit
+lifts itself: after a `no`, when the watcher ends for any reason (`ExecStopPost` covers a kill), and when nothing readable came for 120 s. A run or
+a job that had the limit and did not end green ends with code 76 and says in its log that it is not finished and can be sent again; a green one stays green.
+
+Known limit: Windows itself does not know that WSL should go last: lowering the whole WSL machine there needs admin rights and is not done.
 
 ## Every system file on main
 

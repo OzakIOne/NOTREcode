@@ -232,10 +232,7 @@ export const annotationsPlugin = () =>
             map: output =>
               output.removed === null
                 ? Effect.succeed(output)
-                : drafts.restore(output.removed.threadId, Quotes.of(output.removed.attachments)).pipe(
-                    Effect.catchCause(cause => Effect.logWarning('the annotations of a removed queued message were not given back', cause)),
-                    Effect.as(output),
-                  ),
+                : drafts.restore(output.removed.threadId, output.removed.attachments).pipe(Effect.map(restoredQuotes => ({ ...output, restoredQuotes }))),
           }),
         ),
         exposures,

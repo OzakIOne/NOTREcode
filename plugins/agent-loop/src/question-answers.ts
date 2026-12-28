@@ -2,6 +2,7 @@ import { Option, Schema } from 'effect'
 import type { MessagePart } from '@notrecode/threads/contracts'
 import { AnswerFiles } from '@notrecode/threads/contracts/answer-files'
 import type { Question } from './question-contracts.ts'
+import { Refusal } from './refusal.ts'
 
 /**
  * The answers a person gave together, as the message their asking thread gets: one `Extension` part the page draws, and
@@ -28,7 +29,7 @@ export type GivenAnswer = typeof GivenAnswer.Type
 const Data = Schema.Struct({ answers: Schema.NonEmptyArray(GivenAnswer) })
 
 /** Answered once the question had timed out: the call that asked had already returned without the answer. */
-const isLate = (question: Question) => question.answer !== null && question.answer.at >= question.expiresAt
+const isLate = (question: Question) => question.expiresAt !== null && question.answer !== null && question.answer.at >= question.expiresAt
 
 const howOf = (question: Question, turnOverAt?: number): GivenAnswer['how'] => {
   if (question.answer?.via === 'recommended') return 'recommended'
@@ -49,9 +50,11 @@ const of = (question: Question, turnOverAt?: number): GivenAnswer => ({
 })
 
 const said = (answer: GivenAnswer) =>
-  [...answer.selected, ...(answer.attachments ?? []).map(file => file.name ?? file.uri), ...(answer.custom === null ? [] : [`“${answer.custom}”`])].join(
+  Refusal.said(answer) ??
+  ([...answer.selected, ...(answer.attachments ?? []).map(file => file.name ?? file.uri), ...(answer.custom === null ? [] : [`“${answer.custom}”`])].join(
     ', ',
-  ) || 'skipped it'
+  ) ||
+    'skipped it')
 
 const line = (answer: GivenAnswer) => {
   const named = `Question ${answer.questionId} (“${answer.question.split('\n')[0] ?? ''}”)`

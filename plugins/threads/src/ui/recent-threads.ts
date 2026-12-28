@@ -16,17 +16,21 @@ export const RecentThread = Schema.Struct({
 })
 type RecentThread = typeof RecentThread.Type
 
-const kept = 8
+export const defaultRecentThreads = 8
 
 /**
- * `left` first (replacing its older copy), the `kept` most recent after it; a thread with nothing drawn is not kept. A
+ * `left` first (replacing its older copy), the most recent after it; a thread with nothing drawn is not kept. A
  * picture still being read when the thread was left (`''`) is not kept: its answer lands on the next thread, and a kept
  * `''` would read as "being read" forever when this one comes back.
  */
-export const remember = (options: { readonly recent: ReadonlyArray<RecentThread>; readonly left: RecentThread }): ReadonlyArray<RecentThread> =>
+export const remember = (options: {
+  readonly recent: ReadonlyArray<RecentThread>
+  readonly left: RecentThread
+  readonly limit: number
+}): ReadonlyArray<RecentThread> =>
   options.left.threadId === '' || options.left.messages.length === 0
     ? options.recent
     : [
         { ...options.left, thumbs: Record.filter(options.left.thumbs, src => src !== '') },
         ...options.recent.filter(entry => entry.threadId !== options.left.threadId),
-      ].slice(0, kept)
+      ].slice(0, options.limit)

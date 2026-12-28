@@ -16,6 +16,7 @@ import { classes, phoneTargets, srOnly, truncate } from '@notrecode/web-plugin/d
 import { css } from '@notrecode/design/css'
 import { ContextColumnBounds, type ContextColumnPlace } from '@notrecode/web-plugin/context-column'
 import { iconMasks } from '@notrecode/web-plugin/icons'
+import { textShimmer } from '@notrecode/web-plugin/text-shimmer'
 import { statusDot } from '@notrecode/web-plugin/status-dot'
 import { ThreadRow } from '@notrecode/threads/thread-row'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
@@ -35,7 +36,7 @@ import { MessageWindow } from './message-window.ts'
 import { SlotWords } from '@notrecode/runs/slot-place'
 import { RunControlMessage, RunControlModel, RunControlPart } from '@notrecode/runs/web/run-control-part'
 import { ThreadRegions, type ThreadRegionName } from '@notrecode/threads/web/thread-regions'
-import { type FleetLink, fleetLink } from '@notrecode/web-plugin/fleet-link'
+import { type FleetLink, fleetHostOf, fleetLink } from '@notrecode/web-plugin/fleet-link'
 import { ThreadAccess } from '@notrecode/threads/web/thread-rights'
 import { pageUrl } from '@notrecode/web-plugin/page-url'
 import { PanelParts, panelIcons } from '@notrecode/web-plugin/panel'
@@ -62,6 +63,7 @@ import {
 const ComposerMore = pagePart('ComposerMore', () => import('@notrecode/threads/web/composer-more-component').then(module => module.ComposerMore))
 const ColumnHandle = pagePart('ColumnHandle', () => import('@notrecode/web-plugin/column-handle').then(module => module.ColumnHandle))
 const ProjectPicker = pagePart('ProjectPicker', () => import('@notrecode/threads/project-picker').then(module => module.ProjectPicker))
+const StartLine = pagePart('StartLine', () => import('./start-line.ts').then(module => module.StartLine))
 const StartBar = pagePart('StartBar', () => import('@notrecode/threads/web/start-bar-component').then(module => module.StartBar))
 // The add flows load with their first open: the page's own chunk stays the picker and the start bar.
 const SlotWait = pagePart('SlotWait', () => import('@notrecode/runs/web/slot-wait-component').then(module => module.SlotWait))
@@ -83,6 +85,9 @@ const FollowLine = Mount.makeStream('FollowLine', { args: {} }, (status: HTMLEle
     ),
   ),
 )
+
+/** A dialog a band of Status opened (a visual review) lies inside the box in the page: its Escape closes the dialog alone. */
+const dialogOver = () => globalThis.document?.querySelector('dialog:popover-open') != null
 
 /**
  * One live thread as a part of the Effect UI shell (`plans/30-effect-ui.md` §6): its view and run, composed in one Model the shell keeps per thread tab (keyed by the layout's panel id), so two tabs on two
@@ -558,10 +563,11 @@ type Followed = { readonly _tag: 'At'; readonly place: ReadingPlace } | { readon
 
 const FollowTail = Mount.makeStream(
   'FollowTail',
-  { args: { scroller: Schema.String, threadId: Schema.String, reading: Schema.NullOr(ReadingPlace) } },
-  (node: Element, { scroller, threadId, reading }) =>
+  { args: { panel: Schema.String, scroller: Schema.String, threadId: Schema.String, reading: Schema.NullOr(ReadingPlace) } },
+  (node: Element, { panel, scroller, threadId, reading }) =>
     Stream.unwrap(
       Effect.gen(function* () {
+        yield* Effect.addFinalizer(() => Effect.sync(() => turnList.leave(panel, threadId)))
         // The scroller is kept across a thread switch: a thread opens where its reader left it, else at its newest message
         // (the reversed column's 0) instead of the previous thread's offset.
         const element = node.ownerDocument.getElementById(scroller)
@@ -724,7 +730,14 @@ const onThreadViewOut = (model: ThreadPanelModel, out: ThreadViewOut): ThreadPan
 const approvalFollowed = (view: ThreadPanelModel['threadView'], before: RunControlModel, after: RunControlModel): ThreadPanelModel['threadView'] => {
   const asked = after.pendingApproval?.request?.callId
   if (asked !== undefined && after.pendingApproval?.key !== before.pendingApproval?.key)
-    return { ...view, toolStatus: { ...view.toolStatus, [asked]: 'approval' }, approvalCallId: asked }
+    return {
+      ...view,
+      toolStatus: {
+        ...view.toolStatus,
+        ...Record.fromIterableWith([asked, ...(after.pendingApproval?.request?.alike ?? [])], callId => [callId, 'approval' as const]),
+      },
+      approvalCallId: asked,
+    }
   const resumed = before.state === 'waitingApproval' && after.state === 'running' && after.pendingApproval === null
   if (!resumed || !Object.values(view.toolStatus).includes('approval')) return view
   return {
@@ -917,9 +930,28 @@ const update = (current: ThreadPanelModel, message: ThreadPanelMessage): ThreadP
       return { ...step, commands: [ScrollToBottom.make({ elementId: scopedId('thread-scroll') }), ...step.commands] }
     },
     JumpedToComposer: (): ThreadPanelStep => ({ model, commands: [FocusDraft.make({ elementId: scopedId('message-draft') })] }),
-    GotThreadViewMessage: ({ message }): ThreadPanelStep =>
-      (message._tag === 'GotFiles' && message.byPerson === true ? answeredWith(model, message.files) : undefined) ??
-      threadViewStepped(model, ThreadViewPart.update(model.threadView, message)),
+    GotThreadViewMessage: ({ message }): ThreadPanelStep => {
+      // The find bar remembers where the reader stood when it opened, so closing puts them back there.
+      if (message._tag === 'FindOpened') {
+        const reading = model.reading
+        const place = reading === null || isFollowing(reading) ? null : reading
+        return threadViewStepped(
+          model,
+          ThreadViewPart.update(
+            model.threadView,
+            ThreadViewMessage.FindOpened({
+              ...(message.query === undefined ? {} : { query: message.query }),
+              ...(message.kinds === undefined ? {} : { kinds: message.kinds }),
+              place,
+            }),
+          ),
+        )
+      }
+      return (
+        (message._tag === 'GotFiles' && message.byPerson === true ? answeredWith(model, message.files) : undefined) ??
+        threadViewStepped(model, ThreadViewPart.update(model.threadView, message))
+      )
+    },
     DragEntered: (): ThreadPanelStep => ({ model: model.dropping ? model : { ...model, dropping: true }, commands: [] }),
     DragLeft: (): ThreadPanelStep => ({ model: model.dropping ? { ...model, dropping: false } : model, commands: [] }),
     HeaderFitted: (message): ThreadPanelStep => ({ model: model.headerFit === message.pinned ? model : { ...model, headerFit: message.pinned }, commands: [] }),
@@ -980,11 +1012,11 @@ const update = (current: ThreadPanelModel, message: ThreadPanelMessage): ThreadP
 /** What the queue card's own rows and its Send all ask of the thread view. */
 const queueMessage = (event: Extract<QueueEvent, { readonly _tag: 'Read' | 'SendAgain' | 'TakeBack' | 'Discard' | 'SendAll' | 'OpenImages' }>) =>
   Match.valueTags(event, {
-    Read: ({ ids, sendable }) => ThreadViewMessage.ReadQueue({ ids, sendable }),
+    Read: ({ ids, sendable, grouped }) => ThreadViewMessage.ReadQueue({ ids, sendable, ...(grouped ? { grouped: true } : {}) }),
     SendAgain: ({ id }) => ThreadViewMessage.QueuedAgain({ id }),
     TakeBack: ({ id }) => ThreadViewMessage.TookBack({ id }),
     Discard: ({ id }) => ThreadViewMessage.DiscardedQueued({ id }),
-    SendAll: () => ThreadViewMessage.SentAllQueued(),
+    SendAll: ({ mode }) => ThreadViewMessage.SentAllQueued(mode ? { mode } : {}),
     OpenImages: ({ images }) => ThreadViewMessage.OpenedQueuedImages({ images }),
   })
 
@@ -1101,13 +1133,19 @@ export const showThread = (
     /** The folder a new-thread tab opened in (`page.thread.new { project }`, a project's `+` in the thread list). */
     readonly project?: string
     /** A new-thread tab opened on its Clone a repository… form (the launcher's New project). */
+    readonly addingProject?: boolean
     readonly cloning?: boolean
   },
 ): ThreadPanelModel => {
   const opened = openThread(model.threadView, thread.threadId, thread.title, thread.choice, thread.project, thread.draftKey)
   return {
     ...model,
-    threadView: thread.cloning === true && thread.threadId === '' ? { ...opened, adding: { flow: 'clone', source: '', parent: '~' } } : opened,
+    threadView:
+      thread.addingProject && !thread.threadId
+        ? { ...opened, project: '', start: { ...opened.start, host: '' }, addProject: 'machine', reopenHost: true }
+        : thread.cloning === true && thread.threadId === ''
+          ? { ...opened, adding: { flow: 'clone', source: '', parent: '~' } }
+          : opened,
     runControl: RunControlPart.init(thread.runId),
     reading: null,
     leftSeq: 0,
@@ -1609,6 +1647,7 @@ const styles = {
     whiteSpace: 'nowrap',
     '&[data-state="background"]': { color: 'warning-ink' },
   }),
+  machine: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: '18ch', paddingRight: 0.5, color: 'fg' }),
   runIcon: css.class({ flex: 'none', width: '12px', height: '12px' }),
   // A phone header has no room for the words: the dot carries the state, the words stay for screen readers.
   runWords: css.class({ phone: { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)' } }),
@@ -1687,7 +1726,6 @@ const styles = {
     $raw: { paddingBottom: 'max(16px, env(safe-area-inset-bottom))' },
     // The anchor the phone's marks end on (`rail`): the composer's top moves with the draft and the dock.
     phoneLayout: { paddingBottom: 1.5, $raw: { anchorName: '--notre-composer' } },
-    '[data-thread-empty="true"] &': { marginBottom: 'auto', $raw: { paddingBottom: '12dvh' } },
     // The phone bar folds over the page on an open thread (`phone-nav.ts`, `data-phone-bar-over`): its layout row stays
     // folded and the open bar draws 24 px up, so the composer rides up 24 px with it (transform only) and returns as it
     // folds. The keyboard hides the bar: no lift then, the composer takes the whole bottom as before.
@@ -1697,13 +1735,34 @@ const styles = {
     'body:has(#phone-nav[data-phone-bar-over]:not([data-hidden])):not(:has(#thread-view :is(textarea, input:not([type="checkbox"], [type="radio"]), [contenteditable]:not([contenteditable="false"]), form button):focus)):not(:has(#search-screen :is(textarea, input:not([type="checkbox"], [type="radio"]), [contenteditable]:not([contenteditable="false"])):focus)) [data-phone] &':
       { transform: 'translateY(-24px)', transitionDuration: 'fast' },
     '@media (prefers-reduced-motion: reduce)': { transitionProperty: 'none' },
+    // The room under a new thread's composer is `startRoom`'s.
+    '[data-thread-empty="true"] &': { marginBottom: 'auto', paddingBottom: 0 },
+  }),
+  /** The empty room under a new thread's chips: the start line comes and goes in it, the composer stays. */
+  startRoom: css.class({
+    minHeight: '12dvh',
+    // A phone's composer stands lower: there the line lies over the free room below, and only one taller than this moves it.
+    phoneLayout: { $raw: { marginBottom: '-12dvh' } },
   }),
   /** The rail's marks end above the composer, so it takes their 44 px gutter back (`gutter`): its busy row needs them. */
   overGutter: css.class({ phoneLayout: { width: 'calc(100% + 44px)', marginInlineEnd: '-44px' } }),
   /** A header child's host passes the box on: the child's root is the header row's item, not the host. */
   host: css.class({ display: 'contents' }),
-  // DSH's warm ink: the folder the new computer cannot open asks for another.
-  chooseFolder: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.5, color: 'warning-ink', phone: { minHeight: '44px' } }),
+  /** Everything in it starts at the chips' own left edge: its buttons at rest have no padding there, or a face that begins on it. */
+  startLine: css.class({
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 1,
+    rowGap: 0.5,
+    minWidth: 0,
+    paddingTop: 0.5,
+    paddingInline: 2,
+    color: 'fg-muted',
+    fontSize: 'sm',
+    // The chips above it start here on a phone, and its 44 px rows bring their own air: open details still fit `startRoom`.
+    phoneLayout: { paddingInline: 1, paddingTop: 0, rowGap: 0 },
+  }),
   /**
    * DSH's meter line under the card: one row of the plugins' readings, its 28 px line and 4 px top padding held while their
    * islands load, so the composer above it never moves.
@@ -1937,6 +1996,8 @@ const styles = {
   request: css.class({
     flex: 'none',
     maxHeight: '40dvh',
+    // One answer for several calls: a little over half, so the calls read before anything scrolls.
+    '&:has([id$="approval-calls"])': { maxHeight: '52dvh' },
     marginBottom: 1,
     overflowY: 'auto',
     overscrollBehavior: 'contain',
@@ -2181,6 +2242,7 @@ const heldWords = (held: { readonly needsYou: boolean }): string => (held.needsY
 
 const headerView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: ThreadPanelInputs<M, RS>) => {
   const { threadView, runControl } = model
+  const machine = fleetHostOf(threadView.threadId)
   const answerWait = RunControlPart.waitsOnAnswer(runControl)
   const backgroundJobs = backgroundWaitOf(model)
   const backgroundWait = backgroundJobs > 0
@@ -2307,7 +2369,19 @@ const headerView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thread
             .attr('data-waiting-on', waitingOnOf({ answerWait, held: runControl.held !== null, backgroundWait }))
             // The line above the composer announces a turn in line: said here too, each step up would be read twice.
             .attr('aria-live', slot === null ? 'polite' : undefined)
-            .children(...runStateView()),
+            .children(
+              machine !== '' &&
+                h.span
+                  .class(styles.machine)
+                  .attr('data-part', 'thread-machine')
+                  .attr('data-tip', `This thread runs on ${machine}`)
+                  .children(
+                    h.span.class(classes(iconMasks.monitor, styles.runIcon)).attr('aria-hidden', 'true'),
+                    h.span.class(srOnly).children('Runs on '),
+                    h.span.class(truncate).children(machine),
+                  ),
+              ...runStateView(),
+            ),
         // One home per fact (owner round 44): Replay is the thread ⋯'s entry (`tab-menu-view.ts`); the bar draws only Back
         // to live, the way out of a replay.
         'core:replay': () =>
@@ -2390,6 +2464,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
     const held = DraftFiles.heldBy(draft)
     const card = RunControlPart.view(h, model.runControl, {
       call: pendingCall(model.threadView),
+      alike: (model.runControl.pendingApproval?.request?.alike ?? []).map(callId => pendingCall(model.threadView, callId)),
       panel: inputs.panel,
       mayDecide: ThreadAccess.may(model.threadView.rights, 'approve'),
       answerWaits: held,
@@ -2434,7 +2509,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
   // The thread's turns, read once through `threads.turns` (one light row each) for its rail, and published for its own
   // islands (the composer's statistics popover lists them and jumps to one), so the two never disagree on what a turn is.
   if (model.threadView.missing) return missingView(h, model, inputs)
-  if (model.threadView.threadId !== '') turnList.publish({ thread: model.threadView.threadId, turns: turnRefsOf(turnsOf(model)) })
+  if (model.threadView.threadId !== '') turnList.publish({ panel: inputs.panel, thread: model.threadView.threadId, turns: turnRefsOf(turnsOf(model)) })
   const newPageProject = model.threadView.threadId === '' ? projectLabelOf(model.threadView.project) : ''
   const tinted = model.threadView.threadId === '' && model.newPageTint && newPageProject !== ''
   // A phone's New page with the heading on: two centred choosers under the composer, the project first and the machine after.
@@ -2511,7 +2586,9 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                             .attr('aria-label', 'Status')
                             .onMount(FollowLine({}).pipe(Mount.map(() => Component.noop)))
                             .attr('tabindex', '-1')
-                            .on('keydown', ({ key, editable }) => (key === 'Escape' && !editable ? inputs.wrap(ThreadPanelMessage.ClosedStatus()) : undefined))
+                            .on('keydown', ({ key, editable }) =>
+                              key === 'Escape' && !editable && !dialogOver() ? inputs.wrap(ThreadPanelMessage.ClosedStatus()) : undefined,
+                            )
                             .children(
                               StatusHead(h, {
                                 key: `status-head:${inputs.panel}`,
@@ -2754,6 +2831,31 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                   'core:where': () => startBar(h, model, inputs.panel, toThreadView, newPageChoosers),
                                 }),
                               ),
+                          model.threadView.creatingWorkspace &&
+                            h.div
+                              .class(styles.startLine)
+                              .attr('role', 'status')
+                              .attr('data-start-line', 'workspace')
+                              .children(h.span.class(textShimmer).children('Creating workspace…')),
+                          model.threadView.threadId === '' &&
+                            h.div
+                              .class(styles.startRoom)
+                              .attr('data-part', 'start-room')
+                              .children(
+                                (model.threadView.starting !== null || model.threadView.folderMissing !== '') &&
+                                  StartLine(h, {
+                                    key: 'start-line',
+                                    props: {
+                                      starting: model.threadView.starting,
+                                      folderMissing: model.threadView.folderMissing,
+                                      host: model.threadView.start.host,
+                                      held: model.threadView.held !== '',
+                                      detailsId: scopedId('thread-start-details'),
+                                      lineClass: styles.startLine,
+                                    },
+                                    onEmit: toThreadView,
+                                  }),
+                              ),
                           // A new thread has nothing to meter yet: its region draws, its line takes no room until the thread exists.
                           model.threadView.threadId === ''
                             ? inputs.region(ThreadRegions.composerMeter, {}, itemEvent)
@@ -2780,7 +2882,12 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                         .attr('data-part', 'follow-tail')
                         .style({ display: 'contents' })
                         .onMount(
-                          FollowTail({ scroller: scopedId('thread-scroll'), threadId: model.threadView.threadId, reading: model.reading }).pipe(
+                          FollowTail({
+                            panel: inputs.panel,
+                            scroller: scopedId('thread-scroll'),
+                            threadId: model.threadView.threadId,
+                            reading: model.reading,
+                          }).pipe(
                             Mount.map(told =>
                               inputs.wrap(
                                 told._tag === 'At'
@@ -2889,6 +2996,7 @@ const folderChip = <M>(
         key: `folder:${panel}:${model.threadView.threadId}:${model.threadView.start.host}:${model.threadView.folderSet}`,
         props: {
           id: scopedId('thread-folder'),
+          openInitially: model.threadView.addProject === 'folder',
           mode: 'choose',
           project: model.threadView.project,
           threadId: model.threadView.threadId,
@@ -2906,17 +3014,6 @@ const folderChip = <M>(
           )
         },
       }),
-      // A newly paired computer could not open the chosen folder (the add-flow council, r37 #7): pick one there.
-      model.threadView.threadId === '' &&
-        model.threadView.folderMissing !== '' &&
-        h.button
-          .attr('type', 'button')
-          .attr('data-start-choose-folder', model.threadView.folderMissing)
-          .attr('data-tip', `${model.threadView.folderMissing} is not on ${model.threadView.start.host}`)
-          .attr('data-tip-side', 'top')
-          .class(classes(buttonClasses.ghostSm, styles.chooseFolder))
-          .on('click', toThreadView(ThreadViewMessage.PressedChooseFolder()))
-          .children(h.span.class(iconMasks.alert).attr('aria-hidden', 'true'), 'Choose folder'),
     )
 
 /** Where the new thread works and the machine it runs on, read again for every folder and host (`start-bar-component.ts`). */
@@ -2924,7 +3021,8 @@ const startBar = <M>(h: Html.H<M>, model: ThreadPanelModel, panel: string, toThr
   const start = model.threadView.start
   // Back from Add a machine… draws the bar again with Runs on open (`hostMenuOpened`).
   const key = `start:${panel}:${start.host}:${model.threadView.project}:${model.threadView.hostMenuOpened}`
-  const connecting = model.threadView.connecting
+  const { connecting, starting } = model.threadView
+  const pairing = connecting === null ? null : { name: connecting.name, failed: connecting.failed, starts: false }
   return h.span
     .key(key)
     .class(styles.host)
@@ -2937,8 +3035,9 @@ const startBar = <M>(h: Html.H<M>, model: ThreadPanelModel, panel: string, toThr
           host: start.host,
           mode: start.mode,
           base: start.base,
-          pending: connecting === null ? null : { name: connecting.name, failed: connecting.failed },
+          pending: starting === null ? pairing : { name: starting.name, failed: starting.error !== '', starts: true },
           openHost: model.threadView.reopenHost,
+          addingProject: model.threadView.addProject === 'machine',
           newPage,
         },
         onEmit: event =>
@@ -2947,6 +3046,7 @@ const startBar = <M>(h: Html.H<M>, model: ThreadPanelModel, panel: string, toThr
             ChoseWhere: event => toThreadView(ThreadViewMessage.ChoseWhere({ mode: event.mode, base: event.base })),
             ChoseFolder: event => toThreadView(ThreadViewMessage.ChoseFolder({ project: event.project })),
             ChoseHost: event => toThreadView(ThreadViewMessage.ChoseHost({ host: event.host })),
+            StartedHost: event => toThreadView(ThreadViewMessage.StartedHost({ host: event.host, name: event.name })),
             RequestedAddMachine: ({ name }) => toThreadView(ThreadViewMessage.OpenedAdd({ flow: 'machine', source: '', parent: '', name })),
             AnsweredHost: () => toThreadView(ThreadViewMessage.AnsweredHostMenu()),
           })(event),

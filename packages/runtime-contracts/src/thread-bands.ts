@@ -11,11 +11,12 @@ import { FieldPath } from './ui.ts'
 
 /**
  * One thing a band may say. It holds while `when` passes over the answer and, when the band lists something, while at
- * least one entry passes `where`; `{count}` in `text` is how many do.
+ * least one entry passes `where` and not `unless`; `{count}` in `text` is how many do.
  */
 const Clause = Schema.Struct({
   when: Schema.optionalKey(AnswerData.Check),
   where: Schema.optionalKey(AnswerData.Check),
+  unless: Schema.optionalKey(AnswerData.Check),
   text: AnswerData.Templates,
 })
 type Clause = typeof Clause.Type
@@ -37,6 +38,8 @@ export const ThreadBand = Schema.TaggedStruct('ThreadBand', {
   rank: Schema.optionalKey(Schema.Number),
   query: AnswerData.Query,
   list: Schema.optionalKey(FieldPath),
+  /** While the bands show, its own row says what these words say: they are said only while it is folded. */
+  foldedOnly: Schema.optionalKey(Schema.Boolean),
   failed: Clauses,
   needs: Clauses,
   live: Clauses,
@@ -66,6 +69,8 @@ export const ThreadBandView = Schema.Struct({
   text: Schema.String,
   /** How many things need the person, where the words of `needs` count them: the number in `text`, never one of its own. */
   count: Schema.optionalKey(Schema.Int),
+  /** Said only while the bands are folded (`ThreadBand.foldedOnly`). */
+  foldedOnly: Schema.optionalKey(Schema.Boolean),
   /** The jump-row button's icon, short words and strip name, when the band declares one and its `when` holds. */
   edge: Schema.optionalKey(
     Schema.Struct({
@@ -79,7 +84,9 @@ export type ThreadBandView = typeof ThreadBandView.Type
 
 const said = (clause: Clause, answer: Schema.Json, entries: ReadonlyArray<Schema.Json> | null) => {
   if (!AnswerData.passes(clause.when, answer)) return null
-  const count = (entries ?? []).filter(entry => AnswerData.passes(clause.where, entry)).length
+  const count = (entries ?? []).filter(
+    entry => AnswerData.passes(clause.where, entry) && (clause.unless === undefined || !AnswerData.passes(clause.unless, entry)),
+  ).length
   return entries !== null && count === 0 ? null : AnswerData.counted(clause.text, answer, count)
 }
 
@@ -106,7 +113,15 @@ const view = (band: ThreadBand, answer: Schema.Json): ThreadBandView | null => {
     if (words === null) continue
     const count = state === 'needs' && words.count !== null && Number.isInteger(words.count) ? { count: words.count } : {}
     const edge = edgeOf(band, state, answer)
-    return { id: `${band.plugin}.${band.id}`, title: band.title, state, text: words.text, ...count, ...(edge === null ? {} : { edge }) }
+    return {
+      id: `${band.plugin}.${band.id}`,
+      title: band.title,
+      state,
+      text: words.text,
+      ...count,
+      ...(edge === null ? {} : { edge }),
+      ...(band.foldedOnly === true ? { foldedOnly: true } : {}),
+    }
   }
   return null
 }

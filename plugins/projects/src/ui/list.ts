@@ -4,7 +4,6 @@ import { iconMasks } from '@notrecode/web-plugin/icons'
 import { PanelParts } from '@notrecode/web-plugin/panel'
 import { Refusal } from '@notrecode/web-plugin/refusal'
 import { ProjectMark } from '@notrecode/threads/project-mark'
-import { ProjectPicker } from '@notrecode/threads/project-picker'
 import type { KnownProject } from '@notrecode/threads/projects'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import type { PartValue, PullRequestsPart, SummaryPart, UnknownPart } from '../contracts.ts'
@@ -177,8 +176,7 @@ const noticesOf = (model: ProjectsListModel): ReadonlyArray<UnknownPart> => {
 export interface ProjectsListViewInput<M> {
   readonly model: ProjectsListModel
   readonly onOpen: (project: string) => M
-  readonly onAdded: (path: string) => M | undefined
-  readonly onOpenPicker: () => M
+  readonly onAdd: M
 }
 
 /** The list's whole view, drawn inside the panel's own frame. */
@@ -206,7 +204,7 @@ export const projectsListView = <M>(h: Html.H<M>, input: ProjectsListViewInput<M
           : PanelParts.empty(h, {
               title: 'No projects yet',
               text: 'Add a project folder to start a thread in it.',
-              action: { label: 'Add project', onPress: input.onOpenPicker() },
+              action: { label: 'Add project', onPress: input.onAdd },
             }).attr('data-empty', 'projects')
       : h.div
           .class(styles.list)
@@ -248,22 +246,19 @@ export const projectsListView = <M>(h: Html.H<M>, input: ProjectsListViewInput<M
     .class(styles.column)
     .attr('data-projects-list', '')
     .children(
-      h.header.class(styles.header).children(
-        h.h1.class(styles.title).children('Projects'),
-        ProjectPicker(h, {
-          key: 'projects-add',
-          props: {
-            id: 'projects-add',
-            mode: 'add',
-            project: '',
-            threadId: '',
-            addLabel: 'Add project',
-            railTrigger: styles.plusButton,
-            side: 'bottom',
-          },
-          onEmit: event => (event._tag === 'Added' ? input.onAdded(event.path) : undefined),
-        }),
-      ),
+      h.header
+        .class(styles.header)
+        .children(
+          h.h1.class(styles.title).children('Projects'),
+          h.button
+            .attr('type', 'button')
+            .attr('id', 'projects-add-trigger')
+            .attr('aria-label', 'Add project')
+            .attr('data-tip', 'Add project')
+            .class(styles.plusButton)
+            .on('click', input.onAdd)
+            .children(h.span.class(iconMasks.plus).attr('aria-hidden', 'true')),
+        ),
       h.div
         .class(styles.legend)
         .attr('data-projects-order', 'needs-you-first')

@@ -53,6 +53,14 @@ export const threadReads = treeRule({
     const loops = looped.length <= (kept.get(file.path) ?? 0) ? [] : looped
     const table = !file.path.startsWith('plugins/threads/src/') && messagesTable.test(file.text) ? [`${file.path} queries the messages table`] : []
     const found = [...loops, ...table]
+    // Prompt assembly, compaction and replay consume the conversation. Other turn work needs bounded pages.
+    if (file.path.startsWith('plugins/agent-loop/src/') && !/\/(?:compaction|step-record)\.ts$/u.test(file.path) && file.text.includes('threadMessages')) {
+      for (const node of parseOnce(file.path, file.text).program.body) {
+        if (node.type !== 'ImportDeclaration' || !node.source.value.endsWith('/context.ts')) continue
+        if (node.specifiers.some(spec => spec.type === 'ImportSpecifier' && spec.imported.type === 'Identifier' && spec.imported.name === 'threadMessages'))
+          found.push(`${file.path} imports the full prompt history. Read a bounded messages.list page instead.`)
+      }
+    }
 
     return found.length === 0 ? undefined : found
   },

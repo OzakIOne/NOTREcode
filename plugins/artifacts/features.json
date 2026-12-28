@@ -249,7 +249,7 @@
         {
           "kind": "unit",
           "file": "plugins/artifacts/test/media-ui.effect.test.ts",
-          "test": "a thread still being read says so, never that it is empty, and its rest arrives"
+          "test": "only the visible end asks for older items, including after a sparse page"
         },
         {
           "kind": "screenshot",

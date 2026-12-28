@@ -1,6 +1,8 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
+import { Host } from '@notrecode/host'
 import { Array, Console, Effect, Path, Runtime, Schema, Stdio } from 'effect'
+import { ChildEnd } from '../land/child-end.ts'
 import { LintAll, type StepOutcome } from '../lint-all/main.ts'
 import { Orchestrator } from '../test-remote/orchestrator.ts'
 import { preflightSteps } from './steps.ts'
@@ -17,6 +19,8 @@ import { preflightSteps } from './steps.ts'
  * The verdict follows the gate: fmt, regen and map are regenerated and committed by the lander (land-git.sh derived_fix),
  * so they are reported as `lander fixes` and never fail the preflight. A red features is excused finding by finding
  * (`brokenFeatures`): a title or a file that does not exist is nobody's to regenerate, whatever else is red.
+ *
+ * A step that crashed (`ChildEnd.crashed`) judged nothing: it is red whatever its name, and says to run on another host.
  *
  * Its typecheck step is this machine's (`stepsFor`): the fleet's whole-repository check where the machine sends its checks
  * to the fleet, the local affected check everywhere else. A preflight started by `node --run test:remote -- preflight --full`
@@ -57,14 +61,27 @@ const unwritten = (outcomes: ReadonlyArray<StepOutcome>): ReadonlyArray<string> 
       return lines.flatMap((line, index) => (line.startsWith('✗ by-hand: ') ? [line.slice(2), (lines[index + 1] ?? '').trim()] : []))
     })
 
-/** Which red steps fail the preflight and which the lander repairs, with the features findings that are the line's own. */
+/** oxfmt's answer for "this file needs formatting"; 2 is a file it cannot read, or a run it could not start. */
+const unformatted = 1
+
+/**
+ * Which red steps fail the preflight and which the lander repairs, with the features findings that are the line's own.
+ * Nothing excuses a step that crashed: oxfmt ended in a segmentation fault on 2026-12-27 and the preflight was green.
+ */
 const judge = (outcomes: ReadonlyArray<StepOutcome>) => {
-  const red = outcomes.filter(outcome => outcome.code !== 0).map(outcome => outcome.name)
+  const reds = outcomes.filter(outcome => outcome.code !== 0)
+  const crashed = reds.filter(outcome => ChildEnd.crashed(outcome.code)).map(outcome => outcome.name)
   const features = brokenFeatures(outcomes)
   const byHand = unwritten(outcomes)
-  const repaired = red.filter(name => (generators.has(name) && !(name === 'map' && byHand.length > 0)) || (name === 'features' && features.excused))
-  const failing = red.filter(name => !repaired.includes(name))
-  return { failing, repaired, features: features.own, map: byHand }
+  const repairs = ({ name, code }: StepOutcome) => {
+    if (ChildEnd.crashed(code)) return false
+    if (name === 'fmt') return code === unformatted
+    if (name === 'map') return byHand.length === 0
+    return generators.has(name) || (name === 'features' && features.excused)
+  }
+  const repaired = reds.filter(repairs).map(outcome => outcome.name)
+  const failing = reds.filter(outcome => !repairs(outcome)).map(outcome => outcome.name)
+  return { failing, repaired, crashed, features: features.own, map: byHand }
 }
 
 const seconds = (millis: number) => `${(millis / 1000).toFixed(1)} s`
@@ -85,10 +102,12 @@ const ownSummary = (outcome: StepOutcome): string => {
   return outcome.code === 0 && last.startsWith(`${outcome.name}: `) ? ` (${last})` : ''
 }
 
-const report = (outcomes: ReadonlyArray<StepOutcome>): ReadonlyArray<string> => {
+/** `host` is this machine's name, for a step that crashed on it. */
+const report = (outcomes: ReadonlyArray<StepOutcome>, host?: string): ReadonlyArray<string> => {
   const verdict = judge(outcomes)
   const lines = outcomes.flatMap(outcome => {
     const state = outcome.code === 0 ? 'ok  ' : verdict.repaired.includes(outcome.name) ? 'fix ' : 'red '
+    if (ChildEnd.crashed(outcome.code)) return [`${state}${outcome.name} ${seconds(outcome.millis)}`, `    ${ChildEnd.crashText({ code: outcome.code, host })}`]
     // The check prints hundreds of advisory lines, so the excerpt above can cut the ones that made it red.
     const findings = (outcome.name === 'features' ? verdict.features : outcome.name === 'map' ? verdict.map : []).map(finding => `    ${finding}`)
     return [`${state}${outcome.name} ${seconds(outcome.millis)}${ownSummary(outcome)}`, ...findings]
@@ -97,7 +116,8 @@ const report = (outcomes: ReadonlyArray<StepOutcome>): ReadonlyArray<string> => 
     ? 'preflight: green'
     : `preflight: red ${verdict.failing.join(', ')}; fix them all, then run it again`
   const repaired = Array.isReadonlyArrayEmpty(verdict.repaired) ? '' : `; the lander regenerates and commits ${verdict.repaired.join(', ')} at landing`
-  return [...lines, `${failing}${repaired}`]
+  const crashed = Array.isReadonlyArrayEmpty(verdict.crashed) ? '' : `; crashed, not checked: ${verdict.crashed.join(', ')}`
+  return [...lines, `${failing}${crashed}${repaired}`]
 }
 
 /**
@@ -131,7 +151,7 @@ const program = Effect.gen(function* () {
     if (outcome.code === 0) continue
     yield* Console.error(`== ${outcome.name} (exit ${outcome.code})\n${excerpt(`${outcome.stdout}\n${outcome.stderr}`)}`)
   }
-  const lines = report(outcomes)
+  const lines = report(outcomes, yield* (yield* Host).hostname)
   for (const line of lines) yield* Console.error(line)
   if (Array.isReadonlyArrayEmpty(judge(outcomes).failing)) return
   return yield* new PreflightRed({ message: lines.at(-1) ?? 'preflight: red' })

@@ -1,9 +1,9 @@
-import { ParticipantSchema } from '@notrecode/kernel/delegation'
 import { localParticipant, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { runsGet, type RunSummary } from '@notrecode/runs/contracts'
-import { agentTurnAdmits } from '@notrecode/runtime-contracts/turn-admission'
-import { Effect, Option, Schema } from 'effect'
+import { turnUserOf } from '@notrecode/runs/turn-user'
+import { agentTurnAdmits, type agentTurnPerson } from '@notrecode/runtime-contracts/turn-admission'
+import { Effect, Option } from 'effect'
 import { activeStates } from './contributions/run-common.ts'
 import { LastTurn } from './last-turn.ts'
 import { registered } from './registry.ts'
@@ -13,14 +13,8 @@ import { registered } from './registry.ts'
  * message of someone who may do less waits and starts the next turn, for its writer.
  */
 
-const TurnUser = Schema.Struct({ user: Schema.optionalKey(ParticipantSchema) })
-
 /** The person a turn runs for; a turn that names nobody readable counts as the installation's own. */
-const userOf = (input: (typeof runsGet.output.Type)['input']): Participant =>
-  Schema.decodeUnknownOption(TurnUser)(input).pipe(
-    Option.flatMap(turn => Option.fromUndefinedOr(turn.user)),
-    Option.getOrElse(() => localParticipant),
-  )
+const userOf = (input: (typeof runsGet.output.Type)['input']): Participant => Option.getOrElse(turnUserOf(input), () => localParticipant)
 
 const samePerson = (one: Participant, other: Participant) =>
   one.id === other.id && one.kind === other.kind && one.installation === other.installation && one.onBehalfOf === undefined && other.onBehalfOf === undefined
@@ -79,4 +73,26 @@ export const turnClosedTo = Effect.fn('own-turn closed to')(function* (input: {
   const joins = yield* joinsTurn({ threadId: input.threadId, writer: input.writer, user: userOf(turn.input) })
 
   return joins ? Option.none() : Option.some({ runId: turn.runId, state: turn.state })
+})
+
+type TurnPerson = typeof agentTurnPerson.output.Type
+
+/** Whose turn a call from the thread's agent serves; what cannot be read is said, never taken for the owner's. */
+export const turnPerson = Effect.fn('own-turn person')(function* (input: { readonly threadId: string }) {
+  if (!(yield* registered(runsGet.id))) return { _tag: 'NoTurn' } satisfies TurnPerson
+  const kernel = yield* Kernel
+
+  return yield* Effect.gen(function* () {
+    const { turn, none } = yield* LastTurn.serving(input.threadId)
+    if (turn === undefined) return none ? ({ _tag: 'NoTurn' } satisfies TurnPerson) : ({ _tag: 'Unknown' } satisfies TurnPerson)
+    const run = yield* kernel.invoke(runsGet, { runId: turn.runId })
+
+    return Option.match(turnUserOf(run.input), {
+      onNone: (): TurnPerson => ({ _tag: 'Unknown' }),
+      onSome: (person): TurnPerson => ({ _tag: 'Person', person }),
+    })
+  }).pipe(
+    asServer,
+    Effect.orElseSucceed((): TurnPerson => ({ _tag: 'Unknown' })),
+  )
 })

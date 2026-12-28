@@ -60,10 +60,7 @@ paired device or `@tools` token can open a tunnel.
 
 ## Tests
 
-`pnpm exec vitest run plugins/tunnel/test/tunnel.test.ts`: fake `tailscale`/`cloudflared` scripts (real children,
-nothing reaches the internet) prove Funnel first in the foreground, the URL and owner, idempotent start, stop killing the
-child, the child dying with the kernel, the funnel-off link and cloudflared fallback, and the three refusals running
-nothing.
+`pnpm exec vitest run plugins/tunnel/test/tunnel.test.ts`
 
 ## Provenance
 

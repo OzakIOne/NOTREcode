@@ -103,20 +103,4 @@ Every image below was captured by the system test against a real `notre serve` a
 
 ## Tests
 
-`plugins/server-clients/test/server-clients.test.ts` drives the real plugin on the real kernel, the real transport
-`serveSocket` over an in-memory socket pair, a real `ConnectionRegistry` and real SQLite: no server → `serving: false`
-and no table; two tracked sessions → `remote`, `activeTurns`, in-flight thread and `self`; close → `server.history`
-row and `server.activity` answers after open and after close; the never-seen notification once per pair, off with
-`notifyNewRemoteClient: false`, never for loopback; a row past `historyDays` pruned on the next open; and the
-`@default`/`@ui` denial with the `@admin` answer. The notification test loads the real inbox, threads and runs plugins,
-with a `runtime.info` fixture standing in for the runtime's owner participant.
-
-`plugins/server-clients/test/ui.test.ts` checks the two island contributions on the real plugin.
-`clients-chip.effect.test.ts` draws the chip as an Effect UI scene: hidden with nothing remote, then
-`2 remote clients · 1 turn running` and its list, a thread and the panel opened from it, hidden and silent after a
-denial, and the in-place rename. `clients-panel.effect.test.ts` draws the panel: device rows (live first, closed sessions
-folded into one count), two instances with their own disclosures and confirms, Disconnect, Revoke… behind its alert
-dialog, and the recovery line when the read is refused. `plugins/server-clients/test/server-clients.system.test.ts` is the cross-process proof: a real `notre serve` on a
-scratch home, a real `notre ops watch server.activity --remote-url http://<lan-ip>:<port>` from another home, the page
-pointed at that server, and the chip, the live device row with its folded sessions and the same device under "Seen before" asserted at 1280
-and 390 px.
+`pnpm exec vitest run plugins/server-clients/test`

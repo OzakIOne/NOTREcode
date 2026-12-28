@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { contribute } from '@notrecode/kernel/contribution'
 import { type InvokeError } from '@notrecode/kernel/errors'
 import { Kernel } from '@notrecode/kernel/kernel-service'
@@ -142,7 +143,7 @@ const reapWith = (scan: ReturnType<typeof scanWith>) => (input: { readonly ids: 
         const item = byId.get(id)
         if (item === undefined || !item.removable)
           return Effect.succeed({ id, removed: false, message: item?.blocker ?? 'Not a current leftover: run leftovers.list again.' })
-        return kernel.invoke(artifactsRemove, { id: id.slice('artifact:'.length), confirm: true }).pipe(
+        return Participants.asPartOf('artifacts')(kernel.invoke(artifactsRemove, { id: id.slice('artifact:'.length), confirm: true })).pipe(
           Effect.map((): Outcome => ({ id, removed: true, message: 'Deleted.' })),
           Effect.catch((error): Effect.Effect<Outcome> =>
             Effect.succeed({ id, removed: false, message: `Deleting the artifact failed: ${leftoverFailure(error).message}` }),

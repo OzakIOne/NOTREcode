@@ -27,6 +27,4 @@ the configured participant's inbox once (`health.finding`).
 
 ## Tests
 
-`test/health.test.ts` covers folding, notification and recovery; `test/ui-health*.effect.test.ts` and
-`test/ui-health-loading.test.ts` cover the Health island and its scenes; `test/otlp-health.test.ts` proves a dead OTLP
-collector's failures reach `health.list` across boots.
+`pnpm exec vitest run plugins/health/test`

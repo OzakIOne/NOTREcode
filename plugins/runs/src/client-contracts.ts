@@ -108,7 +108,7 @@ export const runsCancel = defineOperation({
   kind: 'mutation',
   exposure: ['default'],
   description:
-    "Cancels a run. A parked run is cancelled at once; a running one at its next activity boundary (an in-flight activity finishes first), and a body that watches `stopRequested` (an agent turn's model call or command) is cut at once. `force` cancels a run whose drive never reaches a boundary now; it is a person's to use, and an agent's only in full access. Idempotent. Runs only when the user asked.",
+    "Cancels a run. A parked run is cancelled at once; a running one at its next activity boundary, and a body that watches `stopRequested` (an agent turn's model call or command) is cut at once. `force` cancels a run whose drive never reaches a boundary now; it is a person's to use, and an agent's only in full access. Idempotent. Runs only when the user asked.",
   input: Schema.Struct({
     runId: Schema.String,
     reason: Schema.optionalKey(Schema.String),

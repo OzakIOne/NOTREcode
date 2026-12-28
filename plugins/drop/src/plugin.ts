@@ -606,7 +606,7 @@ const makeDrop = (deps: DropPluginDeps) => {
       const value = new TextDecoder().decode(plaintext)
       const setInput: SecretSetRequest = { value, for: 'drop', replace: true }
       if (input.alias !== undefined) setInput.alias = input.alias
-      const written = yield* kernel.invokeEncoded('secrets.set', setInput).pipe(
+      const written = yield* Participants.asPartOf('drop')(kernel.invokeEncoded('secrets.set', setInput)).pipe(
         Effect.catch(error => {
           if (isUnknownOperation(error))
             return Effect.fail(

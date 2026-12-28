@@ -2,13 +2,16 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { agentInterrupt, agentRun } from '@notrecode/agent-loop'
 import type { ApprovalGrant } from '@notrecode/kernel/approval'
+import { contribute } from '@notrecode/kernel/contribution'
+import { defineOperation } from '@notrecode/kernel/operation'
+import { definePlugin } from '@notrecode/kernel/plugin'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import type { ProposedChange } from '@notrecode/kernel/errors'
 import { CardApprovals } from '@notrecode/mcp/card-approvals'
 import { runsApprove, runsGet, runsReject, runsWatch } from '@notrecode/runs'
 import { approvalsPlugin } from '@notrecode/tools-core'
-import { Deferred, Effect, Fiber, FileSystem, Path, Schedule, type Scope, Stream } from 'effect'
+import { Deferred, Effect, Fiber, FileSystem, Path, Schedule, Schema, type Scope, Stream } from 'effect'
 import { scratch, session, threadWith } from './harness.ts'
 
 /**
@@ -19,6 +22,23 @@ import { scratch, session, threadWith } from './harness.ts'
 type Cli = 'codex' | 'claude-code'
 
 const call = { operationId: 'notes.add', input: { text: 'my note' }, shown: { text: 'my note' }, reason: 'presets need a person' }
+
+const notesAdd = defineOperation({
+  id: 'notes.add',
+  kind: 'mutation',
+  asksAs: 'adds a note',
+  description: 'Adds a note.',
+  input: Schema.Struct({ text: Schema.String }),
+  output: Schema.Struct({ added: Schema.Boolean }),
+})
+
+/** The operation the calls name: it asks whatever it is given. */
+const notesPlugin = definePlugin({
+  id: 'fixture-notes',
+  version: '1.0.0',
+  operations: [notesAdd],
+  setup: Effect.succeed([contribute(notesAdd).impl({ name: 'add', run: () => Effect.succeed({ added: true }) })]),
+})
 
 const change: ProposedChange = {
   title: 'Add a note',
@@ -37,6 +57,8 @@ interface Parked {
   readonly grant: Effect.Effect<ApprovalGrant | undefined>
   /** The turn makes the call once more, for another version of the same change. */
   readonly again: (change: ProposedChange) => Effect.Effect<ApprovalGrant | undefined, unknown>
+  /** The turn makes another call of the same operation, with this input. */
+  readonly next: (input: { readonly text: string }) => Effect.Effect<ApprovalGrant | undefined, unknown>
   /** What the program was told last, as it wrote it down. */
   readonly answer: Effect.Effect<object, unknown>
 }
@@ -51,7 +73,7 @@ const stateOf = Effect.fn('state of')(function* (runId: string, state: string) {
 })
 
 /** One turn of `cli` whose call waits on the run's card, handed to `use`; the turn ends afterwards. */
-const parkedTurn = (cli: Cli, use: (parked: Parked) => Effect.Effect<void, unknown, Kernel>, asks?: ProposedChange) =>
+const parkedTurn = (cli: Cli, use: (parked: Parked) => Effect.Effect<void, unknown, Kernel>, asks?: ProposedChange, rows?: ReadonlyArray<object>) =>
   Effect.gen(function* () {
     const dirs = yield* scratch
     const fs = yield* FileSystem.FileSystem
@@ -61,11 +83,12 @@ const parkedTurn = (cli: Cli, use: (parked: Parked) => Effect.Effect<void, unkno
     const answerFile = path.join(directory, 'answer')
     // Asked again and again: a second answer can be written before a watcher of the directory is ready.
     const answered = fs.exists(answerFile).pipe(Effect.repeat({ until: exists => exists, schedule: Schedule.spaced('10 millis') }), Effect.asVoid, Effect.orDie)
+    if (rows !== undefined) yield* fs.writeFileString(path.join(directory, 'rows'), JSON.stringify(rows))
     const parks = `--fake-parked-call=${directory}`
     yield* session(
       {
         ...dirs,
-        plugins: [approvalsPlugin({ defaultMode: 'ask' })],
+        plugins: [approvalsPlugin({ defaultMode: 'ask' }), notesPlugin],
         ...(cli === 'claude-code'
           ? { mode: 'claude' as const, claudeArgs: [parks] }
           : {
@@ -94,6 +117,8 @@ const parkedTurn = (cli: Cli, use: (parked: Parked) => Effect.Effect<void, unkno
           threadId,
           grant: Fiber.join(approved),
           again: other => Effect.andThen(fs.remove(answerFile), CardApprovals.approve({ threadId, call: Effect.succeed({ ...call, change: other }), ask })),
+          next: other =>
+            Effect.andThen(fs.remove(answerFile), CardApprovals.approve({ threadId, call: Effect.succeed({ ...call, input: other, shown: other }), ask })),
           answer: Effect.map(fs.readFileString(answerFile), text => JSON.parse(text)),
         })
         yield* fs.writeFileString(path.join(directory, 'end'), '')
@@ -186,6 +211,71 @@ describe.each<Cli>(['codex', 'claude-code'])('a call a %s turn made over MCP tha
         // The run is over a moment before its program is: a call made in between ends with the turn, without a grant.
         assert.isUndefined(yield* CardApprovals.approve({ threadId, call: Effect.succeed(call), ask: () => Effect.never }))
       }),
+    ),
+  )
+})
+
+describe('calls a claude-code turn wrote in one go', () => {
+  const rows = [
+    { id: 'row-1', name: 'notes.add', input: { text: 'my note' } },
+    { id: 'row-2', name: 'tools.call', input: { operation: 'notes.add', input: { text: 'second' } } },
+    { id: 'row-3', name: 'notes.add', input: { text: 'third' } },
+  ]
+
+  live(
+    'ask on one card, and the yes covers each of them once, with the input it was shown with',
+    parkedTurn(
+      'claude-code',
+      ({ runId, grant, next }) =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const { pendingApproval } = yield* kernel.invoke(runsGet, { runId })
+          assert.deepInclude(pendingApproval?.request ?? {}, { tool: 'notes.add', callId: 'row-1', alike: ['row-2', 'row-3'] })
+          assert.deepStrictEqual(pendingApproval?.reason.split('\n'), [
+            'claude-code wants to run notes.add — presets need a person · one answer for 3 calls',
+            '{"text":"my note"}',
+            '{"text":"second"}',
+            '{"text":"third"}',
+          ])
+          yield* kernel.invoke(runsApprove, { runId, approval: pendingApproval?.key ?? '' })
+          assert.strictEqual((yield* grant)?.input, '{"text":"my note"}')
+          assert.strictEqual((yield* next({ text: 'second' }))?.input, '{"text":"second"}')
+          assert.strictEqual((yield* next({ text: 'third' }))?.input, '{"text":"third"}')
+
+          const again = yield* Effect.forkChild(next({ text: 'third' }))
+          yield* kernel.stream(runsWatch, { runId }).pipe(
+            Stream.filter(
+              ({ event }) => event._tag === 'Lifecycle' && event.state === 'waitingApproval' && event.pendingApproval?.key !== pendingApproval?.key,
+            ),
+            Stream.take(1),
+            Stream.runDrain,
+          )
+          const asked = (yield* kernel.invoke(runsGet, { runId })).pendingApproval
+          assert.notStrictEqual(asked?.key, pendingApproval?.key, 'the same call once more asks for itself')
+          assert.isUndefined(asked?.request?.alike)
+          yield* kernel.invoke(runsReject, { runId })
+          assert.isUndefined(yield* Fiber.join(again))
+        }),
+      undefined,
+      rows,
+    ),
+  )
+
+  live(
+    'are all refused by one no',
+    parkedTurn(
+      'claude-code',
+      ({ runId, grant, next }) =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          yield* kernel.invoke(runsReject, { runId })
+          assert.isUndefined(yield* grant)
+          assert.isUndefined(yield* next({ text: 'second' }))
+          assert.isUndefined(yield* next({ text: 'third' }))
+          assert.notStrictEqual((yield* kernel.invoke(runsGet, { runId })).state, 'waitingApproval')
+        }),
+      undefined,
+      rows,
     ),
   )
 })

@@ -115,19 +115,4 @@ other thread, a wakes / muted chip, how the subscription began in words and its 
 
 ## Tests
 
-`pnpm exec vitest run plugins/thread-notify`: an agent-created thread's turn end delivers exactly one notice per turn to
-its creator (the typed payload included) and wakes it with a turn; `notifyCreator: false` starts it silently while a
-sibling reports; a human-created thread notifies nobody; `messages.send { watch: true }` subscribes to a thread the
-caller did not create while a plain prompt does not; a failed child turn carries its reason, an asked question reaches the creator while it still waits, and a goal that completes or blocks reaches it (`test/events.test.ts`); an unsubscribed thread stays silent and only the owning thread can
-remove its edge; a real `agent.delegate` child produces delegation's report and no generic notice; the cycle refusal and
-the answer clipping are unit-tested.
-
-`test/mute.test.ts` covers the surface: `threads.subscriptions` lists the same edge from both ends, with the other
-thread's title and its muted state; a muted subscription still records the turn in the subscriber and starts no turn to
-read it, and unmuting wakes the next one; muting a pair nobody recorded reports `changed: false`; a thread naming
-another thread's subscriptions or edge is refused with `ThreadWatchRefused` and records nothing.
-
-`test/ui.effect.test.ts` covers the panel: `ui.contributions` lists the `subscriptions` panel kind and its island module,
-and the island's scenes list both directions with `(gone)` for a deleted thread, mute a `Hears` row and stop a `Heard by`
-one after the second press, say `Hears no thread.` / `No thread hears this one.` for an empty pair list, and show a failed
-read as the alert alone.
+`pnpm exec vitest run plugins/thread-notify`

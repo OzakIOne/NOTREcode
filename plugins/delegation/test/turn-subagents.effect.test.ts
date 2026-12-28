@@ -167,6 +167,47 @@ describe('the subagents under a turn', () => {
     }),
   )
 
+  it.effect('every state’s heading is a press, and the list starts exactly as it did: all its groups open', () =>
+    Effect.gen(function* () {
+      const s = yield* loaded([delegated, crashed, cli])
+      s.expect(Locator.attr('data-group', 'failed')).toHaveAttribute('aria-expanded', 'true')
+      s.expect(Locator.attr('data-group', 'finished')).toHaveAttribute('aria-expanded', 'true')
+      s.expect(Locator.attr('data-group', 'running')).toHaveAttribute('aria-expanded', 'true')
+      s.expect(row('run-b')).toHaveAttribute('data-state', 'failed')
+      s.click(Locator.attr('data-group', 'failed'))
+      s.expect(Locator.attr('data-group', 'failed')).toHaveAttribute('aria-expanded', 'false')
+      s.expect(row('run-b')).toBeAbsent()
+      // The other groups keep every row they had.
+      s.expect(row('run-a')).toHaveAttribute('data-state', 'finished')
+      s.expect(row('toolu_1')).toHaveAttribute('data-state', 'running')
+      // A list mounted again on this turn finds the fold the person left.
+      const again = yield* loaded([delegated, crashed, cli])
+      again.expect(Locator.attr('data-group', 'failed')).toHaveAttribute('aria-expanded', 'false')
+      again.expect(row('run-b')).toBeAbsent()
+    }),
+  )
+
+  it.effect('a folded group that gets a failed subagent says so in its count and does not open', () =>
+    Effect.gen(function* () {
+      const parked: TurnChild = {
+        ...cli,
+        id: 'parked',
+        name: 'Parked',
+        task: 'Wait on the parser',
+        waitingOn: 'Wakes in 30m',
+        threadId: 'child-p',
+        callId: null,
+      }
+      const under: TurnChild = { ...crashed, id: 'under', name: 'Parser', task: 'Fix the parser', parent: parked.id, threadId: 'child-u' }
+      const s = yield* loaded([parked, under, delegated])
+      s.click(Locator.attr('data-group', 'waiting'))
+      s.expect(Locator.attr('data-group', 'waiting')).toHaveAttribute('aria-expanded', 'false')
+      // The failure under the folded row is not hidden: its count takes the danger tone and the rows stay folded.
+      s.expect(Locator.inside(Locator.attr('data-group', 'waiting'), Locator.attr('data-group-count'))).toHaveAttribute('data-tone', 'danger')
+      s.expect(row('under')).toBeAbsent()
+    }),
+  )
+
   it.effect('one duration format for every row, live while it runs', () =>
     Effect.sync(() => {
       assert.strictEqual(SubagentLabels.elapsed(delegated, 66_000), '8s', 'a settled row keeps its measured run, in whole seconds')

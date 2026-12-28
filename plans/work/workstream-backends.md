@@ -81,10 +81,10 @@ on the next batch instead of blocking (decision 7).
       lists its threads and starts, links, shares (an icon named "Share this thread…", on the owner's review) and unlinks
       them (`plugins/workstream/src/ui/work-threads.ts`, `plugins/workstream/test/work-threads.system.test.ts`, and the
       picker's `packages/web-plugin/src/thread-picker.kit.ts`). On main 2026-12-27: f4ca0baf, gate green at 12:44. ^rm4x7dqa
-- [ ] No commit can close an item of this plan by its id: `workstream.check` and the board know none of this file's items,
+- [x] No commit can close an item of this plan by its id: `workstream.check` and the board know none of this file's items,
       so a `Work-Done:` naming one is an `unknown-id` error, and only landing proves the work (found 2026-12-27 while
-      closing ^rm4x7dqa; the front matter matches a plan the reader does read). It waits for whoever owns the work files'
-      reading, and starts with a check that this file's ids reach `seen`. ^wbrd7xk2
+      closing ^rm4x7dqa; the front matter matches a plan the reader does read). Fixed 2026-12-27. The reader takes the final id
+      of a wrapped item (`plugins/workstream/test/board.test.ts` and `plugins/workstream/test/check.test.ts`). ^wbrd7xk2
 - [ ] A shared task's branch pushes by itself: secret scan first, own unpushed commits rebased on top of the others', never
       a forced push, stop on a conflict (ask `ehmyszb2`). It starts after ^rm4x7dqa, and after an answer to the open
       point "Whom a commit credits" below. ^c7wd3hsn
@@ -212,3 +212,13 @@ per request, and whether an object's 30 seconds of processor time hold on the fr
     stable ids, and a tracker edit is the engine's proposal. The engine is not on main yet: B4 waits for its storage
     slice, B6 for its proposal slice and dry-run pass, B8 for its pass as a run kind, as the table says. Until those land
     B4, B6 and B8 are blocked, not redesigned.
+
+## Open work from the December 7 list
+
+- [ ] **NOT STARTED** The asks captured before a thread was recorded are linked to the thread they were written in, without looking started (mail 71a2ae41). A link moves an ask to In progress (`askStage`) and stamps it as `Work-Item:` on that thread's commits (`work-stamp.ts`). Proposed: a link says whether the ask was written there or is worked on there, and only the second does both; starts with the lead's choice ^k7askfrm
+- [ ] Old asks get their subject in the title, by hand and only where the entry before surely names it (asks `qa85njzd`); the owner's words stay as written and each change can be undone. Waits so that all titles are made one way; starts once `l-ask-subjects` is landed and live. ^as7kttea
+- [ ] A thread can undo a wrong capture it made itself, as long as nobody has touched those asks since; today only a person can close them, so eight false asks wait for the owner (ask `rf8h94p3`; the orchestrator asked for this line on 2026-12-26). Recorded, not started; starts when the orchestrator says so. ^as7kvndw
+
+### Earlier decisions
+
+- OW12. Workstream follow-ups: plugin named `workstream`, schema-checked markdown, derived changelog, context-column cards, landing queue consumer — owner 2026-12-07 00:00 (queue D), VISION 8.9–8.10 (the hierarchy and recap), `DECIDED` (owner)

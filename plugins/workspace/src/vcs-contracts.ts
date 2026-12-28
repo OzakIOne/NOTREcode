@@ -275,6 +275,7 @@ export const vcsFetch = defineOperation({
 export const vcsPush = defineOperation({
   id: 'vcs.push',
   kind: 'mutation',
+  asksAs: 'publishes a branch',
   exposure: ['admin'],
   description: `Pushes to a remote (\`jj git push\`, \`git push\`): without \`bookmark\`, jj pushes the tracked bookmarks that moved and git pushes the current branch to its upstream. Never forced. Requires \`confirm: true\`. ${mutates}`,
   input: Schema.Struct({
@@ -292,6 +293,7 @@ export const vcsPush = defineOperation({
 export const vcsUndo = defineOperation({
   id: 'vcs.undo',
   kind: 'mutation',
+  asksAs: 'undoes a change of the history',
   exposure: ['admin'],
   description: `Undoes the last jj operation (\`jj undo\`); \`jj redo\` or the operation log brings it back. Git has no operation log, so a git repository refuses. ${mutates}`,
   input: Schema.Struct({ root: Root, thread: Thread }),
@@ -383,6 +385,7 @@ const OneRevision = Schema.Struct({ root: Root, thread: Thread, revision: Revisi
 export const vcsDescribe = defineOperation({
   id: 'vcs.describe',
   kind: 'mutation',
+  asksAs: 'rewords a revision',
   exposure: ['admin'],
   description: `Replaces the description of one jj revision (\`jj describe\`); \`vcs.undo\` reverts it. ${mutates}`,
   input: Schema.Struct({
@@ -399,6 +402,7 @@ export const vcsDescribe = defineOperation({
 export const vcsEdit = defineOperation({
   id: 'vcs.edit',
   kind: 'mutation',
+  asksAs: 'moves the working copy',
   exposure: ['admin'],
   description: `Makes one jj revision the working copy, so file edits amend it (\`jj edit\`); \`vcs.undo\` moves back. ${mutates}`,
   input: OneRevision,
@@ -410,6 +414,7 @@ export const vcsEdit = defineOperation({
 export const vcsNew = defineOperation({
   id: 'vcs.new',
   kind: 'mutation',
+  asksAs: 'starts a revision',
   exposure: ['admin'],
   description: `Starts an empty jj revision on top of one revision and moves the working copy to it (\`jj new\`). ${mutates}`,
   input: OneRevision,
@@ -421,6 +426,7 @@ export const vcsNew = defineOperation({
 export const vcsDuplicate = defineOperation({
   id: 'vcs.duplicate',
   kind: 'mutation',
+  asksAs: 'copies a revision',
   exposure: ['admin'],
   description: `Copies one jj revision onto the same parents (\`jj duplicate\`); the original stays. ${mutates}`,
   input: OneRevision,
@@ -432,6 +438,7 @@ export const vcsDuplicate = defineOperation({
 export const vcsRevert = defineOperation({
   id: 'vcs.revert',
   kind: 'mutation',
+  asksAs: 'reverts a revision',
   exposure: ['admin'],
   description: `Adds a revision that undoes one revision's changes, on top of the working copy (\`jj revert -o @\`; git: \`git revert --no-edit\`, a commit on HEAD). ${mutates}`,
   input: OneRevision,
@@ -443,6 +450,7 @@ export const vcsRevert = defineOperation({
 export const vcsRebase = defineOperation({
   id: 'vcs.rebase',
   kind: 'mutation',
+  asksAs: 'moves revisions',
   exposure: ['admin'],
   description: `Moves jj revisions onto another (\`jj rebase\`): \`revision\` alone (its children stay on its parent), \`source\` it with its descendants, or \`branch\` every revision of its branch not on the destination. Conflicts stay recorded in the revisions. ${mutates}`,
   input: Schema.Struct({
@@ -460,6 +468,7 @@ export const vcsRebase = defineOperation({
 export const vcsBookmarkSet = defineOperation({
   id: 'vcs.bookmark.set',
   kind: 'mutation',
+  asksAs: 'moves a bookmark',
   exposure: ['admin'],
   description: `Creates a bookmark (jj) or branch (git) on one revision or moves it there, also backwards or sideways (\`jj bookmark set --allow-backwards\`, \`git branch --force\`). ${mutates}`,
   input: Schema.Struct({ root: Root, thread: Thread, name: RefName, revision: RevisionRef }),
@@ -471,6 +480,7 @@ export const vcsBookmarkSet = defineOperation({
 export const vcsTagSet = defineOperation({
   id: 'vcs.tag.set',
   kind: 'mutation',
+  asksAs: 'moves a tag',
   exposure: ['admin'],
   description: `Creates a tag on one revision or moves it there (\`jj tag set --allow-move\`, \`git tag --force\`). ${mutates}`,
   input: Schema.Struct({ root: Root, thread: Thread, name: RefName, revision: RevisionRef }),
@@ -482,6 +492,7 @@ export const vcsTagSet = defineOperation({
 export const vcsAbandon = defineOperation({
   id: 'vcs.abandon',
   kind: 'mutation',
+  asksAs: 'abandons a revision',
   exposure: ['admin'],
   description: `Abandons one jj revision: it leaves the history and its children move onto its parent (\`jj abandon\`); \`vcs.undo\` brings it back. Requires \`confirm: true\`. ${mutates}`,
   input: Schema.Struct({

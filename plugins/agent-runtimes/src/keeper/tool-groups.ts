@@ -62,6 +62,32 @@ export class ToolProcesses {
   }
 }
 
+/** The start time of one process, as `ps` gives it: a pid whose start is unreadable or newer is not the recorded one. */
+export const processStartedAt = Effect.fn('process started at')(function* (pid: number) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const asked = yield* Effect.scoped(
+    Effect.gen(function* () {
+      const child = yield* spawner.spawn(
+        ParsedCommand.make('ps', ['-o', 'pid=,ppid=,pgid=,lstart=', '-p', String(pid)], { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' }),
+      )
+      const [out, err, code] = yield* Effect.all(
+        [child.stdout.pipe(Stream.decodeText(), Stream.mkString), child.stderr.pipe(Stream.decodeText(), Stream.mkString), child.exitCode],
+        { concurrency: 'unbounded' },
+      )
+
+      return { out, err, code: Number(code) }
+    }),
+  ).pipe(Effect.timeout('5 seconds'), Effect.option)
+  if (Option.isNone(asked)) return { _tag: 'Unreadable' } as const
+  const { out, err, code } = asked.value
+  const row = ToolProcesses.parse(out).find(each => each.pid === pid)
+  if (row !== undefined) return { _tag: 'Started', at: row.startedAt } as const
+  // `ps -p` exits non-zero when no process has the pid and prints nothing.
+  if (code !== 0 && out.trim() === '' && err.trim() === '') return { _tag: 'Absent' } as const
+
+  return { _tag: 'Unreadable' } as const
+})
+
 const Block = Schema.Struct({ type: Schema.String, id: Schema.optionalKey(Schema.String), tool_use_id: Schema.optionalKey(Schema.String) })
 const decodeLine = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ type: Schema.Literals(['assistant', 'user']), message: Schema.Struct({ content: Schema.Array(Block) }) })),

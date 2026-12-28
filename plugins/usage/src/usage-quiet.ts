@@ -16,6 +16,8 @@ export interface QuietTimes {
   longestHoldMs: number
   /** The longest a pause ended late: the server was held by something else. */
   longestWaitMs: number
+  /** The longest step so far, when the work named it: its plain name and the database's share of it, when counted. */
+  longestStep?: { readonly name: string; readonly dbMs?: number } | undefined
 }
 
 interface QuietPause {
@@ -38,26 +40,55 @@ const giveWay = Effect.fnUntraced(function* (options: QuietPause & { readonly pa
 })
 
 /** One step of the work, its time kept when it is the longest. */
-const step = Effect.fnUntraced(function* <A, E, R>(times: QuietTimes, work: Effect.Effect<A, E, R>) {
+const step = Effect.fnUntraced(function* <A, E, R>(
+  times: QuietTimes,
+  work: Effect.Effect<A, E, R>,
+  about?: { readonly name: string; readonly dbMs?: () => number },
+) {
   const from = yield* Clock.currentTimeNanos
+  const dbFrom = about?.dbMs?.()
   const answer = yield* work
-  times.longestHoldMs = Math.max(times.longestHoldMs, Number((yield* Clock.currentTimeNanos) - from) / 1_000_000)
+  const heldMs = Number((yield* Clock.currentTimeNanos) - from) / 1_000_000
+  const dbUntil = about?.dbMs?.()
+  if (heldMs > times.longestHoldMs) {
+    times.longestHoldMs = heldMs
+    times.longestStep =
+      about === undefined ? undefined : { name: about.name, ...(dbFrom === undefined || dbUntil === undefined ? {} : { dbMs: dbUntil - dbFrom }) }
+  }
 
   return answer
 })
 
 /** Why the work ended early. */
 // audit-justified error-hint: the plugin maps it to UsageArchiveFailure, whose hint says to run the work again
-class StepTooLong extends Schema.TaggedError<StepTooLong>()('StepTooLong', { ms: Schema.Number }) {
+class StepTooLong extends Schema.TaggedError<StepTooLong>()('StepTooLong', {
+  ms: Schema.Number,
+  step: Schema.optionalKey(Schema.String),
+  dbMs: Schema.optionalKey(Schema.Number),
+}) {
   override get message() {
-    return `one step held the server ${this.ms} ms, longer than the ${maxStepMs} ms allowed`
+    const held = this.step === undefined ? `one step held the server ${this.ms} ms` : `reading ${this.step} held the server ${this.ms} ms`
+    const database = this.dbMs === undefined ? '' : `, ${Math.round(this.dbMs)} ms of it in the database`
+
+    return `${held}${database}, longer than the ${maxStepMs} ms allowed`
   }
 }
 
 const tooLong = (times: QuietTimes) => times.longestHoldMs > maxStepMs
 /** Gives way like `giveWay`, or fails when a step so far was too long. */
 const giveWayWithin = (options: QuietPause) =>
-  Effect.suspend(() => (tooLong(options.times) ? Effect.fail(new StepTooLong({ ms: Math.ceil(options.times.longestHoldMs) })) : giveWay(options)))
+  Effect.suspend(() => {
+    if (!tooLong(options.times)) return giveWay(options)
+    const longest = options.times.longestStep
+
+    return Effect.fail(
+      new StepTooLong({
+        ms: Math.ceil(options.times.longestHoldMs),
+        ...(longest === undefined ? {} : { step: longest.name }),
+        ...(longest?.dbMs === undefined ? {} : { dbMs: longest.dbMs }),
+      }),
+    )
+  })
 
 /** Its times, as the line a work ends with says them. */
 const told = ({ longestHoldMs, longestWaitMs }: QuietTimes) =>

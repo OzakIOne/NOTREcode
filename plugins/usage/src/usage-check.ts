@@ -1,6 +1,7 @@
 import { claudeCodeAgentId, TurnMessageId, sessionSpentKind } from '@notrecode/agent-runtime-contracts/ids'
 import { ExternalSpent } from '@notrecode/agent-runtime-contracts/turn'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { StatementCounts } from '@notrecode/storage/statement-counts'
 import type { messagesList } from '@notrecode/threads/contracts'
 import type { threadsMessagesAway } from '@notrecode/threads/contracts/message-archive'
 import { MessagePages } from '@notrecode/threads/message-pages'
@@ -32,7 +33,7 @@ const nothing: Amounts = { inputTokens: 0, outputTokens: 0, cachedTokens: 0, cac
 const claudeCode = `agent:${claudeCodeAgentId}`
 /** Rows of one step: a few milliseconds of a busy server. */
 const callsPerStep = 200
-const markersPerStep = 100
+const markersPerStep = 25
 /** A call is stored right after its marker; a busy server can put seconds between them. */
 const markerWithinMs = 10_000
 /** No model writes this many tokens a second: a reason to look, never a proof. */
@@ -134,7 +135,12 @@ interface Period {
 interface Quiet {
   readonly pause: Duration.Input
   readonly times: QuietTimes
+  /** Statement time counted so far, in milliseconds, when the database driver lets it be counted. */
+  readonly dbMs?: () => number
 }
+
+/** The name of one step, and the database counter when it can count. */
+const stepOf = (quiet: Quiet, name: string) => ({ name, ...(quiet.dbMs === undefined ? {} : { dbMs: quiet.dbMs }) })
 
 /** The threads Claude Code made calls in, a few rows at a time. */
 const threadsOf = Effect.fnUntraced(function* (period: Period, quiet: Quiet) {
@@ -149,7 +155,7 @@ const threadsOf = Effect.fnUntraced(function* (period: Period, quiet: Quiet) {
       () => sql`SELECT id, at, thread, participant FROM usage_entries
         WHERE (at, id) > (${after.at}, ${after.id}) AND at < ${period.to} ORDER BY at, id LIMIT ${callsPerStep}`,
     )
-    const rows = yield* UsageQuiet.step(quiet.times, Effect.flatMap(read, decodePlaces))
+    const rows = yield* UsageQuiet.step(quiet.times, Effect.flatMap(read, decodePlaces), stepOf(quiet, "a page of the day's calls"))
     for (const { thread, participant } of rows) if (thread !== null && participant === claudeCode) threads.add(thread)
     after = rows.at(-1) ?? after
     more = rows.length === callsPerStep
@@ -166,7 +172,7 @@ const markersOf = Effect.fnUntraced(function* (thread: string, period: Period, q
   const read = (input: typeof messagesList.input.Type) =>
     Effect.andThen(
       UsageQuiet.giveWayWithin(quiet),
-      UsageQuiet.step(quiet.times, Effect.flatMap(kernel.invokeEncoded('messages.list', input), decodeMarkerPage)),
+      UsageQuiet.step(quiet.times, Effect.flatMap(kernel.invokeEncoded('messages.list', input), decodeMarkerPage), stepOf(quiet, 'a page of session markers')),
     )
   const query = { thread, extension: sessionSpentKind, limit: markersPerStep } as const
   yield* MessagePages.each(read, { query, why: 'the running totals of its Claude Code sessions' }).pipe(
@@ -207,7 +213,7 @@ const callsOf = Effect.fnUntraced(function* (thread: string, period: Period, qui
           cached_tokens AS "cachedTokens", cache_write_tokens AS "cacheWriteTokens", cost_micros AS "costMicros", participant
         FROM usage_entries WHERE thread = ${thread} AND (at, id) > (${after.at}, ${after.id}) AND at < ${period.to} ORDER BY at, id LIMIT ${callsPerStep}`,
     )
-    const rows = yield* UsageQuiet.step(quiet.times, read)
+    const rows = yield* UsageQuiet.step(quiet.times, read, stepOf(quiet, "a page of a thread's calls"))
     const decoded = yield* decodeCalls(rows)
     for (const [index, call] of decoded.entries()) if (rows[index]?.['participant'] === claudeCode) calls.push(call)
     after = decoded.at(-1) ?? after
@@ -344,39 +350,54 @@ const findingsOf = (calls: ReadonlyArray<CallRow>, markers: ReadonlyArray<Marker
 /** Every stored Claude Code call of `days` that one of the faults explains, or may explain, the oldest first. */
 const run = Effect.fn('usage check')(function* (options: { readonly days: string; readonly pause: Duration.Input }) {
   const period = periodOf(options.days)
-  const quiet: Quiet = { pause: options.pause, times: { longestHoldMs: 0, longestWaitMs: 0 } }
-  const wrong: Array<WrongCall> = []
-  const unread: Array<string> = []
+  const sql = yield* SqlClient.SqlClient
   const kernel = yield* Kernel
-  let checked = 0
-  // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- one thread at a time bounds memory, and the server answers in between
-  for (const thread of yield* threadsOf(period, quiet)) {
-    // Reading a thread whose messages moved to a file would write them back: this only looks, so it leaves them there.
-    const { away } = yield* kernel
-      .invokeEncoded('threads.messagesAway', { threads: [thread] } satisfies typeof threadsMessagesAway.input.Type)
-      .pipe(Effect.flatMap(decodeAway))
-    unread.push(...away)
-    const markers = away.length > 0 ? [] : yield* markersOf(thread, period, quiet)
-    // Earlier turns of the same sessions show how their CLI reports.
-    const calls = yield* callsOf(thread, { from: Math.min(period.from, markers[0]?.at ?? period.from), to: period.to }, quiet)
-    checked += calls.filter(call => call.at >= period.from).length
-    for (const [call, finding] of findingsOf(calls, markers))
-      if (call.at >= period.from) wrong.push({ id: call.id, at: call.at, thread, run: call.run, ...finding, recorded: amountsOf(call) })
-  }
-  yield* Effect.annotateCurrentSpan({
-    'usage.check.calls': checked,
-    'usage.check.wrong': wrong.length,
-    'usage.check.longestHoldMs': quiet.times.longestHoldMs,
-    'usage.check.longestWaitMs': quiet.times.longestWaitMs,
-  })
 
-  return {
-    days: options.days,
-    checked,
-    wrong: wrong.toSorted((left, right) => left.at - right.at || left.id - right.id),
-    unread,
-    longestHoldMs: Math.ceil(quiet.times.longestHoldMs),
-  }
+  return yield* Effect.scoped(
+    Effect.gen(function* () {
+      yield* StatementCounts.start(sql)
+      let statementMs = 0
+      yield* StatementCounts.listen(sql, (_statement, millis) => {
+        statementMs += millis
+      })
+      const quiet: Quiet = {
+        pause: options.pause,
+        times: { longestHoldMs: 0, longestWaitMs: 0 },
+        ...(StatementCounts.read(sql) === undefined ? {} : { dbMs: () => statementMs }),
+      }
+      const wrong: Array<WrongCall> = []
+      const unread: Array<string> = []
+      let checked = 0
+      // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- one thread at a time bounds memory, and the server answers in between
+      for (const thread of yield* threadsOf(period, quiet)) {
+        // Reading a thread whose messages moved to a file would write them back: this only looks, so it leaves them there.
+        const { away } = yield* kernel
+          .invokeEncoded('threads.messagesAway', { threads: [thread] } satisfies typeof threadsMessagesAway.input.Type)
+          .pipe(Effect.flatMap(decodeAway))
+        unread.push(...away)
+        const markers = away.length > 0 ? [] : yield* markersOf(thread, period, quiet)
+        // Earlier turns of the same sessions show how their CLI reports.
+        const calls = yield* callsOf(thread, { from: Math.min(period.from, markers[0]?.at ?? period.from), to: period.to }, quiet)
+        checked += calls.filter(call => call.at >= period.from).length
+        for (const [call, finding] of findingsOf(calls, markers))
+          if (call.at >= period.from) wrong.push({ id: call.id, at: call.at, thread, run: call.run, ...finding, recorded: amountsOf(call) })
+      }
+      yield* Effect.annotateCurrentSpan({
+        'usage.check.calls': checked,
+        'usage.check.wrong': wrong.length,
+        'usage.check.longestHoldMs': quiet.times.longestHoldMs,
+        'usage.check.longestWaitMs': quiet.times.longestWaitMs,
+      })
+
+      return {
+        days: options.days,
+        checked,
+        wrong: wrong.toSorted((left, right) => left.at - right.at || left.id - right.id),
+        unread,
+        longestHoldMs: Math.ceil(quiet.times.longestHoldMs),
+      }
+    }),
+  )
 })
 
 /** The search for stored calls that count spending a second time. */

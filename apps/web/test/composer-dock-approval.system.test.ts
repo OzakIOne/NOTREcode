@@ -41,6 +41,10 @@ const longCommand = [
   ...Array.from({ length: 9 }, (_, index) => `echo "step ${String(index + 2)} of a command longer than one card"`),
 ].join('\n')
 
+/** One line as an agent writes it for a release: flags and paths over several lines of a card. */
+const releaseCommand =
+  'docker buildx build --platform linux/amd64,linux/arm64 --file deploy/api/Dockerfile --build-arg NODE_VERSION=24.4.1 --build-arg GIT_SHA=8f31c2ab --cache-from type=registry,ref=registry.example.com/api:cache --tag registry.example.com/api:2.18.0 --push .'
+
 const prompt = 'Ask me before you ship'
 
 /** One file, one dev process: the question this file asks, and the two shell calls whose approval it reads. */
@@ -57,6 +61,24 @@ const script = JSON.stringify([
   { match: prompt, text: ['Noted the answer.'] },
   { match: 'Run the long one', text: ['Running the long one.'], toolCalls: [{ id: 'long', name: 'shell_run', params: { command: longCommand } }] },
   { match: 'Run the short one', text: ['Running the short one.'], toolCalls: [{ id: 'short', name: 'shell_run', params: { command: 'echo hi' } }] },
+  {
+    match: 'Run the three',
+    text: ['Running the three.'],
+    toolCalls: [
+      { id: 'one', name: 'shell_run', params: { command: 'pnpm install --frozen-lockfile' } },
+      { id: 'two', name: 'shell_run', params: { command: 'pnpm run build\necho "built"' } },
+      { id: 'three', name: 'shell_run', params: { command: 'rm -rf dist/cache' } },
+    ],
+  },
+  {
+    match: 'Run the release',
+    text: ['Preparing the release.'],
+    toolCalls: [
+      { id: 'image', name: 'shell_run', params: { command: releaseCommand } },
+      { id: 'tests', name: 'shell_run', params: { command: 'pnpm exec vitest run packages/api --reporter=dot' } },
+      { id: 'clean', name: 'shell_run', params: { command: 'rm -rf dist/cache' } },
+    ],
+  },
 ])
 
 /** One dev process and Chromium for both stories of this box (`system-boots`). */
@@ -116,6 +138,22 @@ const look = (page: Page) =>
         block: edge(card?.querySelector<HTMLElement>('#approval-preview') ?? null),
         window: window.innerHeight,
       }
+    }),
+  )
+
+/** Every call of the card is on the page: the card can be drawn a moment before the last call arrives. */
+const callsLoaded = (page: Page) =>
+  Effect.promise(() => page.locator('#approval-calls').filter({ hasNotText: 'is not loaded on this page yet' }).waitFor({ timeout: 30_000 }))
+
+/** The last listed call, which deletes: what its row says, and whether the whole row is inside the part that shows. */
+const deletingRow = (page: Page) =>
+  Effect.promise(() =>
+    page.locator('#approval').evaluate(card => {
+      const row = card.querySelector<HTMLElement>('[data-part="approval-call"]:last-child')
+      const body = card.querySelector('[data-part="approval-body"]')
+      if (row === null || body === null) return { text: '', inSight: false }
+      const [mine, room] = [row.getBoundingClientRect(), body.getBoundingClientRect()]
+      return { text: row.innerText, inSight: mine.top >= room.top - 1 && mine.bottom <= room.bottom + 1 }
     }),
   )
 
@@ -260,18 +298,26 @@ describe('web: the composer makes room for a request waiting on a person', () =>
             )
           const long = yield* created('Long command')
           const short = yield* created('Short command')
+          /** A step that gives up says what the page read. */
+          const sayPage = (target: Page, step: string) =>
+            Effect.tapCause(() =>
+              Effect.flatMap(
+                Effect.promise(() => target.locator('body').innerText()),
+                seen => Effect.logError(`${step}: ${seen.slice(-1_500)}`),
+              ),
+            )
           /** Opens `thread` and asks the words its agent answers with the call: the run then parks on its approval. */
           const ask = (target: Page, thread: string, words: string) =>
             Effect.gen(function* () {
               yield* showThread(target, thread)
               yield* fill(target, '#message-draft', words)
               yield* press(target, '#message-draft', 'Enter')
-              yield* seeVisible(target, '#approval #approve', 30_000)
+              yield* seeVisible(target, '#approval #approve', 30_000).pipe(sayPage(target, `no card for "${words}"`))
             })
           /** Opens the thread a page already asked: its run is still parked, so its card is there to read. */
           const shows = (target: Page, thread: string) =>
             Effect.gen(function* () {
-              yield* showThread(target, thread)
+              yield* showThread(target, thread).pipe(sayPage(target, 'the thread did not open'))
               yield* seeVisible(target, '#approval #approve', 30_000)
             })
 
@@ -283,7 +329,37 @@ describe('web: the composer makes room for a request waiting on a person', () =>
           const desktopShort = yield* look(page)
           yield* shoot(page, 'desktop-light-03-short.webp')
 
+          const three = yield* created('Three commands')
+          yield* ask(page, three, 'Run the three')
+          yield* seeVisible(page, '#approval-calls')
+          yield* callsLoaded(page)
+          const together = yield* Effect.promise(() => page.locator('#approval [data-part="approval-call"]').allInnerTexts())
+          yield* shoot(page, 'desktop-light-06-several.webp')
+
+          const release = yield* created('Release commands')
+          yield* ask(page, release, 'Run the release')
+          yield* callsLoaded(page)
+          const releaseOnDesktop = yield* deletingRow(page)
+          yield* shoot(page, 'desktop-light-08-several-long.webp')
+
           const small = yield* open(phone)
+          yield* shows(small, three)
+          yield* seeVisible(small, '#approval-calls')
+          yield* callsLoaded(small)
+          const effectsOnPhone = yield* Effect.promise(() =>
+            small.locator('#approval').evaluate(card => {
+              const line = card.querySelector('#approval-effects')
+              const body = card.querySelector('[data-part="approval-body"]')
+              if (line === null || body === null) return { text: '', clear: false }
+              return { text: line.textContent, clear: line.getBoundingClientRect().bottom <= body.getBoundingClientRect().top }
+            }),
+          )
+          const threeOnPhone = yield* deletingRow(small)
+          yield* shoot(small, 'phone-light-07-several.webp')
+          yield* shows(small, release)
+          yield* callsLoaded(small)
+          const releaseOnPhone = yield* deletingRow(small)
+          yield* shoot(small, 'phone-light-09-several-long.webp')
           yield* shows(small, long)
           // Scrolled by hand to its end: the fade leaves once nothing more waits under it.
           const cutAtStart = yield* cutSettles(small, true)
@@ -354,6 +430,18 @@ describe('web: the composer makes room for a request waiting on a person', () =>
             if (seen.block === null) continue
             assert.isBelow(seen.block.top, seen.body.bottom - 1, `and part of it is on the glass ${where}`)
           }
+          assert.match(effectsOnPhone.text ?? '', /^Deletes files: 1 \(call 3\) · /u, 'what one call does beyond the others reads first, by its number')
+          assert.isTrue(effectsOnPhone.clear, 'and stays above the calls that scroll, covering none of them')
+          for (const [where, row] of [
+            ['three commands at 390', threeOnPhone],
+            ['a long command at 1280', releaseOnDesktop],
+            ['a long command at 390', releaseOnPhone],
+          ] as const) {
+            assert.match(row.text, /^3\s*rm -rf dist\/cache\s*Deletes files$/u, `the deleting call keeps its number: ${where}`)
+            assert.isTrue(row.inSight, `and is on the glass before anyone scrolls: ${where}`)
+          }
+          assert.strictEqual(together.length, 3, 'one card reads the three commands of one step')
+          for (const [index, command] of ['pnpm install', 'pnpm run build', 'rm -rf dist/cache'].entries()) assert.include(together[index], command)
           assert.strictEqual(keyboard.focus?.part, 'approval-body', 'the copy the card scrolls takes the focus')
           assert.strictEqual(keyboard.focus?.label, 'What this asks to do', 'and says what it is')
           assert.match(keyboard.focus?.ring ?? '', /solid 2px/u, 'with the focus ring drawn inside its edge')

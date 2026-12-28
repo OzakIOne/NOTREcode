@@ -11,10 +11,11 @@ const promptCacheRetention = (cache: PromptCache | undefined): { readonly prompt
   cache?.ttl === '1h' ? { prompt_cache_retention: '24h' } : {}
 
 /** Defaults as published at the time of writing; override with `models.prices`. */
+// Short excerpts from https://developers.openai.com/api/docs/models/<model name>.
 const catalog: ReadonlyArray<CatalogEntry> = [
-  { name: 'gpt-5.1', price: dollarsPerMillion(1.25, 10, 0.125) },
-  { name: 'gpt-5.4-mini', price: dollarsPerMillion(0.75, 4.5, 0.075) },
-  { name: 'gpt-5-codex', price: dollarsPerMillion(1.25, 10, 0.125) },
+  { name: 'gpt-5.1', description: 'Coding and agentic tasks with configurable reasoning effort', price: dollarsPerMillion(1.25, 10, 0.125) },
+  { name: 'gpt-5.4-mini', description: 'Coding, computer use, and subagents', price: dollarsPerMillion(0.75, 4.5, 0.075) },
+  { name: 'gpt-5-codex', description: 'GPT-5 optimized for agentic coding in Codex', price: dollarsPerMillion(1.25, 10, 0.125) },
 ]
 
 /** `openai/<model>` over the Responses API. */

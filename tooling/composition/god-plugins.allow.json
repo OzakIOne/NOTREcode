@@ -1,6 +1,24 @@
 {
   "plugins": [
     {
+      "plugin": "plugins/decide",
+      "verdict": "keep",
+      "concerns": ["decision advice and its review history"],
+      "reason": "The advice request owns the sample that records its answer and later review. The statistics read those same bounded samples. Each caller still owns the action and the human choice."
+    },
+    {
+      "plugin": "plugins/thread-titles",
+      "verdict": "keep",
+      "concerns": ["automatic and requested thread titles"],
+      "reason": "Both triggers use the same conversation, model order and guarded rename. The setting edits that order. Model calls and thread storage already belong to separate plugins."
+    },
+    {
+      "plugin": "plugins/toolchain",
+      "verdict": "keep",
+      "concerns": ["host tool discovery and upgrades"],
+      "reason": "The package manager inventory and upgrade plan use the same host executable search and version probes. Setup reads the inventory through an operation and owns installation of plugin packages separately."
+    },
+    {
       "plugin": "plugins/ai-accounts",
       "verdict": "split",
       "concerns": ["harness account provisioning", "subscription billing", "machine provisioning", "release trust"],
@@ -569,6 +587,12 @@
       "verdict": "keep",
       "concerns": ["project summary read", "Projects panel and overview"],
       "reason": "One bounded read joins the four sources each project's list and overview show; the panel and its Overview tab only lay out that answer and take their other tabs from other plugins' slots, so there is no second lifecycle waiting behind the line threshold."
+    },
+    {
+      "plugin": "plugins/approved-command",
+      "verdict": "keep",
+      "concerns": ["the ask a person answers by fingerprint", "setting a machine up over ssh and the installer it prints"],
+      "reason": "The ask owns the signed request, the one-use number and the waiting a second request meets, and it answers in the words the helper and the window both read. Preparing a machine writes exactly the files, names and version that ask expects, and removal undoes the same names, so a split would copy that one contract into two packages that must change together."
     }
   ]
 }

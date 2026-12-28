@@ -33,17 +33,19 @@ interface PeerSigner {
 /**
  * A did:key participant signs with its own key. Any other participant (`alice`, an agent's `agent:default`) signs with
  * the key `identities.ensure { name: <its id> }` created for it, and appears on the wire as that key's did, so app-local
- * ids can act across installations without inventing a second identity system.
+ * ids can act across installations without inventing a second identity system. A plugin that calls as part of what
+ * somebody asked of it (`Participants.asPartOf`) holds no key: the call goes out as theirs.
  */
-const resolveSigner = Effect.fn('signer resolve')(function* (
-  deps: FederationDeps,
-  participant: Participant,
-): Effect.fn.Return<PeerSigner | undefined, FederationStorageFailure> {
+const resolveSigner: (deps: FederationDeps, participant: Participant) => Effect.Effect<PeerSigner | undefined, FederationStorageFailure> = Effect.fn(
+  'signer resolve',
+)(function* (deps, participant) {
   const own = yield* deps.store.identityByDid(participant.id)
   if (own !== undefined) return { key: own, wire: ParticipantWire.toWire(participant, deps.identity.did) }
   const named = yield* deps.store.identityNamed(`participant:${participant.id}`)
 
+  if (named === undefined && participant.kind === 'service' && participant.onBehalfOf !== undefined) return yield* resolveSigner(deps, participant.onBehalfOf)
   if (named === undefined) return undefined
+
   return { key: named, wire: ParticipantWire.toWire({ ...participant, id: named.did }, deps.identity.did) }
 })
 

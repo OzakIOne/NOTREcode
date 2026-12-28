@@ -99,7 +99,9 @@ verdict or sat in its own wait.
 7. **Probes are cached.** Each candidate's probe result (can land, or why not) is kept in `$LANDQ_DIR/probe/` for
    `LANDQ_PROBE_TTL` seconds (600), so a batch does not re-ssh every host. A batch that fails on its lander forgets that
    host at once, and an expired entry is reprobed; `landq.sh landers` prints the current answers. A batch whose ssh died
-   marks its lander down for `LANDQ_DOWN_TTL` seconds (300); then the mark is cleared and the probe decides.
+   marks its lander down for `LANDQ_DOWN_TTL` seconds (300); then the mark is cleared and the probe decides. A host whose
+   Node is older than `.node-version` on main is skipped as `old-node:v24.21.0, main pins v24.22.3`; so update the hosts
+   before a line that raises the pin lands, or every host is skipped after it.
 8. **Landers run the probated notre.** `$LANDQ_DIR/fleet-versions.tsv` holds `<host> <sha> <time> <ok | failed <step>>`
    rows; the `probated` row is the sha the queue host's serve kept through its probation. A lander whose last `ok` row is
    another sha is skipped (`lander m1 skipped: notre <a> behind <b>`) and `landq.sh status` prints a `fleet:` line naming
@@ -721,20 +723,46 @@ A test may edit a source file on purpose and put it back at its end; a stopped o
 checkout to the gated commit once the steps have ended and after each rerun, before anything else reads it, and its note
 names the files (line 3280: the hot reload test's edit reached the owed tree rules, which refused a clean line).
 
-## The system files a gate left out run right after its push
+## The test files a gate left out run right after its push
 
-A gate writes every system file it did not run, with the lines it gated, to `system-deferred/<gated sha>` beside the
-lander's known reds. A gate that reuses an earlier green system step carries that step's list over.
+A gate writes every file it did not run to `cut.files`, in kind order from `system-deferred.ts`: own and cut system
+files, near unit files (direct, linked and `moved.untested`), other unit files, then reached system files. A path is
+written once, with the first kind it could have. It also writes the system part to `system-deferred/<gated sha>` beside
+the lander's known reds. A gate that reuses an earlier green system step carries that step's list over.
 
 After a push the consumer starts `main-check.ts --deferred-system` (`landq.sh deferred-system`), and starts it again
 every 60 s while a list waits. It reads the lists of every lander, keeps those whose sha is on main, and runs each file
-once on main's tip: files interrupted least often first, then the ones a line changed itself. It uses one lander at a
-time, only one that gates nothing, never one named by `never=` or `spare=`, and at low priority in its own worktree.
+once on main's tip. It uses one lander at a time, only one that gates nothing, never one named by `never=` or `spare=`,
+never one named by `main_check_deferred_never=` (one optional line of the queue configuration, which leaves a lander out
+of this run alone and moves no gate), and at low priority in its own worktree. `main_check_hold_until` stops the full
+unit run only: the deferred run goes on. When those settings leave every lander with a `config=` out, the run says so
+once a day, naming each lander and the setting that excludes it (`no machine may run the after-push files: ...`), and
+never says it when a lander is only busy or unreachable.
 
-A gate that starts stops the run; the finished files count and the rest moves to a free lander or waits. A list nobody
-can take is named in `deferred-system.log`, never dropped. A red file runs a second time: red twice is reported to
-`main_check_leads=` against the landings that left it out, red once is logged as flaky. The run after the push does not
-revert anything.
+Always, without a switch, the list is the system files (own, cut and reached) plus the near unit files. With
+`LAND_RUN_CUT_FIRST=1` on a lander it is every path in `cut.files`, other unit files included. Unit files run through
+the signed pass store in `tooling/cache`: one that already passed on the same content is not run again (`cached`) and
+leaves the list; an answer of the store that names no misses, or that looked at fewer files than it was asked about,
+caches nothing and every unit file runs. A `system` file is never cached there, so it always runs.
+
+The run is capped at `main_check_deferred_seconds` recorded test seconds per day (default 25200, seven worker-hours). It
+is a safety stop, not the normal case. Calculated, not measured, from the ready gate logs of 2026-12-27 (104 logs, 107
+pushes): the always-run part is 6.06 worker-hours after removing repeats, 2.00 of near unit files and 4.06 of system
+files (0.20 own, 3.86 reached), against 9.20 recorded worker-hours for one full system run. That busiest day fits with
+0.94 h to spare, so a file a push leaves out still runs. A day around a tenth busier starts to leave reached system files
+over, and those are named, never silently dropped.
+
+A file over the limit is named `over-limit` and not run. It stays on its list and is never counted as passed, and a file
+never leaves a list without running. When a day reaches the limit it starts nothing more and asks no lander, so a start
+every minute costs nothing: the files that wait are named once that day, in plain words (`N file(s) left, nobody runs
+them today`), and marked in their list files with the day as a fourth cell. They run first on the next day, before newer
+files of any kind; a list file without the mark still reads. A start that fits nothing books the rest of that day as
+used up, rather than preparing a worktree every minute for nothing.
+
+A gate that starts stops the running file within seconds: the finished and cached files count, the interrupted file and
+the rest stay on their lists for a free lander or later. A list nobody can take is named in `deferred-system.log`,
+never dropped. A red file runs a second time: red twice is reported to `main_check_leads=` against the landings that
+left it out, red once is logged as flaky. The run after the push does not revert anything.
 
 A file the `system` project does not collect is never reported as red (2026-12-23, 5d27939c: a quarantined file and an
 acceptance one were). A quarantined file goes on no list and the gate note names it. An acceptance file runs here with
@@ -879,10 +907,16 @@ its limits and names the direct tests it left out. The gate's logs are kept a da
 Every verdict carries these clauses, all advice and never a refusal (after land's `untested` and
 `removed_tests` / `tests_changed`):
 
-- `untested N unit file(s), nobody runs them, all in unrun.files: L not finished after 300s, O over the budget`, first in the detail: every
+- `cut N test file(s): <names>; Q queued to run after the push within a daily time limit, nobody runs the other U` counts
+  the distinct paths of the kept gate log directory (`cut.files`): all names up to ten, else the first ten in kind order
+  and ` and M more in cut.files`. Each row of `cut.files` has a kind (`own`, `cut`, `near`, `unit` or `reached`), a tab
+  and the path; the runner keeps this order across landings and drops duplicates. `Q` counts the paths the run after the
+  push takes (all system files and near unit files, and every path with `LAND_RUN_CUT_FIRST=1`); `U` says in plain words
+  how many nobody runs, and the last words are left out when it is 0, so a cut test never reads as a later pass. The gate
+  deadline and the outcome of a gate do not change.
+- `untested N unit file(s), all in unrun.files: L not finished after 300s, O over the budget`: every
   selected test file the gate did not run, each named in `unrun.files` of the gate's logs with its first reason. The
-  "nobody runs them" is meant as it reads: main-check, which used to, is on hold (`main_check_hold_until`). The ledger
-  cuts a long detail, so the sum comes before its parts.
+  ledger cuts a long detail, so the sum comes before its parts.
 - `, of them N with a known link to this change (…), T that only share a text with it`, right after that sum: the files
   left out for time that the selector tied to the change by more than an import (`joins`, `traced`, `marks`…), strongest
   link first with its reason; `linked.unrun` in the gate's logs has them all. Run those by hand before you call it safe.

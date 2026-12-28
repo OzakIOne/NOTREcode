@@ -105,20 +105,7 @@ call, at most 100 at a time; a file's bytes expire with the artifact's own TTL. 
 
 ## Tests
 
-`pnpm exec vitest run plugins/drop` — real kernel, real threads, members, participants, inbox, artifacts and secret-store
-seam: a text drop, a sealed secret only the recipient opens once (with a sentinel proven absent from outputs, events and
-rows), accepting into a secret store, expiry under `TestClock`, the oversize refusal, sanitized file names, and the
-refusals (queue right, unreadable recipient, non-recipient, agent on a secret, peer target from an agent, audit owner,
-decline/revoke).
-
-`test/peer-outbox.test.ts` boots **two real installations** (two sqlite files, two loopback ports) and proves the peer
-half end to end: a capability is also the address, the queued row is delivered and stored on the recipient, a drop with
-no known address stays queued until the drain retries it, and `receiveFrom` refuses an unknown installation and
-everything under `off`.
-
-`harness.ts` warms `participants` and `members` in sequence: on this base two lazy migrations racing inside one members
-operation fail with `Failed to execute statement`. That is a repo-wide defect outside this plugin, not worked around in
-production code.
+`pnpm exec vitest run plugins/drop`
 
 ## The Drops panel (`src/ui/drop.ts`)
 

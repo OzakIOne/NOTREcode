@@ -10,6 +10,9 @@ repro without mentioning anything specific about our setup/notrecode etc then ok
 rule below is filed without asking again. One that cannot meet them (the repro needs our code, the tracker forbids AI
 reports, the fix is a security disclosure) is not filed: put it through `questions.ask` instead.
 
+Only Claude Opus can truthfully use the disclosure below. Other models stop before filing and hand the
+reproduction to Claude Opus for independent verification and filing.
+
 ## 1. Prove it is upstream
 
 1. Before asking the owner for a yes, and before any other work, read the project's contribution and AI rules: `AI_POLICY.md`,
@@ -71,5 +74,5 @@ link, no internal ids.
 
 1. `gh issue create --repo <owner>/<repo> --title "<area>: <symptom>" --body-file <file>`.
 2. Record the issue URL where our side of the bug lives: the patch's comment, the workaround's comment, or the
-   [plans/31-deferred.md](../../../plans/31-deferred.md) row, so the workaround is removed when it is fixed.
+   [plans/31-deferred.md](../../../../plans/31-deferred.md) row, so the workaround is removed when it is fixed.
 3. Report the URL to the owner in the turn's SHOWCASE.

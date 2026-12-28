@@ -71,22 +71,7 @@ Off by default, like the backlog it needs: `notre plugins enable backlog`, then 
 
 ## Tests
 
-`pnpm exec vitest run plugins/task-collab`:
-
-1. Two agents (`agent:alpha`, `agent:beta`) claim one task (an outsider is refused `notInPool`, a third claim `full`,
-   an unclaimed contribution `notClaimed`), contribute with signed receipts, the command verification fails (`exit 1`),
-   then passes once the flag file exists; the task is `completed`, the item in review with its claim released and two
-   comments; late contributions are refused; four receipts verify and an edited one does not (fails with the
-   signature check removed).
-2. `doneWhen: verified`: an agent may not choose it; alice's task, verified by an agent, ends in done with the activity
-   naming `agent:alpha` as the actor, `alice` as `onBehalfOf` and `verified task b:<id>` as the reason (fails before the
-   attributed branch: the move was recorded as alice with no actor and no reason); an agent still cannot mark the item
-   done directly, or attribute a done to itself.
-3. A reviewer agent (scripted) answers FAIL until a contribution adds the tests, then PASS; the panel is listed in
-   `ui.contributions`.
-4. The Tasks panel ([test/tasks-panel.effect.test.ts](test/tasks-panel.effect.test.ts)): two panels keep their own
-   read, failure and opened row; a stale detail answer leaves the row opened since alone.
-5. CLI: [apps/cli/test/agent-collab.test.ts](../../apps/cli/test/agent-collab.test.ts).
+`pnpm exec vitest run plugins/task-collab`
 
 ## Not built
 

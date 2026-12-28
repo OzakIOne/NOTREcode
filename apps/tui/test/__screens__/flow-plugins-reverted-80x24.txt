@@ -1,12 +1,12 @@
 ┌─ threads 0 ──────────┐┌─ new thread ─────────────────────────────────────────┐
 │/┌─ Plugins · enabled · ## ─────────────────────────────────────────────────┐ │
-│ │   ● Disk                    builtin · 0.1.0 · ## ops                     │ │
 │ │   ○ instructions            builtin · no version · ## ops                │ │
 │ │   ○ memory                  builtin · no version · ## ops                │ │
 │ │   ○ checkpoints             builtin · no version · ## ops                │ │
 │ │   ○ processes               builtin · no version · ## ops                │ │
 │ │   ○ processes-supervisor    builtin · no version · ## ops                │ │
 │ │   ○ terminal                builtin · no version · ## ops                │ │
+│ │   ○ codex-resets            builtin · no version · ## op                 │ │
 │ │   ○ code-intel              builtin · no version · ## op                 │ │
 │ │   ○ codemode                builtin · no version · ## op                 │ │
 │ │   ○ watchtower              builtin · no version · ## ops                │ │

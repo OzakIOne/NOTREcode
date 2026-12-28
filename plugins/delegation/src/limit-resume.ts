@@ -1,5 +1,6 @@
 import type { RunState } from '@notrecode/runs/contracts'
 import { RunReason } from '@notrecode/runs/run-control'
+import { DateTime } from 'effect'
 import { oneLine } from './turn-children.ts'
 
 /**
@@ -37,9 +38,56 @@ export interface LimitResumeQuestion {
   readonly answeredRun: string | null
 }
 
-export type LimitResume =
+export type LimitResumeDecision =
   | { readonly _tag: 'resume'; readonly resumeAt: number; readonly account: string | null }
   | { readonly _tag: 'skip'; readonly why: 'not-failed' | 'not-a-limit' | 'already-resumed' | 'account-disabled' }
+
+/** Another subagent of the same coordinator that took the stopped child's work. */
+export interface LimitResumeOtherChild {
+  readonly title: string
+  readonly threadId: string
+  readonly why: 'same-title' | 'named-thread'
+}
+
+/** The CLI route a turn can move to before the reset, when a person did not pick one. */
+export interface LimitResumeMove {
+  readonly harness: string
+  readonly model: string
+}
+
+export interface LimitResumeInput {
+  readonly enabled: boolean
+  readonly now: number
+  readonly question: LimitResumeQuestion
+  /** A child the coordinator delegated since the stop whose title matches or whose task names the stopped child. */
+  readonly otherChild: LimitResumeOtherChild | null
+  /** The stopped child was archived, resolved or stopped. */
+  readonly closed: boolean
+  /** Its own time limit already covers the stopped turn. */
+  readonly timeLimitPassed: boolean
+  /** What `agent.cliFallback` answers before the reset; null when none or not asked. */
+  readonly move: LimitResumeMove | null
+}
+
+export type LimitResumePlan =
+  | {
+      readonly _tag: 'skip'
+      readonly why: 'disabled' | 'not-failed' | 'not-a-limit' | 'already-resumed' | 'account-disabled' | 'closed' | 'time-limit' | 'given-away'
+      readonly otherChild?: LimitResumeOtherChild
+    }
+  | {
+      readonly _tag: 'resume'
+      readonly failedRun: string
+      readonly resumeAt: number
+      readonly account: string | null
+      /** `now`: it moves to a CLI with room at once; `wait`: it waits for the reset; `due`: the reset passed and the next look starts it. */
+      readonly phase: 'now' | 'wait' | 'due'
+      readonly move: LimitResumeMove | null
+      /** The words the coordinator's report uses for this stop. */
+      readonly words: string
+    }
+
+const isoOf = (millis: number) => DateTime.formatIso(DateTime.makeUnsafe(millis))
 
 /** What a settled turn stopped on, read from its summary alone. */
 export class SettledTurn {
@@ -55,6 +103,20 @@ export class SettledTurn {
     const asked = askedWait.exec(input.reason)
     if (asked?.[1] !== undefined) return input.failedAt + Number(asked[1]) * 60_000
     return null
+  }
+
+  /** Whether another subagent took this child's work: the same trimmed title, or a task naming its thread. */
+  static sameWorkAs(
+    this: void,
+    input: {
+      readonly title: string
+      readonly childThread: string
+      readonly other: { readonly title: string; readonly task: string }
+    },
+  ): 'same-title' | 'named-thread' | null {
+    if (input.other.title.trim().toLowerCase() === input.title.trim().toLowerCase()) return 'same-title'
+    const ids = [input.childThread, input.childThread.slice(0, 8)].filter(id => id !== '')
+    return ids.some(id => input.other.task.includes(id)) ? 'named-thread' : null
   }
 }
 
@@ -75,38 +137,67 @@ const utcOf = (stamp: string): number | null => {
   return Number.isNaN(millis) ? null : millis
 }
 
-/**
- * What to do with one failed turn: start it again at `resumeAt` (the reset it or its account named, else the configured
- * wait), or leave it for the coordinator's report. A cancelled turn is somebody's decision, an account a person turned
- * off will refuse the same way again, and a failure already answered is not answered twice.
- */
-export const limitResumeOf = (question: LimitResumeQuestion): LimitResume => {
-  if (question.state !== 'failed') return { _tag: 'skip', why: 'not-failed' }
-  if (question.reason === null || !RunReason.namesLimit(question.reason)) return { _tag: 'skip', why: 'not-a-limit' }
-  if (question.answeredRun !== null) return { _tag: 'skip', why: 'already-resumed' }
+/** The one decision and the two texts built over a turn that stopped on a limit. */
+export class LimitResume {
+  /**
+   * What to do with one failed turn: start it again at `resumeAt` (the reset it or its account named, else the configured
+   * wait), or leave it for the coordinator's report. A cancelled turn is somebody's decision, an account a person turned
+   * off will refuse the same way again, and a failure already answered is not answered twice.
+   */
+  static of(this: void, question: LimitResumeQuestion): LimitResumeDecision {
+    if (question.state !== 'failed') return { _tag: 'skip', why: 'not-failed' }
+    if (question.reason === null || !RunReason.namesLimit(question.reason)) return { _tag: 'skip', why: 'not-a-limit' }
+    if (question.answeredRun !== null) return { _tag: 'skip', why: 'already-resumed' }
 
-  const blamed = blamedAccount.exec(question.reason)?.[1] ?? null
-  const account = blamed ?? question.runAccount
-  const known = account === null ? undefined : question.accounts.find(each => each.id === account)
-  if (known !== undefined && !known.enabled) return { _tag: 'skip', why: 'account-disabled' }
+    const blamed = blamedAccount.exec(question.reason)?.[1] ?? null
+    const account = blamed ?? question.runAccount
+    const known = account === null ? undefined : question.accounts.find(each => each.id === account)
+    if (known !== undefined && !known.enabled) return { _tag: 'skip', why: 'account-disabled' }
 
-  const resumeAt =
-    SettledTurn.statedReset({ reason: question.reason, failedAt: question.failedAt }) ?? known?.exhaustedUntil ?? question.failedAt + question.afterMillis
-  return { _tag: 'resume', resumeAt, account }
+    const resumeAt =
+      SettledTurn.statedReset({ reason: question.reason, failedAt: question.failedAt }) ?? known?.exhaustedUntil ?? question.failedAt + question.afterMillis
+    return { _tag: 'resume', resumeAt, account }
+  }
+
+  /**
+   * What both the report and the sweep decide about one stopped child: whether it continues by itself, when, and on
+   * what. One function keeps the words the coordinator read and what the sweep then does the same answer.
+   */
+  static planOf(this: void, input: LimitResumeInput): LimitResumePlan {
+    if (!input.enabled) return { _tag: 'skip', why: 'disabled' }
+    const verdict = LimitResume.of(input.question)
+    if (verdict._tag === 'skip') return verdict
+    if (input.closed) return { _tag: 'skip', why: 'closed' }
+    if (input.timeLimitPassed) return { _tag: 'skip', why: 'time-limit' }
+    if (input.otherChild !== null) return { _tag: 'skip', why: 'given-away', otherChild: input.otherChild }
+
+    const phase = input.now < verdict.resumeAt ? (input.move === null ? 'wait' : 'now') : 'due'
+    const move = phase === 'now' ? input.move : null
+    const words =
+      phase === 'now' && move !== null
+        ? `stopped on a limit, continues by itself on ${move.harness}`
+        : `stopped on a limit, continues by itself at ${isoOf(verdict.resumeAt)}`
+
+    return { _tag: 'resume', failedRun: input.question.failedRun, resumeAt: verdict.resumeAt, account: verdict.account, phase, move, words }
+  }
+
+  /**
+   * What the child reads when it starts again: the task restated in its own thread, since a turn that failed left its own
+   * answer unsettled, and the reason it stopped so it does not read the failure as a verdict on its work.
+   */
+  static text(
+    this: void,
+    input: {
+      readonly task: string
+      readonly reason: string | null
+      /** The limit still stands: the turn runs on another of the agent's routes. */
+      readonly elsewhere: boolean
+    },
+  ) {
+    return [
+      `Your last turn stopped on a limit, not on the task${input.reason === null ? '' : `: ${oneLine(input.reason, 200)}`}`,
+      `${input.elsewhere ? 'Another account has room' : 'The limit has reset'}, so the task is worth another attempt now. Continue where it stopped; do not start over.`,
+      input.task,
+    ].join('\n\n')
+  }
 }
-
-/**
- * What the child reads when it starts again: the task restated in its own thread, since a turn that failed left its own
- * answer unsettled, and the reason it stopped so it does not read the failure as a verdict on its work.
- */
-export const resumeText = (input: {
-  readonly task: string
-  readonly reason: string | null
-  /** The limit still stands: the turn runs on another of the agent's routes. */
-  readonly elsewhere: boolean
-}) =>
-  [
-    `Your last turn stopped on a limit, not on the task${input.reason === null ? '' : `: ${oneLine(input.reason, 200)}`}`,
-    `${input.elsewhere ? 'Another account has room' : 'The limit has reset'}, so the task is worth another attempt now. Continue where it stopped; do not start over.`,
-    input.task,
-  ].join('\n\n')

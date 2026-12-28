@@ -9,6 +9,7 @@ import { measureBuild, webBudgets } from '../src/bundle-size.ts'
  */
 const lazyComponents = [
   'settings-form',
+  'start-line',
   'timeline-component',
   'composer-component',
   'run-control-component',
@@ -35,6 +36,12 @@ describe('web bundle budget', () => {
             `${component} has no lazy chunk: draw it through Component.lazy, never a static import`,
           )
           assert.notInclude(initialModules.join('\n'), `/views/${component}.ts`, `${component} is loaded with the page`)
+        }
+        for (const file of ['start-line', 'thread-send', 'thread-start', 'column-handle']) {
+          assert.isFalse(
+            initialModules.some(id => id.endsWith(`/${file}.ts`)),
+            `${file} must load on demand`,
+          )
         }
         // The first-run card and the host's missing-step notice belong to the shell.first-run island, never the page.
         assert.deepStrictEqual(

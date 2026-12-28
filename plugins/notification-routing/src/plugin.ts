@@ -387,6 +387,7 @@ export const notificationRoutingPlugin = (options: NotificationRoutingOptions = 
           if (Option.isNone(yield* Effect.option(kernel.operation(decideAsk)))) return undefined
           const answer = yield* kernel
             .invokeEncoded(decideAsk, {
+              caller: 'notification-routing/urgency',
               question: urgencyQuestion,
               criteria: urgencyCriteria,
               evidence: [

@@ -13,14 +13,16 @@ import {
   remoteStallPartKind,
 } from '@notrecode/threads/contracts'
 import { DraftCoauthorParts, draftCoauthorsKind } from '@notrecode/drafts/contracts'
+import { compactedSummaryPartKind } from '../compacted-summary-contracts.ts'
 import { type CallerShape, type CliFailure, failure, isoTime } from '@notrecode/cli-plugin'
 import { Effect, Match, Result, Schema } from 'effect'
 
 /**
- * Extension kinds the loop writes as metadata only (`agent.step` carries `{ runId, step, promptThrough }`): the web and
- * the TUI timelines read them and draw nothing, so a transcript line leaves them out too.
+ * Extension kinds the runtime writes as metadata only (`agent.step` carries `{ runId, step, promptThrough }`;
+ * `agent.subagent-named` records the title a runtime gave a thread): the web and the TUI timelines read them and draw
+ * nothing, so a transcript line leaves them out too.
  */
-const stampKinds = new Set(['agent.step'])
+const stampKinds = new Set(['agent.step', 'agent.subagent-named'])
 
 /** One part as a terminal line fragment: text verbatim, everything else as a bracketed marker (a stamp prints nothing). */
 const partText = (part: MessagePart): string =>
@@ -49,6 +51,8 @@ const partText = (part: MessagePart): string =>
         return people.length === 0 ? '' : `[with ${people.join(', ')}]`
       }
       if (extension.kind === cutOffPartKind) return `[${cutOffLine}]`
+      // A summary of the messages before it, as the timeline's row names it. `--json` carries its sections.
+      if (extension.kind === compactedSummaryPartKind) return '[context compacted]'
       const stall = extension.kind === remoteStallPartKind ? RemoteStalls.decode(extension.data) : undefined
       if (stall !== undefined) return `[${RemoteStalls.describe(stall)}]`
       const change = extension.kind === modelChangePartKind ? ModelChanges.decode(extension.data) : undefined

@@ -44,7 +44,9 @@ const prepare = ({ read }: Calls, threads: Threads) => {
       const goal = yield* read(alice, 'goals.create', { threadId: id, objective: 'Tidy the table', start: false }).pipe(Effect.flatMap(decodeId))
       const plan = yield* read(alice, 'plans.start', { threadId: id, plan: gate }).pipe(Effect.flatMap(decodePlan))
 
-      return { id, goal: goal.id, plan: plan.id, run: plan.runId }
+      const checkpoint = yield* read(alice, 'checkpoints.create', { threadId: id }).pipe(Effect.flatMap(decodeId))
+
+      return { id, goal: goal.id, plan: plan.id, run: plan.runId, checkpoint: checkpoint.id }
     })
   return Effect.all({ secret: of(threads.secret.id), shared: of(threads.shared.id) })
 }
@@ -54,6 +56,7 @@ interface On {
   readonly goal: string
   readonly plan: string
   readonly run: string
+  readonly checkpoint: string
 }
 
 /** The reads that answer once, by what they name. */
@@ -107,7 +110,8 @@ const reading = ({ id, goal, plan, run }: On): ReadonlyArray<Call> => [
   ['code.outline', { source: { _tag: 'ChangeSet', thread: id }, side: 'head', path: 'a.ts' }],
 ]
 /** These change something for the thread, so reading it is not enough. */
-const steering = ({ id }: On): ReadonlyArray<Call> => [
+const steering = ({ id, checkpoint }: On): ReadonlyArray<Call> => [
+  ['checkpoints.rewind', { checkpointId: checkpoint, confirm: true }],
   ['vcs.pullRequest.refs', { thread: id, number: 1 }],
   ['vcs.snapshot.release', { commitId: commit, owner: { thread: id, by: 'panel' } }],
 ]
@@ -198,6 +202,7 @@ describe('what a thread did, changed and holds follows the right to read it', { 
           ['plans.get', { id: 'nobody-knows' }],
           ['checks.get', { runId: 'nobody-knows' }],
           ['checkpoints.diff', { checkpointId: 'nobody-knows' }],
+          ['checkpoints.rewind', { checkpointId: 'nobody-knows', confirm: true }],
         ]
         yield* refused(made, dave, unknown, false, 'member')
       }),

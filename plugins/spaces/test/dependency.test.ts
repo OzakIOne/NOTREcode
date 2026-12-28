@@ -2,7 +2,7 @@ import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
 
 import { Effect } from 'effect'
-import { createPage, createSpace, database, getSpace, readPage, writePage } from './harness.ts'
+import { createPage, createSpace, database, getSpace, movePage, plugins, readPage, removeSpace, renamePage, writePage } from './harness.ts'
 import { spacesPlugin } from '../src/index.ts'
 
 /**
@@ -33,4 +33,30 @@ describe('spaces: the drafts dependency', () => {
       assert.strictEqual(write._tag, 'SpacesDependencyMissing')
     }).pipe(Effect.provide(database)),
   )
+})
+
+describe('tree edits without drafts', () => {
+  it.effect('removes an empty space', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([spacesPlugin])
+      yield* createSpace(kernel, { title: 'Launch', scope: { kind: 'team' } })
+      assert.strictEqual((yield* removeSpace(kernel, 'launch')).pages, 0)
+    }).pipe(Effect.provide(database)),
+  )
+
+  for (const action of ['move', 'rename'] as const)
+    it.effect(`can ${action} a page but cannot remove its body`, () =>
+      Effect.gen(function* () {
+        const writer = yield* makeKernelWithBus(plugins())
+        yield* createSpace(writer, { title: 'Launch', scope: { kind: 'team' } })
+        yield* createPage(writer, { space: 'launch', title: 'Plan', text: 'Keep me' })
+        yield* createPage(writer, { space: 'launch', title: 'Notes', text: 'Notes' })
+        const kernel = yield* makeKernelWithBus([spacesPlugin])
+        if (action === 'move') yield* movePage(kernel, { page: 'launch/plan', parent: 'launch/notes' })
+        else assert.strictEqual((yield* renamePage(kernel, { page: 'launch/plan', title: 'Updated' })).page.title, 'Updated')
+        assert.strictEqual((yield* Effect.flip(removeSpace(kernel, 'launch')))._tag, 'SpacesDependencyMissing')
+        const page = yield* readPage(writer, { page: action === 'move' ? 'launch/notes/plan' : 'launch/plan' })
+        assert.strictEqual(page.text, 'Keep me')
+      }).pipe(Effect.provide(database)),
+    )
 })

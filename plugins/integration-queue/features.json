@@ -236,7 +236,7 @@
         {
           "kind": "unit",
           "file": "plugins/integration-queue/test/fleet-queue.ui.effect.test.ts",
-          "test": "scene: a stopped line main does not have stands on top with its commits, and goes only with a written reason"
+          "test": "scene: a stopped line main does not have starts folded with its commits, and goes only with a written reason"
         },
         {
           "kind": "unit",

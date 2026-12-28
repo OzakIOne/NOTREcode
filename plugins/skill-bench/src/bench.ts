@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import {
   type EvalConfig,
   type EvalResult,
@@ -470,9 +471,9 @@ export const makeBench = (services: BenchServices) => {
       Effect.forkChild,
     )
 
-    const ran = yield* kernel
-      .invoke(evalsRun, { ...prepared.evalPlan, acceptTotalMicros: prepared.estimate.evalMicros, progressKey: key })
-      .pipe(Effect.mapError(fromEval), Effect.ensuring(Fiber.interrupt(follower)))
+    const ran = yield* Participants.asPartOf('skill-bench')(
+      kernel.invoke(evalsRun, { ...prepared.evalPlan, acceptTotalMicros: prepared.estimate.evalMicros, progressKey: key }),
+    ).pipe(Effect.mapError(fromEval), Effect.ensuring(Fiber.interrupt(follower)))
     const byCell = (label: string) => new Map(ran.results.filter(row => row.config === label).map(row => [`${row.task}#${row.attempt}`, row] as const))
     const tasks = new Map(prepared.chosen.map(task => [task.id, task] as const))
 

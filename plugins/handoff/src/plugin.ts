@@ -1,5 +1,5 @@
 import { contribute, contributeEach } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
+import { Participants, CurrentInvocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { isUnaryOperation } from '@notrecode/kernel/operation-kind'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -395,13 +395,15 @@ export const handoffPlugin = (options: HandoffOptions = {}) =>
           const kernel = yield* Kernel
           const at = { key: routeSetting, scope: 'thread', thread }
           const write = stays
-            ? kernel.invokeEncoded('config.set', { ...at, value: { model: stored.value.model, effort: null, ...withoutAccount(kept.value) } })
+            ? Participants.asPartOf('handoff')(
+                kernel.invokeEncoded('config.set', { ...at, value: { model: stored.value.model, effort: null, ...withoutAccount(kept.value) } }),
+              )
             : named?.includes('/') === true
-              ? kernel.invokeEncoded('config.set', { ...at, value: { model: named, account: null, effort: null } })
-              : kernel.invokeEncoded('config.unset', at)
+              ? Participants.asPartOf('handoff')(kernel.invokeEncoded('config.set', { ...at, value: { model: named, account: null, effort: null } }))
+              : Participants.asPartOf('handoff')(kernel.invokeEncoded('config.unset', at))
           yield* write.pipe(Effect.mapError(describe('moving the thread to the new model', 'Pick a model in the composer of the thread, then hand off again.')))
 
-          return kernel.invokeEncoded('config.set', { ...at, value: kept.value }).pipe(Effect.asVoid)
+          return Participants.asPartOf('handoff')(kernel.invokeEncoded('config.set', { ...at, value: kept.value })).pipe(Effect.asVoid)
         })
 
       /** The turns of a thread that wait for a spent limit of the agent before. */

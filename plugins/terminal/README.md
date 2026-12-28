@@ -70,11 +70,4 @@ file, or `dash`, whose prompt cannot be read), nothing is typed, and the termina
 
 ## Tests
 
-- `test/follow-pace.test.ts`: how often a terminal in use and a quiet one are read, and that a key ends a quiet one's wait.
-- `test/terminal.test.ts`: a caller from another installation is refused on every call before a supervisor starts;
-  the excerpt's line labels, last-row rule and bound.
-- `test/foreground.test.ts`: the foreground commands from macOS and Linux `ps` rows (prompt, running, helpers ignored).
-- `test/terminal-ui.effect.test.ts`: the panel's close question while its shell runs something, its alert on a failing exit.
-- `test/terminal.system.test.ts` (real supervisor): open by key, type, follow the echo, reopen the same key returns the
-  same pid, it lists as a terminal process, close ends the follow with `Ended`; `terminal.run` takes a free
-  terminal, drops a half-typed line, and opens a new one while `cat` or `read` runs.
+`pnpm exec vitest run plugins/terminal/test`

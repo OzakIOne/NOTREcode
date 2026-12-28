@@ -17,7 +17,7 @@ const contract = (gates: DetachedGates, root: string) =>
     const base = LaneGate.attachBase(path.join(root, 'gates'), '1797887482-777-1-5')
     const out = path.join(root, 'out')
     const go = path.join(root, 'go')
-    const command = `LANDQ_TOKEN=t bash -c 'echo one; while [ ! -f "${go}" ]; do sleep 0.02; done; echo two; exit 3' gate l-a `
+    const command = `LANDQ_TOKEN=t bash -c 'echo one; while [ ! -f "${go}" ] && [ -d "${root}" ]; do sleep 0.02; done; echo two; exit 3' gate l-a `
     assert.strictEqual(yield* gates.probe(base), 'gone')
     assert.strictEqual(yield* gates.follow(base, out), LaneGate.gone)
 
@@ -82,7 +82,7 @@ describe('detached gates', () => {
       // Left by the gate before this one, whose repair is none of this gate's.
       yield* bash(`cd '${folder}'; printf '900\\ttriaged\\n' >phases.tsv; : >derived-regen.log; touch -t 202001010000 derived-regen.log`)
       // It prints on after each note, so a line of its own that overwrote the follower's would show.
-      const command = `bash -c 'cd "${folder}"; for step in one two three; do while [ ! -f "${root}/$step" ]; do sleep 0.02; done; echo $step; done'`
+      const command = `bash -c 'cd "${folder}"; for step in one two three; do while [ ! -f "${root}/$step" ] && [ -d "${root}" ]; do sleep 0.02; done; echo $step; done'`
       yield* bash(LaneGate.launch(base, command))
       const follow = Effect.scoped(
         Effect.flatMap(

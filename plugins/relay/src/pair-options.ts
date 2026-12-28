@@ -31,6 +31,7 @@ const viewOperations: ReadonlyArray<string> = [
   'threads.diff',
   'threads.access',
   'messages.list',
+  'messages.find',
   'messages.watch',
   'presence.list',
   'runs.list',

@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { isLoaded, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { Effect, Record, Schema } from 'effect'
 import {
@@ -202,7 +203,7 @@ const planPacks = (kernel: SectionKernel, section: PacksSection) =>
         }
       return {
         change: { section: 'packs', item: pack.name, action: 'install', hint: `installs from ${pack.source}` },
-        apply: kernel.invoke('packs.install', { source: pack.source, confirm: true }),
+        apply: Participants.asPartOf('config')(kernel.invoke('packs.install', { source: pack.source, confirm: true })),
       }
     }),
   )
@@ -213,7 +214,7 @@ const planSkills = (kernel: SectionKernel, section: SkillsSection) =>
       const same = existing !== null && ConfigDocument.sameJson(existing.contents ?? {}, skill.files)
       return {
         change: { section: 'skills', item: skill.name, action: same ? 'unchanged' : 'set', hint: null },
-        apply: same ? null : kernel.invoke('skills.add', { name: skill.name, files: skill.files, replace: true }),
+        apply: same ? null : Participants.asPartOf('config')(kernel.invoke('skills.add', { name: skill.name, files: skill.files, replace: true })),
       }
     }),
   )

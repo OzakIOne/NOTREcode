@@ -669,6 +669,54 @@ describe.concurrent('external agent runtimes', () => {
   )
 
   live(
+    'a codex turn that lost its stream, retried and then completed is completed, and its answer is kept',
+    () =>
+      withSession('codex', () =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const threadId = yield* threadWith('retries')
+          const started = yield* kernel.invoke(agentRun, { threadId, agent: 'codex', wait: true })
+          assert.strictEqual(started.state, 'completed', 'a retry notice the CLI recovered from is not the turn’s failure')
+          assert.include(textOf(yield* messagesOf(threadId)), 'prompt:retries', 'the answer after the retry is kept')
+        }),
+      ),
+    spawns(1),
+  )
+
+  live(
+    'a codex turn whose retry ends in a final error fails with that error, not with the retry notice',
+    () =>
+      withSession('codex', () =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const threadId = yield* threadWith('retries-then-fails')
+          const started = yield* kernel.invoke(agentRun, { threadId, agent: 'codex', wait: true })
+          assert.strictEqual(started.state, 'failed')
+          const reason = (yield* kernel.invoke(runsGet, { runId: started.runId })).reason ?? ''
+          assert.include(reason, 'stream disconnected before completion: error sending request')
+          assert.notInclude(reason, 'Reconnecting')
+        }),
+      ),
+    spawns(1),
+  )
+
+  live(
+    'a codex CLI that retried and then exits before its turn.completed line fails the turn, with exit 0 or 1',
+    () =>
+      withSession('codex', () =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          for (const prompt of ['retries stop-early', 'retries stop-early exits-failed']) {
+            const threadId = yield* threadWith(prompt)
+            const started = yield* kernel.invoke(agentRun, { threadId, agent: 'codex', wait: true })
+            assert.strictEqual(started.state, 'failed', `${prompt}: a turn whose turn.completed line never came is not completed`)
+          }
+        }),
+      ),
+    spawns(2),
+  )
+
+  live(
     'a codex turn that spent and then failed records what its rollout says it spent',
     () =>
       withSession(

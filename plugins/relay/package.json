@@ -22,6 +22,7 @@
     "./ui/devices": "./src/ui/devices.ts",
     "./pairing": "./src/web/pairing.ts",
     "./page/pair": "./src/web/pair-route.ts",
+    "./testing": "./test/installation.ts",
     "./store": "./src/store.ts"
   },
   "dependencies": {

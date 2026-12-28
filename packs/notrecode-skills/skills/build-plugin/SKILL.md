@@ -7,11 +7,11 @@ description: Build a built-in notrecode plugin end to end in this monorepo — p
 
 Read first, do not repeat here:
 
-1. [docs/guide/plugin-author.md](../../../docs/guide/plugin-author.md): manifest, contracts, `definePlugin`, exposure,
+1. [docs/guide/plugin-author.md](../../../../docs/guide/plugin-author.md): manifest, contracts, `definePlugin`, exposure,
    panels and slots, the plugin UI API, config, grants, conformance.
-2. [docs/guide/hello-plugin/](../../../docs/guide/hello-plugin/) and [docs/guide/hello-panel/](../../../docs/guide/hello-panel/):
+2. [docs/guide/hello-plugin/](../../../../docs/guide/hello-plugin/) and [docs/guide/hello-panel/](../../../../docs/guide/hello-panel/):
    the smallest working operation and panel.
-3. [CONTRIBUTING.md](../../../CONTRIBUTING.md#plugin-anatomy): the folder shape. Copy a recent built-in of the same kind
+3. [CONTRIBUTING.md](../../../../CONTRIBUTING.md#plugin-anatomy): the folder shape. Copy a recent built-in of the same kind
    (`plugins/host-monitor` is a good panel + operations + CLI one).
 
 ## 1. Package
@@ -112,15 +112,14 @@ Read first, do not repeat here:
 3. Pure geometry: assert invariants (no crossings, no label overlap, determinism), then mutate the code once to see the
    test fail.
 
-## 7. Checks (scoped; one heavy check at a time)
+## 7. Checks
 
-1. `./node_modules/.bin/vitest run <file> --run` per test file.
-2. `node tooling/typecheck/main.ts --include plugins/<id>`, then `node --run typecheck`.
-3. `pnpm run lint` (oxlint `--deny-warnings`, knip caps, cycles). `pnpm run fmt`.
-4. `node --run features:check`, `node verification/src/scratch/main.ts map --check`,
+1. Run named unit files with `node --run test:remote -- unit <files>`. For a web island include
+   `apps/web/test/styles.test.ts` and `apps/web/test/bundle-budget.test.ts`.
+2. Run `node --run features:check`, `node verification/src/scratch/main.ts map --check` and
    `node tooling/composition/guards.ts`.
-5. The web build tests for a new island: `apps/web/test/styles.test.ts`, `bundle-budget.test.ts`.
-6. Never the full suite on a loaded host; `node --run test:select` picks the affected files.
+3. For a new registration, run `node --run test:remote -- preflight` on the final version before handover.
+   This includes typechecking and lint. Keep the run id for the landing lead.
 
 ## 8. Real app
 

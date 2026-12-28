@@ -1,9 +1,12 @@
 import type * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe } from '@effect/vitest'
 import { agentRun } from '@notrecode/agent-loop'
+import { agentExternalAccount } from '@notrecode/agent-runtime-contracts/accounts'
+import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { definePlugin } from '@notrecode/kernel/plugin'
 import { type Message, messagesSend, ModelRef, threadsModel } from '@notrecode/threads/contracts'
-import { Effect, Option, Schema } from 'effect'
+import { Effect, Option, Ref, Schema } from 'effect'
 import { codexProtocolId } from '@notrecode/agent-runtime-contracts/ids'
 import { codexProtocol } from '../src/index.ts'
 import { live, messagesOf, scratch, session, spawns, threadWith, withSession, type Scratch } from './harness.ts'
@@ -33,14 +36,19 @@ const modelsOf = (messages: ReadonlyArray<Message>, agent: string) => answersOf(
 
 /**
  * One codex runtime whose profile names its model, on a protocol this test supplies: codex's own lines never report a
- * model, so every message it answers on is named by the profile instead.
+ * model, so every message it answers on is named by the profile instead. Null configures none.
  */
-const withConfiguredModel = (model: string, use: (dirs: Scratch) => Effect.Effect<void, unknown, Kernel | NodeServices.NodeServices>) =>
+const withConfiguredModel = (
+  model: string | null,
+  use: (dirs: Scratch) => Effect.Effect<void, unknown, Kernel | NodeServices.NodeServices>,
+  plugins: Parameters<typeof session>[0]['plugins'] = [],
+) =>
   Effect.flatMap(scratch, (dirs: Scratch) =>
     session(
       {
         ...dirs,
         mode: 'protocols',
+        plugins,
         providers: [
           {
             definition: {
@@ -49,7 +57,7 @@ const withConfiguredModel = (model: string, use: (dirs: Scratch) => Effect.Effec
               protocol: codexProtocolId,
               binary: process.execPath,
               args: [dirs.fakeCli, '--fake-codex'],
-              model,
+              ...(model === null ? {} : { model }),
             },
             protocols: [codexProtocol],
           },
@@ -58,6 +66,25 @@ const withConfiguredModel = (model: string, use: (dirs: Scratch) => Effect.Effec
       use(dirs),
     ),
   )
+
+/** The thread's pinned account, until `reached` is set: its limit then moves the thread to `next`, with a notice. */
+const pinnedAccount = (reached: Ref.Ref<boolean>) =>
+  definePlugin({
+    id: 'fixture-pinned-account',
+    version: '1.0.0',
+    operations: [agentExternalAccount],
+    setup: Effect.succeed([
+      contribute(agentExternalAccount).impl({
+        name: 'pinned',
+        run: () =>
+          Effect.map(Ref.get(reached), moved =>
+            moved
+              ? { account: 'next', environment: {}, pinNotice: 'own reached its limit. This thread continues on next.' }
+              : { account: 'own', environment: {} },
+          ),
+      }),
+    ]),
+  })
 
 describe.concurrent('the model an external CLI answers on', () => {
   live(
@@ -115,6 +142,69 @@ describe.concurrent('the model an external CLI answers on', () => {
             [['initial', 'gpt-5-codex', null]],
           )
         }),
+      ),
+    spawns(2),
+  )
+
+  live(
+    'a CLI that names no model keeps the recorded one when only the effort changes',
+    () =>
+      withConfiguredModel(null, () =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const threadId = yield* threadWith('list the files')
+          yield* kernel.invoke(agentRun, { threadId, agent: 'codex', model: 'codex/gpt-5-codex', reasoningEffort: 'high', wait: true })
+          yield* kernel.invoke(messagesSend, { thread: threadId, parts: [{ _tag: 'Text', text: 'again' }] })
+          // A fresh session has no model of its own to repeat, so neither the turn nor the CLI names one.
+          yield* kernel.invoke(agentRun, { threadId, agent: 'codex', reasoningEffort: 'low', freshSession: true, wait: true })
+
+          const high = { model: 'gpt-5-codex', provider: 'codex', effort: 'high' }
+          const low = { ...high, effort: 'low' }
+          const report = yield* kernel.invoke(threadsModel, { thread: threadId })
+          assert.deepStrictEqual(
+            report.changes.map(change => [change.reason, change.from, change.to]),
+            [
+              ['initial', null, high],
+              ['effort', high, low],
+            ],
+          )
+          assert.deepStrictEqual(report.current, low)
+          // The stamps agree with the change: a page that starts after it reads the model from them alone.
+          assert.deepStrictEqual(modelsOf(yield* messagesOf(threadId), 'codex'), [high, high, low, low])
+        }),
+      ),
+    spawns(2),
+  )
+
+  live(
+    'a thread its pinned account hands over keeps the recorded model when the CLI names none',
+    () =>
+      Effect.flatMap(Ref.make(false), reached =>
+        withConfiguredModel(
+          null,
+          () =>
+            Effect.gen(function* () {
+              const kernel = yield* Kernel
+              const threadId = yield* threadWith('list the files')
+              yield* kernel.invoke(agentRun, { threadId, agent: 'codex', model: 'codex/gpt-5-codex', reasoningEffort: 'high', wait: true })
+              yield* Ref.set(reached, true)
+              yield* kernel.invoke(messagesSend, { thread: threadId, parts: [{ _tag: 'Text', text: 'again' }] })
+              const moved = yield* kernel.invoke(agentRun, { threadId, agent: 'codex', reasoningEffort: 'high', freshSession: true, wait: true })
+              assert.strictEqual(moved.state, 'completed')
+
+              const high = { model: 'gpt-5-codex', provider: 'codex', effort: 'high' }
+              const report = yield* kernel.invoke(threadsModel, { thread: threadId })
+              assert.deepStrictEqual(
+                report.changes.map(change => [change.reason, change.from, change.to, change.detail]),
+                [
+                  ['initial', null, high, null],
+                  ['failover', high, high, 'own reached its limit. This thread continues on next.'],
+                ],
+              )
+              assert.deepStrictEqual(report.current, high)
+            }),
+          [pinnedAccount(reached)],
+        ),
       ),
     spawns(2),
   )

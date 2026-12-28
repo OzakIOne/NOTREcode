@@ -54,6 +54,7 @@ const project = (path: string, rows: ReadonlyArray<LandingRow>): LandingProject 
   name: path.split('/').at(-1) ?? path,
   counts: LandingModel.counts(rows),
   autoLand: false,
+  spare: null,
   rows: [...rows],
 })
 
@@ -65,6 +66,12 @@ const notrecode = project('/p/notrecode', [
   row('old', 'stale', { reason: 'No change in 9 days; main moved 40 ahead', behind: 40 }),
 ])
 const dshfiles = project('/p/dshfiles', [row('d1', 'ready'), row('done', 'clean')])
+
+/** Why a project keeps one spare less than it asked for, as the board draws it: two words, and the sentence behind them. */
+const lowDisk = {
+  reason: 'disk',
+  text: 'Less than 8 GB free: free some space, or a new thread makes its own workspace the usual way.',
+} as const
 
 const loaded = (projects: ReadonlyArray<LandingProject>) => WorkspacesMessage.Loaded({ projects: [...projects], activity: 'known', now })
 
@@ -112,6 +119,83 @@ describe('Workspaces landing board on Effect UI', () => {
       yield* play.expect(Locator.attr('data-workspaces-reading')).toBeAbsent()
       yield* play.expect(Locator.attr('id', 'workspaces-error')).toHaveText(/did not answer within 30 s/u)
       yield* play.expect(button('Retry')).toExist()
+    }),
+  )
+
+  it.effect('scene: a project with spare workspaces says nothing while all is well, two words when one is missing', () =>
+    Effect.gen(function* () {
+      const spare = (path: string) => inProject(path, Locator.attr('data-spare'))
+      const reads = (value: LandingProject['spare']) => Effect.map(fresh(), s => s.resolve(LoadBoard, loaded([{ ...notrecode, spare: value }, dshfiles])))
+      // Both ready, and one on its way: the number lives in the setting's own row, not on the page.
+      ;(yield* reads({ size: 2, ready: 2, held: null })).expect(spare('/p/notrecode')).toBeAbsent()
+      ;(yield* reads({ size: 2, ready: 1, held: null })).expect(spare('/p/notrecode')).toBeAbsent()
+      const short = yield* reads({ size: 2, ready: 1, held: lowDisk })
+      short.expect(spare('/p/notrecode')).toHaveText('1 of 2 spare · low disk')
+      short.expect(spare('/p/notrecode')).toHaveAttribute('data-tip', lowDisk.text)
+      short.expect(spare('/p/notrecode')).toHaveAttribute('aria-expanded', 'false')
+      short.expect(spare('/p/dshfiles')).toBeAbsent()
+    }),
+  )
+
+  /** Owner, 27 Dec: two words on the line, and the whole sentence — the figure and the next step — on a press. */
+  it.effect('scene: a press on the two words reads the whole reason in place, and a second press puts the words back', () =>
+    Effect.gen(function* () {
+      const s = yield* fresh()
+      const spare = inProject('/p/notrecode', Locator.attr('data-spare'))
+      s.resolve(LoadBoard, loaded([{ ...notrecode, spare: { size: 2, ready: 1, held: lowDisk } }]))
+      s.expect(spare).toHaveText('1 of 2 spare · low disk')
+      // A pointer's rest reads the sentence without a press.
+      s.expect(spare).toHaveAttribute('data-tip', lowDisk.text)
+      s.click(spare)
+      s.expect(spare).toHaveText(lowDisk.text)
+      s.expect(spare).toHaveAttribute('aria-expanded', 'true')
+      s.expect(spare).toHaveAttribute('data-spare-open', '')
+      // It is on the line already: the tip would repeat it over itself.
+      s.expect(spare).toHaveAttribute('data-tip', false)
+      s.click(spare)
+      s.expect(spare).toHaveText('1 of 2 spare · low disk')
+      s.expect(spare).toHaveAttribute('aria-expanded', 'false')
+    }),
+  )
+
+  it.effect('scene: each reason the server has for fewer spares is two words, never the sentence', () =>
+    Effect.gen(function* () {
+      const words = (held: NonNullable<LandingProject['spare']>['held']) =>
+        Effect.map(fresh(), s => s.resolve(LoadBoard, loaded([{ ...notrecode, spare: { size: 2, ready: 0, held } }])))
+      ;(yield* words(lowDisk)).expect(inProject('/p/notrecode', Locator.attr('data-spare'))).toHaveText('0 of 2 spare · low disk')
+      ;(yield* words({ reason: 'landing', text: 'A landing check is running: the next spare workspace is made when it ends.' }))
+        .expect(inProject('/p/notrecode', Locator.attr('data-spare')))
+        .toHaveText('0 of 2 spare · landing check running')
+      ;(yield* words({ reason: 'setup', text: 'The new workspace is not clean after its setup.' }))
+        .expect(inProject('/p/notrecode', Locator.attr('data-spare')))
+        .toHaveText('0 of 2 spare · setup failed')
+    }),
+  )
+
+  /**
+   * Owner, 27 Dec: on a phone the name takes the line on its own and the counts sit under it. The name is its own text, out
+   * of the disclosure's button, so a press reads a cut name whole instead of folding the project (the stack's row text).
+   */
+  it.effect('scene: a project name is its own readable text, and the chevron is what folds the project', () =>
+    Effect.gen(function* () {
+      const s = yield* fresh()
+      const name = inProject('/p/notrecode', Locator.tag('h2'))
+      const chevron = inProject('/p/notrecode', Locator.attr('data-action', 'toggle-project'))
+      s.resolve(LoadBoard, loaded([notrecode, dshfiles]))
+      s.expect(name).toHaveText('notrecode')
+      s.expect(name).toHaveAttribute('tabindex', '0')
+      s.expect(name).toHaveAttribute('data-tip', 'notrecode')
+      s.expect(name).toHaveAttribute('data-tip-when', 'cut')
+      // The disclosure holds the chevron alone: no text of its own, so the name is not inside it.
+      s.expect(chevron).toHaveText('')
+      s.expect(chevron).toHaveAttribute('aria-expanded', 'true')
+      s.expect(chevron).toHaveAttribute('aria-label', 'Fold notrecode')
+      s.click(chevron)
+      // Folding is written to this panel's own URL state, as a link or a reload would read it back.
+      s.resolve(workspacesUrl.writing, undefined)
+      s.expect(inProject('/p/notrecode', Locator.attr('data-project-rows'))).toBeAbsent()
+      s.expect(chevron).toHaveAttribute('aria-label', 'Unfold notrecode')
+      s.expect(name).toHaveText('notrecode')
     }),
   )
 

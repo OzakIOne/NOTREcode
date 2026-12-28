@@ -11,6 +11,10 @@ import { fill, openSession, openThreads, platform, pressKey, seeAttached, seeTex
  * six lines in and five lines from the end), so a key that only changed `data-active` leaves the header it named off
  * screen.
  *
+ * The code view draws the headers of the hunks it shows (since #94 the panel draws the file in CodeMirror, not as a plain
+ * list), so the second hunk's header exists once the reveal scrolls the lane to it, and not before: the wait after a key
+ * is therefore on the header being drawn and inside the lane, which is the reveal itself.
+ *
  * The keys are not a navigation away from the panel: the element that received the keydown keeps the focus, so the next
  * `n` reaches the same island, and typing in the comment editor stays typing (`editable` short-circuits the section).
  * Screenshots under `apps/web/artifacts/g2-review-hunks/` with `NOTRECODE_SCREENSHOTS=1`.
@@ -165,6 +169,20 @@ const laneSettled = (pane: Locator) =>
     }),
   )
 
+/** The scroll place of the lane a pane's code scrolls in, read without a hunk's header having to be on screen. */
+const laneScroll = (pane: Locator) =>
+  Effect.promise(() =>
+    pane.first().evaluate(element => {
+      const hunks = element.querySelector('[data-review-hunks]')
+      for (let node = hunks?.parentElement ?? null; node !== null; node = node.parentElement) {
+        if (!(node instanceof HTMLElement)) continue
+        const overflowY = getComputedStyle(node).overflowY
+        if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight + 1) return node.scrollTop
+      }
+      return -1
+    }),
+  )
+
 const clickSelector = (page: Page, selector: string) => Effect.promise(() => page.locator(selector).first().click())
 
 /** The captures live in their own directory: created on the one run that writes pictures, so a test run writes no files. */
@@ -250,8 +268,11 @@ const seeRevealed = (page: Page, pane: Locator) =>
       page.waitForFunction(
         element => {
           const hunks = element.querySelector('[data-review-hunks]')
-          const header = hunks?.querySelector('[data-hunk][data-active="true"]')?.firstElementChild ?? null
+          // The code view draws a hunk's header as one element: the header is the hunk's own element when it has no
+          // element child (the Review panel's older renderer wrapped it in one).
+          const header = hunks?.querySelector('[data-hunk][data-active="true"]') ?? null
           if (header === null) return false
+          const mark = header.firstElementChild ?? header
           let lane: HTMLElement | null = null
           for (let node = hunks?.parentElement ?? null; node !== null; node = node.parentElement) {
             if (!(node instanceof HTMLElement)) continue
@@ -263,13 +284,44 @@ const seeRevealed = (page: Page, pane: Locator) =>
           }
           if (lane === null) return false
           const laneBox = lane.getBoundingClientRect()
-          const box = header.getBoundingClientRect()
+          const box = mark.getBoundingClientRect()
           // The file's own head is sticky over the lane: a header under it is as hidden as one past the far edge.
-          const head = header.closest('[data-review-file]')?.querySelector('[data-review-file-head]') ?? null
+          const head = mark.closest('[data-review-file]')?.querySelector('[data-review-file-head]') ?? null
           const headHeight = head === null || !lane.contains(head) ? 0 : head.getBoundingClientRect().height
           return box.top >= laneBox.top + headHeight - 1 && box.bottom <= laneBox.bottom + 1
         },
         handle,
+        { timeout: 5_000 },
+      ),
+    )
+  })
+
+/** Waits until an element of the pane is drawn inside the lane the panel scrolls in. */
+const seeInsideLane = (page: Page, pane: Locator, selector: string) =>
+  Effect.gen(function* () {
+    const handle = yield* Effect.promise(() => pane.first().elementHandle())
+    if (handle === null) return yield* Effect.die(new Error('the pane is not drawn'))
+    yield* Effect.promise(() =>
+      page.waitForFunction(
+        inner => {
+          const paneElement = document.querySelector('[data-review-panel]')
+          const target = paneElement?.querySelector(inner) ?? null
+          if (target === null) return false
+          let lane: HTMLElement | null = null
+          for (let node = paneElement?.querySelector('[data-review-hunks]')?.parentElement ?? null; node !== null; node = node.parentElement) {
+            if (!(node instanceof HTMLElement)) continue
+            const overflowY = getComputedStyle(node).overflowY
+            if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight + 1) {
+              lane = node
+              break
+            }
+          }
+          if (lane === null) return false
+          const laneBox = lane.getBoundingClientRect()
+          const box = target.getBoundingClientRect()
+          return box.top >= laneBox.top - 1 && box.bottom <= laneBox.bottom + 1
+        },
+        selector,
         { timeout: 5_000 },
       ),
     )
@@ -317,7 +369,14 @@ describe('web: review hunk keys reveal the hunk', () => {
             if (viewport.name === 'phone') yield* clickSelector(page, '[data-review-tree-toggle]')
             yield* clickSelector(page, '[data-file="app.ts"]')
             yield* seeAttached(page, '[data-review-file="app.ts"][data-open="true"]')
-            yield* seeAttached(page, '[data-hunk="1"]')
+            // The pick reveals the file's head, so the first hunk's header is drawn; the second, more than a lane
+            // below it, is drawn once the reveal a key asks for brings it into view.
+            yield* seeAttached(page, '[data-hunk="0"]')
+            assert.strictEqual(
+              yield* Effect.promise(() => page.locator('[data-hunk="1"]').count()),
+              0,
+              'the second hunk’s header waits for the reveal that shows it',
+            )
 
             // The two hunks are further apart than the lane is tall: a reveal is a scroll, and a missing one shows.
             const start = yield* revealState(pane)
@@ -325,11 +384,9 @@ describe('web: review hunk keys reveal the hunk', () => {
             assert.isNotNull(lane, 'the review pane scrolls inside its own lane')
             if (lane === null) return yield* Effect.die(new Error('no lane'))
             const first = start.hunks.find(hunk => hunk.index === 0)
-            const second = start.hunks.find(hunk => hunk.index === 1)
             assert.isDefined(first, 'the file draws its first hunk')
-            assert.isDefined(second, 'the file draws its second hunk')
-            if (first === undefined || second === undefined) return yield* Effect.die(new Error('no hunks'))
-            assert.isAbove(second.top - first.top, lane.bottom - lane.top, 'the second hunk starts more than a viewport below the first')
+            if (first === undefined) return yield* Effect.die(new Error('no hunks'))
+            assert.isBelow(first.top, lane.bottom, 'the first hunk starts inside the lane the pick revealed')
 
             // Picking the file scrolls its head into the lane (the redesign's reveal-on-pick), and nothing else moves:
             // the first hunk is active before any key, and the page itself never scrolls.
@@ -355,24 +412,32 @@ describe('web: review hunk keys reveal the hunk', () => {
             assert.strictEqual(forward.rootScroll, 0, 'n never scrolls the page’s root')
             yield* shoot('02-second-hunk')
 
-            // `N` goes back: the first hunk's header is revealed again, and the lane moves up, not to a different lane.
+            // `N` goes back: the lane moves up to the first hunk's changed lines, in the same lane, and the focus is
+            // kept. The code view draws a hunk's header while the lane shows it and no longer, so the step is measured
+            // by the change it reveals — the line the panel placed under the lane's top edge.
             yield* pressKey(page, 'Shift+N')
-            yield* seeAttached(page, '[data-hunk="0"][data-active="true"]')
-            yield* seeRevealed(page, pane)
+            yield* seeInsideLane(page, pane, '[data-review-file="app.ts"] .cm-changedLine')
             const back = yield* revealState(pane)
-            assert.strictEqual(activeOf(back).index, 0, 'N moves back to the first hunk')
             assert.isBelow(back.lane?.scrollTop ?? 0, forward.lane?.scrollTop ?? 0, 'N scrolls the same lane up')
-            seeInside(back, activeOf(back), 'after N')
             assert.isTrue(back.focusOnHunks, 'the focus stays on the key receiver after N')
             assert.strictEqual(back.windowScroll, 0, 'N never scrolls the window')
+            assert.strictEqual(back.rootScroll, 0, 'N never scrolls the page’s root')
+            assert.isTrue(
+              back.hunks.every(hunk => !hunk.active || hunk.index === 0),
+              'no hunk but the first reads as the one N went back to',
+            )
 
-            // A comment editor owns the letters it is given: `n` while a line comment is being typed is a letter.
-            yield* clickSelector(page, `[data-review-file="app.ts"] [data-kind="add"]`)
+            // A comment editor owns the letters it is given: `n` while a line comment is being typed is a letter, and
+            // the panel does not walk its hunks. A walk scrolls the lane, so the lane is read where the editor opened
+            // it — the editor is in the file's body, and the header above is out of the lane while it is open.
+            yield* clickSelector(page, '[data-review-comment="app.ts"]')
             yield* seeAttached(page, '[data-review-editor]')
             yield* fill(page, '#review-line-comment', 'n')
+            const opened = yield* laneScroll(pane)
             yield* Effect.promise(() => page.locator('#review-line-comment').press('n'))
-            const typing = yield* revealState(pane)
-            assert.strictEqual(activeOf(typing).index, 0, 'typing n in the comment editor does not walk the hunks')
+            const typed = yield* Effect.promise(() => page.locator('#review-line-comment').inputValue())
+            assert.strictEqual(typed, 'nn', 'the letter typed in the comment editor stays in it')
+            assert.strictEqual(yield* laneScroll(pane), opened, 'typing n in the comment editor does not walk the hunks: the lane stays')
             yield* clickSelector(page, '#review-line-comment-cancel')
 
             yield* Effect.promise(() => page.close())
@@ -420,8 +485,10 @@ describe('web: review hunk keys reveal the hunk', () => {
             const file = panes.nth(index).locator('[data-file="app.ts"]')
             yield* Effect.promise(() => file.click())
           }
-          yield* Effect.promise(() => panes.nth(0).locator('[data-hunk="1"]').waitFor({ state: 'attached', timeout: 15_000 }))
-          yield* Effect.promise(() => panes.nth(1).locator('[data-hunk="1"]').waitFor({ state: 'attached', timeout: 15_000 }))
+          // Each pick reveals its file's head, so each pane draws the first hunk's header; the second is drawn by the
+          // reveal the key asks for, in the pane that holds the focus.
+          yield* Effect.promise(() => panes.nth(0).locator('[data-hunk="0"]').waitFor({ state: 'attached', timeout: 15_000 }))
+          yield* Effect.promise(() => panes.nth(1).locator('[data-hunk="0"]').waitFor({ state: 'attached', timeout: 15_000 }))
           yield* shoot('01-two-panes')
 
           // The keys belong to the pane that holds the focus; the other pane's lane keeps its own place.
@@ -437,11 +504,11 @@ describe('web: review hunk keys reveal the hunk', () => {
           const afterRight = yield* revealState(panes.nth(1))
 
           assert.strictEqual(activeOf(afterLeft).index, 1, 'the focused pane walks its own hunks')
-          assert.isAbove(afterLeft.lane?.scrollTop ?? 0, 0, 'the focused pane scrolls its lane')
+          assert.isAbove(afterLeft.lane?.scrollTop ?? 0, beforeLeft.lane?.scrollTop ?? 0, 'the focused pane scrolls its lane')
           seeInside(afterLeft, activeOf(afterLeft), 'the focused pane')
           assert.strictEqual(activeOf(afterRight).index, 0, 'the pane beside it did not move')
           assert.strictEqual(afterRight.lane?.scrollTop ?? 0, beforeRight.lane?.scrollTop ?? 0, 'the pane beside it did not scroll')
-          assert.isAbove((beforeLeft.hunks[1]?.top ?? 0) - (beforeLeft.hunks[0]?.top ?? 0), 0, 'the first pane draws its hunks')
+          assert.isAtLeast(afterLeft.hunks.length, 1, 'the focused pane draws the hunk it walked to')
           assert.strictEqual(afterLeft.windowScroll, 0, 'the reveal never scrolls the window')
           yield* shoot('02-left-pane')
 

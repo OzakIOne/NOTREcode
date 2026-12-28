@@ -108,6 +108,7 @@ type ImageBuilt = typeof ImageBuilt.Type
 export const microvmImageBuild = defineOperation({
   id: 'compute.microvm.image.build',
   kind: 'mutation',
+  asksAs: 'builds a machine image on another machine',
   description:
     'Builds (or finds, by content hash) an ext4 rootfs for Firecracker on a microVM host: busybox, Node, the bundled fleet worker as `notre` and the guest init as /sbin/init, reproducible byte for byte. Writes under <homeRoot>/images on that host; runs only when the user asked.',
   input: Schema.Struct({

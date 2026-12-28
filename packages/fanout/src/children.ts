@@ -1,4 +1,4 @@
-import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { Participants, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { runsCancel, runsGet, runsWatch, RunStates } from '@notrecode/runs/contracts'
 import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
@@ -80,7 +80,7 @@ const decodeKept = Schema.decodeUnknownOption(Schema.Struct({ error: Schema.Stru
  * files is logged with their names: nobody else hears of that refusal.
  */
 const removeUndone = (kernel: Kernel['Service'], thread: string): Effect.Effect<void> =>
-  kernel.invokeEncoded('workspaces.remove', { thread, confirm: true, force: true }).pipe(
+  Participants.asPartOf('fanout')(kernel.invokeEncoded('workspaces.remove', { thread, confirm: true, force: true })).pipe(
     Effect.asVoid,
     Effect.catch(failure =>
       Option.match(decodeKept(failure), {
@@ -258,7 +258,10 @@ export const startChildren = ({
           createdThreads,
           thread =>
             Effect.ignore(
-              Effect.andThen(kernel.invokeEncoded('threads.archive', { thread }), kernel.invokeEncoded('threads.purge', { threads: [thread], confirm: true })),
+              Effect.andThen(
+                kernel.invokeEncoded('threads.archive', { thread }),
+                Participants.asPartOf('fanout')(kernel.invokeEncoded('threads.purge', { threads: [thread], confirm: true })),
+              ),
             ),
           { discard: true },
         )

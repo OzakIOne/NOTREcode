@@ -371,11 +371,11 @@ const memory = (): Surface => {
         // Typing is debounced: the address bar takes the search now, and `Search` asks once the person stops.
         choose = () => {
           panel = panel.send(MemoryMessage.TypedQuery({ value: 'release notes' }))
-          Effect.runSync(memoryUrl.write({ q: 'release notes', view: 'notes' }))
+          Effect.runSync(memoryUrl.write({ kind: '', q: 'release notes', view: 'notes' }))
           panel = panel.resolve(memoryUrl.writing, undefined)
         }
         readUrl = () => {
-          panel = panel.send(MemoryMessage.ReadUrl({ q: parameter('p.memory.q'), view: 'notes' }))
+          panel = panel.send(MemoryMessage.ReadUrl({ kind: '', q: parameter('p.memory.q'), view: 'notes' }))
           if (parameter('p.memory.q') !== '') panel = panel.resolve(SearchNotes, MemoryMessage.Searched({ query: parameter('p.memory.q').trim(), hits: [] }))
         }
         chosen = () => panel.model.query

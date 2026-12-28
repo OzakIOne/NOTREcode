@@ -1,3 +1,4 @@
+import { AskedAddress } from '@notrecode/runtime-contracts/asked-address'
 import { AgentLoopFailure, agentRun, agentSteer, agentSteerDeliver, NothingToRun, steerParts } from '@notrecode/agent-loop/contracts'
 import { ThreadSettings } from '@notrecode/agent-loop/thread-settings'
 import { contribute, type Contribution } from '@notrecode/kernel/contribution'
@@ -8,8 +9,10 @@ import { messagesSend } from '@notrecode/threads/contracts'
 import { Array, Effect, Option } from 'effect'
 import { ClaudeSessions } from '../claude-session.ts'
 import { ExternalThreadHistory } from '../history.ts'
+import { UnreadMail } from '../unread-mail.ts'
 import { cliTakesModel } from '../protocols.ts'
-import { activeStates, runErrorTags, runsFailure } from './run-common.ts'
+import { activeStates } from '../active-states.ts'
+import { runErrorTags, runsFailure } from './run-common.ts'
 import type { ContributionDomain, RuntimeSources } from './sources.ts'
 
 /**
@@ -123,14 +126,16 @@ const steering = (sources: RuntimeSources): ReadonlyArray<Contribution> => [
          * takes names no model, a stored route it does not take passes the thread's model when this CLI takes it, no
          * stored route lets the runtime read its own model setting, and otherwise the ended turn's model is kept.
          */
+        const invocation = yield* CurrentInvocation
+        const mail = invocation.participant.id.startsWith('mail:')
         const nextTurn = (thread: string): typeof agentRun.input.Type => ({
           threadId: thread,
           agent: sources.definition.id,
           ...(savedProfile === undefined ? {} : { profile: savedProfile }),
+          ...(mail && !switched ? UnreadMail.continuation(turn.value) : {}),
           ...(chosen === undefined ? {} : { model: chosen }),
           ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
         })
-        const invocation = yield* CurrentInvocation
         const message = yield* kernel
           .invoke(messagesSend, {
             thread: threadId,
@@ -138,7 +143,7 @@ const steering = (sources: RuntimeSources): ReadonlyArray<Contribution> => [
             ...(input.once === undefined ? {} : { once: input.once }),
             ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
           })
-          .pipe(effect =>
+          .pipe(AskedAddress.partOf(messagesSend.id, threadId), effect =>
             input.idempotencyKey === undefined
               ? effect
               : Effect.provideService(effect, CurrentInvocation, { ...invocation, correlationId: input.idempotencyKey }),

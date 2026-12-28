@@ -35,6 +35,7 @@ phase". Written so any model can pick a slice and execute it without this conver
 | PP11 | Inline HTML cards in the transcript and HTML previews in agent questions, plus the nudge that makes agents use them | ◐ `r14-d` (cards existed; added theme + full screen, the nudge, question previews; open: live theme repaint, open in tab, copy HTML) | — |
 | PP12 | Composer ↑ recalls earlier messages (per-thread history) | ✓ integ14 (↑ in an empty box recalls; the composer follows its timeline behind a skip link) | — |
 | PP14 | The Status box the composer's own button opened stays open saying “Nothing is running, waiting or queued.” once its last row goes (seen 2026-12-26 in `desktop-10-thread`, right after a visual review is answered) | ◐ open, and main's rule rather than the review's: only a box opened from the thread's line folds when empty (`EmptiedStatus`, `plugins/threads/src/ui/thread-panel-part.ts:879`); starts again from that picture in `plugins/agent-loop/test/visual-review.system.test.ts` | — |
+| PP15 | Foldable groups in a thread's Workstream line and in its Subagents list, and a Waiting tab on the Subagents card (asks 7easn7bx, zzeh6t35, h02ra3a9, c49gc8dn) | ✓ `l-foldable-groups` (the line counts in words, each stage its own group in the board's order and 12 rows then "Show N more", folded per thread through `StripFold`; one shared pressable heading in `@notrecode/web-plugin` — the Subagents list gains only that, all its groups open as before; the card's `Running 41` becomes Running and Waiting apart, `subagent-state.ts` being the one rule the header counts with too) | — |
 
 ### PP1 — drag from anywhere (r14-img1, img2, img3)
 
@@ -275,3 +276,10 @@ Verified on cachyos with Atlas, a scratch JJ repository: 1280 and 390 px, roving
 right-aligned ages, and the phone overflow's guarded Push. Visual council: three-seat median 8.25; the equal-scale
 Flash follow-up after the Opus changes scored 8.25/8.0. Physical-device and dark-mode captures remain unverified.
 
+
+### Routed turns and model history
+
+- [x] Show the running model separately from the next turn, match the account provider and display recorded efforts (wggwxs8d, ydthz9x0). emi b73c387bcc88e6c2 passed 36 picker and header tests.
+- [x] Compare the picker and model history at 1280 and 390 with synthetic Codex data, high and unknown effort. Picker opened at both widths with its arrow and Send inset intact. emi 135e8e08fc663574, .tmp/route-proof/2026-12-27/ready/.
+- [x] Verify wggwxs8d and ydthz9x0. On a scratch home the Codex fixture ran gpt-5-codex at high, then low for a queued message. CLI arguments, run inputs, picker and header data, in-memory changes and SQL route history agreed. Proof in agent-effort.system.test.ts on cachyos 21dd3b6969cd8f2e (29 passed). Product handover e6570bbd5d255d27 on ae92e4451420.
+- [x] Keep the running effort on the picker when only the next turn's effort differs, and keep the recorded model when a CLI names none and only the effort changes. Red on emi 9494f1c020717bd3 (3 tests), green 2e7dc94fb0606ce6 (30) and the scratch CLI turns 80c9d2f1cbba5f02 (38).

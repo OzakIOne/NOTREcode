@@ -548,7 +548,8 @@ const remembered = <A, E, R>(ask: (key: string) => Effect.Effect<A, E, R>) => {
  * check reports, it does not stop at the first problem. `ignoredTargets` decides what a target the repository gitignores
  * means: `fail` (the default) says it is machine-local and absent in a clean checkout, so citing it as a link is a bug;
  * `skip` says the corpus itself generates it, as `docs/` does for `docs/reference/` on `docs:build`, so the link is
- * correct for the built site and this check cannot resolve it.
+ * correct for the built site and this check cannot resolve it. A file reached through a linked folder (`.agents/skills`)
+ * resolves its links from its real folder, as the file system does when it opens them.
  */
 export const checkLinks = Effect.fn('agents-md check links')(function* (input: {
   readonly root: string
@@ -567,6 +568,8 @@ export const checkLinks = Effect.fn('agents-md check links')(function* (input: {
       return { info, ignored: isIgnored }
     }),
   )
+  const realRoot = yield* fs.realPath(input.root)
+  const realFolder = remembered((folder: string) => Effect.map(fs.realPath(path.join(input.root, folder)), real => path.relative(realRoot, real)))
   const dead: Array<DeadLink> = []
   const skipIgnored = input.ignoredTargets === 'skip'
   let links = 0
@@ -574,9 +577,10 @@ export const checkLinks = Effect.fn('agents-md check links')(function* (input: {
     // A gitignored file is generated or machine-local: it is absent in a clean checkout, so its links are not repo text.
     if (yield* ignored({ path: file, directory: false })) continue
     const text = yield* fs.readFileString(path.join(input.root, file))
+    const folder = yield* realFolder(path.dirname(file))
     for (const link of AgentsMd.links(text)) {
       links++
-      const target = link.path === '' ? file : path.normalize(path.join(path.dirname(file), link.path))
+      const target = link.path === '' ? file : path.normalize(path.join(folder, link.path))
       const absolute = path.join(input.root, target)
       const { info, ignored: ignoredTarget } = yield* lookup(target)
       const asWritten = link.anchor === undefined ? link.path : `${link.path}#${link.anchor}`

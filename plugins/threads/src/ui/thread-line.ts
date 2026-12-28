@@ -302,13 +302,16 @@ export const ThreadLine = Html.component({
     const working = asks ? undefined : h.props.working
     const known = withOwn(model.views, h.props.own)
     const without = h.props.omit === undefined ? known : known.filter(view => !h.props.omit?.includes(view.id))
-    const views = asks ? without.filter(view => view.state !== 'live') : without
+    const spoken = asks ? without.filter(view => view.state !== 'live') : without
+    // Open, a band whose own row carries its number says it there.
+    const views = open ? spoken.filter(view => view.foldedOnly !== true) : spoken
     // A band that stands as its own button in the jump row says nothing here while it stands there.
     const configured = h.props.edgeBands ?? []
-    const standing = views.filter(view => view.state === 'live' && view.edge !== undefined && configured.includes(view.id)).map(view => view.id)
+    const standing = spoken.filter(view => view.state === 'live' && view.edge !== undefined && configured.includes(view.id)).map(view => view.id)
     // Nothing to say, no line, its bands open or not: they fold once no row is left either (`Emptied`), and opened from the message box's
     // Status button they say that nothing runs, and that button folds them.
-    if (views.every(view => standing.includes(view.id)) && working === undefined) return h.span.attr('hidden', '')
+    const silent = (left: ReadonlyArray<ThreadBandView>) => working === undefined && left.every(view => standing.includes(view.id))
+    if (silent(spoken)) return h.span.attr('hidden', '')
     const urgent = views.filter(view => view.state === 'failed' || view.state === 'needs')
     /** The turn at work: one fact among the others, after what needs the person. A narrow line drops its thought. */
     const turn = (alone: boolean, narrow: boolean) =>
@@ -374,6 +377,8 @@ export const ThreadLine = Html.component({
         .on('keydown', ({ key }) => (key === 'Escape' && open ? ThreadLineMessage.Left() : undefined))
         .children(
           !asks && h.span.key('chevron').class(classes(iconMasks.chevron, styles.chevron)).attr('aria-hidden', 'true'),
+          // Every word it had stands in the open bands: it is still what folds them.
+          silent(views) && h.span.key('fold').attr('data-part', 'line-fold').children('Hide status'),
           facts(2, styles.wide),
           facts(1, styles.narrow),
           h.span

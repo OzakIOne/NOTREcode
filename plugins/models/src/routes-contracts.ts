@@ -7,7 +7,11 @@ import { Count, ModelRoute } from './contracts.ts'
  * `./contracts` so the page shell, which reads that module at boot, does not carry them; the Agents panel loads them.
  */
 
-/** One account that can pay for a provider's models here: usable now, or skipped with a short why (`spent`, `signed out`) and when it comes back, if known. */
+/**
+ * One account that can pay for a provider's models here: usable now, or skipped with a short why (`spent`, `signed out`)
+ * and when it comes back, if known. A usable account whose tightest running plan window rounds to 0% left names that
+ * window's reset in `until` too: routing still tries it (it waits for 100%), while the page reads 0% as limit reached.
+ */
 export const Payer = Schema.Struct({
   id: Schema.String,
   usable: Schema.Boolean,
@@ -39,6 +43,8 @@ export const RouteAttemptPlan = Schema.Struct({
   route: Count,
   /** What the paying account has left of its plan, 0–100, when known (DSH's picker shows it beside each account). */
   left: Schema.NullOr(Schema.Number),
+  /** When the attempt's tightest plan window that rounds to 0% left resets, when one does; else null. */
+  until: Schema.NullOr(Count),
 })
 export type RouteAttemptPlan = typeof RouteAttemptPlan.Type
 

@@ -16,11 +16,14 @@ const Compared = Schema.Struct({
   threadId: Schema.optionalKey(Schema.String),
   since: Schema.optionalKey(Since),
 })
+const Taken = Schema.Struct({ checkpointId: Schema.String })
 const Shown = Schema.Struct({ threadId: Schema.optionalKey(Schema.String) })
 const InFolder = Schema.Struct({ thread: Schema.optionalKey(Schema.String) })
 const Opened = Schema.Struct({ _tag: Schema.Literal('Open'), location: Schema.Struct({ source: Located }) })
 
 const decodeOpened = Schema.decodeUnknownOption(Opened)
+
+const ofTheMachine = Verdict.deny('this names every process of the machine, so only an owner or admin of the organization reads it')
 
 /**
  * What a thread did, changed and holds is read by whoever reads the thread, also when the call leaves out its own thread,
@@ -69,6 +72,17 @@ export const makeThreadContent = (options: ThreadGuardsOptions): ReadonlyArray<E
 
       return each.length === 0 ? inCalling(who) : worst(each)
     }),
+    // The checkpoint's thread decides: its files go back, or a copy of it is made.
+    guarded('checkpoints.rewind', Taken, ({ checkpointId }, who) =>
+      Effect.flatMap(known(lookedUp('checkpoints.diff', { checkpointId }, Receipt)), row => {
+        const needs = { operation: 'checkpoints.rewind', right: 'steer' } as const
+        const thread = Option.getOrUndefined(row)?.threadId
+        if (thread === undefined) return Effect.succeed(Verdict.allow)
+        return thread === null
+          ? Effect.succeed(byRole(who, needs, undefined))
+          : judge(who, thread, needs, Verdict.deny(`there is no checkpoint ${checkpointId} you may change`))
+      }),
+    ),
 
     ...['vcs.log', 'vcs.show', 'vcs.diff', 'vcs.file'].map(id => inRepository(id, 'read')),
     inRepository('vcs.pullRequest.refs', 'steer'),
@@ -85,6 +99,10 @@ export const makeThreadContent = (options: ThreadGuardsOptions): ReadonlyArray<E
         const at = who.invocation.scope.thread ?? thread
         return at === undefined ? Effect.succeed(byRole(who, asReader, undefined)) : judge(who, at, asReader)
       }),
+    ),
+
+    ...['host.processes', 'host.watch'].map(id =>
+      guarded(id, Schema.Unknown, (_input, who) => Effect.succeed(options.administers(who) ? Verdict.allow : ofTheMachine)),
     ),
 
     // A page hears of a source somebody opens only when it may read it; moving inside a panel names none.

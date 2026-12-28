@@ -134,6 +134,9 @@ describe('tool context per channel', () => {
 
           const agent = yield* mcpSession({ node, root, env, client: 'some-agent' })
           const listed = (yield* agent.listTools).tools
+          if (globalThis.process.env.NOTRECODE_TOOL_PICKS === '1') {
+            yield* Effect.log(`PICKS=${JSON.stringify(listed)}`)
+          }
           const names = listed.map(tool => tool.name)
           transcript.push(`client some-agent: tools/list → ${names.length} tools, ~${tokensOf(listed)} tokens\n${names.join('\n')}`)
           assert.isAtMost(names.length, 15, names.join(', '))

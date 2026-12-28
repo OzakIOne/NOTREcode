@@ -17,7 +17,7 @@ const heartbeatMs = 500
 const pauseCoordinator = Effect.sync(() => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, leaseTtlMs * 1.5))
 
 /** Says it started, then ends once `path` exists. */
-const untilFile = (path: string) => ['-c', 'echo started; until [ -e "$0" ]; do sleep 0.01; done; echo done', path]
+const untilFile = (path: string) => ['-c', 'echo started; until [ -e "$0" ] || [ ! -d "$(dirname "$0")" ]; do sleep 0.01; done; echo done', path]
 
 describe('a coordinator that was paused', () => {
   // 15 s: a loopback cluster and one short child process, plus a pause of a lease and a half (1.8 s).

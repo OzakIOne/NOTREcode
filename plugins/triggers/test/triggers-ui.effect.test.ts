@@ -381,6 +381,7 @@ describe('the Triggers panel is the triggers plugin’s own panel, and Settings 
       'quietLimitMillis',
       'supervise',
       'threadAutomations',
+      'pullRequestEvents',
       'webhooks',
     ])
   })

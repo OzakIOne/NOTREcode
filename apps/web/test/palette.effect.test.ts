@@ -6,7 +6,7 @@ import { Locator, Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { OperationDenied } from '@notrecode/kernel/errors'
 import type { PaletteFallback, PaletteScope } from '@notrecode/runtime-contracts/ui'
-import { Effect } from 'effect'
+import { Effect, Record } from 'effect'
 import {
   FocusFirstField,
   FocusInput,
@@ -223,6 +223,7 @@ const restingRows = () =>
       menu: false,
       scoped: { scopes: [], rows: {}, error: '', failures: {} },
       scopedQuery: '',
+      tab: '',
       pageTitle: '',
       object: null,
       before: null,
@@ -470,7 +471,7 @@ describe('the palette lists and runs', () => {
       s.expect(Locator.attr('id', 'palette-scope')).toHaveText('Threads')
       s.type(input, 'lead')
       s.expect(Locator.attr('id', 'palette-scope')).toHaveText('Threads')
-      s.expectExact(ReadScopes.make({ query: 'lead', threadId: 't1' }))
+      s.expectExact(ReadScopes.make({ query: 'lead', threadId: 't1', tab: 'threads.threads' }))
       s.resolve(ReadScopes, found('lead', [{ target: 'th-1', label: 'Lead roadmap' }]))
       s.expect(Locator.attr('data-value', 'scope:threads.threads:th-1')).toExist()
     }),
@@ -608,6 +609,178 @@ describe('the palette lists and runs', () => {
   )
 })
 
+/** What is known of a query while its scopes answer one by one: the Threads and Files tabs, `waiting` still being read. */
+const partly = (
+  query: string,
+  waiting: ReadonlyArray<string>,
+  rows: Record.ReadonlyRecord<string, ReadonlyArray<string>>,
+  failures: Record.ReadonlyRecord<string, string> = {},
+) =>
+  PaletteMessage.ScopesFound({
+    query,
+    read: {
+      scopes: [threadsScope, filesScope],
+      rows: Record.map(rows, labels => labels.map(label => ({ target: label, label, detail: '', state: '' }))),
+      error: '',
+      failures,
+      fallbacks: contributedFallbacks,
+      waiting,
+    },
+  })
+
+describe('the palette draws each scope as it answers', () => {
+  const threads = threadsScope.id
+  const files = filesScope.id
+  const typed = (query: string) =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.resolve(FocusInput, PaletteMessage.Focused())
+      s.type(input, query)
+      s.next(ReadScopes, partly(query, [threads, files], {}))
+
+      return s
+    })
+
+  it.effect('a scope that answered lists its rows while another is still being read, and a better match that arrives later takes the highlight', () =>
+    Effect.gen(function* () {
+      const s = yield* typed('zzz')
+      s.next(ReadScopes, partly('zzz', [threads], { [files]: ['a zzz file'] }))
+      s.expect(Locator.attr('data-value', `scope:${files}:a zzz file`)).toHaveAttribute('aria-selected', 'true')
+      s.expect(Locator.attr('id', 'palette-loading')).toExist()
+      // The late thread starts with the typed word, so it ranks above the file: the person did not move the highlight,
+      // so it follows the better match.
+      s.resolve(ReadScopes, partly('zzz', [], { [files]: ['a zzz file'], [threads]: ['zzz'] }))
+      s.expect(Locator.attr('data-value', `scope:${threads}:zzz`)).toHaveAttribute('aria-selected', 'true')
+      s.expect(Locator.attr('data-value', `scope:${files}:a zzz file`)).toHaveAttribute('aria-selected', 'false')
+      s.expect(Locator.attr('id', 'palette-loading')).toBeAbsent()
+      s.keydown(input, 'Enter').emitted(PaletteEvents.Ran({ command: { id: 'page.thread.open', input: { threadId: 'zzz' } } }))
+    }),
+  )
+
+  it.effect('when the highlighted row is gone the first row takes over, and the list scrolls to it', () =>
+    Effect.gen(function* () {
+      const s = yield* typed('zzz')
+      s.next(ReadScopes, partly('zzz', [threads], { [files]: ['zzz one', 'zzz two'] }))
+      s.keydown(input, 'ArrowDown').resolve(RevealListRow, undefined)
+      s.expect(Locator.attr('data-value', `scope:${files}:zzz two`)).toHaveAttribute('aria-selected', 'true')
+      s.resolve(ReadScopes, partly('zzz', [], { [files]: ['zzz one'], [threads]: [] }))
+      s.expectExact(RevealListRow.make({ id: `palette-row-scope:${files}:zzz one` }))
+      s.resolve(RevealListRow, undefined)
+      s.expect(Locator.attr('data-value', `scope:${files}:zzz one`)).toHaveAttribute('aria-selected', 'true')
+    }),
+  )
+
+  it.effect('a better match that arrives later takes the highlight from the default first row, while a move stays on its row', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.resolve(FocusInput, PaletteMessage.Focused())
+      s.type(input, 'new thr')
+      s.expect(Locator.attr('data-value', 'action:thread.new')).toHaveAttribute('aria-selected', 'true')
+      // The thread carries both typed words whole, so it ranks above the command; nobody moved the highlight, so it follows.
+      s.resolve(ReadScopes, partly('new thr', [], { [threads]: ['new thr'], [files]: [] }))
+      s.expect(Locator.attr('data-value', `scope:${threads}:new thr`)).toHaveAttribute('aria-selected', 'true')
+      s.expect(Locator.attr('data-value', 'action:thread.new')).toHaveAttribute('aria-selected', 'false')
+      s.keydown(input, 'Enter').emitted(PaletteEvents.Ran({ command: { id: 'page.thread.open', input: { threadId: 'new thr' } } }))
+      // A row the person moved to is kept when another scope answers with new rows.
+      const moved = yield* typed('zzz')
+      moved.next(ReadScopes, partly('zzz', [threads], { [files]: ['zzz one', 'zzz two'] }))
+      moved.keydown(input, 'ArrowDown').resolve(RevealListRow, undefined)
+      moved.expect(Locator.attr('data-value', `scope:${files}:zzz two`)).toHaveAttribute('aria-selected', 'true')
+      // The late thread ranks above, so the chosen row moves down and the list scrolls to keep it in view.
+      moved.resolve(ReadScopes, partly('zzz', [], { [files]: ['zzz one', 'zzz two'], [threads]: ['zzz'] })).resolve(RevealListRow, undefined)
+      moved.expect(Locator.attr('data-value', `scope:${files}:zzz two`)).toHaveAttribute('aria-selected', 'true')
+      moved.expect(Locator.attr('data-value', `scope:${threads}:zzz`)).toHaveAttribute('aria-selected', 'false')
+    }),
+  )
+
+  const creating = (query: string, waiting: ReadonlyArray<string>, rows: Record.ReadonlyRecord<string, ReadonlyArray<string>>) =>
+    PaletteMessage.ScopesFound({
+      query,
+      read: {
+        scopes: [threadsScope, { ...captureScope, prefix: 'b' }],
+        rows: Record.map(rows, labels => labels.map(label => ({ target: label, label, detail: '', state: '' }))),
+        error: '',
+        failures: {},
+        waiting,
+      },
+    })
+  const create = Locator.attr('data-value', `capture:${captureScope.id}`)
+
+  it.effect('Everything offers to create only once every scope answered', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.resolve(FocusInput, PaletteMessage.Focused())
+      s.type(input, 'zzz')
+      s.next(ReadScopes, creating('zzz', [captureScope.id], { [threads]: ['a zzz thread'] }))
+      s.expect(create).toBeAbsent()
+      s.resolve(ReadScopes, creating('zzz', [], { [threads]: ['a zzz thread'], [captureScope.id]: [] }))
+      s.expect(create).toExist()
+    }),
+  )
+
+  it.effect('a tab read alone offers to create only once it answered', () =>
+    Effect.gen(function* () {
+      const s = yield* openedOn(creating('', [], {}))
+      s.type(input, 'b:zzz')
+      s.expect(create).toBeAbsent()
+      s.resolve(ReadScopes, creating('zzz', [], { [captureScope.id]: ['a zzz item'] }))
+      s.expect(Locator.attr('data-value', `scope:${captureScope.id}:a zzz item`)).toHaveAttribute('aria-selected', 'true')
+      s.expect(create).toExist()
+    }),
+  )
+
+  it.effect('nothing is called unmatched before every scope answered', () =>
+    Effect.gen(function* () {
+      const s = yield* typed('zzz')
+      s.next(ReadScopes, partly('zzz', [files], { [threads]: [] }))
+      s.expect(Locator.attr('id', 'palette-loading')).toExist()
+      s.expect(Locator.attr('id', 'palette-empty')).toBeAbsent()
+      s.expect(Locator.attr('data-value', 'fallback:threads:threads.draft')).toBeAbsent()
+      s.resolve(ReadScopes, partly('zzz', [], { [threads]: [], [files]: [] }))
+      s.expect(Locator.attr('data-value', 'fallback:threads:threads.draft')).toExist()
+    }),
+  )
+
+  it.effect('an answer to words no longer typed lists nothing and does not end the search', () =>
+    Effect.gen(function* () {
+      const s = yield* typed('zzz')
+      s.type(input, 'zzzz')
+      s.next(ReadScopes, partly('zzz', [], { [threads]: ['zzz'], [files]: [] }))
+      s.expect(Locator.attr('data-value', `scope:${threads}:zzz`)).toBeAbsent()
+      s.expect(Locator.attr('id', 'palette-loading')).toExist()
+      s.resolve(ReadScopes, partly('zzzz', [], { [threads]: ['zzzz'], [files]: [] }))
+      s.expect(Locator.attr('data-value', `scope:${threads}:zzzz`)).toExist()
+    }),
+  )
+
+  it.effect('back from a tab read alone, Everything keeps its rows and reads the other scopes', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.resolve(FocusInput, PaletteMessage.Focused())
+      s.type(input, 't:zzz')
+      s.expectExact(ReadScopes.make({ query: 'zzz', threadId: 't1', tab: threads }))
+      s.resolve(ReadScopes, partly('zzz', [], { [threads]: ['zzz'] }))
+      s.click(Locator.attr('id', 'palette-scope'))
+      s.click(Locator.attr('data-value', 'scope-choice:')).resolve(HtmlCommand.Focus, { found: true })
+      s.expectExact(ReadScopes.make({ query: 'zzz', threadId: 't1' }))
+      s.next(ReadScopes, partly('zzz', [threads, files], {}))
+      s.expect(Locator.attr('data-value', `scope:${threads}:zzz`)).toExist()
+      s.resolve(ReadScopes, partly('zzz', [], { [threads]: ['zzz'], [files]: ['b zzz'] }))
+      s.expect(Locator.attr('data-value', `scope:${files}:b zzz`)).toExist()
+    }),
+  )
+
+  it.effect('a scope that failed says so while the others are still being read', () =>
+    Effect.gen(function* () {
+      const s = yield* typed('zzz')
+      s.next(ReadScopes, partly('zzz', [threads], { [files]: [] }, { Files: 'the kernel is not answering' }))
+      s.expect(Locator.text('Could not read Files')).toExist()
+      s.resolve(ReadScopes, partly('zzz', [], { [files]: [], [threads]: ['zzz'] }, { Files: 'the kernel is not answering' }))
+      s.expect(Locator.attr('data-value', `scope:${threads}:zzz`)).toExist()
+    }),
+  )
+})
+
 /** An opened palette whose first scopes read answered `read`. */
 const openedOn = (read: PaletteMessage, seed: Partial<PaletteProps> = {}) =>
   Effect.gen(function* () {
@@ -702,6 +875,7 @@ describe("the palette's row anatomy, from the identity each contributor declares
       s.type(input, 'palette')
       // The theme page's rows are a query-driven read like any command's: this open asked for it, so settle it.
       s.resolve(ReadRows, PaletteMessage.RowsRead({ name: 'theme.choose', answer: [] }))
+      // The thread ranks above the command row that led before the answer, and takes the highlight from it.
       s.resolve(
         ReadScopes,
         PaletteMessage.ScopesFound({

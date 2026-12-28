@@ -59,6 +59,12 @@ export const migrations: ReadonlyArray<Migration> = [
       ),
     ),
   },
+  {
+    id: '003-watchtower-schedule',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(sql`CREATE TABLE watchtower_schedule (id TEXT PRIMARY KEY, generation INTEGER NOT NULL, missing INTEGER NOT NULL)`),
+    ),
+  },
 ]
 
 const Strings = Schema.Array(Schema.String)

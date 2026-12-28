@@ -59,8 +59,8 @@ export const makePluginContributions = (registry: ShellRegistry) => {
     Effect.gen(function* () {
       const client = yield* KernelClient
       const [{ uiContributions }, { uiOperations }, { PluginUi }] = yield* loadChunk(loaded)
-      const [entries, operations] = yield* Effect.all(
-        [client.invoke(uiContributions, { evaluated: false }), client.invoke(uiOperations, {}).pipe(Effect.orElseSucceed(() => ({ operations: [] })))],
+      const [entries, listed] = yield* Effect.all(
+        [client.invoke(uiContributions, { evaluated: false }), client.invoke(uiOperations, {}).pipe(Effect.orElseSucceed(() => ({ queries: [], others: [] })))],
         {
           concurrency: 'unbounded',
         },
@@ -72,7 +72,7 @@ export const makePluginContributions = (registry: ShellRegistry) => {
       const enabled = viewer.guest() ? [] : generation.plugins.map(plugin => plugin.id)
       // What a slot item that reads an operation may draw on: a control whose list plugin is off leaves its field to the
       // generic control (golden rule 1), and one whose plugin is on loads as the page's plugin UI does.
-      pageOperations.provide(new Set(operations.operations))
+      pageOperations.provide(new Set([...listed.queries, ...listed.others]))
       PluginUi.syncContributions({
         registry,
         versions: generation.plugins,

@@ -1,5 +1,5 @@
 import type { Command } from '@effect/ui'
-import { assert, describe, it } from '@effect/vitest'
+import { assert, beforeAll, describe, it } from '@effect/vitest'
 import type { Message as ThreadMessage, MessagesEvent, TurnSummary } from '@notrecode/threads/contracts'
 import { Effect, Schema, Stream } from 'effect'
 import { KernelClient } from '@notrecode/web-plugin/client'
@@ -7,11 +7,20 @@ import { pageSettings } from '@notrecode/web-plugin/page-settings'
 import { earlyDrops } from '@notrecode/threads/web/attachments'
 import { openThread, Recording, SteerAnswer, ThreadViewMessage, type ThreadViewModel, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 import { timelinePage, windowItems } from '@notrecode/threads/timeline'
+import { FindInThread } from '@notrecode/threads/find-in-thread'
 
 const threadViewInitial = (threadId: string, title: string) => openThread(ThreadViewPart.init().model, threadId, title, undefined)
 
 /** What a Command was issued with; an `Interrupt` carries none. */
 const argsOf = (command: Command.Command<unknown, unknown> | undefined) => (command === undefined || command._tag === 'Interrupt' ? undefined : command.args)
+// The find bar's code loads the way the bar's first open loads it; these tests send the bar's messages straight to `update`.
+beforeAll(() => Effect.runPromise(ThreadViewPart.loadFind))
+
+/** Which part of the find question a `FindMessages` asks, and from where. */
+const argsField = (command: Command.Command<unknown, unknown> | undefined) => (command === undefined ? undefined : decodeAsked(argsOf(command)))
+const decodeAsked = Schema.decodeUnknownSync(
+  Schema.Struct({ part: Schema.String, before: Schema.optional(Schema.Number), after: Schema.optional(Schema.Number) }),
+)
 
 const message = (seq: number): ThreadMessage => ({
   id: `m${seq}`,
@@ -75,6 +84,12 @@ describe('thread view preferences', () => {
     const model = ThreadViewPart.init().model
     assert.strictEqual(model.fontSize, 14, 'the default before the setting is read')
     assert.strictEqual(send(model, ThreadViewPart.preferencesOf({ toolCalls: 'open', busyEnter: 'steer', fontSize: 17 })).model.fontSize, 17)
+  })
+
+  it('tints your messages unless you choose grey', () => {
+    const chosen = (tintOwnMessages: Schema.Json | undefined) =>
+      ThreadViewPart.preferencesOf({ toolCalls: undefined, busyEnter: undefined, fontSize: undefined, tintOwnMessages }).tintOwnMessages
+    assert.deepStrictEqual([undefined, true, false].map(chosen), [true, true, false])
   })
 
   it('goes to the message after a send, unless the setting says to stay', () => {
@@ -170,6 +185,45 @@ describe('thread view messages', () => {
       correlationId: '',
     })
     assert.strictEqual(next.model.busy, true)
+  })
+
+  const expectedSteer = { text: 'Also name the authors', mode: 'now', runId: 'run-1', threadId: 't1', files: [], correlationId: '' }
+
+  it('delivers an early steer to the run the first send starts', () => {
+    const start = { ...threadViewInitial('t1', 'Fix login'), draft: 'First' }
+    const waiting = send(start, ThreadViewMessage.Submitted({})).model
+    const held = send({ ...waiting, draft: 'Also name the authors' }, ThreadViewMessage.SubmittedNow())
+    assert.isFalse(held.commands.some(command => command.name === 'QueueTurn' || command.name === 'SteerTurn'))
+    const started = send(held.model, ThreadViewMessage.StartedRun({ runId: 'run-1' }))
+    const steers = started.commands.filter(command => command.name === 'SteerTurn')
+    assert.lengthOf(steers, 1)
+    assert.deepStrictEqual(argsOf(steers[0]), expectedSteer)
+    assert.isEmpty(started.model.waitingSteers)
+  })
+
+  it('steers once after a delayed queue acknowledgement, in either reply order', () => {
+    const start = { ...threadViewInitial('t1', 'Fix login'), draft: 'Later', busy: true, runId: 'run-1', afterSend: 'stay' as const }
+    const waiting = send(start, ThreadViewMessage.SubmittedQueue()).model
+    const id = waiting.sending?.queuing ?? ''
+    assert.isNotEmpty(id)
+    const ack = ThreadViewMessage.QueuedMessage({ threadId: 't1', id })
+    const read = ThreadViewMessage.ReadQueue({ ids: [id], sendable: 1 })
+    for (const [first, second] of [
+      [ack, read],
+      [read, ack],
+    ] as const) {
+      const held = send({ ...waiting, draft: 'Also name the authors' }, ThreadViewMessage.SubmittedNow())
+      assert.deepStrictEqual(held.commands, [])
+      assert.equal(held.model.draft, '')
+      const result = send({ ...held.model, draft: 'Next draft' }, first)
+      assert.deepStrictEqual(
+        result.commands.map(command => command.name),
+        ['SteerTurn'],
+      )
+      assert.deepStrictEqual(argsOf(result.commands[0]), expectedSteer)
+      assert.equal(result.model.draft, 'Next draft')
+      assert.deepStrictEqual(send(result.model, second).commands, [])
+    }
   })
 
   it('the second action steers now, and does nothing while no turn runs', () => {
@@ -508,12 +562,14 @@ describe('thread view messages', () => {
       project: '/srv/app',
       start: { mode: 'workspace', base: 'release', host: '', vcs: 'git' },
     })
-    // Another machine starts again from its own folder.
-    const elsewhere = send(picked, ThreadViewMessage.ChoseHost({ host: 'worker-b' })).model
+    // Another machine is asked for the folder first; the way of working starts again from that machine's own.
+    const moved = send(picked, ThreadViewMessage.ChoseHost({ host: 'worker-b' }))
+    const elsewhere = moved.model
     assert.deepStrictEqual(
-      { project: elsewhere.project, start: elsewhere.start },
-      { project: '', start: { mode: 'folder', base: '', host: 'worker-b', vcs: null } },
+      { project: elsewhere.project, checking: elsewhere.checkingFolder, start: elsewhere.start },
+      { project: '/srv/app', checking: true, start: { mode: 'folder', base: '', host: 'worker-b', vcs: null } },
     )
+    assert.deepStrictEqual(argsOf(moved.commands[0]), { host: 'worker-b', project: '/srv/app' })
     const started = send(
       { ...elsewhere, busy: true },
       ThreadViewMessage.StartedElsewhere({ host: 'worker-b', threadId: 'th_9', link: 'http://b/?thread=th_9#login=x' }),
@@ -1295,6 +1351,33 @@ describe('thread switch', () => {
     )
   })
 
+  it('keeps live text in an open panel even with no previous pages', () => {
+    const live = { runId: 'running', step: 1, text: 'still writing', reasoning: '', calls: [] }
+    const active = { ...withMessages('running', [1]), live, busy: true, runId: live.runId }
+    const limit = ThreadViewPart.preferencesOf({ recentThreads: 0, toolCalls: undefined, busyEnter: undefined, fontSize: undefined })
+    const next = send(active, limit).model
+    assert.strictEqual(next.live, live)
+    assert.strictEqual(next.messages, active.messages)
+  })
+
+  it('bounds previously visited pages even when the setting shrinks', () => {
+    const preferences = (recentThreads: number) =>
+      ThreadViewPart.preferencesOf({ recentThreads, toolCalls: undefined, busyEnter: undefined, fontSize: undefined })
+    let view = send(threadViewInitial('t0', 'start'), preferences(3)).model
+    for (let i = 1; i <= 30; i++) view = openThread({ ...view, messages: [message(i)] }, `t${i}`, 'next', undefined)
+    assert.deepStrictEqual(
+      view.recent.map(entry => entry.threadId),
+      ['t29', 't28', 't27'],
+    )
+    const smaller = send(view, preferences(1)).model
+    assert.deepStrictEqual(
+      smaller.recent.map(entry => entry.threadId),
+      ['t29'],
+    )
+    assert.strictEqual(openThread(smaller, 't29', 'back', undefined).messages.length, 1)
+    assert.strictEqual(openThread(smaller, 't1', 'old', undefined).since, 0)
+  })
+
   it('keeps the eight most recent threads', () => {
     const ids = ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't10']
     const last = ids.reduce((model, id) => openThread({ ...model, messages: [message(1)] }, id, id, undefined), threadViewInitial('t0', 't0'))
@@ -2066,6 +2149,17 @@ describe('the new-thread page connects a computer in the background', () => {
     assert.isTrue(reopened.connecting?.failed)
   })
 
+  it('restores a clone draft only for its machine and parent', () => {
+    const open = (model: ReturnType<typeof threadViewInitial>, parent: string) =>
+      send(model, ThreadViewMessage.OpenedAdd({ flow: 'clone', parent, source: '' })).model
+    const saved = { source: 'a/repo', destination: '~/special' }
+    const closed = send(open(threadViewInitial('', ''), '~/dev'), ThreadViewMessage.ClosedAdd({ result: '', cloneDraft: saved })).model
+    assert.deepStrictEqual(open(closed, '~/dev').cloneDraft, saved)
+    assert.strictEqual(open(closed, '~/work').cloneDraft.destination, '')
+    const other = send(closed, ThreadViewMessage.ChoseHost({ host: 'another' })).model
+    assert.strictEqual(open(other, '~/dev').cloneDraft.source, '')
+  })
+
   it('a paired computer is picked and keeps the folder it can open; one it cannot open offers Choose folder', () => {
     const inFolder = send(threadViewInitial('', ''), ThreadViewMessage.ChoseFolder({ project: '/srv/app' })).model
     const connecting = send(inFolder, ThreadViewMessage.ConnectMachine({ name: 'box', url: 'http://box:7340', code: '', draft })).model
@@ -2098,6 +2192,147 @@ describe('the new-thread page connects a computer in the background', () => {
     assert.deepStrictEqual(back.machineDraft, draft)
     assert.isTrue(back.reopenHost)
     assert.strictEqual(back.hostMenuOpened, page.hostMenuOpened + 1)
+  })
+})
+
+describe('the new-thread page starts NOTREcode on a machine of the fleet', () => {
+  const page = { ...threadViewInitial('', ''), draft: 'Fix the login', project: '/srv/app' }
+  const pick = ThreadViewMessage.StartedHost({ host: 'desk', name: 'Desk' })
+  const ready = ThreadViewMessage.HostReady({ host: 'desk', server: 'desk', error: '' })
+  const failed = ThreadViewMessage.HostReady({ host: 'desk', server: '', error: 'Desk: NOTREcode did not start — Run `notre serve` there.' })
+  const checked = (reachable: boolean) => ThreadViewMessage.CheckedFolder({ host: 'desk', project: '/srv/app', reachable })
+  const names = (step: { readonly commands: ReadonlyArray<Command.Command<unknown, unknown>> }) =>
+    step.commands.map(command => (command._tag === 'Interrupt' ? 'Interrupt' : command.name))
+  const sends = (step: { readonly commands: ReadonlyArray<Command.Command<unknown, unknown>> }) => names(step).includes('CreateThread')
+
+  it('workspace progress belongs to the thread making it and ends before the turn', () => {
+    const thread = { ...page, threadId: 'here' }
+    const progress = (active: boolean) => ThreadViewMessage.CreatingWorkspace({ threadId: 'here', active })
+    assert.isFalse(send(page, progress(true)).model.creatingWorkspace)
+    const creating = send(thread, progress(true)).model
+    assert.isTrue(creating.creatingWorkspace)
+    assert.isFalse(send(creating, progress(false)).model.creatingWorkspace)
+  })
+
+  it('a pick starts it while the person writes on; ready picks it, with the folder it has', () => {
+    const starting = send(page, pick)
+    assert.deepStrictEqual(names(starting), ['StartMachine', 'AwaitStart'])
+    assert.deepStrictEqual(argsOf(starting.commands[0]), { host: 'desk' })
+    assert.strictEqual(starting.model.start.host, '', 'nothing moves before it is ready')
+    assert.strictEqual(starting.model.draft, page.draft)
+    assert.isTrue(send(starting.model, ThreadViewMessage.StartingSlowly({ host: 'desk' })).model.starting?.slow)
+    const step = ThreadViewMessage.HostProgress({ host: 'desk', words: 'Pairing…' })
+    const pairing = send(starting.model, step)
+    assert.strictEqual(pairing.model.starting?.progress, 'Pairing…')
+    assert.strictEqual(send(pairing.model, ThreadViewMessage.HostProgress({ host: 'other', words: 'Starting…' })).model, pairing.model)
+    const picked = send(pairing.model, ready)
+    assert.isNull(send(picked.model, step).model.starting)
+    assert.isNull(picked.model.starting)
+    assert.deepStrictEqual([picked.model.start.host, picked.model.project, picked.model.checkingFolder], ['desk', '/srv/app', true])
+    assert.deepStrictEqual(names(picked), ['Interrupt', 'CheckFolder'])
+    const settled = send(picked.model, checked(true))
+    assert.deepStrictEqual([settled.model.project, settled.model.checkingFolder, sends(settled)], ['/srv/app', false, false], 'nothing was sent by itself')
+  })
+
+  for (const change of ['start', 'ready', 'connect', 'folder'] as const) {
+    it(`requires another Send after a destination change via ${change}`, () => {
+      const draft = { ...page, pending: [dot] }
+      const starting = change === 'start' || change === 'folder'
+      const first = starting ? pick : ThreadViewMessage.ChoseHost({ host: 'desk' })
+      const held = send(send(draft, first).model, { _tag: 'Submitted' }).model
+      assert.strictEqual(held.held, 'send')
+      const choices = {
+        start: ThreadViewMessage.StartedHost({ host: 'box', name: 'Box' }),
+        ready: ThreadViewMessage.ChoseHost({ host: 'box' }),
+        connect: ThreadViewMessage.ConnectedMachine({ name: 'box', error: '' }),
+        folder: ThreadViewMessage.ChoseFolder({ project: '/other' }),
+      }
+      const changed = send(held, choices[change]).model
+      const host = change === 'folder' ? 'desk' : 'box'
+      const selected = starting ? send(changed, ThreadViewMessage.HostReady({ host, server: host, error: '' })).model : changed
+      const settled = send(selected, ThreadViewMessage.CheckedFolder({ host, project: selected.project, reachable: true }))
+      assert.isFalse(sends(settled))
+      assert.deepStrictEqual([settled.model.held, settled.model.draft, settled.model.pending], ['', page.draft, [dot]])
+      assert.isTrue(sends(send(settled.model, { _tag: 'Submitted' })))
+    })
+  }
+
+  it('Send pressed while it starts keeps the draft, and goes once the machine is ready and has the folder', () => {
+    const pressed = send(send(page, pick).model, { _tag: 'Submitted' })
+    assert.deepStrictEqual([pressed.model.held, pressed.model.draft, pressed.commands.length], ['send', page.draft, 0])
+    const picked = send(pressed.model, ready)
+    assert.deepStrictEqual([picked.model.held, picked.model.draft, sends(picked)], ['send', page.draft, false], 'the folder is asked for first')
+    const sent = send(picked.model, checked(true))
+    assert.isTrue(sends(sent))
+    assert.deepInclude(argsOf(sent.commands.find(command => command._tag !== 'Interrupt' && command.name === 'CreateThread')), {
+      project: '/srv/app',
+      start: { mode: 'folder', base: '', host: 'desk', vcs: null },
+    })
+    assert.strictEqual(sent.model.held, '')
+  })
+
+  it('a waiting send taken back leaves its text in the box, and nothing goes when the machine is ready', () => {
+    const pressed = send(send(page, pick).model, { _tag: 'Submitted' }).model
+    const kept = send(pressed, ThreadViewMessage.Unheld()).model
+    assert.deepStrictEqual([kept.held, kept.draft, ThreadViewPart.startRuns(kept)], ['', page.draft, true])
+    const settled = send(send(kept, ready).model, checked(true))
+    assert.deepStrictEqual([sends(settled), settled.model.draft], [false, page.draft])
+  })
+
+  it('a machine without the folder sends nothing: the page asks for one there, and going back finds the old one', () => {
+    const pressed = send(send(page, pick).model, { _tag: 'Submitted' }).model
+    const missing = send(send(pressed, ready).model, checked(false))
+    assert.isFalse(sends(missing))
+    assert.deepInclude(missing.model, { project: '', folderMissing: '/srv/app', held: '', draft: page.draft })
+    const back = send(missing.model, ThreadViewMessage.ChoseHost({ host: '' }))
+    assert.deepStrictEqual([back.model.project, back.model.folderMissing], ['/srv/app', ''])
+    assert.deepStrictEqual(argsOf(back.commands[0]), { host: '', project: '/srv/app' })
+  })
+
+  it('another folder chosen while the machine is asked for the first: the held press is not sent for it', () => {
+    const asked = send(send(send(page, pick).model, { _tag: 'Submitted' }).model, ready).model
+    const other = send(asked, ThreadViewMessage.ChoseFolder({ project: '/srv/other' }))
+    assert.deepInclude(other.model, { project: '/srv/other', held: '', checkingFolder: false })
+    assert.isFalse(sends(send(other.model, checked(true))), 'the late answer is about the folder left')
+  })
+
+  it('Cancel start and picking another machine end the call; a late answer changes nothing', () => {
+    const pressed = send(send(page, pick).model, { _tag: 'Submitted' }).model
+    const endings = [ThreadViewMessage.CancelledStart(), ThreadViewMessage.ChoseHost({ host: '' }), ThreadViewMessage.ChoseHost({ host: 'worker-b' })]
+    for (const ending of endings) {
+      const ended = send(pressed, ending)
+      assert.isNull(ended.model.starting)
+      assert.deepStrictEqual([ended.model.held, ended.model.draft], ['', page.draft])
+      assert.deepStrictEqual(names(ended).slice(0, 2), ['Interrupt', 'Interrupt'])
+      const late = send(ended.model, ready)
+      assert.strictEqual(late.model, ended.model)
+      assert.deepStrictEqual(late.commands, [])
+    }
+  })
+
+  it('a failed start keeps the draft and blocks Send until Start again or another machine', () => {
+    const pressed = send(send(page, pick).model, { _tag: 'Submitted' }).model
+    const refused = send(pressed, failed).model
+    assert.deepInclude(refused, { held: '', draft: page.draft })
+    assert.include(refused.starting?.error, 'did not start')
+    for (const press of [{ _tag: 'Submitted' } as const, ThreadViewMessage.SubmittedNow(), ThreadViewMessage.SubmittedQueue()]) {
+      const nothing = send(refused, press)
+      assert.deepStrictEqual([nothing.commands.length, nothing.model.held, nothing.model.draft], [0, '', page.draft])
+    }
+    assert.isTrue(send(refused, ThreadViewMessage.ToggledStartDetails()).model.starting?.details)
+    const again = send(refused, pick)
+    assert.deepStrictEqual([again.model.starting?.error, names(again)[0]], ['', 'StartMachine'])
+    const here = send(refused, ThreadViewMessage.ChoseHost({ host: '' })).model
+    assert.isTrue(sends(send(here, { _tag: 'Submitted' })), 'this machine sends at once')
+  })
+
+  it('a pairing that ends meanwhile does not take the pick away, and a thread that exists starts nothing', () => {
+    const starting = send(page, pick).model
+    const paired = send(starting, ThreadViewMessage.ConnectedMachine({ name: 'box', error: '' })).model
+    assert.deepStrictEqual([paired.starting?.host, paired.start.host], ['desk', ''])
+    const existing = threadViewInitial('t1', 'Fix login')
+    assert.deepStrictEqual(send(existing, pick).commands, [])
+    assert.isNull(openThread(starting, 't1', 'Fix login', undefined).starting)
   })
 })
 
@@ -2237,61 +2472,405 @@ describe('find in thread', () => {
     ],
   }
 
-  it('opens the bar and reads the whole thread: one page before the loaded window at a time, until nothing is left', () => {
-    const long = {
-      ...three,
-      messages: Array.from({ length: timelinePage }, (_, index) => message(41 + index)),
-      earlier: 41,
-    }
-    const opened = send(long, { _tag: 'FindOpened' })
-    assert.isTrue(opened.model.find.open)
-    assert.isTrue(opened.model.find.loading, 'the count is not final while pages are left')
-    assert.deepStrictEqual(
-      opened.commands.map(command => command.name),
-      ['LoadEarlier', 'WatchPage'],
-    )
-    assert.deepStrictEqual(argsOf(opened.commands[0]), { threadId: 't1', cursor: 41, opened: long.opened, tries: 1 })
+  const long = {
+    ...three,
+    messages: Array.from({ length: timelinePage }, (_, index) => wrote(101 + index, [{ _tag: 'Text', text: `#${String(101 + index)}` }])),
+    earlier: 101,
+  }
 
-    const middle = send(opened.model, { _tag: 'ReceivedEarlier', threadId: 't1', opened: long.opened, cursor: 41, messages: page(21, 20), next: 21 })
+  type FindKinds = ReadonlyArray<'user' | 'agent' | 'tools'>
+  type FindHit = { readonly id: string; readonly seq: number; readonly callId: string; readonly count: number }
+  const foundOn = (
+    model: ThreadViewModel,
+    input: {
+      readonly part: 'messages' | 'tools'
+      readonly query?: string
+      readonly kinds?: FindKinds
+      readonly found?: ReadonlyArray<FindHit>
+      readonly newest?: number
+      readonly searchedTo?: number | null
+      readonly toolsHidden?: boolean
+      readonly before?: number
+      readonly after?: number
+    },
+  ) =>
+    send(model, {
+      _tag: 'FoundMessages',
+      threadId: 't1',
+      opened: model.opened,
+      query: input.query ?? model.find.query.trim(),
+      kinds: [...(input.kinds ?? model.find.kinds)],
+      part: input.part,
+      ...(input.before === undefined ? {} : { before: input.before }),
+      ...(input.after === undefined ? {} : { after: input.after }),
+      found: [...(input.found ?? [])],
+      newest: input.newest ?? 0,
+      searchedTo: input.searchedTo ?? null,
+      toolsHidden: input.toolsHidden ?? false,
+    })
+  const failedOn = (model: ThreadViewModel, part: 'messages' | 'tools', message: string, before?: number) =>
+    send(model, {
+      _tag: 'FindMessagesFailed',
+      threadId: 't1',
+      opened: model.opened,
+      query: model.find.query.trim(),
+      kinds: [...model.find.kinds],
+      part,
+      ...(before === undefined ? {} : { before }),
+      message,
+    })
+  const names = (step: { readonly commands: ReadonlyArray<Command.Command<unknown, unknown>> }) =>
+    step.commands.map(command => (command._tag === 'Interrupt' ? `Interrupt ${command.name}` : command.name))
+  const pageReads = (step: { readonly commands: ReadonlyArray<Command.Command<unknown, unknown>> }) =>
+    step.commands
+      .map(command => (command._tag === 'Interrupt' ? `Interrupt ${command.name}` : command.name))
+      .filter(name => name.includes('Load') || name.includes('Watch'))
+  const asks = (step: { readonly commands: ReadonlyArray<Command.Command<unknown, unknown>> }) =>
+    step.commands.filter(command => command._tag !== 'Interrupt' && command.name === 'FindMessages')
+
+  it('asks the server without reading earlier pages, and a new key, scope or close interrupts the running question', () => {
+    const opened = send(long, { _tag: 'FindOpened' })
+    assert.deepStrictEqual(pageReads(opened), [], 'opening the bar reads no earlier page')
+    const typed = send(opened.model, { _tag: 'FindTyped', value: 'watcher' })
+    assert.deepStrictEqual(pageReads(typed), [], 'typing reads no earlier page either')
+    assert.deepStrictEqual(names(typed), ['FindMessages'], 'one command asks the server, for the message texts')
+    assert.deepInclude(argsOf(asks(typed)[0]), { threadId: 't1', opened: long.opened, query: 'watcher', kinds: ['user', 'agent'], part: 'messages' })
+    assert.isUndefined(argsField(asks(typed)[0])?.before, 'the first question reads no older slice')
+
+    const retyped = send(typed.model, { _tag: 'FindTyped', value: 'watchers' })
+    assert.deepStrictEqual(names(retyped), ['Interrupt FindMessages', 'FindMessages'], 'a new letter stops the old question first')
+    const scoped = send(retyped.model, { _tag: 'FindScoped', kind: 'tools' })
     assert.deepStrictEqual(
-      middle.commands.map(command => command.name),
-      ['LoadEarlier', 'WatchPage'],
-      'a page landed and more remain: read on',
+      names(scoped),
+      ['Interrupt FindMessages', 'FindMessages', 'FindMessages'],
+      'a new scope interrupts and asks messages and tools separately',
     )
-    const done = send(middle.model, { _tag: 'ReceivedEarlier', threadId: 't1', opened: long.opened, cursor: 21, messages: page(1, 20), next: null })
     assert.deepStrictEqual(
-      done.commands.map(command => command.name),
-      [],
-      'the whole thread is read: no further page',
+      asks(scoped).map(command => argsField(command)?.part),
+      ['messages', 'tools'],
     )
-    assert.isFalse(done.model.find.loading)
+    assert.deepInclude(argsOf(asks(scoped)[1]), { kinds: ['user', 'agent', 'tools'], part: 'tools' })
+    const closed = send(scoped.model, { _tag: 'FindClosed' })
+    assert.deepStrictEqual(names(closed), ['Interrupt FindMessages'], 'closing stops the remaining slices')
+    assert.isFalse(closed.model.find.open)
+    assert.isFalse(closed.model.find.loading)
+
+    const emptied = send(typed.model, { _tag: 'FindTyped', value: '  ' })
+    assert.deepStrictEqual(asks(emptied), [], 'an empty query asks the server nothing')
+    assert.deepStrictEqual(names(emptied), ['Interrupt FindMessages'])
+    assert.isFalse(emptied.model.find.loading)
+    assert.deepStrictEqual(emptied.model.find.matches, [])
+
+    const otherThread = send(retyped.model, {
+      _tag: 'FoundMessages',
+      threadId: 't2',
+      opened: retyped.model.opened,
+      query: 'watchers',
+      kinds: ['user', 'agent'],
+      part: 'messages',
+      found: [{ id: 'm1', seq: 1, callId: '', count: 1 }],
+      newest: 1,
+      searchedTo: null,
+      toolsHidden: false,
+    })
+    assert.deepStrictEqual(otherThread.model.find.matches, retyped.model.find.matches, 'an answer for another thread is dropped')
+    const oldQuery = foundOn(retyped.model, { part: 'messages', query: 'watcher', found: [{ id: 'm1', seq: 1, callId: '', count: 1 }] })
+    assert.deepStrictEqual(oldQuery.model.find.matches, retyped.model.find.matches, 'an answer to the previous query is dropped')
   })
 
-  it('searches the whole thread, lands on the newest match, and Enter walks older, Shift+Enter newer, wrapping', () => {
-    const opened = send(three, { _tag: 'FindOpened' })
-    assert.deepStrictEqual(opened.commands, [])
-    const typed = send(opened.model, { _tag: 'FindTyped', value: 'watcher' })
+  it('shows the loaded matches at once, then the server’s list is the truth, expanded and keeping the current match by its key', () => {
+    const typed = send(send(three, { _tag: 'FindOpened' }).model, { _tag: 'FindTyped', value: 'watcher' })
     assert.deepStrictEqual(
       typed.model.find.matches.map(match => match.messageId),
       ['m1', 'm3'],
+      'the loaded messages answer at once, before any server answer',
     )
     assert.strictEqual(typed.model.find.index, 1, 'the newest match, where the reader is')
-    // Owner 2026-12-11: the jump only scrolls; a 1.6 s wash over the whole message hid the find marks behind it.
-    assert.deepStrictEqual(argsOf(typed.commands[0]), { root: 'thread-scroll', messageId: 'm3', wash: false, glide: true })
+    assert.isTrue(typed.model.find.loading)
+    const fresh = { ...typed.model, messages: [wrote(1, [{ _tag: 'Text', text: 'The watcher misses a read.' }])] }
+    const answered = foundOn(fresh, {
+      part: 'messages',
+      found: [
+        { id: 'm3', seq: 3, callId: '', count: 2 },
+        { id: 'm1', seq: 1, callId: '', count: 1 },
+      ],
+      newest: 3,
+      searchedTo: null,
+    })
     assert.deepStrictEqual(
-      typed.commands.map(command => command.name),
-      ['RevealMessage'],
+      answered.model.find.matches.map(match => `${match.messageId}:${String(match.occurrence)}`),
+      ['m1:0', 'm3:0', 'm3:1'],
+      'a count is expanded into its occurrences, oldest first',
+    )
+    assert.strictEqual(answered.model.find.index, 1, 'the current match keeps its place by key')
+    assert.deepStrictEqual(answered.commands, [])
+
+    const shifted = send(answered.model, {
+      _tag: 'FoundMessages',
+      threadId: 't1',
+      opened: answered.model.opened,
+      query: 'watcher',
+      kinds: [...answered.model.find.kinds],
+      part: 'messages',
+      before: 3,
+      found: [{ id: 'm2', seq: 2, callId: '', count: 1 }],
+      newest: 3,
+      searchedTo: null,
+      toolsHidden: false,
+    })
+    assert.strictEqual(shifted.model.find.matches[shifted.model.find.index]?.messageId, 'm3', 'an older slice leaves the current match current')
+    assert.strictEqual(FindInThread.label({ index: shifted.model.find.index, count: shifted.model.find.matches.length, truncated: false }), '2 of 4')
+  })
+
+  it('opens the folded message a match sits in, so the marked word is not behind Show all', () => {
+    const text = `${'a line\n'.repeat(30)}the watcher at the end`
+    const folded = { ...three, messages: [wrote(1, [{ _tag: 'Text', text }]), wrote(2, [{ _tag: 'Text', text: 'a short watcher' }])] }
+    const typed = send(send(folded, { _tag: 'FindOpened' }).model, { _tag: 'FindTyped', value: 'watcher' })
+    assert.deepStrictEqual(typed.model.expanded, [], 'a short message has nothing to open')
+    const older = send(typed.model, { _tag: 'FindStepped', direction: 'older' })
+    assert.deepStrictEqual(older.model.expanded, ['lines:m1'])
+  })
+
+  it('never adds local tool matches to the server’s, whose count of a tool call wins', () => {
+    const cut = {
+      ...three,
+      messages: [
+        wrote(1, [{ _tag: 'Text', text: 'The watcher misses a read.' }]),
+        wrote(2, [{ _tag: 'ToolCall', callId: 'c1', tool: 'fs.read', input: { path: 'watcher watcher.ts' } }]),
+        wrote(3, [{ _tag: 'Text', text: 'The watcher now retries.' }]),
+      ],
+    }
+    const typed = send(send(cut, { _tag: 'FindOpened' }).model, { _tag: 'FindTyped', value: 'watcher' })
+    const toggled = send(typed.model, { _tag: 'FindScoped', kind: 'tools' })
+    assert.deepStrictEqual(toggled.model.find.kinds, ['user', 'agent', 'tools'])
+    assert.strictEqual(toggled.model.find.matches.filter(match => match.callId !== '').length, 2, 'the loaded tool call holds two before the server answers')
+    const answered = foundOn(toggled.model, {
+      part: 'tools',
+      kinds: ['user', 'agent', 'tools'],
+      found: [{ id: 'm2', seq: 2, callId: 'c1', count: 1 }],
+      newest: 3,
+      searchedTo: null,
+    })
+    assert.deepStrictEqual(
+      answered.model.find.matches.filter(match => match.callId !== '').map(match => `${match.messageId}:${match.callId}:${String(match.occurrence)}`),
+      ['m2:c1:0'],
+      'the server’s one occurrence is the only tool match, never the page’s two',
+    )
+  })
+
+  it('goes on by itself for messages, stops on a new letter, and says No results only after the last slice', () => {
+    const opened = send(long, { _tag: 'FindOpened' })
+    const typed = send(opened.model, { _tag: 'FindTyped', value: 'watcher' })
+    const first = foundOn(typed.model, { part: 'messages', newest: 180, searchedTo: 170, found: [{ id: 'm180', seq: 180, callId: '', count: 1 }] })
+    assert.isTrue(first.model.find.loading, 'more older slices are on their way')
+    assert.deepStrictEqual(
+      asks(first).map(command => argsField(command)?.before),
+      [170],
+      'the next slice asks from searchedTo',
+    )
+    const second = foundOn(first.model, { part: 'messages', before: 170, newest: 180, searchedTo: null, found: [] })
+    assert.isFalse(second.model.find.loading)
+    assert.deepStrictEqual(asks(second), [], 'the last slice asks nothing more')
+    assert.strictEqual(second.model.find.matches.length, 1, 'a slice with no match keeps the count so far')
+    assert.deepInclude(argsOf(asks(first)[0]), { query: 'watcher', kinds: ['user', 'agent'], part: 'messages', before: 170 })
+
+    const retyped = send(first.model, { _tag: 'FindTyped', value: 'watchers' })
+    assert.deepStrictEqual(names(retyped), ['Interrupt FindMessages', 'FindMessages'], 'a new letter stops the remaining slices')
+    const late = send(retyped.model, {
+      _tag: 'FoundMessages',
+      threadId: 't1',
+      opened: retyped.model.opened,
+      query: 'watcher',
+      kinds: ['user', 'agent'],
+      part: 'messages',
+      before: 170,
+      found: [],
+      newest: 180,
+      searchedTo: 160,
+      toolsHidden: false,
+    })
+    assert.deepStrictEqual(names(late), [], 'a late answer to the old question starts no further slice')
+  })
+
+  it('caps the count at 500+, says tools are hidden, and keeps the local matches when a request fails', () => {
+    const typed = send(send(long, { _tag: 'FindOpened' }).model, { _tag: 'FindTyped', value: 'watcher' })
+    const many = foundOn(typed.model, {
+      part: 'messages',
+      newest: 180,
+      searchedTo: 170,
+      found: Array.from({ length: 10 }, (_, index) => ({ id: `m${String(171 + index)}`, seq: 171 + index, callId: '', count: 50 })),
+    })
+    assert.strictEqual(many.model.find.matches.length, 500, 'at most 500 occurrences are listed')
+    assert.isTrue(many.model.find.truncated)
+    assert.isFalse(many.model.find.loading, 'reaching the cap stops the slices')
+    assert.deepStrictEqual(asks(many), [])
+    assert.strictEqual(
+      FindInThread.resultLabel({ query: 'watcher', index: 499, count: 500, truncated: true, more: false, searching: false, failed: false }),
+      '1 of 500+',
+    )
+
+    const scoped = send(typed.model, { _tag: 'FindScoped', kind: 'tools' })
+    const hidden = foundOn(scoped.model, { part: 'tools', kinds: ['user', 'agent', 'tools'], newest: 180, searchedTo: null, toolsHidden: true })
+    assert.isTrue(hidden.model.find.toolsHidden, 'the bar can say tool calls are hidden')
+
+    const failed = failedOn(typed.model, 'messages', 'offline')
+    assert.strictEqual(failed.model.find.error, 'offline')
+    assert.isFalse(failed.model.find.loading)
+    assert.deepStrictEqual(failed.model.find.matches, typed.model.find.matches, 'the local matches stay')
+    assert.strictEqual(failed.model.find.index, typed.model.find.index)
+    assert.deepStrictEqual(failed.model.find.retry, { part: 'messages' })
+    const retried = send(failed.model, { _tag: 'FindRetried' })
+    assert.deepStrictEqual(names(retried), ['FindMessages'])
+    assert.strictEqual(retried.model.find.error, '')
+    assert.isTrue(retried.model.find.loading)
+  })
+
+  it('asks older tool calls only on a press, then steps to the newest match of that slice', () => {
+    const opened = send(long, { _tag: 'FindOpened' })
+    const typed = send(opened.model, { _tag: 'FindTyped', value: 'watcher' })
+    const scoped = send(typed.model, { _tag: 'FindScoped', kind: 'tools' })
+    const messages = foundOn(scoped.model, { part: 'messages', kinds: ['user', 'agent', 'tools'], newest: 180, searchedTo: null, found: [] })
+    const tools = foundOn(messages.model, {
+      part: 'tools',
+      kinds: ['user', 'agent', 'tools'],
+      newest: 180,
+      searchedTo: 120,
+      found: [{ id: 'm150', seq: 150, callId: 'c9', count: 1 }],
+    })
+    assert.isFalse(tools.model.find.loading, 'tool calls wait for a press, never asking on their own')
+    assert.deepStrictEqual(asks(tools), [])
+    assert.strictEqual(tools.model.find.toolSlice?.searchedTo, 120)
+    const oldest = send(tools.model, { _tag: 'FindStepped', direction: 'older' })
+    assert.deepStrictEqual(
+      asks(oldest).map(command => argsField(command)?.part),
+      ['tools'],
+    )
+    assert.deepInclude(argsOf(asks(oldest)[0]), { kinds: ['user', 'agent', 'tools'], part: 'tools', before: 120 })
+    assert.isTrue(oldest.model.find.toolStep)
+    assert.isTrue(oldest.model.find.loading)
+    const slice = foundOn(oldest.model, {
+      part: 'tools',
+      before: 120,
+      kinds: ['user', 'agent', 'tools'],
+      newest: 180,
+      searchedTo: null,
+      found: [
+        { id: 'm90', seq: 90, callId: 'c3', count: 2 },
+        { id: 'm60', seq: 60, callId: 'c2', count: 1 },
+      ],
+    })
+    assert.strictEqual(slice.model.find.matches[slice.model.find.index]?.messageId, 'm90', 'steps to the newest match of the new slice')
+    assert.strictEqual(slice.model.find.matches[slice.model.find.index]?.occurrence, 1, 'the newest occurrence of that message')
+    assert.isFalse(slice.model.find.toolStep)
+    assert.isFalse(slice.model.find.loading)
+    const empty = foundOn(oldest.model, { part: 'tools', before: 120, kinds: ['user', 'agent', 'tools'], newest: 180, searchedTo: null, found: [] })
+    assert.deepStrictEqual(asks(empty), [], 'a slice with no match says so and offers no automatic ask')
+    assert.isFalse(empty.model.find.toolStep)
+  })
+
+  it('at 500 matches offers no older tool calls, asks nothing on a press, and wraps on the oldest', () => {
+    const opened = send(long, { _tag: 'FindOpened' })
+    const typed = send(opened.model, { _tag: 'FindTyped', value: 'watcher' })
+    const scoped = send(typed.model, { _tag: 'FindScoped', kind: 'tools' })
+    const kinds = ['user', 'agent', 'tools'] as const
+    const messages = foundOn(scoped.model, { part: 'messages', kinds: [...kinds], newest: 180, searchedTo: null, found: [] })
+    const atLimit = foundOn(messages.model, {
+      part: 'tools',
+      kinds: [...kinds],
+      newest: 180,
+      searchedTo: 120,
+      found: [{ id: 'm150', seq: 150, callId: 'c9', count: 500 }],
+    })
+    assert.strictEqual(atLimit.model.find.matches.length, 500)
+    assert.strictEqual(atLimit.model.find.toolSlice?.searchedTo, 120)
+    assert.strictEqual(atLimit.model.find.index, 499)
+    assert.isFalse(atLimit.model.find.loading)
+    const pressed = send(atLimit.model, { _tag: 'FindMoreTools' })
+    assert.deepStrictEqual(asks(pressed), [], 'the limit offers no older tool calls, and a press asks nothing')
+    assert.strictEqual(pressed.model.find.matches.length, 500)
+    assert.strictEqual(pressed.model.find.index, 499, 'the press leaves count and index')
+    const oldest = { ...atLimit.model, find: { ...atLimit.model.find, index: 0 } }
+    const wrapped = send(oldest, { _tag: 'FindStepped', direction: 'older' })
+    assert.deepStrictEqual(asks(wrapped), [], 'Enter on the oldest asks no older slice at the limit')
+    assert.strictEqual(wrapped.model.find.matches.length, 500)
+    assert.strictEqual(wrapped.model.find.index, 499, 'it wraps to the newest match')
+    assert.strictEqual(
+      FindInThread.resultLabel({
+        query: 'watcher',
+        index: wrapped.model.find.index,
+        count: wrapped.model.find.matches.length,
+        truncated: wrapped.model.find.truncated,
+        more: false,
+        searching: false,
+        failed: false,
+      }),
+      '1 of 500+',
+    )
+  })
+
+  it('lands a tool step on the newest match of an older slice and keeps a target the limit cut off', () => {
+    const opened = send(long, { _tag: 'FindOpened' })
+    const typed = send(opened.model, { _tag: 'FindTyped', value: 'watcher' })
+    const scoped = send(typed.model, { _tag: 'FindScoped', kind: 'tools' })
+    const kinds = ['user', 'agent', 'tools'] as const
+    const messages = foundOn(scoped.model, { part: 'messages', kinds: [...kinds], newest: 180, searchedTo: null, found: [] })
+    const listed = foundOn(messages.model, {
+      part: 'tools',
+      kinds: [...kinds],
+      newest: 180,
+      searchedTo: 120,
+      found: [{ id: 'm150', seq: 150, callId: 'c9', count: 499 }],
+    })
+    const oldest = { ...listed.model, find: { ...listed.model.find, index: 0 } }
+    const asked = send(oldest, { _tag: 'FindStepped', direction: 'older' })
+    assert.lengthOf(asks(asked), 1)
+    assert.deepInclude(argsOf(asks(asked)[0]), { part: 'tools', before: 120 })
+    const slice = foundOn(asked.model, {
+      part: 'tools',
+      before: 120,
+      kinds: [...kinds],
+      newest: 180,
+      searchedTo: null,
+      found: Array.from({ length: 30 }, (_, index) => ({
+        id: `m${String(index + 1)}`,
+        seq: index + 1,
+        callId: `c${String(index + 1)}`,
+        count: 1,
+      })),
+    })
+    assert.strictEqual(slice.model.find.matches.length, 500, '500 matches are listed')
+    assert.isAtLeast(slice.model.find.index, 0)
+    const current = slice.model.find.matches[slice.model.find.index]
+    assert.strictEqual(current?.messageId, 'm30', 'the step lands on the newest match of the older slice')
+    assert.strictEqual(current?.callId, 'c30')
+    const cutOff = { messageId: 'm150', seq: 150, callId: 'c9', occurrence: 600 }
+    assert.strictEqual(
+      FindInThread.keepIndex({ matches: slice.model.find.matches, anchor: cutOff, readerSeq: 180 }),
+      499,
+      'a current match the list lacks stays on the newest match at or before its seq',
+    )
+    assert.strictEqual(FindInThread.keepIndex({ matches: [], anchor: cutOff, readerSeq: 180 }), -1)
+  })
+
+  it('lands on the newest match, Enter walks older, Shift+Enter newer, and wraps at both ends', () => {
+    const typed = send(send(three, { _tag: 'FindOpened' }).model, { _tag: 'FindTyped', value: 'watcher' })
+    assert.strictEqual(typed.model.find.index, 1)
+    assert.strictEqual(typed.model.find.jumps, 1, 'the jump bumps the reveal key once')
+    assert.isFalse(
+      typed.commands.some(command => command.name === 'RevealMessage'),
+      'the marks bring the word into view, not a row reveal',
     )
     const older = send(typed.model, { _tag: 'FindStepped', direction: 'older' })
-    assert.strictEqual(older.model.find.index, 0)
-    assert.deepStrictEqual(argsOf(older.commands[0]), { root: 'thread-scroll', messageId: 'm1', wash: false, glide: true }, 'Enter walks older')
+    assert.strictEqual(older.model.find.index, 0, 'Enter walks older')
+    assert.strictEqual(older.model.find.jumps, typed.model.find.jumps + 1)
     const wrapped = send(older.model, { _tag: 'FindStepped', direction: 'older' })
     assert.strictEqual(wrapped.model.find.index, 1, 'and wraps at the oldest')
     const newer = send(wrapped.model, { _tag: 'FindStepped', direction: 'newer' })
     assert.strictEqual(newer.model.find.index, 0, 'Shift+Enter walks newer, wrapping at the newest')
+    assert.strictEqual(newer.model.find.jumps, wrapped.model.find.jumps + 1, 'each jump bumps the reveal key again')
   })
 
-  it('leaves tool calls and their output out until the bar’s toggle, then opens the call’s row on its match', () => {
+  it('leaves tool calls out until the toggle, then opens the call’s row on its match', () => {
     const typed = send(send(three, { _tag: 'FindOpened' }).model, { _tag: 'FindTyped', value: 'watcher.ts' })
     assert.deepStrictEqual(typed.model.find.matches, [], 'the call’s input is not searched by default')
     const toggled = send(typed.model, { _tag: 'FindScoped', kind: 'tools' })
@@ -2300,12 +2879,53 @@ describe('find in thread', () => {
       toggled.model.find.matches.map(match => `${match.messageId}:${match.callId}`),
       ['m2:c1'],
     )
-    assert.deepStrictEqual(
-      toggled.commands.map(command => command.name),
-      ['RevealCall'],
-      'the match’s row opens and is washed',
-    )
+    assert.ok(names(toggled).includes('RevealCall'), 'the match’s row opens and is washed')
     assert.isTrue(toggled.model.expanded.includes('c1'))
+  })
+
+  it('loads around a match outside the window once, for a message and for a tool call', () => {
+    const opened = send(long, { _tag: 'FindOpened' })
+    const typed = send(opened.model, { _tag: 'FindTyped', value: 'old needle' })
+    assert.deepStrictEqual(pageReads(typed), [], 'the query itself reads no page')
+    const messageAnswer = foundOn(typed.model, {
+      part: 'messages',
+      query: 'old needle',
+      newest: 180,
+      searchedTo: null,
+      found: [{ id: 'm10', seq: 10, callId: '', count: 1 }],
+    })
+    assert.strictEqual(messageAnswer.commands.filter(command => command.name === 'LoadAround').length, 1, 'one LoadAround for the jump')
+    assert.deepInclude(argsOf(messageAnswer.commands.find(command => command.name === 'LoadAround')), {
+      threadId: 't1',
+      opened: long.opened,
+      messageId: 'm10',
+      seq: 0,
+      tries: 1,
+    })
+    assert.strictEqual(messageAnswer.commands.filter(command => command.name === 'LoadEarlier').length, 0)
+
+    const toolTyped = send(send(long, { _tag: 'FindOpened' }).model, { _tag: 'FindScoped', kind: 'tools' })
+    const toolQuery = send(toolTyped.model, { _tag: 'FindTyped', value: 'callneedle' })
+    const toolAnswer = foundOn(toolQuery.model, {
+      part: 'tools',
+      query: 'callneedle',
+      newest: 180,
+      searchedTo: null,
+      found: [{ id: 'm10', seq: 10, callId: 'c1', count: 1 }],
+    })
+    assert.strictEqual(toolAnswer.commands.filter(command => command.name === 'LoadAround').length, 1, 'the tool match loads around its message first')
+    assert.isFalse(toolAnswer.model.expanded.includes('c1'), 'its row opens only once the page holds it')
+    const around = send(toolAnswer.model, {
+      _tag: 'ReceivedAround',
+      threadId: 't1',
+      opened: long.opened,
+      messageId: 'm10',
+      seq: 0,
+      messages: [wrote(10, [{ _tag: 'ToolCall', callId: 'c1', tool: 'fs.read', input: { path: 'callneedle.ts' } }])],
+      next: null,
+    })
+    assert.ok(names(around).includes('RevealCall'), 'once the message is loaded, its tool row opens')
+    assert.isTrue(around.model.expanded.includes('c1'))
   })
 
   it('closes on Escape, keeps the query for the next open, and a new open searches it again', () => {
@@ -2319,22 +2939,271 @@ describe('find in thread', () => {
     assert.strictEqual(reopened.model.find.index, 1, 'and lands on the newest match again')
   })
 
+  it('closes on a current match in place, and with no match puts the reader back where they were', () => {
+    const place = { top: -120, messageId: 'm2', offset: 16 }
+    const opened = send(three, { _tag: 'FindOpened', place })
+    const typed = send(opened.model, { _tag: 'FindTyped', value: 'watcher' })
+    assert.isTrue(typed.model.find.moved)
+    const stayed = send({ ...typed.model, following: false }, { _tag: 'FindClosed' })
+    assert.deepStrictEqual(names(stayed), ['Interrupt FindMessages'], 'closing on a match only stops the search')
+    assert.isFalse(stayed.model.following, 'following is not switched on')
+    assert.deepStrictEqual(stayed.model.messages, typed.model.messages, 'the window stays around the match')
+    assert.deepStrictEqual(stayed.model.find.matches, [])
+    assert.isFalse(stayed.model.find.open)
+
+    const far = { ...typed.model, later: 150, following: false }
+    const stayedFar = send(far, { _tag: 'FindClosed' })
+    assert.strictEqual(stayedFar.model.later, 150, 'the way to the newest message stays offered')
+    assert.isFalse(names(stayedFar).includes('LoadTail'))
+    assert.isFalse(names(stayedFar).includes('RestoreFindPlace'))
+    assert.isFalse(stayedFar.model.following)
+
+    const emptied = send(typed.model, { _tag: 'FindTyped', value: '' })
+    const closed = send(emptied.model, { _tag: 'FindClosed' })
+    assert.deepStrictEqual(
+      argsOf(closed.commands.find(command => command.name === 'RestoreFindPlace')),
+      { root: 'thread-scroll', place },
+      'no current match: back to the saved message and its offset',
+    )
+    assert.isNull(closed.model.find.restoreAfter)
+
+    const missed = send(typed.model, { _tag: 'FindTyped', value: 'nowhere' })
+    assert.strictEqual(missed.model.find.matches.length, 0)
+    const closedMiss = send(missed.model, { _tag: 'FindClosed' })
+    assert.deepStrictEqual(
+      argsOf(closedMiss.commands.find(command => command.name === 'RestoreFindPlace')),
+      { root: 'thread-scroll', place },
+      'a query without a match after a move also puts them back',
+    )
+
+    const atNewest = send(send(three, { _tag: 'FindOpened' }).model, { _tag: 'FindTyped', value: 'watcher' })
+    const back = send(send(atNewest.model, { _tag: 'FindTyped', value: '' }).model, { _tag: 'FindClosed' })
+    assert.deepStrictEqual(argsOf(back.commands.find(command => command.name === 'RestoreFindPlace')), { root: 'thread-scroll', place: null })
+    assert.isTrue(back.model.following, 'a reader who was at the newest message follows again')
+
+    const away = { ...atNewest.model, later: 150 }
+    const home = send(send(away, { _tag: 'FindTyped', value: '' }).model, { _tag: 'FindClosed' })
+    assert.ok(names(home).includes('LoadTail'), 'the newest page is read again when the window had moved away')
+
+    const unloadedPlace = { top: -200, messageId: 'm99', offset: 8 }
+    const awayPlace = send(send(three, { _tag: 'FindOpened', place: unloadedPlace }).model, { _tag: 'FindTyped', value: 'watcher' })
+    const closedAway = send(send(awayPlace.model, { _tag: 'FindTyped', value: '' }).model, { _tag: 'FindClosed' })
+    assert.isTrue(closedAway.model.seek?.restore === true, 'the saved message is loaded without a reveal')
+    assert.deepInclude(closedAway.model.find.restoreAfter, unloadedPlace)
+    assert.strictEqual(closedAway.commands.filter(command => command.name === 'LoadAround').length, 1)
+    const landed = send(closedAway.model, {
+      _tag: 'ReceivedAround',
+      threadId: 't1',
+      opened: three.opened,
+      messageId: 'm99',
+      seq: 0,
+      messages: [wrote(99, [{ _tag: 'Text', text: 'here' }])],
+      next: null,
+    })
+    assert.ok(names(landed).includes('RestoreFindPlace'), 'once its row is loaded, the saved place is put back')
+    assert.isNull(landed.model.find.restoreAfter)
+
+    const notMoved = send(send(three, { _tag: 'FindOpened', place }).model, { _tag: 'FindClosed' })
+    assert.deepStrictEqual(names(notMoved), ['Interrupt FindMessages'], 'not moved: nothing moves')
+
+    const wide = {
+      ...long,
+      messages: Array.from({ length: 250 }, (_, index) => wrote(index + 1, [{ _tag: 'Text', text: `#${String(index + 1)}` }])),
+      earlier: 251,
+    }
+    const wideOpen = send(wide, { _tag: 'FindOpened' })
+    const joined = send(wideOpen.model, { _tag: 'ReceivedEarlier', threadId: 't1', opened: wide.opened, cursor: 251, messages: page(1, 2), next: null })
+    assert.ok(names(joined).includes('MeasureWindow'), 'trimming is allowed while the bar is open')
+  })
+
+  it('closes while the page around a match loads, lands on the match, and the bar stays closed', () => {
+    const opened = send(long, { _tag: 'FindOpened' })
+    const typed = send(opened.model, { _tag: 'FindTyped', value: 'old needle' })
+    const answer = foundOn(typed.model, {
+      part: 'messages',
+      query: 'old needle',
+      newest: 180,
+      searchedTo: null,
+      found: [{ id: 'm10', seq: 10, callId: '', count: 1 }],
+    })
+    assert.strictEqual(answer.model.seek?.messageId, 'm10')
+    assert.strictEqual(answer.commands.filter(command => command.name === 'LoadAround').length, 1)
+    const closed = send(answer.model, { _tag: 'FindClosed' })
+    assert.isFalse(closed.model.find.open)
+    assert.strictEqual(closed.model.seek?.messageId, 'm10', 'the load goes on')
+    assert.deepStrictEqual(names(closed), ['Interrupt FindMessages'])
+    assert.isNull(closed.model.find.restoreAfter)
+    const landed = send(closed.model, {
+      _tag: 'ReceivedAround',
+      threadId: 't1',
+      opened: long.opened,
+      messageId: 'm10',
+      seq: 0,
+      messages: [wrote(10, [{ _tag: 'Text', text: 'The old needle.' }])],
+      next: null,
+    })
+    assert.isFalse(landed.model.find.open, 'the bar stays closed')
+    assert.isNull(landed.model.seek)
+    assert.ok(names(landed).includes('RevealMessage'), 'the loaded page lands on the match')
+    assert.ok(landed.model.messages.some(item => item.id === 'm10'))
+    assert.isFalse(names(landed).includes('RestoreFindPlace'))
+  })
+
+  it('lets bounded trim let go of the pages the search loaded once the bar closes on a match', () => {
+    const wide = {
+      ...long,
+      messages: Array.from({ length: 250 }, (_, index) =>
+        wrote(index + 1, [{ _tag: 'Text', text: index === 0 ? 'The watcher starts here.' : `#${String(index + 1)}` }]),
+      ),
+      earlier: 251,
+      latest: 250,
+    }
+    const opened = send(wide, { _tag: 'FindOpened', place: { top: -40, messageId: 'm1', offset: 4 } })
+    const typed = send(opened.model, { _tag: 'FindTyped', value: 'watcher' })
+    assert.ok(typed.model.find.matches[typed.model.find.index] !== undefined)
+    const closed = send(typed.model, { _tag: 'FindClosed' })
+    assert.deepStrictEqual(names(closed), ['Interrupt FindMessages', 'MeasureWindow'], 'trimming runs with the bar closed and a match current')
+    const cut = send(closed.model, {
+      _tag: 'MeasuredWindow',
+      threadId: 't1',
+      opened: wide.opened,
+      from: 'm60',
+      until: null,
+    })
+    assert.ok(cut.model.messages.length < 250, 'the pages far from the reader are let go')
+  })
+
+  it('the shortcut over an open bar takes the field again and keeps the match and the place to go back to', () => {
+    const place = { top: -900, messageId: 'm2', offset: 12 }
+    const typed = send(send(three, { _tag: 'FindOpened', place }).model, { _tag: 'FindTyped', value: 'watcher' })
+    const older = send(typed.model, { _tag: 'FindStepped', direction: 'older' })
+    const again = send(older.model, { _tag: 'FindOpened', place: { top: -50, messageId: 'm1', offset: 0 } })
+    assert.deepStrictEqual(names(again), [], 'nothing is asked or moved')
+    assert.strictEqual(again.model.find.opens, older.model.find.opens + 1)
+    assert.strictEqual(again.model.find.index, older.model.find.index)
+    assert.deepStrictEqual(again.model.find.returnPlace, place)
+    assert.isTrue(again.model.find.moved)
+  })
+
+  it('asks once, not for ever, about a seq the server does not know of yet', () => {
+    const ahead = { ...three, latest: 9 }
+    const scoped = send(send(send(ahead, { _tag: 'FindOpened' }).model, { _tag: 'FindTyped', value: 'watcher' }).model, { _tag: 'FindScoped', kind: 'tools' })
+    const kinds = ['user', 'agent', 'tools'] as const
+    const first = foundOn(scoped.model, { part: 'tools', kinds: [...kinds], newest: 3, searchedTo: null })
+    assert.deepStrictEqual(
+      asks(first).map(command => argsField(command)?.after),
+      [3],
+    )
+    const same = foundOn(first.model, { part: 'tools', kinds: [...kinds], after: 3, newest: 3, searchedTo: null })
+    assert.deepStrictEqual(asks(same), [])
+  })
+
+  it('counts a message that arrives while the bar is open, without moving the reader', () => {
+    const typed = send(send(three, { _tag: 'FindOpened' }).model, { _tag: 'FindTyped', value: 'watcher' })
+    const answered = foundOn(typed.model, {
+      part: 'messages',
+      newest: 3,
+      searchedTo: null,
+      found: [
+        { id: 'm3', seq: 3, callId: '', count: 1 },
+        { id: 'm1', seq: 1, callId: '', count: 1 },
+      ],
+    })
+    const before = answered.model.find.index
+    const atNewest = send(answered.model, {
+      _tag: 'ReceivedMessages',
+      event: { _tag: 'Delta', message: wrote(4, [{ _tag: 'Text', text: 'A new watcher.' }]), cursor: 4 },
+    })
+    assert.strictEqual(atNewest.model.find.matches.length, 3, 'the loaded message is counted at once')
+    assert.strictEqual(atNewest.model.find.matches[atNewest.model.find.index]?.messageId, 'm3', 'the reader stays on their match')
+    assert.isFalse(
+      names(atNewest).some(name => name === 'FindMessages' || name === 'RevealMessage'),
+      'no server ask and no jump',
+    )
+    assert.ok(before >= 0)
+
+    const away = { ...answered.model, later: 2 }
+    const asked = send(away, {
+      _tag: 'ReceivedMessages',
+      event: { _tag: 'Delta', message: wrote(4, [{ _tag: 'Text', text: 'A new watcher.' }]), cursor: 4 },
+    })
+    const afterAsk = asks(asked).find(command => argsField(command)?.after !== undefined)
+    assert.ok(afterAsk !== undefined, 'a window that stops before the newest asks after the newest it searched')
+    assert.deepInclude(argsOf(afterAsk), { part: 'messages', after: 3 })
+    const later = foundOn(asked.model, { part: 'messages', after: 3, newest: 4, found: [{ id: 'm4', seq: 4, callId: '', count: 1 }] })
+    assert.strictEqual(later.model.find.matches.length, 3, 'the new answer is counted once')
+    assert.strictEqual(later.model.find.matches[later.model.find.index]?.messageId, 'm3', 'the reader is not moved by an arrival')
+  })
+
   it('keeps its match while an older page lands, and finds a message that page brought in', () => {
-    const long = {
+    const older = {
       ...three,
       messages: [wrote(41, [{ _tag: 'Text', text: 'The watcher was added here.' }])],
       earlier: 41,
     }
-    const opened = send(long, { _tag: 'FindOpened' })
+    const opened = send(older, { _tag: 'FindOpened' })
     const typed = send(opened.model, { _tag: 'FindTyped', value: 'watcher' })
     assert.strictEqual(typed.model.find.matches.length, 1, 'only the loaded message holds it yet')
-    const page = [wrote(1, [{ _tag: 'Text', text: 'A watcher, from the start.' }])]
-    const landed = send(typed.model, { _tag: 'ReceivedEarlier', threadId: 't1', opened: long.opened, cursor: 41, messages: page, next: null })
+    const landed = send(typed.model, {
+      _tag: 'ReceivedEarlier',
+      threadId: 't1',
+      opened: older.opened,
+      cursor: 41,
+      messages: [wrote(1, [{ _tag: 'Text', text: 'A watcher, from the start.' }])],
+      next: null,
+    })
     assert.deepStrictEqual(
       landed.model.find.matches.map(match => match.messageId),
       ['m1', 'm41'],
     )
     assert.strictEqual(landed.model.find.matches[landed.model.find.index]?.messageId, 'm41', 'the bar stays on its match')
+  })
+
+  it('searches a replay over the messages it holds and a side chat over its own part, and keeps two threads’ searches apart', () => {
+    const replay = { ...three, replay: true }
+    const replayTyped = send(send(replay, { _tag: 'FindOpened' }).model, { _tag: 'FindTyped', value: 'watcher' })
+    assert.deepStrictEqual(asks(replayTyped), [], 'a replay asks no server')
+    assert.deepStrictEqual(
+      replayTyped.model.find.matches.map(match => match.messageId),
+      ['m1', 'm3'],
+    )
+    assert.isFalse(replayTyped.model.find.loading)
+
+    const side = {
+      ...three,
+      after: 1,
+      messages: [wrote(1, [{ _tag: 'Text', text: 'The watcher fails.' }]), wrote(2, [{ _tag: 'Text', text: 'Own watcher.' }])],
+    }
+    const sideTyped = send(send(side, { _tag: 'FindOpened' }).model, { _tag: 'FindTyped', value: 'watcher' })
+    assert.lengthOf(asks(sideTyped), 1, 'a side chat asks the server too: its own older messages may not be loaded')
+    assert.deepStrictEqual(
+      sideTyped.model.find.matches.map(match => match.messageId),
+      ['m2'],
+      'it searches from after',
+    )
+
+    const sideFound = foundOn(sideTyped.model, {
+      part: 'messages',
+      newest: 9,
+      searchedTo: 2,
+      found: [
+        { id: 'm2', seq: 2, callId: '', count: 1 },
+        { id: 'm1', seq: 1, callId: '', count: 1 },
+      ],
+    })
+    assert.deepStrictEqual(
+      sideFound.model.find.matches.map(match => match.messageId),
+      ['m2'],
+      'a match in the part it only shares is not its own',
+    )
+    assert.deepStrictEqual(asks(sideFound), [], 'nothing older than its own first message is asked for')
+
+    const left = send(send(three, { _tag: 'FindOpened' }).model, { _tag: 'FindTyped', value: 'watcher' })
+    const right = send(send({ ...three, threadId: 't2' }, { _tag: 'FindOpened' }).model, { _tag: 'FindTyped', value: 'retries' })
+    assert.strictEqual(left.model.find.query, 'watcher')
+    assert.strictEqual(right.model.find.query, 'retries')
+    assert.strictEqual(left.model.find.matches.length, 2)
+    assert.strictEqual(right.model.find.matches.length, 1)
   })
 })
 

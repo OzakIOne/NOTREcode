@@ -15,7 +15,7 @@ describe('fs.reveal', () => {
     Effect.gen(function* () {
       const { kernel } = yield* workspace({ files: { 'notes.md': 'hi' } })
       for (const caller of [alice, agentIn('thread-a')]) {
-        const refused = yield* withInvocation(caller)(kernel.invoke(fsReveal, { path: 'notes.md' })).pipe(Effect.flip)
+        const refused = yield* withInvocation(caller)(kernel.invoke(fsReveal, { path: 'notes.md', thread: 'thread-b' })).pipe(Effect.flip)
         assert.strictEqual(refused._tag, 'RevealRefused')
         if (refused._tag === 'RevealRefused') {
           assert.strictEqual(refused.reason, 'remote-caller')

@@ -82,6 +82,7 @@ export const makeHostOpenPlugin = (options: HostOpenPluginOptions = {}) =>
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const host = yield* Host
       const platform = host.platform
+      const managerLabel = platform === 'darwin' ? 'Finder' : platform === 'win32' ? 'Explorer' : 'File manager'
       const configuredHome = yield* Config.option(Config.String('NOTRECODE_HOME'))
       const userHome = Option.getOrElse(yield* Config.option(Config.String('HOME')), () => path.sep)
       const home = options.home ?? Option.getOrElse(configuredHome, () => path.join(userHome, '.notrecode'))
@@ -131,7 +132,13 @@ export const makeHostOpenPlugin = (options: HostOpenPluginOptions = {}) =>
             Effect.gen(function* () {
               const found = yield* detect
 
-              return { editors: found.map(editor => ({ id: editor.id, label: editor.label })), preferred: yield* preferredOf(found) }
+              return {
+                editors: found.map(editor => ({
+                  id: editor.id,
+                  label: editor.id === 'file-manager' ? managerLabel : editor.label,
+                })),
+                preferred: yield* preferredOf(found),
+              }
             }).pipe(Effect.withSpan('editors list')),
         }),
         contribute(hostOpen).impl({

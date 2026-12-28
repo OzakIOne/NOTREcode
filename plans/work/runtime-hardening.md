@@ -232,6 +232,12 @@ meant to, the coverage line under §4 says which slice closes which row.
 
 ## A long command does not hold a turn: what is left (2026-12-23)
 
+2026-12-27 · byzyrw7v, 52ad26eh, 1bjrwr2y. The warning times in `tools.shellWarningMs` are first guesses
+from a few samples. Allow 10 s for `jj status` (0.3 s free, up to 9.2 s held in [open work](open-work-2026-12-07.md)),
+60 s for `jj workspace add` (up to 33.7 s in the [workspace benchmark](../../verification/bench/workspace-lock/README.md))
+and 60 s otherwise. A warning never ends the command. A full job pool leaves it in the foreground. Only name
+a lock holder when the OS identifies both the blocked process and the matching lock.
+
 Owner, 2026-12-23: "should we move long running blocking commands to background jobs after a while?" Claude Code's part is
 decided in [09-decisions.md](../09-decisions.md); how others do it is in
 [the research note](../../research/long-commands-2026-12-23.md).
@@ -312,6 +318,47 @@ sandbox than it applies; the run waits with the reason and the command that runs
 - [ ] Which caller a shell of a turn counts as; recorded, not started ^apmeshth
 - [ ] One rule for the approval mode of a turn that an agent starts by mail or wake. It changes when the owner is asked, so the owner decides; not started ^apmfcapp
 - [ ] A built-in role keeps its preset when it is saved for the first time; recorded, not started ^apmgrwth
+- [ ] (ask g0t7g45n) A preset's instructions reach a CLI-backed agent; today only its tool list does. Waits because an agent's own brief covers it for now; starts again when a saved agent relies on its preset's text. ^p7h3m2wk
+- [ ] (ask g0t7g45n) A picture named by an `artifact:` uri reaches the model as a picture over the MCP server (files already do, through the CLI's own read). Waits because it is a separate change to tool results; starts again when an agent held to a list has to review such pictures. ^v4c9t6rx
+- [ ] (ask g0t7g45n) The other CLIs (Codex, OpenCode, Copilot, Pi) are kept to a tool list instead of refusing the turn. Waits because each needs its own proof; starts again when an agent with a list should run on one of them. ^k8n5z3dq
+- [x] (ask g0t7g45n) A turn cut off before its CLI named its session says both things when its agent's preset is gone: "delivery uncertain", because the message may have been acted on, and that the preset is missing, with the one next step (the lead, 2026-12-28). Proof: a test in `tool-list.system.test.ts` that stops the CLI at that point, red on the old code (`21c93c83f3f2ebf5`), green on the new (`2e6a871c01572e8d`). ^tpdnv7qm
+- [ ] (ask 2h8v2vht) `agents.get` and the Agents panel say which part of an agent's system prompt reaches the model: for an agent a CLI runs, only its instructions do, yet the answer opens with our default text, which never gets there. `agents.save` has no field for the system prompt either. Waits because the lead asked for the record alone (2026-12-28); starts again when the owner refines the Orchestrator profile further. ^agsp4rmt
+- [ ] (ask 2h8v2vht) The Orchestrator agent gets the `coordinator` tool preset and two first sentences in its instructions, through `agents.save`, which leaves the other agents alone (the lead, 2026-12-28: "the simple way: no system prompt"). Waits until the tool list is live on Claude Code turns; then the lead reads the current instructions again, shows the owner the text, and the owner runs the command. ^svrch7kt
+
+  The `jq` parts were tried on a copy of the list of 2026-12-28: a second run changes nothing, and the way back restores the instructions and removes the preset. The `notre` calls were not run.
+
+  Set it:
+
+  ```sh
+  notre ops run config.get '{"key":"agent-loop.agents"}' | jq '"You lead work, you do not write code. Where another instruction tells you to edit files, run commands or make the change yourself, hand that work to an agent instead.\n\n" as $lead | .settings[0].layers[] | select(.source == "installation") | .value[] | select(.id == "orchestrator") | {agent: {handle: "orchestrator", preset: "coordinator", instructions: ($lead + ((.instructions // "") | ltrimstr($lead)))}}' | notre ops run agents.save -
+  ```
+
+  The way back:
+
+  ```sh
+  notre ops run config.get '{"key":"agent-loop.agents"}' | jq '"You lead work, you do not write code. Where another instruction tells you to edit files, run commands or make the change yourself, hand that work to an agent instead.\n\n" as $lead | .settings[0].layers[] | select(.source == "installation") | .value[] | select(.id == "orchestrator") | {agent: {handle: "orchestrator", preset: null, instructions: ((.instructions // "") | ltrimstr($lead))}}' | notre ops run agents.save -
+  ```
+
+  Only a note, for the day this agent moves to a model NOTREcode calls directly: a system prompt reaches the model only there, and `agents.save` has no field for it, so it takes the settings. This writes the whole agent list and can overwrite someone else's edit made in between.
+
+  ```sh
+  notre ops run config.get '{"key":"agent-loop.agents"}' | jq '
+  "You lead work, you do not write code. Where another instruction tells you to edit files, run commands or make the change yourself, hand that work to an agent instead.\n\n" as $lead
+  | "You are the orchestrator of this workspace. You read, decide, delegate and check; other agents write the code. Your tools read and delegate, they do not edit files or run commands. When work is done, say what changed, who did it and how it was checked. In mail to agents, name things with their kind: jj:<change id>, commit:<hex>, land:<number>, thread:<8-character id>, ask:<id>. To the owner use plain words, and ids only when they ask." as $system
+  | {key: "agent-loop.agents", scope: "installation", value: (.settings[0].layers[] | select(.source == "installation") | .value
+    | map(if .id == "orchestrator" then .preset = "coordinator" | .systemPrompt = $system | .instructions = $lead + (.instructions | ltrimstr($lead)) else . end))}' | notre ops run config.set -
+  ```
+
+  Its way back:
+
+  ```sh
+  notre ops run config.get '{"key":"agent-loop.agents"}' | jq '
+  "You lead work, you do not write code. Where another instruction tells you to edit files, run commands or make the change yourself, hand that work to an agent instead.\n\n" as $lead
+  | {key: "agent-loop.agents", scope: "installation", value: (.settings[0].layers[] | select(.source == "installation") | .value
+    | map(if .id == "orchestrator" then del(.preset, .systemPrompt) | .instructions |= ltrimstr($lead) else . end))}' | notre ops run config.set -
+  ```
+- [x] (ask 4e64137b) The after pictures of the preset picker line, 1280 and 390, beside the before pair in `.tmp/tool-policy/2026-12-28/` (its `README.md` names the scene, selector and gap). Done: green run 0d13e3663eaffa55 wrote `presets-desktop-05-executor.webp` and `presets-phone-05-executor.webp`, both looked at. ^pcktrsht
+- [ ] (ask 4e64137b) A committed test that every id on the coordinator's list exists and is served on the MCP channel: today the list is checked by hand against `apps/cli/src/exposed/builtin-operations.gen.ts` (114 ids, none unknown; `runs.inspect`, `traces.list` and `traces.get` only when the tracing plugin is loaded). Waits because the lead kept the tests to two named files; starts again when the preset list next changes. ^cnrddsts
 - [ ] What is compared when an agent saves an agent; recorded, not started ^apmhdfwt
 - [ ] `--safe` starts no triggers and resumes, stalls or fails no runs, and says how many it left alone; today it only skips the profile, project config and plugin files. On a copy of the database (2026-12-24) a safe server ran the copied poll commands, posted 42 messages and marked 36 open runs failed; on a real home it would do the same. Done with a test that fails first: a home with a due poll and an open run, both unchanged after `serve --safe` ^sfcpy7rn state:open owner:agent #internal
 - [ ] One thread never has two turns on one CLI session: on 2026-12-24 the same mails (messages 4781 to 4819) created two runs 16 s apart (fbdba0ec, bfd46b68) while the session was in a turn it had started itself; both then ran for over 20 minutes in one checkout, each resuming the same session in its own process and writing the same transcript. Find why the second run was made and why it did not wait, with a test that fails first ^tw2trn5s
@@ -395,6 +442,23 @@ every line is applied again as before, each message still posted once.
 - [ ] **NOT STARTED** A reasoning effort changed in the middle of a Codex thread on which no model was ever chosen reaches Codex. A resume that names no model keeps the session's effort and ignores `model_reasoning_effort` of the launch (codex-cli 0.179.0); one that names a model takes both. Not as `config` on the resume: that moved the thread to Codex's default model. To try: `effort` on `turn/start`, which the server's schema takes. ^cdxeff7k
 - [x] Only a person trusts or revokes Codex's guard hook, whichever way it is called; anyone may read its state (orchestrator, mail 4e806d46). Proof: `plugins/agent-runtimes/test/codex-guard-hook-person.test.ts`, `plugins/ai-accounts/test/codex-guard-hook.test.ts` ^cdxhk7rv
 
+## Codex and Claude control: what the wrapping council found (2026-12-28, mail aa712056)
+
+From [the blind council on wrapping CLIs](../../research/blind-council-harness-wrapping-2026-12-28.md), read in the code and
+not run. That job built nothing. `cdxwretr` was given out the same day (mail 2618d02b); the others wait until somebody
+is given them, or for what their line names.
+
+- [ ] **NOT STARTED** An error Codex retries by itself no longer fails the turn. `codex exec` 0.179.0 prints an `error` line also when it will retry, `codex-lines.ts` reads it as the turn's failure and a later `turn.completed` does not clear it; the app-server path ends the turn on any `error` and ignores `willRetry`. First a red test for each path with a stand-in that errors, recovers and completes. ^cdxwretr
+- [ ] **NOT STARTED** A message reaches a running Codex app-server turn through `turn/steer` with the turn id it expects (today it always waits, `plugin.ts` steer), and app-server turns run under the keeper (`handover-cli-retry.md` §5). Starts after `cdxwretr`. ^cdxst3er
+- [ ] **NOT STARTED** A Claude `control_request` of a kind we do not know gets an error answer and is counted; today `protocols.ts` takes it as a silent line. Whether Claude hangs on it is not proven: try that first. ^cxctrq5t
+- [ ] **NOT STARTED** The model of a running Claude session can change without a new process (`process.ts`, `contributions/steering.ts`), as t3code does. ^mdwch4ng
+- [ ] **NOT STARTED** Our own loop stores with each tool call whether it may run again, and after a crash repeats it only if the stored and the current rule both allow it (`plugins/agent-loop/src/`), as pi does. ^rpysafe5
+- [ ] **NOT STARTED** The cache ping is sent when its expected saving is above its price, instead of above 50k tokens (`cli-cache-warm.ts`), as pi does. Measure first how often a pinged session is used again. ^cpngpr1c
+- [ ] **NOT STARTED** After a crash whose last step is unsettled, a person is asked before the turn goes on (`contributions/runs-control.ts`), as DSH does. Compare with `handoverRetry` first: it may cover this. ^asksett7
+- [ ] **NOT STARTED** Delete the repeated decoding of Claude's lines in `protocols.ts`, `session-lines.ts` and `keeper/open-asks.ts`: one shared module. The native keeper keeps its own copy. ^frmsh4re
+- [ ] **NOT STARTED** Delete one of the two keepers. Starts when `nkweek7d` has decided the default, not before 2027-01-01. ^twkeep2d
+- [ ] **NOT STARTED** Delete the `codex exec` path. Starts when app-server turns have the keeper and steering (`cdxst3er`). ^cdxexec9
+
 ## Names on a paired machine (2026-12-26, mail 18a245fc)
 
 - [ ] "Mark all as read" on a paired machine names who pressed it, like a message does. Recorded only, by the orchestrator's decision; starts with the next change to the list of paired threads ^mrkpd4rd
@@ -403,3 +467,76 @@ every line is applied again as before, each message still posted once.
 ## A guest's message starts its own turn: not checked yet (2026-12-26, mail 35871627)
 
 - [ ] Look at it where people see it: a browser that shows the writer's name in the queue row, and a message written on one real machine for a thread of another. Tests cover the rule itself, also that a chat guest's message waits when the chat's profile cannot be read (`plugins/chat-bridge/test/guests.test.ts`). Waits for the line on main; starts with a scratch server on the fleet, never the live one ^gstv4wqk
+
+## Mail after a handoff (2026-12-27, mail f32a9eb6)
+
+- [x] A quiet mail waits for the next requested prompt across a restart (rstml27k). The recovery test failed in 8f9a027a55858b04 and passed in 010216fe3c103df7 ^rstmz27k
+- [x] Two external agents trying to start a turn in one thread share the journal claim (twotrn27). The two run ids in 6d6b0929854760f6 became one in 010216fe3c103df7 ^tw2trn27
+- [x] Mail follows the named route across a queued steer, settlement and recovery. Another recovery pass leaves the answered mail alone. Fleet tests 010216fe3c103df7 cover those paths and a change of agent ^rtkeep27
+- [ ] Explain why claude-lm won ten fallback starts (pnlmft27, mail de0034ac). The delegation sweep admits each child independently and priority can reuse one account without a cap. Only 35519510 has confirmed input without an account. Resume with per-start eligibility or a selection trace showing why claude-work-1 was skipped. ^pn6ft27a
+- [x] Verify receipt of mail 6c174125 (rtkeep27, mail de0034ac). Codex recorded through 1515, before mail 1530. No steer or manual read was recorded. Follow-up c553929d marked it read. Fleet 580ec0da1a777a17 passed answered-frontier and limit-resume, including read and steered messages. ^rm6c174a
+- [x] A live CLI session on another account yields to a usable thread pin (pnlmft27). Fleet run 8272343febc0e41d kept the old keeper, 155e27e1c4841012 switched to the selected account and dde1df6492949dc5 verified the account ranking ^pn6ft27b
+
+## One turn per thread
+
+- [x] Share the thread claim across native and external agents. Another turn's output alone no longer starts a follow-up. Emi de0f47ac52531b00 passed the provider join, input and guest tests after both regressions failed in 08879f07d3402a65. ^twagt27k
+
+## Open work from the December 7 list
+
+- [ ] **PARTIAL** Images reach Claude Code and Codex turns (B2) — queue C; no workspace — vision.look is the workaround today (`fef0e5fe28`); a native image part to Claude Code/Codex is still open ^n3khr430
+- [ ] **PARTIAL** No length or image limit on a message: long text split or turned into an attachment, images batched (r19.13) — image size limits landed (`wtqksuqs`); long-text split and image batching still open; no plan row (§4) ^gwnweaxm
+- [ ] **PARTIAL** Hardening the wrapped-CLI + keeper runtime (`plans/work/runtime-hardening.md`) — R1–R4 landed (`3f348d24`, `936507b3`, `492f6fcb`, `b58c3b4b`), R7 grants (`a74737e08e`, `a3580598eb`), warm unposted answers (`0b420b0123`, `862262ec8d`), R9 (`ccd4ef19dd`), truth pass (`5e79d57ca6`); open: remote, quota/routing and warm rows, F6 capture ^7yhqr7fr
+- [ ] **IN FLIGHT** Empty `~/.codex/*.sqlite-{shm,wal}` directories no longer break a Codex turn — dshfiles `ai-accounts` skips SQLite sidecars (`b7198a44`), the app-server names the directories (`f45a739d`), and a notrecode codex-home mirror is ruled out (`8f26c59740`); the DSH on that commit must still restart ^w7pn2m4q
+- [ ] **IN FLIGHT** Update harness CLIs and notrecode on every machine (`plans/work/README.md` row 10) — A–D landed (inventory, local update through npm, brew and Nix profiles, release trust and receipts, a fleet update over a peer) and `notre upgrade --run` runs a devClis launcher's `notre-update` (`sqvvwmkq`); open: pairing or federation as a maintenance channel, restarting a managed service after an update, the 390 px evidence ^y2hm5vsc
+- [ ] **IN FLIGHT** Warm-restart follow-up: keep the session-line reader out of the process module — `b280a5425814` rebuilt the tip and `qadd --replace l-qs-warm-restart` was running at 01:50 (the earlier tip `09bdee35` was refused CONFLICTS `apps/cli/src/commands/serve.ts`) ^p2h480t4
+- [ ] **NOT STARTED** A server that stalled does not start its turn late, once another server has answered the message — found with the doubled messages, 2026-12-24 ^vq3k8t1z
+- [ ] **NOT STARTED** With warm Claude sessions off, a resumed session's earlier tokens are counted again if a CLI leaves out `model_usage_since_last_result` (`turn.ts` resets its baseline; the CLI's totals carry over a resume). All 1,159 results stored on 2026-12-24 have the field ^n8d3w5rt
+- [ ] **NOT STARTED** A wake turn does not start on a result that only answers a message: run `wake-session-aaa929e2bfb458cd-68` started that way (read in the code, not tested) and had nothing to do, 2026-12-24 ^k4t9w2he
+- [ ] **NOT STARTED** Wake turns of one session run one after the other: the later one waits, says why, and still starts when the first ends or its server dies; 34 overlapping pairs stored 21 answers twice, 2026-12-24 ^w6y3k8rn
+- [ ] **NOT STARTED** The server that drives a turn also takes the messages queued for it, once and in order, also when it dies between taking and posting one; a starting server leaves rows a live server is sending alone, 2026-12-24 ^q7d5s2mv
+- [ ] **NOT STARTED** A steer with "now" from the terminal says it is read at the next step when another server drives the run, 2026-12-24 ^t3n8x6bg
+- [ ] **NOT STARTED** What a thread's queue does after a failed turn (server restart, spent quota, login error, a person's or an agent's message): options and a recommendation for the lead, nothing built before that, 2026-12-24 ^f9r4j7ck
+- [ ] **NOT STARTED** A turn cut off by a server restart, a closed session or a spent quota continues once by itself, after f9r4j7ck. It needs two proofs first: the old worker is gone, and the session's transcript shows whether the message arrived and what was already done. The message is never sent again, and an outside action without a recorded result waits for a person, 2026-12-24 ^c8n4x2hq
+- [ ] **NOT STARTED** A safe proof that a Codex app-server or a remote worker has ended, so the messages behind a turn it cut off go on by themselves; until then they hold after 60 s with the reason and Send now, never a guess, 2026-12-24 ^p6r3w8dx
+- [ ] **NOT STARTED** `notre serve install` starts a source checkout through a launcher that first finishes an update cut off halfway; today the server itself finishes it, or refuses to start, once Node could load its first files — orchestrator's mail `b41bff17`, 2026-12-23 ^b00tmrkr
+- [ ] **NOT STARTED** An update whose `jj new` ran out of time leaves the checkout moved but the `notre` command unbuilt, and the restart is planned all the same — orchestrator's mail `350ae16c`, 2026-12-24 ^cbd7xn3e
+  - Seen on the live server, 2026-12-24 23:00: `jj new` was given up on and finished by itself later, so the checkout stood whole on the new revision. The update had stopped before its build and left its repair script (`notrecode-update.sh`) behind. While that script is there no later build starts (`canBuildCommand`), and the updater looks at it again only when a newer change lands (`landedOnBranch` asks for `behind > 0`). Until then `notre` runs from source, and the restart planned for 23:19 would have gone ahead. A build by hand took 6 s.
+  - Wanted: the next look finishes a cut update also when nothing newer landed, and a restart waits while the script is there or the command is not the checkout's.
+  - Proof: a test whose `jj new` outlives its time limit, then one look with nothing new: script gone, command built, no restart before that.
+- [ ] **NOT STARTED** The exit report of a server (`apps/cli/src/serve-exit.ts`) says "it holds no run" when reading its runs failed; it should say they could not be read — found 2026-12-24 while fixing the same mistake in the hand-over ^ex1tread
+- [ ] **NOT STARTED** The first page a server that just started answers takes 0.3 to 0.6 s, because the built page is compressed then; compress it when it is built instead — orchestrator's mail `e2826848`, 2026-12-24 ^c0mpr3ss
+- [ ] **NOT STARTED** `serve --hot` takes 10 to 12 s to end after its stop, closing file watchers one by one (600 watchers: 2 s on a Mac): find a cheaper close — found for mail `685004bb`, 2026-12-24 ^watchc1s
+- [ ] **NOT STARTED** Replace the shared terminal server (`notre daemon`) still on build my0azrbb-22e703a0 when the owner can close their terminal (ask e3gv1k11) — it sweeps on its own timer and still removes hand-made workspaces after 5 days, the queue's own folder included if nothing lands for 5 days ^s5wzp7mn
+- [ ] **NOT STARTED** A one-shot command gives the shared terminal server (`notre daemon`) two seconds to answer `server.info` (`probe` in `apps/cli/src/shared-server/attach.ts`) and then runs in its own process, so a busy daemon gets more load from each command: the fault already fixed for `notre serve`. First step: tell busy from gone the same way, with the check in `apps/cli/src/served.ts` ^dmnbsy24
+- [ ] **DEFERRED** Let a `--pinned` server drop the text a plugin reload no longer needs: Vite's converted code and source maps after the import, and one shared file list per revision. At most about 29 of the 78 MB three plugins added (calculated). Decided by the orchestrator, 2026-12-25 (mail 9d9f2452); [plans/31](../31-deferred.md) ^re1textm
+  - Why not now: the memory is paid once per plugin, a restart clears it (7 restarts against 1 reload in place in 8.2 h), and the server is built to hand itself over before it grows large
+  - Reopen when a live server keeps more than 200 MB from reloads, or when the hand-over at 64 MB does not fire when it should. Unknown: nobody has seen that hand-over fire on a `--pinned` server in these runs
+- [ ] **NOT STARTED** The server's console shows only what a person can act on, one line per cause: written on 24 December and green then on an older main, not landed. First step: rebase bookmark `keep/serve-console-clean-up` on main (it shares 21 files with what landed since) and run its tests again ^jq4qndjw
+- [ ] **NOT STARTED** One rule for link tokens, login and invite codes in the server's details file: written on 24 December, second revision of `keep/serve-console-clean-up`, lands with the item above, whose log file it changes ^q7n9kszy
+- [ ] The passes after a server start still look at many threads for unread messages: 2,087 `messages.list` and as many `runs.get` in 3 h over 9 `runs.recover` passes under `recovery lease watch` (2026-12-27; about 230 a pass, 83 ms a read), though `NothingUnread` (`c75592f31b7`) should leave out a thread an earlier pass found empty. Next: count `read` against `settled` for each pass of one start on a scratch home; if the skip misses, fix it ^p6vn4rzd
+- [ ] **NOT STARTED** One memory budget for idle agents, language servers and builds: each has its own cap today. A language server holds 1.4–1.7 GiB (recorded); the caps permit 10.5 GB on a 24 GB machine, 4.4 GB when lowered (calculated maximum, not use). First step: measure lower caps, 4 idle Claude sessions and 1 language server per pool, against slower cold restarts ([blind read 2026-12-23](../../research/blind-council-harness-2026-12-24.md), number 7) ^4yactw59
+- [ ] **NOT STARTED** Safer defaults for many agents: running turns have no limit unless `runs.maxRunningTurns` is set, setup never offers one, and the line for a slot is oldest first apart from threads marked `runs.goesFirst`. This installation already has 20. First step: a test of a parent waiting on its children at a limit of 1 (whether it stalls is unknown), then setup offers the limit ([blind read 2026-12-23](../../research/blind-council-harness-2026-12-24.md), number 8) ^7vwzz5rv
+- [ ] **NOT STARTED** Codex and OpenCode sessions reach the running server without a helper process each, as Claude Code sessions do by default since 2026-12-24: each still keeps a `notre mcp serve` process, 67-71 MB measured under Claude Code. First step: for each client, a session started while no server runs, a server killed under a read and under a write, and an outage longer than 45 s ([trial](../../research/blind-council-harness-2026-12-24.md)) ^7mcphttp
+- [ ] **NOT STARTED** The address an agent session uses for its tools follows the rights of its thread; and test a server that accepts connections but never answers (council, 2026-12-24, both open) ^8mcptkns
+- [ ] **NOT STARTED** `serve-takeover.system` leaves 2 processes also when 10 of 10 pass, for the test-leaks guard to end (m1, 2026-12-25: main `08d224cd23b1f1e9` and with step B of cmdpwd24 `9766a498817afd8a`, so step B is not the cause; run `34c7cb59b0ed9692` names a keeper). Which case leaves them is not known; the three keeper clean-ups there are the first place to look. Starts after step B of cmdpwd24 ^kp2rv8td
+- [ ] The server unzips the page once per build, not for every request (`latency/page-once`, written and tested). It waits because it conflicts in code with the change that sends the page's files in brotli; it starts again once `WebAssetCodec` is on main. From the latency brief of 2026-12-24 ^pg4nce7b
+- [ ] A turn moved to another provider shows mail its thread had already read before the move as new (measured 26 Dec: 2a4aebcc answered mail 543806f2 from 25 Dec, which Codex had read at 00:00:45). Its prompt starts at the new runtime's own last writing (`agent.run` in agent-runtimes, `lastOwnSeq`). Wanted: such mail is marked as already read, with one test. Waits: lead said record, not build (mail 085759cc). ^p4r8w6tn
+- [ ] A Vibe turn that Mistral's gateway answers with a passing 404 ("no Route matched", 17 log lines in two windows of two minutes or less on 2026-12-22) ends there, also after hours of work. Tell it apart from an unknown model, say the provider was away, and continue the same session once it answers (from ask sfp94rvk) ^g5t9m2xw
+- [ ] NOTREcode learns that a Vibe login's allowance is spent. Built: a turn's report with Vibe's code for it (`usage_limit`, `model_billing_denied`, `completion_billing_denied`) or a 402 reads as a spent account. Use past the plan counts as off (owner, 2026-12-25: "yeah it should be cause i didnt add a credit card afaik"), not checked at Mistral. Left: see a real run at the limit; read the percentage once `account/read` cannot rewrite `config.toml` (from ask sfp94rvk) ^b4t7q2nw
+- [ ] A thread's new account takes effect at the next pause of its session: NOTREcode itself ends the live CLI process between two turns, only with no background task running. Until then the thread says "moves to <account> after this session". Today the live process keeps its account (`keeperIdOf` in agent-runtimes), so a pin silently does nothing: seen 26 December, pinned 10:29, still on the old account at 10:47. Asked in lead mail 27763426. Recorded, not started. ^h6v2t9mk
+- [ ] **NOT STARTED** Measure our own loop on a subscription: memory per agent, time to a follow-up answer, share of the prompt read from cache, against the Codex CLI on five equal tasks. ^07fawetg
+- [ ] **DEFERRED** Kimi Code and Qwen allow their subscription by API key in other programs (Qwen only with a person at the keyboard). Recorded, nothing built: add them when somebody has such a plan. ^abxr5zng
+- [x] OpenCode Go is told which program is calling: `user-agent: notrecode/<version>` beside the stable session id. Proof: `plugins/models/test/opencode-session.test.ts` against a fake server, red 0dbb501d86f3b27e (it received `node`), green d52c993efa4a21ab. The real address was not called. ^z08djcc5
+
+## The runs timer loop (2026-12-28)
+
+- [x] A due timer, deadline, lapsed or hung run is never held up by another run being driven. `timerLoop` waited for the whole drive of every run it woke; it now forks each wake and each deadline, and keeps a wait it is waking out of the next read. Proof: `plugins/runs/test/timer-loop.test.ts`. What was seen, how it works and the runs are below ^rtrtmr4k
+- [ ] Many helpers on one account retry in the same second. Read in `plugins/agent-loop/src/model-retry.ts`: a provider `retry-after` is used exactly (`wait = asked ?? backoff`) with no jitter, so helpers that hit the same account limit get the same due instant; the unasked backoff spreads only over 25% of the delay (attempt 1: 5–6.25 s), so several helpers still share a second. Not built: record only, from reading the code. ^rtwake4k
+
+**The timer loop, as seen and as built.** On the live server, waits due 05:42 and 05:44 all settled 05:45:46–05:46:05, those due 05:47 all settled 05:57:02, and those due 05:58 were still open at 06:14 except the ones released by hand. Cause: `timerLoop` awaited `wakeWait` → `kick` → the run’s drive for every due wait, and `timeOutParked` awaited `kick` too. The loop now forks each wake and deadline drive within its own scope; the 8-permit bound covers only recording the wake signal, so a drive cannot hold another timer back (drives are bounded by the 100 due waits read per tick and by the turn slots for agent turns). Waits being woken stay out of `nextDue` and `dueWaits`, so none fires twice or spins while its run waits for a turn slot; each finished wake publishes on `options.timers` after leaving `waking`, so a wait parked during the wake is read at once. In `wakeDue`, the wake signal write and the read after it sit together inside the span and the `catchCause`: a refused write is logged and the wait goes on the held recheck delay, and a refused read counts the wait as still open with a log line of its own, so neither turns the loop without a pause. Only a wait already due (`due_at` up to now) is marked so, as `dueWaits` did. Proof: `plugins/runs/test/timer-loop.test.ts` red in `ae8cc400a5b51b89` (2 tests, timer and deadline), in `598da2a4912a3e74` (nine busy runs with a tenth timer, and a second timer parked during the first wake), in `de9427f1dda0b4ea` (a refused wake signal write retried 1147 times over 100 yields) and in `3d4115ebdf95efe5` (a refused read after the wake: 997 reads over 100 yields); green in `e22865c157aeb857` with `waits.test.ts`, `timeouts.test.ts` and `short-command.test.ts` (4 files, 77 tests).
+
+### Earlier decisions
+
+- OW3. No felt length or image limit on a message — r19.13 (2026-12-05), VISION 10.128, `DECIDED` (owner ask)
+- OQ1. Server restart that interrupts nothing — VISION 7.20, `DECIDED` (owner, queue C)
+- OQ6. Daily-driver set: images to CLI agents, composer keeps model, orphan codex exec, Claude Code per-call approvals, stale thread list — this row (r51-daily not started), `DECIDED` (owner, queue C)

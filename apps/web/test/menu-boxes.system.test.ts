@@ -287,6 +287,20 @@ const effortsAreWhole = (page: Page, least: number) =>
       yield* clickOn(page, '#model-chip')
     } else yield* Effect.promise(() => page.locator(choice).hover())
     yield* seeAttached(page, '#picker-efforts [data-effort="persistent"]')
+    const text = yield* Effect.promise(() =>
+      page.locator(choice).evaluate(node => {
+        const name = node.querySelector('[data-part="model-name"]')
+        const description = node.querySelector('[data-part="model-description"]')
+        return {
+          name: name?.getBoundingClientRect().x,
+          description: description?.getBoundingClientRect().x,
+          cut: description === null || description.scrollWidth > description.clientWidth,
+        }
+      }),
+    )
+    assert.isDefined(text.description, 'the model says what it is for')
+    assert.strictEqual(text.description, text.name, 'the description starts under the name')
+    assert.isFalse(text.cut, 'the description is not cut')
     const buttons = yield* Effect.promise(() =>
       page.locator('#picker-efforts [data-effort]').evaluateAll(nodes =>
         nodes.map(node => {
@@ -629,7 +643,9 @@ describe('web: the boxes of menus checked in process', () => {
           yield* Effect.addFinalizer(() => Effect.ignore(fs.writeFileString(gate, '')))
           const hang = (name: string) => ({
             match: `Hang on ${name}`,
-            toolCalls: [{ id: `${name}-hang`, name: 'shell_run', params: { command: `while [ ! -e ${gate} ]; do sleep 0.05; done` } }],
+            toolCalls: [
+              { id: `${name}-hang`, name: 'shell_run', params: { command: `while [ ! -e ${gate} ] && [ -d ${path.dirname(gate)} ]; do sleep 0.05; done` } },
+            ],
           })
           const { open, invoke, pageErrors, paths } = yield* openSession(
             JSON.stringify([{ match: 'One', text: ['First answer.'] }, hang(desktop.name), hang(phone.name)]),
@@ -808,7 +824,14 @@ describe('web: the boxes of menus checked in process', () => {
             path.join(profileDir, 'models_cache.json'),
             JSON.stringify({
               fetched_at: new Date(yield* Clock.currentTimeMillis).toISOString(),
-              models: [{ slug: 'deep-model', visibility: 'list', supported_reasoning_levels: levels.map(effort => ({ effort })) }],
+              models: [
+                {
+                  slug: 'deep-model',
+                  description: 'For multi-step coding tasks',
+                  visibility: 'list',
+                  supported_reasoning_levels: levels.map(effort => ({ effort })),
+                },
+              ],
             }),
           )
           yield* effortsAreWhole(yield* open(desktop), 32)

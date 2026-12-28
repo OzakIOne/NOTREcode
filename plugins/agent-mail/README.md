@@ -63,6 +63,14 @@ records it in the thread the mail came from and marks that mail `answered`. The 
 named a reply address (`mail.reply`), whether it came through the remote loop or a plain `peers.call agents.send` (see
 [Peers](#peers)).
 
+An agent's message to another installation asks a person first, in the cases where a command asks (`asksAs` with
+`elsewhere: 'to'`), and the question shows the address. So an agent that answers a peer's mail passes the reply address as
+`to` beside `replyTo`: the text of the mail names it, and a send without it is refused with the address to add. The same
+holds for `run:<id>` of a turn that runs here in a peer's thread. A thread of a paired server (`thread:server:<name>/<id>`)
+is another installation's too. Mail within this installation, and an answer without `to` from a turn that runs in the peer's
+own thread, is not asked about; such a turn's answer that names another recipient or a reply address is refused.
+`messages.send`, `agent.run` and `agent.steer` on a thread of another installation follow the same rule.
+
 ## Read tracking without a live event
 
 1. **`wake: false`, a turn in another process, a restart.** The posted message's `seq` is stored; every step message an
@@ -158,40 +166,7 @@ by waking a turn, which an agent or person asked for.
 
 ## Tests
 
-`pnpm exec vitest run plugins/agent-mail plugins/federation/test/agent-mail.test.ts`:
-
-1. Two scripted agents: alpha asks beta (`agent:beta`), beta replies with `replyTo`; the question goes
-   queued → delivered → read → answered with ordered stamps, the reply is read through the steer event and wakes alpha,
-   who reports `beta answered: 4`; beta's inbox holds the question only.
-2. Loop guard: beta answering `4` every time is refused at hop 4 as a repeat of its own mail; two agents saying
-   something new each time go past `maxDepth: 4` to `maxPairDepth: 8` and hop 9 is refused (`loop: 9 hops between two
-   parties exceed 8`); a cycle alpha → beta → gamma → alpha stops past `maxDepth: 4` (`loop: 5 hops across 4 parties`).
-   Each fails without the pair and repeat rules (refused at 5, or at 7).
-3. Rate limit (third message refused, recorded), an unknown agent refused with a hint, the panel listed in
-   `ui.contributions`.
-4. Federation: alice on A messages B's shared agent; the loop runs on B over A's mailbox thread, the mail is read and
-   answered, B's answer is a reply message in alice's thread. A shared agent that answers with `agents_send { replyTo }`
-   from inside that loop has its reply **pushed back** to A: A records it `replyTo` the original, `depth: 2`, from the
-   peer agent's own key, in the mailbox thread, and the original becomes `answered` — with no second, synthesized answer
-   (fails before the push: the answer landed as a copy of the run's last text). A peer calls `agents.send` on B through
-   `peers.call`, B's turn reads it; after `orgs.create` on B the same send is refused `notAllowed` (failed before the fix:
-   federation's request context refused the delivery's `messages.send`).
-5. Reply address: `agents.send { via: 'peer' }` sends a shared agent's mail through a plain `peers.call agents.send`
-   carrying `reply: { thread, invitation, mail }`; the peer's loop answers in its own mailbox with
-   `agents_send { replyTo }`, pushes the answer back to A's mailbox thread, and A's mail becomes `answered` with the
-   answer as `replyTo` it (fails without the reply-address push: the answer never reaches A and the test times out).
-6. Reply address rules: a local send carrying `reply` is refused `notAllowed` with a hint (fails when the check is
-   removed); one mail takes three answers and the fourth is refused and recorded (fails without the cap); on the
-   receiving installation an invitation for another thread, or one that does not verify, is refused, and a carried
-   depth past `maxDepth` is refused `loop` (each fails when its check is removed).
-7. Read tracking: a `wake: false` message is `delivered` until a turn of the recipient runs, then `read` (fails with the
-   step check removed); a message to a person is `read` once its inbox item is marked read (fails with the tap removed).
-8. Budgets: alpha → beta → alpha is one `run`-window subject holding every model call (fails when the mail turn runs
-   under another correlation id).
-9. Web panel: [test/messages.effect.test.ts](test/messages.effect.test.ts) (rows and states, the box in the URL, a failed
-   read with Retry, two panels keep their own box).
-10. CLI: [apps/cli/test/agent-collab.test.ts](../../apps/cli/test/agent-collab.test.ts) (`NOTRECODE_SCREENSHOTS=1` records);
-    a two-installation `notre agents send --via peer` recording is listed in [plans/17](../../plans/17-verification-debt.md).
+`pnpm exec vitest run plugins/agent-mail plugins/federation/test/agent-mail.test.ts`
 
 ## Not built
 

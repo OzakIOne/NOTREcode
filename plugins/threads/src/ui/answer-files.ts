@@ -155,19 +155,34 @@ export const fileInput = Mount.makeStream('AnswerFileInput', { args: { id: Schem
 )
 /** The answer takes files itself, as the thread panel around it does for a message. */
 export const fileDrop: Html.DropTargetOptions = { accepts: ['Files'], dropEffect: 'copy' }
+const fileRows = css.class({ display: 'flex', flexDirection: 'column', minWidth: 0, gap: 1 })
 const fileArea = css.class({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, minWidth: 0 })
-export const filesView = <M>(h: Html.H<M>, draft: Draft, send: (action: typeof Action.Type) => M, style: string, busy: boolean, scope: string) => {
+export const filesView = <M>(
+  h: Html.H<M>,
+  draft: Draft,
+  send: (action: typeof Action.Type) => M,
+  style: string,
+  busy: boolean,
+  scope: string,
+  layout: 'standard' | 'compact' = 'standard',
+) => {
   const failed = draft.failed ?? []
   const arriving = draft.arriving ?? []
   const expanded = draft.previews?.[draft.expanded ?? -1]
   const filed = (draft.previews ?? []).length + arriving.length > 0
-  return h.div.class(fileArea).children(
+  return h.div.class(layout === 'compact' ? fileRows : fileArea).children(
     // Always there, so the button after it stays the same element, with its focus, when the first file comes.
     h.div.attr('hidden', filed ? undefined : '').children(
       filed &&
         AnswerTray(h, {
           key: `answer-files:${scope}`,
-          props: { scope, pending: draft.previews ?? [], arriving: arriving.map(file => ({ read: 0, file })), draft: draft.custom },
+          props: {
+            scope,
+            compact: layout === 'compact',
+            pending: draft.previews ?? [],
+            arriving: arriving.map(file => ({ read: 0, file })),
+            draft: draft.custom,
+          },
           onEmit: event =>
             send(
               Match.valueTags(event, {
@@ -179,12 +194,13 @@ export const filesView = <M>(h: Html.H<M>, draft: Draft, send: (action: typeof A
         }),
     ),
     expanded !== undefined && h.img.attr('src', expanded.dataUrl).attr('alt', expanded.name).attr('width', '100%'),
-    h.button
-      .attr('type', 'button')
-      .class(style)
-      .disabled(busy)
-      .on('click', send({ _tag: 'Pick' }))
-      .children('Attach files'),
+    layout === 'standard' &&
+      h.button
+        .attr('type', 'button')
+        .class(style)
+        .disabled(busy)
+        .on('click', send({ _tag: 'Pick' }))
+        .children('Attach files'),
     arriving.length > 0 && h.span.attr('role', 'status').children('Uploading… You can send when it is done.'),
     draft.notice && h.span.attr('role', 'alert').children(draft.notice),
     failed.length > 0 &&

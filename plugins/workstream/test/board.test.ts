@@ -106,6 +106,29 @@ const stageOf = (id: string) => {
 }
 
 describe('WorkstreamBoard', () => {
+  it('shows wrapped checklist items and keeps references in an existing description', () => {
+    const wrapped = parse(
+      'other.md',
+      [
+        '---',
+        'work: plan',
+        'id: pn000002',
+        'workstream: ws000001',
+        '---',
+        '- [ ] First ^aaaa0001',
+        '  See ^bbbb0002',
+        '- [x] Second',
+        '  More about ^aaaa0001.',
+        '  Last words ^bbbb0002',
+      ].join('\n'),
+    )
+    const { rows } = compute({ files: [workstream, wrapped] })
+    assert.deepStrictEqual(rows.map(row => [row.id, row.body]).sort(), [
+      ['aaaa0001', 'See ^bbbb0002'],
+      ['bbbb0002', 'More about ^aaaa0001.\nLast words'],
+    ])
+  })
+
   it('stages items from trailers on and off trunk, from threads, and from the author’s own IN FLIGHT', () => {
     assert.deepStrictEqual(['tm000001', 'tm000002', 'tm000003', 'tm000004', 'tm000005', 'tm000006', 'tm000007'].map(stageOf), [
       'landed/done',

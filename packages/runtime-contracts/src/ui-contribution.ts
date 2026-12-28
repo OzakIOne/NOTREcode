@@ -1076,6 +1076,8 @@ export const UiContribution = Schema.Union([
     icon: Schema.optionalKey(Schema.String),
     /** The row field naming the row's own icon (an agent's glyph), drawn when the page knows that name; else the label's initial. */
     iconField: Schema.optionalKey(FieldPath),
+    /** Which composer menus offer this source. Hiding suggestions leaves typed tokens and chips available. */
+    menus: Schema.optionalKey(Schema.Literals(['/', '@', 'both', 'off'])),
     /** Where its rows sit in a bare `@` list, lowest first. */
     rank: Schema.Number,
     /** How many rows a bare `@` shows (default 6); a typed prefix always shows 6. */

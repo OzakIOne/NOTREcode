@@ -2,6 +2,8 @@ import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Console, Effect, FileSystem, Path, Runtime, Schema, Stdio, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
+import { CutFirst } from './cut-first.ts'
+import { SystemDeferred } from './system-deferred.ts'
 import { SystemOwn } from './system-own.ts'
 import { SystemPlan } from './system-plan.ts'
 import { SystemProject } from './system-project.ts'
@@ -10,6 +12,8 @@ import { SystemReach } from './system-reach.ts'
 const usage = `node tooling/land-queue/system-plan-main.ts plan --book <tsv> --note <file> [--wall 300] [--reached-wall 180] [--gate-logs <folder>] [--lanes 4] [--max-file 120] [--unknown <s>] [--contention 1.4] [--always "<files>"] [--own "<files>"] [--base <commit>] [--prior "<files>"] [--floor <file>] [--untested <file>] [--deferred <file>] -- <system files>
 node tooling/land-queue/system-plan-main.ts order --book <tsv> [--within <s>] [--too-long <file>] -- <system files>
 node tooling/land-queue/system-plan-main.ts projects -- <system files>
+node tooling/land-queue/system-plan-main.ts kinds
+node tooling/land-queue/system-plan-main.ts prices --book <tsv> --results <vitest results json> -- <test files>
 node tooling/land-queue/system-plan-main.ts reached --base <commit> [--note <file>]
 node tooling/land-queue/system-plan-main.ts record --book <tsv> --results <vitest json> --root <checkout>
 
@@ -22,6 +26,8 @@ plan    prints the files the gate's system step runs, one per line, and writes t
 order   prints the files shortest first by the book, one per line. With --within, a file whose recorded time is longer goes
         to --too-long instead, one <file><TAB><seconds> line each
 projects  prints <vitest project><TAB><file> for each file, as the checkout in the working directory sorts them
+kinds     prints the deferred kinds in the order the after-push runner keeps, one line
+prices    prints <file><TAB><seconds><TAB>recorded|assumed for each named file: its recorded test seconds, or the fallback
 reached  prints the system files that lead to what changed since --base without having changed (system-reach.ts), and on
         stderr each change too many of them lead to, then each file left out for that; --note gets the verdict's clause
 record  folds a system step's vitest JSON report into the book`
@@ -104,7 +110,31 @@ const program = Effect.gen(function* () {
   }
   if (command === 'projects') {
     const quarantined = yield* SystemProject.quarantined
-    for (const file of rest) yield* Console.log(`${SystemProject.of(file, quarantined)}\t${file}`)
+    for (const file of rest) {
+      const project = SystemProject.deferred(file, quarantined)
+      yield* Console.log(`${project}\t${file}`)
+    }
+    return
+  }
+  if (command === 'kinds') {
+    yield* Console.log(SystemDeferred.kinds.join(' '))
+    return
+  }
+  if (command === 'prices') {
+    const bookPath = flags.get('--book') ?? ''
+    const resultsPath = flags.get('--results') ?? ''
+    const bookText = bookPath === '' ? '' : yield* fs.readFileString(bookPath).pipe(Effect.orElseSucceed(() => ''))
+    const resultsText = resultsPath === '' ? '' : yield* fs.readFileString(resultsPath).pipe(Effect.orElseSucceed(() => ''))
+    const systemDurations = SystemPlan.readDurations(bookText)
+    const unitSeconds = CutFirst.unitSeconds(resultsText)
+    const unknownUnit = number('--unknown-unit', 4)
+    const unknownSystem = Math.ceil(SystemPlan.unknownPrice(systemDurations))
+    for (const file of rest.filter(name => name !== '')) {
+      const systemFile = file.endsWith('.system.test.ts') || SystemProject.outsideUnit(file)
+      const recorded = systemFile ? SystemPlan.price(systemDurations.get(file)) : unitSeconds.get(file)
+      const seconds = Math.ceil(recorded ?? (systemFile ? unknownSystem : unknownUnit))
+      yield* Console.log(`${file}\t${String(seconds)}\t${recorded === undefined ? 'assumed' : 'recorded'}`)
+    }
     return
   }
   if (command === 'reached') {

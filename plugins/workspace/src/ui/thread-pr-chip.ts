@@ -33,6 +33,7 @@ export class Load extends Command.Service<Load>()('workspace-thread-pr-chip/Load
       const client = yield* KernelClient
       const thread = (yield* IslandParams).threadId ?? ''
 
+      // Asks `workspaces.changes` at once, without waiting for `workspaces.status`: waiting added about half a second on a 150 ms round-trip line; a thread without a workspace costs one refused call.
       return () =>
         thread === ''
           ? Effect.succeed(Message.Loaded({ pr: null }))

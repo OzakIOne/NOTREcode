@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Option, Schema } from 'effect'
 import type { ExternalEvent } from '@notrecode/agent-runtime-contracts/events'
-import { vibeDefaultModel, vibeProtocol } from '../src/index.ts'
+import { McpGatewayServers, vibeDefaultModel, vibeProtocol } from '../src/index.ts'
 
 /**
  * Recorded line shapes: Vibe 3.x `--output streaming` writes one completed history entry per line
@@ -16,6 +16,28 @@ const eventsOf = (line: typeof Schema.Json.Type) => {
 const failureTextOf = (events: ReadonlyArray<ExternalEvent>) => events.flatMap(event => (event._tag === 'Failure' ? [event.message] : [])).join('')
 
 describe('vibe --output streaming', () => {
+  it('supplies the mail gateway with the identity of each Vibe turn, even on a profile without MCP settings', () => {
+    const server = McpGatewayServers.for({ home: '/scratch/home', host: { execPath: '/scratch/a path/notre', script: undefined } })
+    assert.include(server.args, 'agents.send')
+    for (const threadId of ['first', 'second']) {
+      const turn = McpGatewayServers.forTurn(server, { threadId, agent: 'vibe', runId: `run-${threadId}` })
+      const environment = vibeProtocol.gatewayEnvironment?.(turn)
+      assert.strictEqual(
+        environment?.['VIBE_MCP_SERVERS'],
+        JSON.stringify([
+          {
+            name: server.name,
+            transport: 'stdio',
+            command: [server.command],
+            args: server.args,
+            env: { NOTRECODE_HOME: '/scratch/home', NOTRE_THREAD_ID: threadId, NOTRE_AGENT_ID: 'agent:vibe', NOTRE_RUN_ID: `run-${threadId}` },
+            startup_timeout_sec: 60,
+          },
+        ]),
+      )
+    }
+  })
+
   it('turns an assistant message entry into its text blocks', () => {
     const assistantText = (value: string) => ({
       type: 'message',

@@ -63,7 +63,7 @@ export const ModelMessage = Schema.Union([UserMessage, AssistantMessage, ToolMes
 export type ModelMessage = typeof ModelMessage.Type
 
 /** A tool the model may call. Parameters cross as JSON Schema, so any operation's input schema can be offered. */
-export const ToolSpec = Schema.Struct({
+export const ToolSpec = /* @__PURE__ */ Schema.Struct({
   name: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]{1,64}$/)),
   description: Schema.optionalKey(Schema.String),
   parameters: Schema.Record(Schema.String, Schema.Json),
@@ -90,7 +90,7 @@ export type Account = typeof Account.Type
  * (`prompt_cache_key`) and `ttl` as a retention (`prompt_cache_retention`) where they accept one. Omitted: no
  * breakpoints, the provider's automatic caching only.
  */
-export const PromptCache = Schema.Struct({
+export const PromptCache = /* @__PURE__ */ Schema.Struct({
   /** Anthropic breakpoint lifetime. `1h` costs 2× base input per write instead of 1.25×; worth it only for long pauses. */
   ttl: Schema.optionalKey(Schema.Literals(['5m', '1h'])),
   /** Stable per conversation (a thread id): requests with one key are routed to the same cache. */
@@ -99,13 +99,13 @@ export const PromptCache = Schema.Struct({
 export type PromptCache = typeof PromptCache.Type
 
 /** One way to reach a model: its id and who pays for it (`notre accounts list`). */
-export const ModelRoute = Schema.Struct({
+export const ModelRoute = /* @__PURE__ */ Schema.Struct({
   model: ModelId,
   account: Schema.optionalKey(AccountChoice),
 })
 export type ModelRoute = typeof ModelRoute.Type
 
-export const ModelRequest = Schema.Struct({
+export const ModelRequest = /* @__PURE__ */ Schema.Struct({
   model: ModelId,
   /** Pins the account that pays (an id `models.account` knows). Omitted: `models.account` picks one for the provider. */
   account: Schema.optionalKey(Schema.String),
@@ -128,7 +128,7 @@ export const ModelRequest = Schema.Struct({
 })
 export type ModelRequest = typeof ModelRequest.Type
 
-export const TokenUsage = Schema.Struct({
+export const TokenUsage = /* @__PURE__ */ Schema.Struct({
   /** Every prompt token, cached or not: uncached + `cachedTokens` + `cacheWriteTokens` when the provider reports all three. */
   inputTokens: Count,
   /** The share of `inputTokens` served from the provider's prompt cache. */
@@ -141,13 +141,13 @@ export const TokenUsage = Schema.Struct({
 })
 export type TokenUsage = typeof TokenUsage.Type
 
-export const FinishReason = Schema.Literals(['stop', 'length', 'tool-calls', 'content-filter', 'error', 'other'])
+export const FinishReason = /* @__PURE__ */ Schema.Literals(['stop', 'length', 'tool-calls', 'content-filter', 'error', 'other'])
 export type FinishReason = typeof FinishReason.Type
 
-export const TextDelta = Schema.TaggedStruct('TextDelta', { delta: Schema.String })
-export const ReasoningDelta = Schema.TaggedStruct('ReasoningDelta', { delta: Schema.String })
-export const ToolCall = Schema.TaggedStruct('ToolCall', { id: Schema.String, name: Schema.String, params: Schema.Json })
-export const Finish = Schema.TaggedStruct('Finish', {
+export const TextDelta = /* @__PURE__ */ Schema.TaggedStruct('TextDelta', { delta: Schema.String })
+export const ReasoningDelta = /* @__PURE__ */ Schema.TaggedStruct('ReasoningDelta', { delta: Schema.String })
+export const ToolCall = /* @__PURE__ */ Schema.TaggedStruct('ToolCall', { id: Schema.String, name: Schema.String, params: Schema.Json })
+export const Finish = /* @__PURE__ */ Schema.TaggedStruct('Finish', {
   reason: FinishReason,
   /** The model that answered, which differs from the requested one after a fallback. */
   model: Schema.String,
@@ -165,7 +165,7 @@ export const Finish = Schema.TaggedStruct('Finish', {
 })
 export type Finish = typeof Finish.Type
 
-export const ModelPart = Schema.Union([TextDelta, ReasoningDelta, ToolCall, Finish])
+export const ModelPart = /* @__PURE__ */ Schema.Union([TextDelta, ReasoningDelta, ToolCall, Finish])
 export type ModelPart = typeof ModelPart.Type
 
 export const ModelErrorReason = Schema.Literals([
@@ -242,8 +242,16 @@ export interface RouteAttemptSink {
  * The sink a caller opts into by providing it around a `models.invoke` call. A `Context.Reference` because the wrappers
  * read it on the stream's fast path: without one they skip every hook instead of running it against an empty sink.
  */
-export const ModelRouteAudit = Context.Reference<RouteAttemptSink | undefined>('notrecode/models/ModelRouteAudit', {
+export const ModelRouteAudit = /* @__PURE__ */ Context.Reference<RouteAttemptSink | undefined>('notrecode/models/ModelRouteAudit', {
   defaultValue: () => undefined,
+})
+
+/**
+ * True: one attempted model call only. `fallback` runs no configured chain and no second attempt, and `retry` schedules
+ * nothing; a refusal or rate limit reaches the caller as it came. A caller asking once (`thread-titles`) provides it.
+ */
+export const ModelOneAttempt = /* @__PURE__ */ Context.Reference<boolean>('notrecode/models/ModelOneAttempt', {
+  defaultValue: () => false,
 })
 
 /**
@@ -278,14 +286,15 @@ export const Price = Schema.Struct({
 export type Price = typeof Price.Type
 
 /** What one call may take and give back; the model catalog knows it, a hand-written provider catalog usually does not. */
-export const ModelLimits = Schema.Struct({
+export const ModelLimits = /* @__PURE__ */ Schema.Struct({
   contextWindow: PositiveCount,
   /** `null` when the catalog lists no output limit for the model. */
   maxOutputTokens: Schema.NullOr(PositiveCount),
 })
 export type ModelLimits = typeof ModelLimits.Type
 
-export const ModelInfo = Schema.Struct({
+export const ModelInfo = /* @__PURE__ */ Schema.Struct({
+  description: Schema.optionalKey(Schema.String),
   id: Schema.String,
   provider: Schema.String,
   /** True when an account for the provider is configured, so the model can be called. */
@@ -360,7 +369,7 @@ export const modelsAccount = defineOperation({
 export const fallbackProviders = ['scripted', 'offline'] as const
 
 /** One thing a new thread can start with, as a picker lists it: a subscription agent (its CLI's own model) or a model id. */
-const StartChoice = Schema.Struct({
+const StartChoice = /* @__PURE__ */ Schema.Struct({
   /** An agent id (`claude-code`: its CLI picks the model) or a model id (`mistral/ministral-8b-latest`: the native loop). */
   id: Schema.String,
   /** `Claude Code`, `mistral/ministral-8b-latest`. */
@@ -369,7 +378,7 @@ const StartChoice = Schema.Struct({
   pitch: Schema.String,
 })
 
-export const ModelRecommendation = Schema.Struct({
+export const ModelRecommendation = /* @__PURE__ */ Schema.Struct({
   /** The cheapest available model, else a loaded test fallback (scripted, offline); `null` when nothing can answer. */
   recommended: Schema.NullOr(Schema.String),
   /** `recommended` first, then the other available models cheapest first, then the fallbacks: what a picker offers. */
@@ -459,7 +468,7 @@ export class CatalogRefreshFailed extends Schema.TaggedError<CatalogRefreshFaile
   hint: Schema.String,
 }) {}
 
-export const CatalogRefresh = Schema.Struct({
+export const CatalogRefresh = /* @__PURE__ */ Schema.Struct({
   /** Models the fetched document listed for the known providers. */
   models: Count,
   /** Model entries the document carried that this catalog cannot read. */

@@ -62,7 +62,12 @@ const scratchHome = Effect.gen(function* () {
       {
         match: 'across the restart',
         text: ['Waiting for the gate.'],
-        toolCalls: [{ name: 'shell_run', params: { command: `touch ${started}; while [ ! -e ${gate} ]; do sleep 0.05; done; echo gate-open` } }],
+        toolCalls: [
+          {
+            name: 'shell_run',
+            params: { command: `touch ${started}; while [ ! -e ${gate} ] && [ -d ${path.dirname(gate)} ]; do sleep 0.05; done; echo gate-open` },
+          },
+        ],
       },
       { match: 'across the restart', text: ['Finished after the handoff.'] },
     ]),

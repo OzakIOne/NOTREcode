@@ -8,7 +8,8 @@ import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { Effect, FileSystem, Path, Ref, Schema } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { memoryList, memoryPin, memoryPurify } from '../src/contracts.ts'
+import { decideAsk, decidePlugin, decideStats } from '../../decide/src/index.ts'
+import { memoryApply, memoryDismiss, memoryList, memoryPin, memoryPurify } from '../src/contracts.ts'
 import { memoryPlugin } from '../src/index.ts'
 import { addNote, alice, database } from './harness.ts'
 
@@ -99,6 +100,46 @@ const makeRepository = Effect.gen(function* () {
 const storedTexts = (kernel: KernelShape) => Effect.map(kernel.invoke(memoryList, {}), notes => new Map(notes.map(note => [note.id, note.text] as const)))
 
 describe('memory.purify model pass', () => {
+  it.live('links only the person’s applied and dismissed items to their own judge answers, once', () =>
+    Effect.gen(function* () {
+      const root = yield* makeRepository
+      const judge = definePlugin({
+        id: 'archive-judge',
+        version: '0.0.0',
+        setup: Effect.succeed([
+          contribute(decideAsk).impl({
+            name: 'archive',
+            overrides: ['decide/judge-turn'],
+            run: () => Effect.succeed({ verdict: 'fail' as const, reason: 'Obsolete', decidedBy: 'archive-judge/archive', model: null, costMicros: 0 }),
+          }),
+        ]),
+      })
+      const kernel = yield* makeKernel([memoryPlugin({ search: 'like', purifyModel: 'decide', purifyMaxBytes: 10000 }), decidePlugin(), judge])
+      const as = alice(root)
+      for (const text of ['Ship on Mondays.', 'Use the old release process.', 'Publish from a laptop.', 'Run src/gone.ts.']) {
+        yield* addNote(kernel, { scope: 'personal', kind: 'feedback', text }, as)
+      }
+      const { proposal } = yield* kernel.invoke(memoryPurify, {}).pipe(withInvocation(as))
+      if (proposal === null) return assert.fail('expected a proposal')
+      const judged = proposal.items.filter(item => item.reason.startsWith('Model judge: '))
+      const [first, second, third] = judged
+      if (!first || !second || !third) return assert.fail('expected three judge suggestions')
+      const stats = kernel.invoke(decideStats, { from: 0, until: Number.MAX_SAFE_INTEGER }).pipe(
+        withInvocation(as),
+        Effect.map(report => report.rows[0]),
+      )
+      const pick = (id: string) => ({ proposal: proposal.id, items: [id] })
+      yield* kernel.invoke(memoryApply, { proposal: proposal.id }).pipe(withInvocation(as))
+      assert.isNull((yield* stats)?.overruled)
+      yield* kernel.invoke(memoryApply, pick(second.id)).pipe(withInvocation(as))
+      assert.deepInclude(yield* stats, { asked: 3, reviewed: 1, overruled: 0 })
+      yield* kernel.invoke(memoryDismiss, pick(third.id)).pipe(withInvocation({ ...as, participant: { kind: 'agent', id: 'helper' } }))
+      yield* kernel.invoke(memoryDismiss, { proposal: proposal.id }).pipe(withInvocation(as))
+      yield* kernel.invoke(memoryDismiss, pick(first.id)).pipe(withInvocation(as))
+      assert.deepInclude(yield* stats, { asked: 3, reviewed: 2, overruled: 1 })
+    }).pipe(Effect.scoped, Effect.provide(database), Effect.provide(NodeServices.layer)),
+  )
+
   it.live('preview counts the residue notes and redacted bytes, and no secret reaches the judge', () =>
     Effect.gen(function* () {
       const root = yield* makeRepository

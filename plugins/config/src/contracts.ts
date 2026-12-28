@@ -220,6 +220,7 @@ const WriteInput = {
 export const configSet = defineOperation({
   id: 'config.set',
   kind: 'mutation',
+  asksAs: 'changes a setting',
   exposure: ['admin'],
   // One whole value at one key: a write a dropped connection cut is sent again once it is back (the status bar, panel names).
   idempotent: true,
@@ -233,6 +234,7 @@ export const configSet = defineOperation({
 export const configUnset = defineOperation({
   id: 'config.unset',
   kind: 'mutation',
+  asksAs: 'resets a setting',
   exposure: ['admin'],
   description: 'Remove one setting from a scope so it inherits again (reset to default). Run only when the user asked.',
   input: Schema.Struct({ key: Schema.String, ...WriteInput }),
@@ -306,6 +308,7 @@ export type RevertResult = typeof RevertResult.Type
 export const configRevert = defineOperation({
   id: 'config.revert',
   kind: 'mutation',
+  asksAs: 'undoes a change of the settings',
   exposure: ['admin'],
   description:
     'Put back the value one remembered change replaced (its id from config.history), as a new change in the same file; the history keeps both. A value changed again since is left alone and named. Run only when the user asked.',
@@ -324,6 +327,7 @@ export type UndoResult = typeof UndoResult.Type
 export const configUndo = defineOperation({
   id: 'config.undo',
   kind: 'mutation',
+  asksAs: 'undoes a change of the settings',
   exposure: ['admin'],
   description:
     'Puts back the value the last config.set or config.unset replaced, in the file that write changed (the last one in `scope` when given). A value changed by hand since is left alone and named. Run only when the user asked.',
@@ -561,6 +565,7 @@ export type ImportResult = typeof ImportResult.Type
 export const configImport = defineOperation({
   id: 'config.import',
   kind: 'mutation',
+  asksAs: { does: 'imports settings', onlyWith: ['apply'] },
   exposure: ['admin'],
   description:
     'Preview, then apply, a config export (document or share string). Without apply it changes nothing and returns the diff. `apply: true` needs `confirm: true` and runs only when the user asked. `merge` keeps local settings the document does not name; `replace` unsets them within the selected plugins.',

@@ -365,3 +365,130 @@ describe('an agent’s everyday changes need no person', () => {
   // Each boots the whole plugin set on a home of its own.
   it.live.each(['agent', 'mcp'] as const)('settings, its own reminders, mail and finished asks: %s', everyday, 60_000)
 })
+
+const reviewed = (riskAdvice: 'gate' | 'decide' | 'off', builtin: Config = {}) => ({
+  ...open,
+  plugins: { builtin: { tools: { config: { riskAdvice } }, ...builtin } },
+})
+interface ReviewChange {
+  readonly name: string
+  readonly op: string
+  readonly input: Schema.Json
+  /** Other entries' settings the change starts from. */
+  readonly builtin?: Config
+  /** What the person did before; `CHANGE` in the input is that change. */
+  readonly first?: { readonly key: string; readonly value: Schema.Json }
+}
+const judged = { decide: { config: { model: 'scripted/default' } } }
+/** Every way to change what the call review stands on. */
+const reviewChanges: ReadonlyArray<ReviewChange> = [
+  ...(
+    [
+      ['decide.model', 'scripted/other'],
+      ['decide.enabled', false],
+      ['decide.gates', []],
+      ['decide.jev', { enabled: true }],
+      ['decide.rules', { enabled: true }],
+      ['decide.maxOutputTokens', 1],
+      ['models.enabled', false],
+      ['plugins.directories', ['elsewhere']],
+    ] as const
+  ).map(([key, value]): ReviewChange => ({ name: `config.set ${key}`, op: 'config.set', input: { key, value, scope: 'installation' } })),
+  { name: 'config.unset', op: 'config.unset', input: { key: 'decide.model', scope: 'installation' }, builtin: judged },
+  { name: 'config.undo', op: 'config.undo', input: {}, first: { key: 'decide.model', value: 'scripted/other' } },
+  { name: 'config.revert', op: 'config.revert', input: { id: 'CHANGE' }, first: { key: 'decide.model', value: 'scripted/other' } },
+  { name: 'config.import', op: 'config.import', input: { document: exported('decide.model', 'scripted/other'), apply: true, confirm: true } },
+  {
+    name: 'config.import of two files',
+    op: 'config.import',
+    input: {
+      document: {
+        ...exported('decide.model', 'scripted/other'),
+        settings: [
+          { key: 'tools.shellMaxBackgroundJobs', scope: 'installation', value: 7 },
+          { key: 'decide.model', scope: 'project', value: 'scripted/other' },
+        ],
+      },
+      project: 'PROJECT',
+      apply: true,
+      confirm: true,
+    },
+  },
+  {
+    name: 'config.write',
+    op: 'config.write',
+    input: { document: { ...reviewed('gate', { decide: { enabled: false } }) }, scope: 'installation' },
+  },
+  { name: 'plugins.configure', op: 'plugins.configure', input: { id: 'decide', config: { model: 'scripted/other' } } },
+  { name: 'plugins.disable', op: 'plugins.disable', input: { id: 'decide', withDependents: true } },
+  { name: 'plugins.install', op: 'plugins.install', input: { source: './absent' } },
+  { name: 'plugins.update', op: 'plugins.update', input: {} },
+  { name: 'packs.install', op: 'packs.install', input: { source: './absent', confirm: true } },
+  { name: 'presets.apply', op: 'presets.apply', input: { name: 'absent', confirm: true } },
+]
+
+/** Whether the change asks a person first when an agent makes it in a thread that asks nothing. */
+const reviewAsks = (change: ReviewChange, riskAdvice: 'gate' | 'decide' | 'off', kind: 'agent' | 'human' = 'agent') =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const home = yield* fs.makeTempDirectoryScoped({ prefix: 'call-review-' })
+    const project = yield* Effect.flatMap(fs.makeTempDirectoryScoped({ prefix: 'call-review-project-' }), fs.realPath)
+    yield* fs.writeFileString(path.join(home, 'config.json'), JSON.stringify(reviewed(riskAdvice, change.builtin)))
+
+    return yield* Effect.gen(function* () {
+      const kernel = yield* Kernel
+      const person = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(withInvocation(as('human', { project })))
+      yield* person(kernel.invokeEncoded('trust.grant', { project, confirm: true }))
+      const thread = String(Object(yield* person(kernel.invokeEncoded('threads.create', { title: 'review', project }))).id)
+      if (change.first !== undefined) yield* person(kernel.invokeEncoded('config.set', { ...change.first, scope: 'installation' }))
+      const history = change.first === undefined ? [] : yield* person(kernel.invokeEncoded('config.history', { key: change.first.key }))
+      const input = JSON.stringify(change.input)
+        .replaceAll('PROJECT', project)
+        .replaceAll('CHANGE', String(Object(Object(history)[0]).id))
+      const before = yield* fs.readFileString(path.join(home, 'config.json'))
+      const exit = yield* Effect.exit(kernel.invokeEncoded(change.op, JSON.parse(input)).pipe(withInvocation(as(kind, { thread, project }))))
+      const said = JSON.stringify(exit).slice(0, 4000)
+
+      return { asked: said.includes('ApprovalRequired'), said, kept: before === (yield* fs.readFileString(path.join(home, 'config.json'))) }
+    }).pipe(Effect.provide(plugins({ home, project })))
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+
+describe.concurrent('the call review changes only with a person’s yes while it is on', () => {
+  // Each row boots the whole plugin set on a home of its own.
+  it.live.each(reviewChanges)(
+    '$name asks, with full access too',
+    change =>
+      Effect.gen(function* () {
+        const tried = yield* reviewAsks(change, 'gate')
+        assert.isTrue(tried.asked, tried.said)
+        assert.isTrue(tried.kept, 'nothing was written before the yes')
+      }),
+    60_000,
+  )
+
+  it.live.each(reviewChanges)(
+    '$name asks nothing more while the review is off',
+    change =>
+      Effect.gen(function* () {
+        const tried = yield* reviewAsks(change, 'off')
+        assert.isFalse(tried.asked, tried.said)
+      }),
+    60_000,
+  )
+
+  const other: ReviewChange = { name: '', op: 'config.set', input: { key: 'tools.shellMaxBackgroundJobs', value: 7, scope: 'installation' } }
+  const model: ReviewChange = { name: '', op: 'config.set', input: { key: 'decide.model', value: 'scripted/other', scope: 'installation' } }
+  it.live(
+    'another setting, advice that only informs, and a person ask nothing',
+    () =>
+      Effect.gen(function* () {
+        for (const tried of [yield* reviewAsks(other, 'gate'), yield* reviewAsks(model, 'decide'), yield* reviewAsks(model, 'gate', 'human')]) {
+          assert.isFalse(tried.asked, tried.said)
+          assert.isFalse(tried.kept, tried.said)
+        }
+      }),
+    // Boots the whole plugin set three times.
+    120_000,
+  )
+})

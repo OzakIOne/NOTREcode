@@ -7,7 +7,14 @@ Media finds its pictures by reading a thread's messages. It keeps what it found 
 node verification/bench/media-reads/reads.ts [--messages 70000]
 ```
 
-## Numbers
+## First page
+
+A scratch thread with 10,000 text messages followed by a picture took 10,001 rows to show the picture before the
+change (fleet run `c0f65182b721e476`). The first page now takes 50 rows, the next page takes another 50 and
+reopening takes zero (`ce7663c230ffb8e5`, `plugins/artifacts/test/media.test.ts`). The benchmark records
+`firstRows` and follows every cursor to measure a complete read separately.
+
+## Previous reader
 
 A scratch database on emi (a shared fleet host with other work on it), one run, 2026-12-26. One message in fifty names a
 picture, one in eight carries 2 KB. The panel asks again 250 ms after an answer that is not the whole thread yet; those

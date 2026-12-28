@@ -157,7 +157,11 @@ describe('web: a queued steer says what it waits for', () => {
               {
                 match: `Long on ${viewport.name}`,
                 toolCalls: [
-                  { id: `${viewport.name}-command`, name: 'shell_run', params: { command: `while [ ! -e ${gate(viewport)} ]; do sleep 0.05; done` } },
+                  {
+                    id: `${viewport.name}-command`,
+                    name: 'shell_run',
+                    params: { command: `while [ ! -e ${gate(viewport)} ] && [ -d ${gates} ]; do sleep 0.05; done` },
+                  },
                 ],
               },
               { match: `Long on ${viewport.name}`, text: ['The command finished.'] },

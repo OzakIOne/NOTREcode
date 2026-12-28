@@ -175,6 +175,13 @@ export const defaultSources: ReadonlyArray<Source> = [
     packageDirs: [],
   },
   {
+    id: 'diri',
+    name: 'Diri',
+    cohort: workbenches,
+    repo: 'https://github.com/cristicretu/diri.git',
+    feeds: ['https://github.com/cristicretu/diri/releases.atom'],
+  },
+  {
     id: 'paseo',
     name: 'Paseo',
     cohort: workbenches,

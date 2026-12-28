@@ -29,6 +29,8 @@ priv const TAKEN: i32 = 17
 priv const SAME_BYTES: u64 = 96
 /// From this much text on that is only in memory, the thread is told again each time it doubled.
 priv const TELL_AGAIN: u64 = 33554432
+/// macOS's call that waits for the disk itself.
+priv const F_FULLFSYNC: i32 = 51
 priv const START_SLACK_S: i64 = 2
 priv const STDERR_LINES: u64 = 20
 
@@ -77,6 +79,7 @@ priv extern service Sys {
     fn read(fd: i32, mut buf: [u8]) -> i64 fails { std.os.Errno } = "read";
     fn pread(fd: i32, mut buf: [u8], offset: i64) -> i64 fails { std.os.Errno } = "pread";
     fn write(fd: i32, buf: [u8]) -> i64 fails { std.os.Errno } = "write";
+    fn fsync(fd: i32) -> i32 = "fsync";
     fn fcntl(fd: i32, cmd: i32, ...arg: i32) -> i32 = "fcntl";
     fn access(@ptr path: [u8], mode: i32) -> i32 = "access";
     fn mkdir(@ptr path: [u8], mode: u32) -> i32 = "mkdir";
@@ -143,6 +146,13 @@ priv struct Spec {
 priv struct Ask {
     priv id: str,
     priv seq: u64,
+}
+
+/// The earliest line a run started reading after, and whether the spool still lacks it.
+priv struct Reader {
+    priv id: str,
+    priv after: u64,
+    priv owed: bool,
 }
 
 /// Bytes cut into lines at `\n`, `\r\n` or a lone `\r`, whatever pieces they arrive in.
@@ -273,6 +283,13 @@ priv struct Keeper {
     priv opened: bool,
     priv ack_owed: bool,
     priv exit_owed: bool,
+    /// The CLI's end is noted, and whether the session had nothing left to do then.
+    priv exit_noted: bool,
+    priv settled: bool,
+    priv readers: Vec<Reader>,
+    /// A reader went on before its start was on disk, for good: no line of this open session may ever be cut.
+    priv unrecorded: bool,
+    priv unrecorded_owed: bool,
     /// The system's error for the last write to the spool; 0 while they succeed.
     priv refusal: i32,
     priv retry_at: u64,
@@ -631,8 +648,8 @@ priv fn read_session(c: std.json.Cursor) -> Option<Session> fails { std.json.Bad
 }
 
 /// The version of the launch data, frames, spool and record this helper speaks: `keeperProtocol` in ../src/keeper/wire.ts.
-/// Keeps and deletes a session's lines as the built-in keeper with this fingerprint does (`test/keeper-wire.test.ts`): be7d236f3d434e09
-priv const PROTOCOL: i64 = 3
+/// Keeps and deletes a session's lines as the built-in keeper with this fingerprint does (`test/keeper-wire.test.ts`): 53ebb55609510688
+priv const PROTOCOL: i64 = 5
 
 priv fn is_spec_field(name: str) -> bool {
     match name {
@@ -912,10 +929,30 @@ priv fn in_memory(k: Keeper, index: u64) -> Option<u64> {
     if index < k.written { .None } else { .Some(index - k.held_from) }
 }
 
-/// Writes what the spool lacks, in order: whose it is, the lines, how far a server read, and how the CLI ended. A line
-/// leaves memory only once it is written. False when the system refused a write.
+/// The session a line names, when it is the one in which the CLI does so. `entry` is the line's spool entry.
+priv fn identity_of(entry: [u8]) -> Option<str> {
+    if std.bytes.find(entry, 0, entry.len(), b"session_id") >= entry.len() { return .None }
+    if std.bytes.find(entry, 0, entry.len(), b"init") >= entry.len() { return .None }
+    let .Some(printed) = text_of(std.json.Cursor.new(entry), "text") else { return .None }
+    let text: std.bytes.Bytes = mended(std.bytes.of_str(printed))
+    let line: [u8] = text.view_of()
+    if !is_whole_json(line) { return .None }
+    let c: std.json.Cursor = std.json.Cursor.new(line)
+    if !((text_of(c, "type") ?? "") == "system") || !((text_of(c, "subtype") ?? "") == "init") { return .None }
+    text_of(c, "session_id")
+}
+
+priv fn owes_reader(k: Keeper) -> bool {
+    for i in 0..k.readers.len() {
+        if k.readers[i].owed { return true }
+    }
+    false
+}
+
+/// Writes what the spool lacks, in order: whose it is, the lines, where runs started reading, how far a server read, and
+/// how the CLI ended. A line leaves memory only once it is written. False when the system refused a write.
 priv fn flush(mut k: Keeper) -> bool needs { Sys } {
-    let owes: bool = k.written < k.lines.len() || k.ack_owed || k.exit_owed
+    let owes: bool = k.written < k.lines.len() || owes_reader(k) || k.unrecorded_owed || k.ack_owed || k.exit_owed
     if owes && k.spool >= 0 && !spool_stands(k) {
         if !put_back(mut k) { return false }
     }
@@ -930,6 +967,12 @@ priv fn flush(mut k: Keeper) -> bool needs { Sys } {
         let index: u64 = k.written - k.held_from
         reset(mut k.scratch)
         k.scratch.push_bytes(k.held[index])
+        // In one write with its line, after it: the line's own place and length stay what they are.
+        if identity_of(k.held[index]) is .Some(session) {
+            k.scratch.push_bytes(b"{\"_tag\":\"Identity\",\"sessionId\":")
+            push_json(mut k.scratch, session)
+            k.scratch.push_str(",\"seq\":${k.written + 1}}\n")
+        }
         let .Some(at) = append_spool(mut k) else { return false }
         k.lines[k.written].at = at
         k.unwritten -= k.lines[k.written].len
@@ -937,6 +980,23 @@ priv fn flush(mut k: Keeper) -> bool needs { Sys } {
         k.written += 1
     }
     k.held = []
+    for i in 0..k.readers.len() {
+        if !k.readers[i].owed { continue }
+        let entry: std.bytes.Bytes = std.bytes.Bytes.new()
+        entry.push_bytes(b"{\"_tag\":\"Reader\",\"id\":")
+        push_json(mut entry, k.readers[i].id)
+        entry.push_str(",\"after\":${k.readers[i].after}}\n")
+        reset(mut k.scratch)
+        k.scratch.push_bytes(entry.view_of())
+        if append_spool(mut k) is .None { return false }
+        k.readers[i].owed = false
+    }
+    if k.unrecorded_owed {
+        reset(mut k.scratch)
+        k.scratch.push_bytes(b"{\"_tag\":\"Unrecorded\"}\n")
+        if append_spool(mut k) is .None { return false }
+        k.unrecorded_owed = false
+    }
     if k.ack_owed {
         reset(mut k.scratch)
         k.scratch.push_str("{\"_tag\":\"Ack\",\"seq\":${k.acked}}\n")
@@ -947,6 +1007,7 @@ priv fn flush(mut k: Keeper) -> bool needs { Sys } {
         reset(mut k.scratch)
         k.scratch.push_bytes(b"{\"_tag\":\"Exit\",")
         let entry: std.bytes.Bytes = std.bytes.Bytes.new()
+        push_settled(mut entry, k)
         push_exit(mut entry, k)
         k.scratch.push_bytes(entry.view_of())
         k.scratch.push_bytes(b"}\n")
@@ -984,6 +1045,55 @@ priv fn save(mut k: Keeper, now: u64) needs { Sys } {
 /// While the disk refuses, only the loop's timer tries it again: a server acknowledges each line it reads.
 priv fn save_soon(mut k: Keeper, now: u64) needs { Sys } {
     if k.refusal == 0 { save(mut k, now) } else { tell_refused(mut k) }
+}
+
+/// Whether what the spool has is on the disk itself: a power cut keeps it. A Mac's `fsync` alone does not say so.
+priv fn sync_spool(k: Keeper) -> bool needs { Sys } {
+    if !std.os.linux() && Sys.fcntl(k.spool, F_FULLFSYNC, 0) != -1 { return true }
+    Sys.fsync(k.spool) == 0
+}
+
+/// Notes where a run started reading, on disk before the reader is welcomed. A broken connection does not retire its run,
+/// so the earliest start stays. No reader is kept out: when the disk refuses, it goes on as if nothing were noted, and the
+/// spool says for good that a reader is not recorded.
+priv fn register(mut k: Keeper, id: str, after: u64, now: u64) needs { Sys } {
+    if k.exit_noted { return }
+    let known: bool = false
+    for i in 0..k.readers.len() {
+        if !(k.readers[i].id == id) { continue }
+        if k.readers[i].after <= after { return }
+        k.readers[i].after = after
+        k.readers[i].owed = true
+        known = true
+    }
+    if !known { k.readers.push(Reader { id: id.clone(), after: after, owed: true }) }
+    save_soon(mut k, now)
+    if k.refusal == 0 && !k.removed && k.spool >= 0 && sync_spool(k) { return }
+    if k.unrecorded { return }
+    k.unrecorded = true
+    k.unrecorded_owed = true
+    save_soon(mut k, now)
+}
+
+/// Whose session ended with nothing left to do, for the spool only: a server's `Exit` frame does not have it.
+priv fn push_settled(mut out: std.bytes.Bytes, k: Keeper) {
+    if !k.settled { return }
+    let .Some(session) = k.spec.session else { return }
+    let .Some(thread) = session.thread else { return }
+    out.push_bytes(b"\"settled\":{\"pid\":")
+    out.push_i64(k.pid.to_i64())
+    out.push_bytes(b",\"threadId\":")
+    push_json(mut out, thread)
+    out.push_bytes(b",\"keeperId\":")
+    push_json(mut out, k.spec.run_id)
+    out.push_bytes(b"},")
+}
+
+/// Whether the session has a thread and nothing left to do: no answer to give, no request open, no command running.
+priv fn is_settled(k: Keeper) -> bool {
+    let .Some(session) = k.spec.session else { return false }
+    let .Some(thread) = session.thread else { return false }
+    !thread.is_empty() && !k.answering && k.asks.is_empty() && !(k.timer is .Unanswered) && k.tasks.is_empty()
 }
 
 priv fn push_exit(mut out: std.bytes.Bytes, k: Keeper) {
@@ -1348,6 +1458,8 @@ priv fn step_drain(mut k: Keeper, now: u64) needs { Sys } {
     finish_output(mut k)
     finish_errors(mut k)
     // Tried also after a refusal: it comes once, and the helper may leave before the timer looks again.
+    k.settled = is_settled(k)
+    k.exit_noted = true
     k.exit_owed = true
     save(mut k, now)
     k.phase = .Ended
@@ -1696,7 +1808,7 @@ priv fn push_ask(mut out: std.bytes.Bytes, mut k: Keeper, seq: u64) needs { Sys 
     }
 }
 
-priv fn greet(mut k: Keeper, i: u64, c: std.json.Cursor) needs { Sys } fails { std.json.Bad } {
+priv fn greet(mut k: Keeper, i: u64, c: std.json.Cursor, now: u64) needs { Sys } fails { std.json.Bad } {
     if !((text_of(c, "_tag") ?? "") == "Hello") || !((text_of(c, "token") ?? "") == k.token) {
         k.conns[i].gone = true
         return
@@ -1716,6 +1828,8 @@ priv fn greet(mut k: Keeper, i: u64, c: std.json.Cursor) needs { Sys } fails { s
     k.conns[i].after_end = k.holding.is_some() && k.conns[i].control > 0
     k.conns[i].attached = true
     k.conns[i].told_launch = k.spawned
+    // Before `Welcome`: once a reader hears it, a restart finds in the spool where it started.
+    if k.spec.session.is_some() && text_of(c, "reader") is .Some(reader) { register(mut k, reader, from, now) }
     let out: std.bytes.Bytes = std.bytes.Bytes.new()
     out.push_str("{\"_tag\":\"Welcome\",\"acked\":${k.acked},\"childPid\":")
     push_number_or_null(mut out, if k.spawned { child_pid(k) } else { .None })
@@ -1774,7 +1888,7 @@ priv fn take_frame(mut k: Keeper, i: u64, line: [u8], now: u64) needs { Sys } fa
     if !is_whole_json(line) { return }
     let c: std.json.Cursor = std.json.Cursor.new(line)
     if !k.conns[i].attached {
-        greet(mut k, i, c)?
+        greet(mut k, i, c, now)?
         return
     }
     let tag: str = text_of(c, "_tag") ?? ""
@@ -2321,6 +2435,11 @@ priv fn run() -> u8 needs { Sys, std.sys.ProcSys, std.sys.Fs } {
         opened: false,
         ack_owed: false,
         exit_owed: false,
+        exit_noted: false,
+        settled: false,
+        readers: [],
+        unrecorded: false,
+        unrecorded_owed: false,
         refusal: 0,
         retry_at: 0,
         holding: .None,

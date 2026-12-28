@@ -1,18 +1,19 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
-import { composerValue, fill, platform, press, seeText, type Viewport } from '@notrecode/web-testing'
+import { composerValue, fill, platform, press, runPageCommand, seeText, type Viewport } from '@notrecode/web-testing'
 import { liveTimeout } from '@notrecode/web-testing/live'
 import { openLiveSession } from './fixtures/live-app.ts'
 
 /**
  * DSH's slash menu, on the composer card: a draft that starts with `/` (or the card's `+`) lists This thread, Commands and
  * MCP servers (the `ComposerCommand`s plugins contribute) and the installation's skills (`skills.list`). A command runs; a
- * skill pick writes `/<name> `, which loads the skill into the turn (`plugins/agent-loop/test/slash-skill.test.ts`).
+ * skill pick writes `@skill:<name> `, which loads the skill into the turn (`plugins/agent-loop/test/slash-skill.test.ts`).
  * Where the list sits on the card, and the browser's file picker, are `menu-boxes.system.test.ts`'s.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
   { name: 'desktop', width: 1280, height: 800 },
+  { name: 'desktop', width: 520, height: 800 },
   { name: 'phone', width: 390, height: 844, touch: true },
 ]
 
@@ -28,21 +29,47 @@ describe('web: the slash menu', () => {
       "lists the skills a typed `/` names, DSH's sections in a thread, runs a command, and opens from the `+` with a filter",
       () =>
         Effect.gen(function* () {
-          const { open, home, pageErrors, paths } = yield* openLiveSession(JSON.stringify([{ text: ['Hello.'] }]))
+          const { open, invoke, home, pageErrors, paths } = yield* openLiveSession(JSON.stringify([{ text: ['Hello.'] }]))
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
           const folder = path.join(home, 'skills', 'release-notes')
           yield* fs.makeDirectory(folder, { recursive: true })
           yield* fs.writeFileString(path.join(folder, 'SKILL.md'), '---\nname: release-notes\ndescription: Write release notes by area.\n---\nGroup by area.\n')
+          const project = path.join(home, 'picked')
+          const local = path.join(project, '.agents', 'skills', 'picked-only')
+          yield* fs.makeDirectory(local, { recursive: true })
+          yield* fs.writeFileString(path.join(local, 'SKILL.md'), '---\nname: picked-only\ndescription: In the selected folder.\n---\nReview.\n')
+          yield* invoke('projects.add', { path: project })
           for (const viewport of viewports) {
             const page = yield* open(viewport)
+            if (viewport.width === 1280) {
+              yield* Effect.promise(() => page.locator('[data-part="start-bar-row"] [data-project-chip]').click())
+              yield* Effect.promise(() => page.locator(`[data-folder-option="pick:${project}"]`).click())
+              yield* Effect.promise(() => page.locator(`[data-project-chip="${project}"]`).waitFor())
+              for (const prefix of ['/', '@']) {
+                yield* fill(page, '#message-draft', `${prefix}picked`)
+                yield* seeText(page, menu, 'picked-only')
+              }
+            }
+            for (const prefix of ['/', '@']) {
+              yield* fill(page, '#message-draft', `${prefix}meg`)
+              yield* seeText(page, `${menu} [data-active="true"]`, 'megacook')
+              yield* Effect.promise(() => page.locator(`${menu}[aria-busy="false"]`).waitFor({ timeout: 10_000 }))
+              yield* paths.shoot(page, `skills-in-menus/${prefix === '/' ? 'slash' : 'at'}-${viewport.width}.png`)
+            }
+            if (viewport.width === 520) {
+              yield* Effect.promise(() => page.close())
+              continue
+            }
             yield* fill(page, '#message-draft', '/rel')
             yield* seeText(page, menu, 'release-notes')
             yield* seeText(page, menu, 'Write release notes by area.')
             yield* paths.shoot(page, `web-thread-ux/slash-menu-${viewport.name}.png`)
             yield* press(page, '#message-draft', 'Enter')
             yield* Effect.promise(() =>
-              page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#message-draft')?.value === '/release-notes ', null, { timeout: 5_000 }),
+              page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#message-draft')?.value === '@skill:release-notes ', null, {
+                timeout: 5_000,
+              }),
             )
             yield* Effect.promise(() => page.locator(menu).waitFor({ state: 'detached', timeout: 5_000 }))
 
@@ -59,9 +86,14 @@ describe('web: the slash menu', () => {
             yield* paths.shoot(page, `web-thread-ux/plus-menu-filtered-${viewport.name}.png`)
             yield* Effect.promise(() => page.keyboard.press('Enter'))
             yield* Effect.promise(() =>
-              page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#message-draft')?.value === '/release-notes ', null, { timeout: 5_000 }),
+              page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('#message-draft')?.value === '@skill:release-notes ', null, {
+                timeout: 5_000,
+              }),
             )
             yield* Effect.promise(() => page.locator(menu).waitFor({ state: 'detached', timeout: 5_000 }))
+            yield* runPageCommand({ page, command: 'page.panel.open', input: { kind: 'skills' } })
+            yield* seeText(page, '#skills-panel', 'megacook')
+            yield* paths.shoot(page, `skills-in-menus/panel-${viewport.width}.png`)
             yield* Effect.promise(() => page.close())
           }
 

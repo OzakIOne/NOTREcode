@@ -344,6 +344,42 @@ describe('a delegated batch in isolated workspaces', () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
+  it.live('a folder the installation made for a child of a shared batch goes with the batch', () =>
+    Effect.gen(function* () {
+      const home = yield* scratchHome
+      const workspaces = yield* ledger
+      const starts = yield* Ref.make(0)
+      // What `workspace.autoWorkspace` does before a thread's first turn; the second child then fails to start.
+      const automatic = definePlugin({
+        id: 'fixture-automatic-workspace',
+        version: '1.0.0',
+        setup: Effect.succeed([
+          contribute(agentRun).around({
+            name: 'automatic',
+            wrap: next => input =>
+              Effect.gen(function* () {
+                if ((yield* Ref.updateAndGet(starts, count => count + 1)) === 2) return yield* new AgentLoopFailure({ message: 'no start', hint: 'none' })
+                yield* (yield* Kernel).invoke(workspacesCreate, { thread: input.threadId }).pipe(Effect.orDie)
+
+                return yield* next(input)
+              }),
+          }),
+        ]),
+      })
+      yield* session(
+        { home, plugins: [workspaceFixture({ ledger: workspaces }), automatic] },
+        Effect.gen(function* () {
+          const failed = yield* Effect.flip(delegate({ threadId: yield* parentIn(home), workspace: 'shared' }))
+          assert.include(failed.message, 'no start', 'the batch failed at its second start')
+          const made = yield* Ref.get(workspaces.created)
+          assert.lengthOf(made, 1, 'the first child got a folder')
+          assert.include(yield* Ref.get(workspaces.removed), made[0], 'its folder is removed; a child without one has nothing to remove')
+          assert.deepStrictEqual(yield* Ref.get(workspaces.removedLive), [], 'after its thread was archived')
+        }),
+      )
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.live('a workspace the undo may not remove is named with the files it was kept for', () =>
     Effect.gen(function* () {
       const home = yield* scratchHome

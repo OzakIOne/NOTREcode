@@ -106,7 +106,9 @@ program.pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, Wo
    approver); only a human may change a mode, so an agent cannot grant itself `full-access`. Modes: `ask`, `auto-edit`
    (file edits run), `full-access` (nothing asks; `full-auto` is its older name). A person changes a thread's mode from the chip
    in its composer (`src/ui/approval-mode-chip.ts`) or the Approval mode panel. Commands (`shell.run`, `shell.kill`,
-   `processes.start/stop/restart`) run unasked only in `full-access`. The installation sets it with
+   `processes.start/stop/restart`) and every operation that declares `asksAs` run unasked only in `full-access`; so does a
+   tool that changes something and declares nothing, unless [`src/unasked.ts`](src/unasked.ts) names it with its reason.
+   The installation sets it with
    `notre config set approvals.mode full-access`; the MCP plugin's caller-writes guard and code mode's inner calls follow
    the same mode. A trigger that holds a command asks the same when it is armed ([plugins/triggers](../triggers/README.md#design)).
    A thread can also be set to **only read**, beside its mode: `notre config set approvals.onlyReads true --thread <id>`.
@@ -209,43 +211,11 @@ history, links that outlive a restart or another browser.
 
 ## Tests
 
-- `test/fs.test.ts`, `test/apply-patch.test.ts`, `test/approvals.test.ts`: in-process against a real temporary
-  directory (`NodeServices.layer`): read windows and limits, binary/directory/missing refusals, path escapes (`..`,
-  absolute, symlink, dangling symlink), receipts across threads, edit uniqueness and recovery hints, whitespace-tolerant
-  edits, gitignore (nested, negation), grep include/case, patch add/update/move/delete, atomicity, syntax errors, approval
-  modes and mode changes.
-- `test/fs-download.test.ts`: a 200 KB archive streams back byte for byte in several chunks; absolute and `~` paths; a
-  folder, a `.env`, a hidden folder of home, a stranger and a file since replaced by a link are refused; an unknown or five-minute-old ticket opens
-  nothing (`TestClock`); the route it declares.
-- `test/shell.system.test.ts`: real shells: exit code and streams, cwd, secret stripping, tail truncation, timeout
-  killing a grandchild, background output and kill, spawn failure; terminal notification escapes (OSC 9 on stdout, OSC
-  777 on stderr) stripped from the output and recorded through `notifications.terminal` with the command and thread.
-- `test/sandbox.test.ts`, `test/sandbox.system.test.ts`: the option defaults and the `bwrap`/`prlimit` argv, then real
-  bubblewrap: the disk read-only outside the workspace, a granted path writable, a private network namespace, an
-  enforced `RLIMIT_FSIZE`, Docker, both buses and the Nix daemon out of reach while git, Python, pipes and heredocs work,
-  a timeout that leaves no process, the refusal when the binary is missing or the kernel does not load the filter (the command never runs), a missing `allowWrite` path,
-  and `mode: off` as the only unsandboxed run.
-- `test/sandbox-darwin.system.test.ts`: the Seatbelt profile and the `sandbox-exec` argv, then real `sandbox-exec` on
-  macOS: a write outside the workspace refused with `Operation not permitted` and the `tools.sandbox.allowWrite` hint,
-  a granted path writable, a loopback socket denied until `network: true`, a configured cap and a `bwrap` path refused
-  for macOS, a missing `allowWrite` path, and `mode: off` unsandboxed. The cases need a Mac and skip elsewhere, like the
-  Linux ones without `bwrap`; the temporary trees live in `TMPDIR` on purpose, so the profile has to name the resolved
-  path (`/var` → `/private/var`) to pass.
-- `test/only-reads.test.ts`, `test/reading-shell.system.test.ts`: a thread that only reads: every guarded change denied in
-  full access without asking, a refusal where there is no sandbox, then real commands that try to write, and ones that read.
-- `test/sandbox-cgroup.system.test.ts`: the cgroup memory cap on real `systemd-run` and real bubblewrap: a 256 MB
-  allocation inside a 64 MB scope is killed and reads `killed: memory cap 64 MB` with the setting that raises it, the
-  same allocation under 512 MB finishes with systemd's own output silenced, and a child environment with no
-  `XDG_RUNTIME_DIR` is refused with the `memoryMb` fallback named and the command never run. A box with no reachable
-  user manager fails the first case instead of skipping the cap: `NOTRECODE_TEST_NO_USER_MANAGER=1` declares one that has
-  none, the way CI declares `NOTRECODE_TEST_NETWORK_SANDBOX=refused`.
-- `test/file-changed.test.ts`: a file written from outside the tools is reported at the next step with its relative path
-  and no contents, a file the thread edited is not, a second change is reported again, a removed file is a change, the
-  list stops at ten plus a count, receipts are per thread, and the default (off) reports nothing.
+`pnpm exec vitest run plugins/tools-core/test`
 
-`shell.run` strips terminal notification escapes (OSC 9, 99, 777; `@notrecode/inbox/osc`) from both streams as they
-arrive, a sequence split across chunks included, and records each one through `notifications.terminal` with source
-`{ kind: 'shell', id: <command> }` and the calling thread, when the inbox is loaded. A failed record only logs a warning.
+Seatbelt requires macOS. On Linux the cgroup test needs bubblewrap and a systemd user manager.
+On hosts without a user manager set `NOTRECODE_TEST_NO_USER_MANAGER=1`. If network namespaces are blocked,
+set `NOTRECODE_TEST_NETWORK_SANDBOX=refused`.
 
 ## Open
 

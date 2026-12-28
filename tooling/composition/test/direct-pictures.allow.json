@@ -23,7 +23,7 @@
     "apps/web/test/thread-breadcrumb.system.test.ts": 2,
     "apps/web/test/usage-charts.system.test.ts": 2,
     "packages/web-testing/test/live.effect.test.ts": 1,
-    "plugins/agent-loop/test/visual-review.system.test.ts": 1,
+    "plugins/agent-loop/test/review-pages.ts": 1,
     "plugins/agent-mail/test/mail-card.system.test.ts": 1,
     "plugins/backlog/test/backlog-open.system.test.ts": 1,
     "plugins/backlog/test/backlog.system.test.ts": 1,

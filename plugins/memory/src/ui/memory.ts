@@ -50,7 +50,11 @@ export const MemoryView = Schema.Literals(memoryViews)
 export type MemoryView = typeof MemoryView.Type
 
 /** The Memory panel's own URL state (`p.memory.q`, `p.memory.view`): the search and the tab a link carries. */
-export const memoryUrl = PanelUrl.make({ plugin: 'memory', fields: { q: Schema.String, view: Schema.String }, defaults: { q: '', view: 'notes' } })
+export const memoryUrl = PanelUrl.make({
+  plugin: 'memory',
+  fields: { q: Schema.String, view: Schema.String, kind: Schema.String },
+  defaults: { q: '', view: 'notes', kind: '' },
+})
 
 const viewOf = (value: string): MemoryView => memoryViews.find(view => view === value) ?? 'notes'
 
@@ -70,11 +74,12 @@ export const MemoryMessage = UiSchema.TaggedEnum({
   Dismissed: { skipped: Schema.Int },
   TypedQuery: { value: Schema.String },
   /** The page opened, or the address bar moved (Back or Forward): this search and tab are the ones it names now. */
-  ReadUrl: { q: Schema.String, view: Schema.String },
+  ReadUrl: { q: Schema.String, view: Schema.String, kind: Schema.String },
   ChoseView: { view: MemoryView },
   TypedText: { value: Schema.String },
   ChoseScope: { scope: NoteScope },
   ChoseKind: { kind: NoteKind },
+  FilterKind: { value: Schema.String },
   ClickedSearch: {},
   ClickedShowNewest: {},
   ClickedAdd: {},
@@ -283,6 +288,7 @@ const styles = {
     fontVariantNumeric: 'tabular-nums',
     textAlign: 'center',
   }),
+  kinds: css.class({ overflowX: 'auto', flexShrink: 0, '& > div': { flexWrap: 'nowrap', width: 'max-content', maxWidth: 'none' } }),
   search: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', gap: 1.5 }),
   list: css.class({ margin: 0, padding: 0, borderWidth: '1px', borderStyle: 'solid', borderColor: 'border', borderRadius: 'lg', listStyle: 'none' }),
   row: css.class({
@@ -439,6 +445,7 @@ const styles = {
 
 const MemoryModel = Schema.Struct({
   view: MemoryView,
+  filterKind: Schema.String,
   notes: Schema.Array(Note),
   archived: Schema.Array(Note),
   proposals: Schema.Array(Proposal),
@@ -460,6 +467,9 @@ const MemoryModel = Schema.Struct({
   /** True right after an apply archived something: the notice then offers View in Archived. */
   receipt: Schema.Boolean,
   error: Schema.String,
+  notesReady: Schema.Boolean,
+  archivedReady: Schema.Boolean,
+  reviewReady: Schema.Boolean,
   busy: Schema.Boolean,
 })
 
@@ -758,6 +768,10 @@ export const MemoryNoDeps = MemoryDef.make({
   init: $ =>
     $.set({
       view: 'notes',
+      filterKind: '',
+      notesReady: false,
+      archivedReady: false,
+      reviewReady: false,
       notes: [],
       archived: [],
       proposals: [],
@@ -776,14 +790,14 @@ export const MemoryNoDeps = MemoryDef.make({
       error: '',
       busy: false,
     }).run(
-      memoryUrl.load(values => MemoryMessage.ReadUrl({ q: values.q, view: values.view })),
+      memoryUrl.load(values => MemoryMessage.ReadUrl(values)),
       LoadNotes.make(),
       LoadProposals.make(),
     ),
   update: {
-    Loaded: ($, { notes }) => $.evolve({ notes, busy: false, error: '' }),
-    LoadedArchived: ($, { notes }) => $.evolve({ archived: notes, busy: false, error: '' }),
-    LoadedProposals: ($, { proposals }) => $.evolve({ proposals, busy: false }),
+    Loaded: ($, { notes }) => $.evolve({ notesReady: true, notes, busy: false, error: '' }),
+    LoadedArchived: ($, { notes }) => $.evolve({ archivedReady: true, archived: notes, busy: false, error: '' }),
+    LoadedProposals: ($, { proposals }) => $.evolve({ reviewReady: true, proposals, busy: false }),
     Searched: ($, { query, hits }) =>
       query !== $.model.asked ? $.evolve({ busy: false }) : $.evolve({ hits, answered: query, asked: '', busy: false, error: '' }),
     SearchFailed: ($, { query, message }) => (query !== $.model.asked ? $.evolve({ busy: false }) : $.evolve({ asked: '', busy: false, error: message })),
@@ -812,11 +826,13 @@ export const MemoryNoDeps = MemoryDef.make({
       }).run(LoadProposals.make(), LoadNotes.make(), LoadArchived.make()),
     Dismissed: $ => $.evolve({ busy: false, selected: [], notice: 'Skipped; no note changed.', undo: [], error: '' }).run(LoadProposals.make()),
     TypedQuery: ($, { value }) =>
-      $.evolve({ query: value, hits: null, asked: '', answered: '' }).run(memoryUrl.save({ q: value.trim() === '' ? '' : value, view: $.model.view })),
+      $.evolve({ query: value, hits: null, asked: '', answered: '' }).run(
+        memoryUrl.save({ kind: $.model.filterKind, q: value.trim() === '' ? '' : value, view: $.model.view }),
+      ),
     // The notes and proposals load once the island opens; the URL adds the archived list and the search it names.
-    ReadUrl: ($, { q, view }) => {
+    ReadUrl: ($, { q, view, kind }) => {
       const chosen = viewOf(view)
-      const next = $.evolve({ view: chosen, query: q, asked: q.trim(), busy: q.trim() !== '' })
+      const next = $.evolve({ view: chosen, filterKind: noteKinds.find(value => value === kind) ?? '', query: q, asked: q.trim(), busy: q.trim() !== '' })
       const loads = chosen === 'archived' && chosen !== $.model.view ? [LoadArchived.make()] : []
       return q.trim() === '' || chosen === 'review'
         ? next.evolve({ hits: null, asked: '', answered: '', busy: false }).run(...loads)
@@ -824,11 +840,12 @@ export const MemoryNoDeps = MemoryDef.make({
     },
     ChoseView: ($, { view }) =>
       $.evolve({ view, hits: null, asked: '', answered: '', notice: '', receipt: false, undo: [], error: '' }).run(
-        memoryUrl.save({ q: view === 'review' ? '' : $.model.query, view }),
+        memoryUrl.save({ kind: $.model.filterKind, q: view === 'review' ? '' : $.model.query, view }),
         ...(view === 'archived' ? [LoadArchived.make()] : view === 'review' ? [LoadProposals.make()] : [LoadNotes.make()]),
       ),
     TypedText: ($, { value }) => $.evolve({ text: value }),
     ChoseScope: ($, { scope }) => $.evolve({ scope }),
+    FilterKind: ($, { value }) => $.evolve({ filterKind: value }).run(memoryUrl.save({ kind: value }, 'push')),
     ChoseKind: ($, { kind }) => $.evolve({ kind }),
     ClickedSearch: $ =>
       $.evolve({ busy: true, asked: $.model.query.trim(), notice: '', error: '' }).run(
@@ -863,7 +880,7 @@ export const MemoryNoDeps = MemoryDef.make({
   },
   subscriptions: () => [
     // The tab and the search are what a link carries, so Back and Forward are that tab and search again.
-    Subscription.make('memoryUrl', memoryUrl.changes.pipe(Stream.map(values => MemoryMessage.ReadUrl({ q: values.q, view: values.view })))),
+    Subscription.make('memoryUrl', memoryUrl.changes.pipe(Stream.map(values => MemoryMessage.ReadUrl(values)))),
   ],
   view: (h, model) => {
     const searching = model.hits !== null
@@ -935,25 +952,36 @@ export const MemoryNoDeps = MemoryDef.make({
               .children('Show newest')
           : [],
       )
-    const listed = model.view === 'archived' ? model.archived : model.notes
-    const list = searching
-      ? model.hits !== null && model.hits.length === 0
-        ? h.p.attr('data-memory-empty', '').class(settingsNote).children(`No note matches ${model.answered}.`)
+    const notes = model.view === 'archived' ? model.archived : model.notes
+    const rows = model.hits ?? notes.map(note => ({ note, score: null }))
+    const listed = model.filterKind === '' ? rows : rows.filter(row => row.note.kind === model.filterKind)
+    const kinds = noteKinds
+      .map(value => ({ value, label: value, count: rows.filter(row => row.note.kind === value).length }))
+      .filter(option => option.count > 0 || option.value === model.filterKind)
+    const filter =
+      kinds.length === 0
+        ? []
+        : h.div.class(styles.kinds).children(
+            PanelParts.segmented(h, {
+              label: 'Filter by kind',
+              marker: 'data-memory-kind',
+              value: model.filterKind,
+              options: [{ value: '', label: 'All', count: rows.length }, ...kinds],
+              onPick: value => MemoryMessage.FilterKind({ value }),
+            }),
+          )
+    const emptyText = () => {
+      if (model.filterKind !== '') return 'No notes of this kind. Choose All to clear the filter.'
+      if (searching) return `No note matches ${model.answered}.`
+      return model.view === 'archived' ? 'No archived note.' : 'No note stored yet.'
+    }
+    const list =
+      listed.length === 0
+        ? model.error === '' && h.p.attr('data-memory-empty', '').class(settingsNote).children(emptyText())
         : h.ul
-            .attr('data-search-list', '')
+            .attr(searching ? 'data-search-list' : model.view === 'archived' ? 'data-archived-list' : 'data-note-list', '')
             .class(styles.list)
-            .children(...(model.hits ?? []).map(hit => noteRowView(h, model, hit.note, hit.score)))
-      : listed.length === 0
-        ? model.error === ''
-          ? h.p
-              .attr('data-memory-empty', '')
-              .class(settingsNote)
-              .children(model.view === 'archived' ? 'No archived note.' : 'No note stored yet.')
-          : []
-        : h.ul
-            .attr(model.view === 'archived' ? 'data-archived-list' : 'data-note-list', '')
-            .class(styles.list)
-            .children(...listed.map(note => noteRowView(h, model, note, null)))
+            .children(...listed.map(row => noteRowView(h, model, row.note, row.score)))
     const form = h.div
       .attr('data-memory-form', '')
       .class(styles.form)
@@ -985,8 +1013,10 @@ export const MemoryNoDeps = MemoryDef.make({
       .attr('data-action', 'clean')
       .class(buttonClasses.secondarySm)
       .children('Suggest clean-up')
-    const review =
-      model.proposals.length === 0
+    const waiting = model.error === '' ? PanelParts.loading(h, { label: 'Reading memory', marker: 'data-memory-loading' }) : []
+    const review = !model.reviewReady
+      ? [waiting]
+      : model.proposals.length === 0
         ? [
             h.div
               .class(styles.actions)
@@ -995,10 +1025,11 @@ export const MemoryNoDeps = MemoryDef.make({
         : model.proposals.map(proposal => proposalView(h, model, proposal))
     const notesBody = [
       search,
+      filter,
       model.asked === ''
         ? []
         : h.p.attr('data-memory-searching', model.asked).attr('role', 'status').class(settingsNote).children(`Searching notes for ${model.asked}…`),
-      list,
+      searching || (model.view === 'archived' ? model.archivedReady : model.notesReady) ? list : waiting,
       model.view === 'notes' ? form : [],
     ]
     return h.section

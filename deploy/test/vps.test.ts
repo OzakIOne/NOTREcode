@@ -84,7 +84,8 @@ describe('VPS profile: runtime `server` on Node', () => {
           })
           assert.deepStrictEqual(afterRestart, [created], 'the SQLite database is reopened from the same home')
         }).pipe(Effect.scoped),
-      4_000,
+      // The first start loads every module of the server inside the test: 5.3 s on cachyos, 10.5 s on a busy m1 (2026-12-28).
+      30_000,
     )
   })
 })

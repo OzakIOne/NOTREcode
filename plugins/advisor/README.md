@@ -74,7 +74,7 @@ notre config set plugins.builtin.advisor.config.model anthropic/claude-opus-4-5
 
 ## Tests
 
-`pnpm exec vitest run plugins/advisor/test`: the answer and its usage, the excerpt budget (newest kept, oldest dropped, tool results summarized), `AdvisorNotConfigured` without a provider call, `ThreadNotFound` unchanged, a budget denial before the provider runs, the single tool exposure with its CLI spelling, and the automatic consult (off asks nothing, one failure asks nothing, two failures of one tool ask once and inject `advisor: …`, a later step of the turn asks again nothing, two repeated tools cost one consult, a budget denial and a missing model inject nothing, and the question stays within 4000 characters). `plugins/advisor/test/builtin.test.ts` proves the built-in is off in a default profile and exposes `advisor.ask` once enabled.
+`pnpm exec vitest run plugins/advisor/test`
 
 ## Open
 

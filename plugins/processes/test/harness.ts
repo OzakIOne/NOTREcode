@@ -2,6 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { type InvokeError } from '@notrecode/kernel/errors'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
+import type { Plugin } from '@notrecode/kernel/plugin'
 import { Duration, Effect, FileSystem, Path, Schedule } from 'effect'
 import { processesLogs, processesShutdown, type ProcessesError as ProcessesFailure } from '../src/contracts.ts'
 import { processesPlugin, processesSupervisorPlugin } from '../src/index.ts'
@@ -16,8 +17,8 @@ export const installation = Effect.gen(function* () {
 }).pipe(Effect.provide(NodeServices.layer))
 
 /** A kernel that loads the plugin and its supervisor's own (which owns shutdown) against `home`, as a harness entry point would. */
-export const kernelWith = (home: string) =>
-  makeKernel([processesPlugin({ home }), processesSupervisorPlugin({ home })]).pipe(Effect.provide(NodeServices.layer))
+export const kernelWith = (home: string, others: ReadonlyArray<Plugin> = []) =>
+  makeKernel([processesPlugin({ home }), processesSupervisorPlugin({ home }), ...others]).pipe(Effect.provide(NodeServices.layer))
 
 /** Stops every process and the supervisor; used as test cleanup whether the body passed or not. */
 export const shutdown = (kernel: KernelShape) => kernel.invoke(processesShutdown, { confirm: true }).pipe(Effect.ignore)

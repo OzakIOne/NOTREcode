@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
@@ -336,17 +337,17 @@ export const readHolder = {
   status: (resource: string): Effect.Effect<AuthStatus, HolderReadFailed, Kernel> =>
     Effect.gen(function* () {
       const kernel = yield* Kernel
-      const answer = yield* kernel
-        .invokeEncoded('peers.call', { resource, operation: holderStatusOperationId, input: holderTarget(resource) })
-        .pipe(Effect.mapError(error => failed(resource, error)))
+      const answer = yield* Participants.asPartOf('ai-accounts')(
+        kernel.invokeEncoded('peers.call', { resource, operation: holderStatusOperationId, input: holderTarget(resource) }),
+      ).pipe(Effect.mapError(error => failed(resource, error)))
       return yield* decode(AuthStatus, resource, answer)
     }),
   quota: (resource: string): Effect.Effect<Quota, HolderReadFailed, Kernel> =>
     Effect.gen(function* () {
       const kernel = yield* Kernel
-      const answer = yield* kernel
-        .invokeEncoded('peers.call', { resource, operation: holderQuotaOperationId, input: holderTarget(resource) })
-        .pipe(Effect.mapError(error => failed(resource, error)))
+      const answer = yield* Participants.asPartOf('ai-accounts')(
+        kernel.invokeEncoded('peers.call', { resource, operation: holderQuotaOperationId, input: holderTarget(resource) }),
+      ).pipe(Effect.mapError(error => failed(resource, error)))
       return yield* decode(Quota, resource, answer)
     }),
 } as const

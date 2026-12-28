@@ -6,7 +6,7 @@ import { SceneKernel } from '@notrecode/web-testing/scenes/kernel'
 import { pageThreadViews } from '@notrecode/web-plugin/thread-views'
 import { RunControlMessage, RunControlPart } from '@notrecode/runs/web/run-control-part'
 import { freshSince, showThread, ThreadPanelMessage, type ThreadPanelModel, ThreadPanelOut, ThreadPanelPart } from '@notrecode/threads/web/thread-panel-part'
-import { MirroredWorks, ThreadViewMessage } from '@notrecode/threads/web/thread-view-part'
+import { MirroredWorks, ThreadViewMessage, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 import { emptyFacts } from '@notrecode/threads/facts'
 import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
 
@@ -28,6 +28,13 @@ const parkedRun = (model: ThreadPanelModel): ThreadPanelModel => ({
 })
 
 describe('thread panel part', () => {
+  it('keeps the reading anchor when previous pages are discarded', () => {
+    const place = { top: -500, messageId: 'm5', offset: 4 }
+    const panel = ThreadPanelPart.update(onThread('t1', 'One'), ThreadPanelMessage.Scrolled({ threadId: 't1', place })).model
+    const limit = ThreadViewPart.preferencesOf({ recentThreads: 0, toolCalls: undefined, busyEnter: undefined, fontSize: undefined })
+    assert.deepStrictEqual(ThreadPanelPart.update(panel, toView(limit)).model.reading, place)
+  })
+
   it('opens with the thread view’s read of who this page is, wrapped for the panel', () => {
     const opened = ThreadPanelPart.init()
     assert.deepStrictEqual(

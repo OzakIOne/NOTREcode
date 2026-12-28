@@ -139,6 +139,8 @@ const TokenUsageUpdated = Schema.Struct({
 })
 const decodeTokenUsageUpdated = Schema.decodeUnknownOption(TokenUsageUpdated)
 const TurnError = Schema.Struct({ error: JsonRpcError })
+/** The notice of an error the server retries itself: `willRetry` says the stream comes back, so the turn goes on. */
+const decodeRetryNotice = Schema.decodeUnknownOption(Schema.Struct({ willRetry: Schema.Literal(true) }))
 const ThreadReply = Schema.Struct({ thread: Schema.Struct({ id: Schema.String }) })
 
 const decodeItemCompleted = Schema.decodeUnknownOption(ItemCompleted)
@@ -405,14 +407,18 @@ const notificationEvents = (message: ServerMessage): ReadonlyArray<ExternalEvent
     return decoded.value.turn.status === 'failed' ? [{ _tag: 'Failure', message: 'codex app-server reported the turn failed' }] : []
   }
   if (message.method === 'error') {
+    if (retrying(message)) return []
     const decoded = decodeTurnError(message.params)
     return Option.isSome(decoded) ? [{ _tag: 'Failure', message: short(codexFailureMessage(decoded.value.error.message), 2_000) }] : null
   }
   return null
 }
 
-/** Whether a line ends the turn being read: its completion, or the error the server reported instead. */
-const endsTurn = (message: ServerMessage) => message.method === 'turn/completed' || message.method === 'error'
+/** An error the server says it retries: the stream comes back and the turn goes on, so it ends nothing and fails nothing. */
+const retrying = (message: ServerMessage) => message.method === 'error' && Option.isSome(decodeRetryNotice(message.params))
+
+/** Whether a line ends the turn being read: its completion, or the final error the server reported instead. */
+const endsTurn = (message: ServerMessage) => message.method === 'turn/completed' || (message.method === 'error' && !retrying(message))
 
 /**
  * The protocol descriptor: the id a profile names, the CLI it launches and the decoding of its notifications. Its
@@ -799,7 +805,7 @@ export const codexAppServerThread = (
             const answered = Stream.fromQueue(messages).pipe(
               Stream.filter(message => message.method === 'item/started' || message.method === 'item/completed' || !onOtherThread(message, threadId)),
               Stream.tap(message =>
-                message.method === 'turn/completed' ? Ref.set(end, 'completed') : message.method === 'error' ? Ref.set(end, 'reported') : Effect.void,
+                message.method === 'turn/completed' ? Ref.set(end, 'completed') : endsTurn(message) ? Ref.set(end, 'reported') : Effect.void,
               ),
               Stream.takeUntil(endsTurn),
               Stream.mapEffect(answers.next),

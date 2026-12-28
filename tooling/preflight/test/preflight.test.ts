@@ -23,6 +23,22 @@ describe('the preflight verdict', () => {
     expect(Preflight.report([outcome('fmt', 1), outcome('features', 0)]).at(-1)).toBe('preflight: green; the lander regenerates and commits fmt at landing')
   })
 
+  // Preflight a35b118bd1f0 of 2026-12-27: oxfmt ended in a segmentation fault (139) and the verdict was green.
+  it('is red for a step that crashed, also one the lander repairs, and says to run it on another host', () => {
+    for (const name of ['fmt', 'regen', 'map', 'features', 'typecheck'])
+      for (const code of [134, 137, 139]) {
+        const outcomes = [outcome('lint', 0), outcome(name, code)]
+        expect(Preflight.judge(outcomes)).toMatchObject({ failing: [name], repaired: [] })
+        const said = Preflight.report(outcomes, 'fleet-a')
+        expect(said).toContain(`    crashed on fleet-a (exit ${code}), not checked: run it again on another host`)
+        expect(said.at(-1)).toBe(`preflight: red ${name}; fix them all, then run it again; crashed, not checked: ${name}`)
+      }
+  })
+
+  it('leaves to the lander only what the formatter calls unformatted, not a formatter that could not run', () => {
+    expect(Preflight.judge([outcome('fmt', 2)])).toMatchObject({ failing: ['fmt'], repaired: [] })
+  })
+
   const renamed = "broken docklayout/phone: a phone's More sheet is not in plugins/docklayout/test/phone.test.ts"
   const features = (...findings: ReadonlyArray<string>) => ({
     ...outcome('features', 1),

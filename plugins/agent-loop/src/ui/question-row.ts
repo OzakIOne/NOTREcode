@@ -6,7 +6,7 @@ import { stackIcons } from '@notrecode/web-plugin/stack-card'
 import { Match } from 'effect'
 import { QuestionLine } from '../question-board.ts'
 import type { AskAnswer, Question } from '../question-contracts.ts'
-import { QuestionAnswer } from './question-answer.ts'
+import { type PictureOf, QuestionAnswer } from './question-answer.ts'
 import type { AskCall } from './question-call.ts'
 import { plainAnswer, type ToldQuestion, type ToldState, toldQuestions, toldState } from './question-told.ts'
 
@@ -217,7 +217,14 @@ const styles = {
   alert: css.class({ margin: 0, color: 'danger', fontSize: 'sm' }),
 }
 
-const questionRow = <M>(h: Html.H<M>, options: { readonly model: RowModel; readonly toggled: M }) => {
+interface RowOptions<M> {
+  readonly model: RowModel
+  readonly toggled: M
+  /** What a press on a picture of a stored question does, by the question's id. */
+  readonly pictureOf?: (id: string) => PictureOf<M> | undefined
+}
+
+const questionRow = <M>(h: Html.H<M>, options: RowOptions<M>) => {
   const { model } = options
   const told = toldOf(model)
   if (told === null) return null
@@ -270,7 +277,7 @@ const questionRow = <M>(h: Html.H<M>, options: { readonly model: RowModel; reado
         h.div
           .class(styles.body)
           .children(
-            toldQuestions(h, { part: 'asked', questions: told.questions }),
+            toldQuestions(h, { part: 'asked', questions: told.questions, ...(options.pictureOf === undefined ? {} : { pictureOf: options.pictureOf }) }),
             told.outcome !== null && toldState(h, { part: 'asked', state: told.outcome }),
           ),
       model.readError !== null && h.p.attr('role', 'alert').class(styles.alert).children(model.readError),

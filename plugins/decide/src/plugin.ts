@@ -6,7 +6,7 @@ import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { decisionsPanel } from './ui-metadata.ts'
 import { modelsInvoke, modelsRecommend } from '@notrecode/models'
-import { Context, Effect, Layer, Option, Schema, Stream } from 'effect'
+import { Clock, Context, Effect, Layer, Option, Schema, Stream } from 'effect'
 import { FetchHttpClient, type HttpClient } from 'effect/http'
 import { type DecisionGate, type DecideRules, JevConfig } from './config.ts'
 import { decisionCallers } from '@notrecode/runtime-contracts/decision-advice'
@@ -15,6 +15,7 @@ import { DecideNotConfigured, DecideRefused, DecideUndecided, decideAsk, type De
 import { decideExposures } from './exposures.ts'
 import { makeJevClassifier, type JevClassifier, type ResolveSecret } from './jev.ts'
 import { readRules } from './evidence-rules.ts'
+import { statsEntries } from './stats.ts'
 import { guardContribution } from './guard-rule.ts'
 import { judgePrompt, judgeSystem, readVerdict } from './rules.ts'
 
@@ -127,6 +128,7 @@ const gateContributions = (gates: ReadonlyArray<DecisionGate>) => {
             if (gate === undefined) return Verdict.allow
             const kernel = yield* Kernel
             const question = {
+              caller: `decide/gate:${operation.id}`,
               question: gate.question,
               criteria: gate.criteria,
               evidence: `${operation.id} input:\n${JSON.stringify(input).slice(0, gateEvidenceChars)}`,
@@ -264,7 +266,7 @@ export const decidePlugin = (options: DecideOptions = {}) =>
     version: '0.1.0',
     operations: [...operations, decisionCallers],
     setup: Effect.gen(function* () {
-      const entries = decideEntriesOf(options)
+      const entries = [...statsEntries(yield* Clock.currentTimeMillis), ...decideEntriesOf(options)]
       // The seam stays bare unless the owner turned the classifier on: no around, no HTTP layer, no cache.
       if (options.jev?.enabled !== true) return entries
       const config = yield* Schema.decodeUnknownEffect(JevConfig)(options.jev)

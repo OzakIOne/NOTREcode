@@ -1,13 +1,12 @@
-import type { Message } from '@notrecode/threads/contracts'
+import { Effect } from 'effect'
 
-/**
- * The journal seqs a thread no longer holds: a committed step that saw messages up to `promptThrough` (or posted its
- * results at `messageSeq`) cannot be resumed on a thread that lost those messages.
- */
-export const missingJournalMessages = (input: {
-  readonly messages: ReadonlyArray<Message>
-  readonly seqs: ReadonlyArray<number | null | undefined>
-}): ReadonlyArray<number> => {
-  const known = new Set(input.messages.map(message => message.seq))
-  return input.seqs.flatMap(seq => (seq === null || seq === undefined || seq <= 0 || known.has(seq) ? [] : [seq]))
-}
+/** A resumed step needs only its prompt and result boundaries. A gap may return the next message instead. */
+export const missingJournalMessages = <E, R>(
+  seqs: ReadonlyArray<number | null | undefined>,
+  read: (query: { cursor: number; order: 'asc'; limit: 1 }) => Effect.Effect<{ readonly messages: ReadonlyArray<{ readonly seq: number }> }, E, R>,
+) =>
+  Effect.forEach(
+    seqs.filter((seq): seq is number => seq !== null && seq !== undefined && seq > 0),
+    seq => Effect.map(read({ cursor: seq - 1, order: 'asc', limit: 1 }), page => (page.messages[0]?.seq === seq ? [] : [seq])),
+    { concurrency: 2 },
+  ).pipe(Effect.map(results => results.flat()))

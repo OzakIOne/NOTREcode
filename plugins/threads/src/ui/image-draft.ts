@@ -215,7 +215,7 @@ const restore = (input: {
   const used = tokens(input.draft)
   for (const file of input.pending) if (file.imageRef !== undefined) used.add(file.imageRef)
   const { items, text } = renumbered(used, input.text, input.items.slice(0, maxPending - input.pending.length))
-  const draft = input.draft.trim() === '' ? text : `${input.draft.trimEnd()}\n\n${text}`
+  const draft = text === '' ? input.draft : input.draft.trim() === '' ? text : `${input.draft.trimEnd()}\n\n${text}`
   return { draft, pending: [...input.pending, ...items] }
 }
 

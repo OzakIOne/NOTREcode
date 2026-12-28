@@ -12,25 +12,24 @@ const session = <A, E>(options: { readonly home: string; readonly profile?: Prof
   options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 /**
- * The spaces built-in is opt-in (spaces plan §2.8, lead decision 2026-11-26): an installation pays no operation, no
- * Yjs import and no table until it asks. Enabling it enables the two built-ins its page bodies and media need, and its
- * ids are registered after drafts, whose operations every body call goes through, and before members, whose guards read
- * a page's scope from `spaces.scopeOf`.
+ * Spaces resolves Drafts when a page body is used. Its checkpoint observer binds through whenLoaded.
+ * Members explicitly declares that it loads after Spaces so its guards can ask for a page's scope.
  */
 describe('the spaces built-in', () => {
-  it('is registered off by default, after drafts and before members, and requires the two stores its bodies use', () => {
+  it('is opt-in, keeps its stores optional and precedes Members', () => {
     const ids = builtinPlugins.map(entry => entry.id)
     const spaces = builtinPlugins.find(entry => entry.id === 'spaces')
     assert.isDefined(spaces, 'the runtime ships the spaces entry')
     assert.isFalse(spaces.enabledByDefault, 'spaces is opt-in: it adds fifteen operations to every agent')
     assert.include(spaces.description, 'Markdown pages', 'the settings catalog explains what the built-in is for')
-    assert.deepStrictEqual(spaces.manifest?.requires?.plugins, ['drafts', 'artifacts'], 'a page body is a draft and its media an artifact')
-    assert.isBelow(ids.indexOf('drafts'), ids.indexOf('spaces'), 'spaces loads after drafts, whose operations its bodies call')
+    const required = spaces.manifest?.requires?.plugins ?? []
+    assert.notInclude(required, 'drafts')
+    assert.notInclude(required, 'artifacts')
     assert.isAbove(ids.indexOf('members'), ids.indexOf('spaces'), 'members loads after spaces, whose scope it asks for')
   })
 
   it.live(
-    'loads nothing on a fresh home, and enabling it enables drafts and artifacts with it',
+    'registers only when enabled and reads a page body through the default Drafts provider',
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
@@ -52,11 +51,14 @@ describe('the spaces built-in', () => {
           use: Effect.gen(function* () {
             const kernel = yield* Kernel
             const enabled = (yield* kernel.invoke(runtimeInfo, {})).plugins.builtin
-            // `requires.plugins` is a dependency: a page body needs drafts and its media the artifact store.
-            for (const id of ['drafts', 'artifacts', 'spaces']) assert.include(enabled, id, `enabling spaces enables ${id}`)
+            for (const id of ['drafts', 'artifacts', 'spaces']) assert.include(enabled, id)
             assert.isTrue(Option.isSome(yield* Effect.option(kernel.operation('spaces.page.read'))), 'the page operations are registered')
             const created = yield* kernel.invokeEncoded('spaces.create', { title: 'Launch', scope: { kind: 'team' } })
             assert.include(JSON.stringify(created), 'launch', 'the tree works: a space is created through the registered operation')
+            yield* kernel.invokeEncoded('spaces.page.create', { space: 'launch', title: 'Plan', text: 'Ready to ship' })
+            const page = yield* kernel.invokeEncoded('spaces.page.read', { page: 'launch/plan' })
+            assert.isObject(page)
+            assert.deepInclude(page, { text: 'Ready to ship' })
           }),
         })
       }).pipe(Effect.provide(platform)),

@@ -1,4 +1,4 @@
-import type { PresetOverlay, PresetToolPolicy } from '@notrecode/agent-loop/seams'
+import type { PresetOverlay, PresetToolPolicy } from '@notrecode/runtime-contracts/tool-policy'
 import type { AgentPreset, ToolPolicy } from './contracts.ts'
 
 const policyOf = (tools: ToolPolicy | undefined): PresetToolPolicy =>

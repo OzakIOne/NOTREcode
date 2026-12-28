@@ -205,7 +205,7 @@ describe('a setting the running plugins refuse', () => {
           format: 'notrecode.profile',
           version: 1,
           name: 'mine',
-          config: { approvals: { mode: 'auto-edit' } },
+          config: { approvals: { mode: 'full-access' } },
         }
         const installationFile = path.join(home, 'config.json')
         const profileFile = path.join(home, 'profiles', 'mine.json')
@@ -221,7 +221,7 @@ describe('a setting the running plugins refuse', () => {
           assert.strictEqual(refused._tag, 'ConfigValueInvalid')
           assert.include(refused.message, 'federation.enabled was not changed')
           assert.deepStrictEqual(yield* readJson(profileFile), profileDocument, 'the profile keeps its person setting and loses the refused one')
-          assert.strictEqual((yield* kernel.invoke(runtimeInfo, {})).approvals, 'auto-edit')
+          assert.strictEqual((yield* kernel.invoke(runtimeInfo, {})).approvals, 'full-access')
 
           const written = yield* Effect.flip(
             agent(
@@ -233,8 +233,8 @@ describe('a setting the running plugins refuse', () => {
           assert.include(written.message, 'were not changed')
           assert.deepStrictEqual(yield* readJson(installationFile), installation, 'the whole document is put back with its person setting')
 
-          const personRefused = yield* Effect.flip(agent(kernel.invoke(configSet, { key: 'approvals.mode', value: 'full-access', scope: 'profile' })))
-          assert.strictEqual(personRefused._tag, 'ConfigScopeRefused')
+          const personRefused = yield* Effect.flip(agent(kernel.invoke(configSet, { key: 'approvals.mode', value: 'ask', scope: 'profile' })))
+          assert.strictEqual(personRefused._tag, 'OperationDenied')
           assert.deepStrictEqual(yield* readJson(profileFile), profileDocument, 'an agent still cannot change the person setting')
         }).pipe(Effect.provide(local({ project: null, builtins: () => builtins, pluginLoad: 'off' }).pipe(Layer.provide(environment))))
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

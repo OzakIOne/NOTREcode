@@ -569,7 +569,7 @@ run_one() { # ID LANE WORKERS, in its own session
     [[ $project = preflight ]] && command=(node tooling/preflight/main.ts --at-once "$workers")
     local -a limited; limited=()
     limits_memory && limited=(bash "$0" _limited "$(cat "$dir/limit" 2>/dev/null || echo 0)")
-    local began; began=$(now_ms)
+    local began started; began=$(now_ms); started=$(date +%s)
     local held_up=$dir/held-up; rm -f -- "$held_up"
     # The run is one process group, and what leaves that group still has the mark: the cap, a stop and a normal end all
     # leave nothing of it behind.
@@ -586,6 +586,13 @@ run_one() { # ID LANE WORKERS, in its own session
     rc=$?; end_marked "$mark_of_run"
     [[ $rc = 124 && -e $held_up ]] && echo "[queue] ended: it waited $lock_wait_seconds s for the typecheck of $(head -n 1 "$held_up"). Nothing was checked: run it again"
     rm -f -- "$held_up"
+    # play-watch.sh limited this host while it ran, so it had one processor thread: a red says nothing about the change. The results it
+    # wrote are forgotten, as after a kill, and the sender is told in one line. A stop of the sender keeps its code (143).
+    if [[ $rc != 0 && $rc != 137 && $rc != 74 && $rc != 143 ]] && was_limited "$root" "$started"; then
+      forget_results "$dir/log"
+      echo "[queue] not finished: this host was needed for something else, so this run had one processor thread. Not a red test: send it again"
+      rc=76
+    fi
     # Killed (137) or never let in (74): the queue takes it as a run whose process died, so it goes back once by itself. What
     # ended under the limit beside a gate starts again only when no gate runs, so without that limit (`alone`).
     if [[ $rc = 137 || $rc = 74 ]] && [[ ! -e $dir/stop ]]; then

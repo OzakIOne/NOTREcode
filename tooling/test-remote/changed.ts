@@ -13,6 +13,8 @@ import { type FileDurations, parseDurations } from './durations.ts'
  * When the record can only say "everything", both take the gate's own cut, minus the files nothing connects to the change:
  * the touched test files (a new one always), every tree guard, then the tests of a touched package and the ones that import
  * a changed module by name. The unit run on main after the push has the rest.
+ *
+ * `unit --changed` runs at most `mostRun` files whatever path answered; the preflight keeps every file it would run.
  */
 
 /** The stack `node --run check` reads: everything since this workspace left main, committed or not. */
@@ -32,11 +34,31 @@ const unknownSeconds = 3
 const mostUnrecorded = 600
 /** More files left over than this are counted; `test:select` lists them. */
 const mostNamed = 100
+/**
+ * The most files one `unit --changed` answer runs. 300 comes from 40 measured changes landed before 2026-12-23, which
+ * needed 66 to 292 files each; 300 covers every one of them. A change that reaches more has the rest named in the last
+ * lines, to run on main or by a later `unit <files>`.
+ */
+const mostRun = 300
 
 /** `node --run tree:check` as a test: its rules read the whole tree, so any change may break one. */
 const treeRules = 'tooling/tree-rules/test/tree-rules.test.ts'
 
 type Selected = Extract<Selection, { _tag: 'Selected' }>
+
+/** A group of selected files that does not run, named on its own line as `label: files`. */
+interface Part {
+  readonly label: string
+  readonly files: ReadonlyArray<string>
+}
+
+/** What a path decided: the files that run, the groups that do not, and where the rest goes and why. */
+interface Answer {
+  readonly files: ReadonlyArray<string>
+  readonly parts: ReadonlyArray<Part>
+  readonly to: string
+  readonly why: string
+}
 
 /** `files` ran out of everything the selection could not rule out: the line that ends the verdict. */
 const leftLine = (input: { readonly run: number; readonly left: number; readonly to: string; readonly why: string }) =>
@@ -57,7 +79,7 @@ interface Asked<E, R> {
   readonly guards: 'touched' | 'all'
 }
 
-/** The gate's cut of a selection the record cannot carry, and the line that says what it left out. `connected` files run whatever the cut says. */
+/** The gate's cut of a selection the record cannot carry. `connected` files run whatever the cut says. */
 const cut = Effect.fn('remote tests cut')(function* (input: {
   readonly asked: Pick<Asked<never, never>, 'changed' | 'durations' | 'text'>
   readonly selection: Selected
@@ -72,10 +94,13 @@ const cut = Effect.fn('remote tests cut')(function* (input: {
     deferOthers: true,
     text: input.asked.text,
   })
-  const files = [...new Set([...answer.files, ...input.connected])].sort()
-  const left = new Set([...input.selection.files, ...files]).size - files.length
 
-  return { files, left: left === 0 ? undefined : leftLine({ run: files.length, left, to: toMain, why: input.why }) }
+  return {
+    files: [...new Set([...answer.files, ...input.connected])].sort(),
+    parts: [],
+    to: toMain,
+    why: input.why,
+  } satisfies Answer
 })
 
 /** `apps/cli/test: entry-chunk, builtins; apps/web/test: styles`. */
@@ -113,7 +138,7 @@ const guardsLeft = (asked: Pick<Asked<never, never>, 'changed' | 'traces'>, sele
   return { untouched, unknown }
 }
 
-/** The files of a selection the record can carry. Each one selected runs or is named in `left`. */
+/** The files of a selection the record can carry. Each one selected runs or is named in a part of the answer. */
 const narrowed = Effect.fn('remote tests narrowed')(function* (asked: Omit<Asked<never, never>, 'universe' | 'selection'>, selection: Selected) {
   const guards = asked.guards === 'all' ? { untouched: [], unknown: [] } : guardsLeft(asked, selection)
   const skipped = new Set([...guards.untouched, ...guards.unknown])
@@ -129,44 +154,88 @@ const narrowed = Effect.fn('remote tests narrowed')(function* (asked: Omit<Asked
   const always = asked.guards === 'all' ? [] : files.filter(file => file === treeRules || asked.changed.includes(file))
   const run = [...new Set([...answer.files, ...always])].sort()
   const late = files.filter(file => !run.includes(file))
-  const left = skipped.size + late.length
-  if (left === 0) return { files: run, left: undefined }
-  const lines = [
-    ...(guards.untouched.length === 0 ? [] : [`Tree guards left out, the change touches nothing they are recorded to read: ${named(guards.untouched)}`]),
-    ...(guards.unknown.length === 0 ? [] : [`Tree guards left out, no recorded input: ${named(guards.unknown)}`]),
-    ...(late.length === 0 ? [] : [`Tests left out, the run would take too long: ${named(late)}`]),
-  ]
-  const to = asked.guards === 'all' ? toMain : toGate
 
-  return { files: run, left: [...lines, leftLine({ run: run.length, left, to, why: 'the lines above name them.' })].join('\n') }
+  return {
+    files: run,
+    parts: [
+      { label: 'Tree guards left out, the change touches nothing they are recorded to read', files: guards.untouched },
+      { label: 'Tree guards left out, no recorded input', files: guards.unknown },
+      { label: 'Tests left out, the run would take too long', files: late },
+    ],
+    to: asked.guards === 'all' ? toMain : toGate,
+    why: 'the lines above name them.',
+  } satisfies Answer
 })
+
+/**
+ * The files `unit --changed` keeps when it has more than `mostRun`, in this order: the tree rules, the edited tests, the
+ * tree guards it touches, the closest tests (distance 1, 2, 3), the tests of a changed package, the rest; inside each, the
+ * recorded before the unrecorded, the shorter before the longer, then by name. The others are named, not run.
+ */
+const capped = (asked: Pick<Asked<never, never>, 'changed' | 'durations'>, selection: Selected, answer: Answer): Answer => {
+  const changed = new Set(asked.changed)
+  const packages = new Set(asked.changed.map(packageOf))
+  const unrecorded = new Set(selection.unrecorded)
+  const guards = new Set(TestSelectCore.treeGuardsIn(selection.files))
+  const tier = (file: string) => {
+    if (file === treeRules) return 0
+    if (changed.has(file)) return 1
+    if (guards.has(file)) return 2
+    const distance = selection.close?.[file]
+    if (distance !== undefined && distance <= 3) return 2 + distance
+    return packages.has(packageOf(file)) ? 6 : 7
+  }
+  const seconds = (file: string) => asked.durations[file] ?? unknownSeconds
+  const ranked = [...answer.files].sort(
+    (left, right) =>
+      tier(left) - tier(right) || Number(unrecorded.has(left)) - Number(unrecorded.has(right)) || seconds(left) - seconds(right) || left.localeCompare(right),
+  )
+
+  return {
+    ...answer,
+    files: ranked.slice(0, mostRun),
+    parts: [...answer.parts, { label: `Tests left out, past the ${String(mostRun)}-file maximum`, files: ranked.slice(mostRun) }],
+  }
+}
+
+/**
+ * The verdict of one answer: the files that run and the last lines, which count every selected file that does not run
+ * and say why. `unit --changed` (`guards: 'touched'`) is capped at `mostRun`; the preflight is not.
+ */
+const verdict = (asked: Pick<Asked<never, never>, 'changed' | 'durations' | 'guards'>, selection: Selected, answer: Answer) => {
+  const bounded = asked.guards === 'touched' && answer.files.length > mostRun ? capped(asked, selection, answer) : answer
+  const files = [...new Set(bounded.files)].sort()
+  const left = new Set([...selection.files, ...files]).size - files.length
+  if (left === 0) return { files, left: undefined }
+  const lines = bounded.parts.filter(part => part.files.length > 0).map(part => `${part.label}: ${named(part.files)}`)
+
+  return { files, left: [...lines, leftLine({ run: files.length, left, to: bounded.to, why: bounded.why })].join('\n') }
+}
 
 /** The files an answer of `checks.select` stands for. */
 const filesFor = Effect.fn('remote tests files for')(function* <E, R>(asked: Asked<E, R>) {
   const { selection } = asked
   if (selection._tag === 'Full') {
     const paths = [...selection.paths.slice(0, 3), ...(selection.paths.length > 3 ? [`${String(selection.paths.length - 3)} more`] : [])]
+    const bounded = TestShards.boundedFrom({ refused: selection, universe: yield* asked.universe })
+    const answer = yield* cut({ asked, selection: bounded, connected: [], why: TestSelectCore.fullReason({ ...selection, paths }) })
 
-    return yield* cut({
-      asked,
-      selection: TestShards.boundedFrom({ refused: selection, universe: yield* asked.universe }),
-      connected: [],
-      why: TestSelectCore.fullReason({ ...selection, paths }),
-    })
+    return verdict(asked, bounded, answer)
   }
   // A workspace that ran a few files has a record of those alone, and the selector then takes every other file.
   if (selection.unrecorded.length > mostUnrecorded) {
     const unrecorded = new Set(selection.unrecorded)
-
-    return yield* cut({
+    const answer = yield* cut({
       asked,
       selection: { ...selection, recorded: selection.files.length, unrecorded: [] },
       connected: selection.files.filter(file => !unrecorded.has(file)),
       why: `this workspace has no record of ${String(unrecorded.size)} unit files (node_modules/.vitest), so nothing can tell whether the change reaches them.`,
     })
+
+    return verdict(asked, selection, answer)
   }
 
-  return yield* narrowed(asked, selection)
+  return verdict(asked, selection, yield* narrowed(asked, selection))
 })
 
 /** Asks `checks.select` for the workspace at `root`, the same selector the landing's affected gate asks; `seconds` is what the map recorded per file. */

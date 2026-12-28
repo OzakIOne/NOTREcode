@@ -56,6 +56,26 @@ export const branchOf = Effect.fn('workspace branch')(function* (deps: Pick<Forg
   return names.length === 1 ? (names[0] ?? null) : null
 })
 
+const originOf = Effect.fn('workspace origin')(function* (deps: ForgeInspectionDependencies, workspace: Workspace) {
+  const cwd = workspace.path
+  if (workspace.vcs !== 'jj') {
+    const config = yield* deps.git.raw(['config', '--get', 'remote.origin.url'], { cwd })
+    return config.exitCode === 0 ? config.stdout.trim() : undefined
+  }
+  const remotes = yield* deps.jj.text(['git', 'remote', 'list'], { cwd, ignoreWorkingCopy: true })
+
+  return remotes
+    .split('\n')
+    .find(line => line.startsWith('origin '))
+    ?.slice('origin '.length)
+    .trim()
+})
+
+const cleanOf = (deps: ForgeInspectionDependencies, { path: cwd, vcs }: Workspace) =>
+  vcs === 'jj'
+    ? Effect.map(deps.jj.text(['log', '--no-graph', '-r', '@', '-T', 'empty'], { cwd }), empty => empty === 'true')
+    : Effect.map(deps.git.text(['status', '--porcelain'], { cwd }), status => status.length === 0)
+
 /**
  * Reads what a forge needs from the workspace itself: its own `origin`, its single current bookmark and whether the
  * working copy is empty. A multi-repository workspace has one branch per repository, so it reports `supported: false`
@@ -69,22 +89,8 @@ export const makeForgeInspection =
       yield* deps.requireDirectory(workspace)
       const unsupported = { supported: false, clean: false, owner: null, repo: null, branch: null, base: workspace.base }
       if (workspace.vcs === 'multi' || workspace.repos.length > 0) return unsupported
-      const cwd = workspace.path
-      let remote: string | undefined
-      let clean: boolean
-      if (workspace.vcs === 'jj') {
-        const remotes = yield* deps.jj.text(['git', 'remote', 'list'], { cwd, ignoreWorkingCopy: true })
-        remote = remotes
-          .split('\n')
-          .find(line => line.startsWith('origin '))
-          ?.slice('origin '.length)
-          .trim()
-        clean = (yield* deps.jj.text(['log', '--no-graph', '-r', '@', '-T', 'empty'], { cwd })) === 'true'
-      } else {
-        const config = yield* deps.git.raw(['config', '--get', 'remote.origin.url'], { cwd })
-        remote = config.exitCode === 0 ? config.stdout.trim() : undefined
-        clean = (yield* deps.git.text(['status', '--porcelain'], { cwd })).length === 0
-      }
+      const remote = yield* originOf(deps, workspace)
+      const clean = yield* cleanOf(deps, workspace)
       const branch = yield* branchOf(deps, workspace)
 
       const match = remote === undefined ? null : originPattern.exec(remote)
@@ -254,31 +260,11 @@ export const pullRequestContributions = (deps: PullRequestDependencies): Readonl
         ? refused(`The workspace directory of thread ${thread} is gone.`, 'Recreate it (`notre workspaces create <project>`), then retry.')
         : refused('The workspace could not be read.', 'Run `notre workspaces status` in the thread to see why, then retry.')
 
-  /** The workspace inspection, with its own errors turned into refusals that name one next step. */
-  const inspectOf = (thread: string, workspace: Workspace) =>
-    makeForgeInspection({ ...deps, load: () => Effect.succeed(workspace) })(thread).pipe(Effect.mapError(refusalOf(thread)))
-
-  /**
-   * The workspace own `origin`, the one read the forge selection needs and the only place a host is learned from: a
-   * remote URL stays inside this module and never reaches an operation output. A multi-repository workspace has one
-   * origin per member; `prepare` selects the member before calling this.
-   */
   const remoteOf = (thread: string, workspace: Workspace) =>
     Effect.gen(function* () {
       yield* deps.requireDirectory(workspace)
       if (workspace.vcs === 'multi' || workspace.repos.length > 0) return undefined
-      const cwd = workspace.path
-      if (workspace.vcs !== 'jj') {
-        const config = yield* deps.git.raw(['config', '--get', 'remote.origin.url'], { cwd })
-        return config.exitCode === 0 ? config.stdout.trim() : undefined
-      }
-      const remotes = yield* deps.jj.text(['git', 'remote', 'list'], { cwd, ignoreWorkingCopy: true })
-
-      return remotes
-        .split('\n')
-        .find(line => line.startsWith('origin '))
-        ?.slice('origin '.length)
-        .trim()
+      return yield* originOf(deps, workspace)
     }).pipe(Effect.mapError(refusalOf(thread)))
 
   const publishingOff = (forge: ForgeTarget['forge']) => {
@@ -291,7 +277,7 @@ export const pullRequestContributions = (deps: PullRequestDependencies): Readonl
     return secret === undefined || secret.length === 0 ? undefined : secret
   }
 
-  /** The workspace as the forge sees it: configured, single-repository, with a forge origin and a branch. */
+  /** Listing needs only the origin. Leave the working copy untouched until publication. */
   const prepare = (thread: string, repository?: string, title?: string) =>
     Effect.gen(function* () {
       // With no token at all the setting is the first step, whatever the thread still misses: a workspace or an origin.
@@ -323,7 +309,6 @@ export const pullRequestContributions = (deps: PullRequestDependencies): Readonl
       const target = yield* ForgeSelection.of({ remote: yield* remoteOf(thread, selected), settings: deps.forges })
       const secret = secretOf(target.forge)
       if (secret === undefined) return yield* Effect.fail(publishingOff(target.forge))
-      const inspection = yield* inspectOf(thread, selected)
 
       const forge: Forge =
         target.forge === 'github'
@@ -335,7 +320,7 @@ export const pullRequestContributions = (deps: PullRequestDependencies): Readonl
               apiBase: target.apiBase,
             })
           : makeGitLabForge({ project: target.project, secret, client: http, apiBase: target.apiBase })
-      return { inspection, forge, workspace: selected, target: target.forge }
+      return { forge, workspace: selected, target: target.forge }
     })
 
   return [
@@ -356,20 +341,20 @@ export const pullRequestContributions = (deps: PullRequestDependencies): Readonl
       strength: 'default',
       run: input =>
         Effect.gen(function* () {
-          const { inspection, forge, workspace, target } = yield* prepare(input.thread, input.repository, input.title)
-          if (!inspection.clean)
+          const { forge, workspace, target } = yield* prepare(input.thread, input.repository, input.title)
+          if (!(yield* cleanOf(deps, workspace).pipe(Effect.mapError(refusalOf(input.thread)))))
             return yield* Effect.fail(
               refused(
                 'The workspace has uncommitted changes.',
                 'Snapshot them first (`notre workspaces snapshot --message <text>`), then retry: a pull request publishes committed work only.',
               ),
             )
-          const head = input.head ?? inspection.branch
+          const head = input.head ?? (yield* branchOf(deps, workspace).pipe(Effect.mapError(refusalOf(input.thread))))
           if (head === null)
             return yield* Effect.fail(
               refused('The workspace has no single current bookmark to publish.', 'Create one in the workspace (`jj bookmark create <name>`), then retry.'),
             )
-          const base = input.base ?? inspection.base
+          const base = input.base ?? workspace.base
           const existing = yield* forge.list({ head, state: 'open' })
           const open = existing.find(pullRequest => pullRequest.state === 'open')
           if (open !== undefined)

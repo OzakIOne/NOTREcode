@@ -1,0 +1,9 @@
+$ notre ops describe agent.timeLimit
+agent.timeLimit	mutation
+Sets, changes or takes away (`minutes: null`) the time limit of one running subagent. The minutes count from now, waiting included; at the end its turn stops, with the subagents it started, its work is kept and its coordinator is told. Only a person or a coordinator above it may, never the subagent itself. Runs only when the user asked or the coordinator needs it.
+
+input:  {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"childThreadId":{"type":"string","description":"The thread of the subagent (agent.children)."},"minutes":{"anyOf":[{"type":"integer","minimum":1,"maximum":43200},{"type":"null"}],"description":"Minutes from now; null takes the limit away."}},"required":["childThreadId","minutes"],"additionalProperties":true}
+output: {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"childThreadId":{"type":"string"},"endsAt":{"anyOf":[{"type":"number"},{"type":"string","enum":["Infinity","-Infinity","NaN"]},{"type":"null"}]}},"required":["childThreadId","endsAt"],"additionalProperties":true}
+error:  {"$schema":"https://json-schema.org/draft/2020-12/schema","anyOf":[{"$ref":"#/$defs/DelegationRefusedEncoded"},{"$ref":"#/$defs/DelegationFailureEncoded"}],"$defs":{"DelegationRefusedEncoded":{"type":"object","properties":{"_tag":{"type":"string","enum":["DelegationRefused"]},"message":{"type":"string"},"hint":{"type":"string"}},"required":["_tag","message","hint"],"additionalProperties":true},"DelegationFailureEncoded":{"type":"object","properties":{"_tag":{"type":"string","enum":["DelegationFailure"]},"message":{"type":"string"},"hint":{"type":"string"}},"required":["_tag","message","hint"],"additionalProperties":true}}}
+
+--json prints this as one document; `notre ops run agent.timeLimit '<json>'` calls it.

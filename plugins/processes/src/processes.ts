@@ -1,5 +1,5 @@
 import { contribute, type Contribution, type EachContribution } from '@notrecode/kernel/contribution'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { invoke } from '@notrecode/kernel/kernel-service'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
 import { Cause, Clock, Duration, Effect, FileSystem, Option, Path, Queue, Schema, Stream } from 'effect'
@@ -55,12 +55,12 @@ const startFailed = (request: { readonly name: string; readonly command: string 
     name: request.name,
     command: request.command,
     message,
-    hint: "Pass `cwd` as an existing directory, or omit it to use the calling thread's workspace root. `notre processes list` shows what already runs.",
+    hint: "Pass `cwd` as an existing directory, or omit it to use the thread's workspace root. `notre processes list` shows what already runs.",
   })
 
 export interface ProcessDependencies {
   readonly client: SupervisorClient
-  /** Installation home a process starts in when the calling thread has no workspace root (a home with no project). */
+  /** Installation home a process starts in when its thread has no workspace root (a home with no project). */
   readonly home: string
   /** How often `processes.follow` asks the supervisor and the log for changes. Default 100 ms. */
   readonly followPollMs: number
@@ -116,7 +116,7 @@ export const processContributions = Effect.fn('process contributions')(function*
     Stream.mapEffect(() => Effect.map(Clock.currentTimeMillis, at => ({ at }))),
   )
 
-  const resolveCwd = (request: { readonly name: string; readonly command: string; readonly cwd?: string | undefined }) =>
+  const resolveCwd = (request: { readonly name: string; readonly command: string; readonly cwd?: string | undefined; readonly thread?: string | undefined }) =>
     Effect.gen(function* () {
       if (request.cwd !== undefined) {
         const absolute = path.resolve(request.cwd)
@@ -127,7 +127,11 @@ export const processContributions = Effect.fn('process contributions')(function*
 
       // A thread with no workspace, in an installation with no project (a home), has no workspace root to name: the
       // installation home is the one directory a process still has; workspace.root says so by dying, not by failing.
+      const invocation = yield* CurrentInvocation
+      // A named thread's own folder, whatever project the caller has open: the process belongs to that thread.
+      const scope = request.thread === undefined ? invocation.scope : { thread: request.thread }
       const root = yield* invoke(workspaceRoot, {}).pipe(
+        withInvocation({ ...invocation, scope }),
         Effect.map(found => found.root),
         Effect.catchCause(() => Effect.succeed(home)),
       )

@@ -107,7 +107,7 @@ behind one disclosure. Not yet: release-note lines (the diff carries commits onl
 
 ## Tests
 
-`pnpm exec vitest run plugins/watchtower`: extractors on real `--help` excerpts and fixture Markdown (`extract.test.ts`); feature map from fixture projects with the registry and README `ours` column, report rendering and write, diff between scans, model summary on/off with the scripted provider, the weekly run kind under `TestClock` (`watchtower.test.ts`); the schedule it owns, its trigger and the receipt a fired day leaves behind, on and off (`runs.test.ts`, `TestClock`); the advisory judge on and off against a rules judge over a hand-labeled corpus, with the rule's status checked to survive every verdict (`advisory.test.ts`); pure rendering and ranking (`report.test.ts`); Atom and RSS release feeds — the entry reader on both shapes and on GitHub-shaped release-note bodies, and a served feed reaching the scan, the report and an offline or HTTP-error scan, plus the warning a non-feed body leaves (`feed-entries.test.ts`, `feeds.system.test.ts`); two temp git repositories — one cloned and fetched, one read in place — across three scans, a report and a diff, and a shallow reference copy moved to its remote tip while a dirty one stays put (`scan.system.test.ts`).
+`pnpm exec vitest run plugins/watchtower`
 
 ## Open
 

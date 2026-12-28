@@ -34,6 +34,7 @@ export class WakeAdvice {
   /** Whether to wake: only a readable "FYI" answers false; a missing judge, a fault or an abstain keeps the wake. */
   static wake(kernel: KernelShape, input: { readonly from: string; readonly body: string }): Effect.Effect<boolean> {
     return DecisionAdvice.ask(kernel, {
+      caller: 'agent-mail/wake',
       question: WakeAdvice.question,
       criteria: WakeAdvice.criteria,
       evidence: WakeAdvice.evidence(input),

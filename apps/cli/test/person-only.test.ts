@@ -11,6 +11,10 @@ const aboutAsking = /approv|trust|unasked|standing|^profiles\.|^config\.|preset|
 
 /** The operations that talk about it and stay open to agents, by why. */
 const open = {
+  'asks a person by fingerprint in the window, which is the decision: the call only asks and nothing runs until a person touches it': [
+    'approved-command.restart',
+  ],
+  'the spending guard checks person-only account switches before writing, while agents may still rename an account': ['accounts.update'],
   'writes settings: the ones marked for a person are compared before the write, whoever writes them': [
     'config.set',
     'config.unset',

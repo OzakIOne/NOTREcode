@@ -24,3 +24,31 @@ describe('a co-typed message in a transcript', () => {
     assert.strictEqual(messageText.partText({ _tag: 'Extension', kind: 'drafts.coauthors', data: { people: 'not a list' } }), '')
   })
 })
+
+describe('a runtime-named thread marker in a transcript', () => {
+  it('prints nothing', () => {
+    assert.strictEqual(messageText.partText({ _tag: 'Extension', kind: 'agent.subagent-named', data: { title: 'code-review' } }), '')
+  })
+})
+
+/**
+ * A compaction's marker carries a summary of the messages before it (`plans/work/thread-notes-layout.md`). A terminal
+ * transcript names it with the words the timeline's row uses, not its part kind; its sections are read from `--json`.
+ */
+describe('a compaction’s marker in a transcript', () => {
+  it('reads as the row the timeline draws, whatever the marker holds', () => {
+    const marker = {
+      summary: 'SUMMARY-ONE',
+      throughSeq: 2,
+      pruned: [],
+      tokensBefore: 2_400,
+      tokensAfter: 40,
+      sections: [{ title: 'topics', points: [{ text: 'One point.', seq: 1 }] }],
+    }
+    assert.strictEqual(messageText.partText({ _tag: 'Extension', kind: 'agent.compaction', data: marker }), '[context compacted]')
+    assert.strictEqual(
+      messageText.partText({ _tag: 'Extension', kind: 'agent.compaction', data: { summary: 'OLDER', throughSeq: 1, pruned: [] } }),
+      '[context compacted]',
+    )
+  })
+})

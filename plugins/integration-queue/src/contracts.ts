@@ -677,6 +677,7 @@ const LandingSource = Schema.Literals(['thread', 'revision'])
 export const integrationsEnqueue = defineOperation({
   id: 'integrations.enqueue',
   kind: 'mutation',
+  asksAs: 'queues a workspace for landing',
   exposure: ['admin'],
   description:
     'Queues a thread workspace for integration onto its base: the queue stacks up to `integration-queue.batchSize` queued entries of a target on one scratch bookmark, runs the project checks once on the stack, then lands the whole stack, one batch at a time per target; a red batch is bisected so the culprit costs O(log N) checks runs and every other entry still lands. `expectedSourceCommit` pins the source a person reviewed: the working copy is compared against it right before the stack rewrites it, and one that moved parks the entry without a gate, without a push and without the pin being refreshed. A conflict or a failing check parks the entry and posts the recovery to the thread; a base that moved under the landing requeues the entry while its attempts last. A thread of the fleet repository (same origin as `integration-queue.fleet.repo`) skips this pump: its tip is pushed to `t-<thread8>` and queued in the fleet ledger, which gates and lands it, and the entry settles from the verdict of that seq. Idempotent: a thread already queued or running returns that entry, and refuses with `IntegrationSourcePinConflict` when the queued one pins another commit. Runs only when the user asked.',
@@ -758,6 +759,7 @@ export const integrationsWatch = defineOperation({
 export const integrationsRetry = defineOperation({
   id: 'integrations.retry',
   kind: 'mutation',
+  asksAs: 'queues a workspace for landing',
   exposure: ['admin'],
   description:
     'Queues a parked or cancelled integration again (by full id or a unique prefix of at least 8 characters): a new entry for the same thread, with the same description and reviewed-source pin, at the back of its line. A landed entry or one still in flight is refused. Idempotent like `integrations.enqueue`: a thread already queued returns that entry. Runs only when the user asked.',
@@ -943,6 +945,7 @@ const LandingEnqueueError = Schema.Union([LandingError, IntegrationSourcePinConf
 export const landingEnqueue = defineOperation({
   id: 'landing.enqueue',
   kind: 'mutation',
+  asksAs: 'queues work for landing',
   // The write the page's Land runs, and the one `integrations.enqueue` stood for before it: a peer reaches it only when
   // `server.expose` lists `@admin`, as every write that changes the line does.
   exposure: ['admin'],
@@ -1011,6 +1014,7 @@ export const landingDrop = defineOperation({
 export const landingRequeue = defineOperation({
   id: 'landing.requeue',
   kind: 'mutation',
+  asksAs: 'queues work for landing',
   description:
     'Queues a fleet line again by its bookmark, as `landq.sh enqueue` does: a new queued event in the ledger, owned by whoever queued the line last, so the consumer gates the branch’s current tip at the back of the line. A line already queued or running keeps its entry. Answers the queue as it now reads. Runs only when the user asked.',
   input: Schema.Struct({
@@ -1079,6 +1083,7 @@ export const landingRefused = defineOperation({
 export const landingUnlock = defineOperation({
   id: 'landing.unlock',
   kind: 'mutation',
+  asksAs: 'removes the lock of the landing queue',
   description:
     'Removes the fleet consumer lock (`consumer.lock`) when its owner is gone, unreachable or silent past the stale limit, so the next consumer can take the lease; a live owner’s lock is left alone and named. Runs only when the user asked.',
   input: Schema.Struct(onQueue),
@@ -1119,6 +1124,7 @@ export type LandingScriptsInstalled = typeof LandingScriptsInstalled.Type
 export const landingInstallScripts = defineOperation({
   id: 'landing.installScripts',
   kind: 'mutation',
+  asksAs: 'installs the landing scripts',
   description:
     'Installs the versioned landing scripts wherever `landing.scripts` finds an old or missing copy, keeping each replaced file beside the new one as `.bak-<time>`. A lander with a gate running is left alone and named. The queue does the same by itself before each landing. Runs only when the user asked.',
   input: Schema.Struct({

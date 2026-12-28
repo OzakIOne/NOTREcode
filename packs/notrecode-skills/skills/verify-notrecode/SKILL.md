@@ -11,7 +11,7 @@ One command family, `node verification/src/scratch/main.ts` (from the repo root)
 **Cost: none.** The instance runs on the scripted model (`NOTRECODE_SCRIPTED_MODEL`, replies `Scratch reply N: …`) in a
 sealed environment: no provider key, no `~/.notrecode`, `HOME` inside the scratch dir, so no signed-in CLI is adopted and
 no token or subscription can be spent. A change that needs a real model is a periodic check
-([verification/README.md](../../../verification/README.md)), not this skill.
+([verification/README.md](../../../../verification/README.md)), not this skill.
 
 ## 1. Prove the harness works (first, and after touching it)
 
@@ -61,7 +61,7 @@ $S gc --dry-run                          # lists instances whose owner died or l
    by its setting's Schema (`chat-bridge.discordGuild=123456789012345678` stays text, `server.port=8123` is a number).
    An unknown key or an invalid value is refused by key before anything starts; no value is printed. With the bot token
    above: `$S up --pass-env secret:DISCORD_BOT_TOKEN --config chat-bridge.enabled=true --config chat-bridge.discordGuild=…`.
-   Only one server listens per bot (the lock in [chat-bridge's README](../../../plugins/chat-bridge/README.md#one-server-per-bot)):
+   Only one server listens per bot (the lock in [chat-bridge's README](../../../../plugins/chat-bridge/README.md#one-server-per-bot)):
    while the owner's server holds it, the scratch one reports `standby` naming that holder and never answers. Ask the
    owner to run `$S notre -- chat-bridge takeover --confirm` (person-only). Their server waits in standby meanwhile and
    takes the bot back by itself: within 30 s of `down` (a clean stop deletes the lock), or 90 s after a crash.
@@ -171,7 +171,7 @@ row before verifying a feature; a row with only a test directory has no recorded
 Evidence nobody wrote by hand comes from `node --run proofs:generate` (help + a safe read-only call per operation,
 desktop + phone captures per panel kind and Settings section, TUI snapshot pairs; captures need `NOTRECODE_SCREENSHOTS=1`,
 run it on a remote worker). `node --run features:check` counts the surfaces still uncovered against a ratchet that only
-goes down ([verification/README.md](../../../verification/README.md#generated-evidence-node---run-proofsgenerate)).
+goes down ([verification/README.md](../../../../verification/README.md#generated-evidence-node---run-proofsgenerate)).
 
 ## 5. Keep the map true
 

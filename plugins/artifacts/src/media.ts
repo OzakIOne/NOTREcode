@@ -208,14 +208,6 @@ const keep = (input: { readonly kinds?: ReadonlyArray<MediaKind>; readonly sende
   (input.kinds === undefined || input.kinds.length === 0 || input.kinds.includes(item.kind)) &&
   (input.sender === undefined || senderOf(item.sender.kind) === input.sender)
 
-/** One page of the sorted list after `cursor` (the id of the last item of the previous page; `''` for the first). */
-const pageOf = (input: { readonly items: ReadonlyArray<MediaDraft>; readonly cursor: string; readonly limit: number }) => {
-  const start = input.cursor === '' ? 0 : input.items.findIndex(item => item.id === input.cursor) + 1
-  const items = input.items.slice(start, start + input.limit)
-  const last = items.at(-1)
-  return { items, next: start + input.limit < input.items.length && last !== undefined ? last.id : null }
-}
-
 /** The media index as `artifacts.media` runs it: read a thread's items, sort, filter, page. */
 export class MediaIndex {
   static readonly finderVersion = finderVersion
@@ -224,5 +216,4 @@ export class MediaIndex {
   static readonly threadMedia = threadMedia
   static readonly newestFirst = newestFirst
   static readonly keep = keep
-  static readonly pageOf = pageOf
 }

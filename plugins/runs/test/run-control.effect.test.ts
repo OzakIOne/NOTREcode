@@ -86,6 +86,57 @@ describe('the run control card draws the run the thread panel publishes', () => 
     }),
   )
 
+  it.effect('one answer for several calls shows each call, says which one is not loaded, and allows them all', () =>
+    Effect.gen(function* () {
+      const request = { tool: 'fs.write', cwd: null, agent: 'claude', account: null, digest: 'd1', once: true as const, callId: 'a', alike: ['b', 'c'] }
+      const reason = 'claude wants to run fs.write — writes ask first · one answer for 3 calls\n{"path":"notes.txt"}\n{"path":"todo.txt"}\n{"path":"late.txt"}'
+      const second = { ...parked.call!, target: 'todo.txt', input: { path: 'todo.txt', content: 'milk' } }
+      const facts = { ...parked, pendingApproval: { key: 'call:a', reason, request }, alike: [second, null] }
+      const s = yield* opened('rc-alike', facts)
+      s.expect(Locator.attr('id', 'approval-title')).toHaveText(/ · 3 calls$/u)
+      s.expect(Locator.attr('id', 'approval-calls')).toHaveText(
+        /notes\.txt.*plan.*todo\.txt.*milk.*Call 3 is not loaded on this page yet\. It shows here when it arrives/u,
+      )
+      s.expect(Locator.attr('id', 'approval-effects')).toHaveText('Not loaded: 1 (call 3)')
+      s.expect(Locator.attr('id', 'approval-reason')).toHaveText('writes ask first')
+      s.expect(Locator.attr('id', 'reject')).toHaveText('Reject all')
+      s.expect(Locator.attr('id', 'approve')).toHaveText('Allow all 3')
+      s.click(Locator.attr('id', 'approve')).emitted(RunControlEvents.Approve())
+
+      const viewer = yield* opened('rc-alike-viewer', { ...facts, mayDecide: false })
+      viewer.expect(Locator.attr('id', 'approval-calls')).toBeAbsent()
+      viewer.expect(Locator.attr('id', 'approval-args-hidden')).toExist()
+      viewer.expect(Locator.attr('id', 'approval-reason')).toBeAbsent()
+    }),
+  )
+
+  it.effect('several commands: the one that deletes keeps its number and stays in sight, and no yes for the thread is offered beside it', () =>
+    Effect.gen(function* () {
+      const command = (text: string) => ({ ...parked.call!, tool: 'Run', operation: 'shell.run', target: text.split('\n')[0] ?? '', input: { command: text } })
+      const request = { tool: 'shell.run', cwd: null, agent: 'default', account: null, digest: 'd1', callId: 'a', alike: ['b', 'c'] }
+      const pendingApproval = { key: 'call:a', reason: 'default asks before shell.run · one answer for 3 calls', request }
+      const build = command('pnpm run build\necho "built"')
+      const facts = { ...parked, call: command('pnpm install'), pendingApproval, alike: [command('rm -rf dist/cache'), build] }
+      const s = yield* opened('rc-deletes', facts)
+      s.expect(Locator.attr('id', 'approval-effects')).toHaveText('Deletes files: 1 (call 2) · Runs a command: 2')
+      s.expect(Locator.attr('id', 'approval-calls')).toHaveText(/^1pnpm install2rm -rf dist\/cacheDeletes files3pnpm run build\s*echo "built"$/u)
+      s.expect(Locator.attr('id', 'approval-where')).toHaveText('Asked by agent default')
+      s.expect(Locator.attr('id', 'approve-thread')).toBeAbsent()
+      s.expect(Locator.attr('id', 'approval-scope')).toBeAbsent()
+
+      const usual = yield* opened('rc-usual', { ...facts, alike: [build, command('pnpm test')] })
+      usual.expect(Locator.attr('id', 'approval-effects')).toHaveText('Runs a command: 3')
+      usual.expect(Locator.attr('id', 'approval-scope')).toHaveText('“Allow for this thread” covers every later “Run a command” too, whatever it does.')
+      usual.click(Locator.attr('id', 'approve-thread')).emitted(RunControlEvents.ApproveForThread())
+
+      // A long command stands cut in the sentence it parked with: that sentence still speaks of the first call alone.
+      const long = `docker buildx build ${'--build-arg NODE_VERSION=24.4.1 '.repeat(8)}.`
+      const cut = { ...pendingApproval, reason: `shell.run runs: ${long.slice(0, 160)}… (approval mode ask) · one answer for 3 calls` }
+      const release = yield* opened('rc-long-first', { ...facts, call: command(long), pendingApproval: cut })
+      release.expect(Locator.attr('id', 'approval-reason')).toBeAbsent()
+    }),
+  )
+
   // The owner's words: who asks, what is allowed now, what would be after; one yes, no standing right.
   it.effect('a change an agent asks for reads its title, both sides of each row and its notes, and offers no standing yes', () =>
     Effect.gen(function* () {
@@ -657,6 +708,14 @@ describe('an approval binds to the request the card showed (multiplayer M6)', ()
     Effect.gen(function* () {
       const s = yield* opened('rc-where', { ...parked, pendingApproval: { key: 'approval-1', reason: 'shell.run', request } })
       s.expect(Locator.attr('id', 'approval-where')).toHaveText('builder · /work/app')
+    }),
+  )
+
+  it.effect('the card of a thread on another machine names that machine first', () =>
+    Effect.gen(function* () {
+      const s = yield* opened('rc-machine', { ...parked, threadId: 'server:studio/t1', pendingApproval: { key: 'approval-1', reason: 'shell.run', request } })
+      s.expect(Locator.attr('id', 'approval-where')).toHaveText('studio · builder · /work/app')
+      s.expect(Locator.attr('id', 'approval-where')).toHaveAttribute('data-tip', 'studio · builder · /work/app')
     }),
   )
 

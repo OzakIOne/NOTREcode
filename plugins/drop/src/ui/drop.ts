@@ -627,6 +627,7 @@ const DropModel = Schema.Struct({
   viewing: Schema.String,
   /** This browser's registered drop public key, `''` until it answered. */
   key: Schema.String,
+  received: Schema.Boolean,
   busy: Schema.Boolean,
   notice: Schema.String,
   error: Schema.String,
@@ -1020,6 +1021,7 @@ const pasteStream = (instance: string): Stream.Stream<typeof DropMessage.Type> =
 export const DropsNoDeps = DropsDef.make({
   init: $ =>
     $.set({
+      received: false,
       instance: 'drop',
       box: defaultBox,
       rows: [],
@@ -1045,11 +1047,13 @@ export const DropsNoDeps = DropsDef.make({
       .run(RegisterDropKey.make()),
   update: {
     Loaded: ($, { instance, box, drops }) => {
-      const { next, wanted } = withThumbs({ ...$.model, instance, box, rows: [...drops], busy: false, error: '' })
+      const { next, wanted } = withThumbs({ ...$.model, received: true, instance, box, rows: [...drops], busy: false, error: '' })
       return wanted.length === 0 ? $.set(next) : $.set(next).run(LoadThumbs.make({ wanted }))
     },
     Switched: ($, { box }) =>
-      $.evolve({ box, rows: [], openId: '', opened: null, payload: null, revealed: '', download: null, viewing: '', error: '' }).run(LoadDrops.make({ box })),
+      $.evolve({ received: false, box, rows: [], openId: '', opened: null, payload: null, revealed: '', download: null, viewing: '', error: '' }).run(
+        LoadDrops.make({ box }),
+      ),
     // An arrival is an inbox event: the sent box never changes under the person reading it.
     Watched: ($, { event }) => {
       if ($.model.box !== 'inbox') return $.evolve({})
@@ -1197,7 +1201,7 @@ export const DropsNoDeps = DropsDef.make({
       .children(
         PanelParts.header(h, {
           title: 'Drops',
-          count: model.error === '' ? model.rows.length : undefined,
+          count: model.received && model.error === '' ? model.rows.length : undefined,
           subtitle: 'Files and secrets sent between people of this installation and its peers.',
         }),
         boxView(h, model),
@@ -1206,31 +1210,35 @@ export const DropsNoDeps = DropsDef.make({
         model.notice === ''
           ? []
           : h.p.attr('id', 'drop-notice').attr('data-drop-notice', '').attr('role', 'status').class(panelClasses.note).children(model.notice),
-        model.rows.length === 0
-          ? // A failed read knows nothing about the list: the alert says why, and no empty state claims there is none.
-            model.error === ''
-            ? h.div
-                .attr('id', 'drop-empty')
-                .attr('data-drop-empty', '')
-                .children(
-                  model.box === 'inbox'
-                    ? PanelParts.empty(h, {
-                        icon: panelIcons.inbox,
-                        title: 'Nothing arrived yet',
-                        text: 'A drop lands here the moment someone sends you one, without a reload.',
-                      })
-                    : PanelParts.empty(h, {
-                        icon: panelIcons.inbox,
-                        title: 'Nothing sent yet',
-                        text: 'Send one with the drop tool, or from a terminal with notre drop.',
-                      }),
-                )
+        !model.received
+          ? model.error === ''
+            ? PanelParts.loading(h, { label: 'Reading drops', marker: 'data-drop-loading' })
             : []
-          : h.ul
-              .attr('id', 'drop-list')
-              .attr('data-drop-list-box', model.box)
-              .class(panelClasses.list)
-              .children(...model.rows.map(row => rowView(h, model, row))),
+          : model.rows.length === 0
+            ? // A failed read knows nothing about the list: the alert says why, and no empty state claims there is none.
+              model.error === ''
+              ? h.div
+                  .attr('id', 'drop-empty')
+                  .attr('data-drop-empty', '')
+                  .children(
+                    model.box === 'inbox'
+                      ? PanelParts.empty(h, {
+                          icon: panelIcons.inbox,
+                          title: 'Nothing arrived yet',
+                          text: 'A drop lands here the moment someone sends you one, without a reload.',
+                        })
+                      : PanelParts.empty(h, {
+                          icon: panelIcons.inbox,
+                          title: 'Nothing sent yet',
+                          text: 'Send one with the drop tool, or from a terminal with notre drop.',
+                        }),
+                  )
+              : []
+            : h.ul
+                .attr('id', 'drop-list')
+                .attr('data-drop-list-box', model.box)
+                .class(panelClasses.list)
+                .children(...model.rows.map(row => rowView(h, model, row))),
         detailView(h, model),
         imageView(h, model),
       ),

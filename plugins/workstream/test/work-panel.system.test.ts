@@ -20,7 +20,7 @@ import {
  * The Workstreams panel and the thread's Workstream card on the real dev app, at 1280 and 390 px
  * (plugins/workstream/README.md), over a scratch jj repository whose trunk landed two items and an ask with
  * `Work-Done` and `Changelog:` trailers, with one built commit off trunk, a decision waiting for the person, two threads
- * working on it, and the repository's own 182-line open-work ledger (`**NOT STARTED** what — where` lines) so the list
+ * working on it, and the sample worklist (`**NOT STARTED** what — where` lines) so the list
  * is as long and as worded as the owner's.
  *
  * Before any thread exists the fresh installation already offers it: `workstream` ships on, and the plugin declares the
@@ -99,7 +99,8 @@ const seedRepository = (project: string, root: string) =>
     const path = yield* Path.Path
     const work = path.join(project, 'plans', 'work')
     yield* fs.makeDirectory(work, { recursive: true })
-    for (const name of ['notrecode-roadmap.md', 'open-work-2026-12-07.md']) yield* fs.copyFile(path.join(root, 'plans', 'work', name), path.join(work, name))
+    yield* fs.copyFile(path.join(root, 'plans', 'work', 'notrecode-roadmap.md'), path.join(work, 'notrecode-roadmap.md'))
+    yield* fs.copyFile(path.join(root, 'plugins', 'workstream', 'test', 'worklist.md'), path.join(work, 'worklist.md'))
     const run = (args: ReadonlyArray<string>) => jj({ args: [...args], cwd: project })
     yield* run(['git', 'init'])
     yield* fs.writeFileString(path.join(work, 'files.md'), `${front(['work: workstream', 'id: ws000001'])}# Files panel\n`)
@@ -141,7 +142,8 @@ const seedDays = (project: string, root: string) =>
     const now = yield* Clock.currentTimeMillis
     const work = path.join(project, 'plans', 'work')
     yield* fs.makeDirectory(work, { recursive: true })
-    for (const name of ['notrecode-roadmap.md', 'open-work-2026-12-07.md']) yield* fs.copyFile(path.join(root, 'plans', 'work', name), path.join(work, name))
+    yield* fs.copyFile(path.join(root, 'plans', 'work', 'notrecode-roadmap.md'), path.join(work, 'notrecode-roadmap.md'))
+    yield* fs.copyFile(path.join(root, 'plugins', 'workstream', 'test', 'worklist.md'), path.join(work, 'worklist.md'))
     const run = (args: ReadonlyArray<string>, env?: Record<string, string>) => jj({ args: [...args], cwd: project, ...(env === undefined ? {} : { env }) })
     yield* run(['git', 'init'])
     yield* fs.writeFileString(path.join(work, 'files.md'), `${front(['work: workstream', 'id: ws000001'])}# Files panel\n`)

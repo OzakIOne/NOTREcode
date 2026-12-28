@@ -1,9 +1,12 @@
+import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { migrate } from '@notrecode/storage'
 import { scanOf, StatementCounts } from '@notrecode/storage/statement-counts'
 import { Effect, Logger, Tracer } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { ThreadSearchIndex } from '../src/search.ts'
+import { type MessagePart, threadsSearch } from '../src/contracts.ts'
+import { threadsPlugin } from '../src/index.ts'
+import { ThreadSearch, ThreadSearchIndex } from '../src/search.ts'
 import { migrations } from '../src/store.ts'
 import { database } from './harness.ts'
 
@@ -205,7 +208,7 @@ describe('thread search backfill', () => {
       yield* ThreadSearchIndex.backfill(sql, { rest: Effect.void, every: 'message' })
 
       const compared = (StatementCounts.read(sql)?.statements ?? []).filter(each => each.sent.includes('json_each(m.parts)'))
-      assert.strictEqual(compared.length, 2, 'one looks for a difference, one writes it')
+      assert.strictEqual(compared.length, 3, 'one looks for a difference, one updates the entries it holds, one adds the missing ones')
       const plans = yield* Effect.forEach(compared, each =>
         sql.unsafe<{ readonly detail: string }>(
           `EXPLAIN QUERY PLAN ${each.sent}`,
@@ -217,5 +220,197 @@ describe('thread search backfill', () => {
         [],
       )
     }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+})
+
+const background = JSON.stringify({ id: 'agent-loop', kind: 'service', installation: null })
+const stopped: ReadonlyArray<MessagePart> = [{ _tag: 'Text', text: 'stopped a background command: pnpm harbour.', redacted: 'stopped a background command.' }]
+
+/** A message stored with its parts and author as a writer leaves them, and no search entry. */
+const storedMessage = (sql: SqlClient.SqlClient, seq: number, parts: ReadonlyArray<MessagePart>, author: string) =>
+  sql`INSERT INTO messages (id, thread_id, seq, parts, author, on_behalf_of, correlation_id, at)
+    VALUES (${`s-${seq}`}, 't', ${seq}, ${JSON.stringify(parts)}, ${author}, NULL, 'corr', 1000)`
+
+const addThread = (sql: SqlClient.SqlClient) => sql`INSERT INTO threads (id, title, project, created_by, created_at, updated_at, archived_at)
+  VALUES ('t', 'Background', NULL, ${participant}, 1000, 1000, NULL)`
+
+const messageTexts = (sql: SqlClient.SqlClient) =>
+  sql<{ id: string; text: string }>`SELECT id, text FROM thread_search_entries WHERE kind = 'message' ORDER BY id`
+
+const wordsFound = (sql: SqlClient.SqlClient, query: string) =>
+  Effect.map(
+    sql<{ id: string }>`SELECT e.id FROM thread_search_words JOIN thread_search_entries e ON e.rowid = thread_search_words.rowid
+      WHERE thread_search_words MATCH ${query} AND e.kind = 'message' ORDER BY e.id`,
+    rows => rows.map(row => row.id),
+  )
+
+/**
+ * Background command messages whose entries hold their stored text, listed as the entries a service wrote. The index
+ * words follow them, as they do for entries written by a running server.
+ */
+const seedStored = (sql: SqlClient.SqlClient, count: number) =>
+  Effect.forEach(
+    Array.from({ length: count }, (_, index) => index + 1),
+    seq =>
+      Effect.gen(function* () {
+        yield* storedMessage(sql, seq, stopped, background)
+        yield* sql`INSERT INTO thread_search_entries (id, thread_id, kind, text) VALUES (${`s-${seq}`}, 't', 'message', 'stopped a background command: pnpm harbour.')`
+        yield* sql`INSERT INTO thread_search_inserted (entry) SELECT rowid FROM thread_search_entries WHERE id = ${`s-${seq}`}`
+      }),
+    { discard: true },
+  )
+
+describe('thread search keeps the words a reader is shown', () => {
+  it.live('the start check and the walk over all messages keep the shown words, and a message without an entry gets them', () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* migrate({ plugin: 'threads', migrations })
+      assert.isTrue(yield* ThreadSearchIndex.prepare(sql))
+      yield* addThread(sql)
+      const mixed: ReadonlyArray<MessagePart> = [
+        { _tag: 'Text', text: 'first stored', redacted: 'first shown' },
+        { _tag: 'Text', text: 'second words' },
+      ]
+      const emptied: ReadonlyArray<MessagePart> = [{ _tag: 'Text', text: 'hidden only', redacted: '' }]
+      yield* storedMessage(sql, 1, stopped, background)
+      yield* storedMessage(sql, 2, mixed, participant)
+      yield* storedMessage(sql, 3, emptied, participant)
+
+      yield* ThreadSearchIndex.backfill(sql)
+      const shown = [
+        { id: 's-1', text: 'stopped a background command.' },
+        { id: 's-2', text: 'first shown second words' },
+      ]
+      assert.deepStrictEqual(yield* messageTexts(sql), shown, 'a message whose shown words are empty has no entry')
+      assert.strictEqual(ThreadSearch.textOfParts(mixed), 'first shown second words', 'the SQL check and the index give the same words')
+      assert.strictEqual(ThreadSearch.textOfParts(emptied), '')
+
+      yield* ThreadSearchIndex.backfill(sql)
+      yield* ThreadSearchIndex.backfill(sql, { rest: Effect.void, every: 'message' })
+      assert.deepStrictEqual(yield* messageTexts(sql), shown, 'neither check replaces the shown words with the stored ones')
+
+      yield* sql`DELETE FROM thread_search_entries WHERE id = 's-1'`
+      yield* ThreadSearchIndex.backfill(sql, { rest: Effect.void, every: 'message' })
+      assert.deepStrictEqual(yield* messageTexts(sql), shown, 'a message without its entry is written with the shown words')
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.live('holds the shown words in the entries of background commands, keeping their rows and the words of the index', () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* migrate({ plugin: 'threads', migrations })
+      assert.isTrue(yield* ThreadSearchIndex.prepare(sql))
+      yield* addThread(sql)
+      yield* seedStored(sql, 25)
+      const rowids = (yield* sql<{ rowid: number }>`SELECT rowid FROM thread_search_entries ORDER BY rowid`).map(row => row.rowid)
+      assert.strictEqual((yield* wordsFound(sql, 'harbour')).length, 25)
+
+      yield* ThreadSearchIndex.holdShownWords(sql)
+      assert.deepStrictEqual(
+        (yield* sql<{ rowid: number }>`SELECT rowid FROM thread_search_entries ORDER BY rowid`).map(row => row.rowid),
+        rowids,
+      )
+      assert.deepStrictEqual(yield* wordsFound(sql, 'harbour'), [], 'the stored words are gone from the index')
+      assert.strictEqual((yield* wordsFound(sql, 'stopped')).length, 25)
+      assert.strictEqual(new Set((yield* messageTexts(sql)).map(row => row.text)).size, 1)
+      assert.strictEqual((yield* messageTexts(sql))[0]?.text, 'stopped a background command.')
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.live('a correction cut after its first batch goes on from its place and finishes the rest', () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* migrate({ plugin: 'threads', migrations })
+      assert.isTrue(yield* ThreadSearchIndex.prepare(sql))
+      yield* addThread(sql)
+      yield* seedStored(sql, 25)
+
+      let batches = 0
+      const stopAfterFirst = Effect.suspend(() => {
+        batches += 1
+        return batches === 1 ? Effect.interrupt : Effect.void
+      })
+      yield* Effect.exit(ThreadSearchIndex.holdShownWords(sql, { rest: stopAfterFirst }))
+      const corrected = (yield* messageTexts(sql)).filter(row => row.text === 'stopped a background command.')
+      assert.strictEqual(corrected.length, 10, 'the first batch of 10 entries was committed with its place')
+
+      yield* ThreadSearchIndex.holdShownWords(sql)
+      assert.strictEqual((yield* messageTexts(sql)).filter(row => row.text === 'stopped a background command.').length, 25)
+      assert.deepStrictEqual(yield* wordsFound(sql, 'harbour'), [])
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.live('once it is finished, the next start leaves every entry it has passed as it is', () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* migrate({ plugin: 'threads', migrations })
+      assert.isTrue(yield* ThreadSearchIndex.prepare(sql))
+      yield* addThread(sql)
+      yield* seedStored(sql, 25)
+      yield* ThreadSearchIndex.holdShownWords(sql)
+
+      // Below the place the last start reached: a start that rewrote it would bring back the stored text.
+      yield* sql`UPDATE thread_search_entries SET text = 'hand set below the place' WHERE id = 's-3'`
+      yield* ThreadSearchIndex.holdShownWords(sql)
+      const texts = yield* messageTexts(sql)
+      assert.strictEqual(texts.find(row => row.id === 's-3')?.text, 'hand set below the place')
+      assert.strictEqual(texts.filter(row => row.text === 'stopped a background command.').length, 24)
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.live('the first search after setup, before the index is built, finds no word a reader is not shown', () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* migrate({ plugin: 'threads', migrations })
+      yield* addThread(sql)
+      yield* seedStored(sql, 3)
+
+      const kernel = yield* makeKernelWithBus([threadsPlugin])
+      const stored = yield* kernel.invoke(threadsSearch, { query: 'harbour' })
+      assert.deepStrictEqual(stored.hits, [], 'the setup held the shown words before any search could answer')
+      const shown = yield* kernel.invoke(threadsSearch, { query: 'stopped' })
+      assert.include(JSON.stringify(shown.hits), 'stopped a background command.')
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.live('after the start, entries whose service notes are not written yet hold the shown words', () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* migrate({ plugin: 'threads', migrations })
+      yield* addThread(sql)
+      yield* seedStored(sql, 3)
+      // An older database: its entries were never noted, so the list of service entries is empty when the start runs.
+      yield* sql`DELETE FROM thread_search_inserted`
+      yield* sql`DELETE FROM thread_search_backfill WHERE source = 'authors'`
+
+      const kernel = yield* makeKernelWithBus([threadsPlugin])
+      const stored = yield* kernel.invoke(threadsSearch, { query: 'harbour' })
+      assert.deepStrictEqual(stored.hits, [], 'the start noted the entries before it held their shown words')
+      assert.deepStrictEqual(
+        (yield* messageTexts(sql)).map(row => row.text),
+        ['stopped a background command.', 'stopped a background command.', 'stopped a background command.'],
+      )
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+})
+
+describe('thread search backfill replaces the words of an entry whose text changed in place', () => {
+  it.live('an entry the walk corrects holds the new words and not the old ones', () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* migrate({ plugin: 'threads', migrations })
+      assert.isTrue(yield* ThreadSearchIndex.prepare(sql))
+      yield* addThread(sql)
+      yield* storedMessage(sql, 1, [{ _tag: 'Text', text: 'alpha beta' }], participant)
+      yield* ThreadSearchIndex.backfill(sql, { rest: Effect.void, every: 'message' })
+      assert.deepStrictEqual(yield* wordsFound(sql, 'alpha'), ['s-1'], 'the first walk indexes the stored words')
+
+      yield* sql`UPDATE messages SET parts = ${JSON.stringify([{ _tag: 'Text', text: 'gamma beta' }])} WHERE id = 's-1'`
+      yield* ThreadSearchIndex.backfill(sql, { rest: Effect.void, every: 'message' })
+
+      assert.deepStrictEqual(yield* wordsFound(sql, 'gamma'), ['s-1'], 'the new words are found')
+      assert.deepStrictEqual(yield* wordsFound(sql, 'alpha'), [], 'the old words are not found under the same entry')
+      assert.deepStrictEqual(yield* messageTexts(sql), [{ id: 's-1', text: 'gamma beta' }])
+    }).pipe(Effect.provide(database)),
   )
 })

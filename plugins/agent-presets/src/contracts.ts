@@ -1,9 +1,7 @@
-import { agentPresetsResolve, PresetResolution, PresetResolveFailed } from '@notrecode/agent-loop/seams'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { settingKindKey } from '@notrecode/runtime-contracts/settings'
+import { agentPresetsResolve } from '@notrecode/runtime-contracts/tool-policy'
 import { Schema } from 'effect'
-
-export { agentPresetsResolve, PresetResolution, PresetResolveFailed }
 
 /** `none` and `inherit` are reserved: they are choices (`notre presets set none|inherit`), not presets. */
 export const PresetId = Schema.String.check(Schema.isPattern(/^(?!(none|inherit)$)[a-z0-9][a-z0-9-]{0,63}$/))
@@ -97,8 +95,16 @@ export const PresetEntry = Schema.Struct({
    * leaves every choice — the pickers, `set`, and `resolve` (a thread bound to it fails closed).
    */
   active: Schema.Literals(['active', 'disabled']),
+  /**
+   * True when the preset has call rules and lists no tools: NOTREcode's agent loop and MCP server check its rules, but on
+   * Claude Code, Codex and other CLIs its rules do not cover the CLI's own shell and file tools.
+   */
+  rulesOutsideCli: Schema.Boolean,
 })
 export type PresetEntry = typeof PresetEntry.Type
+
+/** The plain line a person reads where a preset has call rules but lists no tools. */
+export const rulesOutsideCliNotice = 'On Claude Code, Codex and other CLIs its rules do not cover the CLI’s own shell and file tools.'
 
 /** A file the plugin saw but did not load, with why. */
 const SkippedPreset = Schema.Struct({ file: Schema.String, reason: Schema.String })
@@ -177,6 +183,7 @@ export const agentPresetsShow = defineOperation({
 export const agentPresetsCreate = defineOperation({
   id: 'agentPresets.create',
   kind: 'mutation',
+  asksAs: 'adds an agent preset',
   description:
     'Writes a new agent preset file (home by default, or the project). Run only when the user asked. Fails when the id already exists in that place, or when the preset names no model.',
   input: Schema.Struct({ preset: AgentPreset, where: Schema.optionalKey(WriteTarget) }),
@@ -187,6 +194,7 @@ export const agentPresetsCreate = defineOperation({
 export const agentPresetsUpdate = defineOperation({
   id: 'agentPresets.update',
   kind: 'mutation',
+  asksAs: 'changes an agent preset',
   description:
     'Changes fields of an agent preset. A home or project preset is rewritten in place; a config or built-in one is copied to the home with the change, shadowing it. Refused when the preset would end with no model. Run only when the user asked.',
   input: Schema.Struct({
@@ -209,6 +217,7 @@ export const agentPresetsUpdate = defineOperation({
 export const agentPresetsRemove = defineOperation({
   id: 'agentPresets.remove',
   kind: 'mutation',
+  asksAs: { does: 'removes an agent preset', onlyWith: ['confirm'] },
   description:
     'Deletes the home or project copy of an agent preset, so a lower layer with the same id shows again (the built-in it shadowed, or nothing). It never deletes a config or built-in preset. Run only when the user asked; without `confirm: true` it returns the preview of what it would delete and changes nothing.',
   input: Schema.Struct({ id: PresetId, confirm: Schema.optionalKey(Schema.Literal(true)) }),
@@ -219,6 +228,7 @@ export const agentPresetsRemove = defineOperation({
 export const agentPresetsDisable = defineOperation({
   id: 'agentPresets.disable',
   kind: 'mutation',
+  asksAs: { does: 'hides an agent preset', onlyWith: ['confirm'] },
   description:
     'Hides an agent preset from every choice (the pickers, `set`, and `resolve`) without deleting it; it stays listed as disabled so it can be enabled again. Built-in presets can only be hidden this way. The ids live in the `agentPresets.disabled` setting, so they export with the config. Run only when the user asked; without `confirm: true` it returns the preview and changes nothing.',
   input: Schema.Struct({ id: PresetId, confirm: Schema.optionalKey(Schema.Literal(true)) }),
@@ -229,6 +239,7 @@ export const agentPresetsDisable = defineOperation({
 export const agentPresetsEnable = defineOperation({
   id: 'agentPresets.enable',
   kind: 'mutation',
+  asksAs: 'shows an agent preset again',
   description: 'Shows an agent preset a previous `agentPresets.disable` hid, so it is a choice again. Run only when the user asked.',
   input: Schema.Struct({ id: PresetId }),
   output: AgentPresetVisibility,

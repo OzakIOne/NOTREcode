@@ -106,7 +106,12 @@ describe('web: Send now on a queued row', () => {
           const script = JSON.stringify([
             {
               match: 'Hold',
-              toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e ${gate} ]; do sleep 0.05; done`, description: 'Run the test suite' } }],
+              toolCalls: [
+                {
+                  name: 'shell_run',
+                  params: { command: `while [ ! -e ${gate} ] && [ -d ${path.dirname(gate)} ]; do sleep 0.05; done`, description: 'Run the test suite' },
+                },
+              ],
             },
             { text: ['Done.'] },
           ])

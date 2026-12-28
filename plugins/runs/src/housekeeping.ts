@@ -1,4 +1,4 @@
-import { withInvocation } from '@notrecode/kernel/invocation'
+import { Participants, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelHandleShape } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { repeatPass } from '@notrecode/storage/repeated-pass'
@@ -91,7 +91,9 @@ const sweep = (retention: RunsRetention) =>
     const prune = effective(retention)
     const moved = yield* kernel.invoke(runsArchiveSteps, { olderThanDays: retention.archiveStepsAfterDays ?? 7, apply: true })
     yield* Effect.annotateCurrentSpan({ stepsArchived: moved.steps })
-    const pruned = yield* kernel.invoke(runsPrune, { olderThanDays: prune.olderThanDays, keepLatest: prune.keepLatest, confirm: true })
+    const pruned = yield* Participants.asPartOf('runs')(
+      kernel.invoke(runsPrune, { olderThanDays: prune.olderThanDays, keepLatest: prune.keepLatest, confirm: true }),
+    )
     yield* Effect.annotateCurrentSpan({ pruned: pruned.pruned.length })
     yield* reclaim
     yield* reportHealth({ source: healthSource.retention, problem: 'the daily run prune failed', hint: pruneHint(retention), status: 'recovered' })

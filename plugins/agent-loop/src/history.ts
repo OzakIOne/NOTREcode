@@ -1,5 +1,6 @@
 import type { ModelMessage, ToolSpec, UserAttachment } from '@notrecode/models/contracts'
 import { type Message, type MessagePart, ModelRef, Quotes } from '@notrecode/threads/contracts'
+import { compactedSummaryPartKind, SummarySections } from '@notrecode/threads/contracts/compacted-summary'
 import { Option, Schema } from 'effect'
 import { CacheBreakSection } from './cache-break-section.ts'
 import { contextInjectionRecipient, deltaOf } from './context-injection-delta.ts'
@@ -12,7 +13,7 @@ export const partKinds = {
   step: 'agent.step',
   reasoning: 'agent.reasoning',
   /** A compaction marker: see `CompactionMarker`. */
-  compaction: 'agent.compaction',
+  compaction: compactedSummaryPartKind,
 } as const
 
 /**
@@ -62,6 +63,12 @@ export const CompactionMarker = Schema.Struct({
   kept: Schema.optionalKey(Schema.Struct({ headChars: Schema.Int, tailChars: Schema.Int })),
   /** Skills loaded before `throughSeq`, named under the summary. */
   skills: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
+   * The summary laid out as meeting notes (`plans/work/thread-notes-layout.md`): `plugins/threads/src/compacted-summary-contracts.ts` is the one Schema the timeline, the CLI and an agent
+   * read. Absent on a marker written before sections, and on a summary
+   * whose answer named no heading: both draw as the one line they always did.
+   */
+  sections: Schema.optionalKey(SummarySections),
   tokensBefore: Schema.Int,
   tokensAfter: Schema.Int,
 })
@@ -508,14 +515,45 @@ const supersededMemorySeqs = (messages: ReadonlyArray<Message>): ReadonlySet<num
   return superseded
 }
 
-interface Measured {
-  readonly length: number
-  readonly first: ModelMessage['role'] | 'injection' | undefined
-  readonly last: ModelMessage['role'] | 'injection' | undefined
-}
-
 const userLabel = 'User: '
 const transcriptGap = '\n\n'
+
+/**
+ * The seq a summarizer may cite for this entry (`[#12]`): the message it came from, when that message carries words a
+ * point of the summary can be about, which is the person's own message or an answer's text. A tool result, a reminder, an
+ * injection and a message of only reasoning never hold a topic, a decision or a follow-up, so they carry no label.
+ */
+const citableSeq = (entry: Entry): number | undefined => {
+  if (entry._tag === 'User') return entry.person ? entry.seq : undefined
+  if (entry._tag !== 'Self') return undefined
+  return entry.message.parts.some(part => part._tag === 'Text' && part.text.trim() !== '') ? entry.seq : undefined
+}
+
+/**
+ * The head in the runs a summarizer reads as one piece: a run ends where no tool call is open, because an entry that
+ * answers a call is read with the entry that made it — a result alone loses its call (and its name) and a call alone
+ * reads as never answered. Two people's messages in a row also read apart, one block each, so a point can name either.
+ */
+const summaryGroups = (entries: ReadonlyArray<Entry>): ReadonlyArray<ReadonlyArray<Entry>> => {
+  const groups: Array<Array<Entry>> = []
+  let current: Array<Entry> = []
+  let open = 0
+  for (const entry of entries) {
+    if (open === 0 && current.length > 0) {
+      groups.push(current)
+      current = []
+    }
+    current.push(entry)
+    if (entry._tag === 'Self') {
+      for (const part of entry.message.parts) {
+        if (part._tag === 'ToolCall') open++
+        if (part._tag === 'ToolResult') open = Math.max(0, open - 1)
+      }
+    }
+  }
+  if (current.length > 0) groups.push(current)
+  return groups
+}
 
 /** A plain-text transcript for the summarizer. */
 const transcriptOf = (messages: ReadonlyArray<ModelMessage>) =>
@@ -533,43 +571,6 @@ const transcriptOf = (messages: ReadonlyArray<ModelMessage>) =>
       })
     })
     .join(transcriptGap)
-
-/**
- * The length `transcriptOf(toModelMessages(…))` has after each added entry, without rendering the earlier ones again.
- * Only tool results read what came before them (the calls they answer), so an entry that carries none settles all the
- * entries before it: their length is added up, less the label when a user message merges into the one before.
- */
-const transcriptLength = (history: Pick<ThreadHistory, 'summary' | 'pruned'>) => {
-  const measure = (entries: ReadonlyArray<Entry>, summary?: ThreadHistory['summary']): Measured => {
-    const messages = toModelMessages({ entries, summary, pruned: history.pruned })
-    // An injection is a user message nothing merges into, on either side.
-    const injected = entries[0]?._tag === 'Injection'
-    return {
-      length: transcriptOf(messages).length,
-      first: injected ? 'injection' : messages[0]?.role,
-      last: injected && messages.length === 1 ? 'injection' : messages.at(-1)?.role,
-    }
-  }
-  const joined = (left: Measured, right: Measured): Measured => {
-    if (right.first === undefined) return left
-    if (left.first === undefined) return right
-    const merged = left.last === 'user' && right.first === 'user' ? userLabel.length : 0
-    return { length: left.length + transcriptGap.length + right.length - merged, first: left.first, last: right.last }
-  }
-  let settled = measure([], history.summary)
-  let open: Array<Entry> = []
-  let last = measure(open)
-  return {
-    add: (entry: Entry) => {
-      const alone = measure([entry])
-      const settles = alone.first !== undefined && (entry._tag !== 'Self' || resultsOf(entry.message).length === 0)
-      if (settles) settled = joined(settled, last)
-      open = settles ? [entry] : [...open, entry]
-      last = settles ? alone : measure(open)
-      return joined(settled, last).length
-    },
-  }
-}
 
 /** The agent's latest answer in text (a plan, a summary): its newest own message with text, markers aside. */
 const latestText = (messages: ReadonlyArray<Message>, selfId: string) => {
@@ -593,7 +594,8 @@ export class Conversation {
   static readonly windowResults = windowResults
   static readonly largeResults = largeResults
   static readonly transcript = transcriptOf
-  static readonly transcriptLength = transcriptLength
+  static readonly citableSeq = citableSeq
+  static readonly summaryGroups = summaryGroups
   static readonly loadedSkills = loadedSkills
   static readonly supersededMemorySeqs = supersededMemorySeqs
 }

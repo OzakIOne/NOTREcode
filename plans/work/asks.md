@@ -47,7 +47,7 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] Platform line: toolchain as its own built-in, distribution defaults, namespace owners, collision guard ^ask00015 state:answered owner:agent
 - [ ] Landing checks under three minutes with a smarter affected-test selector ^ask00016 state:answered owner:agent
 - [ ] Store every landing time and which checks ran ^ask00017 state:landed seen:#46451 rev:82fc651d26 owner:agent
-- [ ] Turn learnings into deterministic fixes: lint rules, skills and rules ^ask00018 state:built rev:91969cc65dc4 owner:agent
+- [ ] Turn learnings into deterministic fixes: lint rules, skills and rules ^ask00018 state:open reason:"The recorded revision 91969cc65dc4 is not reachable from main or another visible line." owner:agent
 - [ ] Config autosave versus draft, undo, and history with Revert ^ask00019 state:landed seen:#41679 rev:e8976d7889 owner:agent
 - [ ] Ship less: runtime boots every built-in, web carries every screen, SDK and TUI tables for all operations ^ask00020 state:answered seen:#39298 owner:agent
 - [ ] Registry sources from shadcn and tachimanga style URLs ^ask00021 state:answered seen:#39298 owner:agent
@@ -94,118 +94,118 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] Finish the composition plan and the landing plan, build every plugin the same modern way, fix the outdated plugins create generator, and clear the tech debt ^d0k5ghrx state:open seen:#1797467405000
 - [ ] Fix the four gaps: settings History with Revert, the decide callers list, budgets held runs, and past sessions ^s93rwe70 state:open seen:#1797467405000
 - [ ] Watchtower scan of the last 60 days of releases across every watched repo, then compare, replicate the best and validate with the council ^6w79296t state:open seen:#1797469616000
-- [ ] Keep the workstream current: clean the stale in-progress rows, and capture every owner ask and question consistently ^26mntgts state:open seen:#1797469616000
-- [ ] Finished subagents stay listed on the thread row and the right cards, with an easy running-only view ^khhqaxvh state:open seen:#1797469616000
-- [ ] Opening a new tab focuses its search, and views focus their first relevant input by default ^0s0c5y1k state:open seen:#1797469616000
-- [ ] A custom rendering for mail tool calls such as mail:xxx ^nha0zz64 state:open seen:#1797469616000
+- [ ] Keep the workstream current: clean the stale in-progress rows, and capture every owner ask and question consistently ^26mntgts state:built rev:405839c999af seen:#1797469616000
+- [ ] Finished subagents stay listed on the thread row and the right cards, with an easy running-only view ^khhqaxvh state:built rev:58a7bf764096 seen:#1797469616000
+- [ ] Opening a new tab focuses its search, and views focus their first relevant input by default ^0s0c5y1k state:landed rev:1ff0dd2497d3 seen:#1797469616000
+- [ ] A custom rendering for mail tool calls such as mail:xxx ^nha0zz64 state:landed rev:1e9943d95ba9 seen:#1797469616000
 - [ ] Enable the Discord chat bridge on channel 1578827168488628244 ^yw7faf5z state:open seen:#1797469616000
 - [ ] A sync engine for the web client: a cache, diffs only, pagination, replicate-best from local.fm and Starboard ^n31anv3z state:open seen:#1797469616000
 - [ ] Run serve --hot on the remote hosts too ^5qktndj4 state:open seen:#1797470769000 reason:"built: a server run from a source checkout is hot by default, --profile included; what is left is running the hosts from a checkout, which the owner decides"
 - [ ] Right floating cards for the workstream and the questions, and decide which other plugins should contribute one ^va68gz7d state:open seen:#1797508163000
-- [ ] Make sure the serve OOM and CPU churn from whole-tree reads can never happen again ^rsp719ch state:open seen:#1797528030000
-- [ ] Export the notre package types, in a dedicated package or from package.json, with isolated declarations, without publishing ^eg4c8fz9 state:built seen:#1797529578000
-- [ ] The branch map parks everything even while threads and subagents are active ^vfhqzw67 state:open seen:#1797529578000
-- [ ] Opening the subagent of a subthread does not work ^qqr0hvsg state:open seen:#1797529578000
+- [ ] Make sure the serve OOM and CPU churn from whole-tree reads can never happen again ^rsp719ch state:landed rev:548c917dd9a1 seen:#1797528030000
+- [ ] Export the notre package types, in a dedicated package or from package.json, with isolated declarations, without publishing ^eg4c8fz9 state:landed rev:f2369e137d64 seen:#1797529578000
+- [ ] The branch map parks everything even while threads and subagents are active ^vfhqzw67 state:landed rev:99bf7d84dbe2 seen:#1797529578000
+- [ ] Opening the subagent of a subthread does not work ^qqr0hvsg state:landed rev:7b8807d4d7db seen:#1797529578000
 - [ ] Branch map: explain the unclear display option, and show where main and main@origin sit ^2q31sjn6 state:open seen:#1797529578000
-- [ ] Branch map: with the details drawer open, the map can still be dragged and zoomed behind it ^5rnmcjta state:built seen:#1797529578000
+- [ ] Branch map: with the details drawer open, the map can still be dragged and zoomed behind it ^5rnmcjta state:landed rev:c289855ca5b4 seen:#1797529578000
 - [ ] Branch map: Fit with the parked branches hidden gives a useless view ^p3qsmrr8 state:open seen:#1797529578000
-- [ ] Branch map: the drag bounds hide the full text of workspaces and bookmarks ^czgw8m72 state:built seen:#1797529578000
+- [ ] Branch map: the drag bounds hide the full text of workspaces and bookmarks ^czgw8m72 state:landed rev:a418c8e063c5 seen:#1797529578000
 - [ ] Land or drop every branch older than two days ^ss5t731y state:open seen:#1797529578000
 - [ ] Turn the last seven days of session learnings into actionable changes: AGENTS.md, skills, scripts or plugins ^f1rqamse state:open seen:#1797529578000
 - [ ] List every owner question of the last seven days with its answer, deduplicated ^fvw57mhj state:open seen:#1797529578000
 - [ ] Merge the six open GitHub pull requests into the landings ^gaba3zsd state:open seen:#1797529578000
-- [ ] Keep a running notre process (mcp serve, keeper, supervisor) able to import its lazy chunks after installation update rebuilds dist several times, instead of failing with Cannot find module. ^kma5nhqt state:open seen:#1 reason:"owner message c88ef8f5 and 2a73e745"
-- [ ] Fix the four reds on main: exposed-flag-descriptions 580>579, exposure-audiences, exposure-channels, replay no-projector. ^b1mdjjxf state:open seen:#2 reason:"owner message c88ef8f5 and 2a73e745"
-- [ ] keep/* prune 2026-12-20: `keep/context-cards-hide` (`kzttsswu`, committed 2026-12-20T13:42) is unlanded — the bookmark points at a conflicted snapshot (its tree still carries `.jjconflict-base-0/`, `.jjconflict-side-1/` and `JJ-CONFLICT-README`), so the real change has to be committed before anything can land: hide and restore any context card, header links and Branch map stat chips ^9crre432 state:open seen:#1
-- [ ] keep/* prune 2026-12-20: `keep/thread-b60b5f50` (`mqswysww`, committed 2026-12-19T18:07) is unlanded — composer queue work: tests for mentions, rail icons and the composer command, plus the mention rows; the subject is still `wip` and its thread is archived, so it needs a description and a rebase (0 of 38 lines on main) ^npsaaanm state:open seen:#2
-- [ ] keep/* prune 2026-12-20: `keep/agent-loop-guard` (`klvoowly`, committed 2026-12-18T11:49) is unlanded — `tooling/land/jj.ts`: keep the owner's new-commit template out of the land's own commits (70 of 118 lines on main) ^qan9n59f state:open seen:#3
-- [ ] keep/* prune 2026-12-20: `keep/sigkill-restart-test` (`snpwyovr`, committed 2026-12-18T02:46) is unlanded — `apps/cli/test/serve-takeover.system.test.ts`: SIGKILL restart test across a CLI turn (16 of 50 lines on main); the open row is `plans/work/runtime-hardening.md` ^a8vc6611 state:open seen:#4
-- [ ] keep/* prune 2026-12-20: `keep/silent-stalls-agent-runtimes` (`wllzkpxx`, committed 2026-12-17T15:22) is unlanded — `plugins/agent-runtimes/src/plugin.ts`: keep a warm session's background work visible from turn end to wake (14 of 34 lines on main) ^vzh931th state:open seen:#5
-- [ ] keep/* prune 2026-12-20: `keep/44e3e40e` (`xqswtnkz`, committed 2026-12-17T03:23) is unlanded — `apps/web/src/bundle-size.ts` and `plugins/integration-queue/src/landing-exposures.ts`: clear the channels gate lint, docs View decode and budget reds (8 of 11 lines on main) ^banmxn1z state:open seen:#6
-- [ ] keep/* prune 2026-12-20: `keep/d9b80ede` (`oqrnmqzn`, committed 2026-12-16T22:37) is unlanded — `apps/web/test/thread-view-queue.test.ts` and the multiplayer test: a queue press while a send is in flight queues its own message and shows its row (5 of 75 lines on main; main landed the sibling fix, not this one) ^jc3hessa state:open seen:#7
-- [ ] keep/* prune 2026-12-20: `keep/998874de` (`npwsttsm`, committed 2026-12-16T21:37) is unlanded — `plugins/tools-core/src/context-env.ts` and its research write-up: run from any directory and resolve tools per thread (38 of 212 lines on main) ^33vawz51 state:open seen:#8
-- [ ] keep/* prune 2026-12-20: `keep/exec-3b8ae33c-kyuzqmmmxlkt` (`kyuzqmmm`, committed 2026-12-16T21:31) is unlanded — `plugins/integration-queue/src/fleet-detect.ts`, its test and the `test/fixtures/fleet/landq.conf` fixture, plus the fleet settings test: give the fleet panel a working setup form (49 of 297 lines on main) ^cdhgv5vh state:open seen:#9
-- [ ] keep/* prune 2026-12-20: `keep/calm-running-marks` (`mpkotvms`, committed 2026-12-15T21:56) is unlanded — `apps/web/src/web/shell/shell-view.ts`: calm still dots for working marks (13 of 101 lines on main) ^4wf8kmq7 state:open seen:#10
-- [ ] keep/* prune 2026-12-20: `keep/web-text-shimmer` (`voxmxknk`, committed 2026-12-15T20:40) is unlanded — `apps/web/test/turn-subagents-claude.system.test.ts`: a running subagent's outcome shimmers and its ring stands still (12 of 30 lines on main); its land line `web-text-shimmer` ended refused, never queued ^nk23nd7d state:open seen:#11
-- [ ] keep/* prune 2026-12-20: `keep/subtle-progress` (`llozkuwm`, committed 2026-12-15T18:18) is unlanded — `apps/web/DESIGN.md` and the `subtle-progress-2026-12-14` research artifacts: a still live mark replaces the spinning rings, only the Working line breathes (5 of 246 lines on main) ^50k93jmt state:open seen:#12
-- [ ] keep/* prune 2026-12-20: `keep/research-drop-the-context-column` (`omqvquyk`, committed 2026-12-15T01:24) is unlanded — `research/context-column-2026-12-14.md` does not exist on main at all, so this cleanup has no landed base to clean (15 of 22 lines on main); decide whether the write-up goes in or the branch goes away ^6px3ahfw state:open seen:#13
-- [ ] keep/* prune 2026-12-20: `keep/fix-cli-subagent-feed` (`xllorzsu`, committed 2026-12-15T00:48) is unlanded — `plugins/agent-runtimes/src/plugin.ts`: a background watch cut off by another attach follows its session again (39 of 73 lines on main) ^4wbgy7cr state:open seen:#14
-- [ ] keep/* prune 2026-12-20: `keep/integration-queue-the-fleet-ledger` (`yluqoqpr`, committed 2026-12-13T16:11) is unlanded — `tooling/land-queue/ledger-main.ts` (a 300-line new tool, absent on main) plus its `knip.jsonc` entries: the fleet ledger's enqueue, cancel and wait in Effect behind `LANDQ_TS` (231 of 323 lines on main) ^57mj22r1 state:open seen:#15
-- [ ] keep/* prune 2026-12-20: `keep/cli-test-keep-the-budget` (`nkvplyox`, committed 2026-12-13T02:19) is unlanded — `apps/cli/test/command-budget-support.ts` and `command-budget.system.test.ts`: keep the budget's decisions and skip a read that spends after it answers (105 of 110 lines on main; the new `unknownOperations` export is the part still missing) ^pv23jg63 state:open seen:#16
-- [ ] keep/* prune 2026-12-20: `keep/plans-revision-5-of-the` (`lumztpkm`, committed 2026-12-13T00:03) is unlanded — `plans/31-deferred.md`: the "Sync engine" section recording revision 5 of the design and why S11 stays deferred (0 of 34 lines on main) ^3xrc3mp3 state:open seen:#17
+- [x] keep/* prune 2026-12-20: `keep/context-cards-hide` (`kzttsswu`, committed 2026-12-20T13:42) is unlanded — the bookmark points at a conflicted snapshot (its tree still carries `.jjconflict-base-0/`, `.jjconflict-side-1/` and `JJ-CONFLICT-README`), so the real change has to be committed before anything can land: hide and restore any context card, header links and Branch map stat chips. Reviewed against e4ba541b on 2026-12-27. Hide, restore and Branch map chips are tested in apps/web/test/context-column.effect.test.ts. ^9crre432 state:built seen:#1
+- [x] keep/* prune 2026-12-20: `keep/thread-b60b5f50` (`mqswysww`, committed 2026-12-19T18:07) is unlanded — composer queue work: tests for mentions, rail icons and the composer command, plus the mention rows; the subject is still `wip` and its thread is archived, so it needs a description and a rebase (0 of 38 lines on main). Reviewed against e4ba541b on 2026-12-27. Slash icons are checked in tooling/tree-rules/rules/glyphs.ts and packages/runtime-contracts/test/composer-command.test.ts. ^npsaaanm state:built seen:#2
+- [x] keep/* prune 2026-12-20: `keep/agent-loop-guard` (`klvoowly`, committed 2026-12-18T11:49) is unlanded — `tooling/land/jj.ts`: keep the owner's new-commit template out of the land's own commits (70 of 118 lines on main). Reviewed against e4ba541b on 2026-12-27. tooling/land/jj.ts clears templates.new_description. ^qan9n59f state:built seen:#3
+- [x] keep/* prune 2026-12-20: `keep/sigkill-restart-test` (`snpwyovr`, committed 2026-12-18T02:46) is unlanded — `apps/cli/test/serve-takeover.system.test.ts`: SIGKILL restart test across a CLI turn (16 of 50 lines on main); the open row is `plans/work/runtime-hardening.md`. Reviewed against e4ba541b on 2026-12-27. apps/cli/test/serve-takeover.system.test.ts recovers a gated Claude turn after SIGKILL. ^a8vc6611 state:built seen:#4
+- [x] keep/* prune 2026-12-20: `keep/silent-stalls-agent-runtimes` (`wllzkpxx`, committed 2026-12-17T15:22) is unlanded — `plugins/agent-runtimes/src/plugin.ts`: keep a warm session's background work visible from turn end to wake (14 of 34 lines on main). Reviewed against e4ba541b on 2026-12-27. plugins/agent-runtimes/src/plugin.ts tracks warm background work as its own run. ^vzh931th state:built seen:#5
+- [x] keep/* prune 2026-12-20: `keep/44e3e40e` (`xqswtnkz`, committed 2026-12-17T03:23) is unlanded — `apps/web/src/bundle-size.ts` and `plugins/integration-queue/src/landing-exposures.ts`: clear the channels gate lint, docs View decode and budget reds (8 of 11 lines on main). Reviewed against e4ba541b on 2026-12-27. docs/src/collect.ts accepts View, plugins/integration-queue/src/landing-exposures.ts exposes landingLog and apps/web/src/bundle-size.ts has newer budgets. ^banmxn1z state:built seen:#6
+- [x] keep/* prune 2026-12-20: `keep/d9b80ede` (`oqrnmqzn`, committed 2026-12-16T22:37) is unlanded — `apps/web/test/thread-view-queue.test.ts` and the multiplayer test: a queue press while a send is in flight queues its own message and shows its row (5 of 75 lines on main; main landed the sibling fix, not this one). Reviewed against e4ba541b on 2026-12-27. apps/web/test/thread-view-queue.test.ts checks the pending row and independent acknowledgement. ^jc3hessa state:built seen:#7
+- [x] keep/* prune 2026-12-20: `keep/998874de` (`npwsttsm`, committed 2026-12-16T21:37) is unlanded — `plugins/tools-core/src/context-env.ts` and its research write-up: run from any directory and resolve tools per thread (38 of 212 lines on main). Reviewed against e4ba541b on 2026-12-27. plugins/tools-core/test/workspace-root.test.ts checks isolated projects and folderless calls. ^33vawz51 state:built seen:#8
+- [x] keep/* prune 2026-12-20: `keep/exec-3b8ae33c-kyuzqmmmxlkt` (`kyuzqmmm`, committed 2026-12-16T21:31) is unlanded — `plugins/integration-queue/src/fleet-detect.ts`, its test and the `test/fixtures/fleet/landq.conf` fixture, plus the fleet settings test: give the fleet panel a working setup form (49 of 297 lines on main). Reviewed against e4ba541b on 2026-12-27. plugins/integration-queue/src/landing-setup.ts detects paths and plugins/integration-queue/src/ui/landing-fleet.ts saves them. ^cdhgv5vh state:built seen:#9
+- [x] keep/* prune 2026-12-20: `keep/calm-running-marks` (`mpkotvms`, committed 2026-12-15T21:56) is unlanded — `apps/web/src/web/shell/shell-view.ts`: calm still dots for working marks (13 of 101 lines on main). Reviewed against e4ba541b on 2026-12-27. apps/web/DESIGN.md specifies still working dots. ^4wf8kmq7 state:built seen:#10
+- [x] keep/* prune 2026-12-20: `keep/web-text-shimmer` (`voxmxknk`, committed 2026-12-15T20:40) is unlanded — `apps/web/test/turn-subagents-claude.system.test.ts`: a running subagent's outcome shimmers and its ring stands still (12 of 30 lines on main); its land line `web-text-shimmer` ended refused, never queued. Reviewed against e4ba541b on 2026-12-27. The ring proposal was superseded by the owner's Dec 16 dot in plugins/delegation/src/ui/turn-subagents.ts. ^nk23nd7d state:built seen:#11
+- [x] keep/* prune 2026-12-20: `keep/subtle-progress` (`llozkuwm`, committed 2026-12-15T18:18) is unlanded — `apps/web/DESIGN.md` and the `subtle-progress-2026-12-14` research artifacts: a still live mark replaces the spinning rings, only the Working line breathes (5 of 246 lines on main). Reviewed against e4ba541b on 2026-12-27. The half-circle and breathing proposal was superseded by still dots and text sweeps in apps/web/DESIGN.md. ^50k93jmt state:built seen:#12
+- [x] keep/* prune 2026-12-20: `keep/research-drop-the-context-column` (`omqvquyk`, committed 2026-12-15T01:24) is unlanded — `research/context-column-2026-12-14.md` does not exist on main at all, so this cleanup has no landed base to clean (15 of 22 lines on main); decide whether the write-up goes in or the branch goes away. Reviewed against e4ba541b on 2026-12-27. research/context-column-2026-12-14.md keeps transcripts outside the repository. ^6px3ahfw state:built seen:#13
+- [x] keep/* prune 2026-12-20: `keep/fix-cli-subagent-feed` (`xllorzsu`, committed 2026-12-15T00:48) is unlanded — `plugins/agent-runtimes/src/plugin.ts`: a background watch cut off by another attach follows its session again (39 of 73 lines on main). Reviewed against e4ba541b on 2026-12-27. plugins/agent-runtimes/test/claude-live.system.test.ts covers concurrent readers and following another process's abandoned wake. ^4wbgy7cr state:built seen:#14
+- [x] keep/* prune 2026-12-20: `keep/integration-queue-the-fleet-ledger` (`yluqoqpr`, committed 2026-12-13T16:11) is unlanded — `tooling/land-queue/ledger-main.ts` (a 300-line new tool, absent on main) plus its `knip.jsonc` entries: the fleet ledger's enqueue, cancel and wait in Effect behind `LANDQ_TS` (231 of 323 lines on main). Reviewed against e4ba541b on 2026-12-27. plans/work/integration-queue-step2.md records S3a landed and the flag removed. ^57mj22r1 state:built seen:#15
+- [x] keep/* prune 2026-12-20: `keep/cli-test-keep-the-budget` (`nkvplyox`, committed 2026-12-13T02:19) is unlanded — `apps/cli/test/command-budget-support.ts` and `command-budget.system.test.ts`: keep the budget's decisions and skip a read that spends after it answers (105 of 110 lines on main; the new `unknownOperations` export is the part still missing). Reviewed against e4ba541b on 2026-12-27. apps/cli/test/command-budget-support.ts returns unknownOperations from budgetView. ^pv23jg63 state:built seen:#16
+- [x] keep/* prune 2026-12-20: `keep/plans-revision-5-of-the` (`lumztpkm`, committed 2026-12-13T00:03) is unlanded — `plans/31-deferred.md`: the "Sync engine" section recording revision 5 of the design and why S11 stays deferred (0 of 34 lines on main). Reviewed against e4ba541b on 2026-12-27. plans/31-deferred.md records S11. The old Linear plan was superseded by B5 in plans/work/workstream-backends.md. ^3xrc3mp3 state:built seen:#17
+- [ ] Keep a running notre process (mcp serve, keeper, supervisor) able to import its lazy chunks after installation update rebuilds dist several times, instead of failing with Cannot find module. ^kma5nhqt state:landed rev:232165b7df3c seen:#1 reason:"owner message c88ef8f5 and 2a73e745"
+- [ ] Fix the four reds on main: exposed-flag-descriptions 580>579, exposure-audiences, exposure-channels, replay no-projector. ^b1mdjjxf state:landed rev:ba6cb2dddc66 seen:#2 reason:"owner message c88ef8f5 and 2a73e745"
 - [ ] HMR round 5, yumcss skips a re-export: a style constant through a barrel (`export { x } from`) is never extracted, even cold (yumcss 0.2.2 `exportedLiterals`), so a save silently keeps the old CSS. Needs a dependency patch (no `patches/yumcss` yet) plus a transform-memo case. ^hs3r4exp state:landed rev:a3a7ed417ca seen:#1797793572352 reason:"verification/bench/hmr/README.md round 5, W-S3"
 - [ ] HMR round 5, deleting a view: the build failure hint names the generated `plugin-islands.gen.ts`, not the deleted file. `describeBuildError` (`apps/web/src/build.ts`) has no test, so the fix starts with a failing-first unit test on the real error text. ^hwb3hn7z state:landed rev:7eb84c607fb seen:#1797793572352 reason:"verification/bench/hmr/README.md round 5, W-B3"
 - [ ] HMR round 5, core and web-only type checks: `hot-typecheck` queues built-in plugin packages only, so a core save and an `apps/web/src` save are never checked. Wire the core edit to enqueue its package before the handover, and the CLI web watcher to report through the same checker. ^htc0rewb state:landed rev:a373fd45f13 seen:#1797793572352 reason:"verification/bench/hmr/README.md round 5"
 - [ ] HMR page reload keeps the chat scroll position: when HMR reloads the web page, the thread view restores the scroll offset it had instead of jumping to the newest message (owner, 2026-12-21). ^hscr0w7k state:landed rev:7938d499003
 - [ ] Goal ref in chat: a thread running under a goal shows the goal reference (id/title, link to the goal) in the chat view (owner, 2026-12-21).
-- [ ] Hot env leak: the live --hot successor sets NOTRECODE_HOT_SINCE and never clears it, so every agent session inherits it and any `notre serve --hot` an agent starts hands over at boot. Fix: delete it from process.env once the successor has read it (packages/runtime/src/hot-plugins.ts:608), or scrub it from the agent spawn env (thread b6b03aff, 2026-12-21). ^henv7ekz state:open
+- [ ] Hot env leak: the live --hot successor sets NOTRECODE_HOT_SINCE and never clears it, so every agent session inherits it and any `notre serve --hot` an agent starts hands over at boot. Fix: delete it from process.env once the successor has read it (packages/runtime/src/hot-plugins.ts:608), or scrub it from the agent spawn env (thread b6b03aff, 2026-12-21). ^henv7ekz state:landed rev:0bfed9c0c26a
 - [ ] vibe lostDispatch auto-retry: a vibe run whose dispatch was lost is not retried automatically (thread b6b03aff, 2026-12-21).
-- [ ] Claude Code's fast mode can never be on in a thread NOTREcode runs: every Claude profile this installation writes says `fastMode: false`, and `cli.claude.fastMode` is the one setting that allows it ^a4es76nh state:built owner:agent reason:"i dont want to use the fast mode tho"
+- [ ] Claude Code's fast mode can never be on in a thread NOTREcode runs: every Claude profile this installation writes says `fastMode: false`, and `cli.claude.fastMode` is the one setting that allows it ^a4es76nh state:landed rev:3b1ea3041495 owner:agent reason:"i dont want to use the fast mode tho"
 - [ ] Fast mode toggle inside the model picker ^ask00038 state:declined owner:person reason:"i dont want to use the fast mode tho"
 - [ ] Smart backlog resolution when a linked thread finishes ^ask00039 state:open owner:agent
-- [ ] Cmd+W closes the PWA window instead of the current tab ^ask00040 state:open owner:agent
+- [ ] Cmd+W closes the PWA window instead of the current tab ^ask00040 state:landed rev:3993c2842a3d owner:agent
 - [ ] Closing the whole window ends its list of closed tabs, while a closed New thread tab's unsent draft stays on the device with no way back to it (left from ask00040, "Cmd+W closes the PWA window instead of the current tab"); waits because the reviewer asked to record it, not build it; starts again when the owner or the lead picks how such a draft is found again ^tabwnd40
 - [ ] Applying another layout empties the list of closed tabs, so the unsent draft of a closed second New thread tab stays on the device with no dependable way back to it (left from ask00040, "Cmd+W closes the PWA window instead of the current tab"; found by reading, not by a run); waits because the reviewer asked to record it, not build it; starts again with the decision on the line above (tabwnd40), which asks the same question ^tabwndap
-- [ ] Allow deleting manually added models from AI Accounts ^ask00041 state:open owner:agent
+- [ ] Allow deleting manually added models from AI Accounts ^ask00041 state:landed rev:e4ba541b6e96 owner:agent reason:"Custom row menu calls accounts.modelSettings.update removeModel (plugins/ai-accounts/src/ui/panel.ts:128,297 and model-curation.ts:138)"
 - [ ] Configurable keybindings for any operation or composition (megacook) ^ask00042 state:open owner:agent
-- [ ] Backlog issue versioning ^ask00043 state:open owner:agent
+- [ ] Backlog issue versioning ^ask00043 state:built rev:ff12dd352aff owner:agent
 - [ ] Integrate work onto a branch other than main (for a long-lived branch), and recognize workspaces integrated into other bookmarks ^ask00044 state:open owner:agent
-- [ ] Super easy way to add a project on a remote host (t3code-style setup) ^ask00045 state:open owner:agent
-- [ ] Make jj workspace deletion async with a task trail so the person does not wait on it ^ask00046 state:open owner:agent
-- [ ] Link the version number to our version and latest, with pretty release timestamps for both ^ask00047 state:built owner:agent
-- [ ] Backlog always keeps the composer at the bottom to add more quickly ^ask00048 state:open owner:agent
-- [ ] Right-click permanent delete on multi-selected backlog items does nothing and the dialog closes too quickly ^ask00049 state:open owner:agent
-- [ ] When a thread workspace was removed, open the jj graph on the project instead of the removed workspace folder ^ask00050 state:open owner:agent
-- [ ] Collapsed sidebar shows active threads and threads needing attention ^ask00051 state:open owner:agent
-- [ ] /settle command in the chat thread composer, and a settle entry in the context menu ^ask00052 state:open owner:agent
+- [ ] Super easy way to add a project on a remote host (t3code-style setup) ^ask00045 state:built owner:agent
+- [ ] Make jj workspace deletion async with a task trail so the person does not wait on it ^ask00046 state:built rev:2aacdab18ad0 owner:agent
+- [ ] Link the version number to our version and latest, with pretty release timestamps for both ^ask00047 state:landed rev:23f63b340516 owner:agent
+- [ ] Backlog always keeps the composer at the bottom to add more quickly ^ask00048 state:landed rev:131d7fe8d13a owner:agent
+- [ ] Right-click permanent delete on multi-selected backlog items does nothing and the dialog closes too quickly ^ask00049 state:landed rev:132849dabfbf owner:agent
+- [ ] When a thread workspace was removed, open the jj graph on the project instead of the removed workspace folder ^ask00050 state:landed rev:719d46269ad2 owner:agent
+- [ ] Collapsed sidebar shows active threads and threads needing attention ^ask00051 state:built rev:bfae3fe2ab1e owner:agent
+- [ ] /settle command in the chat thread composer, and a settle entry in the context menu ^ask00052 state:landed rev:5ec4ad6612b1 owner:agent
 - [ ] Resize the content width to whatever the person wants ^ask00053 state:open owner:agent
-- [ ] Backlog item replies accept images, including an image-only reply ^ask00054 state:open owner:agent
-- [ ] Multi-select backlog items: create one thread referencing all of them, or one thread per item ^ask00055 state:open owner:agent
+- [ ] Backlog item replies accept images, including an image-only reply ^ask00054 state:landed rev:b8c801d4e26c owner:agent
+- [ ] Multi-select backlog items: create one thread referencing all of them, or one thread per item ^ask00055 state:landed rev:91f2a30d06a0 owner:agent
 - [ ] Make dragging on the revision graph feel fast ^ask00056 state:open owner:agent
-- [ ] Cmd+Shift+T reopens the last closed tab in the installed app ^ask00057 state:open owner:agent
-- [ ] Tab fixed-width style and tab quality-of-life ^ask00058 state:open owner:agent
-- [ ] Builtin long-turn alert fires for completed long turns ^ask00059 state:open owner:agent
+- [ ] Cmd+Shift+T reopens the last closed tab in the installed app ^ask00057 state:landed rev:3993c2842a3d owner:agent
+- [ ] Tab fixed-width style and tab quality-of-life ^ask00058 state:built rev:2104345cf430 owner:agent
+- [ ] Builtin long-turn alert fires for completed long turns ^ask00059 state:decided owner:agent reason:"DSH traces alert was never ported (plans/33-backlog-harvest.md:659,808)"
 - [ ] Board view of the thread list modeled on the backlog board ^ask00060 state:open owner:agent
-- [ ] Creating a thread from a backlog item does not open the new tab or redirect unless configured to (default no) ^ask00061 state:open owner:agent
-- [ ] Number hints on backlog tabs while holding Cmd ^ask00062 state:open owner:agent
-- [ ] Horizontally stacked thread navigation icons in the collapsed sidebar ^ask00063 state:open owner:agent
-- [ ] Bound browser memory: cap resident per-session state in the browser tab ^ask00064 state:open owner:agent
+- [ ] Creating a thread from a backlog item does not open the new tab or redirect unless configured to (default no) ^ask00061 state:landed rev:99674a7f794d owner:agent
+- [ ] Number hints on backlog tabs while holding Cmd ^ask00062 state:landed rev:97160a59f42f owner:agent
+- [ ] Horizontally stacked thread navigation icons in the collapsed sidebar ^ask00063 state:built rev:bfae3fe2ab1e owner:agent
+- [x] Bound browser memory: cap resident per-session state in the browser tab ([180 visits](../../verification/bench/tab-memory/README.md), emi 597046eaac7bd81e, 204 tests 95ef78f0a90c8c40) ^ask00064 state:built owner:agent
 - [ ] Diffmap-style design reviews for agent changes ^ask00065 state:open owner:agent
 - [ ] Let agents send documents to an inbox for async review ^ask00066 state:open owner:agent
 - [x] Measure the cost of a parent thread that waits on subagents ^ask00067 state:built owner:agent
-- [ ] Show what the agent understood before the prompt is sent ^ask00068 state:open owner:agent
+- [ ] Show what the agent understood before the prompt is sent ^ask00068 state:built rev:ddb7800bc344 owner:agent
 - [ ] Make the Jujutsu source control view easier to read ^ask00069 state:open owner:agent
 - [ ] Graph view of agent memory ^ask00070 state:open owner:agent
-- [ ] Meeting-notes layout for thread summaries ^ask00071 state:open owner:agent
+- [ ] Meeting-notes layout for thread summaries ^ask00071 state:built owner:agent
 - [ ] A More actions list for the selected palette result ^ask00072 state:landed rev:a13a1feb028c owner:agent
 - [ ] Background compaction weaker than t3code and opencode: compact in bounded-concurrency chunks and compare model-driven in-place compaction with context compaction ^ask00073 state:open owner:agent
-- [ ] Test important skills in fresh sessions ^ask00074 state:open owner:agent
-- [ ] Contributor avatars on the revision graph ^ask00075 state:open owner:agent
-- [ ] Drag selection with stacked delete and undo animation ^ask00076 state:open owner:agent
-- [ ] Allow attachments in question answers (mentions already work in the lent composer) ^ask00077 state:open owner:agent
+- [ ] Test important skills in fresh sessions ^ask00074 state:built rev:d85d0a5db0cd owner:agent
+- [ ] Contributor avatars on the revision graph ^ask00075 state:built rev:2d141ad471fd owner:agent
+- [ ] Drag selection with stacked delete and undo animation ^ask00076 state:built rev:25ab40f0097f owner:agent
+- [ ] Allow attachments in question answers (mentions already work in the lent composer) ^ask00077 state:landed rev:9e05f1efcad1 owner:agent
 - [ ] Policy editor with conditions, effects and an impact preview ^ask00078 state:open owner:agent
 - [ ] Accept Scrawl screen-recording bundles as thread input ^ask00079 state:open owner:agent
-- [ ] Let an agent download a video from a web page ^ask00080 state:open owner:agent
+- [ ] Let an agent download a video from a web page ^ask00080 state:landed rev:0c61e93d8fd9 owner:agent
 - [ ] Scrubbable timeline for jj revisions and file history ^ask00081 state:open owner:agent
-- [ ] Hover and batch actions on revisions, as in jj-view ^ask00082 state:open owner:agent
+- [ ] Hover and batch actions on revisions, as in jj-view ^ask00082 state:built rev:37beba8a6653 owner:agent
 - [ ] Generative UI: explore generative UI for merge conflicts and let Jev pick a ready-made UI from the composer input ^ask00083 state:open owner:agent
 - [ ] Show agent checkpoints as a branching timeline ^ask00084 state:open owner:agent
 - [ ] Dot-based chart components in plugin-ui ^ask00085 state:open owner:agent
 - [ ] Estimate the value of a subscription from real usage ^ask00086 state:open owner:agent
-- [ ] Evals for agent tool descriptions, and cut their context cost ^ask00087 state:open owner:agent
+- [ ] Evals for agent tool descriptions, and cut their context cost ^ask00087 state:built owner:agent
 - [ ] Step-by-step walkthrough for toolbars and new features ^ask00088 state:open owner:agent
 - [ ] Show the call path of a change as a tree in code review ^ask00089 state:open owner:agent
-- [ ] Reasoning effort, provider and workspace in the persona prompt (optional) ^ask00090 state:built owner:agent
-- [ ] Tab switcher that shows tab previews ^ask00091 state:open owner:agent
+- [ ] Reasoning effort, provider and workspace in the persona prompt (optional) ^ask00090 state:landed rev:674904efa6f8 owner:agent
+- [ ] Tab switcher that shows tab previews ^ask00091 state:built rev:2104345cf430 owner:agent
 - [ ] Audit log flow with charts in the activity timeline ^ask00092 state:open owner:agent
 - [ ] Run parallel browser test agents on a project ^ask00093 state:open owner:agent
 - [ ] Show backlog dependencies on a timeline (Gantt) ^ask00094 state:open owner:agent
 - [ ] Decide whether to cache resolved secrets to avoid slow keychain reads (secret-stores, not prio) ^ask00095 state:open owner:agent
-- [ ] New-tab palette input is not focused (regression; a fix is in flight) ^ask00096 state:open owner:agent
+- [ ] New-tab palette input is not focused (regression; a fix is in flight) ^ask00096 state:landed rev:f31b812f2ec9 owner:agent
 - [ ] idea: Explore an OpenCode v2 plugin compatibility layer (not prio) ^ask00097 state:open owner:agent
-- [ ] idea: Scope a new backlog item (from the composer) to a project, with a quick project combobox ^ask00098 state:open owner:agent
+- [ ] idea: Scope a new backlog item (from the composer) to a project, with a quick project combobox ^ask00098 state:landed rev:6da28eeb4c04 owner:agent
 - [ ] idea: Evaluate group commit for session persistence ^ask00099 state:open owner:agent
-- [ ] idea: Let agents control the user's own Chrome, like Playwriter ^ask00100 state:open owner:agent
+- [ ] idea: Let agents control the user's own Chrome, like Playwriter ^ask00100 state:landed rev:c0f9af2fb836 owner:agent
 - [ ] idea: Computer use: let agents operate desktop apps (evaluate agent-desktop) ^ask00101 state:open owner:agent
 - [ ] idea: Let agent threads run on a sandboxed computer, like Cua Spaces ^ask00102 state:open owner:agent
 - [ ] idea: Mission timeline: the agent fleet on one live timeline ^ask00103 state:open owner:agent
@@ -219,14 +219,14 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] idea: Request-log plugin to inspect page-to-Host calls ^ask00111 state:open owner:agent
 - [ ] idea: Use webpro-nl/unbash to display bash commands and drive jev with it ^ask00112 state:open owner:agent
 - [ ] idea: Animate the steps of a running job, like a release pipeline ^ask00113 state:open owner:agent
-- [ ] need a work recap + changelog ^wn92q17h state:built seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; the one for 24 Dec evening; same words on earlier days: 1fynkwf5, d23knrgm"
+- [ ] need a work recap + changelog ^wn92q17h state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; the one for 24 Dec evening; same words on earlier days: 1fynkwf5, d23knrgm"
 - [ ] at some point u suggested having this [link: .tmp/turn-rail/2026-12-24/before-after/index.html of thread 843ac0ad] but i much prefer this @Image1 so either we get both or we keep mine idk; validate with council or make it configurable idk ^ara1s2fa state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about the marks rail beside a turn"
-- [ ] i should have a way to open this in a browser tab @Image2 ^pa1ew888 state:built seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; see picture 2 of the message"
-- [ ] i couldnt see the "one-line.html" again u need to open it for me otherwise i cant copy the link currently ^j0v8z8ed state:built seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; an html file named in an answer cannot be opened or its link copied"
-- [ ] btw we used to have the tok/s like dsh/dshfiles where did that go? i liked it @Image4 ^hn3zs4c5 state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; tokens per second; see picture 4 of the message"
-- [ ] i think im so used to images not working that im just not trying anymore.. thats also why i asked u to open it in tabs @Image3 i cant see shit ^dp4jxa49 state:built seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; see picture 3 of the message"
+- [ ] i should have a way to open this in a browser tab @Image2 ^pa1ew888 state:landed rev:9332e375536d seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; see picture 2 of the message"
+- [ ] i couldnt see the "one-line.html" again u need to open it for me otherwise i cant copy the link currently ^j0v8z8ed state:landed rev:9332e375536d seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; an html file named in an answer cannot be opened or its link copied"
+- [ ] btw we used to have the tok/s like dsh/dshfiles where did that go? i liked it @Image4 ^hn3zs4c5 state:landed rev:907594214fc2 seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; tokens per second; see picture 4 of the message"
+- [ ] i think im so used to images not working that im just not trying anymore.. thats also why i asked u to open it in tabs @Image3 i cant see shit ^dp4jxa49 state:landed rev:6d188ae8aedc seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; see picture 3 of the message"
 - [ ] if not followed then ensure this is fixed (maybe u have already idk) ^1q5mfp75 state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about agents saving the work they put off, and a reminder at the end of a turn"
-- [ ] fix the issues & then yes apply it ^z730ayyy state:open seen:#74949 reason:"Context: one shared ssh connection per host, set in nixfiles"
+- [ ] fix the issues & then yes apply it ^z730ayyy state:landed rev:68ca37096f2b seen:#74949 reason:"Context: one shared ssh connection per host, set in nixfiles"
 - [ ] ok i guess, w/e works ^mjv8tcc9 state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; yes to retiring the old TypeScript secret once the check tests the Swift version"
 - [ ] yes ofc dont ask me again for these ^28djbjc7 state:open seen:#74949 reason:"Context: pushing the fix for the red check on nixfiles"
 - [ ] yes ofc. if better rewritten in Blood then go ahead ^p0zsp7ny state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about making secret work on Linux"
@@ -236,15 +236,15 @@ commit reached trunk is `landed` with that commit (`ask00001`, `ask00002`: `954d
 - [ ] i need to see it; open a html file showing before after etc again; btw lets make this a default pattern i think its easier to review no? or have it as artifacts or somth? idk but i dont want to miss stuff to review and we have to be careful so we dont delete screenshots before i have reviewed them (when needed) ^eg0xffkh state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about the clean-up card; before/after pages as the default way to review, unreviewed pictures kept"
 - [ ] is this fixed now? ^980atp1z state:open seen:#74949 reason:"Context: runs waiting for hours on the test machines"
 - [ ] ok we got a better alternative for that? ^5pccsxve state:open seen:#74949 reason:"Context: session files copied at each account change, 5.3 GB of old copies"
-- [ ] should we summarize stuff or give the 1st line of each message or have key moments or nudge the agent to search the history or w/e? megacook this ^bs548vza state:built seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; how an agent or a person finds back what was said earlier in a long thread"
+- [ ] should we summarize stuff or give the 1st line of each message or have key moments or nudge the agent to search the history or w/e? megacook this ^bs548vza state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; how an agent or a person finds back what was said earlier in a long thread"
 - [ ] this is fixed? ^9j9t5wv3 state:open seen:#74949 reason:"Context: slow landing checks on m1 and the 15 checks that run again in every landing"
 - [ ] yes idc ^93p1f4yv state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; yes to deleting five old caches in ~/.cache, 3.35 GB"
 - [ ] good. ensure this pattern of stuff being ultra fast is replicated wherver we can using a subagent; there are probably similar opportunities/low hanging fruits ^zva2em0r state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about Send now reaching an agent in 0.4 s instead of 12 s"
 - [ ] good, this is done? ^mq4yhv76 state:open seen:#74949 reason:"Context: the memory protection of cachyos"
 - [ ] this is fixed? then again we need to search for similar issues using the same blocking pattern when not needed etc ^1fqvtenb state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about the slow thread list, which waited for every test machine"
 - [ ] yeah idc about the raycast stuff; i'd like to keep the mic filter working when im using it tho; maybe we can do somth like auto detect when not used or have a quick way to start it & know if its started ^xr40zbcg state:open seen:#74949 reason:"owner, 2026-12-24 18:23, thread ae2be877; about the Nearfield sound filter on m1"
-- [ ] j'aimerais mettre en place un outil pour le chat pour que les gens puissent me mettre à disposition des fichiers téléchargeable. ^30mcfkkc state:built seen:#1 reason:"2026-12-24, the thread that built files handed over as a card"
-- [ ] Je te laisse lancer un megacook sur cette feature. ^fpz5bzaf state:built seen:#1 reason:"2026-12-24, the thread that built files handed over as a card"
-- [ ] L'idée est de voir si y'a pas des composants NOTREui que tu pourrais ré-utiliser mais dans l'idée ça serait d'avoir un truc comme l'interface Claude, un fichier prêt au téléchargement et une prévisu ouvrable sur le côté pour un readme par exemple. ^pk64rw79 state:built seen:#1 reason:"2026-12-24, the thread that built files handed over as a card"
-- [ ] Tu en penses quoi ? ^1a5k6tz9 state:built seen:#1 reason:"2026-12-24, the thread that built files handed over as a card"
-- [ ] Jte laisse faire ^rrvp5v8v state:built seen:#1 reason:"2026-12-24, the thread that built files handed over as a card"
+- [ ] j'aimerais mettre en place un outil pour le chat pour que les gens puissent me mettre à disposition des fichiers téléchargeable. ^30mcfkkc state:landed rev:0f5e31154479 seen:#1 reason:"2026-12-24, the thread that built files handed over as a card"
+- [ ] Je te laisse lancer un megacook sur cette feature. ^fpz5bzaf state:landed rev:0f5e31154479 seen:#1 reason:"2026-12-24, the thread that built files handed over as a card"
+- [ ] L'idée est de voir si y'a pas des composants NOTREui que tu pourrais ré-utiliser mais dans l'idée ça serait d'avoir un truc comme l'interface Claude, un fichier prêt au téléchargement et une prévisu ouvrable sur le côté pour un readme par exemple. ^pk64rw79 state:landed rev:0f5e31154479 seen:#1 reason:"2026-12-24, the thread that built files handed over as a card"
+- [ ] Tu en penses quoi ? ^1a5k6tz9 state:landed rev:0f5e31154479 seen:#1 reason:"2026-12-24, the thread that built files handed over as a card"
+- [ ] Jte laisse faire ^rrvp5v8v state:landed rev:0f5e31154479 seen:#1 reason:"2026-12-24, the thread that built files handed over as a card"

@@ -1,3 +1,6 @@
+import { Host } from '@notrecode/host'
+import { KernelHandle } from '@notrecode/kernel/kernel-service'
+import { threadsGet } from '@notrecode/threads/contracts'
 import { slashSkills } from './slash.ts'
 import { recordSkillLoads } from './loads.ts'
 import { contribute, contributeEach } from '@notrecode/kernel/contribution'
@@ -41,9 +44,11 @@ import type { SkillsSettings } from './settings.ts'
 export interface SkillsOptions {
   /** Installed skills: `<home>/skills`. */
   readonly installed: string
+  readonly menus?: SkillsSettings['menus']
   /** The pack folder NOTREcode ships (`packs/notrecode-skills/skills`): read in place, never copied, so it cannot drift. After `installed`, before `project`. */
   readonly bundled?: string | undefined
   /** Project skill roots, searched in order; a name found earlier wins. Default: none. */
+  readonly projectRoots?: ReadonlyArray<string>
   readonly project?: ReadonlyArray<string>
   /** The other harnesses' home, for `skills.importable` and `skills.import` (tests pass a temp folder). Default `HOME`. */
   readonly harnessHome?: string | undefined
@@ -114,25 +119,43 @@ const makeSkills = Effect.fn('skills make')(function* (options: SkillsOptions) {
       return Option.some({ summary, instructions: parsed.body.trim() })
     })
 
-  const all = Effect.gen(function* () {
-    const perRoot = yield* Effect.forEach(roots, each =>
-      Effect.gen(function* () {
-        if (!(yield* fs.exists(each.root))) return []
-        const names = (yield* fs.readDirectory(each.root)).filter(name => !name.startsWith('.')).sort()
-        const skills = yield* Effect.forEach(names, name => read(each.root, each.origin, name, each.pack), { concurrency: 8 })
+  const handle = yield* Effect.serviceOption(KernelHandle)
+  const rootsFor = Effect.fn('skills project')(function* (thread?: string, draftProject?: string) {
+    if (options.projectRoots === undefined) return roots
+    let project = draftProject
+    if (thread) {
+      if (Option.isNone(handle)) return roots
+      const kernel = yield* handle.value.ready
+      const found = yield* Effect.option(kernel.invoke(threadsGet, { thread }))
+      if (Option.isNone(found)) return roots
+      project = found.value.folder === 'none' ? '' : (found.value.project ?? '')
+    } else if (!project) return roots
+    const shared = roots.filter(each => each.origin !== 'project')
+    if (!path.isAbsolute(project)) return shared
 
-        return skills.flatMap(skill => (Option.isSome(skill) ? [skill.value] : []))
-      }),
-    )
+    return [...shared, ...options.projectRoots.map(root => ({ root: path.resolve(project, root), origin: 'project' as const, pack: undefined }))]
+  })
 
-    // An earlier root wins a name: installed skills, then the project roots in their configured order.
-    const seen = new Set<string>()
-    return perRoot.flat().filter(skill => {
-      if (seen.has(skill.summary.name)) return false
-      seen.add(skill.summary.name)
-      return true
-    })
-  }).pipe(Effect.mapError(failed('the skill folders could not be read')))
+  const all = (thread?: string, project?: string) =>
+    Effect.gen(function* () {
+      const perRoot = yield* Effect.forEach(yield* rootsFor(thread, project), each =>
+        Effect.gen(function* () {
+          if (!(yield* fs.exists(each.root))) return []
+          const names = (yield* fs.readDirectory(each.root)).filter(name => !name.startsWith('.')).sort()
+          const skills = yield* Effect.forEach(names, name => read(each.root, each.origin, name, each.pack), { concurrency: 8 })
+
+          return skills.flatMap(skill => (Option.isSome(skill) ? [skill.value] : []))
+        }),
+      )
+
+      // An earlier root wins a name: installed skills, then the project roots in their configured order.
+      const seen = new Set<string>()
+      return perRoot.flat().filter(skill => {
+        if (seen.has(skill.summary.name)) return false
+        seen.add(skill.summary.name)
+        return true
+      })
+    }).pipe(Effect.mapError(failed('the skill folders could not be read')))
 
   const notFound = (name: string) =>
     new SkillNotFound({
@@ -141,8 +164,8 @@ const makeSkills = Effect.fn('skills make')(function* (options: SkillsOptions) {
       hint: 'skills.list (notre skills list) shows the skills; install one with a pack (notre packs install <directory>).',
     })
 
-  const list = (input: { readonly query?: string | undefined }) =>
-    Effect.map(all, skills => {
+  const list = (input: { readonly thread?: string; readonly project?: string; readonly query?: string | undefined }) =>
+    Effect.map(all(input.thread, input.project), skills => {
       const query = input.query?.trim().toLowerCase() ?? ''
       return skills.map(each => each.summary).filter(skill => query === '' || `${skill.name} ${skill.description}`.toLowerCase().includes(query))
     })
@@ -155,9 +178,9 @@ const makeSkills = Effect.fn('skills make')(function* (options: SkillsOptions) {
       Effect.mapError(failed(`the files of ${summary.name} could not be read`)),
     )
 
-  const get = (input: { readonly name: string; readonly files?: boolean | undefined }) =>
+  const get = (input: { readonly name: string; readonly thread?: string; readonly files?: boolean | undefined }) =>
     Effect.gen(function* () {
-      const skill = (yield* all).find(each => each.summary.name === input.name)
+      const skill = (yield* all(input.thread)).find(each => each.summary.name === input.name)
       if (skill === undefined) return yield* notFound(input.name)
       const detail: SkillDetail = {
         ...skill.summary,
@@ -300,7 +323,7 @@ const makeSkills = Effect.fn('skills make')(function* (options: SkillsOptions) {
   const shadows = Effect.gen(function* () {
     if (options.bundled === undefined) return []
     const bundled = options.bundled
-    if (!(yield* fs.exists(bundled))) return []
+    if (!(yield* fs.exists(bundled))) return null
     const shipped = new Set((yield* fs.readDirectory(bundled)).filter(name => !name.startsWith('.')))
     const perRoot = yield* Effect.forEach(
       roots.filter(each => each.root !== bundled),
@@ -328,7 +351,7 @@ const makeSkills = Effect.fn('skills make')(function* (options: SkillsOptions) {
   }).pipe(Effect.mapError(failed('the skill folders could not be compared with the shipped pack')))
 
   const find = (name: string) =>
-    Effect.flatMap(all, skills => {
+    Effect.flatMap(all(), skills => {
       const skill = skills.find(each => each.summary.name === name)
       return skill === undefined ? Effect.fail(notFound(name)) : Effect.succeed(skill.summary)
     })
@@ -374,7 +397,7 @@ interface DoctorReportView {
  * has a shipped pack name and hides it, or is hidden by an installed one, is named with its folder.
  */
 const doctorFinding = (
-  shadows: Effect.Effect<ReadonlyArray<{ readonly name: string; readonly folder: string; readonly hides: 'bundled' | 'project' }>, unknown>,
+  shadows: Effect.Effect<ReadonlyArray<{ readonly name: string; readonly folder: string; readonly hides: 'bundled' | 'project' }> | null, unknown>,
 ) =>
   contributeEach({
     select: operation => operation.id === 'installation.doctor',
@@ -384,6 +407,13 @@ const doctorFinding = (
       map: (report: DoctorReportView) =>
         shadows.pipe(
           Effect.map((found): DoctorFindingView => {
+            if (found === null)
+              return {
+                check: 'skills',
+                status: 'warn',
+                summary: 'The shipped skills folder is missing.',
+                hint: 'Reinstall NOTREcode to restore the skills pack.',
+              }
             const first = found[0]
             return first === undefined
               ? { check: 'skills', status: 'ok', summary: 'every skill of the notrecode pack is the shipped one', hint: null }
@@ -421,7 +451,7 @@ export const skillsPlugin = (options: SkillsOptions) =>
       const skills = yield* makeSkills(options)
       const history = yield* makeHistory(skills.find, { protocols: options.remoteProtocols ?? ['https', 'ssh'] })
       const contributions = [
-        contributeUi({ plugin: 'skills', entries: [skillsPanel, skillsMentionSource] }),
+        contributeUi({ plugin: 'skills', entries: [skillsPanel, { ...skillsMentionSource, menus: options.menus ?? 'both' }] }),
         contribute(skillsList).impl({ name: 'folders', run: skills.list }),
         contribute(skillsGet).impl({ name: 'folders', run: skills.get }),
         ...recordSkillLoads(skills.get),
@@ -464,11 +494,20 @@ export const installedSkillsPlugin = (settings: SkillsSettings) =>
           hint: 'Boot it through @notrecode/runtime, or load skillsPlugin with its folders.',
         })
       const project = locations.project
-      const bundled = yield* path.fromFileUrl(new URL('../../../packs/notrecode-skills/skills', import.meta.url))
+      const projectRoots = settings.projectRoots ?? ['.agents/skills', '.claude/skills']
+      const modulePath = yield* path.fromFileUrl(new URL(import.meta.url))
+      const directory = path.dirname(modulePath)
+      const bundled = modulePath.includes('/$bunfs/')
+        ? path.join(path.dirname((yield* Host).execPath), 'skills')
+        : modulePath.endsWith('.mjs')
+          ? path.join(path.basename(directory) === 'chunks' ? path.dirname(directory) : directory, 'skills')
+          : path.resolve(directory, '../../../packs/notrecode-skills/skills')
       return yield* skillsPlugin({
         bundled,
+        menus: settings.menus,
         installed: path.join(locations.home, 'skills'),
-        project: project === null ? [] : (settings.projectRoots ?? ['.agents/skills', '.claude/skills']).map(root => path.resolve(project, root)),
+        projectRoots,
+        project: project === null ? [] : projectRoots.map(root => path.resolve(project, root)),
       }).setup
     }),
   })

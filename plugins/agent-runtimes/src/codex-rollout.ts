@@ -97,18 +97,33 @@ const newestTotal = (text: string) => {
  * (recorded, codex-cli 0.179: 23.8M input tokens of a failed turn, absent from usage). Same session ledger as
  * `turn.completed`, so only what grew since the last reading is new.
  *
- * Codex writes a total after every model response, so the end of the file has it; the whole file is read only when a
- * single answer longer than that end came after the last total.
+ * Codex writes a total after every model response, so the end of the file has it; a long answer can push it back several blocks.
+ * Stop at the first block that completes a total.
  */
 const sessionSpent = Effect.fn('codex rollout spend')(function* (input: { readonly codexHome: string; readonly sessionId: string }) {
   const fs = yield* FileSystem.FileSystem
   const file = yield* rolloutOf(input)
   if (Option.isNone(file)) return Option.none<ExternalEvent>()
   const total = yield* Effect.gen(function* () {
-    const offset = Math.max(0, Number((yield* fs.stat(file.value)).size) - tailBytes)
-    const recent = newestTotal(yield* textFrom(file.value, offset))
+    let end = Number((yield* fs.stat(file.value)).size)
+    // Only the line crossing a block boundary needs to follow us into the preceding block.
+    const fragments: Array<string> = []
+    while (end > 0) {
+      const offset = Math.max(0, end - tailBytes)
+      const block = yield* fs.stream(file.value, { offset, bytesToRead: end - offset }).pipe(Stream.decodeText(), Stream.mkString)
+      end = offset
+      const first = offset === 0 ? 0 : block.indexOf('\n') + 1
+      if (first === 0 && offset > 0) {
+        fragments.push(block)
+        continue
+      }
+      const found = newestTotal(block.slice(first) + fragments.reverse().join(''))
+      if (found !== null) return found
+      fragments.length = 0
+      if (first > 0) fragments.push(block.slice(0, first - 1))
+    }
 
-    return recent === null && offset > 0 ? newestTotal(yield* textFrom(file.value, 0)) : recent
+    return null
   }).pipe(Effect.orElseSucceed(() => null))
   if (total === null) return Option.none<ExternalEvent>()
 

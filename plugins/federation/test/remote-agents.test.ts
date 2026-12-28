@@ -1,11 +1,11 @@
 import { assert, describe, it } from '@effect/vitest'
 import { agentRun, agentsList } from '@notrecode/agent-loop/contracts'
 import { OperationDenied } from '@notrecode/kernel/errors'
-import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { builtin } from '@notrecode/runtime'
 import { type MessagesEvent, messagesList, messagesSend, messagesWatch, threadsCreate } from '@notrecode/threads/contracts'
 import { timelineItems } from '@notrecode/threads/timeline'
-import { Effect, Option, Queue, Schedule, Schema, Stream } from 'effect'
+import { Effect, Exit, Option, Queue, Schedule, Schema, Stream } from 'effect'
 // The participants and presence plugins, by path: federation routes their operations by id and takes no package dependency on them.
 import { participantsResolve, participantsSet } from '../../participants/src/contracts.ts'
 import { presenceWhereabouts, type Whereabouts } from '../../presence/src/contracts/views.ts'
@@ -289,6 +289,25 @@ describe("federation: another installation's agent, written to and followed by i
           chip.filter(agent => agent.id.includes('@')).map(agent => agent.name),
           ['Retired'],
         )
+      }).pipe(Effect.scoped, Effect.provide(nodeFederationLayer)),
+    60_000,
+  )
+})
+
+describe('federation: what a plugin asks another installation as part of a call goes out as the caller’s', () => {
+  it.live(
+    'a plugin that acts for a key holder reads with their share, and one that acts for nobody has no key',
+    () =>
+      Effect.gen(function* () {
+        const shared = yield* startShared(coEditing)
+        const list = (participant: Participant) =>
+          shared.b.kernel
+            .invoke(peersCall, { resource: shared.resource, operation: 'messages.list', input: { thread: shared.resource } })
+            .pipe(as(participant), Effect.exit)
+        const plugin = { id: 'agent-mail', kind: 'service' } as const
+        assert.isTrue(Exit.isSuccess(yield* list(shared.bob)))
+        assert.isTrue(Exit.isSuccess(yield* list({ ...plugin, onBehalfOf: shared.bob })), 'for bob')
+        assert.isTrue(Exit.isFailure(yield* list(plugin)), 'for nobody')
       }).pipe(Effect.scoped, Effect.provide(nodeFederationLayer)),
     60_000,
   )

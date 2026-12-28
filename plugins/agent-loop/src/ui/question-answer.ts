@@ -3,13 +3,17 @@ import { Component, Mount } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { Checkbox, RadioGroup } from '@effect/ui-kit'
 import { css } from '@notrecode/design/css'
+import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { choiceMark } from '@notrecode/web-plugin/choice-mark'
 import { composerDrafted, PluginComposer } from '@notrecode/web-plugin/composer'
 import { classes } from '@notrecode/web-plugin/design'
+import { iconMasks } from '@notrecode/web-plugin/icons'
 import { InlineMarkdown, markdownNodes } from '@notrecode/web-plugin/markdown'
 import { prose } from '@notrecode/web-plugin/markdown-blocks'
 import { Ui } from '@notrecode/web-plugin/parts'
 import { SandboxedPage } from '@notrecode/web-plugin/sandboxed-page'
+import { QuestionPictures } from '../question-pictures.ts'
+import { Refusal } from '../refusal.ts'
 
 /**
  * The one answer composer of a question: its choices as radio or check rows, the agent's proposed reply with one press
@@ -51,8 +55,35 @@ interface BodyOptions<M> {
   /** What Enter in the own-answer field sends; with none, Enter breaks the line. */
   readonly onSend?: M | undefined
   readonly onUseReply: (messageId: string) => M
+  /** What a press on a picture in the question or its choices does; without it a picture is only looked at. */
+  readonly pictureOf?: PictureOf<M> | undefined
   /** The own-answer field's hint, instead of "Your answer". */
   readonly placeholder?: string | undefined
+}
+
+/** A picture of a question's own HTML, and what a press on it does: open it in the gallery. */
+export interface PicturePress<M> {
+  /** Its place among the question's pictures (`QuestionPictures.of`). */
+  readonly index: number
+  readonly message: M
+  /** The button itself, so the focus comes back onto it. */
+  readonly ref?: ReturnType<typeof Html.ref<'button'>>
+}
+
+/** The press of the pictures in some HTML; undefined where it holds none. */
+export type PictureOf<M> = (html: string) => PicturePress<M> | undefined
+
+/** One choice of a question, and how its picture is drawn and pressed. */
+interface ChoiceOptions<M> {
+  readonly id: string
+  readonly option: AnswerOption
+  readonly pictureOf?: PictureOf<M> | undefined
+  readonly large?: boolean | undefined
+}
+
+interface ChoicesOptions<M> extends Pick<BodyOptions<M>, 'id' | 'options' | 'multiSelect' | 'draft' | 'onChoice' | 'pictureOf'> {
+  /** Opened large: every choice says the number key that picks it, and its picture takes the room it needs. */
+  readonly large?: boolean
 }
 
 interface FormOptions<M> extends BodyOptions<M> {
@@ -142,6 +173,63 @@ const styles = {
     backgroundColor: 'bg',
     '&[data-choice-preview]': { height: '200px' },
   }),
+  /** Holds a page with pictures and the press over it. */
+  pressed: css.class({ position: 'relative', width: '100%', minWidth: 0 }),
+  /** Over the whole of a page that is only pictures. */
+  over: css.class({
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    padding: 0,
+    border: 0,
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    cursor: 'zoom-in',
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
+  }),
+  /** In the corner of a page that has more than pictures, whose own words and buttons stay in reach. */
+  corner: css.class({
+    position: 'absolute',
+    top: '4px',
+    insetInlineEnd: '4px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '28px',
+    height: '28px',
+    padding: 0,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'sm',
+    backgroundColor: 'bg-raised',
+    color: 'fg',
+    cursor: 'zoom-in',
+    _hover: { backgroundColor: 'bg-hover' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    phone: { width: '44px', height: '44px' },
+    touch: { width: '44px', height: '44px' },
+  }),
+  cornerIcon: css.class({ width: '14px', height: '14px' }),
+  /** The key that picks a choice of the large question. */
+  number: css.class({
+    display: 'inline-flex',
+    flex: 'none',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginInlineStart: 'auto',
+    minWidth: '18px',
+    height: '18px',
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'sm',
+    fontSize: '2xs',
+    lineHeight: 'none',
+    color: 'fg-muted',
+    phone: { display: 'none' },
+    touch: { display: 'none' },
+  }),
   proposal: css.class({
     display: 'flex',
     flexDirection: 'column',
@@ -207,26 +295,6 @@ const styles = {
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
     phone: { minHeight: '44px', minWidth: '44px', fontSize: 'sm' },
   }),
-  primary: css.class({
-    minHeight: '32px',
-    minWidth: '28px',
-    paddingInline: 1.5,
-    borderRadius: 'sm',
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    // Filled accent once there is something to send: the one primary action of the composer.
-    borderColor: 'accent',
-    backgroundColor: 'accent',
-    color: 'accent-fg',
-    font: 'inherit',
-    fontSize: 'xs',
-    cursor: 'pointer',
-    _hover: { opacity: 0.9 },
-    // Nothing to send yet: a muted fill and muted ink, clearly off, never a faded accent that still reads as a press.
-    '&[disabled]': { borderColor: 'border', backgroundColor: 'bg-muted', color: 'fg-subtle', cursor: 'default', _hover: { opacity: 1 } },
-    '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    phone: { minHeight: '44px', minWidth: '44px', fontSize: 'sm' },
-  }),
 }
 
 /** One piece of a question's rich text: Markdown, or the HTML of a closed ```html preview fence with its optional title. */
@@ -236,6 +304,17 @@ const previewOpener = /^```html preview(?:[ \t]+(.*))?$/u
 
 /** Words a choice's row cannot hold: a link, a block, a fence. They draw under the row instead, so a link stays a link. */
 const blockMarkdown = /\n|\]\(|```/u
+
+/** A picture on a phone or a page of its own height, in the large question: the list around it scrolls. */
+const wholeHeight = 4_000
+
+/** The key that picks a choice; a tenth has none. */
+const numberKey = <M>(h: Html.H<M>, index: number) =>
+  index < 9 &&
+  h.span
+    .class(styles.number)
+    .attr('aria-hidden', 'true')
+    .children(String(index + 1))
 
 export class QuestionAnswer {
   /** A toggle: a single-choice question keeps one label, a multiple-choice one adds or drops it. */
@@ -271,17 +350,50 @@ export class QuestionAnswer {
     readonly attachments?: AnswerDraft['attachments']
     readonly custom: string | null
   }): string =>
+    Refusal.said(answer) ??
     [
       ...answer.selected,
       ...(answer.attachments ?? []).map(file => file.name ?? file.uri),
       ...(answer.custom === null || answer.custom === '' ? [] : [`“${answer.custom}”`]),
     ].join(', ')
 
-  /** A sandboxed preview frame: scripts run, but with no same origin and no network they reach neither the page nor the kernel. */
-  static readonly preview = <M>(h: Html.H<M>, options: { readonly html: string; readonly label: string; readonly choice: boolean }) =>
-    SandboxedPage.frame(h, { label: options.label, html: options.html, fit: { min: 48, max: options.choice ? 200 : 320 } })
+  /**
+   * A sandboxed preview frame: scripts run, but with no same origin and no network they reach neither the page nor the
+   * kernel. Its pictures are drawn whole, never over their real size; with `picture`, a press opens them in the gallery.
+   */
+  static readonly preview = <M>(
+    h: Html.H<M>,
+    options: {
+      readonly html: string
+      readonly label: string
+      readonly choice: boolean
+      readonly key?: string
+      /** As tall as it needs to be, where the page around it scrolls. */
+      readonly whole?: boolean
+      readonly picture?: PicturePress<M> | undefined
+    },
+  ) => {
+    const max = options.whole === true ? wholeHeight : options.choice ? 200 : 320
+    const key = options.key ?? `page:${options.label}`
+    const frame = SandboxedPage.frame(h, { label: options.label, html: QuestionPictures.whole(options.html, max), fit: { min: 48, max } })
+      .key(key)
       .attr('data-choice-preview', options.choice ? '' : undefined)
       .class(styles.preview)
+    const { picture } = options
+    if (picture === undefined) return frame
+    const only = QuestionPictures.only(options.html)
+    const press = h.button
+      .attr('type', 'button')
+      .class(only ? styles.over : styles.corner)
+      .attr('data-question-picture', String(picture.index))
+      .attr('aria-label', `Open the picture: ${options.label.replace(/^Preview: /u, '')}`)
+      .on('click', picture.message)
+      .children(!only && h.span.class(classes(iconMasks.expand, styles.cornerIcon)).attr('aria-hidden', 'true'))
+    return h.div
+      .key(key)
+      .class(styles.pressed)
+      .children(frame, picture.ref === undefined ? press : press.ref(picture.ref))
+  }
 
   /**
    * A question's or a choice's text split into Markdown and the closed ```html preview fences in it, in order. An unclosed
@@ -311,22 +423,30 @@ export class QuestionAnswer {
   }
 
   /** Rich text as the form draws it: Markdown in the shared prose column, each preview fence in its sandboxed frame. */
-  static readonly rich = <M>(h: Html.H<M>, options: { readonly text: string; readonly label: string }) =>
+  static readonly rich = <M>(h: Html.H<M>, options: { readonly text: string; readonly label: string; readonly pictureOf?: PictureOf<M> | undefined }) =>
     QuestionAnswer.richParts(options.text).map((part, index) =>
       part._tag === 'Markdown'
         ? h.div
             .key(`md:${index}`)
             .class(prose)
             .children(...markdownNodes(h, part.text))
-        : QuestionAnswer.preview(h, { html: part.html, label: part.title === '' ? options.label : part.title, choice: false })
+        : h.div
             .key(`html:${index}`)
-            .attr('data-question-html', ''),
+            .attr('data-question-html', '')
+            .children(
+              QuestionAnswer.preview(h, {
+                html: part.html,
+                label: part.title === '' ? options.label : part.title,
+                choice: false,
+                picture: options.pictureOf?.(part.html),
+              }),
+            ),
     )
 
   /** One choice's row as a kit radio or checkbox (`element`, its indicator inside), then its block note and preview. */
   static readonly choiceRow = <M, Row>(
     h: Html.H<M>,
-    options: { readonly id: string; readonly option: AnswerOption; readonly row: (button: ReturnType<Html.H<M>['button']['attr']>) => Row },
+    options: ChoiceOptions<M> & { readonly row: (button: ReturnType<Html.H<M>['button']['attr']>) => Row },
   ) => {
     const { option } = options
     return [
@@ -348,7 +468,7 @@ export class QuestionAnswer {
     blockMarkdown.test(options.option.description ?? '') ? `question-choice-note:${options.id}:${options.option.label}` : undefined
 
   /** What a choice's row cannot hold, under it: a block description, then its preview. */
-  static readonly choiceBelow = <M>(h: Html.H<M>, options: { readonly id: string; readonly option: AnswerOption }) => {
+  static readonly choiceBelow = <M>(h: Html.H<M>, options: ChoiceOptions<M>) => {
     const { option } = options
     const noteId = QuestionAnswer.noteId(options)
     return [
@@ -359,12 +479,21 @@ export class QuestionAnswer {
               .attr('id', noteId)
               .attr('data-question-choice-note', option.label)
               .class(styles.blockNote)
-              .children(...QuestionAnswer.rich(h, { text: option.description ?? '', label: `Preview: ${option.label}` })),
+              .children(...QuestionAnswer.rich(h, { text: option.description ?? '', label: `Preview: ${option.label}`, pictureOf: options.pictureOf })),
           ]
         : []),
       ...(option.preview === null
         ? []
-        : [QuestionAnswer.preview(h, { html: option.preview, label: `Preview: ${option.label}`, choice: true }).key(`preview:${option.label}`)]),
+        : [
+            QuestionAnswer.preview(h, {
+              html: option.preview,
+              label: `Preview: ${option.label}`,
+              choice: true,
+              key: `preview:${option.label}`,
+              whole: options.large === true,
+              picture: options.pictureOf?.(option.preview),
+            }),
+          ]),
     ]
   }
 
@@ -385,17 +514,19 @@ export class QuestionAnswer {
   }
 
   /** The choices: one kit `RadioGroup` for a single answer, a kit `Checkbox` per choice for several. */
-  static readonly choices = <M>(h: Html.H<M>, options: BodyOptions<M>) =>
+  static readonly choices = <M>(h: Html.H<M>, options: ChoicesOptions<M>) =>
     options.multiSelect
       ? h.div
           .class(styles.choices)
           .attr('role', 'group')
           .attr('aria-label', 'Choices')
           .children(
-            ...options.options.flatMap(option =>
+            ...options.options.flatMap((option, index) =>
               QuestionAnswer.choiceRow(h, {
                 id: options.id,
                 option,
+                pictureOf: options.pictureOf,
+                large: options.large,
                 row: button =>
                   Checkbox(h, {
                     key: `choice:${options.id}:${option.label}`,
@@ -404,7 +535,11 @@ export class QuestionAnswer {
                     view: checkbox =>
                       checkbox
                         .root(button)
-                        .children(checkbox.indicator(h.span.class(classes(choiceMark.box, styles.mark))), QuestionAnswer.choiceBody(h, option)),
+                        .children(
+                          checkbox.indicator(h.span.class(classes(choiceMark.box, styles.mark))),
+                          QuestionAnswer.choiceBody(h, option),
+                          options.large === true && numberKey(h, index),
+                        ),
                   }),
               }),
             ),
@@ -415,16 +550,19 @@ export class QuestionAnswer {
           onEmit: { Picked: ({ value }) => options.onChoice(value) },
           view: group =>
             group.root(h.div.class(styles.choices).attr('aria-label', 'Choices')).children(
-              ...options.options.flatMap(option =>
+              ...options.options.flatMap((option, index) =>
                 QuestionAnswer.choiceRow(h, {
                   id: options.id,
                   option,
+                  pictureOf: options.pictureOf,
+                  large: options.large,
                   row: button => {
                     const radio = group
                       .radio({ element: button, value: option.label })
                       .children(
                         group.indicator({ element: h.span.class(classes(choiceMark.radio, styles.mark)), value: option.label, keepMounted: true }),
                         QuestionAnswer.choiceBody(h, option),
+                        options.large === true && numberKey(h, index),
                       )
                     // The kit radio emits nothing for the value already picked, so the picked choice's own click clears it.
                     return options.draft.selected[0] === option.label ? radio.on('click', options.onChoice(option.label)) : radio
@@ -478,7 +616,7 @@ export class QuestionAnswer {
       h.p.class(styles.proposalText).children(options.text),
       h.button
         .attr('type', 'button')
-        .class(styles.primary)
+        .class(buttonClasses.primary)
         .attr('disabled', options.busy ? '' : undefined)
         .attr('data-question-use-reply', options.messageId)
         .on('click', () => options.onUseReply(options.messageId))
@@ -508,7 +646,7 @@ export class QuestionAnswer {
     h.div.class(classes(styles.actions, stickyActions)).children(
       h.button
         .attr('type', 'button')
-        .class(styles.primary)
+        .class(buttonClasses.primary)
         .attr('disabled', !options.busy && options.canAnswer ? undefined : '')
         .attr('data-question-submit', options.id)
         .on('click', () => options.answer)

@@ -5,8 +5,8 @@ import { invoke, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
-import { Clock, Effect, FileSystem, Layer, Path, Ref, Schema } from 'effect'
-import type { SqlClient } from 'effect/sql'
+import { Clock, Context, Effect, FileSystem, Layer, Path, Ref, Schema } from 'effect'
+import { SqlClient } from 'effect/sql'
 import { activity, awaitApproval, runKind } from '../src/authoring.ts'
 import { type ApprovalDecision, runsPlugin } from '../src/index.ts'
 
@@ -162,12 +162,18 @@ export const bootKernel = (options: {
   readonly version?: string
   readonly runs?: Parameters<typeof runsPlugin>[0]
   readonly plugins?: ReadonlyArray<Plugin<Services>>
+  readonly statements?: (client: SqlClient.SqlClient) => SqlClient.SqlClient
 }) =>
-  Effect.flatMap(Layer.build(SqlitePlatform.node({ filename: options.db })), services =>
-    makeKernel([runsPlugin(options.runs), linesPlugin(options.version === undefined ? {} : { version: options.version }), ...(options.plugins ?? [])]).pipe(
-      Effect.provideContext(services),
-    ),
-  )
+  Effect.flatMap(Layer.build(SqlitePlatform.node({ filename: options.db })), services => {
+    const storage =
+      options.statements === undefined ? services : Context.add(services, SqlClient.SqlClient, options.statements(Context.get(services, SqlClient.SqlClient)))
+
+    return makeKernel([
+      runsPlugin(options.runs),
+      linesPlugin(options.version === undefined ? {} : { version: options.version }),
+      ...(options.plugins ?? []),
+    ]).pipe(Effect.provideContext(storage))
+  })
 
 /**
  * One simulated process lifetime: a new kernel, plugins and sqlite connection on the same file. `appended` lists the
@@ -178,6 +184,7 @@ export const restart = <A, E, R>(options: {
   readonly version?: string
   readonly runs?: Parameters<typeof runsPlugin>[0]
   readonly plugins?: ReadonlyArray<Plugin<Services>>
+  readonly statements?: (client: SqlClient.SqlClient) => SqlClient.SqlClient
   readonly use: (session: { readonly kernel: KernelShape; readonly appended: () => ReadonlyArray<string> }) => Effect.Effect<A, E, R>
 }) =>
   Effect.gen(function* () {

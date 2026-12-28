@@ -447,7 +447,10 @@ describe('a thread of the fleet repo lands through the fleet (R5a)', () => {
         const go = path.join(w.directory, 'push-go')
         const hook = path.join(w.fleetRepo.origin, 'hooks', 'pre-receive')
         yield* fs.makeDirectory(path.dirname(hook), { recursive: true })
-        yield* fs.writeFileString(hook, `#!/bin/sh\ncat >/dev/null\ntouch '${started}'\nwhile [ ! -f '${go}' ]; do sleep 0.05; done\n`)
+        yield* fs.writeFileString(
+          hook,
+          `#!/bin/sh\ncat >/dev/null\ntouch '${started}'\nwhile [ ! -f '${go}' ] && [ -d '${path.dirname(go)}' ]; do sleep 0.05; done\n`,
+        )
         yield* fs.chmod(hook, 0o755)
         const { kernel } = yield* w.boot()
         const enqueuing = yield* Effect.forkChild(enqueue(kernel, 't1aaaaaaaa'))

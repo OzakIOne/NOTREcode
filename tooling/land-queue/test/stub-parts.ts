@@ -23,12 +23,14 @@ interface Part {
   readonly part: string
   /** How many checks the part makes: one that ran fewer is red. */
   readonly checks: number
+  /** A longer bound for a stub that runs many whole gates; the default is 120 s. */
+  readonly timeoutMs?: number
 }
 
 /** One test per part of a stub beside this file that runs `land-git.sh`: the parts share nothing, so call it in `describe.concurrent`: they start in one round. */
 export const stubParts = (stub: string, parts: Readonly<Record<string, Part>>) => {
   vi.setConfig({ maxConcurrency: Object.keys(parts).length })
-  for (const [title, { part, checks }] of Object.entries(parts))
+  for (const [title, { part, checks, timeoutMs }] of Object.entries(parts))
     it.effect(
       title,
       () =>
@@ -51,6 +53,6 @@ export const stubParts = (stub: string, parts: Readonly<Record<string, Part>>) =
           assert.strictEqual(Number(code), 0, `${stdout}\n${stderr}`)
           assert.include(stdout, `pass=${checks} fail=0`)
         }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-      timeout,
+      timeoutMs ?? timeout,
     )
 }

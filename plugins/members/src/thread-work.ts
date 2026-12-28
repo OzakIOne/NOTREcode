@@ -1,6 +1,7 @@
 import { type EachContribution, Verdict } from '@notrecode/kernel/contribution'
-import { Effect, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { makeThreadFinders } from './thread-finders.ts'
+import type { Right } from './contracts.ts'
 import { beyondThread, hiddenThread, type Needs, type ThreadGuardsOptions } from './thread-guards.ts'
 
 const Named = Schema.Struct({ thread: Schema.optionalKey(Schema.String) })
@@ -13,6 +14,10 @@ const Pruned = Schema.Struct({ runIds: Schema.optionalKey(Schema.Array(Schema.St
 const Line = Schema.Struct({ queue: Schema.optionalKey(Schema.String), bookmark: Schema.String })
 const Mirrors = Schema.Struct({ thread: Schema.optionalKey(Schema.String), channel: Schema.optionalKey(Schema.String) })
 
+const Batch = Schema.Struct({ batch: Schema.String })
+const OnBoard = Schema.Struct({ boardId: Schema.String })
+const BoardPlace = Schema.Struct({ board: Schema.Struct({ thread: Schema.NullOr(Schema.String), project: Schema.NullOr(Schema.String) }) })
+const StartedFrom = Schema.Struct({ threadId: Schema.String })
 const OfThread = Schema.Struct({ threadId: Schema.NullOr(Schema.String) })
 const StewardRow = Schema.Struct({ config: OfThread })
 const Queued = Schema.Struct({ bookmark: Schema.String, by: Schema.NullOr(Schema.String) })
@@ -29,7 +34,7 @@ const threadIdLength = 36
  * role in its project, or is an admin's. Selected by id: members depends on none of these plugins.
  */
 export const makeThreadWork = (options: ThreadGuardsOptions): ReadonlyArray<EachContribution> => {
-  const { judge, worst, guarded, lookedUp, only, byRole, own, found, goals, plans, inRepository } = makeThreadFinders(options)
+  const { judge, worst, guarded, lookedUp, known, only, byRole, needsOf, own, found, goals, plans, inRepository } = makeThreadFinders(options)
   const questions = {
     row: 'questions.get',
     answer: OfThread,
@@ -69,6 +74,25 @@ export const makeThreadWork = (options: ThreadGuardsOptions): ReadonlyArray<Each
       }),
     )
 
+  /** A whiteboard is its thread's; one of no thread follows the role in its project, as the list shows it. */
+  const onBoard = (operation: string, right: Right) =>
+    guarded(operation, OnBoard, ({ boardId }, who) =>
+      Effect.gen(function* () {
+        const row = Option.getOrUndefined(yield* known(lookedUp('whiteboard.read', { boardId }, BoardPlace)))
+        if (row === undefined) return Verdict.allow
+        const { thread, project } = row.board
+        const hidden = Verdict.deny(
+          `there is no whiteboard ${boardId} you may ${right === 'read' ? 'read' : 'change'}; \`notre whiteboard list\` shows the ones you read`,
+        )
+        if (thread !== null) return yield* judge(who, thread, needsOf(operation, right), hidden)
+        const allows = (needs: Needs) => options.decide({ ...who, ...needs, thread: undefined, project })
+        const decision = allows(needsOf(operation, right))
+        if (decision.allowed) return Verdict.allow
+
+        return allows(needsOf(operation, 'read')).allowed ? Verdict.deny(decision.reason) : hidden
+      }),
+    )
+
   const asSteerer: Needs = { operation: 'agent.steer', right: 'steer' }
   /** Who gets the notices: the calling thread, else the one the call names. */
   const subscribing = (operation: string) =>
@@ -80,6 +104,9 @@ export const makeThreadWork = (options: ThreadGuardsOptions): ReadonlyArray<Each
   return [
     ...['questions.ask', 'projectScripts.run', 'bestof.start', 'swarm.start', 'goals.create', 'plans.start', 'threads.mute'].map(id => own(id, 'steer')),
     ...['artifacts.deliver', 'whiteboard.create'].map(id => own(id, 'queue')),
+    ...['whiteboard.read', 'whiteboard.export'].map(id => onBoard(id, 'read')),
+    ...['whiteboard.draw', 'whiteboard.restore', 'whiteboard.update'].map(id => onBoard(id, 'queue')),
+    onBoard('whiteboard.remove', 'manage'),
     own('envelopes.create', 'approve'),
     // A file stored for no thread is nobody's but its reader's: a page, an upload before its message.
     guarded('artifacts.put', Named, ({ thread }, who) => {
@@ -93,6 +120,7 @@ export const makeThreadWork = (options: ThreadGuardsOptions): ReadonlyArray<Each
     ...['check', 'stop'].map(verb => found(`prSteward.${verb}`, 'steer', stewards)),
     found('prSteward.merge', 'approve', stewards),
     ...['threads.subscribe', 'threads.unsubscribe'].map(subscribing),
+    guarded('agent.timeLimit', Child, ({ childThreadId }, who) => judge(who, childThreadId, { operation: 'agent.timeLimit', right: 'steer' })),
     guarded('delegation.resolve', Child, ({ childThreadId }, who) => judge(who, childThreadId, { operation: 'delegation.resolve', right: 'steer' })),
     guarded('models.route.set', Routed, ({ target }, who) =>
       target._tag === 'Thread' && target.thread !== undefined
@@ -115,6 +143,15 @@ export const makeThreadWork = (options: ThreadGuardsOptions): ReadonlyArray<Each
               }),
             ),
           ),
+    ),
+    // A batch is cleared as its thread is managed; each attempt's workspace is decided again on its own thread.
+    guarded('bestof.discard', Batch, ({ batch }, who) =>
+      Effect.flatMap(known(lookedUp('bestof.get', { batch }, StartedFrom)), row => {
+        const thread = Option.getOrUndefined(row)?.threadId
+        const hidden = Verdict.deny(`there is no batch ${batch} you may change; \`notre bestof list\` shows the ones of a thread`)
+
+        return thread === undefined ? Effect.succeed(Verdict.allow) : judge(who, thread, { operation: 'bestof.discard', right: 'manage' }, hidden)
+      }),
     ),
     ...['landing.drop', 'landing.requeue'].map(onLine),
     ...['chatBridge.pause', 'chatBridge.resume'].map(operation =>

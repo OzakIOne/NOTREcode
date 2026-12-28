@@ -68,7 +68,7 @@ export const runtimeInfo = defineOperation({
   kind: 'query',
   exposure: ['default', 'guest'],
   description:
-    'Describes the running installation: profile, home, project, the participant local calls run as, database file, plugin sources, enabled built-ins, approval mode, project trust, boot time, server address, server uptime with the restarts and hot reloads since its cold start, settings waiting for a restart, and whether the server runs with --hot.',
+    'Running profile, home, project, local caller, database file, plugin sources, enabled built-ins, approval mode, project trust, boot time, server address and uptime, restarts and hot reloads since cold start, settings pending restart and --hot status.',
   input: Schema.Struct({}),
   output: RuntimeInfo,
 })

@@ -1,6 +1,7 @@
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { isLoaded, Kernel } from '@notrecode/kernel/kernel-service'
 import { type MessagePart, messagesSend, type Quote, quotePartKind, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
+import { QuoteFiles } from '@notrecode/threads/contracts/quote-files'
 import { type EventBusShape, EventTopic } from '@notrecode/events-bus'
 import { Clock, Effect, Schema, Semaphore, Stream } from 'effect'
 import {
@@ -53,6 +54,8 @@ const quoteOf = (annotation: Annotation): Quote => {
 
 /** Whether a quote is the one `annotation` writes: the same passage, place and comment. */
 const carries = (quote: Quote, annotation: Annotation) =>
+  (quote.fileUris?.length ?? 0) === (annotation.attachments?.length ?? 0) &&
+  (annotation.attachments ?? []).every((file, index) => quote.fileUris?.[index] === file.uri) &&
   quote.text === annotation.text &&
   quote.comment === annotation.comment &&
   quote.messageId === annotation.messageId &&
@@ -190,6 +193,7 @@ export const makeDrafts = (input: { readonly store: DraftStore; readonly bus: Ev
       id,
       text: request.text.trim(),
       comment: (request.comment ?? '').trim(),
+      attachments: request.attachments,
       messageId: request.messageId ?? '',
       path: request.path ?? '',
       startLine: request.path === undefined ? 0 : (request.startLine ?? 1),
@@ -204,7 +208,7 @@ export const makeDrafts = (input: { readonly store: DraftStore; readonly bus: Ev
   const update = Effect.fn('annotations update')(function* (request: typeof annotationsUpdate.input.Type) {
     const owner = yield* ownerOf(request.threadId)
     yield* find(owner, request.id)
-    yield* store.updateComment(owner, { id: request.id, comment: request.comment.trim() })
+    yield* store.updateComment(owner, { ...request, comment: request.comment.trim() })
     return yield* answer(owner)
   })
 
@@ -278,32 +282,48 @@ export const makeDrafts = (input: { readonly store: DraftStore; readonly bus: Ev
       return false
     })
 
-    return annotations.map((annotation): MessagePart => ({ _tag: 'Extension', kind: quotePartKind, data: { ...quoteOf(annotation) } }))
+    return annotations.flatMap((annotation): MessagePart[] => [
+      {
+        _tag: 'Extension',
+        kind: quotePartKind,
+        data: { ...quoteOf(annotation), ...(annotation.attachments ? { fileUris: annotation.attachments.map(file => file.uri) } : {}) },
+      },
+      ...(annotation.attachments ?? []),
+    ])
   })
 
   /**
    * Quotes a message took with it come back as drafts: a queued message taken out of the queue (Remove, or Edit back
    * into the composer) gives its annotations back to the composer it took them from.
    */
-  const restore = Effect.fn('annotations restore')(function* (thread: string, quotes: ReadonlyArray<Quote>) {
-    if (quotes.length === 0) return
-    const owner = yield* ownerOf(thread)
-    let createdAt = Math.max(yield* Clock.currentTimeMillis, ((yield* store.list(owner)).at(-1)?.createdAt ?? 0) + 1)
-    for (const quote of quotes)
-      yield* store.insert({
-        ...owner,
-        id: WallClock.randomId(),
-        text: quote.text,
-        comment: quote.comment,
-        messageId: quote.messageId,
-        path: quote.path ?? '',
-        startLine: quote.startLine ?? 0,
-        endLine: quote.endLine ?? 0,
-        side: quote.side ?? 'new',
-        revision: '',
-        createdAt: createdAt++,
-      })
-    yield* answer(owner)
+  const restore = Effect.fn('annotations restore')(function* (thread: string, parts: ReadonlyArray<MessagePart>) {
+    const { drafts } = QuoteFiles.split(parts)
+    if (drafts.length === 0) return 0
+    let restored = 0
+    yield* Effect.gen(function* () {
+      const owner = yield* ownerOf(thread)
+      let createdAt = Math.max(yield* Clock.currentTimeMillis, ((yield* store.list(owner)).at(-1)?.createdAt ?? 0) + 1)
+      for (const { quote, files } of drafts) {
+        yield* store.insert({
+          attachments: files.filter(part => part._tag === 'AttachmentRef'),
+          ...owner,
+          id: WallClock.randomId(),
+          text: quote.text,
+          comment: quote.comment,
+          messageId: quote.messageId,
+          path: quote.path ?? '',
+          startLine: quote.startLine ?? 0,
+          endLine: quote.endLine ?? 0,
+          side: quote.side ?? 'new',
+          revision: '',
+          createdAt: createdAt++,
+        })
+        restored++
+      }
+      yield* answer(owner)
+    }).pipe(Effect.catchCause(cause => Effect.logWarning('Could not restore all queued annotations', cause)))
+
+    return restored
   })
 
   /**
@@ -435,6 +455,8 @@ export const makeDrafts = (input: { readonly store: DraftStore; readonly bus: Ev
     // In the drafts' order, so the discussions read oldest first as they were written.
     // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop
     for (const draft of drafts) {
+      // A text-only discussion cannot carry files. Leave the complete draft for its author.
+      if (draft.attachments?.length) continue
       const discussion = discussionOf(owner.thread, draft)
       if (discussion === undefined) continue
       const added = yield* kernel.invokeEncoded(commentsAdd, discussion).pipe(

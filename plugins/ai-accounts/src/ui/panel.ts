@@ -1,3 +1,4 @@
+import { Dialog } from '@effect/ui-kit'
 import { Component, Subscription } from '@effect/ui'
 import { pagePart } from '@notrecode/web-plugin/page-part'
 import { DragPreviews } from '@notrecode/web-plugin/drag-preview'
@@ -7,6 +8,7 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { inlineError, srOnly } from '@notrecode/web-plugin/design'
 import { PageDialog } from '@notrecode/web-plugin/dialog'
 import { headerChip } from '@notrecode/web-plugin/header-chip'
+import { iconMasks } from '@notrecode/web-plugin/icons'
 import { Layer, Stream } from 'effect'
 import { AccountNames } from '../account-names.ts'
 import type { AccountView } from '../contracts.ts'
@@ -18,8 +20,10 @@ import { modelsTab } from './panel-models.ts'
 import {
   accountsUrl,
   ChangeSettings,
+  CopyProfile,
   DrawHeld,
   GuardHook,
+  ResetCommand,
   listOffChanges,
   liveAccounts,
   LoadListOff,
@@ -52,6 +56,51 @@ const accountOf = (target: string) => (target.startsWith('account:') ? target.sl
 /** The add-account dialog loads with its first press: the panel's own chunk stays the list and the detail. */
 export const AddAccountChild = pagePart('AddAccountDialog', () => import('./add-account.ts').then(module => module.AddAccountDialog))
 
+const removalDialog = PanelDef.fragment((h, pending: NonNullable<PanelModel['removal']>) =>
+  Dialog(h, {
+    props: { open: true, id: 'model-removal-' + pending.account },
+    onEmit: { RequestedOpen: () => undefined, RequestedClose: () => PanelMessage.CancelRemoval(), Settled: () => undefined },
+    view: dialog =>
+      h.div.children(
+        dialog.portal(h.dialog)?.children(
+          dialog.backdrop(h.div.class(styles.shade)),
+          dialog.viewport(h.div.class(styles.overlay)).children(
+            dialog
+              .popup(h.div.class(styles.warning))
+              .attr('data-model-removal', '')
+              .children(
+                dialog.title(h.h2.class(styles.warningTitle)).children(pending.model + ' is still in use'),
+                h.p.class(styles.explanation).children('These still use ' + pending.model + '. If you remove it, their next run may fail.'),
+                h.div.class(styles.uses).children(
+                  ...pending.uses.map(use =>
+                    h.button
+                      .attr('type', 'button')
+                      .class(styles.use)
+                      .on('click', PanelMessage.OpenUse({ use }))
+                      .children(
+                        h.span.children(use.kind === 'default' ? 'New threads' : use.kind === 'thread' ? 'Thread ' + use.id : use.id),
+                        h.span.children(use.setting + ' ↗'),
+                      ),
+                  ),
+                ),
+                h.div
+                  .class(styles.actionsRemoval)
+                  .children(
+                    dialog
+                      .initialFocus(h.button.attr('type', 'button').class(buttonClasses.secondarySm).on('click', PanelMessage.CancelRemoval()))
+                      .children('Cancel'),
+                    h.button
+                      .attr('type', 'button')
+                      .class(buttonClasses.danger, styles.removeAnyway)
+                      .on('click', PanelMessage.ConfirmRemoval())
+                      .children('Remove anyway'),
+                  ),
+              ),
+          ),
+        ),
+      ),
+  }),
+)
 const initial: PanelModel = {
   accounts: [],
   recovery: null,
@@ -74,6 +123,11 @@ const initial: PanelModel = {
   providerEditor: null,
   providerSaving: false,
   guardHook: null,
+  saved: null,
+  resetPending: false,
+  resetResult: '',
+  resetAsked: false,
+  resetMinutes: 5,
   guardPending: '',
   modelQuery: '',
   expanded: false,
@@ -82,6 +136,7 @@ const initial: PanelModel = {
   adding: false,
   renaming: false,
   nameDraft: '',
+  maximumDraft: null,
   recoveryOpen: false,
   menu: null,
   drag: DragPreviews.idle,
@@ -89,6 +144,7 @@ const initial: PanelModel = {
   busy: false,
   checking: '',
   notice: '',
+  removal: null,
   error: '',
 }
 
@@ -98,50 +154,67 @@ const selection = (target: string, showDetail: boolean) => ({
   showDetail,
   tab: 'models' as const,
   guardHook: null,
+  saved: null,
+  resetPending: false,
+  resetResult: '',
+  resetAsked: false,
+  resetMinutes: 5 as const,
   modelQuery: '',
   expanded: false,
   addingModel: false,
   customModel: '',
   renaming: false,
+  maximumDraft: null,
   recoveryOpen: false,
 })
 
-const menuEntries = (model: PanelModel): ReadonlyArray<{ readonly value: string; readonly label: string; readonly disabled?: boolean }> => {
+interface MenuEntry {
+  readonly value: string
+  readonly label: string
+  readonly icon: keyof typeof iconMasks
+  readonly disabled?: boolean
+}
+
+const menuEntries = (model: PanelModel): ReadonlyArray<MenuEntry> => {
   const target = model.menu?.target ?? ''
   if (target === 'list')
     return [
-      { value: 'refresh', label: 'Refresh accounts' },
-      { value: 'add', label: 'Add account' },
-      model.listOff === 'hide' ? { value: 'show-off', label: 'Show accounts turned off' } : { value: 'hide-off', label: 'Hide accounts turned off' },
+      { value: 'refresh', label: 'Refresh accounts', icon: 'refresh' },
+      { value: 'add', label: 'Add account', icon: 'plus' },
+      model.listOff === 'hide'
+        ? { value: 'show-off', label: 'Show accounts turned off', icon: 'eye' }
+        : { value: 'hide-off', label: 'Hide accounts turned off', icon: 'eyeOff' },
     ]
   if (target === 'bulk') {
     const allHidden = (model.settings?.models ?? []).every(row => !row.shown)
-    return [{ value: allHidden ? 'show-all' : 'hide-all', label: allHidden ? 'Enable all' : 'Disable all' }]
+    return [{ value: allHidden ? 'show-all' : 'hide-all', label: allHidden ? 'Enable all' : 'Disable all', icon: allHidden ? 'eye' : 'eyeOff' }]
   }
   if (target.startsWith('model:')) {
     const id = target.slice('model:'.length)
     const rows = model.settings?.models ?? []
     const at = rows.findIndex(row => row.id === id)
     return [
-      { value: 'up', label: 'Move up', disabled: at <= 0 },
-      { value: 'down', label: 'Move down', disabled: at === -1 || at >= rows.length - 1 },
-      ...(rows[at]?.custom === true ? [{ value: 'remove-model', label: 'Remove additional model' }] : []),
+      { value: 'up', label: 'Move up', icon: 'arrowUp', disabled: at <= 0 },
+      { value: 'down', label: 'Move down', icon: 'arrowDown', disabled: at === -1 || at >= rows.length - 1 },
+      ...(rows[at]?.custom === true ? [{ value: 'remove-model', label: 'Remove additional model', icon: 'trash' as const }] : []),
     ]
   }
   const account = target === 'header' ? accountOf(model.selected) : accountOf(target)
   const peers = model.accounts.filter(view => view.account.kind === model.accounts.find(each => each.account.id === account)?.account.kind)
   const at = peers.findIndex(view => view.account.id === account)
   return [
-    { value: 'rename', label: 'Rename account' },
-    { value: 'check', label: model.checking === '' ? 'Check again' : 'Checking…', disabled: model.checking !== '' },
-    { value: 'usage', label: 'Show usage' },
+    { value: 'rename', label: 'Rename account', icon: 'pencil' },
+    { value: 'check', label: model.checking === '' ? 'Check again' : 'Checking…', icon: 'refresh', disabled: model.checking !== '' },
+    { value: 'usage', label: 'Show usage', icon: 'chart' },
+    ...(peers[at]?.launchCommand ? [{ value: 'copy-command', label: 'Copy CLI command', icon: 'terminal' as const }] : []),
+    ...(peers[at]?.account.profileDir ? [{ value: 'copy-folder', label: 'Copy folder path', icon: 'folder' as const }] : []),
     ...(target === 'header'
-      ? [{ value: 'catalog', label: 'Refresh model catalog' }]
+      ? [{ value: 'catalog', label: 'Refresh model catalog', icon: 'model' as const }]
       : [
-          { value: 'earlier', label: 'Move earlier', disabled: at <= 0 },
-          { value: 'later', label: 'Move later', disabled: at === -1 || at >= peers.length - 1 },
+          { value: 'earlier', label: 'Move earlier', icon: 'arrowUp' as const, disabled: at <= 0 },
+          { value: 'later', label: 'Move later', icon: 'arrowDown' as const, disabled: at === -1 || at >= peers.length - 1 },
         ]),
-    { value: 'remove', label: 'Remove profile…' },
+    { value: 'remove', label: 'Remove profile…', icon: 'trash' },
   ]
 }
 
@@ -161,6 +234,17 @@ const stillWaiting = Stream.tick('10 seconds').pipe(
   Stream.take(1),
   Stream.map(() => PanelMessage.StillWaiting()),
 )
+
+/** The minutes before an expiry a person can pick; anything else reads as the default. */
+const minutesOf = (value: string): PanelModel['resetMinutes'] => (value === '10' ? 10 : value === '15' ? 15 : 5)
+const resetCommand = (model: PanelModel, action: 'read' | 'use' | 'cancel' | 'enable' | 'disable') =>
+  ResetCommand.make({
+    account: accountOf(model.selected),
+    identity: model.saved?.identity ?? '',
+    credit: model.saved?.next?.credit ?? '',
+    action,
+    minutes: model.resetMinutes,
+  })
 
 export const AiAccountsPanelNoDeps = PanelDef.make({
   init: $ =>
@@ -195,6 +279,21 @@ export const AiAccountsPanelNoDeps = PanelDef.make({
     PressedRetry: $ => $.evolve({ error: '', ...readNow($.model) }),
     LoadedRecovery: ($, { recovery }) => $.evolve({ recovery, recoveryError: '' }),
     RecoveryFailed: ($, { message }) => $.evolve({ recoveryError: message }),
+    InUse: ($, { removal }) => $.evolve({ busy: false, error: '', removal }),
+    CancelRemoval: $ => $.evolve({ removal: null }),
+    ConfirmRemoval: $ => {
+      const pending = $.model.removal
+      return pending === null
+        ? $
+        : $.evolve({ removal: null, busy: true }).run(
+            ChangeSettings.make({ change: { account: pending.account, removeModel: pending.model, forceRemoveModel: true } }),
+          )
+    },
+    OpenUse: ($, { use }) => {
+      const next = $.evolve({ removal: null })
+      if (use.kind === 'agent') return next.emit(IslandEvents.OpenPanel({ kind: 'agents', params: { agent: use.id } }))
+      return next.emit(IslandEvents.RunCommand({ command: 'thread.open', input: { threadId: use.id, picker: true } }))
+    },
     LoadedSettings: ($, { settings }) => $.evolve({ settings, settingsFailed: null, busy: false, error: '' }),
     LoadedProviderModels: ($, { provider }) =>
       $.evolve({
@@ -253,9 +352,32 @@ export const AiAccountsPanelNoDeps = PanelDef.make({
     RetriedSettings: ($, { account }) => $.evolve({ settingsFailed: null }).run(LoadSettings.make({ account })),
     LoadedRules: ($, { rules }) => $.evolve({ rules }),
     // An answer for an account no longer open is dropped: the open one asks again when its Settings shows.
+    LoadedResets: ($, { account, card, result }) =>
+      account !== accountOf($.model.selected)
+        ? $.evolve({})
+        : $.evolve({
+            saved: card,
+            resetPending: false,
+            resetResult: result,
+            resetAsked: false,
+            resetMinutes: minutesOf(String(card?.minutes)),
+          }),
+    AskedReset: ($, { open }) => $.evolve({ resetAsked: open, resetResult: '' }),
+    PickedResetMinutes: ($, { value }) => {
+      const resetMinutes = minutesOf(value)
+      const next = $.evolve({ resetMinutes })
+      if (!$.model.saved?.automatic || $.model.resetPending) return next
+
+      return next.evolve({ resetPending: true, resetResult: '' }).run(resetCommand({ ...$.model, resetMinutes }, 'enable'))
+    },
+    PressedReset: ($, { action }) =>
+      $.model.resetPending || (!$.model.saved && action !== 'read')
+        ? $.evolve({})
+        : $.evolve({ resetPending: true, resetResult: '' }).run(resetCommand($.model, action)),
     LoadedGuardHook: ($, { answer }) =>
       $.evolve(answer.account === accountOf($.model.selected) ? { guardHook: answer, guardPending: '' } : { guardPending: '' }),
     PressedGuardHook: ($, { account, action }) => $.evolve({ guardPending: action, error: '' }).run(GuardHook.make({ account, action })),
+    PressedSignIn: $ => $.emit(IslandEvents.RunCommand({ command: 'settings.section', input: { section: 'plugin:ai-accounts.accounts' } })),
     PressedBudgets: $ => $.emit(IslandEvents.RunCommand({ command: 'panel.open', input: { kind: 'budgets' } })),
     Changed: ($, { notice }) => {
       const next = $.evolve({ busy: false, notice, error: '', ...readNow($.model) })
@@ -273,13 +395,18 @@ export const AiAccountsPanelNoDeps = PanelDef.make({
     TypedModelQuery: ($, { value }) => $.evolve({ modelQuery: value }),
     PickedTab: ($, { tab }) => {
       const next = $.evolve({ tab })
-      if (tab === 'usage') return next.run(LoadRules.make())
       const account = $.model.accounts.find(view => `account:${view.account.id}` === $.model.selected)?.account
+      if (tab === 'usage') {
+        const usage = next.run(LoadRules.make())
+        if (account?.kind !== 'codex' || account.host !== 'local' || $.model.resetPending) return usage
+        return usage.evolve({ resetPending: true }).run(resetCommand($.model, 'read'))
+      }
       // Asking Codex starts its app-server for a moment: only when the Shell guard section is about to show.
       if (tab !== 'settings' || account?.kind !== 'codex') return next
 
       return next.evolve({ guardPending: 'status' }).run(GuardHook.make({ account: account.id, action: 'status' }))
     },
+    ProfileCopied: ($, { notice }) => $.evolve({ notice, error: '' }),
     OpenedMenu: ($, { target, x, y }) => $.evolve({ menu: { target, x, y } }),
     ClosedMenu: $ => $.evolve({ menu: null }),
     PickedMenu: ($, { value }) => {
@@ -300,6 +427,13 @@ export const AiAccountsPanelNoDeps = PanelDef.make({
       const account = target.startsWith('account:') ? accountOf(target) : selected
       const view = $.model.accounts.find(each => each.account.id === account)
       if (view === undefined) return closed
+      if (value === 'copy-command' || value === 'copy-folder') {
+        const command = value === 'copy-command'
+        const text = command ? view.launchCommand : view.account.profileDir
+        if (!text) return closed
+        const host = view.account.host === 'local' ? '' : ` for ${view.account.host}`
+        return closed.run(CopyProfile.make({ text, notice: `Copied ${command ? 'CLI command' : 'folder path'}${host}.` }))
+      }
       if (value === 'rename')
         return closed
           .evolve({ ...selection(`account:${account}`, true), renaming: true, nameDraft: view.account.displayName })
@@ -316,8 +450,14 @@ export const AiAccountsPanelNoDeps = PanelDef.make({
     ListOffChanged: $ => $.run(LoadListOff.make()),
     ToggledRevealed: $ => $.evolve({ revealed: open => !open }),
     ToggledShown: ($, { account, enabled }) => $.evolve({ busy: true }).run(WriteAccount.make({ write: { _tag: 'Enable', account, enabled } })),
+    TypedMaximum: ($, { window, value }) => $.evolve({ maximumDraft: { window, value } }),
+    ChangedMaximum: ($, { account, window, value }) =>
+      $.evolve({ busy: true, maximumDraft: null }).run(WriteAccount.make({ write: { _tag: 'Maximum', account, window, value } })),
+    ToggledReset: ($, { account, enabled }) => $.evolve({ busy: true }).run(WriteAccount.make({ write: { _tag: 'Reset', account, enabled } })),
     ToggledExtraUsage: ($, { account, enabled }) => $.evolve({ busy: true }).run(WriteAccount.make({ write: { _tag: 'ExtraUsage', account, enabled } })),
     ToggledSpendCredit: ($, { account, enabled }) => $.evolve({ busy: true }).run(WriteAccount.make({ write: { _tag: 'SpendCredit', account, enabled } })),
+    ToggledRunVibe: ($, { account, enabled }) => $.evolve({ busy: true }).run(WriteAccount.make({ write: { _tag: 'RunVibe', account, enabled } })),
+    ToggledCards: ($, { account, cards }) => $.evolve({ busy: true }).run(WriteAccount.make({ write: { _tag: 'Cards', account, cards } })),
     PickedMode: ($, { value }) => $.run(ChangeSettings.make({ change: { account: accountOf($.model.selected), inherit: value === 'inherit' } })),
     PickedDefaultEffort: ($, { value }) =>
       $.run(ChangeSettings.make({ change: { account: accountOf($.model.selected), defaultEffort: value === 'auto' ? null : value } })),
@@ -432,8 +572,11 @@ export const AiAccountsPanelNoDeps = PanelDef.make({
             now: model.now,
             onOpen: account => PanelMessage.Selected({ target: `account:${account}` }),
             onToggle: (account, enabled) => PanelMessage.ToggledShown({ account, enabled }),
+            onLane: (account, lane, enabled) =>
+              lane === 'vibe' ? PanelMessage.ToggledRunVibe({ account, enabled }) : PanelMessage.ToggledSpendCredit({ account, enabled }),
             onMenu: (account, at) => PanelMessage.OpenedMenu({ target: `account:${account}`, x: at.x, y: at.y }),
             onPlace: (account, before) => PanelMessage.DroppedAccount({ account, before }),
+            onSignIn: PanelMessage.PressedSignIn(),
             onStep: (account, direction) => PanelMessage.PressedMove({ account, direction }),
             drag: model.drag,
             onDrag: account => PanelMessage.DraggedAccount({ account }),
@@ -498,7 +641,7 @@ export const AiAccountsPanelNoDeps = PanelDef.make({
                   .class(headerChip.entry)
                   .attr('data-menu-item', entry.value)
                   .attr('aria-disabled', entry.disabled === true ? 'true' : undefined)
-                  .children(entry.label),
+                  .children(h.span.class(iconMasks[entry.icon], styles.menuIcon).attr('data-menu-icon', entry.icon).attr('aria-hidden', 'true'), entry.label),
               ),
             ),
         ),
@@ -548,6 +691,7 @@ export const AiAccountsPanelNoDeps = PanelDef.make({
               .children(...detailBody())
           : h.div.class(styles.listPane).attr('data-column', 'list').attr('aria-label', 'Provider accounts').children(list, offLine),
         menu,
+        model.removal !== null && removalDialog(h, model.removal),
         model.adding &&
           AddAccountChild(h, {
             key: 'add-account',

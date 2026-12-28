@@ -64,6 +64,19 @@ const refusedEverywhere = (caller: <A, E, R>(effect: Effect.Effect<A, E, R>) => 
   })
 
 describe('switching on spending beyond a plan', () => {
+  it.effect('asks a person about an agent maximum and leaves it unset', () =>
+    Effect.gen(function* () {
+      const kernel = yield* booted
+      const asked = yield* Effect.flip(
+        kernel
+          .invoke(accountsUpdate, { account: 'mistral-key', maximumWindow: 'monthly', maximumPercent: 40 })
+          .pipe(as({ kind: 'agent', id: 'helper' }), ownerCredential),
+      )
+      if (asked._tag !== 'ApprovalRequired') return assert.fail(asked._tag)
+      assert.strictEqual(asked.change?.rows[0]?.after, 'Up to 40%')
+      assert.isUndefined((yield* kernel.invoke(accountsList, {}))[0]?.account.maximums)
+    }),
+  )
   it.effect('is refused for an agent, also one the owner started', () =>
     Effect.gen(function* () {
       yield* refusedEverywhere(as({ id: 'agent:helper', kind: 'agent' }))

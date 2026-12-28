@@ -898,7 +898,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
         const tick = Effect.flatMap(handle.ready, kernel =>
           sweep.pipe(
             Effect.provideService(Kernel, kernel),
-            withInvocation({ participant: { id: 'automation:leftovers-reap', kind: 'automation' }, scope: {}, correlationId: 'leftovers-reap' }),
+            withInvocation({ participant: { id: 'service:leftovers-reap', kind: 'service' }, scope: {}, correlationId: 'leftovers-reap' }),
           ),
         )
         const startedAt = yield* Clock.currentTimeMillis

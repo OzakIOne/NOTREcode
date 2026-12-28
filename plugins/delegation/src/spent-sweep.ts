@@ -1,6 +1,7 @@
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import type { Stagger } from '@notrecode/fanout'
 import { type RunSummary, runsGet, runsList } from '@notrecode/runs/contracts'
+import { actingForTurn } from '@notrecode/runs/turn-user'
 import { resolveSetting } from '@notrecode/runtime-contracts/config-resolve'
 import { QuotaWait } from '@notrecode/runtime-contracts/quota-wait'
 import { threadsGet } from '@notrecode/threads/contracts'
@@ -16,6 +17,8 @@ interface SpentRow {
   readonly parent_thread: string
   readonly title: string
   readonly run_id: string
+  /** The coordinator's turn that delegated it. */
+  readonly parent_run: string | null
   readonly trigger_id: string | null
   readonly reported_at: number | null
   readonly spent_stop: string | null
@@ -86,6 +89,7 @@ export class SpentSweep {
     }) => Effect.Effect<{ readonly thread: string }, DelegationFailure, Kernel>
     readonly wakeReader: (input: {
       readonly thread: string
+      readonly delegatedBy: ReadonlyArray<string | null>
       readonly text: string
       readonly results: DelegationResults
     }) => Effect.Effect<string | null, DelegationFailure, Kernel>
@@ -200,13 +204,14 @@ export class SpentSweep {
           mode: 'continue',
           note: SpentChildren.note({ from: stop.ran, resetAt: stop.resetAt }),
         })
-        .pipe(Effect.flatMap(decodeMoved))
+        .pipe(Effect.flatMap(decodeMoved), actingForTurn([stop.runId]))
       if (runId === null) return yield* Effect.fail({ _tag: 'NotStarted', message: `${SpentChildren.nameOf(to)} started no turn` })
       yield* sql`UPDATE delegations SET run_id = ${runId}, agent = ${to.agent}, spent_moved_run = ${runId},
         reported_at = NULL, stalled_at = NULL, late_run = NULL, limit_resumed_run = NULL
         WHERE child_thread = ${row.child_thread}`
       // It runs by now: without this report the stalled sweep still tells its end.
       yield* kernel.invoke(triggersCreate, reportTrigger({ parentId: row.parent_thread, watched: [runId], each: false })).pipe(
+        actingForTurn([row.parent_run, row.run_id]),
         Effect.flatMap(armed => sql`UPDATE delegations SET trigger_id = ${armed.id} WHERE child_thread = ${row.child_thread} AND run_id = ${runId}`),
         Effect.catch(error => Effect.logWarning('delegation: the end of a moved child is not watched', { child: row.child_thread, error })),
       )
@@ -287,7 +292,7 @@ export class SpentSweep {
         resumed: [],
       }
       const posted = yield* deliver({ thread: parent, text, results })
-      yield* wakeReader({ thread: posted.thread, text, results })
+      yield* wakeReader({ thread: posted.thread, text, results, delegatedBy: children.flatMap(({ row }) => [row.parent_run, row.run_id]) })
     }).pipe(
       Effect.catchCause(cause =>
         Effect.logWarning('delegation: a coordinator was not told about its stopped children', { parent, cause: Cause.pretty(cause) }),

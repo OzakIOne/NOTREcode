@@ -20,6 +20,7 @@ export const PickerAgent = Schema.Struct({
         accounts: Schema.Array(Schema.String),
         available: Schema.Boolean,
         efforts: Schema.Array(ReasoningEffort),
+        description: Schema.optionalKey(Schema.String),
         resolves: Schema.optionalKey(Schema.String),
       }),
     ),
@@ -83,6 +84,7 @@ const unavailableReason = (view: AccountView, spent: boolean): string => {
 export interface PickerRow {
   readonly key: string
   readonly label: string
+  readonly description?: string
   /** The runtime that lists the id (`codex`, `claude-code`…); `''` for a native model. */
   readonly agentId: string
   readonly model: string
@@ -146,6 +148,7 @@ export class Picker {
           const resolves = standsFor(choice)
           return {
             key: `choice:${agent.id}:${choice.id}`,
+            ...(choice.description?.trim() ? { description: choice.description.trim() } : {}),
             label: resolves === '' ? bare : `${bare} · ${resolves}`,
             model: choice.id,
             resolves,
@@ -185,6 +188,7 @@ export class Picker {
       return [
         {
           key: `model:${model.id}`,
+          ...(model.description?.trim() ? { description: model.description.trim() } : {}),
           label: model.id.startsWith(`${model.provider}/`) ? model.id.slice(model.provider.length + 1) : model.id,
           model: model.id,
           resolves: '',

@@ -1,8 +1,8 @@
 import { ContextCards, uiContextCards } from '@notrecode/runtime-contracts/context-cards'
 import { defineScenes } from '@notrecode/ui-scenes/contracts'
 import { Schema } from 'effect'
-import { delegationThreadBackgroundJobs } from '../src/contracts.ts'
-import { backgroundJobsCard } from '../src/ui-metadata.ts'
+import { delegationThreadBackgroundJobs, delegationThreadSubagents } from '../src/contracts.ts'
+import { backgroundJobsCard, subagentsCard } from '../src/ui-metadata.ts'
 
 /**
  * The Background commands card in the thread's context column (`backgroundJobsCard`): the column answers `ui.contextCards`
@@ -65,9 +65,64 @@ const cards = {
   reply: { ok: true, output: Schema.decodeUnknownSync(Schema.Json)(Schema.encodeSync(uiContextCards.output)(card === null ? [] : [card])) },
 } as const
 
+const limited = Schema.decodeUnknownSync(Schema.Json)(
+  Schema.encodeSync(delegationThreadSubagents.output)({
+    rows: [
+      {
+        source: 'notrecode',
+        id: 'import',
+        name: 'Read the import logs',
+        task: 'Find the failed import',
+        state: 'running',
+        result: null,
+        detail: null,
+        current: 'Read the log',
+        steps: [],
+        model: 'scripted/default',
+        account: 'Worker',
+        startedAt: now - minute,
+        stateSince: now - minute,
+        finishedAt: null,
+        threadId: 'child',
+        callId: null,
+        retryBlockedBy: null,
+        parent: null,
+        depth: 0,
+        turnRunId: 'turn-1',
+        openKind: 'thread',
+        openThreadId: 'child',
+        mark: 'running',
+        modelName: 'default',
+        since: now - minute,
+        timeLimitAt: now + 45 * minute,
+      },
+    ],
+    count: 1,
+    running: 1,
+    waiting: 0,
+    finished: 0,
+    runningText: '1 running',
+    finishedText: '',
+  }),
+)
+const subagents = ContextCards.view({ now, card: subagentsCard, answer: limited, threadId })
+
 export default defineScenes({
   plugin: 'delegation',
   scenes: [
+    {
+      id: 'delegation-time-limit',
+      label: 'One subagent with 45 minutes left',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [
+        {
+          operation: 'ui.contextCards',
+          reply: { ok: true, output: Schema.decodeUnknownSync(Schema.Json)(Schema.encodeSync(uiContextCards.output)(subagents === null ? [] : [subagents])) },
+        },
+        { operation: 'delegation.threadSubagents', reply: { ok: true, output: limited } },
+      ],
+    },
     {
       id: 'delegation-background-commands-empty',
       label: 'A thread that left nothing running: the column draws no Background commands card',

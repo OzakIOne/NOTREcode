@@ -5,7 +5,9 @@ import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { lockedThreads } from '@notrecode/threads/ancestry'
 import { Authenticate, type Authenticated } from '@notrecode/transport'
 import { TurnAgent } from '@notrecode/runtime-contracts/calling-agent'
+import { agentTurnPerson } from '@notrecode/runtime-contracts/turn-admission'
 import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
+import { agentPresetsResolve, ToolPolicy } from '@notrecode/runtime-contracts/tool-policy'
 import { errorHint } from '@notrecode/runtime-contracts/error-hints'
 import { Cause, Context, Effect, Layer, Match, Option, Predicate, Result, Schedule, Schema, Scope, Semaphore, Sink, Stream } from 'effect'
 import { McpProtocol, McpSchema, McpServer } from 'effect/ai'
@@ -14,7 +16,7 @@ import { CardApprovals } from './card-approvals.ts'
 import { forwardedCallerHeader, forwardedClaimFor } from './forward.ts'
 import { shellWord } from '@notrecode/runtime-contracts/notre-command'
 import { type ResourceDescriptor, type ToolDescriptor, toolsList, type ToolsListInput } from '@notrecode/runtime-contracts/exposure'
-import { toolsCall, toolsSurface } from './contracts/tools.ts'
+import { presetCallOperations, toolsCall, toolsSurface } from './contracts/tools.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 export interface McpServeOptions {
@@ -27,6 +29,8 @@ export interface McpServeOptions {
   readonly scope?: ScopeChain
   /** The agent whose turn started this stdio server, as `agent:<id>` (`TurnAgent`). */
   readonly agent?: string
+  /** The agent preset of the turn that started this stdio server: the preset's tool policy binds its calls. */
+  readonly preset?: string
   /** Extra operation ids or `prefix.*` patterns to serve beyond the marked ones (`notre mcp serve --expose`). */
   readonly include?: ReadonlyArray<string>
   readonly exclude?: ReadonlyArray<string>
@@ -43,10 +47,40 @@ export interface McpServeOptions {
 /** The HTTP request headers of the current MCP request (empty on stdio), placed by a global MCP middleware. */
 const CallerHeaders = Context.Reference<Headers.Headers | undefined>('notrecode/mcp/CallerHeaders', { defaultValue: () => undefined })
 
-const callerOf = (options: McpServeOptions, client: McpSchema.Implementation | undefined): Participant => ({
+const callerOf = (person: Participant, client: McpSchema.Implementation | undefined): Participant => ({
   id: `mcp:${client?.name ?? 'client'}`,
   kind: 'mcp',
-  onBehalfOf: options.onBehalfOf,
+  onBehalfOf: person,
+})
+
+/** The person of a turn nobody can name: no owner and no member, so a call made for them follows the rules for another person's turn. */
+const unknownPerson: Participant = { id: 'unknown:turn-person', kind: 'human' }
+
+/**
+ * Who a client's call acts for: the person whose turn its thread is in, asked at each call because one session serves
+ * turn after turn. The runtime names the thread and the agent, never the person. A client outside any turn acts for
+ * `self`, whose credential it carries.
+ */
+const actsFor = Effect.fn('mcp caller person')(function* (options: {
+  readonly kernel: KernelShape
+  readonly self: Participant
+  readonly thread: string | undefined
+  readonly agent: string | undefined
+}) {
+  const outside = options.agent === undefined ? options.self : unknownPerson
+  if (options.thread === undefined) return outside
+  const turn = yield* options.kernel.invoke(agentTurnPerson, { threadId: options.thread }).pipe(
+    // No agent loop here, so no turn either.
+    Effect.catchTag('ResolutionError', () => Effect.succeed({ _tag: 'NoTurn' as const })),
+    Effect.orElseSucceed(() => ({ _tag: 'Unknown' as const })),
+  )
+
+  return Match.value(turn).pipe(
+    Match.tag('Person', ({ person }): Participant => person),
+    Match.tag('NoTurn', () => outside),
+    Match.tag('Unknown', () => unknownPerson),
+    Match.exhaustive,
+  )
 })
 
 const bearer = (header: string | undefined) => (header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : undefined)
@@ -66,6 +100,8 @@ interface Caller {
   readonly owner: boolean
   /** The agent whose turn the client serves, as the runtime that started it said; absent for any other client. */
   readonly agent: string | undefined
+  /** The preset that turn runs with; absent for any client no turn started. */
+  readonly preset: string | undefined
 }
 
 /** The invocation one MCP request runs as: the bearer token's participant over HTTP, the stdio caller otherwise. */
@@ -74,14 +110,19 @@ const invocationOf = Effect.fn('invocation of')(function* (options: McpServeOpti
   const headers = yield* CallerHeaders
   const token = bearer(headers?.['authorization'])
   const correlationId = `mcp:${WallClock.randomId()}`
-  if (token === undefined)
+  if (token === undefined) {
+    const scope = options.scope ?? {}
+    const person = yield* actsFor({ kernel: options.kernel, self: options.onBehalfOf, thread: scope.thread, agent: options.agent })
+
     return {
-      invocation: { participant: callerOf(options, context.clientInfo), scope: options.scope ?? {}, correlationId },
+      invocation: { participant: callerOf(person, context.clientInfo), scope, correlationId },
       granted: undefined,
       // A client that spawns the server is never the owner: no credential was authenticated, so nothing claims it.
       owner: false,
       agent: options.agent,
+      preset: options.preset,
     } satisfies Caller
+  }
   const authenticate = options.authenticate
   if (authenticate === undefined) return yield* new McpSchema.InvalidParams({ message: 'this MCP endpoint does not accept bearer tokens' })
   const authenticated: Authenticated = yield* authenticate
@@ -89,21 +130,23 @@ const invocationOf = Effect.fn('invocation of')(function* (options: McpServeOpti
     .pipe(Effect.mapError(error => new McpSchema.InvalidParams({ message: `${error.reason}` })))
 
   // A `notre mcp serve` that forwards here says which client and thread it pipes for. Only the owner's own token may say
-  // it, and it only narrows: the call runs as that client on the owner's behalf, as the child's own kernel would have.
+  // it, and it only narrows: the call runs as that client, as the child's own kernel would have, for the person whose turn
+  // that thread is in.
   const forwarded = forwardedClaimFor({ owner: authenticated.owner === true, scope: authenticated.scope, header: headers?.[forwardedCallerHeader] })
   if (Result.isFailure(forwarded)) return yield* new McpSchema.InvalidParams({ message: refusedClaim(forwarded.failure) })
-  if (Option.isSome(forwarded.success))
+  if (Option.isSome(forwarded.success)) {
+    const { scope, agent, preset } = forwarded.success.value
+    const person = yield* actsFor({ kernel: options.kernel, self: authenticated.participant, thread: scope.thread, agent })
+
     return {
-      invocation: {
-        participant: { id: `mcp:${context.clientInfo?.name ?? 'client'}`, kind: 'mcp', onBehalfOf: authenticated.participant },
-        scope: forwarded.success.value.scope,
-        correlationId,
-      },
+      invocation: { participant: callerOf(person, context.clientInfo), scope, correlationId },
       // The claim narrows who the call runs as, never what the key may use: its restriction list stays.
       granted: callerGrantOf(authenticated),
       owner: false,
-      agent: forwarded.success.value.agent,
+      agent,
+      preset,
     } satisfies Caller
+  }
 
   return {
     invocation: { participant: authenticated.participant, scope: authenticated.scope, correlationId },
@@ -111,6 +154,7 @@ const invocationOf = Effect.fn('invocation of')(function* (options: McpServeOpti
     granted: callerGrantOf(authenticated),
     owner: authenticated.owner === true,
     agent: undefined,
+    preset: undefined,
   } satisfies Caller
 })
 
@@ -138,6 +182,61 @@ const asCaller =
   (caller: Caller) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
     granted(caller, ownerEffect(caller, effect)).pipe(Effect.provideService(TurnAgent, caller.agent), withInvocation(caller.invocation))
+
+/** Read as the service, not as the caller: a guest's rights must not make a thread's preset unreadable. */
+const presetReader = { participant: { id: 'mcp-tool-policy', kind: 'service' as const }, scope: {}, correlationId: 'mcp-tool-policy' }
+
+interface PresetRefusal {
+  readonly reason: string
+  readonly hint: string
+}
+
+/**
+ * Whether the calling thread's own preset leaves this call: the list part, then its call rules. Only the calling thread's
+ * preset counts, never a parent's. `undefined` when it may run, when it has no preset, when presets are not loaded, or
+ * when the call has no thread. The resolve fails closed: a preset that cannot be read refuses the call.
+ */
+const presetRefusal = (
+  options: McpServeOptions,
+  caller: Caller,
+  operationId: string,
+  input: Schema.Json | undefined,
+): Effect.Effect<PresetRefusal | undefined> => {
+  const threadId = caller.invocation.scope.thread
+  if (threadId === undefined) return Effect.succeed(undefined)
+  return Effect.gen(function* () {
+    if (Option.isNone(yield* Effect.option(options.kernel.operation(agentPresetsResolve.id)))) return undefined
+    const resolved = yield* options.kernel
+      .invoke(agentPresetsResolve, caller.preset === undefined ? { threadId } : { threadId, agentPreset: caller.preset })
+      .pipe(withInvocation(presetReader), Effect.exit)
+    if (resolved._tag === 'Failure')
+      return {
+        reason: `the agent preset of thread ${threadId} could not be resolved, so ${operationId} was not run`,
+        hint: `Check \`notre presets resolve ${threadId}\` and \`notre presets list\`; a preset that does not resolve refuses every call in its thread.`,
+      }
+    const preset = resolved.value.preset
+    if (preset === null) return undefined
+    const wider = ToolPolicy.permits(preset.tools, 'agent.delegate')
+      ? `Hand the work to a helper with agent.delegate; a person can also choose a wider preset with \`notre presets set none ${threadId}\`.`
+      : `A person can choose a wider preset with \`notre presets set none ${threadId}\`.`
+    if (!ToolPolicy.permits(preset.tools, operationId))
+      return {
+        reason: `preset ${preset.id} does not allow ${operationId}`,
+        hint: wider,
+      }
+    const listed = ToolPolicy.listRefusal({
+      preset,
+      operationId,
+      input: input ?? {},
+      ownAgent: caller.agent,
+      operations: presetCallOperations,
+    })
+    if (listed !== undefined) return { reason: listed, hint: wider }
+    const ruled = ToolPolicy.ruleRefusal(preset, operationId, input ?? {})
+
+    return ruled === undefined ? undefined : { reason: ruled, hint: wider }
+  })
+}
 
 /** A tool the caller's own credential leaves out: refused here, before anything runs, with the way to fix the credential. */
 const notGranted = (operationId: string) =>
@@ -309,6 +408,13 @@ const callTool = (options: McpServeOptions, tool: ToolDescriptor, payload: Schem
     // The tool is required in the effective grant before anything runs: `tools.call` reaches this with its own target,
     // so both paths are refused here rather than by the operation the caller may not start.
     if (caller.granted !== undefined && !caller.granted.has(tool.operation)) return notGranted(tool.operation)
+    // Before the call and before any approval: the thread's preset decides whether this call may run at all.
+    const refusedByPreset = yield* presetRefusal(options, caller, tool.operation, payload)
+    if (refusedByPreset !== undefined)
+      return errorResult(
+        new OperationDenied({ operationId: tool.operation, reason: refusedByPreset.reason, by: 'preset', hint: refusedByPreset.hint }),
+        deferred,
+      )
     // Before the call: no standing approval lets such a thread write.
     const onlyReads = yield* OnlyReads.refusal({
       threadId: invocation.scope.thread,
@@ -351,6 +457,11 @@ const readResource = Effect.fn('resource read')(function* (options: McpServeOpti
   if (caller.granted !== undefined && !caller.granted.has(resource.read))
     return yield* new McpSchema.InternalError({
       message: `${resource.uri} reads ${resource.read}, which this credential’s grant does not include.\nnext: ask the installation’s owner for a credential whose grant includes ${resource.read}, then reconnect.`,
+    })
+  const refusedByPreset = yield* presetRefusal(options, caller, resource.read, resource.readInput)
+  if (refusedByPreset !== undefined)
+    return yield* new McpSchema.InternalError({
+      message: `${resource.read} was denied by the thread’s preset: ${refusedByPreset.reason}\nnext: ${refusedByPreset.hint}`,
     })
   const output = yield* options.kernel.invokeEncoded(resource.read, resource.readInput).pipe(
     asCaller(caller),
@@ -438,7 +549,7 @@ export const registrations = (options: McpServeOptions) =>
       const resources = new Map<string, ResourceDescriptor>()
       const watching = new Set<string>()
       const serverInvocation: Invocation = {
-        participant: callerOf(options, { name: 'server', version: '0' }),
+        participant: callerOf(options.onBehalfOf, { name: 'server', version: '0' }),
         scope: options.scope ?? {},
         correlationId: 'mcp:sync',
       }
@@ -561,6 +672,7 @@ export const registrations = (options: McpServeOptions) =>
         )
       }).pipe(Effect.withSpan('mcp catalog sync'))
 
+      const listedAt = yield* options.kernel.generation
       // The endpoint is one route of a server that also serves the web app: without the plugin that defines `tools.list`
       // it lists nothing until a generation brings it. A client that spawned `notre mcp serve` gets the error and its hint.
       yield* options.authenticate === undefined
@@ -572,7 +684,8 @@ export const registrations = (options: McpServeOptions) =>
             ),
           )
       yield* options.kernel.generations.pipe(
-        Stream.drop(1),
+        // A plugin reload while the first list was read is a later generation than the one it was read from.
+        Stream.dropWhile(generation => generation.id === listedAt.id),
         Stream.runForEach(() =>
           sync.pipe(Effect.catchCause(cause => Effect.logWarning('the MCP tool list could not follow a plugin reload', Cause.pretty(cause)))),
         ),

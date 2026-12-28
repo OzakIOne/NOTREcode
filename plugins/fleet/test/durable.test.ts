@@ -1,7 +1,10 @@
 import { assert, describe, it } from '@effect/vitest'
+import { contribute, Verdict } from '@notrecode/kernel/contribution'
 import { makeKernel } from '@notrecode/kernel/kernel'
+import { definePlugin } from '@notrecode/kernel/plugin'
 import { runsPlugin } from '@notrecode/runs'
-import { runsGet, runsList, runsRecover, runsRetry } from '@notrecode/runs/contracts'
+import { runsGet, runsList, runsRecover, runsRetry, runsStart } from '@notrecode/runs/contracts'
+import { StartedKind } from '@notrecode/runtime-contracts/started-kind'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { ShellJobs, toolsCorePlugin, Workspace } from '@notrecode/tools-core'
 import { Effect, Fiber, FileSystem, Layer, Path, Schedule, Schema } from 'effect'
@@ -11,6 +14,18 @@ import { fleetEnroll, fleetPlugin } from '../src/index.ts'
 import { runWorker } from '../src/worker.ts'
 import { live, makeWorkspace } from './cluster.ts'
 import { makeTestCoordinator } from '../src/testing.ts'
+
+/** Refuses a run that does not say `tests.run` starts it: an agent would be asked a second time for the same thing. */
+const startsAsPart = definePlugin({
+  id: 'starts-as-part',
+  version: '1.0.0',
+  setup: Effect.succeed([
+    contribute(runsStart).admit({
+      name: 'says-so',
+      guard: () => Effect.map(StartedKind.current, by => (by === 'tests.run' ? Verdict.allow : Verdict.deny('no operation starts this run'))),
+    }),
+  ]),
+})
 
 /**
  * One simulated coordinator lifetime: a new coordinator, kernel, runs journal connection on the same sqlite file, and
@@ -24,7 +39,7 @@ const lifetime = Effect.fn('fleet durable lifetime')(function* (input: {
 }) {
   const coordinator = yield* makeTestCoordinator({ leaseTtlMs: 10_000, heartbeatMs: 1_000 })
   const services = yield* Layer.build(Layer.mergeAll(SqlitePlatform.node({ filename: input.db }), Workspace.layer(input.root), ShellJobs.layer))
-  const kernel = yield* makeKernel([toolsCorePlugin(), fleetPlugin({ coordinator }), runsPlugin({ lease: 2_000, heartbeat: 500 })]).pipe(
+  const kernel = yield* makeKernel([toolsCorePlugin(), fleetPlugin({ coordinator }), runsPlugin({ lease: 2_000, heartbeat: 500 }), startsAsPart]).pipe(
     Effect.provideContext(services),
   )
   const enrollment = yield* kernel.invoke(fleetEnroll, {})

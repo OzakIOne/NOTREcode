@@ -1,7 +1,8 @@
 import { assert, describe, it } from '@effect/vitest'
+import { IntegrationEntry, isSettled } from '@notrecode/integration-queue/contracts'
 import type { Page } from '@playwright/test'
 import { invokeOperation, jj } from '@notrecode/kernel-test/child'
-import { Effect, FileSystem, Path, Schema } from 'effect'
+import { Effect, FileSystem, Path, Schedule, Schema } from 'effect'
 import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
@@ -70,7 +71,7 @@ const fixture = (options: {
         threads.set(title, thread)
       }
 
-    return threads
+    return { threads, call }
   })
 
 /** Opens the palette by keyboard and runs the row `query` names, waiting for it to arrive. */
@@ -120,34 +121,33 @@ describe('the Workspaces landing board on the real app', () => {
           const notrecode = yield* makeProject('notrecode')
           const dshfiles = yield* makeProject('dshfiles')
           const { open, pageErrors, paths } = yield* openSession(script, { devArgs: ['--project', notrecode] })
-          const threads = new Map<string, string>()
+          let setup: Effect.Success<ReturnType<typeof fixture>> | undefined
           const section = (project: string) => `[data-project="${project}"]`
 
           for (const viewport of viewports) {
             const page = yield* open(viewport)
-            if (threads.size === 0)
-              for (const [title, thread] of yield* fixture({
-                page,
-                projects: [
-                  {
-                    path: notrecode,
-                    threads: [
-                      ['Fix the login redirect after sign-in', 'described'],
-                      ['Add the landing board to Workspaces', 'described'],
-                      ['Rename the queue panel', 'undescribed'],
-                      ['Settings search experiment', 'none'],
-                    ],
-                  },
-                  {
-                    path: dshfiles,
-                    threads: [
-                      ['Port the Usage page', 'described'],
-                      ['Theme tokens audit', 'undescribed'],
-                    ],
-                  },
-                ],
-              }))
-                threads.set(title, thread)
+            setup ??= yield* fixture({
+              page,
+              projects: [
+                {
+                  path: notrecode,
+                  threads: [
+                    ['Fix the login redirect after sign-in', 'described'],
+                    ['Add the landing board to Workspaces', 'described'],
+                    ['Rename the queue panel', 'undescribed'],
+                    ['Settings search experiment', 'none'],
+                  ],
+                },
+                {
+                  path: dshfiles,
+                  threads: [
+                    ['Port the Usage page', 'described'],
+                    ['Theme tokens audit', 'undescribed'],
+                  ],
+                },
+              ],
+            })
+            const { threads, call } = setup
             const shoot = (name: string) => paths.shoot(page, `r50-land/${name}-${viewport.name === 'phone' ? '390' : '1280'}.png`)
 
             yield* openFromPalette(page, 'Open Workspaces')
@@ -170,7 +170,7 @@ describe('the Workspaces landing board on the real app', () => {
                   `${ready} [data-action="land"]`,
                   `${ready} [data-action="review"]`,
                   `${ready} [data-action="menu"]`,
-                  '[data-filter="ready"]',
+                  '#workspaces-filters [data-filter="ready"]',
                 ],
                 selector => seeTouchTarget(page, selector),
                 { discard: true },
@@ -184,13 +184,14 @@ describe('the Workspaces landing board on the real app', () => {
             yield* clickSelector(page, `${section(dshfiles)} [data-action="toggle-project"]`)
             assert.strictEqual(yield* matching(page, `${section(dshfiles)} [data-workspace]`), 0, 'a folded project draws no row')
             yield* seeText(page, `${section(dshfiles)} [data-project-counts]`, '1 ready')
-            yield* clickSelector(page, '[data-filter="ready"]')
+            yield* clickSelector(page, '#workspaces-filters [data-filter="ready"]')
             assert.strictEqual(yield* matching(page, `${section(notrecode)} [data-workspace]`), 2, 'Ready keeps the two ready rows')
             yield* shoot('after-folded-ready')
-            yield* clickSelector(page, '[data-filter=""]')
+            yield* clickSelector(page, '#workspaces-filters [data-filter=""]')
+            assert.strictEqual(yield* matching(page, `${section(notrecode)} [data-workspace]`), 4, 'All restores every row of the open project')
             yield* clickSelector(page, `${section(dshfiles)} [data-action="toggle-project"]`)
 
-            // Last, on the phone: Land all ready lists what it lands, and lands it on confirmation.
+            // Last, on the phone: Confirming Land all ready queues the listed work. Refresh after both entries settle.
             if (phone(viewport)) {
               yield* clickSelector(page, `${section(notrecode)} [data-action="land-all"]`)
               yield* seeAttached(page, '#page-dialog')
@@ -199,7 +200,18 @@ describe('the Workspaces landing board on the real app', () => {
               yield* shoot('after-land-all-confirm')
               yield* clickSelector(page, '#page-dialog-confirm')
               yield* seeGone(page, '#page-dialog')
-              yield* seeText(page, '#workspaces-notice', 'Landed 2 workspaces.')
+              yield* seeText(page, '#workspaces-notice', 'Queued 2 workspaces for landing.')
+              const entries = yield* call('integrations.list', {}).pipe(
+                Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(IntegrationEntry)))),
+                Effect.repeat({ until: rows => rows.length === 2 && rows.every(row => isSettled(row.status)), schedule: Schedule.spaced('250 millis') }),
+                Effect.timeout('60 seconds'),
+              )
+              assert.deepStrictEqual(
+                entries.map(row => row.status),
+                ['landed', 'landed'],
+                entries.map(row => row.note).join(' '),
+              )
+              yield* clickSelector(page, '#workspaces-filters [data-action="refresh"]')
               yield* seeText(page, `${section(notrecode)} [data-project-counts]`, '3 done')
             }
 

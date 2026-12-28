@@ -23,7 +23,7 @@ const decodeParts = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Arra
 
 const isToolPart = (part: MessagePart): part is ToolPart => part._tag === 'ToolCall' || part._tag === 'ToolResult'
 
-const toolPartsOf = (parts: string): ReadonlyArray<ToolPart> =>
+export const toolPartsOf = (parts: string): ReadonlyArray<ToolPart> =>
   Option.match(decodeParts(parts), { onNone: () => [], onSome: decoded => decoded.filter(isToolPart) })
 
 const isList = (value: Schema.Json): value is Schema.JsonArray => Array.isArray(value)
@@ -45,12 +45,12 @@ interface Match {
   readonly held: ReadonlyArray<string>
 }
 
-/** Messages in the order given, in runs of `bounds.batch` bytes at most; one larger than that stands alone. */
-const batchesOf = (sizes: ReadonlyArray<{ readonly seq: number; readonly bytes: number }>) => {
+/** Messages in the order given, in runs of `batch` bytes at most; one larger than that stands alone. */
+const batchesOf = (sizes: ReadonlyArray<{ readonly seq: number; readonly bytes: number }>, batch: number) => {
   const batches: Array<{ readonly seqs: Array<number>; bytes: number }> = []
   for (const { seq, bytes } of sizes) {
     const open = batches.at(-1)
-    if (open === undefined || open.bytes + bytes > bounds.batch) batches.push({ seqs: [seq], bytes })
+    if (open === undefined || open.bytes + bytes > batch) batches.push({ seqs: [seq], bytes })
     else {
       open.seqs.push(seq)
       open.bytes += bytes
@@ -60,43 +60,100 @@ const batchesOf = (sizes: ReadonlyArray<{ readonly seq: number; readonly bytes: 
   return batches
 }
 
+interface StoredMessageParts {
+  readonly id: string
+  readonly seq: number
+  readonly at: number
+  readonly parts: string
+}
+
+/**
+ * Walks a thread's stored messages newest first, a page of sizes at a time and a batch of parts at a time, giving way
+ * between batches. Stops before a batch when the byte or time budget is spent, an earlier batch already read, and
+ * reports `stoppedAt` as the oldest seq read: `before` goes on from there. `visit` returning true ends the walk after
+ * that message, `stoppedAt` its seq.
+ */
+export const walkStoredParts = Effect.fn('threads search tool output')(function* (input: {
+  readonly store: ThreadsStore
+  readonly thread: string
+  readonly bytes: number
+  readonly time: Duration.Duration
+  readonly page?: number
+  readonly batch?: number
+  readonly before?: number | undefined
+  readonly after?: number | undefined
+  readonly visit: (row: StoredMessageParts) => boolean
+}) {
+  const pageSize = input.page ?? bounds.page
+  const batchSize = input.batch ?? bounds.batch
+  const until = (yield* Clock.currentTimeMillis) + Duration.toMillis(input.time)
+  let read = 0
+  let bytes = 0
+  let lastRead: number | undefined
+  let cursor = input.before
+  while (true) {
+    const sizes = yield* input.store.messageSizes({
+      thread: input.thread,
+      before: cursor,
+      limit: pageSize,
+      ...(input.after === undefined ? {} : { among: { after: input.after, upto: Number.MAX_SAFE_INTEGER } }),
+    })
+    const batches = batchesOf(sizes, batchSize)
+    for (const [batchIndex, batch] of batches.entries()) {
+      if (lastRead !== undefined && (bytes + batch.bytes > input.bytes || (yield* Clock.currentTimeMillis) >= until))
+        return { read, bytes, stoppedAt: lastRead }
+      yield* Effect.yieldNow
+      const rows = yield* input.store.storedParts({ thread: input.thread, seqs: batch.seqs })
+      for (const [rowIndex, row] of rows.entries()) {
+        if (!input.visit(row)) continue
+        if (rowIndex < rows.length - 1 || batchIndex < batches.length - 1) return { read, bytes, stoppedAt: row.seq }
+        if (sizes.length < pageSize) return { read, bytes, stoppedAt: undefined }
+        const older = yield* input.store.messageSizes({
+          thread: input.thread,
+          before: row.seq,
+          limit: 1,
+          ...(input.after === undefined ? {} : { among: { after: input.after, upto: Number.MAX_SAFE_INTEGER } }),
+        })
+        return { read, bytes, stoppedAt: older.length > 0 ? row.seq : undefined }
+      }
+      read += rows.length
+      bytes += batch.bytes
+      lastRead = batch.seqs.at(-1)
+    }
+    if (sizes.length < pageSize) return { read, bytes, stoppedAt: undefined }
+    cursor = lastRead
+  }
+})
+
 const walk = Effect.fn('threads search tool output')(function* (input: {
   readonly store: ThreadsStore
   readonly thread: string
   readonly words: ReadonlyArray<string>
   readonly bytes: number | undefined
 }) {
-  const most = input.bytes ?? bounds.bytes
-  const until = (yield* Clock.currentTimeMillis) + Duration.toMillis(bounds.time)
   const matches: Array<Match> = []
   const searches = new Set<string>()
-  let read = 0
-  let bytes = 0
-  let before: number | undefined
-  while (true) {
-    const sizes = yield* input.store.messageSizes({ thread: input.thread, before, limit: bounds.page })
-    for (const batch of batchesOf(sizes)) {
-      if (before !== undefined && (bytes + batch.bytes > most || (yield* Clock.currentTimeMillis) >= until))
-        return { matches, searches, read, stoppedAt: before }
-      yield* Effect.yieldNow
-      const rows = yield* input.store.storedParts({ thread: input.thread, seqs: batch.seqs })
-      for (const { seq, parts } of rows) {
-        const lower = parts.toLowerCase()
-        // Most messages end here, before their JSON is read.
-        if (!lower.includes('"_tag":"tool') || !(input.words.some(word => lower.includes(word)) || searchCall.test(lower))) continue
-        for (const [index, part] of toolPartsOf(parts).entries()) {
-          if (part._tag === 'ToolCall' && searchTool.test(part.tool)) searches.add(part.callId)
-          const text = textOf(part).toLowerCase()
-          const held = input.words.filter(word => text.includes(word))
-          if (held.length > 0) matches.push({ seq, index, callId: part.callId, held })
-        }
+  const walked = yield* walkStoredParts({
+    store: input.store,
+    thread: input.thread,
+    bytes: input.bytes ?? bounds.bytes,
+    time: bounds.time,
+    visit: ({ seq, parts }) => {
+      const lower = parts.toLowerCase()
+      // Most messages end here, before their JSON is read.
+      if (!lower.includes('"_tag":"tool') || !(input.words.some(word => lower.includes(word)) || searchCall.test(lower))) return false
+      for (const [index, part] of toolPartsOf(parts).entries()) {
+        if (part._tag === 'ToolCall' && searchTool.test(part.tool)) searches.add(part.callId)
+        const text = textOf(part).toLowerCase()
+        const held = input.words.filter(word => text.includes(word))
+        if (held.length > 0) matches.push({ seq, index, callId: part.callId, held })
       }
-      read += rows.length
-      bytes += batch.bytes
-      before = batch.seqs.at(-1)
-    }
-    if (sizes.length < bounds.page) return { matches, searches, read, stoppedAt: undefined }
-  }
+
+      return false
+    },
+  })
+
+  return { matches, searches, read: walked.read, stoppedAt: walked.stoppedAt }
 })
 
 /**

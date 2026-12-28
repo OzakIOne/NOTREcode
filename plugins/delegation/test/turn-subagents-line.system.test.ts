@@ -59,7 +59,7 @@ describe("web: a thread's row of subagents", () => {
           const gate = (viewport: Viewport, name: string) => path.join(gates, `${viewport.name}-${name}.open`)
           const held = (viewport: Viewport, name: string) => ({
             name: 'shell_run',
-            params: { command: `while [ ! -e ${gate(viewport, name)} ]; do sleep 0.05; done; echo released` },
+            params: { command: `while [ ! -e ${gate(viewport, name)} ] && [ -d ${gates} ]; do sleep 0.05; done; echo released` },
           })
           const script = JSON.stringify(
             viewports.flatMap(viewport => {

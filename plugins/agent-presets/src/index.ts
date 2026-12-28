@@ -5,7 +5,6 @@ export {
   agentPresetsEnable,
   agentPresetsList,
   agentPresetsRemove,
-  agentPresetsResolve,
   agentPresetsSet,
   agentPresetsShow,
   agentPresetsUpdate,

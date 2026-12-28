@@ -94,7 +94,46 @@ export class MessageWindow {
    * all the time. The column is reversed, so its end is scroll offset 0. While the newest messages are not loaded, the end
    * is only grey: the last message the page holds is shown instead, with the line that says the newest are on their way.
    */
-  static readonly showNewest = (scroller: HTMLElement): void => {
+  static readonly showNewest = (scroller: HTMLElement, later?: number | null, done?: () => void): (() => void) => {
+    MessageWindow.pending.get(scroller)?.()
+    if (later === undefined) {
+      MessageWindow.placeNewest(scroller)
+      return () => {}
+    }
+    const reserve = scroller.querySelector(`[data-part="${laterPart}"]`)
+    const observer = new MutationObserver(check)
+    const inputs = new AbortController()
+    let frame = 0
+    function finish() {
+      observer.disconnect()
+      inputs.abort()
+      cancelAnimationFrame(frame)
+      MessageWindow.pending.delete(scroller)
+      done?.()
+    }
+    function check() {
+      if (!scroller.isConnected || (reserve !== null && !scroller.contains(reserve))) return finish()
+      if ((reserve?.getAttribute('data-later') ?? null) !== (later === null ? null : String(later))) return
+      MessageWindow.placeNewest(scroller)
+      finish()
+    }
+    MessageWindow.pending.set(scroller, finish)
+    for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown']) scroller.addEventListener(event, finish, { signal: inputs.signal })
+    frame = requestAnimationFrame(() => {
+      if (reserve !== null) {
+        observer.observe(reserve, { attributes: true, attributeFilter: ['data-later'] })
+        for (let parent = reserve.parentElement; parent !== null; parent = parent.parentElement) observer.observe(parent, { childList: true })
+      }
+      check()
+    })
+    return () => {
+      if (MessageWindow.pending.get(scroller) === finish) finish()
+    }
+  }
+
+  private static readonly pending = new WeakMap<HTMLElement, () => void>()
+
+  private static readonly placeNewest = (scroller: HTMLElement): void => {
     const space = scroller.querySelector(`[data-part="${laterPart}"]`)?.getBoundingClientRect()
     if (space === undefined || space.height === 0) ScrollPlace.to(scroller, 0)
     else {

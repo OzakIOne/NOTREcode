@@ -52,7 +52,12 @@ const servedHome = (dirs: Scratch, gate: string, config: HomeConfig = {}) =>
       JSON.stringify([
         { match: 'stream-me', text: ['Streamed from the serve.'] },
         { match: 'json-me', text: ['Streamed from the serve.'] },
-        { match: 'outlive-me', toolCalls: [{ name: 'shell_run', params: { command: `until [ -f '${gate}' ]; do sleep 0.1; done; echo released` } }] },
+        {
+          match: 'outlive-me',
+          toolCalls: [
+            { name: 'shell_run', params: { command: `until [ -f '${gate}' ] || [ ! -d '${path.dirname(gate)}' ]; do sleep 0.1; done; echo released` } },
+          ],
+        },
         { match: 'outlive-me', text: ['Outlived the command.'] },
         { match: 'local-me', text: ['Answered in this process.'] },
       ]),

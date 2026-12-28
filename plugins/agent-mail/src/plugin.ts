@@ -1,3 +1,4 @@
+import { AskedAddress } from '@notrecode/runtime-contracts/asked-address'
 import { type AgentEvent, agentEvents, agentRun, agentsGet, agentSteer, isAgentProgress } from '@notrecode/agent-loop/contracts'
 import { agentQueueAdd } from '@notrecode/agent-loop/queue'
 import { agentChildren } from '@notrecode/delegation/contracts'
@@ -133,13 +134,13 @@ const decodeStep = Schema.decodeUnknownOption(StepMeta)
 const stepOf = (message: Message) =>
   Option.firstSomeOf(message.parts.map(part => (part._tag === 'Extension' && part.kind === 'agent.step' ? decodeStep(part.data) : Option.none())))
 
-const textOf = (mail: { readonly id: string; readonly from: { readonly id: string }; readonly replyTo: string | null; readonly body: string }) =>
+const textOf = (mail: Pick<Mail, 'id' | 'from' | 'replyTo' | 'body' | 'reply'>) =>
   [
     `Message ${mail.id} from ${mail.from.id}${mail.replyTo === null ? '' : ` (reply to ${mail.replyTo})`}:`,
     '',
     mail.body,
     '',
-    `Answer it with agents_send { "replyTo": "${mail.id}", "body": "…" }.`,
+    `Answer it with agents_send { ${Option.match(Option.fromNullishOr(mail.reply), { onNone: () => '', onSome: ({ thread }) => `"to": "${thread}", ` })}"replyTo": "${mail.id}", "body": "…" }.`,
   ].join('\n')
 
 /** What the recipient's turn does when the mail lands, so the follower knows which event means "read". */
@@ -355,18 +356,18 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
             .pipe(Effect.mapError(failure('federation.agents.remote.describe', 'Check that the peer still shares that agent, then send again.')))
           const thread = ResourceIds.of({ owner: self.did, thread: threadId })
           // One hour, like the remote loop's thread grant: long enough for the peer's turn to answer.
-          const granted = yield* kernel
-            .invoke(capabilitiesGrant, { resource: thread, grantee: described.did, operations: [...federatedOperations], ttlMs: 3_600_000 })
-            .pipe(Effect.mapError(failure('capabilities.grant', 'Check the federation plugin and its key, then send again.')))
+          const granted = yield* Participants.asPartOf('agent-mail')(
+            kernel.invoke(capabilitiesGrant, { resource: thread, grantee: described.did, operations: [...federatedOperations], ttlMs: 3_600_000 }),
+          ).pipe(Effect.mapError(failure('capabilities.grant', 'Check the federation plugin and its key, then send again.')))
           const invitation = encodeInvitation(granted)
           const sent = { to: input.mail.to, body: input.mail.body, reply: { thread, invitation, mail: input.mail.id, depth: input.mail.depth } }
-          yield* kernel
-            .invoke(peersCall, {
+          yield* Participants.asPartOf('agent-mail')(
+            kernel.invoke(peersCall, {
               resource: input.mail.to,
               operation: agentsSend.id,
               input: input.wake ? sent : { ...sent, wake: false },
-            })
-            .pipe(Effect.mapError(failure('agents.send (peer)', 'The peer refused the mail; check its share of the agent, then send again.')))
+            }),
+          ).pipe(Effect.mapError(failure('agents.send (peer)', 'The peer refused the mail; check its share of the agent, then send again.')))
           return yield* store.delivered({
             id: input.mail.id,
             thread: threadId,
@@ -548,6 +549,7 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
           const outcome = yield* Effect.gen(function* () {
             if (input.wake && Option.isSome(previous) && (input.agent === undefined || input.agent === previous.value.agent)) {
               const steered = yield* kernel.invoke(agentSteer, { runId: previous.value.runId, text, mode: 'next-step', once: input.mail.id }).pipe(
+                AskedAddress.partOf(agentSteer.id, input.threadId),
                 as,
                 Effect.catchTag('OperationDenied', denied => (denied.by === drainGateContribution ? Effect.succeed(null) : Effect.fail(denied))),
                 Effect.mapError(failure('agent.steer', 'Check the agent loop, then send again.')),
@@ -556,7 +558,11 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
                 // The steer posted it before its turn was refused: the same `once` answers that message.
                 const message = yield* kernel
                   .invoke(messagesSend, { thread: input.threadId, parts: [{ _tag: 'Text', text }], once: input.mail.id })
-                  .pipe(as, Effect.mapError(failure('messages.send', 'Check that the recipient thread exists and is not archived.')))
+                  .pipe(
+                    AskedAddress.partOf(messagesSend.id, input.threadId),
+                    as,
+                    Effect.mapError(failure('messages.send', 'Check that the recipient thread exists and is not archived.')),
+                  )
 
                 return yield* afterRestart(message, undefined)
               }
@@ -575,16 +581,25 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
                 thread: input.threadId,
                 parts: [
                   { _tag: 'Text', text },
-                  { _tag: 'Extension', kind: 'agent-mail', data: { mailId: input.mail.id, from: input.from.id, replyTo: input.mail.replyTo } },
+                  {
+                    _tag: 'Extension',
+                    kind: 'agent-mail',
+                    data: { mailId: input.mail.id, from: input.from.id, replyTo: input.mail.replyTo, wake: input.wake },
+                  },
                 ],
               })
-              .pipe(as, Effect.mapError(failure('messages.send', 'Check that the recipient thread exists and is not archived.')))
+              .pipe(
+                AskedAddress.partOf(messagesSend.id, input.threadId),
+                as,
+                Effect.mapError(failure('messages.send', 'Check that the recipient thread exists and is not archived.')),
+              )
             // A thread no agent ever worked in (a person's thread a reply goes back to) only gets the post.
             if (!input.wake || (agent === undefined && Option.isNone(previous)))
               return { messageId: message.id, messageSeq: message.seq, runId: null, wake: { _tag: 'Posted', messageId: message.id } satisfies Wake }
             const runId = WallClock.randomId()
             const turn = agent === undefined ? { threadId: input.threadId, runId } : { threadId: input.threadId, runId, agent }
             const started = yield* kernel.invoke(agentRun, turn).pipe(
+              AskedAddress.partOf(agentRun.id, input.threadId),
               as,
               Effect.catchTag('OperationDenied', denied => (denied.by === drainGateContribution ? Effect.succeed(null) : Effect.fail(denied))),
               Effect.mapError(failure('agent.run', 'Check agents.list and the agent loop, then send again.')),
@@ -643,8 +658,14 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
             input.mail.body,
           ].join('\n')
           const previous = input.wake ? yield* lastTurn(input.threadId) : Option.none()
-          if (Option.isSome(previous)) yield* kernel.invoke(agentSteer, { runId: previous.value.runId, text, mode: 'next-step' }).pipe(as)
-          else yield* kernel.invoke(messagesSend, { thread: input.threadId, parts: [{ _tag: 'Text', text }] }).pipe(as)
+          if (Option.isSome(previous))
+            yield* kernel
+              .invoke(agentSteer, { runId: previous.value.runId, text, mode: 'next-step' })
+              .pipe(AskedAddress.partOf(agentSteer.id, input.threadId), as)
+          else
+            yield* kernel
+              .invoke(messagesSend, { thread: input.threadId, parts: [{ _tag: 'Text', text }] })
+              .pipe(AskedAddress.partOf(messagesSend.id, input.threadId), as)
 
           return true
         }).pipe(Effect.orElseSucceed(() => false))
@@ -674,7 +695,7 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
           // The remote loop answers in the mailbox thread; its reply is forwarded to the sender as an answer.
           yield* Effect.forkIn(
             Effect.gen(function* () {
-              const run = yield* kernel.invoke(agentsRemoteRun, { agent: input.mail.to, thread, wait: true })
+              const run = yield* Participants.asPartOf('agent-mail')(kernel.invoke(agentsRemoteRun, { agent: input.mail.to, thread, wait: true }))
               const at = yield* Clock.currentTimeMillis
               if (run.state !== 'completed') return yield* store.failed({ id: input.mail.id, reason: `the remote run ended ${run.state}` })
               yield* store.read({ id: input.mail.id, runId: run.runId, at })
@@ -806,6 +827,22 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
           })
         })
 
+      /**
+       * An agent whose message leaves this installation names the address in `to`: the approval rules read what a call
+       * says, so the person is asked about the very address it goes to. A person and a peer's own call pass without it, and
+       * so does an answer that names no recipient in a turn that runs in that thread: all that turn says goes there.
+       */
+      const saysWhere = (input: { readonly to: string | undefined; readonly thread: string; readonly from: Participant; readonly invocation: Invocation }) =>
+        Effect.gen(function* () {
+          const said =
+            input.to === undefined
+              ? input.invocation.scope.thread === input.thread
+              : [input.thread, `thread:${input.thread}`].includes(input.to) || input.to.startsWith(`run:${input.thread}/run/`)
+          if (said || Participants.actsAsPerson(input.from) || (yield* isForeign(input.from))) return
+
+          return yield* refused('notAllowed', `this message leaves the installation: it goes to ${input.thread}`, `Send it again with "to": "${input.thread}".`)
+        })
+
       const pushAnswer = (input: {
         readonly input: typeof agentsSend.input.Type
         readonly from: Participant
@@ -879,7 +916,9 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
             )
           }
           const pushed = input.replyTo === undefined ? { to, body: input.input.body } : { to, replyTo: input.replyTo, body: input.input.body }
-          const pushError = yield* Effect.option(Effect.flip(kernel.invoke(peersCall, { resource: input.thread, operation: agentsSend.id, input: pushed })))
+          const pushError = yield* Effect.option(
+            Effect.flip(Participants.asPartOf('agent-mail')(kernel.invoke(peersCall, { resource: input.thread, operation: agentsSend.id, input: pushed }))),
+          )
           if (Option.isSome(pushError)) {
             const detail = 'message' in pushError.value && typeof pushError.value.message === 'string' ? `: ${pushError.value.message}` : ''
             const failed = yield* record().pipe(Effect.orElseSucceed(() => undefined))
@@ -949,10 +988,14 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const at = yield* Clock.currentTimeMillis
+          // A reply address is the sender's: refused for a local caller whatever the message answers, and its claimed depth
+          // is bounded here too.
+          const replyAddress = yield* replyAddressOf(input, from)
           const original = input.replyTo === undefined ? Option.none<Mail>() : yield* store.get(input.replyTo)
           if (input.replyTo !== undefined && Option.isNone(original)) {
             const peer = yield* peerThreadOf(invocation)
             if (Option.isSome(peer)) {
+              yield* saysWhere({ to: input.to, thread: peer.value, from, invocation })
               const woke = yield* store.ofRun(invocation.correlationId)
               return yield* pushAnswer({
                 input,
@@ -978,7 +1021,9 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
           }
           // A peer's mail named where its answer goes: push the answer there instead of treating it as local.
           const addressedToPeer = Option.flatMap(original, mail => Option.fromNullishOr(mail.reply ?? null))
-          if (Option.isSome(original) && Option.isSome(addressedToPeer))
+          if (Option.isSome(original) && Option.isSome(addressedToPeer)) {
+            yield* saysWhere({ to: input.to, thread: addressedToPeer.value.thread, from, invocation })
+
             return yield* pushAnswer({
               input,
               from,
@@ -989,6 +1034,7 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
               parent: original,
               answers: original.value,
             })
+          }
           const addressed = input.to !== undefined ? parseAddress(input.to) : Option.isSome(original) ? yield* replyTarget(original.value) : undefined
           const self = Option.getOrUndefined(yield* selfDid)
           // A peer messaging one of this installation's shared agents names it by resource id: here it is a local agent.
@@ -1004,8 +1050,8 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
           if (target === undefined)
             return yield* refused('unknownRecipient', 'a message needs `to` or `replyTo`', 'Pass `to` (agent:<id>, thread:<id>, run:<id>, human:<id>).')
 
-          // A reply address is the sender's: refused for a local caller, and its claimed depth is bounded here too.
-          const replyAddress = yield* replyAddressOf(input, from)
+          if (input.to === undefined && ownedThread !== undefined && ownedThread.owner !== self)
+            yield* saysWhere({ to: undefined, thread: target.ref, from, invocation })
 
           // Loop guard: a reply is one hop deeper than what it answers; a mail sent from a turn a mail woke, one deeper than that mail.
           // A peer's mail also carries the depth of the mail it answers, and the deeper of the two is the one counted.
@@ -1090,6 +1136,10 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
                   ),
                 )
               if (run.threadId === null) return yield* refused('unknownRecipient', `run ${target.ref} has no thread`, 'Address an agent or a thread instead.')
+              // A turn that runs here in a thread of another installation: the message goes to that thread.
+              const elsewhere = ResourceIds.parse(run.threadId)
+              if (elsewhere !== undefined && elsewhere.owner !== self) yield* saysWhere({ to: target.to, thread: run.threadId, from, invocation })
+
               return {
                 thread: Option.some(run.threadId),
                 agent: Option.getOrUndefined(Option.flatMap(decodeTurnInput(run.input), turn => Option.fromUndefinedOr(turn.agent))),

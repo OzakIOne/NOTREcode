@@ -1,3 +1,4 @@
+import { callerIsPerson } from '@notrecode/kernel/invocation'
 import { ConfigStore, PluginControl, type PluginControlShape } from '@notrecode/runtime-contracts/services'
 import { Host, resolveNetworkWrapper } from '@notrecode/host'
 import type { ConformanceReport } from '@notrecode/conformance/report'
@@ -13,9 +14,10 @@ import {
   requiredPlugins,
   satisfiesRange,
 } from '@notrecode/runtime'
+import { Verdict } from '@notrecode/kernel/contribution'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { PersonSettings } from '@notrecode/runtime/person-settings'
-import { Clock, Config, Context, Effect, FileSystem, Option, Path, Ref, Schema, SchemaIssue } from 'effect'
+import { Clock, Config, Context, Effect, FileSystem, Option, Path, Ref, Schema, SchemaIssue, Stream } from 'effect'
 import { Base64 } from 'effect/encoding'
 import {
   type ConfigIssue,
@@ -47,12 +49,16 @@ import {
   type SharingSet,
   type SharingStatus,
   SharingStopRefused,
+  packageManagersQuery,
+  SetupManager,
   SharingWords,
+  terminalFollowId,
+  terminalOpenId,
 } from './contracts.ts'
 import { Anatomy } from './anatomy.ts'
 import { Grants } from './grants.ts'
 import { Marketplace } from './marketplace.ts'
-import { CheckingOnboarding, harnessSteps, Onboarding } from './onboarding.ts'
+import { CheckingOnboarding, harnessSteps, Onboarding, RunFacts, type RunContext } from './onboarding.ts'
 import { makePacks, withRollback } from './pack-engine.ts'
 import { makePresets } from './preset-engine.ts'
 import { Sources } from './sources.ts'
@@ -520,30 +526,92 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     skipped: Schema.Array(Schema.String),
     decided: Schema.optionalKey(Schema.Array(Schema.String)),
     place: Schema.optionalKey(Schema.NullOr(SetupPlace)),
+    /** The package manager whose command the person last ran from a setup step, so every card opens on it. */
+    packageManager: Schema.optionalKey(SetupManager),
   })
   interface OnboardingStateValue {
     readonly skipped: ReadonlySet<string>
     readonly decided: ReadonlySet<string>
     readonly place: typeof SetupPlace.Type | null
+    readonly packageManager: SetupManager | null
   }
   const onboardingState = Effect.map(Store.readJsonObject(onboardingFile), (read): OnboardingStateValue =>
     Option.match(Option.flatMap(read, Schema.decodeUnknownOption(OnboardingState)), {
-      onNone: () => ({ skipped: new Set<string>(), decided: new Set<string>(), place: null }),
-      onSome: state => ({ skipped: new Set(state.skipped), decided: new Set(state.decided ?? []), place: state.place ?? null }),
+      onNone: () => ({ skipped: new Set<string>(), decided: new Set<string>(), place: null, packageManager: null }),
+      onSome: state => ({
+        skipped: new Set(state.skipped),
+        decided: new Set(state.decided ?? []),
+        place: state.place ?? null,
+        packageManager: state.packageManager ?? null,
+      }),
     }),
   )
   /** The onboarding state of the call in progress, so its checks (the recommended plugins) do not read the file again. */
   const OnboardingNow = Context.Reference<OnboardingStateValue | undefined>('plugin-manager/OnboardingNow', { defaultValue: () => undefined })
   const onboardingShared = Effect.flatMap(OnboardingNow, shared => (shared === undefined ? onboardingState : Effect.succeed(shared)))
   const writeOnboardingState = (state: OnboardingStateValue) =>
-    Store.writeJson(onboardingFile, { skipped: [...state.skipped].toSorted(), decided: [...state.decided].toSorted(), place: state.place })
+    Store.writeJson(onboardingFile, {
+      skipped: [...state.skipped].toSorted(),
+      decided: [...state.decided].toSorted(),
+      place: state.place,
+      ...(state.packageManager === null ? {} : { packageManager: state.packageManager }),
+    })
 
   /** One plugin's steps, with the collect and the onboarding state its caller read once for the whole call. */
-  const evaluate = (collected: Collected, plugin: string, steps: ReadonlyArray<OnboardingStep>, state: OnboardingStateValue) =>
+  const evaluate = (collected: Collected, plugin: string, steps: ReadonlyArray<OnboardingStep>, state: OnboardingStateValue, facts: RunContext) =>
     Effect.forEach(steps, step => Onboarding.evaluateStep(plugin, step, collected.registered, state.skipped), { concurrency: 'unbounded' }).pipe(
       Effect.provideService(CollectedNow, collected),
       Effect.provideService(OnboardingNow, state),
+      Effect.provideService(RunFacts, facts),
     )
+
+  /**
+   * What every card's Run reads on this machine: the package managers that can install a tool here, which one wrote each
+   * executable a step installs, the manager the person chose last, and whether a terminal is loaded at all. Read once per
+   * report, and only when a step names a package; a host without the toolchain plugin keeps today's line, npm.
+   */
+  const runFactsFor = (
+    steps: ReadonlyArray<OnboardingStep>,
+    state: OnboardingStateValue,
+    registered: ReadonlySet<string>,
+  ): Effect.Effect<RunContext, never, Kernel> =>
+    Effect.gen(function* () {
+      const terminal = registered.has(terminalOpenId)
+      const plain = {
+        managers: [{ id: 'npm' as const, binDir: null, onPath: true }],
+        installedBy: new Map<string, SetupManager | null>(),
+        chosen: state.packageManager,
+        terminal,
+      }
+      if (!steps.some(step => step.package !== undefined) || !registered.has(packageManagersQuery)) return plain
+      const bins = [...new Set(steps.flatMap(step => (step.package?.bin === undefined ? [] : [step.package.bin])))]
+      const kernel = yield* Kernel
+      const answer = yield* Effect.result(kernel.invokeEncoded(packageManagersQuery, { bins }))
+      const read = answer._tag === 'Failure' ? Option.none() : Schema.decodeUnknownOption(PackageManagersAnswer)(answer.success)
+      if (Option.isNone(read)) return plain
+
+      return {
+        managers: read.value.managers.filter(manager => manager.version !== null),
+        installedBy: new Map(Object.entries(read.value.installedBy)),
+        chosen: state.packageManager,
+        terminal,
+      }
+    })
+
+  /** What `terminal.open` answers, as far as this page needs it: the terminal's name. */
+  const TerminalStarted = Schema.Struct({ name: Schema.String })
+
+  /** The one event of `terminal.follow` a run waits for. */
+  const TerminalEnded = Schema.TaggedStruct('Ended', { exitCode: Schema.NullOr(Schema.Int) })
+
+  /** What `toolchain.packageManagers` answers, decoded here: the two plugins speak over the kernel, not by import. */
+  const PackageManagersAnswer = Schema.Struct({
+    managers: Schema.Array(
+      Schema.Struct({ id: SetupManager, version: Schema.NullOr(Schema.String), binDir: Schema.NullOr(Schema.String), onPath: Schema.Boolean }),
+    ),
+    installedBy: Schema.Record(Schema.String, Schema.NullOr(SetupManager)),
+    skipped: Schema.Boolean,
+  })
 
   const configSchemaOf = (known: Known) =>
     Effect.gen(function* () {
@@ -626,7 +694,10 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         ...(fallback === null ? [] : [`${fallback.reason}. ${fallback.hint}`]),
       ]
       const wanted = checked === 'all' ? stepsOf(known) : stepsOf(known).filter(step => step.optional !== true)
-      const steps = status === 'enabled' && !(yield* CheckingOnboarding) ? yield* evaluate(collected, known.id, wanted, state) : []
+      const steps =
+        status === 'enabled' && !(yield* CheckingOnboarding)
+          ? yield* evaluate(collected, known.id, wanted, state, yield* runFactsFor(wanted, state, collected.registered))
+          : []
       const missing = known.configured ? yield* unmet(collected, known, enabledSet(collected)) : []
 
       const summary: PluginSummary = {
@@ -900,13 +971,24 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     })
 
   /** These edits write the files themselves, so the settings only a person changes are compared here as the config store does. */
-  const admitPerson = (file: string, before: JsonObject, after: JsonObject) =>
-    Effect.gen(function* () {
+  const personRefusal = (file: string, before: JsonObject, after: JsonObject) => {
+    const profile = file !== control.files.installation && file !== control.files.project
+    const key = PersonSettings.changed({ catalog: control.catalog, profile, before, after })
+
+    return key === undefined ? Effect.succeed(undefined) : PersonSettings.refusal(key, PersonSettings.asks(control.catalog, key))
+  }
+
+  /** The setting another plugin relies on that this edit changes: a person is asked about it first. */
+  const reliedChange = (file: string, before: JsonObject, after: JsonObject) =>
+    Effect.map(control.running, running => {
       const profile = file !== control.files.installation && file !== control.files.project
-      const key = PersonSettings.changed({ catalog: control.catalog, profile, before, after })
-      const refused = key === undefined ? undefined : yield* PersonSettings.refusal(key, PersonSettings.asks(control.catalog, key))
-      if (refused !== undefined) return yield* Store.failed(refused.message, refused.hint)
+      return PersonSettings.changedRelied({ catalog: control.catalog, running, profile, before, after })
     })
+
+  const admitPerson = Effect.fn('plugin edit admit')(function* (file: string, before: JsonObject, after: JsonObject) {
+    const refused = (yield* personRefusal(file, before, after)) ?? (yield* PersonSettings.questionBeforeStore(yield* reliedChange(file, before, after)))
+    if (refused !== undefined) return yield* Store.failed(refused.message, refused.hint)
+  })
 
   /**
    * Writes config edits, applies them as one generation, and puts every file back when the generation is rejected:
@@ -1145,6 +1227,21 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         hint: written.hint,
       })
     })
+
+  /** What `configure` would refuse this caller or ask a person for, before it is asked for; anything else that is wrong is said by `configure`. */
+  const mayConfigure = (input: { readonly id: string; readonly config: Schema.Json | null; readonly scope?: ConfigScope | undefined }) =>
+    Effect.gen(function* () {
+      const known = yield* find(yield* collect, input.id)
+      const file = yield* scopeFile(input.scope)
+      const current = yield* readFile(file)
+      const next = settingEdit({ file, known, key: 'config', value: input.config ?? undefined }).update(current)
+
+      const refused = yield* personRefusal(file, current, next)
+      if (refused !== undefined) return PersonSettings.verdict(refused)
+      const question = yield* PersonSettings.question(yield* reliedChange(file, current, next))
+
+      return question === undefined ? Verdict.allow : Verdict.ask(question)
+    }).pipe(Effect.orElseSucceed(() => Verdict.allow))
 
   const configure = (input: { readonly id: string; readonly config: Schema.Json | null; readonly scope?: ConfigScope | undefined }) =>
     Effect.gen(function* () {
@@ -1471,53 +1568,123 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     )
 
   const stage = (request: { readonly source: PluginSource; readonly pin?: LockEntry | undefined }) =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        yield* fs.makeDirectory(stagingDirectory, { recursive: true })
-        const staging = yield* fs.makeTempDirectoryScoped({ directory: stagingDirectory })
-        const parsed = request.source
-        const fetched = yield* Sources.fetchSource({ source: parsed, stage: staging, pin: request.pin?.resolved })
-        const manifest = yield* Sources.readManifest(fetched.root)
-        const integrity = yield* Store.contentHash(fetched.root)
-        if (request.pin !== undefined && request.pin.integrity !== integrity)
-          return yield* Store.failed(
-            `${manifest.id} fetched from ${Sources.describeSource(parsed)} has ${integrity}, but plugins.lock.json says ${request.pin.integrity}`,
-            'The source changed under the same commit or version (a force-push, a republished package or an edited directory): review it, then `notre plugins update` to accept the new content.',
-          )
-        const foreign = manifest.kind === undefined || manifest.kind === 'typescript' ? undefined : manifest.kind
-        const declared: LockEntryFields = {
-          source: parsed,
-          resolved: fetched.resolved,
-          integrity,
-          version: manifest.version ?? '0.0.0',
-          entry: manifest.entry,
-        }
-        if (foreign !== undefined) declared.kind = foreign
-        if (foreign === 'stdio') declared.command = manifest.command ?? [manifest.entry]
-        // Kinds as data reach the shim this way; a module path is the entry's own export, which a trusted shim hands through.
-        if (Array.isArray(manifest.notifications) && manifest.notifications.length > 0) declared.notifications = manifest.notifications
-        // Only a non-local placement is recorded: `local` is the default everywhere and the lockfile stays byte-stable.
-        const placement = manifest.placement
-        const entry: LockEntry = placement === undefined || placement === 'local' ? declared : { ...declared, placement }
-        const target = path.join(pluginsDirectory, manifest.id, Store.contentDirectory(integrity))
-        if (!(yield* fs.exists(target))) {
-          const partial = `${target}.partial`
-          yield* fs.remove(partial, { recursive: true, force: true })
-          yield* Store.copyTree({ from: fetched.root, to: partial })
-          yield* fs.rename(partial, target)
-        }
+    Effect.gen(function* () {
+      yield* fs.makeDirectory(stagingDirectory, { recursive: true })
+      const staging = yield* fs.makeTempDirectoryScoped({ directory: stagingDirectory })
+      const parsed = request.source
+      const fetched = yield* Sources.fetchSource({ source: parsed, stage: staging, pin: request.pin?.resolved })
+      const manifest = yield* Sources.readManifest(fetched.root)
+      const integrity = yield* Store.contentHash(fetched.root)
+      if (request.pin !== undefined && request.pin.integrity !== integrity)
+        return yield* Store.failed(
+          `${manifest.id} fetched from ${Sources.describeSource(parsed)} has ${integrity}, but plugins.lock.json says ${request.pin.integrity}`,
+          'The source changed under the same commit or version (a force-push, a republished package or an edited directory): review it, then `notre plugins update` to accept the new content.',
+        )
+      const foreign = manifest.kind === undefined || manifest.kind === 'typescript' ? undefined : manifest.kind
+      const declared: LockEntryFields = {
+        source: parsed,
+        resolved: fetched.resolved,
+        integrity,
+        version: manifest.version ?? '0.0.0',
+        entry: manifest.entry,
+      }
+      if (foreign !== undefined) declared.kind = foreign
+      if (foreign === 'stdio') declared.command = manifest.command ?? [manifest.entry]
+      // Kinds as data reach the shim this way; a module path is the entry's own export, which a trusted shim hands through.
+      if (Array.isArray(manifest.notifications) && manifest.notifications.length > 0) declared.notifications = manifest.notifications
+      // Only a non-local placement is recorded: `local` is the default everywhere and the lockfile stays byte-stable.
+      const placement = manifest.placement
+      const entry: LockEntry = placement === undefined || placement === 'local' ? declared : { ...declared, placement }
+      const ready = path.join(staging, 'verified')
+      yield* Store.copyTree({ from: fetched.root, to: ready })
+      if ((yield* Store.contentHash(ready)) !== integrity)
+        return yield* Store.failed('The plugin changed while copying.', 'Finish editing the source and retry.')
 
-        manifests.set(integrity, manifest)
-        return { manifest, entry, tag: fetched.tag }
-      }),
-    ).pipe(
+      return { manifest, entry, tag: fetched.tag, ready }
+    }).pipe(
       Store.orFail('Check the source and the permissions of the NOTREcode home directory.'),
+      Effect.mapError(error => Store.failed(`Installed files are unchanged. ${error.message}`, error.hint)),
       Effect.withSpan('plugin stage', { attributes: { source: request.source._tag } }),
     )
 
   const shimFile = (id: string) => path.join(pluginsDirectory, id, `${id}.plugin.ts`)
 
   const entriesFile = (id: string) => path.join(pluginsDirectory, id, 'lock-entries.json')
+
+  const keptEdit = (file: string) => Store.describeChange(file, `Kept your edits in ${file} — compare them with the source before applying them.`)
+
+  // Outside both discovery and the directories removed by plugin and pack cleanup.
+  const keep = Effect.fn('plugin edits keep')(function* (id: string, root: string) {
+    const directory = path.join(control.home, 'plugin-edits')
+    yield* fs.makeDirectory(directory, { recursive: true })
+    const file = path.join(yield* fs.makeTempDirectory({ directory }), id)
+    yield* fs.rename(root, file)
+
+    return keptEdit(file)
+  })
+
+  const matches = (root: string, integrity: string) =>
+    Effect.gen(function* () {
+      return (yield* fs.exists(root)) && (yield* Store.contentHash(root)) === integrity
+    })
+
+  type StagedContent = { readonly id: string; readonly entry: LockEntry; readonly ready: string | undefined }
+  type Displaced = { readonly target: string; readonly saved: string; readonly candidate: StagedContent }
+
+  // Roll back before the caller's staging scope closes. Never discard edits made to the candidate either.
+  const restoreContent = Effect.fn('plugin content restore')(function* ({ target, saved, candidate }: Displaced) {
+    if (yield* fs.exists(target)) {
+      if (candidate.ready !== undefined && (yield* matches(target, candidate.entry.integrity))) yield* fs.rename(target, candidate.ready)
+      else yield* keep(candidate.id, target)
+    }
+    yield* fs.rename(saved, target)
+  })
+
+  const put = Effect.fn('plugin content place')(function* (
+    candidate: StagedContent,
+    previous: LockEntry | undefined,
+    displaced: Array<Displaced>,
+    syncOnly: boolean,
+  ) {
+    const { id, entry, ready } = candidate
+    const target = contentRoot(id, entry)
+    const kept: Array<FileChange> = []
+    if (ready !== undefined && !(yield* matches(target, entry.integrity))) {
+      yield* fs.makeDirectory(path.dirname(target), { recursive: true })
+      if (yield* fs.exists(target)) {
+        if (syncOnly) return yield* Store.failed(`${id} changed during sync. Its files are unchanged.`, 'Run notre plugins sync again to compare the versions.')
+        const saved = yield* keep(id, target)
+        displaced.push({ target, saved: saved.file, candidate })
+        kept.push(saved)
+      }
+      yield* fs.rename(ready, target)
+    }
+    // A previous generation can still read this tree, including after a revert.
+    if (previous !== undefined) {
+      const old = contentRoot(id, previous)
+      if (old !== target && (yield* fs.exists(old)) && !(yield* matches(old, previous.integrity))) kept.push(keptEdit(old))
+    }
+
+    return kept
+  })
+
+  const cleanup = Effect.fn('plugin content cleanup')(function* (id: string, current: LockEntry | undefined) {
+    const directory = path.join(pluginsDirectory, id)
+    const content = path.join(directory, 'content')
+    const kept: Array<FileChange> = []
+    if (yield* fs.exists(content)) {
+      const entries = Object.values(yield* Store.readEntries(entriesFile(id)))
+      if (current !== undefined) entries.unshift(current)
+      for (const name of yield* fs.readDirectory(content)) {
+        const root = path.join(content, name)
+        const entry = entries.find(each => contentRoot(id, each) === root)
+        if (entry === undefined || !(yield* matches(root, entry.integrity))) kept.push(yield* keep(id, root))
+      }
+    }
+    yield* fs.remove(directory, { recursive: true, force: true })
+
+    return kept
+  })
 
   const dataDirectory = (id: string) => path.join(pluginsDirectory, id, 'data')
 
@@ -1534,6 +1701,14 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       yield* Store.rememberEntry({ file: entriesFile(id), entry })
     })
 
+  const servedIntegrity = (id: string) =>
+    Effect.gen(function* () {
+      const file = shimFile(id)
+      if (!(yield* fs.exists(file))) return undefined
+
+      return /^\/\/ integrity (sha256-[0-9a-f]+)$/mu.exec(yield* fs.readFileString(file))?.[1]
+    })
+
   /**
    * After `plugins.revert` served an older shim again, the lock entry (source, resolved commit, integrity) of that version
    * goes back too, so the pinned commit and hash match the files that serve. The shim names its integrity; the entries a
@@ -1547,8 +1722,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       for (const id of result.plugins ?? []) {
         const current = plugins[id]
         if (current === undefined) continue
-        const shim = yield* Effect.orElseSucceed(fs.readFileString(shimFile(id)), () => '')
-        const served = /^\/\/ integrity (sha256-[0-9a-f]+)$/mu.exec(shim)?.[1]
+        const served = yield* servedIntegrity(id)
         if (served === undefined || served === current.integrity) continue
         const target = (yield* Store.readEntries(entriesFile(id)))[served]
         if (target === undefined || !(yield* fs.exists(contentRoot(id, target)))) continue
@@ -1618,17 +1792,45 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
   }
 
   /** Puts staged plugins in place (shim + lock) and returns what to put back on failure. */
-  const place = (staged: ReadonlyArray<{ readonly id: string; readonly entry: LockEntry }>) =>
+  const place = (staged: ReadonlyArray<{ readonly id: string; readonly entry: LockEntry }>, syncOnly = false) =>
     Effect.gen(function* () {
-      const previous = [
-        { file: lockFile, previous: yield* Store.snapshot(lockFile) },
-        ...(yield* Effect.forEach(staged, each => Effect.map(Store.snapshot(shimFile(each.id)), text => ({ file: shimFile(each.id), previous: text })))),
-      ]
-      const lock: Lockfile = yield* Store.readLock(lockFile)
-      yield* Store.writeLock(lockFile, { lockfileVersion: 1, plugins: { ...lock.plugins, ...Object.fromEntries(staged.map(each => [each.id, each.entry])) } })
+      const previous = yield* Effect.forEach(staged, each =>
+        Effect.map(Store.snapshot(shimFile(each.id)), text => ({ file: shimFile(each.id), previous: text })),
+      )
+      if (!syncOnly) {
+        previous.unshift({ file: lockFile, previous: yield* Store.snapshot(lockFile) })
+        const lock: Lockfile = yield* Store.readLock(lockFile)
+        yield* Store.writeLock(lockFile, { lockfileVersion: 1, plugins: { ...lock.plugins, ...Object.fromEntries(staged.map(each => [each.id, each.entry])) } })
+      }
       for (const each of staged) yield* writeShim(each.id, each.entry)
 
       return previous
+    })
+
+  /** All replacements in a batch share the lock and shim transaction's success boundary. */
+  const applyContent = (staged: ReadonlyArray<StagedContent>, edits: ReadonlyArray<Edit>, syncOnly = false) =>
+    Effect.gen(function* () {
+      const displaced: Array<Displaced> = []
+      const apply = Effect.gen(function* () {
+        const lock = yield* Store.readLock(lockFile)
+        const kept = new Map<string, ReadonlyArray<FileChange>>()
+        yield* Effect.forEach(
+          staged,
+          each =>
+            put(each, lock.plugins[each.id], displaced, syncOnly).pipe(
+              Effect.uninterruptible,
+              Effect.map(files => kept.set(each.id, files)),
+            ),
+          { discard: true },
+        )
+        const extra = staged.length === 0 ? [] : yield* place(staged, syncOnly)
+        const result = yield* transact({ edits, extra })
+
+        return { ...result, kept }
+      })
+      const rollback = Effect.suspend(() => Effect.forEach(displaced.toReversed(), restoreContent, { discard: true })).pipe(Effect.uninterruptible)
+
+      return yield* withRollback(apply, rollback)
     })
 
   const builtinIds = new Set(control.catalog.map(entry => entry.id))
@@ -1689,10 +1891,14 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         )
         if (missing.length > 0) return yield* requirementsRefusal(id, missing, '; or install it disabled (enable: false) and enable it once they are there')
       }
-      const extra = yield* place([{ id, entry }])
-      const result = yield* transact({ edits: installEdits([{ id }], enable), extra })
+      const result = yield* applyContent([{ id, entry, ready: staged.ready }], installEdits([{ id }], enable))
+      const kept = result.kept.get(id) ?? []
       const after = yield* collect
-      const onboarding = enable ? yield* evaluate(after, id, staged.manifest.onboarding ?? [], yield* onboardingState) : []
+      const installedSteps = staged.manifest.onboarding ?? []
+      const installedState = yield* onboardingState
+      const onboarding = enable
+        ? yield* evaluate(after, id, installedSteps, installedState, yield* runFactsFor(installedSteps, installedState, after.registered))
+        : []
 
       // A reinstall whose grant moved says so: the receipt otherwise reads the same as a first install.
       const regrant =
@@ -1703,11 +1909,17 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         id,
         version: entry.version,
         lock: entry,
-        files: [Store.describeChange(lockFile, `${id}: ${entry.integrity}`), ...regrant, Store.describeChange(shimFile(id), 'written'), ...result.files],
+        files: [
+          Store.describeChange(lockFile, `${id}: ${entry.integrity}`),
+          ...regrant,
+          ...kept,
+          Store.describeChange(shimFile(id), 'written'),
+          ...result.files,
+        ],
         generation: changeOf(result.info),
         onboarding,
       }
-    })
+    }).pipe(Effect.scoped)
 
   const installedEntries = (id: string | undefined) =>
     Effect.gen(function* () {
@@ -1737,6 +1949,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
         ([id, entry]) =>
           Effect.gen(function* () {
             const staged = yield* stage({ source: entry.source })
+            if (staged.manifest.id !== id) return yield* Store.failed(`Expected ${id}, found ${staged.manifest.id}.`, 'Check the plugin source and retry.')
             const before = entry.resolved.commit
             const after = staged.entry.resolved.commit
             if (staged.tag && before !== undefined && after !== undefined && before !== after && input.acceptMovedTag !== true)
@@ -1753,7 +1966,9 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
               id,
               from: entry.integrity,
               to: staged.entry.integrity,
-              changed: staged.entry.integrity !== entry.integrity || !sameTokens(entry.grant, granted),
+              changed:
+                staged.entry.integrity !== entry.integrity || !sameTokens(entry.grant, granted) || !(yield* matches(contentRoot(id, entry), entry.integrity)),
+              ready: staged.ready,
               entry: { ...staged.entry, grant: granted },
               manifest: staged.manifest,
               previousVersion: entry.version,
@@ -1773,39 +1988,82 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           const broken = brokenDependents(collected, each.id, each.previousVersion, each.entry.version)
           if (broken.length > 0) return yield* requirementsRefusal(each.id, broken)
         }
-        const extra = yield* place(changed.map(each => ({ id: each.id, entry: each.entry })))
-        yield* transact({ edits: [], extra })
       }
+      const kept = changed.length > 0 ? (yield* applyContent(changed, [])).kept : undefined
 
-      return results.map(each => ({ id: each.id, from: each.from, to: each.to, changed: each.changed }))
+      return results.map(each => ({ id: each.id, from: each.from, to: each.to, changed: each.changed, ...keptResult(kept?.get(each.id)) }))
+    }).pipe(Effect.scoped)
+
+  const keptResult = (kept: ReadonlyArray<FileChange> | undefined) => (kept?.length ? { kept } : {})
+
+  // The incoming lock may have changed or dropped the entry. The shim still names the local tree.
+  const editedRoot = (id: string, integrity: string) =>
+    Effect.gen(function* () {
+      const root = path.join(pluginsDirectory, id, Store.contentDirectory(integrity))
+      if (!(yield* fs.exists(root))) return undefined
+
+      return (yield* Store.contentHash(root)) === integrity ? undefined : root
     })
 
   const sync = Effect.gen(function* () {
     const lock = yield* Store.readLock(lockFile)
-    const results: Array<{ readonly id: string; readonly integrity: string; readonly fetched: boolean }> = []
-    for (const [id, entry] of Object.entries(lock.plugins)) {
-      const present =
-        (yield* fs.exists(contentRoot(id, entry))) &&
-        (yield* Store.orFail('Check the plugin directory.')(Store.contentHash(contentRoot(id, entry)))) === entry.integrity
-      if (!present) {
-        // Staging keeps a directory that is already there: edited content goes first, so the locked bytes replace it.
-        yield* fs.remove(contentRoot(id, entry), { recursive: true, force: true })
-        yield* stage({ source: entry.source, pin: entry })
-      }
-      yield* writeShim(id, entry)
-      results.push({ id, integrity: entry.integrity, fetched: !present })
-    }
-    const config = Option.getOrElse(yield* Store.readJsonObject(control.files.installation), (): JsonObject => ({}))
-    const unknown = Object.keys(lock.plugins).filter(id => Object.keys(Store.pluginSettings(config, 'installed', id)).length === 0)
-    yield* transact({
-      edits: installEdits(
-        unknown.map(id => ({ id })),
-        true,
-      ),
-    })
+    const directories = (yield* fs.exists(pluginsDirectory)) ? yield* fs.readDirectoryEntries(pluginsDirectory) : []
+    const removed = directories.filter(each => each.type === 'Directory' && !Object.hasOwn(lock.plugins, each.name))
+    const notices = yield* Effect.forEach(removed, ({ name: id }) =>
+      Effect.gen(function* () {
+        const integrity = yield* servedIntegrity(id)
+        if (integrity === undefined) return []
+        const root = yield* editedRoot(id, integrity)
+        if (root === undefined) return []
 
-    return results
-  })
+        const message = `${id} was removed from the lock. Sync left your edits in place at ${root}. Review them before removing the plugin.`
+        const kept = [Store.describeChange(root, message)]
+
+        return [{ id, integrity, fetched: false, kept }]
+      }),
+    )
+    // Fetch and verify the whole batch before touching even the first installed tree.
+    const pending = yield* Effect.forEach(Object.entries(lock.plugins), ([id, entry]) =>
+      Effect.gen(function* () {
+        const served = yield* servedIntegrity(id)
+        const old = served !== undefined && served !== entry.integrity ? yield* editedRoot(id, served) : undefined
+        const target = contentRoot(id, entry)
+        const present = yield* matches(target, entry.integrity)
+        const edited = old ?? (!present && (yield* fs.exists(target)) ? target : undefined)
+        const ready = present ? undefined : (yield* stage({ source: entry.source, pin: entry })).ready
+
+        return { id, entry, ready, edited }
+      }),
+    )
+    const applicable = pending.filter(each => each.edited === undefined)
+    const results = yield* Effect.forEach(pending, ({ id, entry, ready, edited }) =>
+      Effect.gen(function* () {
+        const row = { id, integrity: entry.integrity, fetched: ready !== undefined }
+        if (edited === undefined) return row
+        let file = contentRoot(id, entry)
+        if (ready !== undefined) {
+          // Keep the offer outside discovery. Never replace a previous offer someone has edited.
+          const directory = path.join(control.home, 'plugin-updates', id)
+          yield* fs.makeDirectory(directory, { recursive: true })
+          file = path.join(directory, entry.integrity)
+          if (!(yield* matches(file, entry.integrity))) {
+            if (yield* fs.exists(file)) file = path.join(yield* fs.makeTempDirectory({ directory }), entry.integrity)
+            yield* fs.rename(ready, file)
+          }
+        }
+
+        const message = `Sync left your edits in place at ${edited}. Compare the locked version at ${file} before updating.`
+        return { id, integrity: entry.integrity, fetched: ready !== undefined, kept: [Store.describeChange(file, message)] }
+      }),
+    )
+    if (applicable.length > 0) {
+      const config = Option.getOrElse(yield* Store.readJsonObject(control.files.installation), (): JsonObject => ({}))
+      const unknown = applicable.filter(({ id }) => Object.keys(Store.pluginSettings(config, 'installed', id)).length === 0)
+      yield* applyContent(applicable, installEdits(unknown, true), true)
+    }
+
+    return [...results, ...notices.flat()]
+  }).pipe(Effect.scoped)
 
   const remove = (input: { readonly id: string }) =>
     Effect.gen(function* () {
@@ -1840,11 +2098,16 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
       if (projectFile !== null && (yield* control.projectTrusted) && (yield* fs.exists(projectFile)))
         edits.push({ file: projectFile, change: `plugins.installed.${input.id} removed`, update: config => Store.withoutInstalled(config, input.id) })
       const result = yield* transact({ edits, extra })
-      yield* fs.remove(path.join(pluginsDirectory, input.id), { recursive: true, force: true })
+      const kept = yield* cleanup(input.id, lock.plugins[input.id])
 
       return {
         id: input.id,
-        files: [Store.describeChange(lockFile, `${input.id} removed`), Store.describeChange(path.join(pluginsDirectory, input.id), 'deleted'), ...result.files],
+        files: [
+          Store.describeChange(lockFile, `${input.id} removed`),
+          Store.describeChange(path.join(pluginsDirectory, input.id), 'deleted'),
+          ...kept,
+          ...result.files,
+        ],
         generation: changeOf(result.info),
       }
     })
@@ -1865,8 +2128,13 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
           : groups.filter(group => group.plugin === input.plugin)
       const checked = input.required === true ? selected.map(group => ({ ...group, steps: group.steps.filter(step => step.optional !== true) })) : selected
       const state = yield* onboardingShared
+      const facts = yield* runFactsFor(
+        checked.flatMap(group => group.steps),
+        state,
+        collected.registered,
+      )
       const steps: ReadonlyArray<OnboardingStepStatus> = Onboarding.essentialFirst(
-        (yield* Effect.forEach(checked, group => evaluate(collected, group.plugin, group.steps, state), { concurrency: 4 })).flat(),
+        (yield* Effect.forEach(checked, group => evaluate(collected, group.plugin, group.steps, state, facts), { concurrency: 4 })).flat(),
       )
 
       const place = input.plugin === undefined ? state.place : null
@@ -1890,6 +2158,106 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
 
       return { plugin: input.plugin, id: input.id, skipped }
     })
+
+  /**
+   * Presses Run on one setup step: starts its command as the own process of a new terminal that belongs to no thread, where
+   * the person sees it and can answer what it asks (Browse's own install waits for a key press). The command is read here, from the loaded
+   * manifest at that step, never from the caller; the manager the person picked is remembered, so the next card opens on
+   * it. A person at this installation presses it: an agent, a guest or a remote caller is refused by the exposure, and
+   * the operation itself refuses one that reaches it another way.
+   */
+  const runStep = (input: { readonly plugin: string; readonly step: string; readonly manager?: SetupManager | undefined }) =>
+    Effect.gen(function* () {
+      if (!(yield* callerIsPerson))
+        return yield* Store.failed(
+          'only a person at this installation may run a setup step',
+          'Press Run on the step’s card yourself, or copy the command it prints into your own terminal.',
+        )
+      const report = yield* onboarding({ plugin: input.plugin })
+      const step = report.steps.find(each => each.plugin === input.plugin && each.id === input.step)
+      if (step === undefined)
+        return yield* Store.failed(
+          `there is no setup step ${input.plugin}/${input.step}`,
+          'List the steps with `notre setup --json` (or onboarding.status) and pass a plugin and id from it.',
+        )
+      if (step.status === 'done')
+        return yield* Store.failed(
+          `${input.plugin}/${input.step} is already done`,
+          'Nothing is left to run there: the card names the next step, or says there is nothing left to do.',
+        )
+      const run = step.run
+      if (run === undefined)
+        return yield* Store.failed(
+          `${input.plugin}/${input.step} prints no command`,
+          'Do that step by hand, then press Check again: the card says what it needs.',
+        )
+      if (run.blocked !== undefined)
+        return yield* Store.failed(
+          `${input.plugin}/${input.step} cannot run here. ${run.blocked}`,
+          'Copy the command and run it in your own terminal, then press Check again.',
+        )
+      const picked = input.manager ?? run.manager
+      const offered = picked === null ? undefined : run.managers.find(each => each.id === picked)
+      if (run.managers.length > 0 && offered === undefined)
+        return yield* Store.failed(
+          `${input.manager ?? 'that manager'} cannot install ${input.plugin}/${input.step} on this computer`,
+          run.managers.length === 0 ? 'No package manager here can install it.' : `Pick one the card offers: ${run.managers.map(each => each.id).join(', ')}.`,
+        )
+      // Installed here, yet this server's PATH does not reach its programs: the install would land where nothing finds it.
+      if (offered !== undefined && !offered.usable)
+        return yield* Store.failed(
+          `${offered.id} is installed, yet its programs are not on this server’s PATH (${offered.binDir ?? 'it named no folder'})`,
+          'Start notrecode from a shell whose PATH has that folder, or pick another manager on the card, then press Run again.',
+        )
+      const command = offered?.command ?? step.command
+      if (command === null || command === undefined)
+        return yield* Store.failed(
+          `${input.plugin}/${input.step} has no command this computer can run`,
+          'Copy the command from the card, or do the step by hand, then press Check again.',
+        )
+      const current = yield* onboardingState
+      if (offered !== undefined && offered.id !== current.packageManager) yield* writeOnboardingState({ ...current, packageManager: offered.id })
+      const kernel = yield* Kernel
+      // A key of its own per press: a second try never writes over what the first one printed.
+      const key = `setup-${(yield* Clock.currentTimeMillis).toString(36)}`
+      const started = yield* kernel.invokeEncoded(terminalOpenId, { key, command, size: { cols: 80, rows: 24 } })
+      const read = Schema.decodeUnknownOption(TerminalStarted)(started)
+      if (Option.isNone(read))
+        return yield* Store.failed('the terminal started the command yet answered no terminal', 'Open a terminal yourself and paste the command from the card.')
+
+      return { name: read.value.name, key, command }
+    })
+
+  /**
+   * The other half of Run: waits until the terminal ends, which is when the command does, since it is the terminal's own
+   * process. Exit code 0 looks at the step's own check; any other code, or none, is a run that did not work.
+   */
+  const runEnd = (input: { readonly plugin: string; readonly step: string; readonly name: string }) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        if (!(yield* callerIsPerson))
+          return yield* Store.failed(
+            'only a person at this installation may follow a setup step',
+            'Open the step’s terminal yourself, or press Check again on the card once the command ends.',
+          )
+        const kernel = yield* Kernel
+        const passed = Effect.map(onboarding({ plugin: input.plugin }), report =>
+          report.steps.some(step => step.plugin === input.plugin && step.id === input.step && step.status === 'done'),
+        )
+
+        return kernel.streamEncoded(terminalFollowId, { name: input.name }).pipe(
+          Stream.map(event => Schema.decodeUnknownOption(TerminalEnded)(event)),
+          Stream.filter(Option.isSome),
+          Stream.take(1),
+          Stream.mapError(error =>
+            Store.failed(`the terminal could not be followed: ${error.message}`, 'Look at the terminal; press Check again once the command is done.'),
+          ),
+          Stream.mapEffect(({ value: { exitCode } }) =>
+            exitCode === 0 ? Effect.map(passed, done => ({ done, exitCode })) : Effect.succeed({ done: false, exitCode }),
+          ),
+        )
+      }),
+    )
 
   /** Where the person is in setup; an empty screen means finished, which forgets the place. */
   const placeSetup = (input: { readonly screen: string }) =>
@@ -2011,14 +2379,14 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     cwd: options.cwd,
     packsDirectory,
     lockFile,
-    pluginsDirectory,
+    cleanup,
+    applyContent,
     stagingDirectory,
     collect,
     effectiveConfig,
     settingEdit,
     transact,
     stage,
-    place,
     parse,
     validateConfig,
     scopeFile,
@@ -2053,6 +2421,7 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     disable: (input: { readonly id: string; readonly scope?: SwitchScope | undefined; readonly withDependents?: boolean | undefined }) =>
       setEnabled({ ...input, enabled: false }),
     configure,
+    mayConfigure,
     sharingStatus,
     sharingStart,
     sharingStop,
@@ -2065,6 +2434,8 @@ export const makeManager = Effect.fn('manager make')(function* (options: Manager
     presetsInstallPreview: presets.installPreview,
     presetsInstall: presets.install,
     onboarding,
+    runStep,
+    runEnd,
     skipStep,
     placeSetup,
     decided,

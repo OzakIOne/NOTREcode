@@ -100,37 +100,7 @@ owner's own runs, an `idle` pool stays below).
 
 ## Tests
 
-`pnpm exec vitest run plugins/pools` (28 tests: the four below, plus `test/ui.effect.test.ts`; real SQLite, real kernels,
-scripted model, no mocks):
-
-1. `test/pools.test.ts` — offer → lease → use → receipt measured from `usage.record`, the receipt verifies against the
-   installation `did:key` and an edited one does not, the ledger; reciprocity refusal with the way out, a lease capped at
-   the allowance, admission after others used the member's offer; a one-call lease refuses the second call, a call larger
-   than the remaining units is refused before it runs, an expired lease (`TestClock`) is refused and listed `expired`, and a
-   `models.invoke` made under the slot of an expired lease is denied while one outside any lease is not; a lease the
-   coordinator did not sign is refused by the owner; subscription capacity needs `acceptTermsRisk`; a non-member is told
-   how to join; the three policies' order; a compute lease runs `echo` through the owner's real `fleet.run` (tools-core
-   workspace, local fallback) and the receipt charges its duration (`measuredBy: fleet.run`); an offer's `quota` limit
-   refuses the next call once an ai-accounts reading (`accounts.observeRateLimits`, no CLI started) passes it.
-2. `test/fair-share.test.ts` — `fair-share` orders candidates by what each member has given in the pool, then by load,
-   then price, then id (a member nobody has heard of has given nothing); end to end, two members offer the same capacity
-   with alice's cheaper and carol uses and releases alice's offer, after which `fair-share` hands the next lease to bob
-   while `cheapest` takes alice's cheaper offer again.
-3. `test/idle.test.ts` — idle-only sharing and owner preemption over a fake `HostReadings`: an `idle` pool refuses a
-   lease while the owner runs on the machine (`owner-running`, with the way back) and while the host's load per core is
-   past the threshold (`busy`), admits below it at the default and at a wider threshold, and an `always` pool never reads
-   the machine at all (the reading dies if it is asked). An owner run preempts a running lease: it ends `released` with a
-   `preempted` receipt that charges nothing, and its holder gets the requeue hint; an ended lease, an `always` pool and a
-   quiet machine preempt nothing. The share mode defaults to `always` and the threshold to 1, and only the policy's two
-   numbers decide — one function behind both the lease and the preemption, so they cannot disagree.
-4. `test/federated.test.ts` — two installations (own SQLite, key, loopback port, kernel): invite, accept, join; B's offer
-   is used by A's participant, the call runs on B (B's usage has it, A's has none), the receipt is signed by B and
-   verified by A; B reads the ledger and receipts through the coordinator; the other way round runs on A; reciprocity
-   refuses B's participant across the wire with the reason.
-
-Without the reciprocity guard and the lease guard (mutation check) three of these fail; without the quota check the quota
-test fails.
-`apps/cli/test/pools.test.ts` records the CLI session (`NOTRECODE_SCREENSHOTS=1`).
+`pnpm exec vitest run plugins/pools`
 
 ## Open
 

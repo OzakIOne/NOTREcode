@@ -2,6 +2,7 @@ import { agentRun } from '@notrecode/agent-loop/contracts'
 import { contribute } from '@notrecode/kernel/contribution'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
+import { SettingsRehearsal } from '@notrecode/runtime-contracts/settings-rehearsal'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { migrate } from '@notrecode/storage'
 import { Effect } from 'effect'
@@ -30,7 +31,12 @@ export const agentsPlugin = (options: AgentsOptions = {}) =>
       yield* migrate({ plugin: 'agents', migrations })
 
       const directory = makeDirectory(makeStore(sql), options)
+      const settings = yield* SettingsRehearsal.store
+
       return [
+        contribute(agentsSave).admit({ name: 'person-settings', guard: input => SettingsRehearsal.verdict(settings, directory.save(input)) }),
+        contribute(agentsEnable).admit({ name: 'person-settings', guard: input => SettingsRehearsal.verdict(settings, directory.enable(input)) }),
+        contribute(agentsRemove).admit({ name: 'person-settings', guard: input => SettingsRehearsal.verdict(settings, directory.remove(input)) }),
         contribute(agentsSave).impl({ name: 'config', strength: 'default', run: directory.save }),
         contribute(agentsEnable).impl({ name: 'config', strength: 'default', run: directory.enable }),
         contribute(agentsRemove).impl({ name: 'config', strength: 'default', run: directory.remove }),

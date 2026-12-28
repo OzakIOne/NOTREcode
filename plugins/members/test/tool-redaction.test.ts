@@ -7,6 +7,7 @@ import { activity, runKind, runsPlugin, runsStart, runsTimeline } from '@notreco
 import { threadsPlugin } from '@notrecode/threads'
 import {
   type MessagePart,
+  messagesFind,
   messagesList,
   messagesSend,
   messagesWatch,
@@ -23,6 +24,9 @@ import { makeMembersPlugin } from '../src/plugin.ts'
 import { alice, bob, createThread, database, root } from './harness.ts'
 
 const as = (id: string): Invocation => ({ participant: { id, kind: 'human' }, scope: {}, correlationId: `corr-${id}` })
+
+/** The background command's own writer, as the agent loop writes it. */
+const background: Invocation = { participant: { id: 'agent-loop', kind: 'service' }, scope: {}, correlationId: 'background-command-tool-redaction' }
 
 /** Two browser sessions of two invitations: one may only read, the other may approve. */
 const viewer = as('guest:inv_v:1')
@@ -85,6 +89,42 @@ describe('tool arguments and results for a reader who cannot approve (multiplaye
       assert.deepStrictEqual(hidden.notSearched, ['tool calls and their output, which only someone who may approve them reads'])
       const both = yield* search('running accepted', viewer)
       assert.deepStrictEqual([both.hits[0]?.messages?.length, both.hits[0]?.outputs], [1, undefined])
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('a background command is found by the words a viewer is shown, and by all of its words for an approver', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([threadsPlugin, makeMembersPlugin({ owners: ['root'] })])
+      const thread = yield* createThread(kernel, root, 'Background')
+      yield* kernel
+        .invoke(messagesSend, {
+          thread: thread.id,
+          parts: [{ _tag: 'Text', text: 'stopped a background command: pnpm harbour.', redacted: 'stopped a background command.' }],
+        })
+        .pipe(withInvocation(background))
+      yield* kernel.invoke(threadsShare, { thread: thread.id, with: 'guest:inv_v:*', rights: ['read'] }).pipe(withInvocation(root))
+      yield* kernel.invoke(threadsShare, { thread: thread.id, with: 'guest:inv_p:*', rights: ['read', 'approve'] }).pipe(withInvocation(root))
+
+      const search = (query: string, reader: Invocation) => kernel.invoke(threadsSearch, { thread: thread.id, query }).pipe(withInvocation(reader))
+      const everywhere = (query: string, reader: Invocation) => kernel.invoke(threadsSearch, { query }).pipe(withInvocation(reader))
+      const find = (query: string, reader: Invocation) =>
+        kernel.invoke(messagesFind, { thread: thread.id, query, kinds: ['user', 'agent'] }).pipe(withInvocation(reader))
+
+      assert.deepStrictEqual((yield* everywhere('harbour', viewer)).hits, [])
+      assert.deepStrictEqual((yield* search('harbour', viewer)).hits, [])
+      const shown = yield* search('stopped', viewer)
+      assert.strictEqual(shown.hits[0]?.messages?.[0]?.snippet, 'stopped a background command.')
+      assert.deepStrictEqual((yield* find('harbour', viewer)).found, [], 'messages.find shows a viewer the words messages.list shows')
+      assert.deepStrictEqual(
+        (yield* find('stopped', viewer)).found.map(hit => hit.count),
+        [1],
+      )
+
+      assert.deepStrictEqual((yield* search('harbour', approver)).hits, [], 'the index holds the shown words for an approver too')
+      assert.deepStrictEqual(
+        (yield* find('harbour', approver)).found.map(hit => [hit.seq, hit.count]),
+        [[1, 1]],
+      )
     }).pipe(Effect.provide(database)),
   )
 

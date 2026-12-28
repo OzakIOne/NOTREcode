@@ -403,6 +403,7 @@ const errors = Schema.Union([ChatBridgeRefused, ChatAdapterFailed, ChatBridgeSto
 export const chatBridgeBind = defineOperation({
   id: 'chatBridge.bind',
   kind: 'mutation',
+  asksAs: 'mirrors a thread into a chat channel',
   exposure: ['admin'],
   description:
     'Mirror a notrecode thread into a new thread of a chat channel (Discord; the configured channel and server unless `channel`/`guild` name others): its messages are posted there, and what people write there is added to the NOTREcode thread as a message; only the people chat-bridge.prompters allows start a turn from there. Idempotent: a thread already mirrored returns its binding. Runs only when the user asked.',
@@ -538,6 +539,7 @@ export const chatBridgeStatus = defineOperation({
 export const chatBridgeMove = defineOperation({
   id: 'chatBridge.move',
   kind: 'mutation',
+  asksAs: { does: 'moves a thread to another chat channel', onlyWith: ['confirm'] },
   exposure: ['admin'],
   description:
     'Move a mirror to another chat channel (or server): open a new thread there, leave a line in the old one pointing to it, and listen in the new one only; the old thread keeps its history. Without `confirm: true` it only previews. Runs only when the user asked.',
@@ -628,6 +630,7 @@ const channelSettings = {
 export const chatBridgeChannelsAdd = defineOperation({
   id: 'chatBridge.channels.add',
   kind: 'mutation',
+  asksAs: 'listens to a chat channel',
   exposure: ['admin'],
   description:
     'Let the bot listen in more chat channels: a post there by someone chat-bridge.prompters allows opens a mirrored thread (or, in links mode, tracks its links). Only channels `chatBridge.channels.available` lists are accepted, all or none; one already added is left as it is. Runs only when the user asked.',
@@ -656,6 +659,7 @@ export const chatBridgeChannelsRemove = defineOperation({
 export const chatBridgeChannelsSet = defineOperation({
   id: 'chatBridge.channels.set',
   kind: 'mutation',
+  asksAs: 'changes a chat channel',
   exposure: ['admin'],
   description:
     'Change one listened chat channel: the agent profile its new threads run as, its mode (`threads` or `links`) and the project its threads work in. An omitted field keeps its value; an empty string clears it. Runs only when the user asked.',
@@ -726,6 +730,7 @@ export const chatBridgeLinksVerdict = defineOperation({
 export const chatBridgeGuests = defineOperation({
   id: 'chatBridge.guests',
   kind: 'mutation',
+  asksAs: 'lets people in a chat channel talk to a thread',
   exposure: ['admin'],
   description:
     'Let people who post in a mirrored Discord thread talk to its notrecode thread without an account (off by default): `comment` adds their posts as comments, `queue` as messages the agent answers in the same Discord thread. Each one becomes the guest `bridge:discord:<user>`, shared this thread only with read and that right, on behalf of the person who turned it on; never steer, approve or manage. `off` stops admitting new people (revoke one with `notre threads unshare`). Needs sharing on. Only a person runs it. Runs only when the user asked.',
@@ -801,6 +806,7 @@ export const chatBridgeResume = defineOperation({
 export const chatBridgeTakeover = defineOperation({
   id: 'chatBridge.takeover',
   kind: 'mutation',
+  asksAs: { does: 'takes over a chat bot', onlyWith: ['confirm'] },
   exposure: ['admin'],
   description:
     'Make this NOTREcode server the one that listens to the chat bot. Only one server per bot listens: the others wait in standby (`chatBridge.status` names the holder). This rewrites the bot’s lock so the holder stops listening at its next renewal and this one starts. Without `confirm: true` it only previews. Only a person runs it. Runs only when the user asked.',

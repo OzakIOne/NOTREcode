@@ -1,3 +1,5 @@
+import { AskedAddress } from '@notrecode/runtime-contracts/asked-address'
+import { resolveModelDefaults } from '@notrecode/runtime-contracts/model-defaults'
 import {
   type AgentInfo,
   AgentLoopFailure,
@@ -11,10 +13,12 @@ import {
 } from '@notrecode/agent-loop'
 import { liveGoalRounds, nothingToRunHint, ThreadModelRoute } from '@notrecode/agent-loop/contracts'
 import { agentQueueAdd } from '@notrecode/agent-loop/queue'
+import { ThreadSettings } from '@notrecode/agent-loop/thread-settings'
 import { TurnMessages } from '@notrecode/agent-loop/turn-messages'
 import { EventBus } from '@notrecode/events-bus'
 import { Host, LaunchPriority } from '@notrecode/host'
 import { claimApprovalIssuer } from '@notrecode/kernel/approval-claim'
+import type { InvokeError } from '@notrecode/kernel/errors'
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
 import { callerIsPerson, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
@@ -86,12 +90,15 @@ import { ClaudeCliPolicy, cliModel, codexAppServerProtocol, Protocols } from './
 import { McpGateway, PlainChatRoot } from './mcp-gateway.ts'
 import { codexGuardHook } from './codex-hook-trust.ts'
 import type { StartedCli } from './process.ts'
-import { artifactScheme, decodeArtifactBytes, externalTurnBody, type TurnDeps } from './turn.ts'
+import { artifactScheme, decodeArtifactBytes, externalTurnBody, resolveTurnPreset, type TurnDeps } from './turn.ts'
+import { cannotHoldAgentToolList, heldToolList } from './tool-list.ts'
+import { sweepEnded } from './ended-session.ts'
 import { ExternalReceipt, warmStep } from './external-receipt.ts'
 import { cliInstalled } from './cli-installed.ts'
 import { CliLedger, makeCliLedger } from './cli-ledger.ts'
 import { CompactWindowTrials } from './compact-window-trial.ts'
 import { KeeperClient } from './keeper/client.ts'
+import type { KeeperRecord } from './keeper/wire.ts'
 import { LogNotice } from './keeper/log-notice.ts'
 import { RunStates } from '@notrecode/runs/contracts'
 import { continuedElsewhere } from '@notrecode/runs/continued-elsewhere'
@@ -103,7 +110,8 @@ import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { agentRunDomain } from './contributions/agent-run.ts'
 import { agentsDomain } from './contributions/agents.ts'
 import { inventoryDomain } from './contributions/inventory.ts'
-import { activeStates, runErrorTags, runsFailure } from './contributions/run-common.ts'
+import { activeStates } from './active-states.ts'
+import { runErrorTags, runsFailure } from './contributions/run-common.ts'
 import { backgroundStepFailed } from './background-step-failed.ts'
 import { EarlierHelper, type LostJobs } from './earlier-helper.ts'
 import { OutputGuard } from './output-guard.ts'
@@ -351,6 +359,46 @@ const joinRefusal = (runId: string, asked: NonNullable<TurnExecution>, recorded:
     hint: `Watch run ${runId} with runs.watch and inspect the executor it recorded with runs.get, or call agent.run without \`execution\` to join it as it already runs.`,
   })
 
+/**
+ * Why a turn naming no profile must not start as the thread's saved agent: the agent it names no longer exists, or it
+ * runs on another CLI and its preset names a tool list this CLI cannot hold for it. `undefined` when the turn starts as
+ * today: no saved agent, a plain CLI, the default agent without a harness, an agent on this CLI, another CLI's agent
+ * whose preset names no list, or an `agents.get` failure other than `AgentNotFound` (left to the turn's own path).
+ */
+const savedAgentRefusal = Effect.fn('saved agent refusal')(function* (
+  threadId: string,
+  cli: { readonly id: string; readonly protocol: Pick<ExternalProtocol, 'id' | 'holdsToToolList'> },
+): Effect.fn.Return<AgentLoopFailure | undefined, AgentLoopFailure | InvokeError, Kernel> {
+  const saved = yield* resolveSetting({ key: 'agent-loop.agent', threadId, schema: Schema.String, threadOnly: true })
+  if (Option.isNone(saved)) return undefined
+  const kernel = yield* Kernel
+  const read = yield* kernel.invoke(agentsGet, { id: saved.value }).pipe(
+    Effect.map(info => ({ kind: 'found' as const, info })),
+    Effect.catchTag('AgentNotFound', () => Effect.succeed({ kind: 'deleted' as const })),
+    Effect.catchCause(() => Effect.succeed({ kind: 'failed' as const })),
+  )
+  if (read.kind === 'deleted')
+    return new AgentLoopFailure({
+      message: `the agent ${saved.value} of this thread was deleted, so the turn was not started. Choose another agent for this thread`,
+      hint: `Pick one in the composer's agent select. Messages already in the thread are read by the next turn; a queued message goes out with Send now.`,
+      refusal: 'saved-agent',
+    })
+  if (read.kind === 'failed') return undefined
+  const found = read.info
+  if (found.external === true) return undefined
+  const harness = found.harness ?? undefined
+  if (harness === undefined || harness === cli.id) return undefined
+  const presetId = found.preset ?? undefined
+  if (presetId === undefined) return undefined
+  const preset = yield* resolveTurnPreset({ threadId, agentPreset: presetId }).pipe(
+    Effect.catchTag('ExternalAgentFailure', failure => Effect.fail(new AgentLoopFailure({ message: failure.message, hint: failure.hint }))),
+  )
+  if (preset === undefined || heldToolList(preset) === undefined) return undefined
+  const refused = cannotHoldAgentToolList({ threadId, agent: found.id, harness, preset: preset.id, protocol: cli.protocol })
+
+  return refused === undefined ? undefined : new AgentLoopFailure({ message: refused.message, hint: refused.hint, refusal: 'saved-agent' })
+})
+
 const infoOf = (definition: ExternalAgentDefinition): AgentInfo => ({
   id: definition.id,
   description: definition.description,
@@ -476,7 +524,11 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               ...(input.once === undefined ? {} : { once: input.once }),
               parts: [...input.parts, { _tag: 'Extension', kind: steeredPartKind, data: { runId: input.runId } }],
             })
-            .pipe(Effect.onExit(exit => (Exit.isSuccess(exit) ? Effect.void : reservation.value.release)))
+            .pipe(
+              // The steer asked about this thread, with all it carries.
+              AskedAddress.partOf(messagesSend.id, input.warm.threadId),
+              Effect.onExit(exit => (Exit.isSuccess(exit) ? Effect.void : reservation.value.release)),
+            )
           // Stored by an earlier sender of the same thing, which also wrote it to its CLI: writing it again would ask twice.
           if (input.once !== undefined && message.at < before) {
             yield* reservation.value.release
@@ -650,7 +702,10 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               once: key,
               parts: [{ _tag: 'ToolResult', callId: input.callId, output: { status: 'stopped', summary: input.summary }, isError: true }],
             })
-            .pipe(withInvocation({ participant: { id: `agent:${agent}`, kind: 'agent', onBehalfOf: user }, scope: { thread }, correlationId: key }))
+            .pipe(
+              AskedAddress.ownRow(messagesSend.id, thread),
+              withInvocation({ participant: { id: `agent:${agent}`, kind: 'agent', onBehalfOf: user }, scope: { thread }, correlationId: key }),
+            )
         },
         Effect.catchCause(cause => Effect.logWarning('a stopped background command could not be written on its thread', { cause })),
       )
@@ -668,13 +723,16 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         })
         return Effect.gen(function* () {
           const present = yield* KeeperClient.find({ home: keeperHome, runId: wake.keeperId })
+          // A keeper that died before this watch attached leaves a record that still names its CLI and commands.
+          const stale = Option.isSome(present) ? Option.none<KeeperRecord>() : yield* KeeperClient.recorded({ home: keeperHome, runId: wake.keeperId })
+          const named = Option.isSome(stale) && (wake.cli === undefined || stale.value.pid === wake.cli) ? stale : present
           const earlier = EarlierHelper.isFor(wake, present, yield* EarlierHelper.endsOf({ home: keeperHome, keeperId: wake.keeperId }))
           if (!earlier) {
             const before = watches.get(wake.keeperId)
             watches.set(wake.keeperId, replaced)
             if (before !== undefined) Deferred.doneUnsafe(before, Effect.void)
           }
-          const groups = earlier || quiet ? undefined : Option.getOrUndefined(Option.map(present, EarlierHelper.groupsOf))
+          const groups = earlier || quiet ? undefined : Option.getOrUndefined(Option.map(named, EarlierHelper.groupsOf))
           const written: PendingWake = { ...wake, ...(groups === undefined ? {} : { groups }), armedPid: host.pid }
           yield* fileSystem.writeFileString(file, encodePendingWake(written), { mode: 0o600 })
           if (!quiet && !earlier) working.set(file, written)
@@ -833,6 +891,16 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               return yield* dropWake(file)
             }
             const record = yield* KeeperClient.find({ home: keeperHome, runId: wake.keeperId })
+            // Its keeper is gone: the CLI its record names runs on under a pending task with nobody left to stop it.
+            if (Option.isNone(record))
+              yield* Effect.forkIn(
+                KeeperClient.stopOrphaned({
+                  home: keeperHome,
+                  runId: wake.keeperId,
+                  ...(wake.cli === undefined ? {} : { keeperPid: wake.cli }),
+                }),
+                forkScope,
+              )
             let answeredHere = false
             let heard = false
             let gone = Option.isNone(record)
@@ -840,6 +908,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               ? Option.none()
               : yield* KeeperClient.attach({
                   record: record.value,
+                  reader: WarmSpool.wakeRunIdOf(wake),
                   authorize: Effect.void,
                   launch: { input: null, end: false },
                   after: wake.after,
@@ -891,7 +960,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               if (taken !== 'taken') return taken === 'denied'
               const woken = yield* kernel
                 .invoke(runsStart, { kind, runId: WarmSpool.wakeRunIdOf(wake), input: wakeInput, threadId: wake.turn.threadId })
-                .pipe(Effect.as(true), Effect.catchTag('OperationDenied', leftPending))
+                .pipe(AskedAddress.partOf(runsStart.id, wake.turn.threadId), Effect.as(true), Effect.catchTag('OperationDenied', leftPending))
 
               return !woken
             }).pipe(Effect.ensuring(settled))
@@ -906,6 +975,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         }).pipe(
           Effect.provideService(FileSystem.FileSystem, fileSystem),
           Effect.provideService(Path.Path, path),
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
           Effect.onError(() => release),
           Effect.catchCause(followFailed),
           Effect.asVoid,
@@ -1026,7 +1096,9 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                 return refused(
                   `Run ${reading.value} reads this session now and posts what it printed: when it has ended, ask again if an answer is still missing.`,
                 )
-              yield* kernel.invoke(runsStart, { kind, runId: WarmSpool.wakeRunIdOf(place), input: woken, threadId: input.threadId })
+              yield* kernel
+                .invoke(runsStart, { kind, runId: WarmSpool.wakeRunIdOf(place), input: woken, threadId: input.threadId })
+                .pipe(AskedAddress.partOf(runsStart.id, input.threadId))
 
               return { mode, runId, after, unposted, started: true, recovered: 0, reason: null }
             }).pipe(Effect.provideService(FileSystem.FileSystem, fileSystem), Effect.provideService(Path.Path, path), Effect.orDie),
@@ -1156,9 +1228,8 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         return yield* probe
       })
       const kind = externalTurnKindOf(definition.id)
+      const wakesTurn = (message: Message) => UnreadMail.wakes(message, ExternalThreadHistory.participantIdOf(definition.id))
       const backgroundKind = `${kind}.background`
-      /** Held by the one turn of this agent the thread runs at a time, whichever server started it. */
-      const turnKeyOf = (threadId: string) => `${kind}:${threadId}`
       /** Held by the one wake run that reads a warm session at a time, whichever server started it: two would post its lines twice. */
       const wakeKeyOf = (keeperId: string) => `${kind}.wake:${keeperId}`
       /**
@@ -1179,14 +1250,16 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         const sessionId = turn.sessionId ?? (yield* ExternalThreadHistory.latestSession(marked))?.sessionId
         const spent = sessionId === undefined ? null : yield* ExternalThreadHistory.latestSpent({ ...marked, sessionId })
         const counting = spent === null ? turn : { ...turn, sessionSpent: spent }
-        const written = yield* kernel.invoke(runsStart, {
-          kind,
-          runId,
-          input: from === undefined ? counting : { ...counting, wake: { ...wake, ...turn.wake, from } },
-          threadId: turn.threadId,
-          exclusiveKey: wakeKeyOf(wake.keeperId),
-          deferDrive: true,
-        })
+        const written = yield* kernel
+          .invoke(runsStart, {
+            kind,
+            runId,
+            input: from === undefined ? counting : { ...counting, wake: { ...wake, ...turn.wake, from } },
+            threadId: turn.threadId,
+            exclusiveKey: wakeKeyOf(wake.keeperId),
+            deferDrive: true,
+          })
+          .pipe(AskedAddress.partOf(runsStart.id, turn.threadId))
 
         return written.runId === runId ? Option.none<string>() : Option.some(written.runId)
       })
@@ -1205,8 +1278,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         yield* KeeperClient.pruneEndLogs({ home: keeperHome })
         const directory = path.dirname(KeeperClient.spoolOf({ path, home: keeperHome, runId: 'any' }))
         const names = yield* fileSystem.readDirectory(directory).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-        // A warm session's spool is read by the turn that resumes it (S11), never swept here; a new session of the same id
-        // starts over it.
+        if (protocol.id === claudeCodeProtocolId && host.isGone !== undefined) yield* Effect.forkIn(sweepEnded(directory, names, kind, host.isGone), forkScope)
         const runIds = names.filter(name => name.endsWith('.spool.jsonl') && !name.startsWith('session-')).map(name => name.slice(0, -'.spool.jsonl'.length))
         yield* Effect.forEach(
           runIds,
@@ -1250,15 +1322,17 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           const turn = decodeTurnInput(failed.input)
           const { model, callerReasoningEffort } = Option.getOrElse(turn, (): Partial<typeof ExternalTurnInput.Type> => ({}))
           const goesOn = (asks: Pick<typeof agentRun.input.Type, 'message' | 'retry'>) =>
-            kernel.invoke(agentRun, {
-              threadId: spent.threadId,
-              agent: definition.id,
-              runId,
-              ...asks,
-              ...profileOf(turn),
-              ...(model === undefined ? {} : { model }),
-              ...(callerReasoningEffort === undefined ? {} : { reasoningEffort: callerReasoningEffort }),
-            })
+            kernel
+              .invoke(agentRun, {
+                threadId: spent.threadId,
+                agent: definition.id,
+                runId,
+                ...asks,
+                ...profileOf(turn),
+                ...(model === undefined ? {} : { model }),
+                ...(callerReasoningEffort === undefined ? {} : { reasoningEffort: callerReasoningEffort }),
+              })
+              .pipe(AskedAddress.partOf(agentRun.id, spent.threadId))
           // `retry`: a turn stopped after it answered has read its message, so nothing is pending and its input goes again.
           if (Option.isNone(turn) || turn.value.wake === undefined) return yield* goesOn({ retry: true })
           // A wake read no message of its own: the thread's latest input was answered before it, and would be done twice.
@@ -1430,7 +1504,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           // Someone who speaks for the writers picks what their turn runs on; the settled turn's agent was another's choice.
           const turn = participant === current.participant || TurnMessages.wrote(unread, participant) ? input : { threadId: input.threadId }
 
-          return yield* kernel.invoke(agentRun, turn).pipe(withInvocation({ ...current, participant }))
+          return yield* kernel.invoke(agentRun, turn).pipe(AskedAddress.partOf(agentRun.id, input.threadId), withInvocation({ ...current, participant }))
         }
         yield* Effect.logInfo('no one writer may start a turn for all the unread messages, so none was started', { threadId: input.threadId })
 
@@ -1462,9 +1536,16 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               ? messages.findLast(message => message.at <= settled.at)
               : messages.findLast(message => message.author.id === `agent:${definition.id}`)
           const unread = ExternalThreadHistory.pending(messages, { after: turn.through, through: last?.seq ?? 0, agent: definition.id })
-          if (pending === null || unread.length === 0) return
+          const waking = unread.filter(wakesTurn)
+          if (pending === null || waking.length === 0) return
+          if (yield* UnreadNotice.readElsewhere({ threadId: turn.threadId, kind, unread: waking })) return
           if (settled.state === 'cancelled' && (yield* waitsForRoom(turn.threadId))) return
-          yield* startReading(unread, { threadId: turn.threadId, agent: definition.id, ...profileOf(Option.some(turn)) })
+          yield* startReading(unread, {
+            threadId: turn.threadId,
+            agent: definition.id,
+            ...profileOf(Option.some(turn)),
+            ...(unread.every(UnreadMail.isMail) ? UnreadMail.continuation(turn) : {}),
+          })
         }).pipe(Effect.catchCause(() => resumeLatest(settled.turn.threadId)))
       const threadModel = (threadId: string) =>
         Effect.map(
@@ -1531,6 +1612,8 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           // A goal round left out counts again once its goal is live, which moves nothing on the thread: such a thread is read each time.
           if (through === null) return yield* messages.length === read.length ? nothingUnread : settled
           const unread = ExternalThreadHistory.pending(messages, { after, through, agent: definition.id })
+          const waking = unread.filter(wakesTurn)
+          if (waking.length === 0) return yield* settled
           const mailOnly = unread.every(UnreadMail.isMail)
           const old =
             latest.endedAt !== undefined &&
@@ -1540,9 +1623,11 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               maxAgeMs: definition.unreadMailMaxAgeMs ?? unreadMailMaxAgeDefaultMs,
             })
           if (mailOnly && old) return yield* settled
-          const model = yield* threadModel(latest.threadId)
+          // Recovery visits the last turn of each runtime. Only the one still serving this thread may wake it.
+          if (yield* UnreadNotice.readElsewhere({ threadId: latest.threadId, kind, unread: waking })) return yield* settled
+          const continuation: Pick<typeof agentRun.input.Type, 'route'> = mailOnly ? UnreadMail.continuation(turn.value) : {}
+          const model = continuation.route?.model ?? (yield* threadModel(latest.threadId))
           if (model !== undefined && (yield* modelVerdict({ threadId: latest.threadId, model }))._tag === 'Deny') {
-            if (yield* UnreadNotice.readElsewhere({ threadId: latest.threadId, kind, unread })) return yield* settled
             // An agent's mail does not wait for a person: the turn that reads it runs on the thread's own model, as for a
             // mail that meets an idle thread (2026-12-25: a moved thread left four mails unread).
             if (unread.some(UnreadMail.isMail) && !old && !UnreadMail.startsByName(model, mailSkips)) {
@@ -1563,7 +1648,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           }
           if (mailOnly && UnreadMail.startsByName(definition.id, mailSkips)) return yield* settled
           if (latest.state === 'cancelled' && (yield* waitsForRoom(latest.threadId))) return false
-          const run = yield* startReading(unread, { threadId: latest.threadId, agent: definition.id, ...profileOf(turn) })
+          const run = yield* startReading(unread, { threadId: latest.threadId, agent: definition.id, ...profileOf(turn), ...continuation })
           yield* settled
 
           return run.started
@@ -1588,7 +1673,9 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           if (latest === undefined) return
           if (latest.kind === kind && RunStates.isTerminal(latest.state)) return yield* Effect.asVoid(resumeLatest(threadId))
           const kernel = yield* Kernel
-          yield* kernel.invoke(agentRun, { threadId, ...(latest.kind === kind ? { agent: definition.id } : {}) })
+          yield* kernel
+            .invoke(agentRun, { threadId, ...(latest.kind === kind ? { agent: definition.id } : {}) })
+            .pipe(AskedAddress.partOf(agentRun.id, threadId))
         }).pipe(
           Effect.catchCause(cause => Effect.logWarning('no turn started to read about lost background jobs; send the thread a message', { threadId, cause })),
         )
@@ -1718,16 +1805,27 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           )
           const followsUp = QuotaWait.followsUp(input.runId)
           const strictQuota = installationStrict || followsUp
-          // The role this turn carries (`profile`, the composer's agent select): its brief and the accounts it may run as,
-          // frozen with the turn so a replay keeps what it was claimed with.
+          // The role this turn carries (`profile`, the composer's agent select), or the thread's saved agent when the
+          // caller names none (a wake, mail, follow-up): its brief, accounts and preset ride on every turn of the thread.
+          // A saved agent that was deleted, or runs on another CLI with a preset that names a tool list, refuses here,
+          // before anything is posted, recorded or started.
+          if (input.profile === undefined) {
+            const refused = yield* savedAgentRefusal(thread.id, { id: definition.id, protocol })
+            if (refused !== undefined) return yield* refused
+          }
+          const savedProfile =
+            input.profile !== undefined
+              ? Option.none<string>()
+              : Option.map(yield* ThreadSettings.savedAgentFor(thread.id, definition.id), saved => saved.profile)
+          const profileId = input.profile ?? Option.getOrUndefined(savedProfile)
           const profile =
-            input.profile === undefined
+            profileId === undefined
               ? undefined
-              : yield* kernel.invoke(agentsGet, { id: input.profile }).pipe(
+              : yield* kernel.invoke(agentsGet, { id: profileId }).pipe(
                   Effect.catch(() =>
                     Effect.fail(
                       new AgentLoopFailure({
-                        message: `the agent profile ${input.profile} could not be read, so its brief and its account cannot ride on this turn`,
+                        message: `the agent profile ${profileId} could not be read, so its brief and its account cannot ride on this turn`,
                         hint: "Pick the agent again in the composer's agent select (`notre agents list` names them), then send again.",
                       }),
                     ),
@@ -1735,7 +1833,10 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                 )
           // The caller's message is posted under the claim, once nothing refuses the turn: a refused run leaves no message.
           const post = (message: NonNullable<typeof input.message>) =>
-            Effect.map(kernel.invoke(messagesSend, { thread: thread.id, parts: message.parts }), posted => ({ messageId: posted.id }))
+            kernel.invoke(messagesSend, { thread: thread.id, parts: message.parts }).pipe(
+              AskedAddress.partOf(messagesSend.id, thread.id),
+              Effect.map(posted => ({ messageId: posted.id })),
+            )
           const claimed = yield* lockFor(thread.id).withPermit(
             Effect.gen(function* () {
               // The claim under this lock is read before the journal: a caller that arrives while the first one is waiting
@@ -1827,7 +1928,17 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               // started with: a different one starts a fresh session instead of running the previous one unasked.
               const asked = route?.model ?? input.model ?? selectedModel
               const requested = asked === undefined ? undefined : Option.getOrUndefined(cliModel(definition.id, asked))
-              const effort = yield* effortFor(askedEffort, requested ?? stored?.model ?? definition.model ?? protocol.defaultModel)
+              const runningModel = requested ?? stored?.model ?? definition.model ?? protocol.defaultModel
+              const routeId = runningModel.includes('/') ? runningModel : `${definition.id}/${runningModel}`
+              const defaults = yield* (yield* Kernel)
+                .invoke(resolveModelDefaults, {
+                  model: routeId,
+                  provider: definition.id,
+                  ...(route?.account ? { account: route.account } : {}),
+                  ...(askedEffort ? { effort: askedEffort } : {}),
+                })
+                .pipe(Effect.orElseSucceed(() => null))
+              const effort = yield* effortFor(askedEffort ?? defaults?.effort ?? undefined, runningModel)
               const switched = stored !== null && ((requested !== undefined && stored.model !== requested) || stored.effort !== (effort ?? null))
               // A copied thread holds its source's marker: only a copy of that session may continue here. An import may come
               // from another machine, so it starts from its messages.
@@ -1875,6 +1986,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                 effort,
                 callerEffort,
                 spent: sessionSpent,
+                contextCap: defaults?.contextCap,
                 newCompactWindow,
               }
             }),
@@ -1917,6 +2029,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           const kept = claimed.session?.compactWindow ?? null
           const windowed: typeof ExternalTurnInput.Type = {
             ...modelled,
+            ...(claimed.contextCap == null ? {} : { contextCap: claimed.contextCap }),
             ...(kept === null ? {} : { sessionCompactWindow: kept }),
             ...(claimed.newCompactWindow === undefined ? {} : { newCompactWindow: claimed.newCompactWindow }),
           }
@@ -1929,10 +2042,12 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           // The thread's project rides along so the usage it records is grouped under it.
           const basedTurn: typeof ExternalTurnInput.Type = thread.project === null ? plainTurn : { ...plainTurn, project: thread.project }
           const instructions = profile?.instructions ?? ''
-          const roled: typeof ExternalTurnInput.Type = input.profile === undefined ? basedTurn : { ...basedTurn, profile: input.profile }
+          const roled: typeof ExternalTurnInput.Type = profileId === undefined ? basedTurn : { ...basedTurn, profile: profileId }
           const carried: typeof ExternalTurnInput.Type = input.movedFrom === undefined ? roled : { ...roled, movedFrom: input.movedFrom }
           const briefed: typeof ExternalTurnInput.Type = instructions === '' ? carried : { ...carried, instructions }
-          const held: typeof ExternalTurnInput.Type = input.isolation === undefined ? briefed : { ...briefed, isolation: input.isolation }
+          const presetId = profile?.preset ?? undefined
+          const listed: typeof ExternalTurnInput.Type = presetId === undefined ? briefed : { ...briefed, agentPreset: presetId }
+          const held: typeof ExternalTurnInput.Type = input.isolation === undefined ? listed : { ...listed, isolation: input.isolation }
           const proven: typeof ExternalTurnInput.Type = strictQuota ? { ...held, strictQuota: true } : held
           const turn: typeof ExternalTurnInput.Type = input.retry === true ? { ...proven, asksAgain: true } : proven
           // A fan-out child (`swarm.run`'s task, a delegated child) is journaled under the caller's run, as a native turn is:
@@ -1942,17 +2057,22 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           // `started` as a journaled turn, and a refusal fails this call instead of a forked start that only logs it. The
           // claim above is this process's own, so the key settles a tie with another server of this home (`notre serve`
           // and `notre daemon` both start a turn for the same message): the journal takes one, and the other joins it.
-          const journaled = yield* kernel
-            .invoke(runsStart, {
-              kind,
-              input: turn,
-              threadId: thread.id,
-              runId: claimed.runId,
-              exclusiveKey: turnKeyOf(thread.id),
-              deferDrive: true,
-              ...parent,
-            })
-            .pipe(Effect.catchTag(runErrorTags, error => Effect.fail(runsFailure(error))))
+          const journaled =
+            (yield* TurnMessages.activeRuntime(thread.id).pipe(Effect.catchTag(runErrorTags, error => Effect.fail(runsFailure(error))))) ??
+            (yield* kernel
+              .invoke(runsStart, {
+                kind,
+                input: turn,
+                threadId: thread.id,
+                runId: claimed.runId,
+                exclusiveKey: TurnMessages.turnKeyOf(thread.id),
+                deferDrive: true,
+                ...parent,
+              })
+              .pipe(
+                AskedAddress.partOf(runsStart.id, thread.id),
+                Effect.catchTag(runErrorTags, error => Effect.fail(runsFailure(error))),
+              ))
           if (journaled.runId !== claimed.runId) {
             giveBack(heldClaim)
             if (input.execution !== undefined) {
@@ -1964,6 +2084,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           heldClaim.threadId = undefined
           heldClaim.runId = undefined
           const startRun = kernel.invoke(runsStart, { kind, input: turn, threadId: thread.id, runId: claimed.runId, ...parent }).pipe(
+            AskedAddress.partOf(runsStart.id, thread.id),
             // The claim lives until the journal owns the turn: recorded, this run needs no claim (activeRun finds it), and a
             // refusal or an interrupt before that clears it so the next caller claims a new turn instead of joining nothing.
             Effect.ensuring(Effect.sync(() => releaseClaim(thread.id, claimed.runId))),

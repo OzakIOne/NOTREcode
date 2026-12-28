@@ -1,16 +1,31 @@
 import { assert, describe } from '@effect/vitest'
 import { agentEvents, agentInterrupt, agentRun, agentsList, isAgentProgress } from '@notrecode/agent-loop'
 import { contribute } from '@notrecode/kernel/contribution'
+import { Host } from '@notrecode/host'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { usageReport } from '@notrecode/runtime-contracts/usage'
 import { runsGet, runsWatch } from '@notrecode/runs'
 import { messagesSend, messagesWatch, type Message } from '@notrecode/threads/contracts'
 import { approvalsPlugin } from '@notrecode/tools-core'
-import { Deferred, Effect, Fiber, FileSystem, Stream } from 'effect'
+import { Deferred, Effect, Exit, Fiber, FileSystem, Stream } from 'effect'
 import { agentExternalAccountFailed } from '@notrecode/agent-runtime-contracts/accounts'
 import { vibeDefaultModel } from '../src/index.ts'
-import { accountIn, detailOf, findPart, live, messagesOf, partsOf, sessionMarkers, spawns, textOf, threadWith, type Scratch, withSession } from './harness.ts'
+import {
+  gone,
+  accountIn,
+  detailOf,
+  findPart,
+  live,
+  messagesOf,
+  partsOf,
+  sessionMarkers,
+  spawns,
+  textOf,
+  threadWith,
+  type Scratch,
+  withSession,
+} from './harness.ts'
 
 /** What ai-accounts registers next to the router: a refusal is recorded, and nothing else is tried here. */
 const refusals = () =>
@@ -252,75 +267,85 @@ describe.concurrent('vibe -p --output streaming', () => {
     spawns(2),
   )
 
-  live(
-    'agent.interrupt kills the CLI process group and the run ends cancelled',
-    () =>
-      withSession('vibe-hang', () =>
-        Effect.gen(function* () {
-          const kernel = yield* Kernel
-          const threadId = yield* threadWith('work forever')
-          const started = yield* kernel.invoke(agentRun, { threadId, agent: 'vibe' })
-          assert.isTrue(started.started)
-          const working = yield* Deferred.make<void>()
-          // The watch subscribes after the run starts, so a message the CLI already wrote arrives in its snapshot, not
-          // as a delta: both say the CLI is awake.
-          const saysWorking = (messages: ReadonlyArray<Message>) =>
-            messages.some(message => message.parts.some(part => part._tag === 'Text' && part.text.includes('working')))
-          const watch = yield* Effect.forkChild(
-            kernel
-              .stream(messagesWatch, { thread: threadId })
-              .pipe(
-                Stream.runForEach(event =>
-                  saysWorking(event._tag === 'Delta' ? [event.message] : event.messages) ? Deferred.succeed(working, undefined) : Effect.void,
-                ),
-              ),
-            { startImmediately: true },
-          )
-          yield* Deferred.await(working)
-          const progress = yield* kernel.stream(runsWatch, { runId: started.runId }).pipe(
-            Stream.filter(event => String(event.event._tag) === 'Progress'),
-            Stream.take(3),
-            Stream.runCollect,
-            Effect.timeoutOption('5 seconds'),
-          )
-          assert.strictEqual(progress._tag, 'Some', 'tool progress is journaled before the run settles')
-          if (progress._tag === 'Some') {
-            const events = Array.from(progress.value)
-            assert.lengthOf(events, 3)
-            assert.deepStrictEqual(
-              events.map(event => event.event),
-              [
-                // The restricted thread's policy, journaled before the CLI starts (1c4c75f52).
-                { _tag: 'Progress', key: 'external-approval-policy', label: 'read-only', phase: 'succeeded' },
-                { _tag: 'Progress', key: 'call-1', label: 'bash', phase: 'started' },
-                { _tag: 'Progress', key: 'call-1', label: null, phase: 'succeeded' },
-              ],
-            )
-            assert.notInclude(JSON.stringify(events), 'README.md')
-            assert.notInclude(JSON.stringify(events), 'command')
-            assert.strictEqual((yield* kernel.invoke(runsGet, { runId: started.runId })).state, 'running')
-            const resumed = yield* kernel.stream(runsWatch, { runId: started.runId, after: events[1]!.cursor }).pipe(
-              Stream.filter(event => String(event.event._tag) === 'Progress'),
-              Stream.runHead,
-              Effect.timeout('5 seconds'),
-            )
-            assert.strictEqual(resumed._tag, 'Some')
-            if (resumed._tag === 'Some') assert.deepStrictEqual(resumed.value.event, events[2]!.event)
-          }
-          yield* Fiber.interrupt(watch)
-          yield* kernel.invoke(agentInterrupt, { runId: started.runId })
-          const cancelled = yield* kernel.stream(runsWatch, { runId: started.runId }).pipe(
-            Stream.filter(event => event.event._tag === 'Lifecycle' && event.event.state === 'cancelled'),
-            Stream.take(1),
-            Stream.runHead,
-            Effect.timeout('5 seconds'),
-          )
-          assert.isTrue(cancelled._tag === 'Some', 'the interrupted run reached cancelled')
-        }),
-      ),
-    // The fake Vibe child loads Effect's platform layer to write its report, so its spawn costs more than the other CLIs'.
-    spawns(1) + 10_000,
-  )
+  for (const keepers of [false, true])
+    live(
+      `agent.interrupt ends the detached shell too (keepers=${keepers})`,
+      () =>
+        withSession(
+          'vibe-hang',
+          () =>
+            Effect.gen(function* () {
+              const kernel = yield* Kernel
+              const threadId = yield* threadWith('work forever')
+              const started = yield* kernel.invoke(agentRun, { threadId, agent: 'vibe' })
+              assert.isTrue(started.started)
+              const working = yield* Deferred.make<void>()
+              // The watch subscribes after the run starts, so a message the CLI already wrote arrives in its snapshot, not
+              // as a delta: both say the CLI is awake.
+              const saysWorking = (messages: ReadonlyArray<Message>) =>
+                messages.some(message => message.parts.some(part => part._tag === 'Text' && part.text.includes('working')))
+              const watch = yield* Effect.forkChild(
+                kernel
+                  .stream(messagesWatch, { thread: threadId })
+                  .pipe(
+                    Stream.runForEach(event =>
+                      saysWorking(event._tag === 'Delta' ? [event.message] : event.messages) ? Deferred.succeed(working, undefined) : Effect.void,
+                    ),
+                  ),
+                { startImmediately: true },
+              )
+              yield* Deferred.await(working)
+              const pid = Number(/working pid=(\d+)/u.exec(textOf(yield* messagesOf(threadId)))?.[1])
+              assert.isAbove(pid, 1)
+              const host = yield* Host
+              yield* Effect.addFinalizer(exit => (Exit.isSuccess(exit) ? Effect.void : host.signalGroup({ pid, signal: 'SIGKILL' }).pipe(Effect.ignore)))
+              assert.isTrue(yield* host.isAlive(pid))
+              const progress = yield* kernel.stream(runsWatch, { runId: started.runId }).pipe(
+                Stream.filter(event => String(event.event._tag) === 'Progress'),
+                Stream.take(3),
+                Stream.runCollect,
+                Effect.timeoutOption('5 seconds'),
+              )
+              assert.strictEqual(progress._tag, 'Some', 'tool progress is journaled before the run settles')
+              if (progress._tag === 'Some') {
+                const events = Array.from(progress.value)
+                assert.lengthOf(events, 3)
+                assert.deepStrictEqual(
+                  events.map(event => event.event),
+                  [
+                    // The restricted thread's policy, journaled before the CLI starts (1c4c75f52).
+                    { _tag: 'Progress', key: 'external-approval-policy', label: 'read-only', phase: 'succeeded' },
+                    { _tag: 'Progress', key: 'call-1', label: 'bash', phase: 'started' },
+                    { _tag: 'Progress', key: 'call-1', label: null, phase: 'succeeded' },
+                  ],
+                )
+                assert.notInclude(JSON.stringify(events), 'README.md')
+                assert.notInclude(JSON.stringify(events), 'command')
+                assert.strictEqual((yield* kernel.invoke(runsGet, { runId: started.runId })).state, 'running')
+                const resumed = yield* kernel.stream(runsWatch, { runId: started.runId, after: events[1]!.cursor }).pipe(
+                  Stream.filter(event => String(event.event._tag) === 'Progress'),
+                  Stream.runHead,
+                  Effect.timeout('5 seconds'),
+                )
+                assert.strictEqual(resumed._tag, 'Some')
+                if (resumed._tag === 'Some') assert.deepStrictEqual(resumed.value.event, events[2]!.event)
+              }
+              yield* Fiber.interrupt(watch)
+              yield* kernel.invoke(agentInterrupt, { runId: started.runId })
+              const cancelled = yield* kernel.stream(runsWatch, { runId: started.runId }).pipe(
+                Stream.filter(event => event.event._tag === 'Lifecycle' && event.event.state === 'cancelled'),
+                Stream.take(1),
+                Stream.runHead,
+                Effect.timeout('5 seconds'),
+              )
+              assert.isTrue(cancelled._tag === 'Some', 'the interrupted run reached cancelled')
+              yield* gone(pid)
+            }).pipe(Effect.scoped),
+          { keepers },
+        ),
+      // The fake Vibe child loads Effect's platform layer to write its report, so its spawn costs more than the other CLIs'.
+      spawns(1) + 10_000,
+    )
 
   live(
     'a quota refusal fails the run with the report message, which is what the account fallback reads',

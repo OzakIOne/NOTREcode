@@ -1,4 +1,5 @@
 import { type Migration, rewriteInBatches } from '@notrecode/storage'
+import { AnswerFile } from '@notrecode/threads/contracts/answer-files'
 import { Clock, Effect, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { lineHash } from './anchor.ts'
@@ -84,6 +85,12 @@ export const migrations: ReadonlyArray<Migration> = [
       ),
     ),
   },
+  {
+    id: '006-annotation-attachments',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(sql`ALTER TABLE annotation_drafts ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'`),
+    ),
+  },
 ]
 
 /** How long the id of a deleted draft is remembered: far longer than a page keeps trying to save one. */
@@ -93,6 +100,7 @@ const DraftRow = Schema.Struct({
   id: Schema.String,
   text: Schema.String,
   comment: Schema.String,
+  attachments: Schema.fromJsonString(Schema.Array(AnswerFile)),
   message_id: Schema.String,
   path: Schema.String,
   start_line: Schema.Number,
@@ -123,6 +131,7 @@ export interface NewDraft extends DraftOwner {
   readonly id: string
   readonly text: string
   readonly comment: string
+  readonly attachments?: Annotation['attachments']
   readonly messageId: string
   readonly path: string
   readonly startLine: number
@@ -135,7 +144,7 @@ export interface NewDraft extends DraftOwner {
 export const makeStore = (sql: SqlClient.SqlClient) => ({
   /** The owner's drafts, oldest first, numbered from 1. */
   list: (owner: DraftOwner): Effect.Effect<ReadonlyArray<Annotation>, AnnotationStorageFailure> =>
-    sql`SELECT id, text, comment, message_id, path, start_line, end_line, side, revision, line_hash, created_at FROM annotation_drafts
+    sql`SELECT id, text, comment, attachments, message_id, path, start_line, end_line, side, revision, line_hash, created_at FROM annotation_drafts
         WHERE thread = ${owner.thread} AND participant = ${owner.participant}
         ORDER BY created_at ASC, id ASC`.pipe(
       Effect.flatMap(decodeRows),
@@ -145,6 +154,7 @@ export const makeStore = (sql: SqlClient.SqlClient) => ({
           index: position + 1,
           text: row.text,
           comment: row.comment,
+          ...(row.attachments.length === 0 ? {} : { attachments: row.attachments }),
           messageId: row.message_id,
           path: row.path,
           startLine: row.start_line,
@@ -170,8 +180,8 @@ export const makeStore = (sql: SqlClient.SqlClient) => ({
 
   /** Stores a new draft, unless its id is stored already or belongs to one that was deleted or delivered. */
   insert: (draft: NewDraft): Effect.Effect<void, AnnotationStorageFailure> =>
-    sql`INSERT INTO annotation_drafts (id, thread, participant, text, comment, message_id, path, start_line, end_line, side, revision, line_hash, created_at)
-        SELECT ${draft.id}, ${draft.thread}, ${draft.participant}, ${draft.text}, ${draft.comment}, ${draft.messageId},
+    sql`INSERT INTO annotation_drafts (id, thread, participant, text, comment, attachments, message_id, path, start_line, end_line, side, revision, line_hash, created_at)
+        SELECT ${draft.id}, ${draft.thread}, ${draft.participant}, ${draft.text}, ${draft.comment}, ${JSON.stringify(draft.attachments ?? [])}, ${draft.messageId},
                ${draft.path}, ${draft.startLine}, ${draft.endLine}, ${draft.side}, ${draft.revision},
                ${draft.path === '' ? '' : lineHash(draft.text)}, ${draft.createdAt}
         WHERE NOT EXISTS (SELECT 1 FROM annotation_drafts_gone WHERE id = ${draft.id})
@@ -184,8 +194,9 @@ export const makeStore = (sql: SqlClient.SqlClient) => ({
       Effect.mapError(storageFailure),
     ),
 
-  updateComment: (owner: DraftOwner, input: { readonly id: string; readonly comment: string }): Effect.Effect<void, AnnotationStorageFailure> =>
-    sql`UPDATE annotation_drafts SET comment = ${input.comment}
+  updateComment: (owner: DraftOwner, input: Pick<Annotation, 'id' | 'comment' | 'attachments'>): Effect.Effect<void, AnnotationStorageFailure> =>
+    sql`UPDATE annotation_drafts SET comment = ${input.comment},
+        attachments = COALESCE(${input.attachments === undefined ? null : JSON.stringify(input.attachments)}, attachments)
         WHERE id = ${input.id} AND thread = ${owner.thread} AND participant = ${owner.participant}`.pipe(Effect.asVoid, Effect.mapError(storageFailure)),
 
   /** Moves every draft of the owner on their thread to `thread`, where the owner's next message there carries them. */

@@ -58,6 +58,8 @@ const panelChunks: ReadonlyArray<() => Promise<void>> = [
   () => import('./turn-rail-component.ts').then(() => undefined),
   () => import('./queue-change-run.ts').then(() => undefined),
   () => import('./call-reveal.ts').then(() => undefined),
+  () => import('./find-steps.ts').then(() => undefined),
+  () => import('./find-bar-component.ts').then(() => undefined),
   () => import('@notrecode/threads/seen').then(() => undefined),
 ]
 

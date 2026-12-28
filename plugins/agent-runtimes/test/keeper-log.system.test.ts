@@ -53,6 +53,7 @@ const keeperOf = Effect.fnUntraced(function* (options: {
 /** One server's connection: every line after `after`, until the one `last` names; it leaves there without a word. */
 const server = Effect.fnUntraced(function* (options: {
   readonly record: Effect.Success<ReturnType<typeof keeperOf>>['record']
+  readonly reader?: string
   readonly after: number
   readonly last: (text: string) => boolean
   readonly write?: string
@@ -65,6 +66,7 @@ const server = Effect.fnUntraced(function* (options: {
     record: options.record,
     authorize: Effect.void,
     launch: { input: null, end: false },
+    reader: options.reader,
     after: options.after,
     watch: options.watch,
     onConnected: controls => (options.write === undefined ? Effect.void : controls.write(options.write)),
@@ -357,3 +359,26 @@ describe('the lines of a keeper', () => {
     40_000,
   )
 })
+
+it.live(
+  'reconnects a warm reader and recovers its start and identity after a keeper crash',
+  () =>
+    Effect.gen(function* () {
+      const host = yield* Host
+      const { home, record } = yield* keeperOf({
+        idleMs: 60000,
+        script: `echo '{"type":"system","subtype":"init","session_id":"warm"}'; echo two; read x; echo three; cat`,
+      })
+      yield* server({ record, reader: 'run', after: 0, last: text => text === 'two' })
+      const next = yield* server({ record, reader: 'run', after: 2, write: 'continue\n', last: text => text === 'three' })
+      assert.deepStrictEqual(next.got, [{ seq: 3, text: 'three' }])
+      yield* host.signal({ pid: record.pid, signal: 'SIGKILL' })
+      yield* gone(record.pid)
+      const spool = Option.getOrThrow(yield* KeeperClient.readSpool({ home, runId }))
+      assert.equal(spool.identity, 'warm')
+      assert.deepStrictEqual(spool.readers, [{ id: 'run', after: 0 }])
+      assert.equal(spool.lines.length, 3)
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  // Real helper startup and reaping on a shared worker.
+  40000,
+)

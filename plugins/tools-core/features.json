@@ -171,9 +171,9 @@
     {
       "id": "files-panel",
       "title": "Browse, read and edit the thread's files in a panel",
-      "summary": "The thread's checkout beside the conversation, laid out like GitHub's code view and VS Code: the tree in a column beside the file (one at a time in a narrow pane or on a phone, with Back), breadcrumbs whose folders reveal themselves in the tree, and Go to file at the top of the tree (⌘P, ranked paths of the thread, `path:42` and `:42` for a line). The file opens with line numbers and syntax colours; clicking a number selects the line in the panel's address. ⌘F finds in the file (every match marked, `n of m`, Enter / ⇧Enter). What the thread changed against its base shows as status letters in the tree, gutter bars and a removed-lines wedge, `+N −M` that draws the change inline, and a changed-files filter; without the reviews plugin those marks are simply absent. Edit keeps the same view with a text box over the coloured lines; Save (⌘S) writes it, and when an agent changed the file since, Save writes nothing and offers Reload or Overwrite. A person who may comment but not send leaves comments on the lines for the people of the thread. Two Files panels keep their own tree, file and line.",
+      "summary": "The thread's checkout beside the conversation, laid out like GitHub's code view and VS Code: the tree in a column beside the file (one at a time in a narrow pane or on a phone, with Back), breadcrumbs whose folders reveal themselves in the tree, and Go to file at the top of the tree (⌘P, ranked paths of the thread, `path:42` and `:42` for a line). The file opens with line numbers and syntax colours; clicking a number selects the line in the panel's address. ⌘F finds in the file (every match marked, `n of m`, Enter / ⇧Enter). What the thread changed against its base shows as status letters in the tree, gutter bars and a removed-lines wedge, `+N −M` that draws the change inline, and a changed-files filter; without the reviews plugin those marks are simply absent. Edit keeps the same view with a text box over the coloured lines; Save (⌘S) writes it, and when an agent changed the file since, Save writes nothing and offers Reload or Overwrite. A person who may comment but not send leaves comments on the lines for the people of the thread. Two Files panels keep their own tree, file and line. On this machine, right-click a file or folder, press Shift+F10 or use its menu to open it in an installed editor or show it in the file manager. The button beside Edit opens the file in the preferred editor.",
       "surfaces": ["web", "server"],
-      "operations": ["fs.list", "fs.readText", "fs.write", "fs.readImage", "fs.checkImages", "fs.watch", "fs.mentions"],
+      "operations": ["fs.list", "fs.readText", "fs.write", "fs.readImage", "fs.checkImages", "fs.watch", "fs.mentions", "fs.reveal"],
       "proof": [
         {
           "kind": "unit",
@@ -269,6 +269,26 @@
           "kind": "scene",
           "file": "plugins/tools-core/test/files-panel.effect.test.ts",
           "test": "a commenter sends its comments to people, as discussions on their lines"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/tools-core/test/files-panel.effect.test.ts",
+          "test": "opens the selected file or folder in this panel only and reports a refused open"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/tools-core/artifacts/desktop-files-06-editor.webp",
+          "phone": "plugins/tools-core/artifacts/phone-files-06-editor.webp"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/tools-core/artifacts/desktop-files-07-tree-menu.webp",
+          "phone": "plugins/tools-core/artifacts/phone-files-07-tree-menu.webp"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/tools-core/artifacts/desktop-files-08-tree.webp",
+          "phone": "plugins/tools-core/artifacts/phone-files-08-tree.webp"
         }
       ],
       "evidence": {
@@ -282,7 +302,13 @@
             "plugins/tools-core/artifacts/desktop-files-03-find.webp",
             "plugins/tools-core/artifacts/phone-files-03-find.webp",
             "plugins/tools-core/artifacts/desktop-files-04-changes.webp",
-            "plugins/tools-core/artifacts/phone-files-04-changes.webp"
+            "plugins/tools-core/artifacts/phone-files-04-changes.webp",
+            "plugins/tools-core/artifacts/desktop-files-06-editor.webp",
+            "plugins/tools-core/artifacts/phone-files-06-editor.webp",
+            "plugins/tools-core/artifacts/desktop-files-07-tree-menu.webp",
+            "plugins/tools-core/artifacts/phone-files-07-tree-menu.webp",
+            "plugins/tools-core/artifacts/desktop-files-08-tree.webp",
+            "plugins/tools-core/artifacts/phone-files-08-tree.webp"
           ],
           "recordings": []
         }

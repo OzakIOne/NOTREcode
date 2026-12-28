@@ -55,6 +55,7 @@ boot_id() { # [FILE]
 #                       one. A restart takes a hold (a process) along, not this.
 #   hours HH:MM HH:MM   it is open from the first time to the second, by its own clock, also past midnight.
 #   free-disk MB PATH   the disk of PATH keeps that much free. For one that no run writes to directly, as the Windows disk under WSL.
+#   quiet FILE MINUTES  a PC someone plays on: see quiet_closed.
 closed_by() { # QUEUE [BOOT_FILE]
   local name value why
   while read -r name value || [ -n "$name" ]; do
@@ -63,10 +64,39 @@ closed_by() { # QUEUE [BOOT_FILE]
       boot) [ "${value:--}" = "$(boot_id "${2:-}")" ] || why="it restarted at $(started_at), and nobody has opened it since";;
       hours) why=$(outside_hours "$value");;
       free-disk) why=$(short_disk "$value");;
+      quiet) why=$(quiet_closed "$value");;
     esac
     [ -z "$why" ] || { echo "$why"; return 0; }
   done 2>/dev/null <"$1/host-limits"
   return 1
+}
+# Whether someone plays on this PC: `yes SINCE`, `no SINCE` (whole seconds, since when that holds) or `unknown`. play-watch.sh
+# writes FILE every 30 s, so one that is missing, unreadable or older than NOTRECODE_PLAY_STALE_SECONDS (120) says nothing.
+play_answer() { # FILE
+  local age word= since= rest=
+  age=$(perl -e 'my @s = stat $ARGV[0] or exit 1; print time - $s[9]' "$1" 2>/dev/null)
+  { read -r word since rest; } 2>/dev/null <"$1"
+  case $age in '' | *[!0-9]*) word=;; *) [ "$age" -lt "${NOTRECODE_PLAY_STALE_SECONDS:-120}" ] || word=;; esac
+  case $since in '' | *[!0-9]*) word=;; *) [ -z "$rest" ] && [ "$since" -le "$(date +%s)" ] || word=;; esac
+  case $word in yes | no) echo "$word $since";; *) echo unknown;; esac
+}
+# The line `quiet`: open only after MINUTES minutes of `no`. Unknown closes it as playing does.
+quiet_closed() { # "FILE MINUTES"
+  local file=${1% *} minutes=${1##* } word since
+  case $file in /*) ;; *) minutes=;; esac
+  case $minutes in '' | 0* | *[!0-9]*) echo "its line \"quiet $1\" is not of the form \"quiet /path/to/playing 15\""; return;; esac
+  read -r word since <<<"$(play_answer "$file")"
+  case $word in
+    yes) echo "it is in use";;
+    no) [ $(($(date +%s) - since)) -ge $((minutes * 60)) ] ||
+      echo "it was in use a short time ago, and opens after $minutes quiet minutes";;
+    *) echo "nobody can tell whether it is in use";;
+  esac
+}
+# Whether a run or a job that began at START (whole seconds) was limited: play-watch.sh touched QUEUE/slowed while it ran, so
+# it had one processor thread. A missing file says no.
+was_limited() { # QUEUE START
+  perl -e 'my @s = stat "$ARGV[0]/slowed" or exit 1; exit($s[9] >= $ARGV[1] ? 0 : 1)' "$1" "$2"
 }
 started_at() {
   ps -o etime= -p 1 | perl -MPOSIX=strftime -e '

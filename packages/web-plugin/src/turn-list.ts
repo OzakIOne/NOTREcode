@@ -26,20 +26,29 @@ const unnamed = 'User message'
  */
 export const turnName = (turn: TurnRef): string => (turn.title === unnamed && turn.preview !== '' ? turn.preview : turn.title)
 
-/** The turns each thread panel drew last, by thread id. */
-const byThread = new Map<string, ReadonlyArray<TurnRef>>()
+/** The turns each thread panel drew last, by panel id. */
+const panels = new Map<string, { readonly thread: string; readonly turns: ReadonlyArray<TurnRef> }>()
 
 /**
  * The turns a thread panel publishes for its own islands: the composer's statistics popover lists them and jumps to one
- * (`plugins/usage` `thread-meter`). Keyed by thread id, not one page-wide value, so two thread tabs never read
- * each other's turns. A panel draws on every update, and a reader takes the list when it opens, so a write needs no
- * diffing.
+ * (`plugins/usage` `thread-meter`). Keyed by panel id, not one page-wide value, so two thread tabs never read each
+ * other's turns: a panel that shows a thread lists its own rail's turns, not the ones of the first panel showing it. A
+ * panel draws on every update, and a reader takes the list when it opens, so a write needs no diffing.
  */
 export const turnList = {
-  /** The turns the panel showing `thread` drew last, oldest first as the rail draws them; empty before its first draw. */
-  of: (thread: string): ReadonlyArray<TurnRef> => byThread.get(thread) ?? [],
+  /**
+   * The turns that panel drew last while it showed that thread, oldest first as the rail draws them; empty while the
+   * panel shows another thread, or before its first draw.
+   */
+  of: ({ panel, thread }: { readonly panel: string; readonly thread: string }): ReadonlyArray<TurnRef> => {
+    const shown = panels.get(panel)
+    return shown !== undefined && shown.thread === thread ? shown.turns : []
+  },
+  leave: (panel: string, thread: string): void => {
+    if (panels.get(panel)?.thread === thread) panels.delete(panel)
+  },
   /** Publishes what that panel's rail counts now. */
-  publish: ({ thread, turns }: { readonly thread: string; readonly turns: ReadonlyArray<TurnRef> }): void => {
-    byThread.set(thread, turns)
+  publish: ({ thread, turns, panel }: { readonly panel: string; readonly thread: string; readonly turns: ReadonlyArray<TurnRef> }): void => {
+    panels.set(panel, { thread, turns })
   },
 }

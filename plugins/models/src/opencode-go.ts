@@ -1,5 +1,6 @@
 import { openAiCompatibleProvider } from './openai-compatible.ts'
 import { type CatalogEntry, dollarsPerMillion } from './provider.ts'
+import { notrecodeVersion } from '@notrecode/runtime-contracts/build-stamp'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /**
@@ -19,7 +20,11 @@ export const opencodeGoProvider = (options: { readonly catalog?: ReadonlyArray<C
   openAiCompatibleProvider({
     id: 'opencode-go',
     baseUrl: 'https://opencode.ai/inference/go/openai/v1',
-    headers: request => ({ 'x-opencode-session': request.cache?.key ?? untaggedSessionId }),
+    headers: request => ({
+      /** The program calling the gateway, as `name/version` only: the gateway asks third-party clients for it. */
+      'user-agent': `notrecode/${notrecodeVersion}`,
+      'x-opencode-session': request.cache?.key ?? untaggedSessionId,
+    }),
     reasoning: 'reasoning_effort',
     listModels: false,
     catalog: options.catalog ?? [{ name: 'deepseek-v4.1-flash', price: dollarsPerMillion(0.15, 0.6, 0.003), vision: true }],

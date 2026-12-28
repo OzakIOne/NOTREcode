@@ -476,7 +476,8 @@ export const WakeInput = Schema.Struct({
       'What to watch: `30m` / an ISO time (timer), a cron expression, a run id, a thread id, a process name, an event source, a command (poll, script), `owner/repo#12` (pr), a preset (webhook: github, linear, generic), a fleet bookmark or a commit id (landing).',
   }),
   event: Schema.optionalKey(Schema.String).annotate({
-    description: 'Narrows the source: a run state, an event type, a PR event (merged, closed, review, checks, comment), a GitHub/Linear event name.',
+    description:
+      'Narrows the source: a run state, an event type, a PR event (merged, closed, review, checks, comment), a GitHub/Linear event name. `checks` fires when the checks have finished, and stays quiet while the pull request has none.',
   }),
   match: Schema.optionalKey(Schema.String).annotate({
     description:

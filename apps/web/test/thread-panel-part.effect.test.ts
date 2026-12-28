@@ -10,7 +10,7 @@ import { KernelClient } from '../src/web/kernel-client.ts'
 import { showThread, ThreadPanelMessage, ThreadPanelModel, ThreadPanelPart } from '@notrecode/threads/web/thread-panel-part'
 import { RunControlMessage } from '@notrecode/runs/web/run-control-part'
 import { messagesWatch, ThreadNotFound } from '@notrecode/threads/contracts'
-import { ThreadViewMessage } from '@notrecode/threads/web/thread-view-part'
+import { openThread, ThreadViewMessage, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 import type { SceneFixtureEntry } from '@notrecode/web-testing/scenes/contracts'
 import { Drafts } from '@notrecode/threads/web/draft-store'
 import { StripFold } from '@notrecode/web-plugin/strip-fold'
@@ -53,6 +53,18 @@ const hostWith = (name: string, seed: (model: ThreadPanelModel) => ThreadPanelMo
               .attr('id', 'show-other')
               .on('click', HostMessage.Showed({ threadId: 't2', title: 'Other' }))
               .children('Other'),
+            h.button
+              .attr('id', 'discard-pages')
+              .attr('data-limit', String(model.threadView.recentThreads))
+              .on(
+                'click',
+                HostMessage.Panel({
+                  message: ThreadPanelMessage.GotThreadViewMessage({
+                    message: ThreadViewPart.preferencesOf({ recentThreads: 0, toolCalls: undefined, busyEnter: undefined, fontSize: undefined }),
+                  }),
+                }),
+              )
+              .children('Discard previous pages'),
             // What `page.thread.status` and its key send.
             h.button
               .attr('id', 'toggle-status')
@@ -253,6 +265,59 @@ const mountWith = (host: typeof FailedHost, scene: string, fixtures: ReadonlyArr
   })
 
 describe('the thread panel part drawn by an Effect UI host', () => {
+  const dot = { name: 'dot.txt', mediaType: 'text/plain', size: 1, dataUrl: 'data:text/plain;base64,Lg==' }
+  const row = {
+    id: 'm1',
+    thread: 't1',
+    seq: 1,
+    parts: [{ _tag: 'Text' as const, text: 'Selected words' }],
+    author: { id: 'local', kind: 'human' as const, installation: null },
+    onBehalfOf: null,
+    correlationId: 'c1',
+    at: 0,
+  }
+  const returnToDraft = (id: string) => {
+    const start = { ...openThread(ThreadViewPart.init().model, id, id, undefined), messages: [{ ...row, thread: id }], recentThreads: 0, pending: [dot] }
+    const edited = ThreadViewPart.update(start, ThreadViewMessage.UpdatedDraft({ value: 'unsent' })).model
+    const away = openThread(edited, 'away', 'away', undefined)
+    assert.deepStrictEqual(away.recent, [])
+    return openThread(away, id, id, undefined)
+  }
+
+  it('keeps unsent words when the page is evicted', () => {
+    assert.strictEqual(returnToDraft('evicted-words').draft, 'unsent')
+  })
+
+  it('keeps attached bytes when the page is evicted', () => {
+    assert.deepStrictEqual(returnToDraft('evicted-files').pending, [dot])
+  })
+
+  it.effect('keeps the active text selection while discarding previous pages', () =>
+    Effect.gen(function* () {
+      const host = hostWith('SelectionHost', model => ({
+        ...model,
+        threadView: {
+          ...model.threadView,
+          messages: [row],
+          recent: [{ threadId: 'old', messages: [{ ...row, thread: 'old' }], earlier: null, later: null, thumbs: {} }],
+        },
+      }))
+      const element = yield* mountWith(host, 'thread-panel-selection')
+      const message = yield* appeared(element, '#messages [data-message-id]')
+      const selection = document.getSelection()
+      assert.isNotNull(selection)
+      selection.selectAllChildren(message)
+      const words = selection.toString()
+      assert.include(words, 'Selected words')
+      const discard = yield* appeared(element, '#discard-pages')
+      assert.instanceOf(discard, HTMLElement)
+      discard.click()
+      yield* appeared(element, '#discard-pages[data-limit="0"]')
+      assert.strictEqual(selection.toString(), words)
+      selection.removeAllRanges()
+    }).pipe(Effect.scoped),
+  )
+
   // Owner 2026-12-11: replaying a thread still showed its live failure and Retry at every point of the history.
   it.effect("a replay draws the thread at the scrubbed point, without the run's live failure card", () =>
     Effect.gen(function* () {

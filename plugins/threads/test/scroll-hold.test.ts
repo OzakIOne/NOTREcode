@@ -83,6 +83,31 @@ describe('the scroll hold', () => {
     assert.isFalse(landed.model.due.earlier)
   })
 
+  it('lands an earlier page asked at rest and answered while the scroll moves when the scroll rests', () => {
+    const model = opened()
+    const asked = send(model, ThreadViewMessage.ShowedEarlier())
+    assert.deepStrictEqual(reads(asked), ['LoadEarlier'])
+    scrollMotion.hold()
+    const answer = ThreadViewMessage.ReceivedEarlier({ threadId: 't1', opened: model.opened, cursor: 321, messages: range(241, 320), next: 241 })
+    const held = send(asked.model, answer)
+    assert.strictEqual(held.model.messages.length, timelinePage, 'the answer joins nothing while the scroll moves')
+    assert.deepStrictEqual(
+      held.model.kept.earlier?.messages.map(item => item.seq),
+      range(241, 320).map(item => item.seq),
+    )
+    assert.isTrue(held.model.due.earlier)
+
+    rests()
+    const landed = send(held.model, ThreadViewMessage.ScrollRested())
+    assert.deepStrictEqual(
+      seqs(landed.model),
+      range(241, 400).map(item => item.seq),
+      'the kept page joins when the scroll rests',
+    )
+    assert.isNull(landed.model.kept.earlier)
+    assert.strictEqual(landed.model.earlier, 241)
+  })
+
   it('widens the loaded rows only at rest, in one step', () => {
     const model = { ...opened(range(1, 80)), shown: 40 }
     assert.strictEqual(drawn(model), 80)
@@ -123,6 +148,28 @@ describe('the scroll hold', () => {
     assert.strictEqual(landed.model.shown, 160)
     assert.isNull(landed.model.kept.later)
     assert.isFalse(landed.model.due.later)
+  })
+
+  it('lands a later page asked at rest and answered while the scroll moves when the scroll rests', () => {
+    const stopped: ThreadViewModel = { ...opened(range(1, 80)), later: 80, latest: 400, trimmed: true }
+    const asked = send(stopped, ThreadViewMessage.ShowedLater())
+    assert.deepStrictEqual(reads(asked), ['LoadLater'])
+    scrollMotion.hold()
+    const answer = ThreadViewMessage.ReceivedLater({ threadId: 't1', opened: stopped.opened, cursor: 80, messages: range(81, 160), next: 160 })
+    const held = send(asked.model, answer)
+    assert.strictEqual(held.model.messages.length, 80, 'the answer joins nothing while the scroll moves')
+    assert.strictEqual(held.model.kept.later?.at, 80)
+    assert.isTrue(held.model.due.later)
+
+    rests()
+    const landed = send(held.model, ThreadViewMessage.ScrollRested())
+    assert.deepStrictEqual(
+      seqs(landed.model),
+      range(1, 160).map(item => item.seq),
+      'the kept page joins when the scroll rests',
+    )
+    assert.strictEqual(landed.model.later, 160)
+    assert.isNull(landed.model.kept.later)
   })
 
   it('lets an empty page advance its cursor at rest and joins nothing', () => {

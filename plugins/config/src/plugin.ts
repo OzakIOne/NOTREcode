@@ -4,6 +4,7 @@ import { isLoaded, KernelHandle, type KernelHandleShape } from '@notrecode/kerne
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { processState } from '@notrecode/kernel/process-state'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
+import { SettingsRehearsal } from '@notrecode/runtime-contracts/settings-rehearsal'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { type BuiltinPlugin, Secrets } from '@notrecode/runtime'
@@ -267,6 +268,14 @@ export const configPlugin = (options: ConfigPluginOptions) =>
             ),
         }),
         // A write answers with the whole setting before and after, so it narrows as a read does (PR #82 review 2, point 4).
+        contribute(configSet).admit({
+          name: 'person-settings',
+          guard: input =>
+            SettingsRehearsal.verdict(
+              Option.some(store),
+              Effect.flatMap(settingsOf, each => each.set(input)),
+            ),
+        }),
         contribute(configSet).impl({
           name: 'store',
           run: input =>
@@ -275,12 +284,28 @@ export const configPlugin = (options: ConfigPluginOptions) =>
               PersonalFields.setResult,
             ),
         }),
+        contribute(configUnset).admit({
+          name: 'person-settings',
+          guard: input =>
+            SettingsRehearsal.verdict(
+              Option.some(store),
+              Effect.flatMap(settingsOf, each => each.unset(input)),
+            ),
+        }),
         contribute(configUnset).impl({
           name: 'store',
           run: input =>
             viewed(
               Effect.flatMap(settingsOf, config => config.unset(input)),
               PersonalFields.setResult,
+            ),
+        }),
+        contribute(configUndo).admit({
+          name: 'person-settings',
+          guard: input =>
+            SettingsRehearsal.verdict(
+              Option.some(store),
+              Effect.flatMap(settingsOf, each => each.undo(input)),
             ),
         }),
         contribute(configUndo).impl({
@@ -292,6 +317,14 @@ export const configPlugin = (options: ConfigPluginOptions) =>
                 ...PersonalFields.putBack(answer, answer.undone, me),
                 undone: answer.undone === null ? null : PersonalFields.setResult(answer.undone, me),
               }),
+            ),
+        }),
+        contribute(configRevert).admit({
+          name: 'person-settings',
+          guard: input =>
+            SettingsRehearsal.verdict(
+              Option.some(store),
+              Effect.flatMap(settingsOf, each => each.revert(input)),
             ),
         }),
         contribute(configRevert).impl({
@@ -339,12 +372,24 @@ export const configPlugin = (options: ConfigPluginOptions) =>
               ),
             ),
         }),
+        contribute(configImport).admit({
+          name: 'person-settings',
+          guard: input => Effect.flatMap(settingsOf, config => config.mayImport(input)),
+        }),
         contribute(configImport).impl({
           name: 'store',
           run: input =>
             viewed(
               Effect.flatMap(settingsOf, config => config.import(input)),
               (answer, me) => ({ ...answer, changes: answer.changes.map(change => PersonalFields.importChange(change, me)) }),
+            ),
+        }),
+        contribute(configWrite).admit({
+          name: 'person-settings',
+          guard: input =>
+            SettingsRehearsal.verdict(
+              Option.some(store),
+              Effect.flatMap(settingsOf, each => each.write(input)),
             ),
         }),
         contribute(configWrite).impl({
@@ -395,6 +440,14 @@ export const configPlugin = (options: ConfigPluginOptions) =>
               (answer, me) => ({ ...answer, rows: answer.rows.map(row => PersonalFields.profileDiff(row, me)) }),
             ),
         }),
+        contribute(profilesCreate).admit({
+          name: 'person-settings',
+          guard: input =>
+            SettingsRehearsal.verdict(
+              Option.some(store),
+              Effect.flatMap(profiles, each => each.create(input)),
+            ),
+        }),
         contribute(profilesCreate).impl({
           name: 'store',
           run: input =>
@@ -413,6 +466,14 @@ export const configPlugin = (options: ConfigPluginOptions) =>
               ),
             ),
         }),
+        contribute(profilesImport).admit({
+          name: 'person-settings',
+          guard: input =>
+            SettingsRehearsal.verdict(
+              Option.some(store),
+              Effect.flatMap(profiles, each => each.import(input)),
+            ),
+        }),
         contribute(profilesImport).impl({
           name: 'store',
           run: input =>
@@ -423,6 +484,14 @@ export const configPlugin = (options: ConfigPluginOptions) =>
         }),
         contribute(profilesRemove).impl({ name: 'store', run: input => Effect.flatMap(profiles, each => each.remove(input)) }),
         // The edited profile comes back whole, so it narrows as `profiles.get` does (PR #82 review 2, point 4).
+        contribute(profilesUpdate).admit({
+          name: 'person-settings',
+          guard: input =>
+            SettingsRehearsal.verdict(
+              Option.some(store),
+              Effect.flatMap(profiles, each => each.update(input)),
+            ),
+        }),
         contribute(profilesUpdate).impl({
           name: 'store',
           run: input =>

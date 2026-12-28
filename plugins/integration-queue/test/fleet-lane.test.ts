@@ -86,7 +86,7 @@ const fixture = Effect.gen(function* () {
       '#!/usr/bin/env bash',
       `export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t; cd '${lander}'`,
       `case $(cat '${root}/scenario') in`,
-      `  held) : >'${root}/started'; while [ ! -f '${root}/release' ]; do sleep 0.1; done ;;`,
+      `  held) : >'${root}/started'; while [ ! -f '${root}/release' ] && [ -d '${root}' ]; do sleep 0.1; done ;;`,
       'esac',
       `echo "$LAND_HANDBACK $LAND_HANDBACK_ABOVE" >'${root}'/handback-$1`,
       'git checkout -qB _lander main && date +%s%N >"f-$1" && git add -A && git commit -qm "$1" && sha=$(git rev-parse HEAD)',

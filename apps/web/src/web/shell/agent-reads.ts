@@ -115,8 +115,14 @@ const views: AgentReads = {
     remove: (client, input) =>
       Effect.flatMap(queueContracts(), queue =>
         Effect.map(client.invoke(queue.agentQueueRemove, input), answer => ({
-          removed: answer.removed === null ? null : queued(answer.removed),
-          place: answer.place,
+          ...answer,
+          removed:
+            answer.removed === null
+              ? null
+              : {
+                  text: answer.removed.text,
+                  attachments: answer.removed.attachments.filter(part => part._tag === 'AttachmentRef' || part._tag === 'Extension'),
+                },
         })),
       ),
     send: (client, input) => Effect.flatMap(queueContracts(), queue => client.invoke(queue.agentQueueSend, input)),

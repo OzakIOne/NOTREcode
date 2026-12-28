@@ -4,6 +4,12 @@ import { Arriving, Pending } from '@notrecode/threads/web/attachments'
 import { DraftCaret, DraftEdit } from '@notrecode/threads/web/image-draft'
 
 /**
+ * Whether the message box offers the things the words of a draft name (`web.draftNames`): `auto` asks by itself, `press`
+ * only when the person presses to ask, `off` reads no list of names at all.
+ */
+export const DraftNames = Schema.Literals(['auto', 'press', 'off'])
+
+/**
  * What the thread view tells its composer (`composer-component.ts`) on every draw: the thread view keeps the draft, the
  * files and the run, because the page's commands (`page.composer.type`, `page.composer.send`) and its readback act on
  * that Model, while the composer owns the typing and the keys.
@@ -41,6 +47,10 @@ export const ComposerFacts = Schema.Struct({
   arriving: Schema.Array(Arriving),
   /** What Enter does while a turn runs (`web.busyEnter`): queue the draft, or steer the turn. */
   busyEnter: Schema.Literals(['queue', 'steer']),
+  /** Whether the message box offers what the draft names (`web.draftNames`), and whether it asks by itself. */
+  draftNames: DraftNames,
+  draftProject: Schema.optionalKey(Schema.String),
+  draftHost: Schema.optionalKey(Schema.String),
   /** How many queued messages Send now sends from the empty field; 0 when that is not several of them. */
   sendsQueued: Schema.Number,
 })
@@ -64,6 +74,7 @@ const emptyFacts: ComposerFacts = {
   preparing: 0,
   arriving: [],
   busyEnter: 'queue',
+  draftNames: 'off',
   sendsQueued: 0,
 }
 
@@ -86,6 +97,9 @@ const sameOtherFacts = (left: ComposerFacts, right: ComposerFacts): boolean =>
   left.preparing === right.preparing &&
   left.arriving === right.arriving &&
   left.busyEnter === right.busyEnter &&
+  left.draftNames === right.draftNames &&
+  left.draftProject === right.draftProject &&
+  left.draftHost === right.draftHost &&
   left.sendsQueued === right.sendsQueued
 
 const sameFacts = (left: ComposerFacts, right: ComposerFacts): boolean => left.draft === right.draft && sameOtherFacts(left, right)

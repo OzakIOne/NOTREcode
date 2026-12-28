@@ -278,6 +278,7 @@ export class ArtifactUnderReview extends Schema.TaggedError<ArtifactUnderReview>
 export const artifactsRemove = defineOperation({
   id: 'artifacts.remove',
   kind: 'mutation',
+  asksAs: 'deletes a file for good',
   description:
     'Delete one artifact and its bytes; messages that point at it then show it as missing. Refused while a visual review waiting for an answer shows it. Cannot be undone: requires `confirm: true` and runs only when the user asked.',
   input: Schema.Struct({ id: ArtifactAddress, confirm: Schema.Literal(true) }),
@@ -288,6 +289,7 @@ export const artifactsRemove = defineOperation({
 export const artifactsPrune = defineOperation({
   id: 'artifacts.prune',
   kind: 'mutation',
+  asksAs: 'deletes files for good',
   description:
     'Delete every unpinned artifact past its expiry (message attachments are pinned and stay, and so does every picture, recording, page, report, patch and data file: delete one with artifacts.remove). Also runs when the plugin starts. Cannot be undone: requires `confirm: true` and runs only when the user asked.',
   input: Schema.Struct({ confirm: Schema.Literal(true) }),
@@ -366,7 +368,7 @@ export const MediaItem = Schema.Struct({
   threadTitle: Schema.String,
   messageId: Schema.String,
   seq: Schema.Int,
-  /** The turn the message belongs to: the number of person messages up to it, from 1 (0 before the first). */
+  /** The turn the message belongs to: the number of person messages up to it, from 1 (0 before the first or while earlier messages remain unread). */
   turn: Schema.Int,
   at: Millis,
   sender: Schema.Struct({ id: Schema.String, kind: Schema.String }),
@@ -394,11 +396,7 @@ export const MediaInput = Schema.Struct({
   limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2000 }))).annotate({
     description: 'How many items one page holds. Default 500.',
   }),
-  cursor: Schema.optionalKey(Schema.String).annotate({ description: 'The `next` of the previous page; omit for the newest page.' }),
-  partial: Schema.optionalKey(Schema.Boolean).annotate({
-    description:
-      'Answer after about a second with what is found so far, when messages are still to be read: `readSoFar` is then set, and the same call reads on. Default: one thread is read to its end first.',
-  }),
+  cursor: Schema.optionalKey(Schema.String).annotate({ description: 'Continue with `next` even after an empty page. Omit for the newest page.' }),
 })
 export type MediaInput = typeof MediaInput.Type
 
@@ -415,10 +413,6 @@ export const artifactsMedia = defineOperation({
     next: Schema.NullOr(Schema.String),
     /** How many threads were read: every thread the caller may read, up to the bound, or the one asked for. */
     threads: Schema.Int,
-    readSoFar: Schema.optionalKey(Schema.Int).annotate({
-      description:
-        'Set while messages are still to be read, so items may be missing: how many were read so far. The same call reads on. Absent once all are read.',
-    }),
   }),
   error: Schema.Union([ThreadNotFound, ThreadsStorageFailure, ThreadsInvalidCursor, ArtifactStorageFailure]),
 })

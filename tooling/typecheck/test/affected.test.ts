@@ -94,22 +94,39 @@ const tree = (directories: ReadonlyArray<string>) =>
   })
 
 describe('include directories', () => {
-  it.effect('expands `*` segments from disk and keeps only directories', () =>
+  it.effect('expands `*` segments from disk, to directories and to files', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const root = yield* tree(['plugins/a/src', 'plugins/b/src', 'plugins/a/test', 'deploy'])
       yield* fs.writeFileString(path.join(root, 'deploy/main.ts'), 'export const x = 1\n')
       const found = yield* expandInclude({ root, include: ['plugins/*/src', 'plugins/a/test', 'deploy/*.ts', 'missing/*/src'] })
-      assert.deepStrictEqual(found.map(entry => entry.directory).toSorted(), ['plugins/a/src', 'plugins/a/test', 'plugins/b/src'])
+      assert.deepStrictEqual(found.map(entry => entry.directory).toSorted(), ['deploy/main.ts', 'plugins/a/src', 'plugins/a/test', 'plugins/b/src'])
       assert.deepStrictEqual(
         found.map(entry => entry.entry),
-        ['plugins/*/src', 'plugins/*/src', 'plugins/a/test'],
+        ['plugins/*/src', 'plugins/*/src', 'plugins/a/test', 'deploy/*.ts'],
       )
     }).pipe(Effect.provide(NodeServices.layer)),
   )
 
-  it.effect('answers nothing for a tree where no entry selects a directory', () =>
+  it.effect('reads the files at the root of an affected package, as the whole run does, and of no other', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const root = yield* tree(['apps/cli/src', 'apps/web/src', 'deploy'])
+      for (const file of ['apps/cli/build.ts', 'apps/cli/notes.md', 'apps/web/build.ts', 'deploy/main.ts']) yield* fs.writeFileString(path.join(root, file), '')
+      const found = yield* expandInclude({ root, include: ['apps/*/src', 'apps/*/*.ts', 'deploy/*.ts'] })
+      const planned = plan({
+        changed: ['apps/cli/build.ts'],
+        packages: ['cli', 'web', 'docs'].map(name => ({ name, directory: `apps/${name}`, dependencies: [] })),
+        include: found,
+      })
+      assert.strictEqual(planned.mode, 'affected')
+      assert.deepStrictEqual(planned.include, ['apps/cli/build.ts', 'apps/cli/src'])
+    }).pipe(Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('answers nothing for a tree where no entry selects anything', () =>
     Effect.gen(function* () {
       const root = yield* tree([])
       assert.deepStrictEqual(yield* expandInclude({ root, include: ['plugins/*/src', 'vitest.config.ts'] }), [])

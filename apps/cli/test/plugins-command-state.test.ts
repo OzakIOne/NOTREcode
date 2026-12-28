@@ -330,3 +330,42 @@ describe('a built-in plugin that is off', () => {
     120_000,
   )
 })
+
+describe('switches for commands', () => {
+  for (const [id, args] of [
+    ['acp', ['acp']],
+    ['cli-chat', ['chat', 'hello']],
+    ['cli-headless', ['-p', 'hello']],
+    ['threads', ['threads', 'list']],
+  ] as const)
+    live(
+      `turns off ${id} without losing status and names the way back`,
+      () =>
+        Effect.gen(function* () {
+          const dirs = yield* scratch
+          const fs = yield* FileSystem.FileSystem
+          yield* fs.writeFileString(`${dirs.home}/config.json`, JSON.stringify({ plugins: { builtin: { [id]: { enabled: false } } } }))
+          const status = yield* notre(dirs, ['status', '--json'])
+          assert.isTrue(status.success, status.failure?.message)
+          const refused = yield* notre(dirs, args)
+          assert.include(refused.failure?.hint ?? '', `notre plugins enable ${id}`)
+          const back = yield* notre(dirs, ['plugins', 'enable', id])
+          assert.isTrue(back.success, back.failure?.message)
+        }),
+      30_000,
+    )
+
+  live(
+    'a misspelled switch cannot block status or become a plugin',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const fs = yield* FileSystem.FileSystem
+        yield* fs.writeFileString(`${dirs.home}/config.json`, JSON.stringify({ plugins: { builtin: { typoentry: { enabled: false } } } }))
+        const status = yield* notre(dirs, ['status', '--json'])
+        assert.isTrue(status.success, status.failure?.message)
+        assert.isFalse((yield* notre(dirs, ['plugins', 'enable', 'typoentry'])).success)
+      }),
+    30_000,
+  )
+})

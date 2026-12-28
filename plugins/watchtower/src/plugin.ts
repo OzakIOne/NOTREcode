@@ -13,7 +13,6 @@ import { SqlClient } from 'effect/sql'
 import { catalog } from './catalog.ts'
 import {
   type FeatureMap,
-  ReportWriteFailed,
   type ScanResult,
   type Signal,
   type Source,
@@ -37,6 +36,7 @@ import { defaultSources, defaultSummaryModel, WatchtowerOptions } from './option
 import { expandHome, readSource } from './read-source.ts'
 import { Comparison } from './render.ts'
 import { makeStore, migrations, type Snapshot } from './store.ts'
+import { makeReportWriter } from './write-report.ts'
 import { watchtowerPanel, watchtowerStatus } from './ui-metadata.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
@@ -65,6 +65,7 @@ export const watchtowerPlugin = (options: WatchtowerOptions = {}) =>
       const sql = yield* SqlClient.SqlClient
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
+      const writeReport = yield* makeReportWriter
       const http = yield* Effect.serviceOption(HttpClient.HttpClient)
       yield* migrate({ plugin: 'watchtower', migrations })
       const store = makeStore(sql)
@@ -202,24 +203,7 @@ export const watchtowerPlugin = (options: WatchtowerOptions = {}) =>
           const snapshots = yield* store.latestSnapshots()
           const markdown = Comparison.renderReport({ map, snapshots })
           const id = `report-${map.at.toString(36)}-${WallClock.randomId().slice(0, 8)}`
-          const written =
-            input.writeTo === undefined
-              ? null
-              : yield* Effect.gen(function* () {
-                  const target = path.resolve(expandHome(input.writeTo ?? '', userHome, path))
-                  yield* fs.writeFileString(target, markdown)
-
-                  return target
-                }).pipe(
-                  Effect.mapError(
-                    error =>
-                      new ReportWriteFailed({
-                        path: input.writeTo ?? '',
-                        message: error.message,
-                        hint: 'check that the directory exists and is writable, or call watchtower.report without writeTo and save the returned markdown',
-                      }),
-                  ),
-                )
+          const written = input.writeTo === undefined ? null : yield* writeReport(input.writeTo, markdown)
           yield* store.saveReport({ id, at: map.at, scanId: map.scanId, featuremap: map, markdown })
           yield* changed('report', map.at)
 

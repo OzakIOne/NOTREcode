@@ -1,12 +1,45 @@
 import { assert, describe, it } from '@effect/vitest'
+import { contribute } from '@notrecode/kernel/contribution'
 import { withInvocation } from '@notrecode/kernel/invocation'
+import { definePlugin } from '@notrecode/kernel/plugin'
 import { human } from '@notrecode/kernel-test/invocation'
 import { statementPlans } from '@notrecode/storage/testing'
 import { messagesList, threadsArchive, threadsPurge } from '@notrecode/threads/contracts'
 import { threadsArchiveMessages } from '@notrecode/threads/contracts/message-archive'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
-import { type Amounts, amounts, database, installation, noon, normal, nothing, plus, restored, second } from './claude-calls.ts'
+import { type Amounts, amounts, database, installation, installationWith, noon, normal, nothing, plus, restored, second } from './claude-calls.ts'
+
+/** Makes every `messages.list` call take `ms` of the test clock. */
+const slowMarkerPages = (ms: number) =>
+  definePlugin({
+    id: 'slow-marker-pages',
+    version: '1.0.0',
+    setup: Effect.succeed([
+      contribute(messagesList).around({
+        name: 'slow',
+        wrap: next => input => Effect.tap(next(input), () => TestClock.adjust(ms)),
+      }),
+    ]),
+  })
+
+/** Records what every `messages.list` call asked for. */
+const recordedPages = (reads: Array<{ readonly limit: number | undefined; readonly cursor: number | undefined }>) =>
+  definePlugin({
+    id: 'recorded-pages',
+    version: '1.0.0',
+    setup: Effect.succeed([
+      contribute(messagesList).around({
+        name: 'recorded-pages',
+        wrap: next => input =>
+          Effect.tap(next(input), () =>
+            Effect.sync(() => {
+              reads.push({ limit: input.limit, cursor: input.cursor })
+            }),
+          ),
+      }),
+    ]),
+  })
 
 describe('usage.check', () => {
   it.effect('proves a restored total by the marker it moved, whatever its speed, and leaves fast right calls alone', () =>
@@ -133,6 +166,54 @@ describe('usage.check', () => {
         (yield* check()).wrong.map(({ certainty }) => certainty),
         ['unclear'],
       )
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('names the step and its database share when a step holds the server too long', () =>
+    Effect.gen(function* () {
+      const { marker, call, check } = yield* installationWith([slowMarkerPages(201)])
+      yield* marker({ at: noon, run: 'r1', total: nothing })
+      yield* call({ at: noon + 5, run: 'r1', spent: normal })
+
+      const stopped = yield* Effect.flip(check())
+      assert.include(stopped.message, 'reading a page of session markers held the server 201 ms')
+      assert.match(stopped.message, /, \d+ ms of it in the database, longer than the 200 ms allowed$/u)
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('reads a thread of markers in pages of 25 and finds the calls those on later pages prove', () =>
+    Effect.gen(function* () {
+      const reads: Array<{ readonly limit: number | undefined; readonly cursor: number | undefined }> = []
+      const { marker, call, check } = yield* installationWith([recordedPages(reads)])
+      const markerAt = (index: number) => noon + index * 30 * second
+      for (let index = 0; index < 60; index += 1)
+        yield* marker({
+          at: markerAt(index),
+          run: `r${index}`,
+          total: index < 5 ? nothing : index < 55 ? restored : plus(restored, restored),
+        })
+      // A right call first, so the session is known to report each turn alone.
+      yield* call({ at: markerAt(0) + 5, run: 'r0', spent: normal })
+      yield* call({ at: markerAt(5) + 5, run: 'r5', spent: restored })
+      yield* call({ at: markerAt(55) + 5, run: 'r55', spent: restored })
+      reads.length = 0
+
+      const { wrong } = yield* check()
+      assert.deepStrictEqual(
+        wrong.map(({ at, fault, certainty, should }) => ({ after: (at - noon) / second, fault, certainty, should })),
+        [
+          { after: 150.005, fault: 'resumed-total', certainty: 'proven', should: nothing },
+          { after: 1650.005, fault: 'resumed-total', certainty: 'proven', should: nothing },
+        ],
+      )
+      assert.deepStrictEqual(
+        reads.map(({ limit }) => limit),
+        [25, 25, 25],
+        'three pages of 25 markers',
+      )
+      assert.isUndefined(reads[0]?.cursor, 'the first page starts at the thread start')
+      assert.isDefined(reads[1]?.cursor)
+      assert.isDefined(reads[2]?.cursor)
     }).pipe(Effect.provide(database)),
   )
 

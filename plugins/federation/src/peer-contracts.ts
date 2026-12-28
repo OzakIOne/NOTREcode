@@ -38,6 +38,7 @@ export const allowPeerOperations = (options: { readonly name: string; readonly e
 export const peersCall = defineOperation({
   id: 'peers.call',
   kind: 'mutation',
+  asksAs: 'calls another installation',
   description:
     'Calls a peer operation on the installation hosting `resource`, signed as the calling participant with the capability it holds there. Input and output are the JSON forms; outgoing input passes the redaction rules. Runs only when the user asked or a plugin acts for them.',
   input: Schema.Struct({ resource: ResourceId, operation: Schema.NonEmptyString, input: Schema.Json }),

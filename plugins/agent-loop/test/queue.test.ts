@@ -11,7 +11,7 @@ import { type Message, MessagePart, messagesList, messagesSend, messagesWatch, t
 import { Deferred, Effect, Fiber, Option, Ref, Result, Schedule, Schema, type Scope, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { agentInterrupt, agentRun, agentSteer } from '../src/index.ts'
-import { deliveryUncertain } from '../src/contracts.ts'
+import { deliveryUncertain } from '../src/delivery-uncertain.ts'
 import { DraftDocuments } from '@notrecode/drafts/document'
 import { draftsOpen } from '@notrecode/drafts/contracts'
 import { agentQueueAdd, agentQueueFind, agentQueueList, agentQueueMove, agentQueueRemove, agentQueueSend, agentQueueTransfer } from '../src/queue-contracts.ts'
@@ -743,8 +743,8 @@ describe('the message queue', () => {
     }),
   )
 
-  // A queued message whose saved agent was deleted since still runs, on the CLI alone, with no profile.
-  live('a queued message whose saved agent was deleted still runs, with no profile', () =>
+  // A queued message whose saved agent was deleted since carries no profile: the runtime decides what that means.
+  live('a queued message whose saved agent was deleted passes no profile, leaving the decision to the runtime', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
       const gates = { reached: yield* Deferred.make<void>(), release: yield* Deferred.make<void>(), followed: yield* Deferred.make<void>() }

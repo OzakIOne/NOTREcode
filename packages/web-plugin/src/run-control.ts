@@ -19,6 +19,8 @@ const RunApprovalRequest = Schema.Struct({
   cwd: Schema.NullOr(Schema.String),
   /** The AI account the run spends, when known (`notre accounts list`). */
   account: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** The other calls of the step this answer decides too, by their ids in the thread. */
+  alike: Schema.optionalKey(Schema.Array(Schema.String)),
   digest: Schema.String,
   /** An approval covers this one call: the card offers no "Allow for this thread". */
   once: Schema.optionalKey(Schema.Literal(true)),
@@ -130,6 +132,8 @@ export const RunControlFacts = Schema.Struct({
   decided: Decided,
   /** The call the run is parked on, read from the thread view; absent until its event arrives. */
   call: Schema.NullOr(RunControlCall),
+  /** The other calls the same answer decides, as the thread view holds them; `null` for one it has not read. */
+  alike: Schema.optionalKey(Schema.Array(Schema.NullOr(RunControlCall))),
   answering: Schema.Boolean,
   error: Schema.String,
   /** The person holds the thread's `approve` right (`thread-rights.ts`): false draws the parked call waiting, no answers. */

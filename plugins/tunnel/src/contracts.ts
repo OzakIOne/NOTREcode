@@ -47,6 +47,7 @@ export const tunnelStatus = defineOperation({
 export const tunnelStart = defineOperation({
   id: 'tunnel.start',
   kind: 'mutation',
+  asksAs: 'makes the server reachable from the internet',
   exposure: ['admin'],
   description:
     'Make this `notre serve` reachable from the internet at a public https URL, until tunnel.stop or until `notre serve` stops: Tailscale Funnel when this machine is on a tailnet, else a cloudflared quick tunnel. Everyone arriving through it must sign in or hold an invitation; it never grants the owner’s access. Already running answers the same URL. Must run inside `notre serve` (`--remote` from the CLI). Runs only when the user asked.',

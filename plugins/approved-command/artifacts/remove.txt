@@ -1,0 +1,3 @@
+$ notre approved-command remove --machine box
+Nothing was changed. Run `notre approved-command remove --machine box --yes` to remove: the setting for box.
+on box: sudo /usr/local/libexec/notrecode-approved-command-remove

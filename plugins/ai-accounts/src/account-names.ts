@@ -1,4 +1,6 @@
 import type { AccountKind } from './contracts.ts'
+import { defaultAgents } from './default-agents.ts'
+import { providerLabels as productLabels } from './version-contract.ts'
 
 /**
  * The names a person reads an account by. A stored `displayName` is what the person, DSH or an adoption gave; a profile
@@ -74,4 +76,14 @@ export class AccountNames {
   static readonly readable = readable
   /** Whether a stored name is a sentence about the account rather than its name (`claude-a` is built from the latter). */
   static readonly describes = describes
+}
+
+/**
+ * The product name a CLI runtime is shown by (`Claude Code`, `Mistral Vibe`): its own name when it has one, else the
+ * product its kind names (`harnessName` in the agent editor and the title model setting both read this).
+ */
+export const runtimeProductName = (id: string, named?: string): string => {
+  if (named !== undefined) return named
+  const kind = Object.entries(defaultAgents).find(([agent]) => agent === id)?.[1] ?? id
+  return Object.entries(productLabels).find(([provider]) => provider === kind)?.[1] ?? id
 }

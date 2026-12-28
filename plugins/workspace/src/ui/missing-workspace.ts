@@ -26,6 +26,12 @@ export const Message = UiSchema.TaggedEnum({
   Failed: { message: Schema.String },
 })
 
+/** What one status read says: `none` (no recorded workspace), and the folder that is gone, when one is. */
+interface Checked {
+  readonly none: boolean
+  readonly missing: string | null
+}
+
 /** The missing folder, or `null`: a thread with a working folder, or none of its own, draws nothing. */
 export class Check extends Command.Service<Check>()('missing-workspace/Check', { args: {}, success: Message, mode: 'switch' }) {
   static readonly layer = this.toLayer(
@@ -37,16 +43,19 @@ export class Check extends Command.Service<Check>()('missing-workspace/Check', {
         threadId === ''
           ? Effect.succeed(Message.Checked({ missing: null }))
           : Effect.gen(function* () {
-              const missing = yield* client.invoke(workspacesStatus, { thread: threadId }).pipe(
-                Effect.as<string | null>(null),
-                Effect.catchTag('WorkspaceMissingDirectory', error => Effect.succeed(error.path)),
-                Effect.orElseSucceed(() => null),
+              const checked = yield* client.invoke(workspacesStatus, { thread: threadId }).pipe(
+                Effect.map((): Checked => ({ none: false, missing: null })),
+                Effect.catchTag('WorkspaceMissingDirectory', error => Effect.succeed({ none: false, missing: error.path })),
+                Effect.catchTag('WorkspaceNotFound', () => Effect.succeed({ none: true, missing: null })),
+                Effect.orElseSucceed(() => ({ none: false, missing: null })),
               )
+              // A thread with no recorded workspace has no base to inspect either.
+              if (checked.none) return Message.Checked({ missing: checked.missing })
               const base = yield* client
                 .invoke(workspacesBase, { thread: threadId })
                 .pipe(Effect.catch(() => Effect.succeed<WorkspaceBase | undefined>(undefined)))
 
-              return base === undefined ? Message.Checked({ missing }) : Message.Checked({ missing, base })
+              return base === undefined ? Message.Checked({ missing: checked.missing }) : Message.Checked({ missing: checked.missing, base })
             })
     }),
   )

@@ -19,11 +19,13 @@ import { copyText } from '@notrecode/web-plugin/clipboard'
 import { toasts } from '@notrecode/web-plugin/toast'
 import { providerIcon } from '@notrecode/web-plugin/provider-icon'
 import { stackBanner, stackCard, stackIcons, stackRow } from '@notrecode/web-plugin/stack-card'
+import { groupHeading, groupHeadingToggle } from '@notrecode/web-plugin/group-heading'
 import { StripFold, type StripPlace } from '@notrecode/web-plugin/strip-fold'
 import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Clock, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from 'effect'
 import { delegationPageTurnChildren, delegationRunning, TurnChild } from '../contracts.ts'
 import { SubagentLabels } from './subagent-labels.ts'
+import { shownState } from './subagent-state.ts'
 import { threadChanges } from './thread-changes.ts'
 import { ThreadSubagentsSource } from './thread-subagents-source.ts'
 
@@ -84,6 +86,8 @@ export const TurnSubagentsMessage = UiSchema.TaggedEnum({
   Toggled: {},
   /** A press on the band's button in the jump row asked this row open (`StripFold.ask`). */
   Opened: {},
+  /** One state's group folded or unfolded: the person's press on its heading. */
+  ToggledGroup: { state: Schema.String },
   /** An opened running row's Stop subagent: asked first in the page dialog, stopping a child is a person's decision. */
   PressedStop: { id: Schema.String },
   ConfirmedStop: { id: Schema.String },
@@ -288,11 +292,10 @@ const stateOrder = ['failed', 'running', 'waiting', 'finished', 'redone'] as con
 type Shown = (typeof stateOrder)[number]
 
 /**
- * A failed row its coordinator delegated again reads as redone: the redo carries the task now, nothing here to decide. A
- * live one parked on something is waiting, never counted as running.
+ * A failed row its coordinator delegated again reads as redone: the redo carries the task now, nothing here to decide.
+ * Every other row reads as `shownState` says, the rule the card's tabs share.
  */
-const shownOf = (row: TurnChild): Shown =>
-  row.state === 'failed' && row.redoneBy !== undefined ? 'redone' : row.state === 'running' && row.waitingOn !== undefined ? 'waiting' : row.state
+const shownOf = (row: TurnChild): Shown => (row.state === 'failed' && row.redoneBy !== undefined ? 'redone' : shownState(row.state, row))
 
 /**
  * What a row is remembered by while the list reads again: a delegation's thread, since its `id` is its child's newest run
@@ -535,7 +538,12 @@ const styles = {
   // what scrolls (`status-place.ts`): a second box in it would be a scroll inside a scroll.
   scroller: css.class({ maxHeight: 'min(40dvh, 400px)', overflowY: 'auto' }),
   // Its headings stand over its own rows only: Status's title stays over them.
-  groups: css.class({ isolation: 'isolate' }),
+  groups: css.class({
+    isolation: 'isolate',
+    // The list's first heading keeps the line above it; every other one is separated by the heading before it, once
+    // (owner 2026-12-27: a folded group followed by another heading drew two hairlines on top of each other).
+    '& > li:first-child > h3': { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' },
+  }),
   // A group's quiet heading (Claude Code's agents list): the state in words, over the rows in it. It stays at the top of
   // what scrolls while its rows pass under it (Linear's grouped view), so it is opaque and draws its own line below.
   groupHeading: css.class({
@@ -546,9 +554,6 @@ const styles = {
     margin: 0,
     paddingInline: 1.5,
     paddingBlock: 0.5,
-    borderTopWidth: '1px',
-    borderTopStyle: 'solid',
-    borderTopColor: 'border',
     borderBottomWidth: '1px',
     borderBottomStyle: 'solid',
     borderBottomColor: 'border',
@@ -559,8 +564,6 @@ const styles = {
     fontWeight: 'medium',
     '&[data-state="failed"]': { color: 'danger-ink' },
   }),
-  // How many rows stand under the heading (Buildkite's build sidebar): beside the word, lighter than it.
-  groupCount: css.class({ color: 'fg-muted', fontWeight: 'normal', fontVariantNumeric: 'tabular-nums' }),
   // The heading's line stands for the first row's own, and a row reached from the keyboard stops under the heading.
   groupRows: css.class({
     '& > li:first-child > div:first-child': { borderTopWidth: 0 },
@@ -901,6 +904,8 @@ const Model = Schema.Struct({
   docked: Schema.Boolean,
   /** The list folded to its header, as `StripFold` remembers it: only a press on the header changes it. */
   folded: Schema.Boolean,
+  /** Each state's group, as the person left it on this thread: all open until a press folds one. */
+  groupFolds: Schema.Record(Schema.String, Schema.Boolean),
   /** The rows opened in place, by `childKey`, as `StripFold` keeps them for the list's next mount. */
   open: Schema.Array(Schema.String),
   /** The rows whose Stop was asked or pressed and has not answered. */
@@ -924,7 +929,13 @@ const placesOf = ({ panel, threadId: thread, runId: turn, docked }: Model): Read
  */
 const placed = (before: Model, model: Model): Model =>
   before.threadId === '' && model.threadId !== ''
-    ? { ...model, folded: !StripFold.mount('subagents', placesOf(model)), open: StripFold.openRows('subagents', placesOf(model)) }
+    ? {
+        ...model,
+        folded: !StripFold.mount('subagents', placesOf(model)),
+        open: StripFold.openRows('subagents', placesOf(model)),
+        // Every group starts open, as the list always drew it; only a press on a heading folds one.
+        groupFolds: Object.fromEntries(groupsOf(model.rows).map(group => [group.state, StripFold.mountGroup('subagents', placesOf(model), group.state, true)])),
+      }
     : model
 
 const glyphOf = Def.fragment((h, row: TurnChild) => {
@@ -1301,27 +1312,37 @@ const listView = Def.fragment((h, model: Model, listId: string) => {
     .attr('id', listId)
     .class(classes(list, styles.groups))
     .children(
-      ...groups.map(group =>
-        h.li
+      ...groups.map(group => {
+        const open = model.groupFolds[group.state] ?? true
+        // A folded group holding a failure says so in its count, and stays folded: a read never moves its rows.
+        const failed = !open && group.rows.some(row => shownOf(row) === 'failed' || nestedFailed(model.rows, row.id))
+        return h.li
           .key(group.state)
           .attr('data-part', 'group')
           .attr('data-state', group.state)
           .children(
-            h.p
-              .class(styles.groupHeading)
-              .attr('id', `${listId}-${group.state}`)
+            h.h3
+              .class(classes(groupHeading.head, styles.groupHeading))
               .attr('data-state', group.state)
               .children(
-                `${groupWord[group.state]} `,
-                h.span.class(styles.groupCount).attr('data-part', 'group-count').children(String(group.rows.length)),
-                headingNote(group),
+                groupHeadingToggle(h, {
+                  listId,
+                  group: group.state,
+                  label: groupWord[group.state],
+                  count: group.rows.length,
+                  open,
+                  failed,
+                  note: headingNote(group),
+                  onToggle: TurnSubagentsMessage.ToggledGroup({ state: group.state }),
+                }),
               ),
-            h.ul
-              .class(classes(styles.list, styles.groupRows))
-              .attr('aria-labelledby', `${listId}-${group.state}`)
-              .children(...group.rows.map(row => rowView(h, model, row, 'under-heading'))),
-          ),
-      ),
+            open &&
+              h.ul
+                .class(classes(styles.list, styles.groupRows))
+                .attr('aria-labelledby', `${listId}-${group.state}`)
+                .children(...group.rows.map(row => rowView(h, model, row, 'under-heading'))),
+          )
+      }),
     )
 })
 
@@ -1337,6 +1358,7 @@ export const TurnSubagentsNoDeps = Def.make({
       panel: '',
       docked: false,
       folded: true,
+      groupFolds: {},
       open: [],
       stopping: [],
       retrying: [],
@@ -1358,6 +1380,11 @@ export const TurnSubagentsNoDeps = Def.make({
       return $.evolve({ folded })
     },
     Opened: $ => ($.model.folded ? $.evolve({ folded: false }) : $),
+    ToggledGroup: ($, { state }) => {
+      const open = !($.model.groupFolds[state] ?? true)
+      StripFold.pressGroup('subagents', placesOf($.model), state, open)
+      return $.evolve({ groupFolds: { ...$.model.groupFolds, [state]: open } })
+    },
     RowToggled: ($, { key }) => {
       const open = $.model.open.includes(key) ? $.model.open.filter(each => each !== key) : [...$.model.open, key]
       StripFold.keepRows('subagents', placesOf($.model), open)

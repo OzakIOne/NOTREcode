@@ -43,6 +43,12 @@ const codeOf = (status: ChildProcessSpawner.ExitStatus) => (status._tag === 'Exi
 
 const hostKilled = (code: number) => hostCodes.includes(code)
 
+/**
+ * A child that did not come to its end: a signal ended it (128 and up: 134, 137, 139), or the host refused to start it. It
+ * judged nothing, whatever it printed before, so its code is never a finding, and never one a repair answers.
+ */
+const crashed = (code: number) => code === refused || code >= 128
+
 const Scripts = Schema.fromJsonString(Schema.Struct({ scripts: Schema.Record(Schema.String, Schema.String) }))
 
 /**
@@ -75,6 +81,12 @@ export const ChildEnd = {
   refused,
   hostKilled,
   spawnRefused,
+  crashed,
+  /** The code of the first part that crashed, also beside parts with findings: for a caller that must not read those as the whole answer. */
+  crashOf: (codes: ReadonlyArray<number>) => codes.find(crashed),
+  /** What a check says of a crashed step, after the step's name: a crash says nothing about the change, and another host tells the two apart. */
+  crashText: (input: { readonly code: number; readonly host: string | undefined }) =>
+    `crashed on ${input.host ?? 'this host'} (exit ${String(input.code)}), not checked: run it again on another host`,
   /** The child's exit code, or 128 plus its signal: `handle.exitCode` fails on a signal and loses which one it was. */
   code: (handle: ChildProcessSpawner.ChildProcessHandle) => Effect.map(handle.exitStatus, codeOf),
   /** One code for several parts: 0 when all are green, the host's code when it ended every red one, else 1, a real red. */

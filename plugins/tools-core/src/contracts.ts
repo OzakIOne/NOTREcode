@@ -1,5 +1,5 @@
-import { defineOperation } from '@notrecode/kernel/operation'
-import { Effect, Schema } from 'effect'
+import { type AnyOperation, defineOperation } from '@notrecode/kernel/operation'
+import { Effect, Option, Predicate, Schema } from 'effect'
 
 const mutates = 'Mutates the workspace: runs only when the user asked for this change.'
 
@@ -519,6 +519,9 @@ export const fsMentions = defineOperation({
   description:
     "The workspace paths a composer's `@` completion offers for a typed query: a case-insensitive fuzzy match on the path, best match first (a contiguous or word-start match wins). Skips .gitignore'd files and VCS directories, as fs.glob does, and caps the list; an unmatched query is an empty list, never an error.",
   input: Schema.Struct({
+    project: Schema.optionalKey(
+      Schema.String.annotate({ description: 'Selected folder for a new thread on this machine. Only project-relative names are returned.' }),
+    ),
     query: Schema.optionalKey(Schema.String.annotate({ description: 'What was typed after `@`; empty lists the first paths of the walk.' })),
     limit: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
     thread: Schema.optionalKey(ClientThread),
@@ -533,7 +536,7 @@ export const fsReveal = defineOperation({
   exposure: ['admin'],
   description:
     "Show one workspace file or folder in the file manager of the machine notrecode runs on (Finder on macOS, its folder on Linux, Explorer on Windows), as a file reference's Show in Finder does. Only the installation's own user may run it, and only for a path inside the workspace root; it opens a window on the server's screen and changes nothing. Runs only when the user asked.",
-  input: Schema.Struct({ path: RelativePath }),
+  input: Schema.Struct({ path: RelativePath, thread: Schema.optionalKey(ClientThread) }),
   output: Schema.Struct({ path: Schema.String.annotate({ description: 'The absolute path the file manager shows.' }) }),
   error: Schema.Union([RevealRefused, PathOutsideWorkspace, FileNotFound, FsFailure]),
 })
@@ -630,6 +633,7 @@ export const shellKill = defineOperation({
 
 /** A background job as a list names it: its command on one line. */
 const NamedJob = Schema.Struct({
+  warning: Schema.optionalKey(Schema.String),
   jobId: Schema.String,
   name: Schema.String,
   startedAt: Schema.Number,
@@ -745,14 +749,102 @@ export const approvalsSetMode = defineOperation({
 export const fileMutations = [fsWrite, fsEdit, fsApplyPatch] as const
 /** Tools that run arbitrary commands: only `full-access` (or `full-auto`) lets them run unasked. */
 export const shellMutations = [shellRun, shellKill] as const
-/** Starting or stopping a long-running process is a command like `shell.run` (the processes plugin's ids). */
-export const processCommandIds = ['processes.start', 'processes.stop', 'processes.restart'] as const
+/** Starting, stopping or typing into a long-running process is a command like `shell.run` (the processes plugin's ids). */
+export const processCommandIds = ['processes.start', 'processes.stop', 'processes.restart', 'processes.input'] as const
 /**
  * Every tool call that changes the workspace by default: what the approval mode guards and what a shared thread's
  * approval policy asks for in another person's turn (members). Ids that are not loaded guard nothing. Another plugin's
- * tool is not named here: it declares `changesFiles`, and both rules read that.
+ * tool is not named here: it declares `changesFiles` or `asksAs`, and both rules read those.
  */
 export const workspaceChangeIds: ReadonlyArray<string> = [...fileMutations, ...shellMutations].map(operation => operation.id).concat(processCommandIds)
+
+const CallFields = Schema.Record(Schema.String, Schema.Unknown)
+
+/** What a guarded call was given, read the same way by both approval rules. */
+export class GuardedCall {
+  static readonly fields = Schema.decodeUnknownOption(CallFields)
+
+  /** The input field that names where the call writes files; none for a call that writes none. */
+  static placeField({ changesFiles }: AnyOperation, given: typeof CallFields.Type): string | undefined {
+    if (changesFiles === undefined || Predicate.isString(changesFiles)) return changesFiles
+    return given[changesFiles.field] === undefined ? undefined : changesFiles.field
+  }
+
+  /**
+   * Whether a call asks under `mode` whatever it was given: one answer can then stand for several calls a person sees
+   * together. Where only some calls of an operation ask, each one keeps a card of its own.
+   */
+  static asksEach({ asksAs, changesFiles, id }: AnyOperation, mode: ApprovalMode | undefined): boolean {
+    if (Predicate.isString(asksAs)) return true
+    const command = shellMutations.some(operation => operation.id === id) || processCommandIds.some(each => each === id)
+    if (mode === 'ask') return command || Predicate.isString(changesFiles) || workspaceChangeIds.includes(id)
+
+    return mode === 'auto-edit' && command
+  }
+
+  /** The installations a call names: the one in its address and the one of the agent it names, none where both are here. */
+  static ownersNamed(operation: AnyOperation, given: typeof CallFields.Type): ReadonlyArray<string> {
+    const { asksAs } = operation
+    if (asksAs === undefined || Predicate.isString(asksAs) || !('elsewhere' in asksAs)) return []
+
+    return [GuardedCall.ownerNamed(operation, given), GuardedCall.#installationIn(given['agent'])].filter(owner => owner !== undefined)
+  }
+
+  /** The installation in the address a call names: the key of `notre://<key>/…`, or a paired server's `server:<name>`; none where it names neither. */
+  static ownerNamed({ asksAs }: AnyOperation, given: typeof CallFields.Type): string | undefined {
+    if (asksAs === undefined || Predicate.isString(asksAs) || !('elsewhere' in asksAs)) return undefined
+    const named = GuardedCall.#installationIn(given[asksAs.elsewhere])
+
+    // A run may say only its id: `ThreadOfRun` adds the thread it works in.
+    return named ?? (asksAs.elsewhere === 'runId' ? GuardedCall.#installationIn(given['thread']) : undefined)
+  }
+
+  static #installationIn(address: (typeof CallFields.Type)[string]): string | undefined {
+    if (!Predicate.isString(address)) return undefined
+
+    return /notre:\/\/([^/]*)/u.exec(address)?.[1] ?? /^(?:\w+:)?(server:[^/]+)\//u.exec(address)?.[1]
+  }
+
+  /** The thread a call names where it can reach another installation, a run's included; none where it names something else. */
+  static threadNamed({ asksAs }: AnyOperation, given: typeof CallFields.Type): string | undefined {
+    if (asksAs === undefined || Predicate.isString(asksAs) || !('elsewhere' in asksAs)) return undefined
+    const address = given[asksAs.elsewhere]
+    const thread = asksAs.elsewhere === 'runId' && Predicate.isString(given['thread']) ? given['thread'] : address
+
+    return Predicate.isString(thread) ? thread.replace(/\/run\/[^/]*$/u, '') : undefined
+  }
+
+  static readonly #carried = Schema.decodeUnknownOption(
+    Schema.Struct({
+      attachments: Schema.optional(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(0))),
+      annotations: Schema.optional(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(0))),
+      parts: Schema.optional(Schema.Array(Schema.Struct({ _tag: Schema.String }))),
+      message: Schema.optional(Schema.Struct({ parts: Schema.Array(Schema.Struct({ _tag: Schema.String })) })),
+      agent: Schema.optional(Schema.String),
+      execution: Schema.optional(Schema.Undefined),
+      reply: Schema.optional(Schema.Undefined),
+    }),
+  )
+
+  /** Whether a call carries text and nothing else, and no second address: only what the caller wrote itself. */
+  static onlySays(given: typeof CallFields.Type): boolean {
+    return Option.match(GuardedCall.#carried(given), {
+      onNone: () => false,
+      onSome: ({ parts = [], message, agent }) =>
+        [...parts, ...(message?.parts ?? [])].every(({ _tag }) => _tag === 'Text') && GuardedCall.#installationIn(agent) === undefined,
+    })
+  }
+
+  /** What the call asks as; none for an operation that declares nothing and for a call that only shows what it would do. */
+  static asksAs(operation: AnyOperation, given: typeof CallFields.Type): string | undefined {
+    const { asksAs } = operation
+    if (asksAs === undefined || Predicate.isString(asksAs)) return asksAs
+    if ('elsewhere' in asksAs) return GuardedCall.ownersNamed(operation, given).length === 0 ? undefined : asksAs.does
+    const does = 'unless' in asksAs ? given[asksAs.unless] !== true : asksAs.onlyWith.some(field => given[field] === true)
+
+    return does ? asksAs.does : undefined
+  }
+}
 
 export const toolOperations = [
   workspaceRoot,
@@ -790,3 +882,37 @@ export const anyPathOperations = [fsOpen, fsBrowseRoots] as const
  * agent hands a person a path, and the person's page makes the link.
  */
 export const downloadOperations = [fsDownload, fsDownloadBytes] as const
+
+/**
+ * The operations that change which plugin code runs here, each with the field without which it loads none (`undefined`:
+ * it always does). While the call review is on they ask in every mode: new code could answer in the judge's place.
+ */
+const codeLoading: ReadonlyMap<string, string | undefined> = new Map([
+  ['config.import', 'install'],
+  ['dsh.import', undefined],
+  ['dsh.sync', undefined],
+  ['installation.update', undefined],
+  ['packs.install', undefined],
+  ['packs.remove', undefined],
+  ['packs.update', undefined],
+  ['plugins.applyRecommended', undefined],
+  ['plugins.create', undefined],
+  ['plugins.install', undefined],
+  ['plugins.remove', undefined],
+  ['plugins.revert', undefined],
+  ['plugins.sync', undefined],
+  ['plugins.update', undefined],
+  ['presets.apply', undefined],
+  ['presets.install', undefined],
+  ['presets.leave', undefined],
+])
+
+export class LoadsCode {
+  static readonly ids: ReadonlyArray<string> = [...codeLoading.keys()]
+
+  static readonly does = (id: string, given: Readonly<typeof CallFields.Type>): boolean => {
+    const field = codeLoading.get(id)
+
+    return codeLoading.has(id) && (field === undefined || given[field] === true)
+  }
+}

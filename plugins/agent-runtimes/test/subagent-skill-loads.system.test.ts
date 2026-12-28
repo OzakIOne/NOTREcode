@@ -6,10 +6,10 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { runsGet } from '@notrecode/runs'
 import { skillsLoaded } from '@notrecode/skills/contracts'
-import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
-import { Effect, FileSystem, Option, Path, Queue, type Scope } from 'effect'
+import { messagesSend, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
+import { Effect, FileSystem, Option, Path, Queue, Schedule, Schema, type Scope } from 'effect'
 import { KeeperClient } from '../src/keeper/client.ts'
-import { scratch, session, type Scratch } from './harness.ts'
+import { messagesOf, scratch, session, type Scratch } from './harness.ts'
 
 /**
  * A skill a Claude Code subagent loads counts like one its parent loads: the subagent's `Skill` call reaches the
@@ -57,6 +57,24 @@ const captureWithSkill = (dirs: Scratch) =>
     return file
   })
 
+const captureWithSkillThread = (dirs: Scratch) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const recorded = yield* fs.readFileString(yield* path.fromFileUrl(new URL('./fixtures/claude-live/subagent-own-command-late.ndjson', import.meta.url)))
+    const agentCall =
+      '"name":"Agent","input":{"description":"background fixture task","prompt":"SUBAGENT-TASK: reply done","subagent_type":"general-purpose","run_in_background":true}'
+    const skillCall = '"name":"Skill","input":{"skill":"code-review","args":"review the change"}'
+    const subagentCall =
+      '"content":[{"type":"tool_use","id":"toolu_sub_skill_1","name":"Skill","input":{"skill":"caveman","args":"be brief"}},{"type":"text","text":"subagent finished its task"}]'
+    assert.include(recorded, agentCall)
+    assert.include(recorded, subagentStep)
+    const file = path.join(path.dirname(dirs.home), 'subagent-skill-thread.ndjson')
+    yield* fs.writeFileString(file, recorded.replace(agentCall, skillCall).replace(subagentStep, subagentCall))
+
+    return file
+  })
+
 const shim = (dirs: Scratch, capture: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
@@ -99,6 +117,44 @@ describe("a CLI subagent's skill loads", () => {
           assert.strictEqual(yield* Queue.take(loads).pipe(Effect.timeout('20 seconds')), 'agent:release-notes')
         }),
       )
+    }),
+  )
+
+  live("names a Skill's subagent thread after the skill, with its first message marked", () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* reapedAtEnd(dirs.home)
+      const claude = yield* shim(dirs, yield* captureWithSkillThread(dirs))
+      const outcome = yield* session(
+        { ...dirs, mode: 'claude', keepers: true, claudeBinary: claude, runtimeOptions: { claudeSessions: true } },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'skill subagent' })
+          yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'BG-AGENT start the background task' }] })
+          const run = yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true })
+          const done = yield* kernel.invoke(runsGet, { runId: run.runId })
+          assert.strictEqual(done.state, 'completed', done.reason ?? '')
+          const link = yield* Effect.gen(function* () {
+            const messages = yield* messagesOf(thread.id)
+
+            return messages
+              .flatMap(message => message.parts)
+              .flatMap(part => (part._tag === 'Extension' && part.kind === 'agent.subagent-thread' ? [part.data] : []))[0]
+          }).pipe(Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: data => data !== undefined }), Effect.timeout('20 seconds'))
+          const child = Schema.decodeUnknownOption(Schema.Struct({ threadId: Schema.String }))(link)
+          assert.isTrue(Option.isSome(child), 'the subagent is mirrored into a thread of its own')
+          const threadId = Option.isSome(child) ? child.value.threadId : ''
+          const first = yield* Effect.gen(function* () {
+            const messages = yield* messagesOf(threadId)
+
+            return messages.toSorted((a, b) => a.seq - b.seq)[0]
+          }).pipe(Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: message => message !== undefined }), Effect.timeout('20 seconds'))
+
+          return { title: (yield* kernel.invoke(threadsGet, { thread: threadId })).title, firstParts: first?.parts ?? [] }
+        }),
+      )
+      assert.strictEqual(outcome.title, 'code-review')
+      assert.deepInclude(outcome.firstParts, { _tag: 'Extension', kind: 'agent.subagent-named', data: { title: 'code-review' } })
     }),
   )
 })

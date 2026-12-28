@@ -67,6 +67,16 @@ export interface CliSyntax {
  */
 export type CliPlugin = Plugin<never>
 
+/** The catalog switch for a package whose commands load on demand and register no kernel operations. */
+export const commandBuiltin = (id: string, description: string) => ({
+  id,
+  description,
+  enabledByDefault: true,
+  manifest: { area: 'general' as const, tags: ['agents'] as const },
+  config: Schema.Struct({}),
+  plugins: (): ReadonlyArray<CliPlugin> => [{ id, version: '0.1.0', setup: Effect.succeed([]) }],
+})
+
 /** What the CLI parsed for one command, before the module decodes its own Schema from it. */
 export interface CliInput {
   readonly args: unknown

@@ -168,3 +168,7 @@ shared streams, resource packs).
 | #4 goal-stall-guard, #5 project-checks, #6 turn-summary, #9 test-runs, #15 mermaid, #16 html-render, #19 tool-meta, tool-ask-user                                   | done 2026-11-25: goals rules, `plugins/project-checks`, agent-loop `turns.*` and `questions.*`, artifacts card ([23 §9](23-dshfiles-review.md#9-built-top-10-items-4-6-7-9-2026-11-25-wave-3)) |
 
 Resume here: #7 `git-worktrees`, then #10 `diffs-review`. `tool-ask-user` moved from covered to ported (agent-loop `questions.*`): inbox and approvals carried no choices back to the call.
+
+## Files in installed editors
+
+- DECIDED (2026-12-27, gr5vt0q3). Follow VS Code and Zed for file and folder actions in the tree. Reuse the thread toolbar’s Open split action beside Edit. Only loopback pages offer detected apps. Both opening and revealing resolve the panel thread’s workspace, including its project when it has no separate checkout. Browsing outside the workspace grants no launch access.

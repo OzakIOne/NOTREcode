@@ -476,3 +476,45 @@ describe('a question whose turn still waits', () => {
     }).pipe(Effect.scoped),
   )
 })
+
+describe('waiting on a question already left with the person', () => {
+  for (const restart of [false, true]) {
+    it.live(
+      restart
+        ? 'keeps one question across restart and bounds the new wait by the default'
+        : 'bounds the new wait by its explicit timeout without taking the recommendation',
+      () =>
+        Effect.gen(function* () {
+          const filename = yield* temporaryDatabaseFile('shared.db')
+          const who = (thread: string) => agent('agent:coder', { onBehalfOf: alice.participant, scope: { thread }, correlationId: 'run-shared' })
+          const start = Effect.gen(function* () {
+            const { kernel } = yield* server(filename)
+            const thread = yield* newThread(kernel)
+            const first = yield* kernel.invoke(questionsAsk, { questions: [recommended], wait: false }).pipe(withInvocation(who(thread)))
+
+            return { kernel, thread, id: first.questionId }
+          })
+          const first = yield* restart ? Effect.scoped(start) : start
+          const kernel = restart ? (yield* server(filename, { defaultTimeoutSeconds: 1 })).kernel : first.kernel
+          const history = kernel.invoke(messagesList, { thread: first.thread }).pipe(withInvocation(alice))
+          const before = yield* history
+          const wait = kernel
+            .invoke(questionsAsk, { questions: [recommended], wait: true, ...(restart ? {} : { timeoutSeconds: 1 }) })
+            .pipe(withInvocation(who(first.thread)), Effect.timeout('4 seconds'))
+          const outcome = yield* wait
+          assert.deepStrictEqual((yield* history).messages, before.messages, 'waiting did not post another prompt')
+          assert.strictEqual(outcome.questionId, first.id)
+          assert.strictEqual(outcome.status, 'expired')
+          const open = yield* kernel.invoke(questionsList, { threadId: first.thread }).pipe(withInvocation(alice))
+          assert.deepStrictEqual(
+            open.map(question => [question.id, question.status, question.expiresAt]),
+            [[first.id, 'open', null]],
+          )
+          yield* kernel.invoke(questionsAnswer, { id: first.id, selected: ['no'] }).pipe(withInvocation(alice))
+          const resumed = yield* wait
+          assert.strictEqual(resumed.questionId, first.id)
+          assert.deepStrictEqual(resumed.selected, ['no'])
+        }).pipe(Effect.scoped),
+    )
+  }
+})

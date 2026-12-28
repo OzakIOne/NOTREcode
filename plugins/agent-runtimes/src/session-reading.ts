@@ -10,6 +10,7 @@ interface SessionSpool {
 
 /** What the lines a warm session printed before a turn say to that turn. */
 export interface SessionReading {
+  readonly identity?: string
   /** The lines that say which background tasks run, and where the output of each goes. */
   readonly tasks: ReadonlyArray<{ readonly seq: number; readonly line: SessionLine }>
   /** The lines from the first one that names a message of the turn: the session took it already. */
@@ -51,7 +52,7 @@ const read = Effect.fnUntraced(function* (
     for (const uuid of named) taken.add(uuid)
   })
 
-  return Option.map(end, ({ acked }): SessionReading => ({ tasks, own, taken, acked }))
+  return Option.map(end, ({ acked, identity }): SessionReading => ({ tasks, own, taken, acked, ...(identity === undefined ? {} : { identity }) }))
 })
 
 /**

@@ -3,6 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { uiModule } from '@notrecode/runtime-contracts/ui'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { contribute } from '@notrecode/kernel/contribution'
+import { CurrentInvocation, type Participant } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
@@ -78,7 +79,12 @@ const threadOwners = contribute(leftoversOwnerGone).impl({
  */
 const fixturePlugin = (
   reaped: Ref.Ref<ReadonlyArray<string>>,
-  options: { readonly kinds?: ReadonlyArray<string>; readonly reaps?: Queue.Queue<ReadonlyArray<string>>; readonly archived?: boolean } = {},
+  options: {
+    readonly kinds?: ReadonlyArray<string>
+    readonly reaps?: Queue.Queue<ReadonlyArray<string>>
+    readonly archived?: boolean
+    readonly callers?: Queue.Queue<Participant>
+  } = {},
 ) =>
   definePlugin({
     id: 'leftovers-fixture',
@@ -104,6 +110,7 @@ const fixturePlugin = (
                 const fresh = yield* scan(input)
                 const removable = input.ids.filter(id => fresh.some(entry => entry.id === id && entry.removable))
                 yield* Ref.update(reaped, previous => [...previous, ...removable])
+                if (options.callers !== undefined) yield* Queue.offer(options.callers, (yield* CurrentInvocation).participant)
                 if (options.reaps !== undefined) yield* Queue.offer(options.reaps, removable)
 
                 return input.ids.map((id): Outcome =>
@@ -315,11 +322,12 @@ describe('leftovers', () => {
     Effect.gen(function* () {
       const reaped = yield* Ref.make<ReadonlyArray<string>>([])
       const reaps = yield* Queue.unbounded<ReadonlyArray<string>>()
+      const callers = yield* Queue.unbounded<Participant>()
       const finished = yield* Queue.unbounded<void>()
       const home = yield* scratchHome
       const kernel = yield* makeKernel([
         runtimeFixture,
-        fixturePlugin(reaped, { kinds: ['workspace', 'jj-workspace', 'fixture'], reaps, archived: true }),
+        fixturePlugin(reaped, { kinds: ['workspace', 'jj-workspace', 'fixture'], reaps, callers, archived: true }),
         leftoversPlugin({ kinds: ['workspace', 'jj-workspace', 'fixture'], home, autoReap: true, autoScanIntervalMinutes: 5 }),
       ]).pipe(Effect.provide(sweptInto(finished)), Effect.provide(NodeServices.layer))
       const listed = yield* kernel.invoke(leftoversList, { automatic: true })
@@ -335,6 +343,7 @@ describe('leftovers', () => {
         ['workspace:a'],
         'the blocked item and the one of an open thread stay, and only thread workspaces are swept',
       )
+      assert.deepStrictEqual(yield* Queue.take(callers), { id: 'service:leftovers-reap', kind: 'service' }, 'a sweep is a job of the server')
       yield* Queue.take(finished)
       yield* TestClock.adjust('5 minutes')
       yield* Queue.take(reaps)

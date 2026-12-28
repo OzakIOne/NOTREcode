@@ -1,5 +1,5 @@
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
-import { CallerGrant, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { Participants, CallerGrant, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -695,14 +695,14 @@ export const makeInvitesPlugin = (options: InvitesPluginOptions = {}) =>
       }) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
-          yield* kernel
-            .invokeEncoded('threads.share', {
+          yield* Participants.asPartOf('invites')(
+            kernel.invokeEncoded('threads.share', {
               thread: input.thread,
               with: input.pattern,
               rights: input.rights,
               ...(input.until === undefined ? {} : { until: input.until }),
-            })
-            .pipe(Effect.catch(error => Effect.fail(shareFailure(error, input.thread))))
+            }),
+          ).pipe(Effect.catch(error => Effect.fail(shareFailure(error, input.thread))))
         })
 
       const mintFailure = (error: unknown) => {
@@ -1236,7 +1236,7 @@ export const makeInvitesPlugin = (options: InvitesPluginOptions = {}) =>
           if (row === null) return yield* notFoundInvite(input.id)
           yield* requireManage(row.thread)
           const kernel = yield* Kernel
-          const output = yield* kernel.invokeEncoded('devices.pair', { invite: row.id, confirm: true }).pipe(
+          const output = yield* Participants.asPartOf('invites')(kernel.invokeEncoded('devices.pair', { invite: row.id, confirm: true })).pipe(
             Effect.catch(error => {
               if (isUnknownOperation(error))
                 return Effect.fail(
@@ -1518,7 +1518,7 @@ export const makeInvitesPlugin = (options: InvitesPluginOptions = {}) =>
           const kernel = yield* Kernel
           yield* (
             input.decision === 'approve'
-              ? kernel.invokeEncoded('devices.confirm', { id: device.id, code: input.sas })
+              ? Participants.asPartOf('invites')(kernel.invokeEncoded('devices.confirm', { id: device.id, code: input.sas }))
               : kernel.invokeEncoded('devices.revoke', { id: device.id, confirm: true })
           ).pipe(
             Effect.catch(error =>

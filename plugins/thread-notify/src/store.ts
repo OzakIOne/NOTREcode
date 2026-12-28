@@ -1,4 +1,5 @@
-import { Effect, Schema } from 'effect'
+import { type ParticipantJson, ParticipantSchema } from '@notrecode/kernel/delegation'
+import { Effect, Option, Schema } from 'effect'
 import type { SqlClient } from 'effect/sql'
 import { allThreadEvents, ThreadEvent, ThreadNotifyStorageFailed } from './contracts.ts'
 import type { WatchEdge } from './watch-model.ts'
@@ -7,7 +8,7 @@ const EdgeRow = Schema.Struct({ subscriber_thread: Schema.String, target_thread:
 const decodeEdges = Schema.decodeUnknownEffect(Schema.Array(EdgeRow))
 const InsertedRow = Schema.Struct({ subscriber_thread: Schema.String })
 const decodeInserted = Schema.decodeUnknownEffect(Schema.Array(InsertedRow))
-const WakeRow = Schema.Struct({ subscriber_thread: Schema.String, muted: Schema.Int, events: Schema.String })
+const WakeRow = Schema.Struct({ subscriber_thread: Schema.String, muted: Schema.Int, events: Schema.String, acts_for: Schema.NullOr(Schema.String) })
 const decodeWakes = Schema.decodeUnknownEffect(Schema.Array(WakeRow))
 const WatchRow = Schema.Struct({
   subscriber_thread: Schema.String,
@@ -29,6 +30,8 @@ const Notice = Schema.Struct({
   text: Schema.String,
   kind: Schema.String,
   wake: Schema.Boolean,
+  /** Whoever recorded the watch: the turn it wakes acts for them. */
+  actsFor: Schema.optionalKey(ParticipantSchema),
   data: Schema.Record(Schema.String, Schema.String),
 })
 export type Notice = typeof Notice.Type
@@ -50,7 +53,20 @@ interface Wake {
   readonly subscriber: string
   readonly muted: boolean
   readonly events: ReadonlyArray<ThreadEvent>
+  /** Whoever recorded the watch; absent when nobody readable is recorded. */
+  readonly actsFor?: ParticipantJson
 }
+
+const ActsFor = Schema.fromJsonString(ParticipantSchema)
+const encodeActsFor = Schema.encodeEffect(ActsFor)
+const decodeActsFor = Schema.decodeUnknownOption(ActsFor)
+
+const wakeOf = (row: typeof WakeRow.Type): Wake => ({
+  subscriber: row.subscriber_thread,
+  muted: row.muted !== 0,
+  events: eventsOf(row.events),
+  ...Option.match(decodeActsFor(row.acts_for), { onNone: () => ({}), onSome: actsFor => ({ actsFor }) }),
+})
 
 const isThreadEvent = Schema.is(ThreadEvent)
 
@@ -75,16 +91,17 @@ export interface WatchStore {
   readonly subscribe: (input: {
     readonly subscriber: string
     readonly target: string
-    readonly by: string
+    readonly by: ParticipantJson
     readonly source: 'create' | 'prompt' | 'manual'
     readonly at: number
     /** Default every event. */
     readonly events?: ReadonlyArray<ThreadEvent>
   }) => Effect.Effect<boolean, ThreadNotifyStorageFailed>
-  /** Replace what one recorded edge reports; false when the pair was not recorded. */
+  /** Replace what one recorded edge reports; false when the pair was not recorded. `by` counts only where nobody is recorded yet. */
   readonly setEvents: (input: {
     readonly subscriber: string
     readonly target: string
+    readonly by: ParticipantJson
     readonly events: ReadonlyArray<ThreadEvent>
   }) => Effect.Effect<boolean, ThreadNotifyStorageFailed>
   /** The threads that hear `target`'s turn ends, oldest first, each with whether it is woken for them. */
@@ -128,10 +145,10 @@ export const makeWatchStore = (sql: SqlClient.SqlClient): WatchStore => ({
   ),
   wakesOf: (target: string) =>
     Effect.flatMap(
-      sql`SELECT subscriber_thread, muted, events FROM thread_turn_watches WHERE target_thread = ${target} ORDER BY created_at, subscriber_thread`,
+      sql`SELECT subscriber_thread, muted, events, acts_for FROM thread_turn_watches WHERE target_thread = ${target} ORDER BY created_at, subscriber_thread`,
       decodeWakes,
     ).pipe(
-      Effect.map(rows => rows.map(row => ({ subscriber: row.subscriber_thread, muted: row.muted !== 0, events: eventsOf(row.events) }))),
+      Effect.map(rows => rows.map(wakeOf)),
       Effect.mapError(failure('read subscriptions')),
     ),
   watchingOf: (subscriber: string) =>
@@ -166,21 +183,29 @@ export const makeWatchStore = (sql: SqlClient.SqlClient): WatchStore => ({
       return { changed, muted: (recorded[0]?.muted ?? 0) !== 0 }
     }).pipe(Effect.mapError(failure('mute a turn-end subscription'))),
   subscribe: input =>
-    Effect.flatMap(
-      sql`INSERT INTO thread_turn_watches (subscriber_thread, target_thread, created_at, created_by, source, events)
-          VALUES (${input.subscriber}, ${input.target}, ${input.at}, ${input.by}, ${input.source}, ${(input.events ?? allThreadEvents).join(',')})
+    Effect.gen(function* () {
+      const actsFor = yield* encodeActsFor(input.by)
+      const added = yield* Effect.flatMap(
+        sql`INSERT INTO thread_turn_watches (subscriber_thread, target_thread, created_at, created_by, source, events, acts_for)
+          VALUES (${input.subscriber}, ${input.target}, ${input.at}, ${input.by.id}, ${input.source}, ${(input.events ?? allThreadEvents).join(',')}, ${actsFor})
           ON CONFLICT (subscriber_thread, target_thread) DO NOTHING
           RETURNING subscriber_thread`,
-      decodeInserted,
-    ).pipe(
-      Effect.map(rows => rows.length > 0),
-      Effect.mapError(failure('record a turn-end subscription')),
-    ),
+        decodeInserted,
+      )
+      if (added.length === 0)
+        yield* sql`UPDATE thread_turn_watches SET acts_for = ${actsFor}
+          WHERE subscriber_thread = ${input.subscriber} AND target_thread = ${input.target} AND acts_for IS NULL`
+
+      return added.length > 0
+    }).pipe(Effect.mapError(failure('record a turn-end subscription'))),
   setEvents: input =>
     Effect.flatMap(
-      sql`UPDATE thread_turn_watches SET events = ${input.events.join(',')}
+      Effect.flatMap(
+        encodeActsFor(input.by),
+        actsFor => sql`UPDATE thread_turn_watches SET events = ${input.events.join(',')}, acts_for = COALESCE(acts_for, ${actsFor})
           WHERE subscriber_thread = ${input.subscriber} AND target_thread = ${input.target}
           RETURNING subscriber_thread`,
+      ),
       decodeInserted,
     ).pipe(
       Effect.map(rows => rows.length > 0),

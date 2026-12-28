@@ -8,12 +8,13 @@ workers and ends its turn; the runtime wakes it when a worker reports" (OR2), DS
 
 ## Operations
 
-| Id                   | Kind     | What                                                                                                                                                                                                                                                                                                                                     |
-| -------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent.delegate`     | mutation | `{ threadId?, tasks: [{ task, title?, agent?, model?, account? }] (1–8), workspace?: shared \| isolated, wake?: all \| each }` → `{ children: [{ threadId, runId, agent, title, depth }], triggerId, note }`. Returns at once. A child runs as `account`, else as the accounts its agent names, on that agent's harness.                 |
-| `agent.children`     | query    | `{ threadId?, limit?, live? }` → each child: `current` (working, waiting, finished, failed), `waitingOn`, `lastStepAt`, `unreadMail`, run state, `reported`, latest result (its last agent message), depth, trigger. `live: true`: only those working or waiting, the longest without a step first.                                      |
-| `delegation.report`  | mutation | Internal (the trigger's action): `{ parentThreadId, runIds }` posts one `Subagent results` message (text per child + `Extension delegation.results`), disables the trigger once every child reported, runs the coordinator.                                                                                                              |
-| `delegation.settled` | stream   | `{ threadId, after }` → `Delegated { children }` when the thread has subagents, then one `Woken { runId }` per coordinator turn their reports wake (pulled one at a time), ending once the tree is quiet (no run working, every ended child reported or 30 s overdue). `notre -p` follows it so a headless turn waits for its subagents. |
+| Id                   | Kind     | What                                                                                                                                                                                                                                                                                                                                        |
+| -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent.delegate`     | mutation | `{ threadId?, tasks: [{ task, title?, agent?, model?, account?, timeLimitMinutes? }] (1–8), workspace?: shared \| isolated, wake?: all \| each }` → `{ children: [{ threadId, runId, agent, title, depth }], triggerId, note }`. Returns at once. A child runs as `account`, else as the accounts its agent names, on that agent's harness. |
+| `agent.children`     | query    | `{ threadId?, limit?, live? }` → each child: `current` (working, waiting, finished, failed), `waitingOn`, `lastStepAt`, `unreadMail`, run state, `reported`, latest result (its last agent message), depth, trigger. `live: true`: only those working or waiting, the longest without a step first.                                         |
+| `agent.timeLimit`    | mutation | `{ childThreadId, minutes \| null }` → `{ childThreadId, endsAt }`. Sets, changes or takes away the time limit of one subagent that still works or waits; the minutes count from now. A person or a coordinator above it only.                                                                                                              |
+| `delegation.report`  | mutation | Internal (the trigger's action): `{ parentThreadId, runIds }` posts one `Subagent results` message (text per child + `Extension delegation.results`), disables the trigger once every child reported, runs the coordinator.                                                                                                                 |
+| `delegation.settled` | stream   | `{ threadId, after }` → `Delegated { children }` when the thread has subagents, then one `Woken { runId }` per coordinator turn their reports wake (pulled one at a time), ending once the tree is quiet (no run working, every ended child reported or 30 s overdue). `notre -p` follows it so a headless turn waits for its subagents.    |
 
 `agent.delegate` and `agent.children` are exposed tools and in the default agent's allowlist (agent-loop
 `optionalDefaultTools`); a configured agent lists them in `tools`.
@@ -22,7 +23,9 @@ workers and ends its turn; the runtime wakes it when a worker reports" (OR2), DS
 
 1. The coordinator thread is the caller's thread (`threadId` defaults to the invocation's thread scope). The child agent
    and model default to the caller's own turn (an agent's tool call carries its run id as correlation id).
-2. Per task: `threads.create` (same project; `workspace: 'isolated'` also calls `workspaces.create` for a JJ workspace),
+2. Per task: `threads.create` (same project; `workspace: 'isolated'` also calls `workspaces.create` for a JJ workspace;
+   a shared child is recorded to work in its coordinator's folder, so it gets no workspace of its own even where every
+   thread gets one),
    `messages.send` (the task, authored by the coordinator agent), and a run id chosen up front (recorded with the row).
 3. One trigger, **created before any child starts**: `source: { type: 'run', config: { runIds, all: true } }` for
    `wake: 'all'` (one batched event once every child is completed, failed or cancelled), or per child for `wake: 'each'`;
@@ -46,6 +49,22 @@ count that cannot be read refuses the call and says so: read as "nothing works" 
 so neither passes a limit the other was about to fill.
 The numbers come from [the delegation-limits evals](../../verification/evals/delegation-limits/README.md); the
 `coordinator` preset (agent-presets) is the role that delegates instead of editing.
+
+## A time limit on one subagent (off by default)
+
+Most subagents end in minutes and some may take days, so there is no global limit: `timeLimitMinutes` on a task, or
+`agent.timeLimit` later, limits that one subagent. The first message names the end in UTC; a change is posted to its
+thread and starts no turn.
+
+1. All time counts: waiting in line, for a person, for a quota or for a server that was down. The server looks every 30
+   seconds, and one whose time passed while no server ran is stopped at the next look.
+2. At the limit its turn stops, gently first and with force 30 seconds later, with every subagent and background command
+   below it. Their wakes are turned off, never deleted.
+3. Its thread and its workspace stay. The coordinator reads "stopped at its time limit of 2h" in place of "cancelled",
+   with the last message, once; in a batch it comes with the batch.
+4. Nothing starts it again by itself. A message to it lets it go on, without a limit unless you set one.
+5. One that ended before its limit is left alone, and its limit is gone once it was reported. Ended means nothing of it runs, waits for a wake or works in the
+   background: a turn that ended with only an open question counts as ended.
 
 ## The batch is staggered on the previous child's response (`stagger`, on by default)
 
@@ -80,6 +99,23 @@ waited for the reset ends once the new one runs. Moves of one sweep go one after
 
 The rule is `src/spent-children.ts`, the reads and moves `src/spent-sweep.ts`.
 
+## A child stopped on a limit says it continues by itself
+
+When a child's turn ends on a spend or rate limit and the limit resume will start it again by itself, its one report to
+the coordinator says `stopped on a limit, continues by itself on <CLI>` when it moves now to a CLI with room, or
+`stopped on a limit, continues by itself at <time>` when it waits for the reset, and never says `failed`. The report
+and the sweep share one decision (`src/limit-resume.ts`, `LimitResume.planOf`), so they cannot disagree; with the resume
+off or the decision a skip, the report stays `failed` as before.
+
+The report also says that giving the work to another subagent that way cancels the resume: the resume does not start
+when the coordinator has since delegated another child with the same title (trimmed, case ignored) or whose task names
+the stopped child's thread (the full id or its first 8 characters), or when the stopped child was archived or stopped.
+The coordinator is then told once that the stopped child was not started again, why, which other subagent took the
+work (title and thread id), and that sending the stopped child a message starts it. If a promise made by the report
+cannot be kept because the resume could not start, the coordinator is told once that the child failed after all.
+When the resumed turn ends, its report says `went on by itself and finished` so the coordinator reads it as following the
+earlier report, not as a second job.
+
 ## A settled child reaches its coordinator's context (`injectSettled`, off by default)
 
 With `injectSettled` on, every child run that reached `completed`, `failed` or `cancelled` becomes one
@@ -97,36 +133,36 @@ the default ([plugins/agent-loop/README.md](../agent-loop/README.md)).
 
 ## Tests
 
-`pnpm exec vitest run plugins/delegation`: a scripted coordinator delegates two scripted workers, its first turn
-completes without waiting, the batched trigger fires once (`all 2 runs finished (2 completed)`), the coordinator is
-woken and its summary contains both results; `agent.children` reports both as reported with their answers; fan-out is
-refused past `maxChildren`; with an `around` on `agent.run` that runs each child to completion inside `agent.delegate`,
-each child starts with its trigger already in place (fails when the trigger is created after the starts) and the
-coordinator is still woken with both results. `test/delegate-limits.test.ts`: a child whose turn works holds a place and
-one that waits for a person holds none, a child that ended with its result uncollected holds none either and fills the
-pile instead, a working child fills no pile, a thousand later runs in a child's thread do not make its settled run hold
-one, a count that cannot be read refuses the call and starts nothing, and two delegations at once never both pass a limit.
-`test/lock.test.ts`: two calls for one coordinator run one after the other while two coordinators never wait for each
-other, an interrupted waiter leaves no permit behind, and no entry stays behind once nobody holds the key. `test/spawn-cache.test.ts`: the real serialized `models.invoke` requests are
-diffed part by part (`test/shared-prefix.ts`), so a child repeats every byte of the coordinator's system prompt and tool
-schemas (its lineage is a later `<thread-lineage>` user turn, outside the prefix) while a deliberately different agent is
-reported as a real difference and the child's tools are checked to be a subset of the coordinator's (matching never
-widened it). `test/stagger.test.ts`, on a virtual clock (`TestClock`): a provider that answers 500 ms in makes three children start at
-0, 500 ms and 1 000 ms; a provider slower than the window releases the next sibling at `maxWaitMs` (3 s by default); with
-`stagger.enabled: false` every child starts at once; a singleton never waits even with a long window; and a parent
-cancelled inside the wait starts no further sibling while the child that did start stays recorded.
-`test/child-settled.test.ts`: one coordinator delegates one child and is woken; with `injectSettled` on, the first
-coordinator request after the child settled carries `<system-reminder>` naming `child-settled (<run id>)` with
-`apples — completed: apples: 3`, the system prompt and every earlier message are byte-identical (the entry lands outside
-the cached prefix), the entry is at most 300 characters, and the thread holds exactly one such reminder however many
-steps follow; with the plugin's defaults (the setting off) no request names the child at all.
+`pnpm exec vitest run plugins/delegation`
+
+## Later briefs
+
+A coordinator that sends its finished child more work (`agents.send`, `agent.steer`, `agent.run`, also through the
+child's queue) is told when that turn ends: the child's row follows the new run and the same report trigger is armed for
+it, so a restart in between changes nothing. No report comes for mail with `wake: false`, for a turn somebody else
+started, or when the child ended its turn by mailing the coordinator and that mail reached a turn. A coordinator that
+waits for the run (`agent.run` with `wait`) gets none, and one with its own wake on the run gets the message without a
+second wake. The end of such a turn never starts another one in the child. `test/later-briefs.test.ts` proves each.
+
+A child that mailed with `wake: false`, or whose mail still waits in a queue at the end of its turn, is reported as well.
+A mail handed to a running turn of a CLI is part of that turn. When the turn ends without reading it, the mail goes back to
+the child's queue, and the turn that reads it then reports like the others, unless the child wrote to the coordinator
+anywhere in it.
+The new turn does not run under the time limit of work that ended and was reported; work that failed keeps its limit.
+
+A turn somebody else started (the child's finished background jobs, a person) after the coordinator was told the child
+failed or was cancelled is reported once when it completes, with its result: `went on by itself and finished`, also after
+a server restart. After a report of success such a completed turn stays silent. No second report is added when another
+path already reports that run (a brief from the coordinator) or when the child told its coordinator itself by mail.
 
 ## Open
 
 1. A child that needs approval parks in `waitingApproval`; the batch waits for it (the inbox shows the approval). A
    `waitingApproval` wake per child is possible with `wake: 'each'` and a custom trigger, not offered by default.
-2. A child's later runs are reported only when they fail or are cancelled (`Subagent ended again`); a later run that
-   completes after the first report is not reported.
+2. A later turn of a child that somebody else started (a person, another thread) is reported when it fails or is
+   cancelled (`Subagent ended again`), and when it completes after a reported failure (`went on by itself and finished`);
+   after a report of success a completed turn like that stays silent. One the coordinator started itself reports like
+   the first (see Later briefs).
 3. Remote delegation (a child on another installation or worker) is not wired: `agent.run` is local.
 4. `injectSettled` is a plugin option only: the settings registry key `delegation.injectSettled` needs the field in the
    entry's `DelegationConfig` (`plugins/delegation/src/builtin.ts`), which decides what

@@ -41,6 +41,4 @@ bench); when tracing is on it installs its own exporting tracer around each call
 
 ## Tests
 
-`test/tracing.test.ts`, `test/trace-store.test.ts`, `test/stops.test.ts`, `test/otlp.test.ts`, `test/inspector.test.ts`, `test/analytics*.test.ts`,
-`test/runs-panel-trace.test.ts` and the `ui-traces*` and `ui-inspection-line` tests cover the plugin, store, exporter,
-inspector and their UI.
+`pnpm exec vitest run plugins/tracing/test`

@@ -155,6 +155,7 @@ const org = OrgId.annotate({ description: 'The organization id (see orgs.list).'
 export const orgsCreate = defineOperation({
   id: 'orgs.create',
   kind: 'mutation',
+  asksAs: 'creates an organization',
   exposure: ['admin'],
   description:
     'Creates an organization and makes the caller its owner. The first one turns membership on: from then on threads, messages, agents and runs are refused to non-members. Only an installation owner or an owner of an existing organization may create one. Runs only when the user asked.',
@@ -189,6 +190,7 @@ export const orgsGet = defineOperation({
 export const orgsRemove = defineOperation({
   id: 'orgs.remove',
   kind: 'mutation',
+  asksAs: 'removes an organization',
   exposure: ['admin'],
   description:
     'Removes an organization with its memberships, roles, projects and invitations. Owners only. Removing the last one turns membership off. Runs only when the user asked; needs `confirm: true`.',
@@ -200,6 +202,7 @@ export const orgsRemove = defineOperation({
 export const orgsProjectsAdd = defineOperation({
   id: 'orgs.projects.add',
   kind: 'mutation',
+  asksAs: 'puts a project under an organization',
   exposure: ['default'],
   description:
     "Puts a project (the `project` of its threads) under an organization: its threads follow that organization's members and roles. A project belongs to one organization. Owners and admins only. Runs only when the user asked.",
@@ -211,6 +214,7 @@ export const orgsProjectsAdd = defineOperation({
 export const orgsProjectsRemove = defineOperation({
   id: 'orgs.projects.remove',
   kind: 'mutation',
+  asksAs: 'takes a project out of an organization',
   exposure: ['default'],
   description:
     'Takes a project out of an organization; its threads fall back to the default organization. Reversible with orgs.projects.add. Owners and admins only. Runs only when the user asked.',
@@ -232,6 +236,7 @@ export const orgsRolesList = defineOperation({
 export const orgsRolesSet = defineOperation({
   id: 'orgs.roles.set',
   kind: 'mutation',
+  asksAs: 'changes what a role allows',
   exposure: ['default'],
   description:
     'Defines or replaces a custom role as a set of operation patterns (`messages.list`, `runs.*`, `*`). The built-in roles cannot be changed. Owners and admins only. Runs only when the user asked.',
@@ -268,6 +273,7 @@ const participant = Schema.NonEmptyString.annotate({
 export const membersAdd = defineOperation({
   id: 'members.add',
   kind: 'mutation',
+  asksAs: 'adds a member',
   exposure: ['default'],
   description:
     'Adds a participant (local person, server token, paired device, peer, agent) to an organization with a role, for the whole organization or one project. Owners and admins only; only an owner grants `owner`. Runs only when the user asked.',
@@ -286,6 +292,7 @@ export const membersAdd = defineOperation({
 export const membersUpdate = defineOperation({
   id: 'members.update',
   kind: 'mutation',
+  asksAs: 'changes the role of a member',
   exposure: ['default'],
   description:
     "Changes a member's role. `reportsTo` sets who the member reports to (an organization-wide member of the same organization; a line that would close a cycle is refused). The last owner cannot be demoted; only an owner grants or takes `owner`. Live subscriptions the new role no longer allows end at once. Owners and admins only. Runs only when the user asked.",
@@ -316,6 +323,7 @@ export const membersRemove = defineOperation({
 export const membersInvite = defineOperation({
   id: 'members.invite',
   kind: 'mutation',
+  asksAs: 'invites a member',
   exposure: ['default'],
   description:
     'Mints a single-use invitation code for a role in an organization (or one project). Whoever accepts it with members.accept becomes a member as the participant they call as. The code is shown once and stored hashed. Owners and admins only. Runs only when the user asked.',
@@ -408,6 +416,7 @@ export const orgsJoinPolicyGet = defineOperation({
 export const orgsJoinPolicySet = defineOperation({
   id: 'orgs.joinPolicy.set',
   kind: 'mutation',
+  asksAs: 'changes who may join',
   exposure: ['admin'],
   description:
     'Sets how an organization lets people in. `open` lets anyone who asks in with no decision, so it is an owner or admin call. Runs only when the user asked.',
@@ -434,6 +443,7 @@ export const orgsHiringGet = defineOperation({
 export const orgsHiringSet = defineOperation({
   id: 'orgs.hiring.set',
   kind: 'mutation',
+  asksAs: 'changes who may add agents',
   exposure: ['admin'],
   description:
     'Sets who hires agents into an organization. `approval` makes every agent an admin hires wait for an owner’s members.decide. Owners only. Runs only when the user asked.',
@@ -477,6 +487,7 @@ export const membersRequests = defineOperation({
 export const membersDecide = defineOperation({
   id: 'members.decide',
   kind: 'mutation',
+  asksAs: 'answers a request to join',
   exposure: ['admin'],
   approval: true,
   description:
@@ -507,6 +518,7 @@ export const membersWithdraw = defineOperation({
 export const membersHire = defineOperation({
   id: 'members.hire',
   kind: 'mutation',
+  asksAs: 'adds an agent as a member',
   exposure: ['default'],
   description:
     'Hires an agent participant into an organization with a role: an owner, or any admin while hiring is `open`, adds it at once; under `approval` an admin’s hire is a pending request an owner answers with members.decide. Hiring the same agent twice answers the same pending request. Owners and admins only. Runs only when the user asked.',
@@ -540,6 +552,7 @@ export const orgsRulesList = defineOperation({
 export const orgsRulesSet = defineOperation({
   id: 'orgs.rules.set',
   kind: 'mutation',
+  asksAs: 'shares the threads of a project',
   exposure: ['default'],
   description:
     'Shares every new thread of a project with an organization: viewer (read) or commenter (read and comment), never more. Applies to new threads only, never to existing ones; each new thread can still be kept private. An owner or admin of the organization the project belongs to, never an agent. Runs only when the user asked; needs `confirm: true`.',
@@ -578,6 +591,7 @@ export const threadsKeepPrivate = defineOperation({
 export const threadsShare = defineOperation({
   id: 'threads.share',
   kind: 'mutation',
+  asksAs: 'shares a thread',
   exposure: ['default'],
   description:
     "Without `with`: makes a thread shared, so every member of its organization gets what their role allows. With `with`: grants one participant explicit rights on it (default read and queue), also a non-member. With `until`: the share and the capability behind it stop standing at that instant, at most seven days ahead. The thread's creator, holders of `manage`, owners and admins. Runs only when the user asked.",
@@ -674,6 +688,7 @@ export const threadsRequests = defineOperation({
 export const threadsDecide = defineOperation({
   id: 'threads.decide',
   kind: 'mutation',
+  asksAs: 'answers a request for access',
   exposure: ['default'],
   description:
     'Answers one request: `allow` issues the time-boxed share the request asked for (threads.share with an `until`), `allow: false` denies it. The thread’s creator, holders of `manage`, owners and admins decide; a request is decided once. Runs only when the user asked.',

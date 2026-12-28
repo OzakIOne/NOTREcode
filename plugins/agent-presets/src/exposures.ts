@@ -1,12 +1,13 @@
 import type { Exposure } from '@notrecode/runtime-contracts/exposure'
+import { agentPresetsResolve } from '@notrecode/runtime-contracts/tool-policy'
 import {
+  rulesOutsideCliNotice,
   agentPresetsCreate,
   agentPresetsDisable,
   agentPresetsEnable,
   agentPresetsList,
   agentPresetsReach,
   agentPresetsRemove,
-  agentPresetsResolve,
   agentPresetsSet,
   agentPresetsShow,
   agentPresetsUpdate,
@@ -23,6 +24,7 @@ const entryLines = [
   '[[steps     {budget.maxSteps}]]',
   '[[tags      {tags|join:, }]]',
   '[[file      {file}]]',
+  `[[{rulesOutsideCli|yes:${rulesOutsideCliNotice}}]]`,
 ]
 
 /**

@@ -21,12 +21,14 @@ All eight are marked as tools (agents, MCP, `notre tool`); `skills.remove` is de
 
 The Skills panel lists the skills; a row opens a drawer with the skill's facts, its SKILL.md body rendered as Markdown, its history and Remove. The body sits in a framed page with the skill's files as tabs along its top; a tab shows that file there, Markdown rendered and anything else as text, with no thread or Files panel needed.
 
+The composer offers skills in both menus by default. Set `plugins.builtin.skills.config.menus` to `/`, `@`, `both` or `off`. This changes suggestions only. The thread’s project supplies the project folders for both suggestions and loading.
+
 ## Where skills come from
 
 1. `<home>/skills/<name>/SKILL.md`: installed (by a pack, or `skills.add`). A `.notrecode-skill.json` beside the files records the pack (`import:<source>` for a copied skill, `link:<target>` for a linked one).
 2. `<project>/.agents/skills/<name>/SKILL.md`, then `<project>/.claude/skills/<name>/SKILL.md` (config `plugins.builtin.skills.config.projectRoots`). Read like AGENTS.md: no trust check, because a skill is instructions the agent reads on request, not code.
 
-3. The `notrecode-skills` pack NOTREcode ships (`packs/notrecode-skills/skills/`), read in place and never copied: every installation and project has it, it is always the shipped version, and there is no copy to drift. It sits after `<home>/skills` and before the project folders, so an installed skill of the same name replaces it on purpose, and `notre doctor` (finding `skills`) names every folder that hides or replaces a pack skill. `notre skills remove <name>` on the installed copy brings the shipped one back. This repository's `.agents/skills` is a link to the same folder: one source of truth.
+3. The `notrecode-skills` pack NOTREcode ships (`packs/notrecode-skills/skills/`), read from the source tree during development and included beside the CLI chunks in a build. It sits after `<home>/skills` and before the project folders, so an installed skill of the same name replaces it on purpose, and `notre doctor` (finding `skills`) names every folder that hides or replaces a pack skill. `notre skills remove <name>` on the installed copy brings the shipped one back. This repository's `.agents/skills` is a link to the same folder: one source of truth.
 
 The first root holding a name wins: an installed skill shadows a project skill of the same name (a pack preview warns about it).
 
@@ -39,7 +41,7 @@ The first root holding a name wins: an installed skill shadows a project skill o
 
 ## Tests
 
-`pnpm exec vitest run plugins/skills`: front matter (scalars, lists, block text); project and installed skills listed, read on demand, added with a pack marker, refused on conflict, found through `tools.search`, removed (project skills stay); paths leaving the folder and a skill without SKILL.md refused; importable lists the skills of a fake Claude Code, Codex, opencode and pi home (`synced/<uuid>/<name>` included, `.trash` skipped, an invalid name and an oversized file reported); a copy installs with `pack: 'import:<source>'` and then reads `installed`; a link is read through (`skills.get` follows an edit in the source) and `skills.remove` deletes the link while the source folder survives.
+`pnpm exec vitest run plugins/skills`
 
 ## Open
 

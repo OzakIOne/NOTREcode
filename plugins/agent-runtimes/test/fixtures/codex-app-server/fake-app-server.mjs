@@ -260,6 +260,26 @@ const runTurn = (id, params) => {
     .join('\n')
   write({ id, result: { turn: { id: turnId, status: 'inProgress' } } })
   notify('item/started', { threadId, turnId, item: { id: `item_${seen.turns}_0`, type: 'agentMessage', text: '' } })
+  // A stream the server dropped and retried itself (from the source of codex-cli 0.179): the notice says it will retry, then the
+  // turn goes on (`answer`), ends with a final error (`final`), or the server dies under it (`crash`).
+  const retry = argv.find(flag => flag.startsWith('--fake-retry-then-'))?.slice('--fake-retry-then-'.length)
+  if (retry !== undefined) {
+    notify('error', {
+      error: {
+        message: 'Reconnecting... 1/5',
+        codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } },
+        additionalDetails: 'stream disconnected before completion: error sending request',
+      },
+      willRetry: true,
+      threadId,
+      turnId,
+    })
+    if (retry === 'final') {
+      notify('error', { error: { message: 'stream disconnected before completion: error sending request' }, willRetry: false, threadId, turnId })
+      return
+    }
+    if (retry === 'crash') return process.stdout.write('', () => process.exit(1))
+  }
   if (argv.includes('--fake-spawn')) {
     process.stdout.write(fs.readFileSync(new URL('./real-spawn.ndjson', import.meta.url), 'utf8').replaceAll('"parent"', JSON.stringify(threadId)))
     return

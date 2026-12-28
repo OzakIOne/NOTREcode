@@ -46,6 +46,7 @@ const ShareInvitation = Schema.Struct({
 export const agentsShare = defineOperation({
   id: 'federation.agents.share',
   kind: 'mutation',
+  asksAs: 'shares an agent',
   description:
     'Shares one configured agent with a participant of another installation: signs a capability over `notre://<this installation>/agent/<agent>`. `invoke` lets the peer run it (the loop, budgets and approvals stay here) and watch its events; `observe` only describe and watch. Revoke with shares.revoke. Runs only when the user asked.',
   input: Schema.Struct({ agent: LocalName, with: Did, scope: ShareScope, ttlMs: Schema.optionalKey(TtlMillis) }),
@@ -56,6 +57,7 @@ export const agentsShare = defineOperation({
 export const workersShare = defineOperation({
   id: 'workers.share',
   kind: 'mutation',
+  asksAs: 'shares a machine',
   description:
     'Shares one fleet worker connected to this coordinator with a participant of another installation: signs a capability over `notre://<this installation>/worker/<worker>`. `invoke` lets the peer dispatch commands to it (shipped files, run here through fleet.run); `observe` only describe it. Revoke with shares.revoke. Runs only when the user asked.',
   input: Schema.Struct({ worker: LocalName, with: Did, scope: ShareScope, ttlMs: Schema.optionalKey(TtlMillis) }),
@@ -154,6 +156,7 @@ export type RemoteRun = typeof RemoteRun.Type
 export const agentsRemoteRun = defineOperation({
   id: 'federation.agents.remote.run',
   kind: 'mutation',
+  asksAs: 'runs an agent on another installation',
   description:
     "Runs a shared agent on the installation that owns it. With `text` only, the owner opens a thread for it; with `thread` (one of the caller's own `notre://` threads), the agent loop runs on the owner's machine with its tools in the owner's workspace while the thread and its messages stay with the caller, which grants the agent the thread for this turn. Budgets and approvals apply on the owner. Spends the owner's model tokens: runs only when the user asked.",
   input: Schema.Struct({
@@ -228,6 +231,7 @@ export type RemoteCommandResult = typeof RemoteCommandResult.Type
 export const workersRemoteRun = defineOperation({
   id: 'workers.remote.run',
   kind: 'mutation',
+  asksAs: 'runs a command on another machine',
   description:
     "Dispatches one shell command to a shared fleet worker of another installation: the files travel with the call (redacted), the owner materializes them and runs the command on that worker through its own fleet.run. Spends the owner's machine time: runs only when the user asked.",
   input: Schema.Struct({
@@ -282,6 +286,7 @@ export const spreadRunKind = 'federation.spread'
 export const federationSpread = defineOperation({
   id: 'federation.spread',
   kind: 'mutation',
+  asksAs: 'runs a command on other machines',
   description:
     'One durable run across installations: writes the edits into a workspace here, then ships it to every named shared worker (other installations) and runs the command there in parallel; the results join in the run output. Each step is journaled, so a restart resumes without redoing committed ones. Runs only when the user asked.',
   input: SpreadInput,

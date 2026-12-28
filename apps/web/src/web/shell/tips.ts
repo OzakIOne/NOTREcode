@@ -27,7 +27,7 @@ const tipDelay = (input: { readonly now: number; readonly lastHiddenAt: number |
 /** A finger has no hover to rest on: a tap would flash the bubble over what it pressed. */
 const tipHovers = (pointerType: string) => pointerType !== 'touch'
 
-/** A touch screen, where nothing leaves a control to hide its tip again: focus alone never shows one there. */
+/** A touch screen, where nothing leaves a control to hide its tip again: neither focus alone nor a pointer passing over shows one there. */
 const touchScreen = () => globalThis.matchMedia?.('(hover: none)').matches === true
 
 /** The gap between the control and the bubble, and to the window's edge. */
@@ -152,7 +152,7 @@ export const Tips = Mount.makeStream('ShellTips', { args: {} }, (host: Element) 
         }
         const targetOf = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>('[data-tip]') : null)
         const onOver = (event: PointerEvent) => {
-          if (!tipHovers(event.pointerType)) return
+          if (!tipHovers(event.pointerType) || touchScreen()) return
           const target = targetOf(event)
           hovered = target
           // With no tip shown yet, leaving for a place without one must still end the wait of the control it left.

@@ -59,6 +59,122 @@ const abortedResult = (...uuids: ReadonlyArray<string>) =>
 const controlAnswer = (request_id: string, response: Schema.Json) =>
   JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id, response } })
 
+describe('a completed batch whose result names only its first 64 messages', () => {
+  const ids = Array.from({ length: 73 }, (_, index) => String(index))
+  const finalResult = JSON.stringify({ type: 'result', terminal_reason: 'completed', user_message_uuids: ids.slice(0, 64) })
+  const batch = [
+    ...ids.map(id => lifecycle(id, 'started')),
+    ...ids.slice(1).map(id => lifecycle(id, 'completed')),
+    answer,
+    finalResult,
+    lifecycle('0', 'completed'),
+    controlAnswer('stop', { still_queued: [] }),
+  ]
+  it.effect('settles live on the result', () =>
+    Effect.gen(function* () {
+      const tracker = yield* makeTracker(ids, false)
+      assert.strictEqual((yield* Effect.forEach(batch, tracker.observe)).indexOf(true), batch.length - 3)
+    }),
+  )
+  it.effect('a stop during the batch settles at its result and leaves no unanswered message', () =>
+    Effect.gen(function* () {
+      const tracker = yield* makeTracker(ids, false)
+      yield* Effect.forEach(batch.slice(0, -3), tracker.observe)
+      assert.isDefined(tracker.stop(() => 'stop'))
+      assert.isTrue(yield* tracker.observe(finalResult))
+      assert.deepStrictEqual(tracker.unanswered(), [])
+    }),
+  )
+  it.effect('a later steer and a running background task survive the batch', () =>
+    Effect.gen(function* () {
+      const tracker = yield* makeTracker([...ids, 'later'], false)
+      yield* tracker.observe(JSON.stringify({ type: 'system', subtype: 'task_started', task_id: 'job' }))
+      assert.isFalse((yield* Effect.forEach(batch, tracker.observe)).includes(true))
+      assert.deepStrictEqual(tracker.unanswered(), ['later'])
+      assert.deepStrictEqual(tracker.running(), ['job'])
+    }),
+  )
+  it.effect('settles from acknowledged lines after restart without posting again', () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* replay(ids, batch), { settledAt: batch.length - 3, written: [], held: [] })
+    }),
+  )
+})
+
+describe('a turn whose agent reported its result', () => {
+  const partial = (...uuids: ReadonlyArray<string>) => JSON.stringify({ type: 'result', terminal_reason: 'completed', user_message_uuids: uuids })
+  it.effect('closes with 82 messages sent and 64 named, and not while a later one has yet to start', () =>
+    Effect.gen(function* () {
+      const ids = Array.from({ length: 82 }, (_, index) => m(index + 1))
+      const joined = ids.slice(1)
+      const lines = [
+        ...ids.map(id => lifecycle(id, 'started')),
+        ...joined.map(id => lifecycle(id, 'completed')),
+        answer,
+        partial(...ids.slice(0, 64)),
+        lifecycle(m(1), 'completed'),
+      ]
+      assert.deepStrictEqual(yield* replay(ids, lines), { settledAt: lines.length - 2, written: [], held: [] })
+      const tracker = yield* makeTracker([...ids, m(83)], false)
+      assert.isFalse((yield* Effect.forEach(lines, tracker.observe)).includes(true))
+      assert.deepStrictEqual(tracker.unanswered(), [m(83)])
+      assert.isTrue((yield* Effect.forEach([lifecycle(m(83), 'started'), answer, partial(m(83))], tracker.observe)).at(-1))
+    }),
+  )
+  it.effect('closes when the result leaves out a message the CLI completed, however many it names', () =>
+    Effect.gen(function* () {
+      const lines = [lifecycle(m(1), 'started'), lifecycle(m(2), 'started'), lifecycle(m(2), 'completed'), answer, partial(m(1))]
+      assert.deepStrictEqual(yield* replay([m(1), m(2)], lines), { settledAt: 4, written: [], held: [] })
+    }),
+  )
+  it.effect('closes when the CLI completes the message it left out only after the result', () =>
+    Effect.gen(function* () {
+      const lines = [lifecycle(m(1), 'started'), lifecycle(m(2), 'started'), answer, partial(m(1)), lifecycle(m(1), 'completed'), lifecycle(m(2), 'completed')]
+      assert.deepStrictEqual(yield* replay([m(1), m(2)], lines), { settledAt: 5, written: [], held: [] })
+    }),
+  )
+  it.effect('goes on when a message starts after the result: only its own result ends the turn', () =>
+    Effect.gen(function* () {
+      const lines = [lifecycle(m(1), 'started'), answer, partial(m(1)), lifecycle(m(2), 'started'), lifecycle(m(2), 'completed'), answer, partial(m(2))]
+      assert.deepStrictEqual(yield* replay([m(1), m(2)], lines), { settledAt: 6, written: [], held: [] })
+    }),
+  )
+  it.effect('closes on a Stop the idle CLI answers, whatever its result left out', () =>
+    Effect.gen(function* () {
+      const tracker = yield* makeTracker([m(1), m(2)], false)
+      const read = yield* Effect.forEach([lifecycle(m(1), 'started'), lifecycle(m(2), 'started'), answer, result(m(1))], tracker.observe)
+      assert.isFalse(read.includes(true))
+      assert.deepStrictEqual(
+        tracker.stop(() => 'stop'),
+        { requestId: 'stop', asks: [] },
+      )
+      assert.isTrue(yield* tracker.observe(controlAnswer('stop', { still_queued: [] })))
+      assert.deepStrictEqual(tracker.unanswered(), [])
+    }),
+  )
+  it.effect('a Stop answered while the CLI starts the next message waits for the end of that one', () =>
+    Effect.gen(function* () {
+      const tracker = yield* makeTracker([m(1), m(2)], false)
+      yield* Effect.forEach([lifecycle(m(1), 'started'), answer, result(m(1)), lifecycle(m(2), 'started')], tracker.observe)
+      assert.isDefined(tracker.stop(() => 'stop'))
+      assert.isFalse(yield* tracker.observe(controlAnswer('stop', { still_queued: [] })))
+      assert.isTrue(yield* tracker.observe(abortedResult(m(2))))
+    }),
+  )
+  it.effect('a message that joins at the end is waited for, and one that comes later is refused, so it starts the next turn', () =>
+    Effect.gen(function* () {
+      const tracker = yield* makeTracker([m(1), m(2)], false)
+      yield* Effect.forEach([lifecycle(m(1), 'started'), lifecycle(m(2), 'started'), lifecycle(m(2), 'completed'), answer], tracker.observe)
+      yield* Option.getOrThrow(yield* tracker.reserve).expect(m(3))
+      assert.isFalse(yield* tracker.observe(partial(m(1))))
+      assert.deepStrictEqual(tracker.unanswered(), [m(3)])
+      assert.isFalse(yield* tracker.observe(lifecycle(m(3), 'started')))
+      assert.isTrue(yield* tracker.observe(partial(m(3))))
+      assert.isTrue(Option.isNone(yield* tracker.reserve))
+    }),
+  )
+})
+
 describe('a turn a person stops', () => {
   it.effect('settles on the interrupted result, and the message the CLI did not read is given back', () =>
     Effect.gen(function* () {

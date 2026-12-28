@@ -91,6 +91,8 @@ export interface HostShape {
    * run it is `my-machine`: a test that needs the true name sets `NOTRECODE_TEST_MACHINE_NAME` empty.
    */
   readonly hostname: Effect.Effect<string | undefined>
+  /** Only a positive ESRCH proves absence. Permission errors prove nothing. */
+  readonly isGone?: (pid: number) => Effect.Effect<boolean>
   /** `true` when the pid exists and this user may signal it. */
   readonly isAlive: (pid: number) => Effect.Effect<boolean>
   /** `true` while any member of the process group `pid` exists. */

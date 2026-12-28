@@ -48,7 +48,8 @@ beforeEach(() => globalThis.localStorage.clear())
 describe('the first message, until the server has it', () => {
   it('is on its thread again after a reload, with its picture, and is asked about before anything is sent', () => {
     const step = send({ ...inThread(), draft: 'look at @Image1', pending: [picture] }, ThreadViewMessage.Submitted({}))
-    assert.deepStrictEqual(names(step), ['SendMessage'])
+    // The press sends, then lands on the message it will carry (`afterPress`).
+    assert.deepStrictEqual(names(step), ['SendMessage', 'LandOnNewest'])
     const reloaded = inThread()
     assert.deepStrictEqual(rows(reloaded), [['look at @Image1', 'checking']])
     assert.deepStrictEqual(reloaded.queuing[0]?.files, [picture])
@@ -65,7 +66,7 @@ describe('the first message, until the server has it', () => {
 
   it('of a thread not made yet is back in the box after a reload, and goes again under the same id', () => {
     const step = pressed(page())
-    assert.deepStrictEqual(names(step), ['CreateThread'])
+    assert.deepStrictEqual(names(step), ['CreateThread', 'LandOnNewest'])
     const reloaded = page()
     assert.strictEqual(reloaded.draft, 'fix the login')
     assert.include(reloaded.notice, 'The server may already have this message')
@@ -84,7 +85,11 @@ describe('the first message, until the server has it', () => {
       assert.strictEqual(lost.draft, '', 'its words stay on its row')
 
       const again = send(lost, ThreadViewMessage.QueuedAgain({ id: key }))
-      assert.deepStrictEqual([names(again), keyOf(again), states(again.model)], [names(step), key, ['sending']])
+      // Send again sends what the press sent, under the same id: only the press itself lands on its message.
+      assert.deepStrictEqual(
+        [sends(again).map(command => command.name), keyOf(again), states(again.model)],
+        [sends(step).map(command => command.name), key, ['sending']],
+      )
     }
   })
 

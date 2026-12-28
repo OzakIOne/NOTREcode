@@ -261,7 +261,8 @@ A local CLI turn on an installation with a home (the built-in entry gives it one
 **A native keeper, off by default.** `native/` holds the same keeper written in Blood, a language that compiles to a small
 program. Name a built one with `notre config set agent-runtimes.keeperProgram <path>` and local turns run under it; when it
 does not listen within 5 seconds the turn uses the built-in one and the log says why. Nothing ran before that, so the
-turn loses nothing. OpenCode and Antigravity turns stay under the built-in one: the first has a server of its own started beside
+turn loses nothing. A program of another version is recognised at its first session, reported once, and not started again
+until the server restarts. OpenCode and Antigravity turns stay under the built-in one: the first has a server of its own started beside
 it, the second is watched for a command left running, and the native keeper does neither. It is not in our releases: [native/README.md](native/README.md) says how it is built, compared
 and what is not proven.
 
@@ -680,7 +681,7 @@ answers, is stopped, or hits `remoteTurnTimeoutMs`.
 7. **The CLI owns its loop and approvals.** The runtime offers it no `approvalMode` and a nominal `maxSteps` (the CLI
    decides when to stop). Its own permission flags are what `args` is for. notrecode's tools reach it through the MCP
    gateway (`agent-runtimes.mcpGateway`, Claude Code and Codex): `notre mcp serve` with the turn's `NOTRE_THREAD_ID`,
-   `NOTRE_AGENT_ID` and `NOTRE_RUN_ID`, so each call runs in that thread, under the thread's own approval mode. In a Codex thread that asks
+   `NOTRE_AGENT_ID` and `NOTRE_RUN_ID`, so each call runs in that thread, for the person whose turn it is, under the thread's own approval mode. In a Codex thread that asks
    (`ask`, `auto-edit`) that one server carries `default_tools_approval_mode: approve`, so NOTREcode's own card asks
    instead of Codex, whose question is a form without fields that nothing can show. Codex merges two entries of one name
    field by field, so the entry goes in when the thread opens, under a name no Codex settings use (`notrecode`, else
@@ -749,65 +750,10 @@ answers, is stopped, or hits `remoteTurnTimeoutMs`.
 
 ## Tests
 
-No test calls the real CLIs (they spend the user's subscription). `test/fixtures/fake-cli.mjs` is a Node script that
-prints recorded Claude Code `stream-json` and Codex `exec --json` lines and echoes the prompt, resume id and cwd; the
-runtimes point `binary` at `process.execPath` with the fixture as the first arg.
+`pnpm exec vitest run plugins/agent-runtimes`
 
-`pnpm exec vitest run plugins/agent-runtimes` (also: a prompt containing `notify-me` makes the fake CLI print an OSC 777
-split over two writes; the test sees an inbox row sourced to `agent`/`claude-code` and no escape in the thread; `agent.steer`
-on an ended Claude run starts a follow-up turn that resumes `sess-1`, and `now` is refused):
-
-1. `test/protocols.test.ts` (unit): Claude init/assistant/tool-result/result/error lines, Codex thread/command/agent
-   message/usage/failure lines, non-JSON and unknown lines, and the recommended arguments for both protocols.
-2. `test/external.system.test.ts` (system, real processes and SQLite): a Claude turn posts text, tool call and tool
-   result, runs in the thread's workspace root, stores the session and records usage, and a second call with no new
-   message fails `NothingToRun`; a second turn resumes with `--resume` and only the new prompt; `resume: false` starts a
-   fresh session each turn; a Codex turn maps a command to a shell call/result, records usage and resumes its thread;
-   `agent.interrupt` kills the hanging fake CLI and the run reaches `cancelled`.
-3. `test/remote.system.test.ts` (system, real worker and processes): a hosted fleet coordinator with a real worker joined
-   over loopback, and a stand-in account plugin leasing a profile on that worker. One turn runs the fake CLI in the
-   worker's materialized snapshot (its `cwd` is under the worker's `runs/`, its `profile:` is the leased directory) and the
-   run's output says `ranOn: 'w1'`; a remote turn's edits land in the local workspace; a `vibe` turn's report file comes
-   back through `collect`, so its stored session is `vibe-sess-1` and its usage is recorded; `agent.interrupt` cancels a
-   hanging remote turn, and one past `remoteTurnTimeoutMs` fails as a timeout that names the setting.
-4. `test/third-party.protocol.test.ts` (unit project, real processes): a protocol this repository does not ship, registered
-   through `withProtocols` and driven by `fakeProtocol`'s CLI
-   (`packages/agent-runtime-contracts/test/fixtures/fake-protocol-cli.mjs`). One thread runs one turn through it — the
-   fixture's answer is a thread message and the session it named is stored — and an id nothing registered is refused at
-   boot with `UnknownProtocol`, naming that id and the protocols this boot did load.
-5. `test/fresh-session.system.test.ts` (system, real processes): a turn whose stored CLI session is gone starts a new one
-   with `agent.run { freshSession: true }` (the CLI gets no `--resume`), and the turn after it resumes the session the fresh
-   turn created.
-6. `test/commandcode.system.test.ts` (system, real processes): a `cmd` stand-in written by the test prints the documented
-   NDJSON. Two turns run two exact model ids (`deepseek/deepseek-v4.1-flash`, `claude-sonnet-5`) and echo the argv the CLI
-   got, so the test proves `--model` verbatim, `--output-format json`, `--resume` on the second turn, a private `HOME`,
-   the account's key in the child and no competing credential (an ambient `COMMAND_CODE_API_KEY` and `COMMANDCODE_API_KEY`
-   are exported first and neither reaches the CLI); the full key appears in no message, lease or run journal. A missing,
-   disabled, wrong-provider or remote account, an account plugin that answers no list, and an archived thread each launch
-   nothing (the runtime's binary is `cmd`, which is not on PATH: a spawn would have said so). A text stream and a stream
-   that stops before the result line fail typed, and an `error` result fails the turn with the CLI's own words.
-7. `test/quota-wait.system.test.ts` (system, real processes and SQLite): a stand-in account seam scripted per check, with
-   the strict flag on. A spent turn parks in `waiting` with `quota-reset:1` and its deadline in the journal without
-   starting a CLI, the run's own timer resumes the same run on the account it then proves, and that account is re-leased
-   by id immediately before the launch (`quota-check:1, quota-reset:1, quota-check:2, external, settle`). Cancellation
-   while held, a reset that comes back still spent, a reading nobody could refresh, an account re-leased on another host,
-   a re-lease refusal and a live quota refusal all fail the run with no CLI process and one lease at most; the live one is
-   recorded as `exhausted:quota` and still gets no second attempt. A turn parked by one process is resumed by the next
-   one on the same home after a restart. Vibe's export report is driven through a fixture that writes one and prints the
-   gateway's page on stderr: the run's reason is exactly the fixed diagnostic, with no stderr, no page and no credential,
-   and one process.
-8. `test/codex-own-server.system.test.ts` (system, the real `codex` with a scripted model, a scratch home and no login;
-   skipped on a host without `codex`): NOTREcode's own tools in every approval mode, a yes, a no, a thread that only
-   reads, a person's own operation, a server of the same name in the person's or the project's Codex settings, another
-   server's tool and its form without fields, and a Codex that does not know the setting.
-9. `test/switch-smoke.system.test.ts` (system, real processes): the combined smoke mode, run the way a person runs it,
-   against `fake-cli.mjs` behind two executable shims named `claude` and `codex`. It proves the mode refuses before it
-   boots anything without both provider opt-ins and an explicit `NOTRECODE_SMOKE_WORKSPACE`, and that the round trip
-   reports one thread with three completed runs in order (Claude Code, Codex, Claude Code), the handoff token posted
-   before the Codex turn and answered by it, and each adapter's single session marker — Claude Code's own, never
-   Codex's. That a model reads the context it was handed is the live run's claim; a recorded CLI only echoes it.
-
-Opt-in smoke tests, never run by vitest:
+The Codex server test skips hosts without `codex`. Only a live run proves the model reads the handoff.
+Sign in with the official CLIs first. The switch check uses both subscriptions and requires a scratch repository.
 
 ```sh
 # one provider, one turn
@@ -818,45 +764,6 @@ NOTRECODE_SMOKE_CLAUDE=1 node plugins/agent-runtimes/test/smoke.ts
 NOTRECODE_SMOKE_SWITCH=1 NOTRECODE_SMOKE_CLAUDE=1 NOTRECODE_SMOKE_CODEX=1 \
   NOTRECODE_SMOKE_WORKSPACE=/path/to/scratch-repo node plugins/agent-runtimes/test/smoke.ts
 ```
-
-The single-provider mode creates a temporary installation home, posts one prompt, runs `claude-code` with `wait: true`
-and prints the run state and the thread's text.
-
-`NOTRECODE_SMOKE_SWITCH=1` is the combined round trip, mutually exclusive with the two single turns above. It loads both
-runtimes into one boot, creates one thread and runs three fixed text-only turns on it: Claude Code leaves a handoff
-token, Codex must answer with that token from the thread, and Claude Code again must resume its own session. It refuses
-before starting a runtime without both opt-ins and an explicit `NOTRECODE_SMOKE_WORKSPACE` (a scratch repository: the
-round trip writes no project files but a coding CLI still runs in it), removes provider API key and endpoint overrides
-from this process's environment so the two official logins pay — never API credits — and checks `claude --help` /
-`codex exec --help` first, naming the official sign-in step when one CLI is missing. It prints one JSON line: one
-boolean per check, the two public CLI versions and the three run states, never the conversation, a profile or a home,
-and exits non-zero when a check fails:
-
-```json
-{
-  "mode": "switch",
-  "thread": "…",
-  "versions": { "claude-code": "2.1.5", "codex": "0.44.0" },
-  "runs": [
-    { "agent": "claude-code", "state": "completed" },
-    { "agent": "codex", "state": "completed" },
-    { "agent": "claude-code", "state": "completed" }
-  ],
-  "checks": {
-    "scratchWorkspace": true,
-    "oneThread": true,
-    "threeCompletedRuns": true,
-    "handoffMarkerPosted": true,
-    "codexAnsweredMarker": true,
-    "claudeResumedOwnSession": true
-  },
-  "failed": [],
-  "ok": true
-}
-```
-
-A session marker records a _change_ of CLI session, so one marker per adapter across the three turns is the resume: a
-turn that had opened a new session would have posted a second marker with another id.
 
 ## Open
 

@@ -4,6 +4,10 @@ import { Duration, Effect, FileSystem, Option, Path, Schedule, Schema, Stream } 
 import type { ProcessLogEvent } from '../src/contracts.ts'
 import { processesFollow, processesList, processesLogs, processesRestart, processesShutdown, processesStart, processesStop } from '../src/contracts.ts'
 import { Host } from '@notrecode/host'
+import { contribute } from '@notrecode/kernel/contribution'
+import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { workspaceRoot } from '@notrecode/tools-core/contracts'
 import { Registration } from '../src/protocol.ts'
 import { installation, kernelWith, nodeCommand, script, shutdown, waitForLog } from './harness.ts'
 
@@ -61,6 +65,39 @@ describe('processes supervisor', () => {
             const after = yield* kernel.invoke(processesLogs, { name: 'printer', tail: 20 })
             assert.strictEqual(after.process.status, 'stopped')
             assert.include(after.text, 'ready')
+          }),
+          shutdown(kernel),
+        )
+      }),
+    30_000,
+  )
+
+  it.live(
+    'a process a person starts for a thread runs in the folder of that thread, unless the start names one',
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* installation
+        const { file, directory } = yield* script(printer)
+        const { directory: other } = yield* script(printer)
+        const folders = definePlugin({
+          id: 'fixture-folders',
+          version: '1.0.0',
+          operations: [workspaceRoot],
+          setup: Effect.succeed([
+            contribute(workspaceRoot).impl({
+              name: 'fixture',
+              run: () => Effect.map(CurrentInvocation, ({ scope }) => ({ root: scope.thread === 't1' ? directory : home })),
+            }),
+          ]),
+        })
+        const kernel = yield* kernelWith(home, [folders])
+        yield* Effect.ensuring(
+          Effect.gen(function* () {
+            const start = (input: { readonly name: string; readonly thread?: string; readonly cwd?: string }) =>
+              Effect.map(kernel.invoke(processesStart, { ...input, command: nodeCommand(file) }), ({ cwd, thread }) => ({ cwd, thread }))
+            assert.deepStrictEqual(yield* start({ name: 'of-thread', thread: 't1' }), { cwd: directory, thread: 't1' })
+            assert.deepStrictEqual(yield* start({ name: 'named', thread: 't1', cwd: other }), { cwd: other, thread: 't1' })
+            assert.deepStrictEqual(yield* start({ name: 'of-none' }), { cwd: home, thread: null })
           }),
           shutdown(kernel),
         )

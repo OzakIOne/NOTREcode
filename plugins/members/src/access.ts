@@ -9,6 +9,7 @@ import { type EventBusShape, EventTopic } from '@notrecode/events-bus'
 import { type RunTimeline, runsGet, runsList, runsTimeline } from '@notrecode/runs/contracts'
 import { type AllowedChange, approvalsAllowed, approvalsTakeBack, type StandingAnswer } from '@notrecode/runs/rights-contracts'
 import {
+  messagesFind,
   type messagesList,
   PromptRead,
   redactedResult,
@@ -30,17 +31,23 @@ import { threadsAncestry } from '@notrecode/threads/ancestry'
 import { type PlacementFacts, threadsCountsChanges, threadsFacts, threadsPersonWaits, threadsPlacementFacts, threadsReadable } from '@notrecode/threads/facts'
 import { PresenceKey } from '@notrecode/runtime-contracts/presence-key'
 import { runRecorder } from '@notrecode/runtime-contracts/run-recorder'
-import { workspaceChangeIds } from '@notrecode/tools-core/contracts'
+import { GuardedCall, workspaceChangeIds } from '@notrecode/tools-core/contracts'
+import { OwnAddress, StandingCall, StartedRun, ThreadOfRun, UndeclaredTools } from '@notrecode/tools-core/unasked'
 import { MessagePages } from '@notrecode/threads/message-pages'
 import { Array, Clock, Effect, Option, Queue, Ref, Schema, Stream } from 'effect'
 
 /** The fields of a `participants.resolve` answer the approval reason reads: a person's display name. */
 const decodeProfiles = Schema.decodeUnknownOption(Schema.Struct({ profiles: Schema.Array(Schema.Struct({ participant: Schema.String, name: Schema.String })) }))
 
+type CallGiven = Parameters<typeof GuardedCall.placeField>[1]
+
 /** What a guarded workspace change does, as the end of a sentence ("… agent changes files"). */
-const changeWords = (operation: AnyOperation): string => {
+const changeWords = (operation: AnyOperation, given: CallGiven): string => {
+  const asksAs = GuardedCall.asksAs(operation, given)
+  if (asksAs !== undefined) return asksAs
   if (operation.changesFiles !== undefined || operation.id.startsWith('fs.')) return 'changes files'
   if (operation.id.startsWith('processes.')) return 'starts or stops a process'
+  if (UndeclaredTools.possible(operation)) return 'uses a tool that changes something'
   return 'runs a command'
 }
 import { type ApprovalPolicy, MembersFailure, type Right, type Visibility } from './contracts.ts'
@@ -52,6 +59,7 @@ import { makeJobNames } from './job-names.ts'
 import { makeReviewReads } from './review-reads.ts'
 import { makeThreadContent } from './thread-content.ts'
 import { makeThreadLists } from './thread-lists.ts'
+import { makeProcessGuards, makeProcessReads } from './thread-processes.ts'
 import { makeThreadWork } from './thread-work.ts'
 import { hiddenRun, makeThreadWrites } from './thread-writes.ts'
 import { makeTriggerReads } from './trigger-reads.ts'
@@ -91,7 +99,16 @@ const portalOperations = ['portals.close', 'portals.extend', 'portals.ticket', '
 
 /** Changes whose input names no thread of its own, or may leave out the calling one: `makeThreadWrites` and `makeThreadWork` find it and decide. */
 const lookedUpWrites = [
+  'runs.decideMany',
   'todos.write',
+  'fs.write',
+  'processes.start',
+  'processes.stop',
+  'processes.restart',
+  'processes.input',
+  'processes.resize',
+  'processes.logs',
+  'processes.follow',
   'triggers.create',
   'triggers.update',
   'triggers.enable',
@@ -103,7 +120,9 @@ const lookedUpWrites = [
   'integrations.cancel',
   'integrations.retry',
   'workstream.link',
+  'workstream.items.move',
   'workstream.start',
+  'workstream.sync',
   'workstream.unlink',
   'workstream.asks.capture',
   'workstream.asks.merge',
@@ -120,7 +139,9 @@ const lookedUpWrites = [
   'questions.link',
   'questions.unlink',
   'projectScripts.run',
+  'bestof.discard',
   'bestof.start',
+  'checkpoints.rewind',
   'swarm.start',
   'goals.create',
   'goals.block',
@@ -139,11 +160,16 @@ const lookedUpWrites = [
   'artifacts.put',
   'artifacts.deliver',
   'whiteboard.create',
+  'whiteboard.draw',
+  'whiteboard.remove',
+  'whiteboard.restore',
+  'whiteboard.update',
   'envelopes.create',
   'prSteward.check',
   'prSteward.stop',
   'prSteward.merge',
   'delegation.resolve',
+  'agent.timeLimit',
   'models.route.set',
   'threads.mute',
   'threads.subscribe',
@@ -478,6 +504,8 @@ const decodeProfilesAnswer = Schema.decodeUnknownOption(ProfilesAnswer)
 /** The creators a `threads.counts` call narrows to (multiplayer M77), read by id: the guard sits on the threads plugin's operation. */
 const CountsStartedBy = Schema.Struct({ startedBy: Schema.optionalKey(Schema.Array(StartedByCreator)) })
 const decodeCountsStartedBy = Schema.decodeUnknownOption(CountsStartedBy)
+/** `messages.find` input, read to drop `tools` before the search runs for a caller who may not approve them. */
+const decodeMessagesFind = Schema.decodeUnknownOption(messagesFind.input)
 
 /**
  * An agent asked by its identity (`agent:<handle>@<installation did>`, M33) is the agent its turns author as
@@ -1297,7 +1325,11 @@ export const makeAccess = (options: AccessOptions) => {
     }).pipe(Effect.orElseSucceed(() => false))
 
   /** One element each time a right is given or taken, decided on fresh state from then on. */
-  const rightsChanged = Stream.unwrap(state.bus.subscribe(changesTopic)).pipe(Stream.mapEffect(() => invalidate))
+  const rightsChanges = Effect.map(
+    state.bus.subscribe(changesTopic),
+    Stream.mapEffect(() => invalidate),
+  )
+  const rightsChanged = Stream.unwrap(rightsChanges)
 
   /** Of these thread ids, the ones the caller reads, decided as `readableThreads` decides a row; none when it cannot be decided. */
   const readableIds = (threads: ReadonlyArray<string>): Effect.Effect<ReadonlySet<string>, never, Kernel> =>
@@ -1521,16 +1553,21 @@ export const makeAccess = (options: AccessOptions) => {
         ),
     })
 
+  const isChangingTool = UndeclaredTools.reader()
+  const startedRun = StartedRun.reader()
+
   /**
    * Multiplayer D48: an agent's workspace change in a turn someone other than the sharer started asks first, by the
-   * thread's approval policy. A person calling the tool directly, a call outside a thread, or the sharer's own turn is
-   * not this guard's business. A decision that cannot be made asks rather than lets the change run.
+   * thread's approval policy: the native agent, or a command-line agent calling through the MCP server. A person calling
+   * the tool directly, a call outside a thread, or the sharer's own turn is not this guard's business. A decision that
+   * cannot be made asks rather than lets the change run.
    */
-  const agentChange = (operation: AnyOperation) =>
+  const agentChange = (operation: AnyOperation, given: CallGiven) =>
     Effect.gen(function* () {
       const invocation = yield* CurrentInvocation
       const threadId = invocation.scope.thread
-      if (invocation.participant.kind !== 'agent' || invocation.participant.onBehalfOf === undefined || threadId === undefined) return Verdict.allow
+      const { kind, onBehalfOf } = invocation.participant
+      if ((kind !== 'agent' && kind !== 'mcp') || onBehalfOf === undefined || threadId === undefined) return Verdict.allow
       const thread = yield* factsOf(threadId)
       if (thread === undefined) return Verdict.allow
       const snapshot = yield* current
@@ -1543,17 +1580,28 @@ export const makeAccess = (options: AccessOptions) => {
         defaultVisibility: options.defaultVisibility,
         defaultApprovals: options.defaultApprovals,
       })
-      if (!asks) return Verdict.allow
+      if (!asks || (yield* OwnAddress.namedBy(operation, given))) return Verdict.allow
+      if (UndeclaredTools.possible(operation) && !(yield* isChangingTool(operation.id))) return Verdict.allow
+      const words = StartedRun.names(operation) ? yield* startedRun(operation, given) : changeWords(operation, given)
+      if (words === undefined) return Verdict.allow
+
       const policy = Policy.approvalPolicyOf({ snapshot, thread, defaultVisibility: options.defaultVisibility, defaultApprovals: options.defaultApprovals })
       // The card already says what the call is ("Write lee-1.txt"): its why names whose turn it is and the thread's rule,
       // in a person's words, never an operation id (owner round 44).
-      const name = Option.getOrElse(yield* personName(invocation.participant.onBehalfOf.id), () => 'Someone else')
+      const name = Option.getOrElse(yield* personName(onBehalfOf.id), () => 'Someone else')
 
       const who = policy === 'everyone' ? 'anyone else’s agent' : 'the agent of someone who cannot approve'
-      return Verdict.ask(`${name} started this turn. This thread asks before ${who} ${changeWords(operation)}.`)
+      return Verdict.ask(`${name} started this turn. This thread asks before ${who} ${words}.`)
     }).pipe(Effect.catch(() => Effect.succeed(Verdict.ask('Who must approve this could not be read, so it asks first.'))))
 
   const agentChanges: ReadonlySet<string> = new Set(workspaceChangeIds)
+  /** Whether this very call is one: a tool that writes only where it is told may write nothing this time. */
+  const changes = (operation: AnyOperation, given: CallGiven) =>
+    GuardedCall.asksAs(operation, given) !== undefined ||
+    agentChanges.has(operation.id) ||
+    GuardedCall.placeField(operation, given) !== undefined ||
+    StartedRun.names(operation) ||
+    UndeclaredTools.possible(operation)
 
   /** The display name of the person whose turn it is (`participants.resolve`); none without a profile or the plugin. */
   const personName = (participant: string) =>
@@ -1624,6 +1672,59 @@ export const makeAccess = (options: AccessOptions) => {
           Effect.map(approves({ target: { runId: input.runId }, element: undefined }), whole => (whole ? output : redactTimeline(output))),
       }),
     ),
+    // A caller without `approve` reads the words messages.list shows and no tool calls: `asRedacted` is set (never
+    // cleared), so the search matches the shown `Text` words, and `tools` leaves the kinds before the search runs, so
+    // neither matches, counts nor `searchedTo` can tell whether a tool call held the word. Tools alone answer nothing
+    // found (a query that searches nothing, keeping `newest`) and `toolsHidden` says so.
+    contributeEach({
+      select: operation => operation.id === 'messages.find',
+      build: () => ({
+        phase: 'around',
+        name: 'redact-tool-content-messages.find',
+        band: 'policy',
+        wrap: next => input => {
+          const decoded = Option.getOrUndefined(decodeMessagesFind(input))
+          if (decoded === undefined) return next(input)
+          return Effect.flatMap(approves({ target: { thread: decoded.thread }, element: undefined }), whole => {
+            const ask = (asked: typeof decoded) => {
+              const answer = next(asked)
+              return Effect.isEffect(answer) ? answer : Effect.die('messages.find is a query, not a stream')
+            }
+            if (whole) return ask(input)
+            const toolsAsked = decoded.kinds.includes('tools')
+            const withoutTools = decoded.kinds.filter(kind => kind !== 'tools')
+            // Tools alone search nothing: a kind that matches no message (before 0) keeps `newest` and refuses nothing.
+            const asked =
+              toolsAsked && withoutTools.length === 0
+                ? { ...decoded, kinds: ['user' as const], before: 0, asRedacted: true }
+                : { ...decoded, kinds: toolsAsked ? withoutTools : decoded.kinds, asRedacted: true }
+            return Effect.map(ask(asked), output => (toolsAsked ? { ...output, toolsHidden: true } : output))
+          })
+        },
+      }),
+    }),
+    // Only a caller every check lets through searches without `asRedacted`; every other caller searches the words `messages.list`
+    // shows them. A failed check sets `asRedacted`.
+    contributeEach({
+      select: operation => operation.id === 'threads.search',
+      build: () => ({
+        phase: 'around',
+        name: 'redact-threads-search',
+        band: 'policy',
+        wrap: next => input =>
+          Effect.flatMap(
+            Effect.gen(function* () {
+              const invocation = yield* CurrentInvocation
+
+              return invocation.participant === lookup || (yield* PromptRead) || exempt(yield* current, invocation)
+            }).pipe(Effect.orElseSucceed(() => false)),
+            whole => {
+              const answer = whole ? next(input) : next({ ...input, asRedacted: true })
+              return Effect.isEffect(answer) ? answer : Effect.die('threads.search is a query, not a stream')
+            },
+          ),
+      }),
+    }),
     contributeEach({
       select: operation => isGuarded(operation.id),
       build: operation => ({
@@ -1659,11 +1760,31 @@ export const makeAccess = (options: AccessOptions) => {
       build: operation => ({ phase: 'prepare', name: `guest-${operation.id}`, band: 'policy', map: guestWatched }),
     }),
     contributeEach({
-      select: operation => operation.changesFiles !== undefined || agentChanges.has(operation.id),
-      build: operation => ({ phase: 'admit', name: `agent-change-${operation.id}`, guard: () => agentChange(operation) }),
+      select: operation =>
+        operation.asksAs !== undefined ||
+        operation.changesFiles !== undefined ||
+        agentChanges.has(operation.id) ||
+        StartedRun.names(operation) ||
+        UndeclaredTools.possible(operation),
+      build: operation => ({
+        phase: 'admit',
+        name: `agent-change-${operation.id}`,
+        guard: input =>
+          Effect.flatMap(
+            ThreadOfRun.added(
+              operation,
+              Option.getOrElse(GuardedCall.fields(input), () => ({})),
+            ),
+            given =>
+              Effect.flatMap(StandingCall.filled(operation, given), filled =>
+                changes(operation, filled) ? agentChange(operation, filled) : Effect.succeed(Verdict.allow),
+              ),
+          ),
+      }),
     }),
     contributeEach({
-      select: operation => isGuarded(operation.id) && isStreamingOperation(operation),
+      // A process's output names no thread: `makeProcessGuards` decides who follows it, and until when.
+      select: operation => isGuarded(operation.id) && isStreamingOperation(operation) && operation.id !== 'processes.follow',
       build: operation => watchStream(operation.id, rightOf(operation.id))(operation),
     }),
     whenLoaded(
@@ -1872,7 +1993,9 @@ export const makeAccess = (options: AccessOptions) => {
     ...makeReviewReads(threadReads),
     ...makeAskReads(threadReads),
     ...makeThreadLists(threadReads),
+    ...makeProcessReads(threadReads),
     ...makeThreadContent({ current, exempt, administers, actsForNobody, decide, factsOf, threadOfRun, asLookup }),
+    ...makeProcessGuards({ current, exempt, administers, actsForNobody, decide, factsOf, threadOfRun, asLookup, rightsChanges, denied }),
     whenLoaded(
       contribute(threadsWatch).around({
         name: 'filter-threads-watch',

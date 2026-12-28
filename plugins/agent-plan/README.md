@@ -75,7 +75,7 @@ On by default since 2026-11-25, like the todo tool of Claude Code and Codex (`no
 
 ## Tests
 
-`pnpm exec vitest run --project unit plugins/agent-plan` (17): the three ported progress tests; write/get with thread from scope, timing from `TestClock`, threads kept apart, restart, `stepTiming: false`; boundary refusals (empty step, 51 steps) through `invokeEncoded`; tool-schema shape; the module loaded through the real docklayout registry and `ui.module`: contributed to `thread.composer.dock`, `init`'s Command reads `todos.get` and fills the State, opening reloads, a foreign message is refused, a lost connection becomes a `Failed` message with a recovery step. Mutation check: with the lineage dropped from `progress` (`timing ? [] : []`), the timing test fails.
+`pnpm exec vitest run --project unit plugins/agent-plan`
 
 ## Provenance
 

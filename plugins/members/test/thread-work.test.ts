@@ -1,5 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
-import { contributeEach } from '@notrecode/kernel/contribution'
+import { bestofGet } from '../../best-of/src/contracts.ts'
+import { contribute, contributeEach } from '@notrecode/kernel/contribution'
 import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { builtin } from '@notrecode/runtime'
@@ -52,8 +53,9 @@ const prepareWork = ({ read }: Calls, threads: Threads) => {
       const asked = yield* read(alice, 'questions.list', { threadId: thread, status: 'all' }).pipe(Effect.flatMap(decodeAsked))
 
       const { draft } = yield* read(alice, 'drafts.create', { thread, title: 'Notes' }).pipe(Effect.flatMap(decodeDraft))
+      const board = yield* read(alice, 'whiteboard.create', { thread, title: 'Sketch' }).pipe(Effect.flatMap(decodeItem))
 
-      return { goal: goal.id, plan: plan.id, run: plan.runId, question: asked[0].id, draft: draft.id }
+      return { goal: goal.id, plan: plan.id, run: plan.runId, question: asked[0].id, draft: draft.id, board: board.id }
     })
   return Effect.all({ secret: workOf(threads.secret.id), shared: workOf(threads.shared.id) })
 }
@@ -66,6 +68,7 @@ interface On {
   readonly run: string
   readonly question: string
   readonly draft: string
+  readonly board: string
 }
 const on = (made: Work, title: 'secret' | 'shared'): On => ({ id: made[title].id, ...made.prepared[title] })
 
@@ -100,6 +103,7 @@ const steering = ({ id, goal, plan, run, question }: On): ReadonlyArray<Call> =>
     },
   ],
   ['delegation.resolve', { childThreadId: id, note: 'done' }],
+  ['agent.timeLimit', { childThreadId: id, minutes: 60 }],
   ['threads.mute', { thread: id, target: id, muted: true }],
   ['agent.threadRoute', { threadId: id }],
   ['models.route.set', { target: { _tag: 'Thread', thread: id }, route: null }],
@@ -132,23 +136,35 @@ const approving = ({ id, plan, run }: On): ReadonlyArray<Call> => [
   ['vcs.push', { thread: id, confirm: true }],
   ['thread.pullRequest.open', { thread: id, title: 'One', base: 'main', confirm: true }],
 ]
-const posting = ({ id, draft }: On): ReadonlyArray<Call> => [
+const drawing = (boardId: string): ReadonlyArray<Call> => [
+  ['whiteboard.update', { boardId, expectedRevision: 1, title: 'Plan' }],
+  ['whiteboard.draw', { boardId, shapes: [{ kind: 'text', text: 'words' }] }],
+  ['whiteboard.restore', { boardId }],
+]
+const looking = (boardId: string): ReadonlyArray<Call> => [
+  ['whiteboard.read', { boardId }],
+  ['whiteboard.export', { boardId, format: 'svg' }],
+]
+const posting = ({ id, draft, board }: On): ReadonlyArray<Call> => [
   ['artifacts.put', { thread: id, text: 'words', name: 'words.txt' }],
   ['artifacts.copyNamed', { thread: id, seq: 1, named: 'none.png' }],
   ['artifacts.deliver', { thread: id, files: [{ text: 'words', name: 'words.txt' }] }],
   ['whiteboard.create', { thread: id, title: 'Board' }],
+  ...drawing(board),
   ['drafts.create', { thread: id, title: 'Draft' }],
   ['drafts.append', { draftId: draft, text: 'words' }],
   ['notreui.state.put', { threadId: id, cardKey: 'id:one', expectedRevision: 0 }],
   ['threads.side.promote', { thread: id, messageIds: ['none'] }],
 ]
-const reading = ({ id }: On): ReadonlyArray<Call> => [
+const reading = ({ id, board }: On): ReadonlyArray<Call> => [
+  ...looking(board),
   ['notreui.saved.save', { threadId: id, source: 'root = Card("One", [])' }],
   ['viewer.open', { thread: id, sourceText: 'words' }],
   ['threads.side.open', { thread: id }],
   ['threads.side.ask', { thread: id, text: 'Which table?' }],
 ]
-const managing = (made: Work, { id, run }: On): ReadonlyArray<Call> => [
+const managing = (made: Work, { id, run, board }: On): ReadonlyArray<Call> => [
+  ['whiteboard.remove', { boardId: board, confirm: true }],
   ['threads.setProject', { thread: id, project: `/nowhere/${made.shared.id}` }],
   ['runs.prune', { runIds: [run], confirm: true }],
   ['threads.purge', { threads: [id] }],
@@ -182,6 +198,8 @@ const byJobs = new Set([
   'goals.create',
   'artifacts.put',
   'drafts.create',
+  'whiteboard.draw',
+  'whiteboard.remove',
   'checks.run',
   'context.compact',
   'vcs.abandon',
@@ -341,6 +359,32 @@ describe('work in a thread needs the right to do it there', { timeout: 30_000 },
     ),
   )
 
+  it.live('a whiteboard of no thread is decided by the role in its project', () =>
+    boot(
+      Effect.gen(function* () {
+        const made = yield* work
+        const boardOf = (place: { readonly project?: string }) =>
+          Effect.map(Effect.flatMap(made.read(root, 'whiteboard.create', { title: 'Everyone', ...place }), decodeItem), ({ id }) => id)
+        const boards = [yield* boardOf({ project: '/nowhere' }), yield* boardOf({})]
+        for (const board of boards) {
+          const removing: ReadonlyArray<Call> = [['whiteboard.remove', { boardId: board, confirm: true }]]
+          yield* refused(made, dave, [...looking(board), ...drawing(board)], false, 'member')
+          yield* refused(made, bob, looking(board), false, 'viewer')
+          yield* refused(made, bob, [...drawing(board), ...removing], true, 'viewer')
+          for (const [name, who] of [
+            ['no organization', carol],
+            ['guest', guest],
+          ] as const)
+            yield* refused(made, who, [...looking(board), ...drawing(board), ...removing], true, name)
+        }
+        // Its reader sees it, and a board nobody made is the operation's to answer.
+        yield* refused(made, bob, looking(on(made, 'shared').board), false, 'viewer')
+        yield* refused(made, dave, looking('00000000-0000-4000-8000-000000000000'), false, 'member')
+      }),
+      withWork,
+    ),
+  )
+
   it.live('a folder is decided by the thread whose workspace or project it is, whatever thread the call names', () => {
     const workspaces: globalThis.Array<Schema.Json> = []
     // A workspace of the secret thread as the list shows it, without a repository to branch.
@@ -392,6 +436,48 @@ describe('work in a thread needs the right to do it there', { timeout: 30_000 },
         yield* refused(made, root, ['/nowhere'].map(fetching), false, 'owner')
       }),
       { ...withWork, own: [listed] },
+    )
+  })
+
+  it.live('a batch of attempts is cleared by whoever manages the thread it was started from', () => {
+    const batches = new Map<string, Schema.Json>()
+    const startedFrom = (id: string, threadId: string) =>
+      batches.set(id, { id, threadId, project: '/scratch', task: 'Sweep', base: null, createdAt: 0, cancelledAt: null, candidates: [] })
+    const known = builtin({
+      id: 'known-batches',
+      description: 'Knows two batches.',
+      enabledByDefault: true,
+      config: Schema.Struct({}),
+      plugins: () => [
+        definePlugin({
+          id: 'known-batches',
+          version: '1.0.0',
+          setup: Effect.succeed([
+            contribute(bestofGet).around({
+              name: 'known-batches',
+              wrap: next => input => {
+                const batch = batches.get(input.batch)
+                return batch === undefined ? next(input) : Schema.decodeUnknownEffect(bestofGet.output)(batch).pipe(Effect.orDie)
+              },
+            }),
+          ]),
+        }),
+      ],
+    })
+    const clearing = (batch: string): ReadonlyArray<Call> => [['bestof.discard', { batch, confirm: true }]]
+    return boot(
+      Effect.gen(function* () {
+        const made = yield* work
+        startedFrom('of-secret', made.secret.id)
+        startedFrom('of-shared', made.shared.id)
+        for (const [name, who] of strangers) yield* refused(made, who, clearing('of-secret'), true, name)
+        for (const [name, who] of readers) yield* refused(made, who, clearing('of-shared'), true, name)
+        yield* refused(made, dave, clearing('of-shared'), false, 'member')
+        yield* refused(made, alice, clearing('of-secret'), false, 'creator')
+        yield* refused(made, job, clearing('of-secret'), false, 'job')
+        yield* refused(made, dave, clearing('nobody-knows'), false, 'member')
+      }),
+      { ...withWork, own: [known] },
     )
   })
 

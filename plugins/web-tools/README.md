@@ -101,26 +101,9 @@ isolated install asks for it. Node 24 cannot enforce `net` (plans/08-security.md
 
 ## Tests
 
-`pnpm exec vitest run plugins/web-tools apps/cli/test/web-tools.test.ts` (20 tests, under a second plus one real fetch in
-the CLI test). A real HTTP server on 127.0.0.1 (`test/fixtures/site.ts`) serves the article, redirects, a redirect loop,
-a redirect into `169.254.169.254`, a 200 kB body, JSON, latin-1, a PNG, a 404, a route that never answers, and each
-provider's wire shape. Covered: extraction (exact markdown), redirects, size caps, SSRF refusals (literals, a static
-resolver, a hop), cache hit / revalidation / off, content types, timeout, provider normalization and key headers,
-fallback, a third-party provider plugin, no provider configured, and loading without mcp.
-`test/pinned-dial.test.ts` covers the dial pin against the same server, reached through the name `site.test`: an
-allow-listed range serves the page while the recorded `Host` header stays `site.test:<port>`, and a resolver that answers
-public first and private second (a counter behind the `Dns` service) fails the fetch with no request at all.
+`pnpm exec vitest run plugins/web-tools apps/cli/test/web-tools.test.ts`
 
-Mutation evidence: replacing the guard call with a no-op and disabling cache hits fails exactly the SSRF and cache tests
-(2 of 16); binding the exposures unconditionally fails the no-mcp test with the integration's error. Dropping
-`pinnedHttp` from the pinned-dial test's options fails both of its cases: the name goes to the operating system resolver
-(`fetching site.test:<port> failed`) and the guard's resolver is asked once instead of twice. The built-in path is
-covered by `apps/cli/test/web-tools.test.ts`, which runs the real CLI against a local server, so the `node:http` client
-the runtime builds is exercised on every run; the address pin itself is only reachable by a name, which is what
-`test/pinned-dial.test.ts` uses.
-
-Periodic checks (`verification/src/checks/web-tools.ts`): `web-tools/fetch-public` (real DNS + example.com, passed
-2026-11-24) and `web-tools/brave-search` (needs `NOTRECODE_SECRET_BRAVE`; skips without it).
+Run `pnpm run verify:periodic --only web-tools/fetch-public` for live DNS and HTTP. Use `--only web-tools/brave-search` with `NOTRECODE_SECRET_BRAVE` for Brave.
 
 ## Open
 

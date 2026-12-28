@@ -144,6 +144,7 @@ export type ProfileWritten = typeof ProfileWritten.Type
 export const profilesCreate = defineOperation({
   id: 'profiles.create',
   kind: 'mutation',
+  asksAs: 'creates a user profile',
   ownerOnly: true,
   description:
     'Create a user profile in the project (`.notrecode/profiles/<name>.json`, the shared base committed for every collaborator; accounts stay in a same-named home profile) or the home: empty, from the current installation and project settings (`fromCurrent`), from another profile (`extends`), or composed from several (`use`: `"full"`, `"web"`, or `"strict[plugins]"` for parts of one), with built-ins to enable or disable and packs whose plugins it turns on. `imports` embeds a profile of another installation by value — `"<origin>=<share>"`, the share `profiles.export` prints with `resolved` — and a `use` entry `"<origin>/<name>"` composes that pinned snapshot, so the boot needs no peer and no network. Refuses an existing name unless `overwrite`. Runs only when the user asked.',
@@ -212,6 +213,7 @@ export const profilesUse = defineOperation({
 export const profilesUpdate = defineOperation({
   id: 'profiles.update',
   kind: 'mutation',
+  asksAs: 'changes a user profile',
   description:
     'Edit a stored user profile where it lives (home or project): only the fields given change. `description`; `use` (its composition; `[]` drops it); `enable`/`disable` plugin switches, `inherit` takes a switch back out; `approvals` (`null` drops it); `rename` moves it and every installation choice that named it, so the active profile stays active. Built-in profiles cannot be edited: create one that uses them. Runs only when the user asked.',
   input: Schema.Struct({
@@ -274,6 +276,7 @@ export const profilesExport = defineOperation({
 export const profilesImport = defineOperation({
   id: 'profiles.import',
   kind: 'mutation',
+  asksAs: { does: 'imports a user profile', onlyWith: ['apply'] },
   description:
     'Preview, then save, a user profile from a document or share string. Without apply nothing is written: it shows what the profile changes against the defaults, built-ins this installation does not have, and whether it replaces one. `apply: true` needs `confirm: true` and runs only when the user asked.',
   input: Schema.Struct({

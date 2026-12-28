@@ -129,7 +129,7 @@ const readByHand = (page: Page) =>
     }
   })
 
-/** The last 100 px of the messages, read down their middle, are messages: no bar sticks to their foot (owner, 2026-12-24). */
+/** The last 100 px of the messages, read down their middle and near their start, are messages: no bar sticks to their foot (owner, 2026-12-24). Only the floating buttons of the row above the message box may stand over the middle (owner, 2026-12-26, RM-6); near the start none does here, so a bar behind them still shows. */
 const nothingOverMessages = (page: Page) =>
   Effect.gen(function* () {
     const over = yield* Effect.promise(() =>
@@ -138,12 +138,20 @@ const nothingOverMessages = (page: Page) =>
         if (scroller === null) return ['no messages']
         const box = scroller.getBoundingClientRect()
         const found = new Set<string>()
-        // From 8 px up: the grip that resizes the message box reaches 4 px over its top edge.
-        for (let up = 8; up <= 100; up += 7) {
-          let node = document.elementFromPoint(box.left + box.width / 2, box.bottom - up)
-          if (node !== null && !scroller.contains(node)) found.add(`outside: ${node.outerHTML.slice(0, 120)}`)
-          for (; node !== null && node !== scroller; node = node.parentElement)
-            if (['sticky', 'absolute', 'fixed'].includes(getComputedStyle(node).position)) found.add(node.outerHTML.slice(0, 120))
+        const columns = [
+          { label: 'middle', x: box.left + box.width / 2, skipsFloatingButtons: true },
+          { label: 'start', x: box.left + 24, skipsFloatingButtons: false },
+        ]
+        for (const column of columns) {
+          // From 8 px up: the grip that resizes the message box reaches 4 px over its top edge.
+          for (let up = 8; up <= 100; up += 7) {
+            let node = document.elementFromPoint(column.x, box.bottom - up)
+            if (column.skipsFloatingButtons && node?.closest('[data-part="thread-edge"] button') != null) continue
+            if (node !== null && !scroller.contains(node)) found.add(`outside at the ${column.label}: ${node.outerHTML.slice(0, 120)}`)
+            for (; node !== null && node !== scroller; node = node.parentElement)
+              if (['sticky', 'absolute', 'fixed'].includes(getComputedStyle(node).position))
+                found.add(`over the ${column.label}: ${node.outerHTML.slice(0, 120)}`)
+          }
         }
         return [...found]
       }),

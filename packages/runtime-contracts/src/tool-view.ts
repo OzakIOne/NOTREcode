@@ -62,6 +62,8 @@ interface ApprovalReading {
   readonly target: string
   /** One quiet phrase when the call is more than an edit inside the project; `null` otherwise. */
   readonly risk: string | null
+  /** The phrase holds for this call and not for every call of its tool: a command that deletes, a file outside the project. */
+  readonly special: boolean
   readonly lines: ReadonlyArray<PreviewLine>
 }
 
@@ -173,7 +175,7 @@ const linesOf = (declared: ToolApproval, fields: Readonly<Record<string, Schema.
   return commandLines(value)
 }
 
-const riskOf = (declared: ToolApproval, fields: Readonly<Record<string, Schema.Json>>, cwd: string | null): string | null => {
+const riskOf = (declared: ToolApproval, fields: Readonly<Record<string, Schema.Json>>, cwd: string | null): Pick<ApprovalReading, 'risk' | 'special'> => {
   const holds = (risk: NonNullable<ToolApproval['risk']>[number]) => {
     if (risk.when === 'always') return true
     const value = stringField(fields, risk.field)
@@ -183,7 +185,9 @@ const riskOf = (declared: ToolApproval, fields: Readonly<Record<string, Schema.J
     if (risk.when === 'patch-deletes') return patchFiles(value).some(file => file.kind === 'Delete')
     return patchFiles(value).some(file => outside(file.path, cwd))
   }
-  return declared.risk?.find(holds)?.text ?? null
+  const risk = declared.risk?.find(holds)
+
+  return { risk: risk?.text ?? null, special: risk !== undefined && risk.when !== 'always' }
 }
 
 /**
@@ -201,15 +205,15 @@ const approval = (options: {
   const decoded = typeof options.input === 'string' ? undefined : decodeFields(options.input)
   const fields = decoded?._tag === 'Some' ? decoded.value : {}
   if (declared === undefined) {
-    if (decoded === undefined) return { verb: options.label, noun: '', target: '', risk: null, lines: [] }
-    return { verb: options.label, noun: '', target: '', risk: fields['url'] === undefined ? null : 'Network', lines: genericLines(fields) }
+    if (decoded === undefined) return { verb: options.label, noun: '', target: '', risk: null, special: false, lines: [] }
+    return { verb: options.label, noun: '', target: '', risk: fields['url'] === undefined ? null : 'Network', special: false, lines: genericLines(fields) }
   }
-  if (decoded === undefined) return { verb: declared.verb, noun: declared.noun, target: '', risk: null, lines: [] }
+  if (decoded === undefined) return { verb: declared.verb, noun: declared.noun, target: '', risk: null, special: false, lines: [] }
   return {
     verb: declared.verb,
     noun: declared.noun,
     target: targetOf(declared, fields, options.cwd),
-    risk: riskOf(declared, fields, options.cwd),
+    ...riskOf(declared, fields, options.cwd),
     lines: linesOf(declared, fields),
   }
 }

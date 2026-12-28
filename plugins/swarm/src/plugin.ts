@@ -493,8 +493,8 @@ export const swarmPlugin = (options: SwarmOptions = {}) =>
         )
 
       /**
-       * Opens the one review gate on everything that landed: a fresh workspace at the packet base, its working copy moved
-       * onto the landed commit so its diff is the whole swarm, then `reviews.open` (the seam a held run calls). An existing
+       * Opens the one review gate on everything that landed: a fresh workspace on the packet base, its working copy
+       * starting on the landed commit so its diff is the whole swarm, then `reviews.open` (the seam a held run calls). An existing
        * gate for this run is reused, so a resumed call never opens a second one.
        */
       const openReviewOf = (kernel: KernelShape, runId: string, runInput: typeof SwarmRun.input.Type, landedCommit: string) =>
@@ -504,8 +504,7 @@ export const swarmPlugin = (options: SwarmOptions = {}) =>
           if (first !== undefined) return { id: first.id, threadId: first.threadId, files: first.files }
           if (Option.isNone(yield* Effect.option(kernel.operation('reviews.open')))) return null
           const created = yield* kernel.invoke(threadsCreate, { title: `swarm ${runInput.digest.slice(0, 8)} review`, project: runInput.repository })
-          yield* kernel.invoke(workspacesCreate, { thread: created.id, project: runInput.repository, base: runInput.base })
-          yield* kernel.invokeEncoded('vcs.rebase', { thread: created.id, revision: '@', onto: landedCommit, what: 'source' })
+          yield* kernel.invoke(workspacesCreate, { thread: created.id, project: runInput.repository, base: runInput.base, head: landedCommit })
           const answer = decodeGate(
             yield* kernel.invokeEncoded('reviews.open', {
               runId,

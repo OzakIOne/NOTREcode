@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { agentRun, agentsList } from '@notrecode/agent-loop/contracts'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { threadsGet } from '@notrecode/threads/contracts'
@@ -207,17 +208,19 @@ export const makeDirectory = (store: DirectoryStore, options: AgentsOptions) => 
       const kernel = yield* Kernel
       yield* (
         typeof model === 'string'
-          ? kernel.invokeEncoded('config.set', { key: startRouteSetting, value: { model, account: null, effort: null }, scope: 'installation' })
-          : kernel.invokeEncoded('config.unset', { key: startRouteSetting, scope: 'installation' })
+          ? Participants.asPartOf('agents')(
+              kernel.invokeEncoded('config.set', { key: startRouteSetting, value: { model, account: null, effort: null }, scope: 'installation' }),
+            )
+          : Participants.asPartOf('agents')(kernel.invokeEncoded('config.unset', { key: startRouteSetting, scope: 'installation' }))
       ).pipe(Effect.mapError(failure(`saving ${startRouteSetting}`)))
     })
 
   const write = (agents: ReadonlyArray<StoredAgent>) =>
     Effect.gen(function* () {
       const kernel = yield* Kernel
-      const result = yield* kernel
-        .invokeEncoded('config.set', { key: agentsSetting, value: agents, scope: 'installation' })
-        .pipe(Effect.flatMap(Schema.decodeUnknownEffect(ConfigWritten)), Effect.mapError(failure('saving agent-loop.agents')))
+      const result = yield* Participants.asPartOf('agents')(
+        kernel.invokeEncoded('config.set', { key: agentsSetting, value: agents, scope: 'installation' }),
+      ).pipe(Effect.flatMap(Schema.decodeUnknownEffect(ConfigWritten)), Effect.mapError(failure('saving agent-loop.agents')))
       if (result.live?.failed)
         return yield* new AgentDirectoryFailure({ message: `the agent was saved, but ${result.live.failed.message}`, hint: result.live.failed.hint })
     })

@@ -44,6 +44,12 @@ export const catalogMigrations: ReadonlyArray<Migration> = [
     ),
   },
   mediaReadsMigration,
+  {
+    id: '004-media-windows',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(sql`ALTER TABLE artifact_media_reads ADD COLUMN windows TEXT NOT NULL DEFAULT '[]'`),
+    ),
+  },
 ]
 
 const Row = Schema.Struct({

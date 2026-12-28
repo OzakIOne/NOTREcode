@@ -438,7 +438,9 @@ const styles = {
   legendItem: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.75, whiteSpace: 'nowrap' }),
   roles: css.class({ color: 'fg-muted', fontSize: 'xs', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }),
   linkButton: css.class({
-    display: 'inline',
+    display: 'inline-flex',
+    alignItems: 'center',
+    minHeight: '28px',
     background: 'none',
     borderWidth: 0,
     padding: 0,

@@ -26,10 +26,10 @@ export type MeterPopover = 'stats' | 'tokens'
 
 export const ThreadMeterMessage = UiSchema.TaggedEnum({
   /**
-   * The thread (the region's input) and its totals: `null` for a read this page
+   * The thread (the region's input), the tab it is drawn in and its totals: `null` for a read this page
    * may not make, or a server without the usage plugin, and the line draws nothing.
    */
-  Loaded: { thread: Schema.String, usage: Schema.NullOr(ThreadUsage) },
+  Loaded: { thread: Schema.String, panel: Schema.String, usage: Schema.NullOr(ThreadUsage) },
   TimingLoaded: { timing: ThreadTiming },
   TimingFailed: {},
   Opened: { popover: Schema.Literals(['stats', 'tokens']) },
@@ -45,19 +45,22 @@ export type ThreadMeterMessage = typeof ThreadMeterMessage.Type
 
 /**
  * The thread's totals, then the new ones after each call recorded in it (`usage.watchThread`): the line never asks. A
- * hidden tab is sent nothing, and has the current totals at once when the person is back.
+ * hidden tab is sent nothing, and has the current totals at once when the person is back. It names the tab it is drawn
+ * in too, which its popovers' ids carry, so two tabs on one thread open their own popover.
  */
 const watchUsage = () =>
   Stream.unwrap(
     Effect.gen(function* () {
       const client = yield* KernelClient
-      const thread = (yield* IslandParams).threadId ?? ''
-      const unknown = Stream.succeed(ThreadMeterMessage.Loaded({ thread, usage: null }))
+      const params = yield* IslandParams
+      const thread = params.threadId ?? ''
+      const panel = params.panel ?? ''
+      const unknown = Stream.succeed(ThreadMeterMessage.Loaded({ thread, panel, usage: null }))
 
       return thread === ''
         ? unknown
         : PageVisibility.follow(client.stream(usageWatchThread, { threadId: thread }, { replay: 'latest' })).pipe(
-            Stream.map(usage => ThreadMeterMessage.Loaded({ thread, usage })),
+            Stream.map(usage => ThreadMeterMessage.Loaded({ thread, panel, usage })),
             Stream.catchCause(() => unknown),
           )
     }),
@@ -80,14 +83,17 @@ export class LoadTiming extends Command.Service<LoadTiming>()('thread-meter/Load
 
 /**
  * The turns the thread panel's rail counts, read when Thread statistics opens: the rail publishes its own list on every
- * draw (`turnList`), so the jump list never counts the messages a second time.
+ * draw (`turnList`), so the jump list never counts the messages a second time. The panel says which list is its own, so
+ * two tabs on one thread each list the turns of their rail.
  */
 export class LoadTurns extends Command.Service<LoadTurns>()('thread-meter/LoadTurns', { args: {}, success: ThreadMeterMessage, mode: 'switch' }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const thread = (yield* IslandParams).threadId ?? ''
+      const params = yield* IslandParams
+      const thread = params.threadId ?? ''
+      const panel = params.panel ?? ''
 
-      return () => Effect.succeed(ThreadMeterMessage.TurnsRead({ turns: turnList.of(thread) }))
+      return () => Effect.succeed(ThreadMeterMessage.TurnsRead({ turns: turnList.of({ panel, thread }) }))
     }),
   )
 }
@@ -276,6 +282,8 @@ const styles = {
 
 const ThreadMeterModel = Schema.Struct({
   thread: Schema.String,
+  /** The tab this line is drawn in (`thread.composer.meter`'s `panel`): the popovers' ids carry it, as they carry the thread. */
+  panel: Schema.String,
   usage: Schema.NullOr(ThreadUsage),
   /** `null` until Thread statistics opened once; `failed` keeps the reason it could not be read apart from "reading". */
   timing: Schema.NullOr(ThreadTiming),
@@ -291,7 +299,15 @@ type ThreadMeterModel = typeof ThreadMeterModel.Type
 const Def = Html.component({ name: 'ThreadMeter', model: ThreadMeterModel, message: ThreadMeterMessage, events: IslandEvents })
 type H = Html.H<ThreadMeterMessage>
 
-const ids = (thread: string, popover: MeterPopover) => ({ trigger: `meter-${popover}-${thread}`, layer: `meter-${popover}-layer-${thread}` })
+/**
+ * One meter's popover ids: its trigger and its layer, by panel as well as thread, since one thread can be drawn in two
+ * tabs and the kit finds a trigger by `document.querySelector` on its id (`@effect/ui-kit` `Positioning`). A repeated id
+ * would open the second tab's popover above the first tab's chip.
+ */
+const ids = (panel: string, thread: string, popover: MeterPopover) => ({
+  trigger: `meter-${popover}-${thread}-${panel}`,
+  layer: `meter-${popover}-layer-${thread}-${panel}`,
+})
 
 const pill = (
   h: H,
@@ -305,7 +321,7 @@ const pill = (
     readonly body: ReadonlyArray<View.Content<ThreadMeterMessage>>
   },
 ) => {
-  const id = ids(model.thread, options.popover)
+  const id = ids(model.panel, model.thread, options.popover)
   const text = MeterReadings.text(options.segments)
   const placed = {
     open: model.open === options.popover,
@@ -410,13 +426,13 @@ const statsBody = (h: H, model: ThreadMeterModel) => {
 const jumpSection = (h: H, model: ThreadMeterModel) => {
   const turns = [...model.turns].reverse()
   const byPlace = new Map(turns.map(turn => [String(turn.seq), turn] as const))
-  const id = `meter-jump-${model.thread}`
+  const id = `meter-jump-${model.thread}-${model.panel}`
   return h.div
     .class(styles.jump)
     .attr('data-meter-jump', model.thread)
     .children(
       Combobox(h, {
-        key: `meter-jump:${model.thread}`,
+        key: `meter-jump:${model.thread}-${model.panel}`,
         props: {
           // Inline, as in a command palette: the list draws inside the popover that hosts it. A popup of its own would sit
           // outside this popover, whose own outside-press close would then swallow every press on it.
@@ -464,13 +480,13 @@ const jumpSection = (h: H, model: ThreadMeterModel) => {
 }
 
 export const ThreadMeterNoDeps = Def.make({
-  init: $ => $.set({ thread: '', usage: null, timing: null, timingFailed: false, open: null, turns: [], jumpQuery: '' }),
+  init: $ => $.set({ thread: '', panel: '', usage: null, timing: null, timingFailed: false, open: null, turns: [], jumpQuery: '' }),
   subscriptions: () => [Subscription.make('usage', [] as const, watchUsage)],
   update: {
     // New totals while Thread statistics is open: a turn was added, so its times and the jump list are read again.
-    Loaded: ($, { thread, usage }) => {
-      if (usage === null) return $.evolve({ thread, usage, open: null })
-      const next = $.evolve({ thread, usage })
+    Loaded: ($, { thread, panel, usage }) => {
+      if (usage === null) return $.evolve({ thread, panel, usage, open: null })
+      const next = $.evolve({ thread, panel, usage })
 
       return $.model.open === 'stats' ? next.run(LoadTiming.make()).run(LoadTurns.make()) : next
     },

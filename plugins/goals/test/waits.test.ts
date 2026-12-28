@@ -6,7 +6,7 @@ import type { CheckDefinition } from '@notrecode/project-checks/contracts'
 import { runsSignal } from '@notrecode/runs'
 import { threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, Exit, FileSystem, Ref, type Scope } from 'effect'
-import { type DoneCondition, type Goal, goalsBlock, goalsCreate, goalsGet, goalsResume } from '../src/index.ts'
+import { type DoneCondition, type Goal, goalsBlock, goalsCreate, goalsGet, goalsList, goalsResume } from '../src/index.ts'
 import { goalWhere, session, supervise } from './harness.ts'
 
 /**
@@ -193,6 +193,42 @@ describe('a goal that waits on a person or an event', () => {
               }),
           })
           assert.strictEqual(result.done.phase, 'complete')
+        }),
+      ),
+    60_000,
+  )
+
+  it.live(
+    'with Plans off, a goal that waits is refused, says to turn on Plans and leaves no goal behind',
+    () =>
+      live(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-goals-home-' })
+          const result = yield* session({
+            home,
+            off: ['plans'],
+            script: () => ({ text: ['worked'] }),
+            use: Effect.gen(function* () {
+              const kernel = yield* Kernel
+              const thread = yield* kernel.invoke(threadsCreate, { title: 'no plans' })
+              const refused = yield* Effect.flip(
+                kernel.invoke(goalsCreate, {
+                  threadId: thread.id,
+                  objective: 'Ship once signed off.',
+                  doneWhen: [{ _tag: 'Approval', reason: 'requested-by-user' }],
+                }),
+              )
+              const goals = yield* kernel.invoke(goalsList, { threadId: thread.id })
+
+              return { refused, goals }
+            }),
+          })
+          const text = JSON.stringify(result.refused)
+          assert.include(text, 'Plans is off')
+          assert.include(text, 'notre plugins enable plans')
+          assert.notInclude(text, 'notre plans cancel', 'no plan holds the thread, so none is named')
+          assert.lengthOf(result.goals, 0)
         }),
       ),
     60_000,

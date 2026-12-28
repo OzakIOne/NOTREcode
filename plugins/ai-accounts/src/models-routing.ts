@@ -16,10 +16,12 @@ import {
   accountsSelect,
   localHost,
   type NoAccountAvailable,
+  type Quota,
 } from './contracts.ts'
 import { defaultAgents } from './default-agents.ts'
 import { MistralCredit } from './mistral-credit.ts'
 import { QuotaLanes } from './quota-lanes.ts'
+import { QuotaSummary } from './quota-summary.ts'
 
 type Next = (request: ModelRequest) => Stream.Stream<ModelPart, ModelError | InvokeError, Kernel>
 
@@ -282,6 +284,11 @@ const cliUnserved = Effect.fnUntraced(function* (model: string, kind: AccountKin
       message: verdict.value.message.replace(/\.$/u, ''),
       hint: `Pick a model that list allows, or add this one to it (\`notre config set ai-accounts.cli.${kind}.only\`).`,
     }
+  const vibeOff =
+    kind === 'vibe'
+      ? MistralCredit.vibeRefusal((yield* kernel.invoke(accountsList, { kind: 'api' }).pipe(Effect.orElseSucceed(() => []))).map(view => view.account))
+      : null
+  if (vibeOff !== null) return { provider, message: `${vibeOff.reason}, so no account can run ${model}`, hint: vibeOff.hint }
   const rows = yield* cliAccountsFor(kind)
   const [off] = rows
   if (off === undefined || rows.some(view => view.account.enabled)) return null
@@ -291,6 +298,40 @@ const cliUnserved = Effect.fnUntraced(function* (model: string, kind: AccountKin
     message: `every ${kind} account here is off, so none can run ${model}`,
     hint: `Turn one on: \`notre accounts enable ${off.account.id}\`; or pick another model (notre models list).`,
   }
+})
+
+const planWindowKinds: ReadonlySet<string> = new Set(['session', 'weekly', 'monthly'])
+
+/**
+ * When a usable account's tightest running plan window rounds to 0% left, that window's reset; else null. Settings rounds
+ * the percent left to whole percent and calls 0% limit reached (`QuotaSummary.isSpent`), while routing waits for 100%.
+ */
+const quotaUntil = (quota: Quota | null, now: number): number | null => {
+  if (quota === null) return null
+  const running = quota.windows.filter(window => planWindowKinds.has(window.kind) && !QuotaSummary.isOver(window, now))
+  const tightest = running.toSorted(
+    (left, right) =>
+      QuotaSummary.percentLeft(left) - QuotaSummary.percentLeft(right) ||
+      (left.resetsAt ?? Number.POSITIVE_INFINITY) - (right.resetsAt ?? Number.POSITIVE_INFINITY),
+  )[0]
+  return tightest !== undefined && QuotaSummary.isSpent(tightest, now) ? tightest.resetsAt : null
+}
+
+/**
+ * Nothing names which Mistral key a Vibe login spends, so when that login has no reading of its own every local key's
+ * Vibe lane must be spent before it waits, until the soonest of their resets; left is the real percent left of them.
+ */
+const vibeLaneLimit = Effect.fn('accounts vibe lane limit')(function* (now: number) {
+  const kernel = yield* Kernel
+  const views = yield* kernel.invoke(accountsList, { kind: 'api' }).pipe(Effect.orElseSucceed(() => []))
+  const windows = views
+    .filter(view => view.account.enabled && view.account.host === localHost && MistralCredit.bills(view.account) && view.quota?.state === 'known')
+    .flatMap(view => view.quota?.windows ?? [])
+    .filter(window => !QuotaLanes.isOver(window, now) && QuotaLanes.lanesOf(window).some(gate => QuotaLanes.covers(gate, 'vibe')))
+  if (windows.length === 0 || !windows.every(window => QuotaSummary.isSpent(window, now))) return null
+  const resets = windows.flatMap(window => (window.resetsAt === null ? [] : [window.resetsAt])).toSorted((left, right) => left - right)
+
+  return { until: resets[0] ?? null, left: Math.min(...windows.map(window => QuotaSummary.percentLeft(window))) }
 })
 
 /**
@@ -306,12 +347,23 @@ const payersFor = Effect.fn('accounts payers')(function* (provider: string, cliK
   if (rows.length === 0) return Option.none()
   const selected = yield* Effect.result(kernel.invoke(accountsSelect, onCli ? { kind: cliKind } : { kind: 'api', provider }))
   const now = yield* Clock.currentTimeMillis
+  const vibeLane = rows.some(row => row.account.kind === 'vibe' && row.quota?.state !== 'known') ? yield* vibeLaneLimit(now) : null
 
   const ranked = Result.isSuccess(selected) ? [selected.success.account.id, ...selected.success.alternatives] : []
   const skipped = Result.isSuccess(selected) ? selected.success.skipped : selected.failure._tag === 'NoAccountAvailable' ? selected.failure.skipped : []
   const usable = ranked.flatMap(id => {
     const row = rows.find(each => each.account.id === id)
-    return row === undefined ? [] : [{ id, usable: true, reason: null, until: null, left: row.quota?.remainingPercent ?? null }]
+    if (row === undefined) return []
+    const keyLimited = vibeLane !== null && row.account.kind === 'vibe' && row.quota?.state !== 'known'
+    return [
+      {
+        id,
+        usable: true,
+        reason: null,
+        until: keyLimited ? vibeLane.until : quotaUntil(row.quota, now),
+        left: keyLimited ? vibeLane.left : (row.quota?.remainingPercent ?? null),
+      },
+    ]
   })
   const others = rows.flatMap(row =>
     ranked.includes(row.account.id)

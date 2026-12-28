@@ -76,7 +76,11 @@ const toldWhenDrawn = (questionId: string) => {
   if (page === undefined || globalThis.requestAnimationFrame === undefined) return say()
   const giveUpAt = globalThis.performance.now() + waitForCardMs
   const look = () => {
-    const line = [...page.querySelectorAll<HTMLElement>(`[data-question-review="${CSS.escape(questionId)}"]`)].some(each => each.offsetParent !== null)
+    // Its own line, or the one line several waiting reviews fold to, which names them all.
+    const id = CSS.escape(questionId)
+    const line = [...page.querySelectorAll<HTMLElement>(`[data-question-review="${id}"], [data-question-reviews~="${id}"]`)].some(
+      each => each.offsetParent !== null,
+    )
     if (line || globalThis.performance.now() > giveUpAt) return say()
     globalThis.requestAnimationFrame(look)
   }

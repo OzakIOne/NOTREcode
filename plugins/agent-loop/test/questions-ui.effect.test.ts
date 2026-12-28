@@ -132,10 +132,11 @@ const rows: ReadonlyArray<QuestionRow> = [
 const board: QuestionBoard = {
   viewer: 'person:alice',
   rows,
+  listed: rows,
   card: [rows[0]!, rows[1]!],
   unanswered: [rows[0]!],
   answered: [rows[1]!],
-  counts: { total: 4, needsYou: 2, open: 2, answered: 1, history: 1, landed: 0, withdrawn: 1, missingWorkLink: 1 },
+  counts: { total: 4, needsYou: 2, waiting: 2, listed: 4, open: 2, answered: 1, history: 1, landed: 0, withdrawn: 1, missingWorkLink: 1 },
   settled: '',
 }
 
@@ -149,9 +150,10 @@ const empty: QuestionBoard = {
   viewer: 'person:alice',
   rows: [],
   card: [],
+  listed: [],
   unanswered: [],
   answered: [],
-  counts: { total: 0, needsYou: 0, open: 0, answered: 0, history: 0, landed: 0, withdrawn: 0, missingWorkLink: 0 },
+  counts: { total: 0, needsYou: 0, waiting: 0, listed: 0, open: 0, answered: 0, history: 0, landed: 0, withdrawn: 0, missingWorkLink: 0 },
   settled: '',
 }
 
@@ -832,7 +834,7 @@ describe('a visual review in the Questions panel', () => {
         .emitted(IslandEvents.PanelMoved({ params: { review: id } }))
         .resolve(questionsUrl.writing, undefined)
         // The window heard that the server holds something else: the board is read at once.
-        .childEmit(VisualReview, `visual-review:${id}`, VisualReviewEvents.Changed())
+        .childEmit(VisualReview, `visual-review:${id}`, VisualReviewEvents.Changed({ sent: false }))
         .subscription(boardRead('', 1), QuestionsMessage.Loaded({ board: withReviews(reviewRow(id), reviewRow('q:next')) }))
         .childEmit(VisualReview, `visual-review:${id}`, VisualReviewEvents.Next({ id: 'q:next' }))
         .emitted(IslandEvents.PanelMoved({ params: { review: 'q:next' } }))

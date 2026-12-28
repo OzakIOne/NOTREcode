@@ -50,7 +50,7 @@ jj duplicate -r 'main@origin..<tip>' -d main@origin       # something does: dupl
 2. A budget failure reports the number it measured on the host that measured it. The landing script sets the budget
    from the integrated build with a `Budget-Raise:` trailer ([landing-checklist](landing-checklist.md) §4), not the
    integrator.
-3. A flaky test is quarantined with an owner, a reason and a [plans/17](../../../../plans/17-verification-debt.md) row —
+3. A flaky test is quarantined with an owner, a reason and a [plans/17](../../../../../plans/17-verification-debt.md) row —
    never deleted, never silently rerun.
 4. **A red on main is fixed or quarantined the same day** (AGENTS.md toolchain 9): with a regression test that fails
    before and passes after, or with a quarantine entry. A batch that still carries it is not green.
@@ -59,7 +59,7 @@ jj duplicate -r 'main@origin..<tip>' -d main@origin       # something does: dupl
 
 1. Full typecheck, the unit project, `system`, `acceptance` and the batch's repeat run go to the CI host:
    `node --run test:remote -- <project> [file filters]`
-   ([verification/README.md](../../../../verification/README.md#run-heavy-tests-on-a-remote-worker)), which never
+   ([verification/README.md](../../../../../verification/README.md#run-heavy-tests-on-a-remote-worker)), which never
    falls back to running the heavy project on this Mac.
 2. The orchestrator's machine runs one test file at a time and no typecheck batch; concurrent cold typechecks are how
    it runs out of memory mid-batch.

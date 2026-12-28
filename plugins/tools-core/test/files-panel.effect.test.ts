@@ -1,4 +1,5 @@
 import { RevealActiveListRow } from '@notrecode/web-plugin/keyboard-list'
+import { Menu, MenuEvents } from '@effect/ui-kit'
 import { Subscription } from '@effect/ui'
 import { HtmlCommand } from '@effect/ui/html'
 import { HtmlScene } from '@effect/ui/html/testing'
@@ -12,6 +13,8 @@ import FilesIsland, {
   filesUrl,
   HighlightFile,
   ListFolder,
+  ListEditors,
+  OpenEditor,
   DownloadFile,
   OpenFile,
   parseQuery,
@@ -900,6 +903,55 @@ describe('the Files panel', () => {
         .toHaveAttribute('tabindex', '0')
         .expect(Locator.attr('data-files-panel', 't1'))
         .toHaveAttribute('data-files-pane', 'tree')
+    }),
+  )
+
+  it.effect('opens the selected file or folder in this panel only and reports a refused open', () =>
+    Effect.gen(function* () {
+      const listed = FilesMessage.EditorsListed({
+        listing: {
+          preferred: 'zed',
+          editors: [
+            { id: 'vscode', label: 'VS Code' },
+            { id: 'zed', label: 'Zed' },
+            { id: 'file-manager', label: 'Finder' },
+          ],
+        },
+      })
+      const panel = (localPanel: string) =>
+        Effect.map(HtmlScene.make(FilesNoDeps, {}), scene =>
+          scene
+            .resolve(
+              StartFiles,
+              FilesMessage.Started({ localPanel, thread: 't1', file: 'notes.yaml', line: 0, diff: false, view: 'preview', changesAs: 'list' }),
+            )
+            .resolve(ListEditors, listed)
+            .resolve(ListFolder, FilesMessage.Listed({ path: '', entries: root, truncated: false }))
+            .resolve(LoadChanges, unchanged)
+            .resolve(LoadDrafts, FilesMessage.DraftsUnavailable())
+            .resolve(OpenFile, FilesMessage.Opened({ path: 'notes.yaml', text: 'Hi', bytes: 2 }))
+            .resolve(HighlightFile, FilesMessage.Highlighted({ path: 'notes.yaml', text: 'Hi', lines: null })),
+        )
+      const first = yield* panel('one')
+      const second = yield* panel('two')
+      first
+        .click(Locator.attr('data-files-action', 'open-in'))
+        .expectExact(OpenEditor.make({ thread: 't1', path: 'notes.yaml', editor: 'zed' }))
+        .resolve(OpenEditor, FilesMessage.EditorResult({ error: 'Try another app' }))
+        .expect(Locator.attr('role', 'alert'))
+        .toHaveText(/Try another app/u)
+        .click(Locator.attr('id', 'files-open-one-row-src'))
+        .resolve(ListEditors, listed)
+        .expect(Locator.attr('id', 'files-open-one-row-src'))
+        .toHaveAttribute('aria-expanded', 'true')
+      second.expect(Locator.attr('id', 'files-open-two-row-src')).toHaveAttribute('aria-expanded', 'false')
+      first
+        .childEmit(Menu, 'files-open', MenuEvents.Picked({ value: 'file-manager' }))
+        .expectExact(OpenEditor.make({ thread: 't1', path: 'src', editor: 'file-manager' }))
+        .resolve(OpenEditor, FilesMessage.EditorResult({ error: '' }))
+        .resolve(ListEditors, listed)
+      const remote = yield* opened()
+      remote.expect(Locator.attr('aria-label', 'Open src in…')).toBeAbsent()
     }),
   )
 

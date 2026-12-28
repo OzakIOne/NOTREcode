@@ -311,15 +311,28 @@ const codex = () => {
   })
   whenOpen(() => {
     codexAnswer(prompt, resumed)
-    process.exit(0)
+    process.exit()
   })
 }
 
 const codexAnswer = (prompt, resumed) => {
   const answer = `prompt:${prompt} resume:${flag('resume') ?? 'none'}${echoes()}`
+  // A stream the CLI dropped and retried itself (from the source of codex-cli 0.179): a notice that says so, then the turn goes on.
+  // `retries-then-fails` ends it with a final error instead, and exits 1 as the CLI does.
+  if (prompt.includes('retries-then-fails')) {
+    write({ type: 'error', message: 'Reconnecting... 1/5 (stream disconnected before completion: error sending request)' })
+    write({ type: 'error', message: 'stream disconnected before completion: error sending request' })
+    write({ type: 'turn.failed', error: { message: 'stream disconnected before completion: error sending request' } })
+    process.exitCode = 1
+    return
+  }
+  if (prompt.includes('retries')) write({ type: 'error', message: 'Reconnecting... 1/5 (stream disconnected before completion: error sending request)' })
   write({ type: 'item.completed', item: { id: 'item-2', type: 'agent_message', text: answer } })
   // A prompt asking for it exits cleanly before its `turn.completed` line, as a CLI whose answer never came does.
-  if (prompt.includes('stop-early')) return
+  if (prompt.includes('stop-early')) {
+    if (prompt.includes('exits-failed')) process.exitCode = 1
+    return
+  }
   // A turn that spent and then failed (recorded, codex-cli 0.179 at its usage limit): `turn.failed` carries no usage, the
   // session's rollout in `$CODEX_HOME/sessions` holds its running total.
   if (prompt.includes('fails-after-spending')) {
@@ -475,6 +488,14 @@ if (mode === 'codex' && argv.includes('app-server')) {
   const passParked = () => {
     const fs = process.getBuiltinModule('fs')
     write({ type: 'system', subtype: 'init', session_id: session, model: 'claude-sonnet-4-5' })
+    // The calls the program wrote in one go, when the test names some: `[{ id, name, input }]` in `rows`.
+    const rows = `${parkedDirectory}/rows`
+    if (fs.existsSync(rows))
+      write({
+        type: 'assistant',
+        session_id: session,
+        message: { content: JSON.parse(fs.readFileSync(rows, 'utf8')).map(row => ({ type: 'tool_use', ...row })) },
+      })
     let asked = 0
     let told
     const look = () => {

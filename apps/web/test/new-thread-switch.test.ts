@@ -22,11 +22,12 @@ const page = (): ThreadViewModel => ({
 
 describe('a new thread in a new workspace switches before the workspace exists', () => {
   it('creates the thread at once, makes the workspace before the first turn, and retries after a failure', () => {
-    // (a) The first send only creates the thread: no workspace work waits before the switch.
+    // (a) The first send only creates the thread: no workspace work waits before the switch. It also lands on the message
+    // it will carry (`afterPress`), which moves nothing on a thread that has no rows yet.
     const submitted = ThreadViewPart.update(page(), ThreadViewMessage.Submitted({}))
     assert.deepStrictEqual(
       submitted.commands.map(command => command.name),
-      ['CreateThread'],
+      ['CreateThread', 'LandOnNewest'],
     )
     assert.deepStrictEqual(argsOf(submitted.commands[0]), {
       text: 'Work',
@@ -58,9 +59,10 @@ describe('a new thread in a new workspace switches before the workspace exists',
     assert.strictEqual(failed.model.draft, 'Work')
     assert.deepStrictEqual(failed.model.setup, { project: '/p', base: 'release' })
     const retried = ThreadViewPart.update(failed.model, ThreadViewMessage.Submitted({}))
+    // The press sends again, and lands on the message it will carry (`afterPress`).
     assert.deepStrictEqual(
       retried.commands.map(command => command.name),
-      ['SendMessage'],
+      ['SendMessage', 'LandOnNewest'],
     )
     assert.deepInclude(argsOf(retried.commands[0]), { workspace: { project: '/p', base: 'release' } })
 

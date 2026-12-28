@@ -3,6 +3,7 @@ import { transaction } from '@notrecode/storage'
 import { Clock, Effect, FileSystem, Option, Path, Schema, Semaphore } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { ThreadsStorageFailure } from './contracts.ts'
+import { ThreadSearchIndex } from './search.ts'
 import type { ThreadsStore } from './store.ts'
 
 /** One message row exactly as stored, so a restore writes it back with its id, seq and rowid-free columns intact. */
@@ -34,9 +35,18 @@ const decodeDatabaseFiles = Schema.decodeUnknownEffect(Schema.Array(Schema.Struc
 
 const decodeThreadIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.String })))
 
-const ColdRecord = Schema.Struct({ file: Schema.String, rows: Schema.Number, sha256: Schema.String })
+/** A segment's record; `shown_words` is 0 until the hold has corrected its messages' entries to the words a reader is shown. */
+const ColdRecord = Schema.Struct({ file: Schema.String, rows: Schema.Number, sha256: Schema.String, shown_words: Schema.Number })
 
 const decodeColdRecords = Schema.decodeUnknownEffect(Schema.Array(ColdRecord))
+
+/** A record a cold hold reads: its thread, and the segment a read verifies against. */
+const HeldRecord = Schema.Struct({ thread_id: Schema.String, file: Schema.String, rows: Schema.Number, sha256: Schema.String })
+
+const decodeHeldRecords = Schema.decodeUnknownEffect(Schema.Array(HeldRecord))
+
+/** Messages a cold hold corrects in one transaction. */
+const shownBatch = 10
 
 const decodeColdCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ thread_id: Schema.String, rows: Schema.Number })))
 
@@ -65,6 +75,11 @@ export interface MessageArchive {
   readonly freeze: (thread: string) => Effect.Effect<FrozenMessages | null, ThreadsStorageFailure>
   /** Writes a thread's moved messages back and forgets its segment; nothing when none moved. */
   readonly thaw: (thread: string) => Effect.Effect<void, ThreadsStorageFailure>
+  /**
+   * Brings the search entries of archived segments not yet marked `shown_words` to the words a reader is shown, one file after another.
+   * A file that cannot be read is logged with its thread and kept as it is; `rest` runs after each file.
+   */
+  readonly holdShownWords: (options?: { readonly rest?: Effect.Effect<void> }) => Effect.Effect<void, ThreadsStorageFailure>
   /** Those of `threads` whose older messages are in a segment. Restores none. */
   readonly away: (threads: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, ThreadsStorageFailure>
   /** A page read with the thread's messages back in place, also when they are moved away between two steps of the read. */
@@ -158,8 +173,9 @@ export const makeMessageArchive = Effect.fn('thread message archive make')(funct
             AND NOT EXISTS (SELECT 1 FROM thread_shared h WHERE h.source = threads.id)`,
           )
           if (still === undefined || still.archived === 0) return false
-          yield* sql`INSERT INTO thread_cold_messages (thread_id, file, rows, sha256, bytes, upto_seq, archived_at)
-            VALUES (${thread}, ${file}, ${segment.rows}, ${segment.sha256}, ${segment.bytes}, ${last.seq}, ${now})`
+          // Written after the entries took the words a reader is shown, so the segment needs no hold.
+          yield* sql`INSERT INTO thread_cold_messages (thread_id, file, rows, sha256, bytes, upto_seq, archived_at, shown_words)
+            VALUES (${thread}, ${file}, ${segment.rows}, ${segment.sha256}, ${segment.bytes}, ${last.seq}, ${now}, 1)`
           yield* sql`DELETE FROM messages WHERE thread_id = ${thread} AND seq <= ${last.seq}`
 
           return true
@@ -184,8 +200,9 @@ export const makeMessageArchive = Effect.fn('thread message archive make')(funct
     )
 
   const recordOf = (thread: string) =>
-    Effect.map(Effect.flatMap(sql`SELECT file, rows, sha256 FROM thread_cold_messages WHERE thread_id = ${thread}`, decodeColdRecords), ([recorded]) =>
-      Option.fromUndefinedOr(recorded),
+    Effect.map(
+      Effect.flatMap(sql`SELECT file, rows, sha256, shown_words FROM thread_cold_messages WHERE thread_id = ${thread}`, decodeColdRecords),
+      ([recorded]) => Option.fromUndefinedOr(recorded),
     )
 
   /** Drops the record and its segment once nothing needs them: the rows are back, or the thread is gone. */
@@ -214,6 +231,8 @@ export const makeMessageArchive = Effect.fn('thread message archive make')(funct
           sql`DELETE FROM thread_turns WHERE thread_id = ${thread}`,
           sql`DELETE FROM thread_turn_reads WHERE thread_id = ${thread}`,
           sql`DELETE FROM thread_turn_spans WHERE thread_id = ${thread}`,
+          // A segment the hold has not reached still has the stored words in its entries: they go with the messages back.
+          recorded.value.shown_words === 0 ? ThreadSearchIndex.correctMessages(sql, rows) : Effect.void,
         ]),
       ).pipe(Effect.provideService(SqlClient.SqlClient, sql))
       yield* fs.value.remove(path.value.join(directory, recorded.value.file), { force: true })
@@ -226,7 +245,7 @@ export const makeMessageArchive = Effect.fn('thread message archive make')(funct
       Effect.withSpan('thread messages thaw', { attributes: { thread } }),
     )
 
-  /** The common read finds no record and takes no permit. */
+  /** The common read finds no record and takes no permit. A segment not yet marked `shown_words` has its entries corrected with the restore. */
   const thaw = (thread: string) =>
     Effect.flatMap(recordOf(thread).pipe(Effect.mapError(failed('message thaw'))), recorded => (Option.isNone(recorded) ? Effect.void : restore(thread)))
 
@@ -241,6 +260,51 @@ export const makeMessageArchive = Effect.fn('thread message archive make')(funct
 
       return yield* read
     })
+
+  /** One segment's messages: their entries corrected a batch at a time, the record marked in the last batch's transaction. */
+  const holdSegment = (record: typeof HeldRecord.Type) =>
+    Effect.gen(function* () {
+      const lines = yield* readColdSegment({ file: path.value.join(directory, record.file), rows: record.rows, sha256: record.sha256 })
+      const messages = yield* Effect.forEach(lines, line => decodeLine(line))
+      const batches = Array.from({ length: Math.max(1, Math.ceil(messages.length / shownBatch)) }, (_, index) =>
+        messages.slice(index * shownBatch, (index + 1) * shownBatch),
+      )
+      yield* Effect.forEach(
+        batches,
+        (batch, index) =>
+          transaction(
+            Effect.gen(function* () {
+              yield* ThreadSearchIndex.correctMessages(sql, batch)
+              if (index === batches.length - 1) yield* sql`UPDATE thread_cold_messages SET shown_words = 1 WHERE thread_id = ${record.thread_id}`
+            }),
+          ).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.andThen(Effect.yieldNow)),
+        { discard: true },
+      )
+    }).pipe(Effect.provideService(FileSystem.FileSystem, fs.value), Effect.provideService(Path.Path, path.value))
+
+  const holdShownWords = (options: { readonly rest?: Effect.Effect<void> } = {}) => {
+    const rest = options.rest ?? Effect.yieldNow
+
+    return Effect.gen(function* () {
+      const records = yield* sql`SELECT thread_id, file, rows, sha256 FROM thread_cold_messages WHERE shown_words = 0 ORDER BY archived_at, thread_id`.pipe(
+        Effect.flatMap(decodeHeldRecords),
+      )
+      yield* Effect.forEach(
+        records,
+        record =>
+          holdSegment(record).pipe(
+            Effect.catch(error =>
+              Effect.logWarning(
+                `threads: the words a reader is shown in archived thread ${record.thread_id} (${record.file}) are not corrected yet; the next start tries again`,
+                error,
+              ),
+            ),
+            Effect.andThen(rest),
+          ),
+        { discard: true },
+      )
+    }).pipe(Effect.mapError(failed('shown words')), Effect.withSpan('threads archive shown words'))
+  }
 
   const coldCounts = (threads: ReadonlyArray<string>) =>
     threads.length === 0
@@ -260,6 +324,7 @@ export const makeMessageArchive = Effect.fn('thread message archive make')(funct
     searchMessages: input => Effect.andThen(thaw(input.thread), store.searchMessages(input)),
     searchEntries: input => Effect.andThen(thaw(input.thread), store.searchEntries(input)),
     messageSizes: input => Effect.andThen(thaw(input.thread), store.messageSizes(input)),
+    findMessages: input => Effect.andThen(thaw(input.thread), store.findMessages(input)),
     // A fork refers only to messages the database holds, and from then on they stay there (`freezable`).
     createFork: input => Effect.andThen(thaw(input.source), store.createFork(input)),
     listTurns: input => Effect.andThen(thaw(input.thread), store.listTurns(input)),
@@ -284,7 +349,7 @@ export const makeMessageArchive = Effect.fn('thread message archive make')(funct
       }),
   })
 
-  const made: MessageArchive = { freezable, measure, freeze, thaw, away, page, thawing }
+  const made: MessageArchive = { freezable, measure, freeze, thaw, holdShownWords, away, page, thawing }
 
   return Option.some(made)
 })

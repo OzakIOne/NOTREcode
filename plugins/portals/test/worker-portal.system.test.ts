@@ -98,34 +98,41 @@ describe('a dev server on a fleet worker', () => {
           // The worker's supervisor is detached on purpose; the test stops it, and the host's, whatever happened.
           const workerSupervisor = yield* makeSupervisorClient({ home: workerHome })
           yield* Effect.addFinalizer(() =>
-            Effect.andThen(workerSupervisor.shutdown().pipe(Effect.ignore), kernel.invoke(processesShutdown, { confirm: true }).pipe(Effect.ignore)),
+            Effect.andThen(
+              workerSupervisor.shutdown().pipe(Effect.ignore),
+              kernel.invoke(processesShutdown, { confirm: true }).pipe(withInvocation(alice), Effect.ignore),
+            ),
           )
 
-          const started = yield* kernel.invoke(processesStart, {
-            name: 'web',
-            command: `'${globalThis.process.execPath}' app.cjs`,
-            cwd: appDirectory,
-            ports: { http: appPort },
-            placement: { workerId: 'worker-1' },
-          })
+          const started = yield* kernel
+            .invoke(processesStart, {
+              name: 'web',
+              command: `'${globalThis.process.execPath}' app.cjs`,
+              cwd: appDirectory,
+              ports: { http: appPort },
+              placement: { workerId: 'worker-1' },
+            })
+            .pipe(withInvocation(alice))
           assert.strictEqual(started.worker, 'worker-1', 'the record names the worker it runs on')
           assert.strictEqual(started.status, 'running')
           assert.isTrue(started.log.startsWith(workerHome), `the worker's own supervisor owns it: ${started.log}`)
 
           // The call that started it has returned; the server keeps running and the host reads its output.
-          const logs = yield* until(kernel.invoke(processesLogs, { name: 'web' }), read => read.text.includes(`listening on ${appPort}`))
+          const logs = yield* until(kernel.invoke(processesLogs, { name: 'web' }).pipe(withInvocation(alice)), read =>
+            read.text.includes(`listening on ${appPort}`),
+          )
           assert.include(logs.text, `listening on ${appPort}`)
           assert.strictEqual(logs.process.worker, 'worker-1')
           assert.strictEqual(logs.process.status, 'running')
 
-          const listed = yield* kernel.invoke(processesList, {})
+          const listed = yield* kernel.invoke(processesList, {}).pipe(withInvocation(alice))
           assert.deepStrictEqual(
             listed.filter(each => each.name === 'web').map(each => [each.worker, each.status]),
             [['worker-1', 'running']],
             'the host lists the worker process once',
           )
 
-          const first = yield* kernel.stream(processesFollow, { name: 'web', tail: 10 }).pipe(Stream.take(1), Stream.runCollect)
+          const first = yield* kernel.stream(processesFollow, { name: 'web', tail: 10 }).pipe(Stream.take(1), Stream.runCollect, withInvocation(alice))
           const snapshot: ProcessLogEvent | undefined = first[0]
           assert.strictEqual(snapshot?._tag, 'Snapshot')
           if (snapshot?._tag === 'Snapshot') assert.include(snapshot.text, `listening on ${appPort}`)
@@ -143,7 +150,7 @@ describe('a dev server on a fleet worker', () => {
           assert.strictEqual(page.status, 200)
           assert.strictEqual(page.body, 'hello from the worker /preview')
 
-          const stopped = yield* kernel.invoke(processesStop, { name: 'web' })
+          const stopped = yield* kernel.invoke(processesStop, { name: 'web' }).pipe(withInvocation(alice))
           assert.strictEqual(stopped.status, 'stopped')
           assert.strictEqual(stopped.worker, 'worker-1')
         }).pipe(Effect.provide(SqlitePlatform.node({ filename: path.join(scratch, 'portals.db') })))

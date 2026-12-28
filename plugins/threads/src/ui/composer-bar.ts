@@ -106,6 +106,8 @@ interface ButtonSpec {
   readonly message: ThreadViewMessage | null
   /** The press is being worked on (files still read, a turn stopping): the button says so, and another press adds nothing. */
   readonly busy?: boolean
+  /** What a double click ends with, where its second click alone would undo the first. */
+  readonly twice?: ThreadViewMessage
 }
 
 /** The form's Send seat: its submit is the click. */
@@ -122,6 +124,7 @@ const iconButton = <M>(h: Html.H<M>, spec: ButtonSpec, wrap: (message: ThreadVie
     .class(classes(spec.tone, spec.words !== undefined && styles.sendWords, phoneTargets))
     .disabled(spec.disabled)
     .on('click', spec.message === null ? noClick : wrap(spec.message))
+    .on('dblclick', spec.twice === undefined ? noClick : wrap(spec.twice))
     .children(
       h.span.class(spec.icon).attr('aria-hidden', 'true'),
       spec.words === undefined ? h.span.class(srOnly).children(spec.label) : h.span.attr('aria-hidden', 'true').class(styles.sendWord).children(spec.words),
@@ -223,19 +226,30 @@ const send = <M>(h: Html.H<M>, model: ThreadViewModel, wrap: (message: ThreadVie
       .class(styles.seat)
       .attr('data-part', 'composer-seat')
       .children(iconButton(h, spec, wrap))
-  if (!model.busy)
+  if (!model.busy) {
+    // A machine is being started for this thread: a press waits for it, and a second one on this button takes it back.
+    const waits = ThreadViewPart.startRuns(model) && model.held !== ''
+    const name = model.starting?.name ?? ''
+    const failed = model.starting !== null && !ThreadViewPart.startRuns(model)
     return [
       seat({
         id: 'send',
-        label: spoken(model.answering === '' ? 'Send' : `Answer ${model.answering}`),
+        label: waits
+          ? `Sends when ${name} is ready. Press to take it back`
+          : failed
+            ? `Not sent: NOTREcode did not start on ${name}`
+            : spoken(model.answering === '' ? 'Send' : `Answer ${model.answering}`),
         busy: preparing,
-        icon: iconMasks.send,
+        icon: waits ? iconMasks.clock : iconMasks.send,
         tone: styles.send,
-        disabled: empty && model.pending.length === 0 && !ThreadViewPart.sendsAlone(model),
+        disabled: failed || (empty && model.pending.length === 0 && !ThreadViewPart.sendsAlone(model)),
         // The form's own submit: the composer decides whether it answers.
-        message: model.answering === '' ? ThreadViewMessage.Submitted({}) : null,
+        message: waits ? ThreadViewMessage.Unheld() : model.answering === '' ? ThreadViewMessage.Submitted({}) : null,
+        // The second click of a double click on Send is not a wish to take it back: the message waits.
+        ...(ThreadViewPart.startRuns(model) ? { twice: ThreadViewMessage.Submitted({}) } : {}),
       }),
     ]
+  }
   // The seat does what Enter does: DSH's queue icon by default, the steer arrow when Enter steers.
   const queues = enterQueues(model)
   const queue: ButtonSpec = {

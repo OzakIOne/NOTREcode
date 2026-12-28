@@ -1,30 +1,15 @@
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { presetCallOperations } from '@notrecode/mcp/contracts/tools'
+import { agentPresetsResolve, type PresetOverlay, ToolPolicy } from '@notrecode/runtime-contracts/tool-policy'
 import { Effect, type Schema } from 'effect'
 import { AgentLoopFailure } from './contracts.ts'
 import { registered } from './registry.ts'
-import { agentPresetsResolve, type PresetOverlay, type PresetToolPolicy } from './seams.ts'
 import type { ResolvedAgent } from './settings.ts'
-
-const matches = (pattern: string, operationId: string) => (pattern.endsWith('.*') ? operationId.startsWith(pattern.slice(0, -1)) : pattern === operationId)
-
-/** Whether a preset's tool policy leaves the agent this operation. */
-const permits = (policy: PresetToolPolicy, operationId: string) =>
-  (policy.allow === null || policy.allow.some(pattern => matches(pattern, operationId))) && !policy.deny.some(pattern => matches(pattern, operationId))
 
 /** The agent's operation ids its preset (if any) leaves it: the tools and catalog never grow, they only lose entries. */
 const filterTools = (agent: ResolvedAgent, operationIds: ReadonlyArray<string>) => {
   const preset = agent.preset
-  return preset === undefined ? operationIds : operationIds.filter(operationId => permits(preset.tools, operationId))
-}
-
-/** A pattern that does not compile refuses every call of its tool: a rule that cannot be read must not let calls through. */
-const inputMatches = (match: string, input: string) => {
-  if (match === '') return true
-  try {
-    return new RegExp(match, 'u').test(input)
-  } catch {
-    return true
-  }
+  return preset === undefined ? operationIds : operationIds.filter(operationId => ToolPolicy.permits(preset.tools, operationId))
 }
 
 /**
@@ -34,11 +19,9 @@ const inputMatches = (match: string, input: string) => {
 const refusal = (agent: ResolvedAgent, operationId: string, input: typeof Schema.Json.Type) => {
   const preset = agent.preset
   if (preset === undefined) return undefined
-  const text = JSON.stringify(input) ?? ''
-  const rule = (preset.tools.rules ?? []).find(candidate => matches(candidate.tool, operationId) && inputMatches(candidate.match, text))
-  return rule === undefined
-    ? undefined
-    : `preset ${preset.id} refuses this ${operationId} call: ${rule.reason}. It was not run; do not retry it. To allow it, the user can: ${rule.grant}`
+  const listed = ToolPolicy.listRefusal({ preset, operationId, input, ownAgent: agent.participantId, operations: presetCallOperations })
+  if (listed !== undefined) return listed
+  return ToolPolicy.ruleRefusal({ id: preset.id, tools: preset.tools }, operationId, input)
 }
 
 /**

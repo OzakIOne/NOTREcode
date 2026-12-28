@@ -9,6 +9,8 @@
  * in reading order, which is what the find bar's `occurrence` names.
  */
 
+import { ScrollPlace } from './scroll-place.ts'
+
 const findHighlights = { all: 'notre-find', current: 'notre-find-current' } as const
 
 /** One view painting marks: its own token, so closing one thread's bar never clears another tab's marks. */
@@ -17,12 +19,17 @@ export interface MarkOwner {
 }
 
 const messageSelector = '[data-message-id]'
+/** A long message drawn as its first lines only (the timeline's "Show all N lines"). */
+const foldedSelector = '[data-part="message-folded"]'
 
 /** The page's highlight registry; absent where the browser has no CSS Custom Highlights (the marks are then skipped). */
 const registry = (): HighlightRegistry | undefined => ('CSS' in globalThis && 'highlights' in globalThis.CSS ? globalThis.CSS.highlights : undefined)
 
 /** One highlight name's ranges, one set per view painting on it, so two thread tabs never clear each other's marks. */
 const owned = new Map<string, Map<MarkOwner, ReadonlyArray<Range>>>()
+
+/** The jump whose word was brought into view, so a redraw of the same jump never scrolls the reader again. */
+const revealed = new WeakMap<MarkOwner, number>()
 
 const paint = (input: { readonly name: string; readonly owner: MarkOwner; readonly ranges: ReadonlyArray<Range> }): void => {
   const highlights = registry()
@@ -80,8 +87,28 @@ const rangesIn = (container: Element, query: string): ReadonlyArray<Range> => {
 }
 
 /**
+ * Brings the current word into view when it is outside the pane, clear of the find bar and the composer: a message can
+ * be taller than the page, so the row being placed does not mean the word is seen.
+ */
+const revealRange = (root: Element, range: Range): void => {
+  const text = range.getBoundingClientRect()
+  if (text.width === 0 && text.height === 0) return
+  const box = root.getBoundingClientRect()
+  const panel = root.closest('[data-thread-panel]') ?? root.ownerDocument
+  const dock = panel.querySelector('[data-part="thread-find-dock"]')?.getBoundingClientRect()
+  const composer = panel.querySelector('[data-part="composer-dock"]')?.getBoundingClientRect()
+  const top = Math.max(box.top, dock !== undefined && dock.bottom > box.top && dock.top < box.bottom ? dock.bottom : box.top)
+  const bottom = Math.min(box.bottom, composer !== undefined && composer.top < box.bottom && composer.bottom > box.top ? composer.top : box.bottom)
+  if (text.top >= top && text.bottom <= bottom) return
+  const margin = 12
+  const delta = text.height >= bottom - top || text.top < top ? text.top - top - margin : text.bottom - bottom + margin
+  ScrollPlace.by(root, delta)
+}
+
+/**
  * Paints the query's occurrences under `root`, and the `occurrence`-th one of `messageId` stronger. Answers whether the
- * current one was found, which a caller retries while the row it names is still being drawn.
+ * current one was found, which a caller retries while the row it names is still being drawn. With `reveal`, the current
+ * word is brought into view once for that `revealKey` (one jump), never after the reader scrolls away.
  */
 const paintFind = (input: {
   readonly root: Element
@@ -89,6 +116,8 @@ const paintFind = (input: {
   readonly query: string
   readonly messageId: string
   readonly occurrence: number
+  readonly reveal?: boolean
+  readonly revealKey?: number
 }): boolean => {
   const needle = input.query.trim()
   if (needle === '') {
@@ -106,6 +135,12 @@ const paintFind = (input: {
   }
   paint({ name: findHighlights.all, owner: input.owner, ranges: all })
   paint({ name: findHighlights.current, owner: input.owner, ranges: current === undefined ? [] : [current] })
+  if (current !== undefined && input.reveal === true && input.revealKey !== undefined && revealed.get(input.owner) !== input.revealKey) {
+    // Still folded: the word has no place of its own yet, so the caller comes back once the message is drawn open.
+    if (current.startContainer.parentElement?.closest(foldedSelector) != null) return false
+    revealed.set(input.owner, input.revealKey)
+    revealRange(input.root, current)
+  }
   return current !== undefined
 }
 
@@ -113,6 +148,7 @@ const paintFind = (input: {
 const clearFind = (owner: MarkOwner): void => {
   paint({ name: findHighlights.all, owner, ranges: [] })
   paint({ name: findHighlights.current, owner, ranges: [] })
+  revealed.delete(owner)
 }
 
 /** Painting and reading Find in thread's marks. */

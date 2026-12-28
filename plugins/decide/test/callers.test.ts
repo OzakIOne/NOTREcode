@@ -1,13 +1,13 @@
 import { assert, describe, it } from '@effect/vitest'
 import { contribute } from '@notrecode/kernel/contribution'
-import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
+import { CallerGrant, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { modelsPlugin, scriptedModels } from '@notrecode/models'
 import { DecisionCallers, decisionCallers } from '../../../packages/runtime-contracts/src/decision-advice.ts'
-import { Effect, Schema } from 'effect'
-import { decidePlugin } from '../src/index.ts'
+import { Clock, Effect, Schema } from 'effect'
+import { decidePlugin, decideStats } from '../src/index.ts'
 
 const alice: Invocation = { participant: { id: 'alice', kind: 'human' }, scope: {}, correlationId: 'test' }
 
@@ -72,6 +72,56 @@ describe('decide.callers and config gates', () => {
       const failing = yield* kernelWith('fail')
       const refused = yield* Effect.flip(failing.invoke(post, { text: 'bob earns 90k' }).pipe(withInvocation(alice)))
       assert.include(JSON.stringify(refused), 'it names a person by their salary')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('counts a denied gate as answered and keeps the evidence out of the time window', () =>
+    Effect.gen(function* () {
+      const kernel = yield* kernelWith('fail')
+      const from = yield* Clock.currentTimeMillis
+      yield* Effect.flip(kernel.invoke(post, { text: 'private note' }).pipe(withInvocation(alice)))
+      const until = (yield* Clock.currentTimeMillis) + 1
+      const read = (start: number) => kernel.invokeEncoded('decide.stats', { from: start, until: until + 1 }).pipe(withInvocation(alice))
+      const report = yield* read(from)
+      const stats = yield* Schema.decodeUnknownEffect(
+        Schema.Struct({
+          rows: Schema.Array(
+            Schema.Struct({
+              caller: Schema.String,
+              asked: Schema.Int,
+              answered: Schema.Int,
+              by: Schema.Array(Schema.Struct({ decidedBy: Schema.String, count: Schema.Int })),
+              elapsedMs: Schema.Number,
+              costMicros: Schema.Number,
+              overruled: Schema.NullOr(Schema.Number),
+            }),
+          ),
+        }),
+      )(report)
+      const row = stats.rows.find(item => item.caller === 'decide/gate:notes.post')
+      assert.isDefined(row)
+      assert.strictEqual(row?.asked, 1)
+      assert.strictEqual(row?.answered, 1)
+      assert.deepStrictEqual(row?.by, [{ decidedBy: 'decide/judge-turn', count: 1 }])
+      assert.isNull(row?.overruled)
+      assert.notInclude(JSON.stringify(report), 'private note')
+      assert.notInclude(JSON.stringify(yield* read(until)), 'decide/judge-turn')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('counts an unanswered call, isolates kernels and refuses a delegated read', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernel([decidePlugin({ rules: { enabled: true } })])
+      const question = { caller: 'plans/judge-step', question: 'Is this done?', criteria: 'A receipt exists.' }
+      yield* Effect.flip(kernel.invokeEncoded('decide.ask', question).pipe(withInvocation(alice)))
+      const range = { from: 0, until: (yield* Clock.currentTimeMillis) + 1 }
+      const read = kernel.invoke(decideStats, range).pipe(withInvocation(alice))
+      const report = yield* read
+      assert.deepInclude(report.rows[0], { caller: 'plans/judge-step', asked: 1, answered: 0, by: [], costMicros: 0, overruled: null })
+      yield* Effect.flip(read.pipe(Effect.provideService(CallerGrant, new Set(['decide.stats']))))
+      const other = yield* kernelWith('pass')
+      const empty = yield* other.invoke(decideStats, range).pipe(withInvocation(alice))
+      assert.deepInclude(empty, { rows: [] })
     }).pipe(Effect.scoped),
   )
 })

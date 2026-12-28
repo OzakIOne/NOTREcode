@@ -1,3 +1,11 @@
+---
+work: plan
+id: gcvm3r9w
+workstream: rcjhw814
+short: Notices
+audience: internal
+---
+
 # notifications — one notification center (contract, channels, surfaces, state, retention, writer migration)
 
 User 2026-11-27: "We need to think of making a proper notification center; that will make it easier in the future to
@@ -481,3 +489,12 @@ absence, denial and malformed-boundary tests; no mocks, use real implementations
 ## Lead decisions
 
 - (user, 2026-11-27) Runs anywhere (golden rule 6): the core of this feature must run on Cloudflare Workers / Durable Objects. No direct filesystem or process dependency. Storage, blobs, delivery and scheduling go through the existing pluggable contracts (effect/sql, the artifact store, the relay), and any CLI or OS integration (Taildrop, desktop notifications, keychains) is an optional adapter plugin, never a requirement of the core.
+
+## Open work from the December 7 list
+
+- [ ] Mail posted during a server handover keeps the agent it was for (`posted_for`), so on a thread handed to another agent without starting a turn (`threads.handoff` with `run: false`) the queue would start the old agent. Read in `runPosted` of agent-loop `queue.ts`, not seen live; a move that starts a turn is not touched, that turn reads the mail. Wanted: the row follows the thread's agent, with one test. Waits: rare, no known case (mail a3f2ab4e). ^m5d8t2xw
+- [ ] Mails that were read still say `queued` in `agent_mail`: 37 to the lead's thread, 24–25 Dec (mail b2461312). Read-only count, 26 Dec: 32 have their posted message, so only the state was not settled; 5 have neither a post nor a queue row (cause unknown). Nothing resends from this state: the message queue and the old-mail rule do not read it. Left: settle a post another server made, and explain the 5. Correct no stored row by hand. ^q5m8s3td
+- [ ] The sender of an agent's mail hears it when nothing can run that mail. Today a mail left unread because the thread's model belongs to another program only gets a notice in the receiving thread (^m7t4w9sk, found 25 Dec). Wanted: one message to the sender with the step that helps, with a test. ^n4w8t2cx
+- [ ] A test for an ordinary turn that is attached again after a server restart and then hits its account's limit: it should go on by itself like a turn a background task started (^m7t4w9sk repaired both on the same path, only the second is tested). ^x3k7r9hd
+- [ ] The new test in `plugins/delegation/test/spent-children.system.test.ts` has its comment twice, on lines 207 and 208, in two wordings ("a third would be…" and "a third turn would be…"). The lead said to take one out in my next change in that plugin instead of amending the landed `d9c7d9a2` (mail 5a1627a0). Starts again with the next change in `plugins/delegation`. ^dcment2x
+- [ ] The button on a sign-in notice starts that account's sign-in at once; today it opens Settings › Accounts, where Sign in is pressed once more. Not started: the lead said to record it and not build it now (agent mail fcd2c092). A council seat proposed it; `research/sign-in-end-notice-2026-12-25.md`, round 4, point 3. ^k5d8s3qv

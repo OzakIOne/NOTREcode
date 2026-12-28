@@ -10,7 +10,12 @@ const Mirrored = Schema.Struct({ parent: Schema.String, threadId: Schema.String 
 const decodeMirrored = Schema.decodeUnknownOption(Mirrored)
 const decodeResume = Schema.decodeUnknownOption(Schema.Struct({ to: Schema.String }))
 const decodeLaunch = Schema.decodeUnknownOption(
-  Schema.Struct({ description: Schema.optionalKey(Schema.String), prompt: Schema.optionalKey(Schema.String), model: Schema.optionalKey(Schema.String) }),
+  Schema.Struct({
+    description: Schema.optionalKey(Schema.String),
+    prompt: Schema.optionalKey(Schema.String),
+    model: Schema.optionalKey(Schema.String),
+    skill: Schema.optionalKey(Schema.String),
+  }),
 )
 
 /** A thread title holds one line, as long as the thread list shows. */
@@ -22,9 +27,15 @@ const decode = (data: SubagentJson) => Option.getOrUndefined(decodeMirrored(data
 /** The agent id a `SendMessage` resumes. */
 const resumedAgent = (input: SubagentJson) => Option.getOrUndefined(Option.map(decodeResume(input), value => value.to))
 
-/** The short label a launch call gave its subagent (Claude's `description`), else its prompt's first line. */
+/** The short label a launch call gave its subagent (Claude's `description`), else its prompt's first line, else its skill's name. */
 const nameOf = (input: SubagentJson | undefined) =>
-  Option.getOrNull(Option.flatMap(decodeLaunch(input), value => Option.fromNullishOr(value.description ?? value.prompt?.split('\n')[0])))
+  Option.getOrNull(Option.flatMap(decodeLaunch(input), value => Option.fromNullishOr(value.description ?? value.prompt?.split('\n')[0] ?? value.skill)))
+
+/** The skill whose name titles a `Skill` launch's subagent, when `description` and `prompt` did not name it instead. */
+const skillOf = (input: SubagentJson | undefined) =>
+  Option.getOrNull(
+    Option.flatMap(decodeLaunch(input), value => Option.fromNullishOr(value.description === undefined && value.prompt === undefined ? value.skill : undefined)),
+  )
 
 /** Its launch's name, else the first line of its task or first message (`untitled` when there is none), else `Subagent`. */
 const title = (name: string | null, fallback?: string | null) => {
@@ -80,14 +91,15 @@ export class SubagentThreads {
   static readonly decode = decode
   static readonly resumedAgent = resumedAgent
   static readonly nameOf = nameOf
+  static readonly skillOf = skillOf
   static readonly title = title
   static readonly createInput = createInput
   static readonly partsOf = partsOf
   static readonly routeOf = routeOf
 }
 
-/** The tools that start a subagent (Claude's `Agent`/`Task`, Codex's `spawnAgent`, OpenCode's `subagent`/`task`) or resume one. */
-const launchTools: ReadonlySet<string> = new Set(['Agent', 'Task', 'spawnAgent', 'subagent', 'task', 'SendMessage'])
+/** The tools that start a subagent (Claude's `Agent`/`Task`/`Skill`, Codex's `spawnAgent`, OpenCode's `subagent`/`task`) or resume one. */
+const launchTools: ReadonlySet<string> = new Set(['Agent', 'Task', 'Skill', 'spawnAgent', 'subagent', 'task', 'SendMessage'])
 
 /**
  * The calls a turn's subagents are traced back to: the launch each subagent event names as its parent, and the
@@ -107,9 +119,10 @@ export class SubagentLaunches {
   }
 
   noteResult(callId: string, output: SubagentJson) {
-    if (this.#calls.get(callId)?.tool === 'SendMessage' || !this.#calls.has(callId)) return
+    const tool = this.#calls.get(callId)?.tool
+    if (tool === undefined || tool === 'SendMessage') return
     const agentId = /agentId: ([\w-]+)/u.exec(JSON.stringify(output) ?? '')?.[1]
-    if (agentId !== undefined) this.#launchByAgent.set(agentId, callId)
+    if (agentId !== undefined && !this.#launchByAgent.has(agentId)) this.#launchByAgent.set(agentId, callId)
   }
 
   inputOf(callId: string) {

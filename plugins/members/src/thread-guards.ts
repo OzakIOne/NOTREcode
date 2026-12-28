@@ -26,6 +26,8 @@ export interface ThreadGuardsOptions {
   readonly asLookup: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
 }
 
+type Check<A> = (call: A, who: Who) => Effect.Effect<Verdict, unknown, Kernel>
+
 export interface Needs {
   readonly operation: string
   readonly right: Right
@@ -65,25 +67,25 @@ export const makeThreadGuards = (options: ThreadGuardsOptions) => {
   const worst = <R>(verdicts: ReadonlyArray<Effect.Effect<Verdict, unknown, R>>) =>
     Effect.map(Effect.all(verdicts, { concurrency: 4 }), each => each.find(verdict => verdict._tag !== 'Allow') ?? Verdict.allow)
 
-  /** One guard: whoever no check applies to passes, and a check that cannot be made refuses. */
-  const guarded = <A>(id: string, input: Schema.Codec<A, unknown>, check: (call: A, who: Who) => Effect.Effect<Verdict, unknown, Kernel>): EachContribution => {
+  /** Whoever no check applies to passes, and a check that cannot be made refuses. */
+  const checked = <A>(input: Schema.Codec<A, unknown>, check: Check<A>) => {
     const decode = Schema.decodeUnknownEffect(input)
-    return contributeEach({
-      select: operation => operation.id === id,
-      build: () => ({
-        phase: 'admit',
-        name: `admit-thread-of-${id}`,
-        guard: call =>
-          Effect.gen(function* () {
-            const invocation = yield* CurrentInvocation
-            const snapshot = yield* options.current
-            if (options.exempt(snapshot, invocation) || (yield* options.actsForNobody(invocation))) return Verdict.allow
 
-            return yield* check(yield* decode(call), { snapshot, invocation })
-          }).pipe(Effect.catch(() => Effect.succeed(unread))),
-      }),
-    })
+    return (call: Parameters<typeof decode>[0]) =>
+      Effect.gen(function* () {
+        const invocation = yield* CurrentInvocation
+        const snapshot = yield* options.current
+        if (options.exempt(snapshot, invocation) || (yield* options.actsForNobody(invocation))) return Verdict.allow
+
+        return yield* check(yield* decode(call), { snapshot, invocation })
+      }).pipe(Effect.catch(() => Effect.succeed(unread)))
   }
+  /** One guard on the call of one operation. */
+  const guarded = <A>(id: string, input: Schema.Codec<A, unknown>, check: Check<A>): EachContribution =>
+    contributeEach({
+      select: operation => operation.id === id,
+      build: () => ({ phase: 'admit', name: `admit-thread-of-${id}`, guard: checked(input, check) }),
+    })
   /** As the caller, for a read that decides itself who may have the answer. */
   const asked = <A>(operation: string, input: Schema.Json, answer: Schema.Codec<A, unknown>) =>
     Effect.gen(function* () {
@@ -111,5 +113,5 @@ export const makeThreadGuards = (options: ThreadGuardsOptions) => {
     return decision.allowed ? Verdict.allow : Verdict.deny(decision.reason)
   }
 
-  return { judge, worst, guarded, asked, lookedUp, known, calling, asReader, byRole }
+  return { judge, worst, checked, guarded, asked, lookedUp, known, calling, asReader, byRole }
 }

@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { OperationFailed, type WireError } from '@notrecode/kernel/errors'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { type Kind, type OperationDef } from '@notrecode/kernel/operation'
@@ -57,9 +58,9 @@ export class Peers {
     Effect.gen(function* () {
       const kernel = yield* Kernel
       const encoded = yield* Schema.encodeEffect(options.operation.input)(options.input).pipe(Effect.mapError(encodeFailure(options.operation.id)))
-      const raw = yield* kernel
-        .invokeEncoded('peers.call', { resource: options.resource, operation: options.operation.id, input: encoded })
-        .pipe(Effect.mapError(fromWire))
+      const raw = yield* Participants.asPartOf('pools')(
+        kernel.invokeEncoded('peers.call', { resource: options.resource, operation: options.operation.id, input: encoded }),
+      ).pipe(Effect.mapError(fromWire))
       return yield* Schema.decodeUnknownEffect(options.operation.output)(raw).pipe(Effect.mapError(decodeFailure(options.operation.id)))
     })
 

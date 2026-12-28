@@ -1,7 +1,7 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
-import { withInvocation } from '@notrecode/kernel/invocation'
+import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { statementPlans } from '@notrecode/storage/testing'
 import { Effect, type Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
@@ -19,6 +19,9 @@ const result = (callId: string, output: Schema.Json): MessagePart => ({ _tag: 'T
 
 const work = (kernel: KernelShape, thread: string, parts: ReadonlyArray<MessagePart>) =>
   kernel.invoke(messagesSend, { thread, parts }).pipe(withInvocation(agent))
+
+/** The background command's own writer: its text is stored whole and shown with `redacted` words. */
+const background: Invocation = { participant: { id: 'agent-loop', kind: 'service' }, scope: {}, correlationId: 'background-command-search' }
 
 const assertOneThread = (kernel: KernelShape) =>
   Effect.gen(function* () {
@@ -81,6 +84,30 @@ describe('threads.search in one thread', () => {
   it.live('lists the messages that match, best first, and says what it did not search', () =>
     Effect.gen(function* () {
       yield* assertOneThread(yield* makeKernelWithBus([threadsPlugin]))
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.live('a search over threads and in one thread finds the words a reader is shown, and no other word of a background command', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([threadsPlugin])
+      const thread = yield* createThread(kernel, { title: 'Background' })
+      yield* kernel
+        .invoke(messagesSend, {
+          thread: thread.id,
+          parts: [{ _tag: 'Text', text: 'stopped a background command: pnpm harbour.', redacted: 'stopped a background command.' }],
+        })
+        .pipe(withInvocation(background))
+
+      const everywhere = (query: string) => kernel.invoke(threadsSearch, { query })
+      assert.deepStrictEqual((yield* everywhere('harbour')).hits, [], 'the index holds the shown words, not the stored ones')
+      assert.deepStrictEqual((yield* search(kernel, thread.id, 'harbour')).hits, [], 'no count and no snippet in the thread either')
+
+      const shown = yield* everywhere('stopped')
+      assert.strictEqual(shown.hits.length, 1)
+      assert.include(JSON.stringify(shown.hits), 'stopped a background command.')
+      assert.notInclude(JSON.stringify(shown.hits), 'harbour')
+      const inside = yield* search(kernel, thread.id, 'stopped')
+      assert.strictEqual(inside.hits[0]?.messages?.[0]?.snippet, 'stopped a background command.')
     }).pipe(Effect.provide(database)),
   )
 

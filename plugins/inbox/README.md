@@ -300,56 +300,11 @@ the server.
 
 ## Tests
 
-`pnpm exec vitest run plugins/inbox`: 44 tests.
+`pnpm exec vitest run plugins/inbox`
 
-1. Mention parsing and resolution: ids and names, case, punctuation, emails, unicode, unknown tokens.
-2. Approval park → a `needsApproval` row for the thread's human creator, readable through list/counts and delivered to
-   the participant only; approving turns the same row into `finished` and drops `needsYou` to 0.
-3. A failed run creates a `failed` row whose body is the run's reason; cancelling a parked run removes its row.
-4. A message mentioning `@bob` and `@Claude` creates one `mentioned` row per recipient (a known author and a directory
-   name), never for the author or the other participants.
-5. `markRead`/`markAllRead` move rows to read (an unread-only watch sees a `Removed`), marking twice is a no-op, and
-   marking another participant's row fails with `InboxItemNotFound`.
-6. Ordering: needs-you first, then newest (driven with `TestClock`); counts reports every kind.
-7. `inbox.watch` resume: the cursor contract is declared on the operation, a later cursor snapshots the current state,
-   subsequent deltas are new, and a kernel reload restarts the stream from the cursor with a fresh snapshot.
-8. Delivery: every recorded row reaches the contribution point; a finished row for a participant watching the thread is
-   delivered with `notify: false` but still recorded.
-9. Desktop (system test): the configured command receives one `-e` program with escaped, single-line text; a routed sound
-   becomes one `sound name "Glass"` and a silent category passes none; the plugin is absent from the plan unless enabled.
-10. Categories (`test/categories.test.ts`, pure functions): the default routes (kind, source-specific, catch-all), an entry
-    with a default id replacing it (seven categories, override first), a configured narrower entry winning over `terminal`,
-    and nothing matching → `other`.
-11. A configured category with no `inApp` channel still records the row, read and out of the badge, and the delivery tap
-    receives the route the category names (so external channels can honor it).
-12. `notifications.categories` and `notifications.route` answer through the kernel: the configured entry is first and the
-    defaults follow, and a route the configured entry does not cover still falls to its default.
-13. `test/osc.test.ts`: OSC 9/777/99 parsed and stripped; other OSC sequences, ConEmu progress and colours untouched; a
-    sequence written one byte at a time; an unterminated one held, then flushed as text; kitty chunks by id with base64;
-    a runaway sequence passed through. `notifications.terminal` records rows with source and thread for the human behind
-    an agent, nobody for an agent alone, and nothing when `terminalNotifications` is off.
-14. Web Push crypto (`test/web-push-crypto.test.ts`): the RFC 8291 Appendix A vector reproduced byte for byte (salt,
-    record size, sender point, ciphertext), and a VAPID authorization whose ES256 signature verifies.
-15. Web Push against a real push service on port 0 (`test/web-push.test.ts`): the allowlist cases (SSRF), the payload
-    clipping, `push.publicKey`, a missing secret as a configuration error with a hint, a subscription per participant that
-    never carries its endpoint, a refused endpoint storing nothing, a decrypted `push.test` payload with its VAPID `aud`,
-    and a 410 deleting the row. Two delivery-hook tests: a notification routed to `push` reaches the device with its
-    category and `silent` flag, and a category that leaves `push` out sends nothing while the row is still recorded.
-16. Settings › Notifications (system test, `apps/web/test/push.system.test.ts`): the section reports this browser's real
-    push state (Playwright denies notifications, so it says blocked and disables the switch and screenshots it), and the
-    app's service worker turns a push payload into a notification (tag, silent, deep link) and a notification click into
-    an opened thread.
-17. Settings › Notifications with `inbox.webPush` configured, at 1280 and 390 (this workspace, 2026-11-26): one scratch
-    instance whose installation config carries `webPush: { vapidKey: "secret:VAPID", subject: "mailto:…" }` with a
-    throwaway VAPID P-256 JWK exported as `NOTRECODE_SECRET_VAPID` for that run only (never committed; the section loads
-    only when the config is present, and `push.publicKey` reads the same secret server-side). Playwright's Chromium
-    refuses the notification permission whatever it is granted, so the honest state is the blocked line with the switch
-    disabled: `plugins/inbox/artifacts/notifications-{desktop,phone}-03-push.png`. The row is 44 px at both widths and the
-    section does not overflow at 390 (the switch itself is a 20 px checkbox inside the labelled 44 px row, as designed).
-18. Replies (`test/replies.test.ts`, multiplayer M27): a writer's reply reaches each person already in its discussion as a
-    `replied` row under the `reply` category, carrying its anchor, never its author and never someone `threads.get` now
-    refuses; the bell and the Notifications panel open such a row's thread and reveal the message or tool call it hangs
-    on (a new tab opens the thread alone).
+To check Web Push in a scratch installation, configure `inbox.webPush` with `vapidKey: "secret:VAPID"` and a
+`mailto:` subject. Supply a throwaway P-256 JWK through `NOTRECODE_SECRET_VAPID`. Playwright’s Chromium
+blocked notification permission, so the enabled state remains unverified there.
 
 ## Proof
 

@@ -1,3 +1,4 @@
+import { AnswerFiles } from '@notrecode/threads/contracts/answer-files'
 import { Intent } from '@notrecode/web-plugin/client'
 import type { LocalDraft } from '@notrecode/web-plugin/draft-annotations'
 import { Deferred, Duration, Effect, Option, Schema, Stream } from 'effect'
@@ -49,6 +50,7 @@ const KeptDraft = Schema.Struct({
   threadId: Schema.String,
   text: Schema.String,
   comment: Schema.String,
+  attachments: AnswerFiles,
   messageId: Schema.String,
   state: Schema.Literals(['saving', 'failed', 'removing']),
   error: Schema.String,

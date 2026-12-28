@@ -15,8 +15,13 @@ import type { Question } from '../question-contracts.ts'
  * name is only a name there, and the card that asks the review is what draws it. Back and Forward do move it — Back
  * closes, Forward re-opens it on that card — and so does any view putting stashed parameters back, which the card reads
  * as it draws: a review asked for from elsewhere (`page.agentloop.review.open`, the inbox, a notification) opens this way.
+ * `question` names a question opened large the same way (`question-large.ts`).
  */
-export const reviewUrl = PanelUrl.make({ plugin: 'agent-loop', fields: { review: Schema.String }, defaults: { review: '' } })
+export const reviewUrl = PanelUrl.make({
+  plugin: 'agent-loop',
+  fields: { review: Schema.String, question: Schema.String },
+  defaults: { review: '', question: '' },
+})
 
 /** A visual review nobody answered yet: a card points at it, since its pictures need the room of the whole window. */
 export const openReview = (question: Question) => question.review !== undefined && question.status === 'open'

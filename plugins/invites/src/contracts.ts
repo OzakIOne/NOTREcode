@@ -118,6 +118,7 @@ const InviteId = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(100
 export const invitesCreate = defineOperation({
   id: 'invites.create',
   kind: 'mutation',
+  asksAs: 'invites someone to a thread',
   exposure: ['ui'],
   description:
     'Invite someone into one thread: a person (one browser, single use) or anyone with the link (at most 10 sign-ins), as a viewer, a commenter (the default for one person) or a member who may also send and steer (one named person only: a link for anyone is View or Comment); a link for anyone is a viewer unless a role is given. A named person’s link binds to the first browser that opens it, which waits for you to approve it (`notre invites pending`). Returns the browser link built on this server’s publicUrl or tailnet URL, plus warnings. Needs the right to share the thread (`threads.share`; `manage` from renaming or archiving is not enough), or the installation owner while no organization exists; refused before any grant when members is off. Runs only when the user asked.',
@@ -295,6 +296,7 @@ const Decided = Schema.Struct({ invite: Schema.String, thread: Schema.String, ma
 export const invitesApprove = defineOperation({
   id: 'invites.approve',
   kind: 'mutation',
+  asksAs: 'lets a guest in',
   exposure: ['ui'],
   description:
     'Let in the browser waiting on a named person’s link, after comparing the two words it shows: it signs in with the invitation’s role, on that thread only. One invitation is one guest: a browser is refused while a relay phone holds it, and a phone while a browser was let in or an in-person code is live. Two words several requests show are refused; give the request id instead. Needs the right to share the thread (`threads.share`; `manage` from renaming or archiving is not enough) or the installation owner. Runs only when the user asked.',
@@ -317,6 +319,7 @@ export const invitesDeny = defineOperation({
 export const invitesCode = defineOperation({
   id: 'invites.code',
   kind: 'mutation',
+  asksAs: 'makes an invitation code',
   exposure: ['ui'],
   description:
     'A six-character code for one unused invitation, to show in person: the guest opens <origin>/join, types it, and is in with the invitation’s role and no separate approval. Single use, 15 minutes, stored hashed; a new code replaces the previous one. Refused while a relay phone holds the invitation. Send the code by a different channel than the link. Needs the right to share the thread (`threads.share`; `manage` from renaming or archiving is not enough) or the installation owner. Runs only when the user asked.',
@@ -340,6 +343,7 @@ export const invitesCode = defineOperation({
 export const invitesPhoneLink = defineOperation({
   id: 'invites.phoneLink',
   kind: 'mutation',
+  asksAs: 'makes an invitation link',
   exposure: ['ui'],
   description:
     'The one-time pairing link (and its QR) a named person’s phone opens to join their invitation through the relay, as `notre devices pair --invite <id> --confirm` makes: the phone then shows a match code the sharer compares and approves in Share or the inbox. Needs the relay with relay.url and relay.appUrl, a live invitation for one person nobody joined yet, and the right to share the thread (`threads.share`) or the installation owner. Runs only when the user asked.',
@@ -443,6 +447,7 @@ export const invitesRelayGuest = defineOperation({
 export const invitesAskLink = defineOperation({
   id: 'invites.askLink',
   kind: 'mutation',
+  asksAs: 'opens a thread to phones that ask',
   exposure: ['ui'],
   description:
     'Open one thread to phones asking for View or Comment through the relay and return its link (`<relay.appUrl>#…`, no secret in it), or close it with `close`. A phone that opens the link shows two words; each request waits five minutes in the inbox and in `notre invites pending <thread>` for Approve or Deny. Needs the relay with relay.url and relay.appUrl, and the right to share the thread (`threads.share`) or the installation owner. Runs only when the user asked.',

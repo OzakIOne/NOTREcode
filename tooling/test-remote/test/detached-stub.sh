@@ -59,6 +59,8 @@ for (const file of process.argv.slice(2).filter(arg => arg.endsWith('.test.ts'))
     fs.writeFileSync(`${process.env.STUB}/said`, '')
   }
   if (text.includes('TALKS')) console.log('first words\nand more')
+  // As play-watch.sh does while someone plays on this PC: the queue's `slowed` file is touched during the run.
+  if (text.includes('SLOWED')) fs.writeFileSync(`${process.env.HOME}/d/slowed`, '')
   // As a typecheck: a process in a session of its own, which the end of this group does not reach.
   if (text.includes('OWN')) {
     const own = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30_000)'], { detached: true, stdio: 'ignore' })
@@ -535,6 +537,25 @@ disk_real 99999999999; id=$(remote submit unit t/one.test.ts); sent=$(cat "$T/er
 check "a run sent to a host whose disk is short waits there, and the sender and a wait say why" '[ $rc = 75 ] && [ "$was" = waiting ] && echo "$sent" | grep -q "queue of a is closed ($T has [0-9]* MB free" && echo "$said" | grep -q "closed ($T has [0-9]* MB free"'
 disk_real 1; remote wait "$id" 20 >/dev/null; rc=$?; drained a
 check "with room on the disk again it starts by itself" '[ $rc = 0 ]'
+printf 'quiet %s 15\n' "$T/a/playing" >"$limits"; echo "yes $(date +%s)" >"$T/a/playing"
+# A new file: a submit of the same file as the run before may take that run's finished place, and then nothing starts.
+echo '// quiet' >t/quiet.test.ts
+id=$(remote submit unit t/quiet.test.ts); sent=$(cat "$T/err"); remote wait "$id" 2 >/dev/null; rc=$?; said=$(cat "$T/err"); was=$(state "$id")
+# Diagnostics for a red: what the file says and what the closing rule answers at this moment.
+echo "diag: limits=[$(cat "$limits")] playing=[$(cat "$T/a/playing")] now=$(date +%s) answer=[$(bash -c '. "$1"; closed_by "$2"' _ "$HERE/tooling/test-remote/disk.sh" "$T/a/d")] was=$was rc=$rc" >&2
+check "a PC someone plays on holds a run sent to it, and the sender and a wait say why" '[ $rc = 75 ] && [ "$was" = waiting ] && echo "$sent" | grep -q "queue of a is closed (it is in use)" && echo "$said" | grep -q "closed (it is in use)"'
+echo "no $(( $(date +%s) - 15 * 60 ))" >"$T/a/playing"; remote wait "$id" 20 >/dev/null; rc=$?; drained a
+check "15 quiet minutes after the last play it starts by itself" '[ $rc = 0 ]'
+fi
+if want limited; then
+# Someone plays on this PC while a run goes: play-watch.sh touched the queue's slowed file (the fake vitest does it on SLOWED).
+hosts a=a; mkdir -p "$T/a/d"; rm -f "$T/a/d/slowed"
+echo '// RED SLOWED' >t/one.test.ts; id=$(remote submit unit t/one.test.ts); out=$(remote wait "$id" 20); rc=$?
+check "a red run that a play limit touched ends with 76 and says why, not as a red test" '[ "$(cat "$T/a/d/runs/$id/rc")" = 76 ] && grep -q "\[queue\] not finished: this host was needed for something else" "$T/a/d/runs/$id/log" && [ $rc != 0 ] && grep -q "its host was needed for something else" <<<"$out"'
+echo '// SLOWED' >t/one.test.ts; id=$(remote submit unit t/one.test.ts); out=$(remote wait "$id" 20); rc=$?
+check "a green run that a play limit touched stays green" '[ $rc = 0 ]'
+rm -f "$T/a/d/slowed"; touch -t 202001010000 "$T/a/d/slowed"; echo '// RED' >t/one.test.ts; id=$(remote submit unit t/one.test.ts); out=$(remote wait "$id" 20); rc=$?
+check "a red run with no play limit in its time stays red" '[ $rc = 1 ] && ! grep -q "not finished" <<<"$out"'
 fi
 if want tool-version; then
 # Host a has room and an older jj, host b the version of this machine. A test that runs jj says nothing on a.
@@ -840,6 +861,14 @@ printf '{"version":1,"hosts":[{"id":"a","name":"","firstSeenAt":1,"lastSeenAt":1
 out=$(remote run unit t/one.test.ts); rc=$?; rm "$T/none/data/fleet/hosts.json"
 check "a paused host takes no run, and the stopped one it still holds does not speak for the new" '[ $rc = 0 ] && grep -q "a skipped: .*paused" "$T/err" && [ ! -e "$T/cache/notrecode/test-remote/off/b" ] && [ "$(cat "$T/a/d/runs/$id/rc")" = 143 ] && echo "$out" | grep -q "^Green: 1 files"'
 check "the host that took the run is noted beside the roster, and the paused one is not" 'grep -q "\"host\":\"b\"" "$T/none/data/fleet/ssh-use/b.json" && [ ! -e "$T/none/data/fleet/ssh-use/a.json" ]'
+fi
+
+if want renamed; then
+hosts old=a; echo 'export NOTRECODE_TEST_DETACHED_RESERVE_MB=99999999' >"$T/env-a"
+id=$(remote submit unit t/one.test.ts)
+hosts renamed=a,b=b
+out=$(remote wait "$id" 10); rc=$?
+check "a renamed host releases its waiting part once" '[ "$rc" = 0 ] && grep -q "renamed is still busy: this run goes to b" "$T/err" && [ "$(ran one.test)" = 1 ] && [ ! -e "$T/a/d/runs/$id" ]'
 fi
 
 if want moves; then

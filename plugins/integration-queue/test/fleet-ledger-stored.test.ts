@@ -2,7 +2,8 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { migrate } from '@notrecode/storage'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
-import { Effect, Exit, FileSystem, Path } from 'effect'
+import { Effect, Exit, FileSystem, Path, Tracer } from 'effect'
+import { SqlClient } from 'effect/sql'
 import { ChildProcessSpawner } from 'effect/process'
 import { TestClock } from 'effect/testing'
 import { ledgerOf } from '../src/landing.ts'
@@ -65,6 +66,36 @@ const script = <E>(ledger: {
   })
 
 describe('the fleet ledger in plugin storage (R3b)', () => {
+  it.effect('settling one sequence reads no unrelated ledger rows for withdrawals', () =>
+    onDatabase(
+      Effect.gen(function* () {
+        const w = yield* world
+        yield* script(w.ledger)
+        let unrelated = 0
+        const ledger = yield* makeStoredLandingLedger({
+          directory: w.directory,
+          mirror: {
+            ...w.mirror,
+            notesFor: seq =>
+              Effect.tap(w.mirror.notesFor(seq), notes =>
+                Effect.sync(() => {
+                  unrelated += notes.filter(row => row.seq !== 3).length
+                }),
+              ),
+            rows: Effect.tap(w.mirror.rows, rows =>
+              Effect.sync(() => {
+                unrelated += rows.filter(row => row.seq !== 3).length
+              }),
+            ),
+          },
+        })
+        const settled = yield* ledger.append(3, 'l-gamma', 'refused', 'late refusal')
+        assert.strictEqual(settled.state, 'cancelled')
+        assert.strictEqual(unrelated, 0)
+      }),
+    ),
+  )
+
   it.effect('exports the exact lines the file ledger writes, and the table agrees with them row for row', () =>
     onDatabase(
       Effect.gen(function* () {
@@ -253,6 +284,35 @@ describe('the fleet ledger in plugin storage (R3b)', () => {
         assert.strictEqual(reconciled.comparison.agree, false)
         assert.strictEqual(reconciled.comparison.ordinal, 2)
         assert.strictEqual(yield* w.fs.readFileString(w.ledgerFile), before)
+      }),
+    ),
+  )
+
+  it.effect('a waiter reads only the newest status of its sequence, even after a note', () =>
+    onDatabase(
+      Effect.gen(function* () {
+        const w = yield* world
+        yield* script(w.ledger)
+        yield* w.ledger.note({ seq: 1, branch: 'l-alpha', detail: 'later remark' })
+        const sql = yield* SqlClient.SqlClient
+        const spans: Array<Tracer.NativeSpan> = []
+        const tracer = Tracer.make({
+          span: options => {
+            const span = new Tracer.NativeSpan(options)
+            spans.push(span)
+            return span
+          },
+        })
+        const result = yield* w.ledger.wait(1).pipe(Effect.withTracer(tracer))
+        assert.strictEqual(result._tag === 'Ended' && result.row.state, 'pushed')
+        // Replay the actual reads against the unchanged fixture to count rows crossing the SQL boundary.
+        const queries = spans.flatMap(span => {
+          const query = span.attributes.get('db.query.text')
+          return typeof query === 'string' && query.includes('FROM integration_fleet_events') ? [query] : []
+        })
+        const reads = yield* Effect.forEach(queries, query => sql.unsafe(query, query.includes('?') ? [1] : []))
+        assert.strictEqual(reads.flat().length, 1)
+        assert.deepStrictEqual(yield* w.ledger.wait(999), { _tag: 'Unknown', seq: 999 })
       }),
     ),
   )

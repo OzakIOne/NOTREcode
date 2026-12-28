@@ -1,5 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
-import { cloneSourceOf } from '../src/clone-contracts.ts'
+import { Schema } from 'effect'
+import { cloneSourceOf, projectsClone } from '../src/clone-contracts.ts'
 
 /** What Clone a repository… clones from, and the folder name it suggests, for each spelling a person pastes. */
 describe('cloneSourceOf', () => {
@@ -14,4 +15,9 @@ describe('cloneSourceOf', () => {
     assert.deepStrictEqual(cloneSourceOf('ssh://git@host:2222/srv/repo/'), { url: 'ssh://git@host:2222/srv/repo/', name: 'repo' })
     assert.deepStrictEqual(cloneSourceOf('/srv/git/tool.git'), { url: '/srv/git/tool.git', name: 'tool' })
   })
+})
+
+it('rejects a repository starting with a dash before dispatch to either client', () => {
+  for (const vcs of ['git', 'jj'])
+    assert.throws(() => Schema.decodeUnknownSync(projectsClone.input)({ source: '-bad', destination: '~/app', vcs }), /cannot start with a dash/u)
 })

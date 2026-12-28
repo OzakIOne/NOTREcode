@@ -52,6 +52,13 @@ describe('ChildEnd', () => {
     assert.strictEqual(ChildEnd.combine([134]), 1)
   })
 
+  it('tells a crash from a finding, also beside one', () => {
+    assert.deepStrictEqual([0, 1, 2, 71, 124, 127, 128, 134, 137, 139].filter(ChildEnd.crashed), [71, 128, 134, 137, 139])
+    assert.strictEqual(ChildEnd.crashOf([0, 1, 139]), 139)
+    assert.isUndefined(ChildEnd.crashOf([0, 1, 2]))
+    assert.include(ChildEnd.crashText({ code: 139, host: undefined }), 'this host (exit 139)')
+  })
+
   it('takes no memory and no free process for a refused start, and a missing tool for the fault it is', () => {
     assert.deepStrictEqual(
       ['ENOMEM', 'EAGAIN', 'ENOENT'].map(code => ChildEnd.spawnRefused(refusedWith(code))),

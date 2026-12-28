@@ -74,7 +74,9 @@ export const codexEvents = (line: string): Option.Option<ReadonlyArray<ExternalE
   const value = decoded.value
   if (value.type === 'thread.started') return Option.some([{ _tag: 'Session', sessionId: value.thread_id }])
   if (value.type === 'turn.failed') return Option.some([{ _tag: 'Failure', message: short(codexFailureMessage(value.error.message), 2_000) }])
-  if (value.type === 'error') return Option.some([{ _tag: 'Failure', message: short(codexFailureMessage(value.message), 2_000) }])
+  // Codex retries a dropped stream itself and says so in this line; exec does not say whether the turn goes on, so the failure
+  // is marked recoverable and a `turn.completed` after it takes it back.
+  if (value.type === 'error') return Option.some([{ _tag: 'Failure', message: short(codexFailureMessage(value.message), 2_000), recoverable: true }])
   // The session's spend so far, not this turn's: `codex exec resume` reports the earlier turns again (recorded, 0.174).
   if (value.type === 'turn.completed')
     return Option.some([
@@ -90,6 +92,7 @@ export const codexEvents = (line: string): Option.Option<ReadonlyArray<ExternalE
         ledger: 'session',
         time: { _tag: 'ToolsMarked' },
       },
+      { _tag: 'Completed' },
     ])
   if (value.type === 'item.started') return Option.some([{ _tag: 'ToolClock', callId: value.item.id, running: true }])
   // Only completed items become messages: started/updated would duplicate the call and the result.

@@ -75,8 +75,11 @@ A probe of all 101 packages: 15 activate with tools under the five stand-in serv
 
 ## Tests
 
-1. `pnpm exec vitest run --project unit plugins/dsh-compat` (`test/mapping.test.ts`, 7): Schemastery → JSON Schema → Effect decode (nested object/array, enum, bounds), profile composition (override, replace config, insert, unresolved bundle target, `!!js`), secret stripping, naming and kind inference.
-2. `pnpm exec vitest run --project system plugins/dsh-compat/test/dsh-compat.system.test.ts` (7; skipped without `~/dev/dshfiles`): real plugins, read-only, one kernel each for `dsh.*` and for the imports. plugin-guide, ui-styles, policies and capabilities-hub run through the kernel; ui-styles gets its settings from a test profile; the policies guard denies `demo.echo`; apply-patch is a `waiting` report naming its services; mermaid-diagrams loads with nothing to import; jj-cli is a library; a planted secret appears nowhere. Mutation check: dropping the config the runner passes and the guard's string denial fails the settings and interceptor tests (`expected 'warm-stone' to deeply equal 'moss'`, `expected false to equal true`).
+`pnpm exec vitest run --project unit plugins/dsh-compat`
+
+`pnpm exec vitest run --project system plugins/dsh-compat/test/dsh-compat.system.test.ts`
+
+The system test needs a read-only checkout at `~/dev/dshfiles`.
 
 ## Provenance
 

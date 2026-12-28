@@ -322,49 +322,7 @@ above, but nothing here imports it today.
 
 ## Tests
 
-`pnpm exec vitest run plugins/federation`: 63 in-process tests across eleven files, each test starting two or three real
-installations with separate temp sqlite files and loopback ports (no mocks).
-
-- `test/federation.test.ts` — B's participant posts to A's thread and both read the same messages, only A writes, the
-  sqlite files never merge; `federation.installation.info` and `capabilities.list`; revoke denies the next call and writes nothing;
-  A→C move keeps the resource id and B's reference valid with a live watch reconnecting at the last cursor; owner revokes
-  after the move and the new host enforces it; a validly signed non-federated request is denied; replaying the exported
-  bundle does not roll the thread back; a watch opened after the move resolves the new host directly.
-- `test/security.test.ts` — a correct signed request is accepted with B participant provenance; wrong audience, stale
-  timestamp, reused nonce, tampered signature, expired/mis-granted/under-scoped capability, a local thread id in a peer
-  call and a non-allowlisted operation are all refused. A forged chain (`onBehalfOf` naming the host's `local`, or a hop
-  naming the host installation) is refused with `403` and writes nothing, while a chain inside the peer installation
-  arrives as provenance; `test/protocol.test.ts` proves the wire mapping keeps all three hops, each stamped with the
-  sending installation.
-- `test/sharing.test.ts` — grants are checked against `peers.operations`; discovery by grant (bob sees and accepts his
-  offer, a stranger sees none); a planted key, token, env value and home path never cross in either direction and never
-  land in the other sqlite file, while an installation with redaction off leaks the token (the control that proves the
-  check can fail); B and C share fleet workers with alice on A, A dispatches to both, `federation.spread` edits on A and
-  tests on B and C as one durable run, revoking B's share refuses the next call while C still runs, B's audit shows it.
-- `test/agents.test.ts` — alice on A discovers and runs B's agent (run lives on B, reply redacted, observe scope denied,
-  audit shows both); B's approval guard parks the shared agent's write and A follows the events until B approves; VT1:
-  the loop runs on B for A's thread, B's tool writes in B's workspace, every message is in A's database and none in B's.
-- `test/redaction-corpus.test.ts` — the default rules against `test/fixtures/leak-corpus.ts`: eighteen labelled leak
-  shapes (`.env` dumps with a password in the URL, `*_KEY=`/`*_TOKEN=`/`*_SECRET=` assignments, JWT, PEM block, bearer
-  header, AWS/GitHub/GitLab/Google/Stripe/Slack tokens, OpenAI and Anthropic keys, clone and connection URLs with a
-  password) each come out with their marker, and twelve ordinary lines (docs links, `host:port`, `Bearer token` in
-  prose, `AKIA is the prefix`, `example_key = …`) come out byte for byte.
-- `test/remote-ops.test.ts` — the runs of a shared thread, routed to its host: `runs.list` answers the host's run with
-  resource-keyed ids (and keeps the runs this installation holds for that thread), `runs.get`/`runs.watch` reach it, an
-  approval without `peers.thread.approve` is refused by capability while a granted one completes the run on the host,
-  `agent.steer` posts as the peer and `agent.interrupt` cancels there, a run of another thread is refused, and the host's
-  members plugin refuses a peer that is no member; `agent.events` on the resource id is answered by the host rather than
-  served locally.
-- `verification/acceptance/test/10-two-installations-share-thread.test.ts` — two `notre serve` processes share a thread, an agent and a
-  worker through the real CLI (`notre agents share`, `notre workers share`, `notre peers discover --accept`,
-  `notre agents remote run`, `workers.remote.run`), planted key redacted, revocation holds; records the CLI samples with
-  `NOTRECODE_SCREENSHOTS=1`.
-- `test/identities.test.ts` — did:key sign/verify/restore, tamper rejection, resource id round-trip and malformed ids,
-  exact allowlist and grant schema, installation and participant keys stable across restarts of the same database.
-- `test/remote-list.test.ts` — the pure page merge (three local + two remote rows over the keyset cursor, a cursor whose id
-  is a `notre://…` resource, archived remote rows hidden unless asked); then B lists A's shared thread beside its own two,
-  a second list inside the TTL makes no peer call (A's audit shows exactly one `threads.get`), another participant key on
-  B sees nothing, and a cached row survives its owner shutting down.
+`pnpm exec vitest run plugins/federation`
 
 ## Open
 

@@ -17,7 +17,7 @@ import { modelsUnserved } from '@notrecode/models/contracts/serving'
 import { Effect, Redacted, Stream, Tracer } from 'effect'
 import { AiError, LanguageModel, type Response } from 'effect/ai'
 import { HttpClient, HttpClientResponse } from 'effect/http'
-import { accountsAdd, accountsDisable, accountsList, accountsMarkRefused, accountsQuota } from '../src/contracts.ts'
+import { accountsAdd, accountsDisable, accountsList, accountsMarkRefused, accountsObserveRateLimits, accountsQuota } from '../src/contracts.ts'
 import { accountsUpdate } from '../src/panel-contracts.ts'
 import { aiAccountsModelsPlugin } from '../src/models-routing.ts'
 import { accountsKernel, recordingTracer, sentinel, withEnv } from './harness.ts'
@@ -603,6 +603,92 @@ describe('agent routes across providers', () => {
   )
 })
 
+describe('a Vibe login on the Mistral key lanes', () => {
+  const resetAt = '2099-01-01T00:00:00Z'
+  const reset = Date.parse(resetAt)
+  const bucket = (usage: number) => ({ usage_percentage: usage, initial_budget: 100, currency: 'EUR', reset_at: resetAt, payg_enabled: false })
+  const billing = (readings: ReadonlyArray<{ readonly api: number; readonly vibe: number }>) => {
+    let index = 0
+    return HttpClient.make(request =>
+      Effect.sync(() => {
+        const reading = readings[Math.min(index, readings.length - 1)] ?? { api: 0, vibe: 0 }
+        index += 1
+        return HttpClientResponse.fromWeb(
+          request,
+          new globalThis.Response(JSON.stringify({ api_budget: bucket(reading.api), vibe_budget: bucket(reading.vibe) }), { status: 200 }),
+        )
+      }),
+    )
+  }
+
+  it.effect('a Mistral key with its Vibe lane at 99.85% marks the Vibe login limited until that reset', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* accountsKernel({
+        plugins: [modelsPlugin({ usage: false }), aiAccountsModelsPlugin()],
+        httpClient: billing([{ api: 0, vibe: 99.85 }]),
+      })
+      yield* kernel.invoke(accountsAdd, { id: 'mistral-1', kind: 'api', provider: 'mistral', secret: 'secret:KEY_B' })
+      yield* kernel.invoke(accountsAdd, { id: 'vibe-1', kind: 'vibe' })
+      yield* kernel.invoke(accountsQuota, { account: 'mistral-1' }).pipe(withEnv(env))
+      const payers = yield* kernel.invoke(modelsPayers, { provider: 'vibe' })
+      const vibe = payers.find(payer => payer.id === 'vibe-1')
+      assert.isTrue(vibe?.usable)
+      assert.strictEqual(vibe?.until, reset)
+      assert.isTrue(Math.abs((vibe?.left ?? -1) - 0.15) < 1e-6, `left is 0.15, not ${vibe?.left}`)
+      const plan = yield* kernel.invoke(modelsRoutes, { routes: [{ model: 'vibe/m', account: 'vibe-1' }] })
+      assert.deepStrictEqual(
+        plan.attempts.map(attempt => [attempt.account, attempt.until, Math.round(attempt.left ?? -1)]),
+        [['vibe-1', reset, 0]],
+      )
+    }),
+  )
+
+  it.effect('a spent API credit with the Vibe lane at 40% does not mark the Vibe login limited', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* accountsKernel({
+        plugins: [modelsPlugin({ usage: false }), aiAccountsModelsPlugin()],
+        httpClient: billing([{ api: 100, vibe: 40 }]),
+      })
+      yield* kernel.invoke(accountsAdd, { id: 'mistral-1', kind: 'api', provider: 'mistral', secret: 'secret:KEY_B' })
+      yield* kernel.invoke(accountsAdd, { id: 'vibe-1', kind: 'vibe' })
+      yield* kernel.invoke(accountsQuota, { account: 'mistral-1' }).pipe(withEnv(env))
+      const payers = yield* kernel.invoke(modelsPayers, { provider: 'vibe' })
+      const vibe = payers.find(payer => payer.id === 'vibe-1')
+      assert.deepStrictEqual([vibe?.usable, vibe?.until, vibe?.left], [true, null, null])
+      const plan = yield* kernel.invoke(modelsRoutes, { routes: [{ model: 'vibe/m', account: 'vibe-1' }] })
+      assert.deepStrictEqual(
+        plan.attempts.map(attempt => [attempt.account, attempt.until, attempt.left]),
+        [['vibe-1', null, null]],
+      )
+    }),
+  )
+
+  it.effect('two Mistral keys, one with its Vibe lane at 40%, leave the Vibe login not limited', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* accountsKernel({
+        plugins: [modelsPlugin({ usage: false }), aiAccountsModelsPlugin()],
+        httpClient: billing([
+          { api: 0, vibe: 99.85 },
+          { api: 0, vibe: 40 },
+        ]),
+      })
+      yield* kernel.invoke(accountsAdd, { id: 'mistral-a', kind: 'api', provider: 'mistral', secret: 'secret:KEY_A', priority: 0 })
+      yield* kernel.invoke(accountsAdd, { id: 'mistral-b', kind: 'api', provider: 'mistral', secret: 'secret:KEY_B', priority: 1 })
+      yield* kernel.invoke(accountsAdd, { id: 'vibe-1', kind: 'vibe' })
+      yield* kernel.invoke(accountsQuota, { account: 'mistral-a' }).pipe(withEnv(env))
+      yield* kernel.invoke(accountsQuota, { account: 'mistral-b' }).pipe(withEnv(env))
+      const payers = yield* kernel.invoke(modelsPayers, { provider: 'vibe' })
+      const vibe = payers.find(payer => payer.id === 'vibe-1')
+      assert.deepStrictEqual([vibe?.usable, vibe?.until, vibe?.left], [true, null, null])
+      const plan = yield* kernel.invoke(modelsRoutes, { routes: [{ model: 'vibe/m', account: 'vibe-1' }] })
+      assert.deepStrictEqual(
+        plan.attempts.map(attempt => [attempt.account, attempt.until, attempt.left]),
+        [['vibe-1', null, null]],
+      )
+    }),
+  )
+})
+
 describe('a model a CLI runs', () => {
   /** A CLI with no program behind it: nothing here may start the real one. */
   const claude = (only?: ReadonlyArray<string>) =>
@@ -618,6 +704,29 @@ describe('a model a CLI runs', () => {
       const refused = yield* kernel.invoke(modelsUnserved, { model: 'claude-code/claude-haiku-5-5' })
       assert.strictEqual(refused?.provider, 'claude-code')
       assert.include(refused?.message, 'ai-accounts.cli.claude.only')
+    }),
+  )
+
+  it.effect('a usable account whose tightest plan window rounds to 0% left stays in the plan with its reset in until', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* claude()
+      const until = 2_000_000
+      yield* kernel.invoke(accountsAdd, { id: 'claude-a', kind: 'claude' })
+      yield* kernel.invoke(accountsObserveRateLimits, {
+        account: 'claude-a',
+        windows: [{ id: 'seven_day', usedPercent: 99.85, resetsAt: until, status: 'allowed' }],
+      })
+      const payers = yield* kernel.invoke(modelsPayers, { provider: 'claude-code' })
+      assert.deepStrictEqual(
+        payers.map(payer => [payer.id, payer.usable, Math.round(payer.left ?? -1), payer.until]),
+        [['claude-a', true, 0, until]],
+      )
+      const plan = yield* kernel.invoke(modelsRoutes, { routes: [{ model: 'claude-code/opus', account: 'claude-a' }] })
+      assert.deepStrictEqual(
+        plan.attempts.map(attempt => [attempt.model, attempt.account, attempt.route, Math.round(attempt.left ?? -1), attempt.until]),
+        [['claude-code/opus', 'claude-a', 0, 0, until]],
+        'the attempt stays in the plan in its place and carries its reset',
+      )
     }),
   )
 

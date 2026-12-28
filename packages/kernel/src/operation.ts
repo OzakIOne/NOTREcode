@@ -65,9 +65,33 @@ export interface OperationDef<I, O, E, K extends Kind> {
   readonly personOnly?: string
   /**
    * This call writes files a person would review, as an edit does. The value is the input field that names the place.
-   * The approval rules read it, so a plugin's own tool asks like a file edit and no rule lists its id.
+   * The approval rules read it, so a plugin's own tool asks like a file edit and no rule lists its id. With
+   * `onlyWhenNamed` the call writes files only where that field is given, and asks only then.
    */
-  readonly changesFiles?: string
+  readonly changesFiles?: string | { readonly field: string; readonly onlyWhenNamed: true }
+  /**
+   * This call asks before an agent makes it, as a command does. The value is what it does, as the end of a sentence
+   * ('publishes a branch'), and the question says it. The approval rules read it, and no rule lists the id. A server's
+   * own job and a trigger a person made do not ask. A call that can also only show what it would do names the fields
+   * that tell: it asks `onlyWith` one of them true, or `unless` that one is true. A call that can reach another
+   * installation names the field with the address: it asks where `elsewhere` holds a `notre://`
+   * one that is not ours, or a thread or run of a paired server (`server:<name>/…`). A field named `runId` stands for the
+   * thread its run works in, and an `agent` it names counts like the address. Plain text of a turn into the very thread
+   * it works in does not ask.
+   */
+  readonly asksAs?:
+    | string
+    | { readonly does: string; readonly onlyWith: ReadonlyArray<string> }
+    | { readonly does: string; readonly unless: string }
+    | {
+        readonly does: string
+        readonly elsewhere: string
+        /**
+         * The call goes on writing there afterwards, so the turn's own thread is asked about too, and a call that leaves
+         * the field out means that thread.
+         */
+        readonly standing?: true
+      }
   /**
    * What this call carries is for its caller alone (unsent words): a plugin that observes calls and hands them on (a
    * trigger's event) tells that it ran and how it ended, never its input, output or error.

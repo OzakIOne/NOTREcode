@@ -1,6 +1,5 @@
 ┌─ threads 0 ──────────┐┌─ new thread ─────────────────────────────────────────┐
 │/┌─ Plugins · enabled · ## ─────────────────────────────────────────────────┐ │
-│ │   ● Themes                  builtin · 0.1.0 · ## ops                     │ │
 │ │   ○ Tailscale               builtin · no version · ## op                 │ │
 │ │   ○ Public URL              builtin · no version · ## op                 │ │
 │ │   ● Disk                    builtin · 0.1.0 · ## ops                     │ │
@@ -10,6 +9,7 @@
 │ │   ○ processes               builtin · no version · ## ops                │ │
 │ │   ○ processes-supervisor    builtin · no version · ## ops                │ │
 │ │   ○ terminal                builtin · no version · ## ops                │ │
+│ │   ○ codex-resets            builtin · no version · ## op                 │ │
 │ │   ○ code-intel              builtin · no version · ## op                 │ │
 │ │   ○ codemode                builtin · no version · ## op                 │ │
 │ │   ○ watchtower              builtin · no version · ## ops                │ │

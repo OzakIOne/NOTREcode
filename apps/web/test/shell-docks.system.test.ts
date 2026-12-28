@@ -36,6 +36,15 @@ const centerOf = (page: Page, selector: string) =>
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
   })
 
+/** Threads and every plugin's rail view, `tracing` switched on; the default profile holds the rest. */
+const railViews = ['Threads', 'VCS', 'Usage', 'Triggers', 'Traces', 'Skills', 'Past sessions', 'Improve', 'Memory', 'Storage', 'Decisions', 'History']
+/** The left rail holds these views and no other, whatever their order. */
+const railHolds = Effect.fn('left rail views')(function* (page: Page, views: ReadonlyArray<string>) {
+  const items = page.locator('[data-wb-rail="left"] [data-wb-rail-item]')
+  for (const view of views) yield* wait(page.locator(`[data-wb-rail="left"] [data-wb-rail-item][data-tip="${view}"]`), 'attached')
+  const drawn = yield* Effect.promise(() => items.evaluateAll(all => all.map(item => item.getAttribute('data-tip') ?? '')))
+  assert.deepStrictEqual(drawn.toSorted(), views.toSorted(), 'the views in the rail')
+})
 const count = (page: Page, selector: string) => Effect.promise(() => page.locator(selector).count())
 const attribute = (page: Page, name: string) => Effect.promise(() => page.evaluate(key => document.documentElement.getAttribute(key), name))
 const saved = (page: Page) => wait(page.locator('[data-wb-root][data-wb-saved="true"]'), 'attached')
@@ -50,23 +59,18 @@ describe('the shell as docklayout areas', () => {
           const page = yield* open(desktop)
           const shoot = (name: string) => paths.shoot(page, `shell-desktop-${name}.png`)
           yield* ready(page)
-          // Usage, Traces, Storage and the VCS graph are their plugins' rail views (round 12 gave the VCS graph a rail tab
-          // on purpose, like DSH's Jujutsu page; disk joined the default profile with its Storage tab).
-          yield* wait(page.locator('[data-wb-rail="left"] [data-wb-rail-item][data-tip="VCS"]'))
-          yield* wait(page.locator('[data-wb-rail="left"] [data-wb-rail-item][data-tip="Storage"]'))
-          assert.strictEqual(
-            yield* count(page, '[data-wb-rail="left"] [data-wb-rail-item]'),
-            5,
-            'Threads, Usage, Traces, Storage and the VCS graph in the rail',
-          )
+          yield* railHolds(page, railViews)
           yield* wait(page.locator('[data-wb-dock="left"] #thread-search'))
           yield* shoot('01-rail')
 
           // Drag the New thread tab onto the rail: it becomes a rail item and its view moves into the sidebar.
-          const rail = yield* centerOf(page, '[data-wb-rail="left"] [role="tablist"]')
-          yield* drag(page, page.locator('[data-wb-center] [data-wb-tab]').first(), { x: rail.x, y: rail.y + 120 })
+          // Let go at once: a page's first drag docks even while the code that reads the drop target still loads. The drop is
+          // at the second view's lower edge, clear of its middle band, which folds.
+          const second = yield* Effect.promise(() => page.locator('[data-wb-rail="left"] [data-wb-rail-item]').nth(1).boundingBox())
+          if (second === null) throw new Error('the rail does not draw its second view')
+          yield* drag(page, page.locator('[data-wb-center] [data-wb-tab]').first(), { x: second.x + second.width / 2, y: second.y + second.height * 0.9 })
           yield* wait(page.locator('[data-wb-dock="left"] [data-thread-panel]'))
-          assert.strictEqual(yield* count(page, '[data-wb-rail="left"] [data-wb-rail-item]'), 6)
+          yield* railHolds(page, [...railViews, 'New thread'])
           yield* wait(page.locator('#main-new-thread'))
           yield* shoot('02-thread-in-sidebar')
 
@@ -74,7 +78,7 @@ describe('the shell as docklayout areas', () => {
           const main = yield* centerOf(page, '[data-wb-center]')
           yield* drag(page, page.locator('[data-wb-rail="left"] [data-wb-rail-item][data-tip="New thread"]'), main)
           yield* wait(page.locator('[data-wb-center] [data-thread-panel]'))
-          assert.strictEqual(yield* count(page, '[data-wb-rail="left"] [data-wb-rail-item]'), 5)
+          yield* railHolds(page, railViews)
 
           // The shown rail item collapses its sidebar (the rail stays); clicking Threads opens it on the list again.
           yield* Effect.promise(() => page.locator('[data-wb-rail="left"] [data-wb-rail-item][aria-selected="true"]').click())
@@ -191,6 +195,9 @@ describe('the shell as docklayout areas', () => {
           assert.strictEqual(yield* count(page, '[role="dialog"]:visible'), 0)
 
           // Per-type controls: a value that may be off is a switch over its fields, bounds are checked before sending.
+          // A press first, as a person's: opened Settings keeps the caret in its search until a key or a pointer is pressed, and
+          // `fill` presses neither, so the next field's text could land in the search.
+          yield* Effect.promise(() => page.locator('[data-settings-panel] #config-search').click())
           yield* Effect.promise(() => page.fill('[data-settings-panel] #config-search', 'plugins.probation'))
           const row = page.locator('[data-key="plugins.probation"][data-shape="nullable-object"]')
           yield* wait(row.locator('[role="switch"][aria-checked="true"]'))
@@ -263,12 +270,24 @@ describe('the shell as docklayout areas', () => {
           assert.strictEqual(yield* count(page, '[data-wb-rail]'), 0, 'a phone draws no rail')
           assert.strictEqual(yield* attribute(page, 'data-scheme'), 'dark', 'the system scheme (dark here)')
           yield* shoot('01-thread')
-          // The switcher lists every area's panels; Threads shows the list alone.
-          yield* Effect.promise(() => page.locator('[data-wb-switch]', { hasText: 'Threads' }).click())
+          // The bottom bar's Threads shows the list alone.
+          yield* wait(page.locator('[data-thread-panel]'))
+          assert.strictEqual(yield* count(page, '[data-wb-body]:visible'), 1, 'one area, the thread')
+          yield* Effect.promise(() => page.locator('#phone-nav-threads').click())
           yield* wait(page.locator('#thread-search'))
+          assert.strictEqual(yield* count(page, '[data-thread-panel]:visible'), 0, 'the thread leaves the screen')
+          assert.strictEqual(yield* count(page, '[data-wb-body]:visible'), 1, 'one area, the list')
           yield* shoot('02-threads')
-          // The app menu: Settings, the theme switch and the connection.
-          yield* Effect.promise(() => page.locator('[data-wb-switch]', { hasText: 'New thread' }).click())
+          // New brings the thread back, alone.
+          yield* Effect.promise(() => page.locator('#phone-nav-new').click())
+          yield* wait(page.locator('[data-thread-panel]'))
+          assert.strictEqual(yield* count(page, '[data-wb-body]:visible'), 1, 'one area, the thread again')
+          // New puts the caret in the message box, and the bar steps aside for the keyboard until it goes.
+          yield* Effect.promise(async () => {
+            await page.waitForFunction(() => document.querySelector('#message-draft')?.contains(document.activeElement) === true)
+            await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined))
+          })
+          // The app menu is the bar's More: Settings, the theme switch and the connection.
           yield* Effect.promise(() => page.locator('#open-sidebar').first().click())
           yield* wait(page.locator('[data-sidebar="open"] #theme-switch'))
           yield* shoot('03-menu')

@@ -87,7 +87,7 @@ the frame, which has no address bar of its own.
 
 ## Tests
 
-`pnpm exec vitest run plugins/compositions` (real kernel, real SQLite): configure reorders and disables with `placedBy`/`skipped` provenance, dry run changes nothing; history, diff and rollback (to v1 and to the empty composition); registry validation (unknown id, band on a guard, a cycle that stores nothing and keeps serving); an agent's configure asks, its self-approval is denied, a person's approval applies; YAML installation file + trust-gated project file + a `compositions/deny` block with per-value provenance and the guard-accumulation rule; a broken file skipped with its reason. `packages/kernel/test/arrangement.test.ts` covers the kernel seam; `plugins/external-hooks/test` covers the `external-hooks/command` block; `apps/cli/test/compositions.test.ts` records the CLI sessions above across process restarts.
+`pnpm exec vitest run plugins/compositions`
 
 ## Proof
 

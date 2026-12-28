@@ -109,8 +109,9 @@ const pickByKeyboard = (page: Page, title: string) =>
 
 /**
  * Inspiration 13: Paseo's batch affordance with no new domain operation. Two of three visible rows are archived
- * explicitly, the notice reports the pair, and Undo restores exactly those two: the third row, the transcript behind
- * each archived row and the rest of the page are untouched, because `threads.archive` is a flag, not a delete.
+ * explicitly, the page's one toast reports the pair, and its Undo restores exactly those two: the third row, the
+ * transcript behind each archived row and the rest of the page are untouched, because `threads.archive` is a flag, not
+ * a delete.
  */
 describe('archiving a selection of threads', () => {
   const desktop: Viewport = { name: 'desktop', width: 1280, height: 800, colorScheme: 'light' }
@@ -142,8 +143,9 @@ describe('archiving a selection of threads', () => {
           yield* Effect.promise(() => rowOf(page, 'Batch alpha').waitFor({ state: 'detached', timeout: 0 }))
           yield* Effect.promise(() => rowOf(page, 'Batch beta').waitFor({ state: 'detached', timeout: 0 }))
           yield* seeText(page, '#threads [data-thread]', 'Batch gamma')
-          yield* seeText(page, '#batch-message', 'Archived 2 threads.')
-          yield* seeAttached(page, '#batch-undo')
+          // One notice for the batch, on the page's toast: the count once, and the Undo of exactly those two ids.
+          yield* seeText(page, '#toast', '2 threads archived')
+          yield* seeAttached(page, '#toast-undo')
           assert.strictEqual(yield* Effect.promise(() => page.locator('#threads [data-thread]').count()), 1, 'the third row is the only one left')
           // The shell closes the tabs as it hears each row leave, a moment after the row itself.
           for (const title of ['Batch alpha', 'Batch beta'])
@@ -158,10 +160,10 @@ describe('archiving a selection of threads', () => {
           yield* paths.shoot(page, 'thread-archive-selected-desktop-02-archived.png')
 
           // Undo restores the two the batch archived, and nothing else.
-          yield* Effect.promise(() => page.locator('#batch-undo').click())
+          yield* Effect.promise(() => page.locator('#toast-undo').click())
           yield* seeText(page, '#threads [data-thread]', 'Batch alpha')
           yield* seeText(page, '#threads [data-thread]', 'Batch beta')
-          yield* Effect.promise(() => page.locator('#batch-notice').waitFor({ state: 'detached', timeout: 0 }))
+          yield* Effect.promise(() => page.locator('#toast').waitFor({ state: 'detached', timeout: 0 }))
           assert.strictEqual(yield* Effect.promise(() => page.locator('#threads [data-thread]').count()), 3, 'all three rows are back')
           yield* paths.shoot(page, 'thread-archive-selected-desktop-03-undone.png')
 

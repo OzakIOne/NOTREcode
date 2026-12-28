@@ -56,6 +56,13 @@ export const executable = (name: string) =>
     return yield* Effect.die(new Error(`${name} is not installed on PATH`))
   }).pipe(Effect.provide(NodeServices.layer))
 
+/** A disk of a test's own: the limit of a new workspace, and what is free. */
+interface Disk {
+  readonly minFreeGb?: number
+  readonly freeBytes: (directory: string) => Effect.Effect<number, unknown>
+}
+const anyDisk = { minFreeGb: 0 }
+
 /** The workspace plugin plus the tools-core default `workspace.root` implementation it falls back to. */
 /**
  * The real jj behind a script that makes one answer longer than a read keeps: once `arm(part)` is called, a command whose
@@ -96,6 +103,12 @@ export const workspaceKernel = (
     readonly pullRequests?: { readonly github?: ForgeSetting; readonly gitlab?: ForgeSetting; readonly http?: HttpClient.HttpClient | undefined } | undefined
     /** The VCS graph's jj backend; off reads a colocated checkout through git. */
     readonly vcsJj?: boolean | undefined
+    /** The free-space limit and the disk a test pretends to have; absent, the test machine's own disk refuses nothing. */
+    readonly disk?: Disk | undefined
+    /** Spare workspaces kept made ahead, by project folder. */
+    readonly pool?: Readonly<Record<string, number>> | undefined
+    /** Free bytes the pool reads; the real disk when absent. */
+    readonly freeDiskBytes?: ((folder: string) => Effect.Effect<number, unknown>) | undefined
     /** Overrides the jj executable, for a test that wraps the real binary. */
     readonly command?: string | undefined
     /** Extra plugins in the same kernel, such as the landing queue. */
@@ -114,6 +127,9 @@ export const workspaceKernel = (
         home: options.home,
         pullRequests: options.pullRequests,
         vcsJj: options.vcsJj,
+        ...(options.disk ?? anyDisk),
+        pool: options.pool,
+        freeDiskBytes: options.freeDiskBytes,
       }),
       toolsCorePlugin(),
       ...(options.plugins ?? []),
@@ -136,8 +152,8 @@ export const autoWorkspaceKernel = (projectRoot?: string) =>
       threadsPlugin,
       workspacePlugin(
         projectRoot === undefined
-          ? { command: jj, git: { command: git }, environment: gitEnvironment }
-          : { command: jj, git: { command: git }, environment: gitEnvironment, autoWorkspace: { projectRoot } },
+          ? { command: jj, git: { command: git }, environment: gitEnvironment, ...anyDisk }
+          : { command: jj, git: { command: git }, environment: gitEnvironment, autoWorkspace: { projectRoot }, ...anyDisk },
       ),
       toolsCorePlugin(),
     ])
@@ -150,21 +166,21 @@ export const runsWorkspaceKernel = (kinds: Plugin) =>
     const git = yield* executable('git')
     return yield* makeKernelWithBus([
       runsPlugin(),
-      workspacePlugin({ command: jj, git: { command: git }, environment: gitEnvironment }),
+      workspacePlugin({ command: jj, git: { command: git }, environment: gitEnvironment, ...anyDisk }),
       toolsCorePlugin(),
       kinds,
     ])
   })
 
 /** Threads, workspaces and the real agent loop in one kernel, with auto-workspace on: the first `agent.run` provisions. */
-export const agentWorkspaceKernel = (projectRoot: string) =>
+export const agentWorkspaceKernel = (projectRoot: string, disk: Disk | typeof anyDisk = anyDisk) =>
   Effect.gen(function* () {
     const jj = yield* executable('jj')
     const git = yield* executable('git')
     return yield* makeKernelWithBus([
       runsPlugin(),
       threadsPlugin,
-      workspacePlugin({ command: jj, git: { command: git }, environment: gitEnvironment, autoWorkspace: { projectRoot } }),
+      workspacePlugin({ command: jj, git: { command: git }, environment: gitEnvironment, autoWorkspace: { projectRoot }, ...disk }),
       toolsCorePlugin(),
       modelsPlugin({ usage: false }),
       scriptedModels({ turns: [{ text: ['Done.'] }] }),

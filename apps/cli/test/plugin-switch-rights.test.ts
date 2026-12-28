@@ -20,6 +20,7 @@ const others = [person('alice'), person('bob'), person('erin'), person('guest:in
 
 const guarded = ['members', 'threads', 'agent-loop', 'agent-presets', 'budgets']
 const admins = 'only an owner or admin'
+const persons = 'Only a person changes'
 const decodeTag = Schema.decodeUnknownEffect(Schema.Struct({ _tag: Schema.String, reason: Schema.optional(Schema.String) }))
 
 const session = <A, E, R>(use: Effect.Effect<A, E, R>) =>
@@ -90,8 +91,12 @@ describe('the plugins that hold everyone’s rights and turns', () => {
             yield* read(root, 'members.add', { org: 'acme', participant, role })
           const before = [yield* read(root, 'config.location'), yield* read(root, 'plugins.list')]
           for (const who of others)
-            for (const [operation, input] of changes)
-              assert.include(yield* answer(who, operation, input), admins, `${who.id} ${operation} ${JSON.stringify(input)}`)
+            for (const [operation, input] of changes) {
+              const refused = yield* answer(who, operation, input)
+              // Some switches are a person's alone, which an agent may be told instead: guards have no order between them.
+              if (who.kind === 'agent' && refused.includes(persons)) assert.match(refused, /^OperationDenied: /u)
+              else assert.include(refused, admins, `${who.id} ${operation} ${JSON.stringify(input)}`)
+            }
           assert.deepStrictEqual([yield* read(root, 'config.location'), yield* read(root, 'plugins.list')], before)
 
           // Another plugin is not this rule's business.

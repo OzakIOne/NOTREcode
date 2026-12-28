@@ -103,12 +103,12 @@ const open = Effect.fn('bench open')(function* (kernel: KernelShape, opening: st
   spans.length = 0
   const standstill = watchStandstill()
   const started = performance.now()
-  let page = yield* kernel.invoke(artifactsMedia, { thread, limit: 500, partial: true })
+  let page = yield* kernel.invoke(artifactsMedia, { thread, limit: 24 })
   const firstAnswer = performance.now() - started
   let calls = 1
-  while (page.readSoFar !== undefined) {
-    yield* Effect.sleep('250 millis')
-    page = yield* kernel.invoke(artifactsMedia, { thread, limit: 500, partial: true })
+  const firstPage = { firstRows: rows, firstAnswerMs: round(firstAnswer) }
+  while (page.next !== null) {
+    page = yield* kernel.invoke(artifactsMedia, { thread, limit: 24, cursor: page.next })
     calls += 1
   }
   const wholeMs = performance.now() - started
@@ -119,8 +119,8 @@ const open = Effect.fn('bench open')(function* (kernel: KernelShape, opening: st
       opening,
       thread: messages,
       rowsRead: rows,
+      ...firstPage,
       calls,
-      firstAnswerMs: round(firstAnswer),
       wholeMs: round(wholeMs),
       statements: times.length,
       longestStatementMs: round(Math.max(0, ...times)),

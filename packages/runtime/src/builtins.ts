@@ -92,6 +92,8 @@ export interface BuiltinPlugin {
    * values of one configuration document (`undefined`: the field is not set there).
    */
   readonly personLoosens?: Readonly<Record<string, Loosens>>
+  /** Settings of other entries this one relies on, while its own config says so (`AsksWhile`). */
+  readonly asksWhile?: AsksWhile
   /**
    * The runtime profiles that host this entry (`server`: the fleet coordinator binds a port only there). Absent: every
    * profile. Elsewhere the entry stays declared, so its settings validate, and never loads.
@@ -133,6 +135,17 @@ export interface BuiltinPlugin {
 /** Whether changing a config field from `before` to `after` asks a person less, or confines a command less. */
 export type Loosens = (before: Schema.Json | undefined, after: Schema.Json | undefined) => boolean
 
+/**
+ * What an entry relies on beyond its own settings: while `when` holds for its running config, a change of one of `settings`
+ * asks a person whatever the approval mode, and is refused where nobody was asked. `because` ends the sentence they read.
+ */
+export interface AsksWhile {
+  readonly when: (config: Schema.Json) => boolean
+  /** `<entry>.enabled` or `<entry>.<field>`, or a path of the configuration itself (`plugins.installed`). */
+  readonly settings: ReadonlyArray<string>
+  readonly because: string
+}
+
 /** One field a config write may not set as written: its top-level config field, why, and what to do instead. */
 export interface BuiltinWriteProblem {
   readonly field: string
@@ -154,6 +167,8 @@ declare module '@notrecode/runtime-contracts/services' {
   interface PluginControlShape {
     /** Every built-in this runtime can load, enabled or not. */
     readonly catalog: ReadonlyArray<BuiltinPlugin>
+    /** The configuration the current generation runs with; `read` is what the files say now. */
+    readonly running: Effect.Effect<NotrecodeConfig>
     /**
      * The operations of the kernel's current generation, `[]` before the first one is live: what a built-in whose setup
      * runs before the kernel service exists reads the declared exposure audiences from.
@@ -316,6 +331,7 @@ export const resolveBuiltins = Effect.fn('builtins resolve')(function* (options:
    * leaves off stays off; the catalog itself is unchanged, so config validation and the settings registry see every entry.
    */
   readonly only?: ReadonlyArray<string>
+  readonly readOnly?: boolean
   /** The profile booting: an entry whose `profiles` leave it out stays declared and never loads. Absent: every entry. */
   readonly profile?: BuiltinProfile
 }) {
@@ -324,7 +340,7 @@ export const resolveBuiltins = Effect.fn('builtins resolve')(function* (options:
   const hosted = options.builtins.filter(entry => profile === undefined || entry.profiles === undefined || entry.profiles.includes(profile))
   const fromProfile = new Set(options.config.profile?.builtinIds ?? [])
   const unknown = Object.keys(options.config.plugins.builtin).filter(id => !known.has(id) && !fromProfile.has(id))
-  if (unknown.length > 0)
+  if (unknown.length > 0 && !(profile === 'local' && options.readOnly === true))
     return yield* invalidConfig({
       file: null,
       problem: `plugins.builtin names unknown plugins: ${unknown.join(', ')}`,

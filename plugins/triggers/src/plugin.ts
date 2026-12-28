@@ -67,6 +67,7 @@ import { catalogEntries as catalogRows } from './exposures.ts'
 import { defaultMaxDepth, makePipeline, TriggerIdentity } from './pipeline.ts'
 import { SourceEnd, triggerSource } from './source.ts'
 import { commandSources } from './sources/commands.ts'
+import { makePullRequestListeners, type PullRequestListeners } from './sources/pull-request-listeners.ts'
 import { eventSource, pluginSource, processSource, runSource, threadSource } from './sources/kernel.ts'
 import { guardSource } from './sources/guard.ts'
 import { armLanding, landingSource } from './sources/landing.ts'
@@ -86,7 +87,7 @@ import {
 import { ThreadWakes } from './thread-wakes.ts'
 import { TimeSchedule } from './time-schedule.ts'
 import { expandWake } from './wake.ts'
-import type { ThreadAutomationsPlacement } from './settings.ts'
+import { defaultPullRequestEvents, type PullRequestEvents, type ThreadAutomationsPlacement } from './settings.ts'
 import { macLayer, verifyDelivery, WebhookConfig } from './webhook.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
@@ -118,6 +119,12 @@ export interface TriggersOptions {
   readonly serving?: Effect.Effect<boolean>
   /** Where a thread shows its armed automations (`threadAutomations` in `TriggersConfig`). Default both. */
   readonly threadAutomations?: ThreadAutomationsPlacement
+  /** How a `github.pr` source learns of changes (`pullRequestEvents` in `TriggersConfig`). Default off. */
+  readonly pullRequestEvents?: PullRequestEvents
+  /** Pause before a `gh event listen` listener tries again after its process ended; doubles while it keeps failing, up to an hour. Default 1 minute. */
+  readonly pullRequestListenerRetryDelay?: Duration.Input
+  /** Wait after a `gh event listen` event before looking again, so a burst costs one look. Default 1 second. */
+  readonly pullRequestEventSettle?: Duration.Input
 }
 
 const defaultRateLimit = { max: 30, perSeconds: 3_600 }
@@ -241,6 +248,8 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
   // The channels outlive generations like the supervisor: after a reload, the supervisor an earlier generation started
   // still reads them, so the next generation's operation tap and pipeline must publish into the same ones.
   let sharedChannels: Channels | undefined
+  // A `gh event listen` listener a source started before a reload keeps running, and the next generation shares it.
+  let sharedListeners: PullRequestListeners | undefined
   const maxDepth = options.maxDepth ?? defaultMaxDepth
 
   return definePlugin({
@@ -256,6 +265,8 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
       const operationEvents = channels.operationEvents
       const store = yield* makeStore
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+      const listeners = sharedListeners ?? (yield* makePullRequestListeners({ spawner, retryDelay: options.pullRequestListenerRetryDelay }))
+      sharedListeners = listeners
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const handle = yield* KernelHandle
@@ -631,7 +642,7 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
               action: verdict.action,
               owner: {
                 thread,
-                by: { id: trigger.createdBy, kind: trigger.creator?.kind ?? (trigger.createdBy.startsWith('agent:') ? 'agent' : 'human') },
+                by: { id: trigger.createdBy, kind: TriggerIdentity.creator(trigger).kind },
                 test: false,
                 pid: null,
                 since: trigger.createdAt,
@@ -1097,7 +1108,12 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
         ...eventSource,
         ...pluginSource,
         ...processSource,
-        ...commandSources(spawner),
+        ...commandSources({
+          spawner,
+          listeners,
+          pullRequestEvents: options.pullRequestEvents ?? defaultPullRequestEvents,
+          pullRequestEventSettle: options.pullRequestEventSettle ?? '1 second',
+        }),
         ...ownSources,
         contribute(triggersSources).impl({ name: 'registry', run: () => Effect.succeed([]) }),
         contribute(triggersCreate).impl({ name: 'store', run: input => save(input, { origin: 'api', file: null }) }),
@@ -1287,9 +1303,19 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
 
               const watched = input.on === 'thread' && target !== undefined && target !== threadId ? `, on messages in ${yield* threadNamed(target)}` : ''
 
+              // A checks wait on a repository without checks can stay quiet for good: say so where the agent reads the answer.
+              const noChecksYet =
+                input.on === 'pr' &&
+                (input.event ?? '')
+                  .split(',')
+                  .map(part => part.trim())
+                  .includes('checks')
+                  ? '. No checks yet is not an event: this wakes when the checks have finished, and stays quiet while the pull request has none.'
+                  : ''
+
               return {
                 trigger,
-                summary: `${trigger.name}: ${trigger.summary}${trigger.once ? ' (once)' : ''} → wakes ${yield* threadNamed(threadId)}${watched}`,
+                summary: `${trigger.name}: ${trigger.summary}${trigger.once ? ' (once)' : ''} → wakes ${yield* threadNamed(threadId)}${watched}${noChecksYet}`,
               }
             }),
         }),

@@ -108,6 +108,7 @@ export const harnessInstallPlan = defineOperation({
 export const harnessInstall = defineOperation({
   id: 'harness.install',
   kind: 'mutation',
+  asksAs: 'installs a command-line agent',
   description:
     'Install one missing harness CLI through its official installer, after the person approved the exact command: it needs the planId `harness.installPlan` printed and confirm:true, recomputes that plan and refuses when the machine changed since. The installer runs with no credential of this installation in its environment, and once it exits 0 the CLI is started to prove it answers; the CLI’s own sign-in is the next step, and notrecode never reads the token it writes. Runs only when the user asked.',
   input: Schema.Struct({

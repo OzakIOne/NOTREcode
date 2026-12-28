@@ -33,7 +33,12 @@ describe('a turn a one-shot `notre chat` started outlives it', () => {
         yield* fs.writeFileString(
           script,
           JSON.stringify([
-            { match: 'outlive-me', toolCalls: [{ name: 'shell_run', params: { command: `until [ -f '${gate}' ]; do sleep 0.1; done; echo released` } }] },
+            {
+              match: 'outlive-me',
+              toolCalls: [
+                { name: 'shell_run', params: { command: `until [ -f '${gate}' ] || [ ! -d '${path.dirname(gate)}' ]; do sleep 0.1; done; echo released` } },
+              ],
+            },
             { match: 'outlive-me', text: ['Outlived the command.'] },
           ]),
         )

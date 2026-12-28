@@ -98,6 +98,7 @@ type Pairing = typeof Pairing.Type
 export const devicesPair = defineOperation({
   id: 'devices.pair',
   kind: 'mutation',
+  asksAs: 'pairs a device',
   exposure: ['admin'],
   description:
     'Create a one-time pairing link and QR code a phone opens to become a device of this installation through the relay. Runs only when the user asked. The link holds a single-use secret valid for `ttlSeconds` (default 600); the device gets `expose` (default ["@default"]; "@admin" only when listed here) and lasts `deviceTtlSeconds` (default: forever). `approve: true` grants the device the approval capability: without it a device can start runs but a person on this installation must answer the approvals they park. `confirm: true` holds the device until the owner compares the 8-character match code both screens show and runs `devices.confirm`. Needs relay.url and relay.appUrl. With `peer: true` the link is for another installation (`relay.pair` there): it reaches this installation\'s federation app over the relay and gets no operations through the transport unless `expose` lists some; relay.appUrl is not needed. With `invite` (a named person\'s invitation, D122) the phone joins as that invitation\'s guest: it reaches only the invited thread under the `@guest` ceiling, `confirm: true` is required, the sharer approves its match code in Share (`invites.approve`), and revoking the invitation revokes the device.',
@@ -164,6 +165,7 @@ export const devicesTrust = defineOperation({
 export const devicesConfirm = defineOperation({
   id: 'devices.confirm',
   kind: 'mutation',
+  asksAs: 'lets a paired device in',
   exposure: ['admin'],
   approval: true,
   description:
@@ -237,6 +239,7 @@ type RelayPeer = typeof RelayPeer.Type
 export const relayPair = defineOperation({
   id: 'relay.pair',
   kind: 'mutation',
+  asksAs: 'pairs with another installation',
   exposure: ['admin'],
   description:
     'Pair this installation with another one through its relay, from a link `devices.pair { peer: true }` minted there. Runs only when the user asked. This installation proves its own did:key (no new key), so the other installation lists it as a device and can revoke it; federation calls to that installation then travel end-to-end encrypted through the relay, with no public URL on either side.',

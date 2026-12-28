@@ -478,7 +478,7 @@ export const AccountsNoDeps = AccountsDef.make({
       const account = view.account
       const open = model.opened.includes(account.id)
       const signIn = loginLine(account, model.instructions[account.id]) !== '' && (view.auth?.state !== 'authenticated' || endsNear(view, model.now))
-      const quota = QuotaWindowView.compact(h, { windows: view.quota?.windows ?? [], now: model.now })
+      const quota = QuotaWindowView.compact(h, { maximums: view.account.maximums, windows: view.quota?.windows ?? [], now: model.now })
       const signInEnds = signInNote(view)
       const near = signInEnds?.near === true ? signInEnds.line : null
       return [

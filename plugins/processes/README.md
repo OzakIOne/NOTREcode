@@ -73,8 +73,8 @@ cursors. `terminalNotifications: false` stops the scan; the escapes are still st
 `plugins.builtin.processes.config` takes both options.
 
 Setup needs `FileSystem`, `Path` and `ChildProcessSpawner` (all in `@effect/platform-node`'s `NodeServices.layer`) and
-attaches to an existing supervisor when there is one; it never spawns during setup. `cwd` defaults to the calling
-thread's `workspace.root` (`@notrecode/tools-core`), and the recipe of a thread workspace reaches a process through the
+attaches to an existing supervisor when there is one; it never spawns during setup. `cwd` defaults to the
+`workspace.root` (`@notrecode/tools-core`) of the thread the start names, else of the calling thread, and the recipe of a thread workspace reaches a process through the
 `env`/`ports` a caller passes: `env: (await workspaces.recipe).environment`, or `ports` from the same view.
 
 ```ts
@@ -159,24 +159,12 @@ Evidence: [desktop](artifacts/preview-desktop.png), [phone](artifacts/preview-ph
 Running first with a state dot (Docker Desktop); a process is named by what it is and the thread that started it, never
 by an id (VS Code's terminals), the command muted, its port a link to `http://localhost:<port>`, the restart count when
 above zero (PM2). Exited, failed and stopped processes fold into one "N finished" group whose rows keep the line saying
-why they ended, with Restart and Logs and no Stop. CPU and memory graphs belong to the Host panel.
+why they ended, with Restart and Logs and no Stop. CPU and memory graphs belong to the Host panel. Start starts the process
+for the thread the page acts on, the last one in front, and for none while there is none.
 
 ## Tests
 
-- `test/processes.test.ts` (in-process): the restart-policy decision table, the port environment names, bounded log
-  tails and incremental reads (missing log, cursor at/past EOF), and the contract boundary (invalid input, a shutdown
-  without `confirm`, a start with a missing `cwd` that must not spawn a supervisor).
-- `test/spawn-limits.test.ts` (in-process): the command matcher (program path, script path, leading words), resolved
-  defaults, refusal and release, queue wait timeout, and `processes.start` refusing before any supervisor is spawned.
-- `test/attention.test.ts` (in-process, a real inbox on SQLite): output before the start never notifies, an escape split
-  across two writes notifies once with its title, body, source and thread, a second pass sends nothing, and a new plugin
-  instance continues from the saved cursor.
-- `test/processes.system.test.ts` (real supervisors and real child processes): a process printing OSC 9 and OSC 777 has
-  them stripped from `processes.logs`; start/log/idempotent-by-name/stop with
-  the process group proven gone; a **second kernel** reattaches, sees the running process and its earlier log, and does
-  not spawn another supervisor; `follow` on a live process yields `Snapshot` + `Append` and a stopped one ends after its
-  snapshot; `restart` keeps one record with a new pid, `shutdown` stops it and answers only after the registration,
-  lock and supervisor process are gone; a process that exits by itself is reported `exited` with code 0.
+`pnpm exec vitest run plugins/processes/test`
 
 ## Open
 

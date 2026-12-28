@@ -43,6 +43,15 @@ describe('WorkstreamMarkdown.read', () => {
 })
 
 describe('WorkstreamCheck.run', () => {
+  it('accepts Work-Done for a wrapped item whose last words carry its id', () => {
+    const file = plan(['- [ ] Send the changes', '      after ^aaaa0001 is ready. ^bbbb0002'], [])
+    const revisions = [{ commit: 'c1', description: 'feat: send\n\nWork-Done: bbbb0002\nChangelog: none' }]
+    assert.deepStrictEqual(WorkstreamCheck.run({ files: [stream, file], revisions }), [])
+    const item = WorkstreamMarkdown.parse(file)?.items[0]
+    assert.strictEqual(item?.body, 'after ^aaaa0001 is ready.')
+    assert.strictEqual(item?.line, 8)
+  })
+
   it('passes a well-formed tree', () => {
     assert.deepStrictEqual(WorkstreamCheck.run({ files: [stream, phase, plan(['- [ ] A ^aaaa0001'])] }), [])
   })

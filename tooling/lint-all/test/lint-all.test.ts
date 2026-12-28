@@ -1,7 +1,9 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { it } from '@effect/vitest'
-import { Effect } from 'effect'
+import { Effect, FileSystem, Path } from 'effect'
+import { ChildProcess } from 'effect/process'
 import { expect } from 'vitest'
+import { ChildEnd } from '../../land/child-end.ts'
 import { LintAll } from '../main.ts'
 
 /**
@@ -102,3 +104,26 @@ it('a lint without the boundaries step leaves nothing to the floor', () => {
   const steps = LintAll.selectSteps({ names: ['plans'], files: [] })
   expect(LintAll.withoutGuards({ steps, tests: ['tooling/tree-rules/test/tree-rules.test.ts'] })).toEqual({ steps, left: [] })
 })
+
+// The handover check runs the lint as one step and compares its findings with main's: a crash beside them must not get lost.
+it.live('ends with the code of a step that crashed beside a finding, when it is asked to', () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-lint-crash-' })
+    yield* fs.makeDirectory(path.join(cwd, 'node_modules/.bin'), { recursive: true })
+    // KILL leaves no crash dump: one of SEGV would push a real dump out of the few a host keeps.
+    yield* fs.writeFileString(path.join(cwd, 'node_modules/.bin/oxlint'), '#!/bin/sh\nkill -KILL $$\n')
+    yield* fs.chmod(path.join(cwd, 'node_modules/.bin/oxlint'), 0o755)
+    yield* fs.writeFileString(path.join(cwd, 'package.json'), JSON.stringify({ scripts: { 'plans:check': 'exit 1' } }))
+    const main = path.resolve(import.meta.dirname, '..', 'main.ts')
+    const lint = (...args: ReadonlyArray<string>) =>
+      Effect.scoped(
+        Effect.flatMap(
+          ChildProcess.make('node', [main, '--allow-local', '--steps', 'oxlint,plans', ...args], { cwd, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' }),
+          ChildEnd.code,
+        ),
+      )
+    expect(yield* Effect.all([lint(), lint('--crash-first')], { concurrency: 2 })).toEqual([1, 137])
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+)

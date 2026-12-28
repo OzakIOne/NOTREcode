@@ -50,7 +50,7 @@ describe('Memory search answers follow the query asked', () => {
         .keepPending(Search)
       at('')
       scene
-        .subscription('memoryUrl', MemoryMessage.ReadUrl({ q: '', view: 'notes' }))
+        .subscription('memoryUrl', MemoryMessage.ReadUrl({ kind: '', q: '', view: 'notes' }))
         .resolve(Search, MemoryMessage.Searched({ query: 'alpha', hits: [{ note, score: 1 }] }))
         .expect(Locator.attr('data-search-list'))
         .toBeAbsent()

@@ -540,6 +540,7 @@ const TeamModel = Schema.Struct({
   copied: Schema.String,
   notice: Schema.String,
   error: Schema.String,
+  received: Schema.Boolean,
   busy: Schema.Boolean,
   /** The shown roster's profile pictures from its last read, by `ProfilePictures.keyOf`; a member without one keeps the initial. */
   faces: Schema.Record(Schema.String, Schema.String),
@@ -860,6 +861,7 @@ const tabsView = (
 export const TeamNoDeps = TeamDef.make({
   init: $ =>
     $.set({
+      received: false,
       teams: [],
       rows: [],
       problems: [],
@@ -881,7 +883,7 @@ export const TeamNoDeps = TeamDef.make({
     ),
   update: {
     // A reload never clears the error: a hint shown while it was in flight (Join pressed meanwhile) stays until an action.
-    Loaded: ($, { teams, rows, problems }) => $.evolve({ teams, rows, problems, busy: false }),
+    Loaded: ($, { teams, rows, problems }) => $.evolve({ received: true, teams, rows, problems, busy: false }),
     Invited: ($, { team, code, expiresAt }) =>
       $.evolve({ invite: { team, code, expiresAt }, busy: false, error: '', notice: 'Invite code minted: it works once and is shown here only.' }),
     Copied: ($, { link }) => $.evolve({ copied: link, notice: 'Invite link copied.' }),
@@ -981,87 +983,91 @@ export const TeamNoDeps = TeamDef.make({
         }),
         model.error === '' ? h.p.attr('id', 'team-error') : PanelParts.error(h, { message: model.error, id: 'team-error' }),
         model.notice !== '' && h.p.attr('id', 'team-notice').attr('role', 'status').class(panelClasses.notice).children(model.notice),
-        teams.length === 0
-          ? [
-              // A joiner has no team yet: the link a teammate sent is the other way in.
-              model.error === ''
-                ? h.div.attr('id', 'team-empty').children(
-                    PanelParts.empty(h, {
-                      icon: panelIcons.users,
-                      title: 'No team yet',
-                      text: 'Make one for a repository with a remote from a terminal with notre team create, then its invite code adds your teammates — or join one with the link a teammate sent.',
-                    }),
-                  )
-                : null,
-              joinView(h, model, 'Join with a link'),
-            ]
-          : [
-              // Several teams on one installation: one of them open at a time, the link's `?team=` or else the person's last pick
-              // (`team.pick`, D105), so a reload or another device opens on the team they work in.
-              teams.length < 2
-                ? null
-                : tabsView(h, {
-                    label: 'Teams',
-                    marker: 'data-team-picker',
-                    items: teams.map(candidate => ({
-                      id: candidate.signed.roster.team,
-                      label: candidate.signed.roster.name,
-                      open: candidate === shown,
-                      message: TeamMessage.ClickedTeam({ team: candidate.signed.roster.team }),
-                    })),
-                  }),
-              shown === undefined ? null : teamView(h, model, shown),
-              h.section.class(panelClasses.section).children(
-                h.div
-                  .class(styles.sectionHead)
-                  .children(
-                    h.h2.class(panelClasses.sectionTitle).children('Shared threads ', h.span.class(panelClasses.count).children(String(shared.length))),
-                  ),
-                shared.length === 0
-                  ? h.p
-                      .attr('data-feed-empty', '')
-                      .class(panelClasses.note)
-                      .children('No thread shared with the team yet: set one to Team or Steerable from its thread menu.')
+        !model.received
+          ? model.error === ''
+            ? PanelParts.loading(h, { label: 'Reading team', marker: 'data-team-loading' })
+            : []
+          : teams.length === 0
+            ? [
+                // A joiner has no team yet: the link a teammate sent is the other way in.
+                model.error === ''
+                  ? h.div.attr('id', 'team-empty').children(
+                      PanelParts.empty(h, {
+                        icon: panelIcons.users,
+                        title: 'No team yet',
+                        text: 'Make one for a repository with a remote from a terminal with notre team create, then its invite code adds your teammates — or join one with the link a teammate sent.',
+                      }),
+                    )
+                  : null,
+                joinView(h, model, 'Join with a link'),
+              ]
+            : [
+                // Several teams on one installation: one of them open at a time, the link's `?team=` or else the person's last pick
+                // (`team.pick`, D105), so a reload or another device opens on the team they work in.
+                teams.length < 2
+                  ? null
                   : tabsView(h, {
-                      label: 'Owner',
-                      marker: 'data-feed-owners',
-                      items: [
-                        { id: 'everyone', label: 'Everyone', open: model.filter === '', message: TeamMessage.ClickedFilter({ owner: '' }) },
-                        ...ownersOf(shared).map(owner => ({
-                          id: owner,
-                          label: owner,
-                          open: model.filter === owner,
-                          message: TeamMessage.ClickedFilter({ owner }),
-                        })),
-                      ],
+                      label: 'Teams',
+                      marker: 'data-team-picker',
+                      items: teams.map(candidate => ({
+                        id: candidate.signed.roster.team,
+                        label: candidate.signed.roster.name,
+                        open: candidate === shown,
+                        message: TeamMessage.ClickedTeam({ team: candidate.signed.roster.team }),
+                      })),
                     }),
-                model.problems.length !== 0 &&
-                  h.ul
-                    .attr('data-feed-problems', '')
-                    .class(panelClasses.list)
+                shown === undefined ? null : teamView(h, model, shown),
+                h.section.class(panelClasses.section).children(
+                  h.div
+                    .class(styles.sectionHead)
                     .children(
-                      ...model.problems.map(problem =>
-                        h.li
-                          .key(`${problem.member}:${problem.problem}`)
-                          .class(classes(panelClasses.row, panelClasses.rowStack))
-                          .children(
-                            h.span.class(styles.name).children(`${problem.member} did not answer`),
-                            h.p.class(styles.facts).children(problem.problem),
-                            h.p.class(styles.complete).children(problem.hint),
-                          ),
-                      ),
+                      h.h2.class(panelClasses.sectionTitle).children('Shared threads ', h.span.class(panelClasses.count).children(String(shared.length))),
                     ),
-                shared.length !== 0 &&
-                  h.ul
-                    .attr('data-feed', '')
-                    .class(panelClasses.list)
-                    .children(...rows.map(row => feedRowView(h, model, row))),
-                shared.length > 0 &&
-                  rows.length === 0 &&
-                  h.p.attr('data-feed-filtered-empty', '').class(panelClasses.note).children(`Nothing from ${model.filter} right now.`),
-              ),
-              joinView(h, model, 'Join another team'),
-            ],
+                  shared.length === 0
+                    ? h.p
+                        .attr('data-feed-empty', '')
+                        .class(panelClasses.note)
+                        .children('No thread shared with the team yet: set one to Team or Steerable from its thread menu.')
+                    : tabsView(h, {
+                        label: 'Owner',
+                        marker: 'data-feed-owners',
+                        items: [
+                          { id: 'everyone', label: 'Everyone', open: model.filter === '', message: TeamMessage.ClickedFilter({ owner: '' }) },
+                          ...ownersOf(shared).map(owner => ({
+                            id: owner,
+                            label: owner,
+                            open: model.filter === owner,
+                            message: TeamMessage.ClickedFilter({ owner }),
+                          })),
+                        ],
+                      }),
+                  model.problems.length !== 0 &&
+                    h.ul
+                      .attr('data-feed-problems', '')
+                      .class(panelClasses.list)
+                      .children(
+                        ...model.problems.map(problem =>
+                          h.li
+                            .key(`${problem.member}:${problem.problem}`)
+                            .class(classes(panelClasses.row, panelClasses.rowStack))
+                            .children(
+                              h.span.class(styles.name).children(`${problem.member} did not answer`),
+                              h.p.class(styles.facts).children(problem.problem),
+                              h.p.class(styles.complete).children(problem.hint),
+                            ),
+                        ),
+                      ),
+                  shared.length !== 0 &&
+                    h.ul
+                      .attr('data-feed', '')
+                      .class(panelClasses.list)
+                      .children(...rows.map(row => feedRowView(h, model, row))),
+                  shared.length > 0 &&
+                    rows.length === 0 &&
+                    h.p.attr('data-feed-filtered-empty', '').class(panelClasses.note).children(`Nothing from ${model.filter} right now.`),
+                ),
+                joinView(h, model, 'Join another team'),
+              ],
       )
   },
 })

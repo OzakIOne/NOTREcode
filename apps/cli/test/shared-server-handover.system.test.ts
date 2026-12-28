@@ -98,7 +98,10 @@ const oldServer = Effect.fn('handover test old server')(function* (options: { re
   const step = (name: string) => ({
     match: 'across the hand-over',
     toolCalls: [
-      { name: 'shell_run', params: { command: `echo ran >> ${at(`${name}.ran`)}; while [ ! -e ${at(`${name}.open`)} ]; do sleep 0.05; done; echo ${name}` } },
+      {
+        name: 'shell_run',
+        params: { command: `echo ran >> ${at(`${name}.ran`)}; while [ ! -e ${at(`${name}.open`)} ] && [ -d ${root} ]; do sleep 0.05; done; echo ${name}` },
+      },
     ],
   })
   const answer = (text: string) => ({ match: 'across the hand-over', text: [text] })

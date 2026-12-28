@@ -1,5 +1,5 @@
 import { contribute } from '@notrecode/kernel/contribution'
-import { withInvocation } from '@notrecode/kernel/invocation'
+import { Participants, withInvocation } from '@notrecode/kernel/invocation'
 import { invoke, Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -17,6 +17,7 @@ import {
   testsRun,
 } from '@notrecode/fleet/contracts'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
+import { StartedKind } from '@notrecode/runtime-contracts/started-kind'
 import { usageRecord } from '@notrecode/runtime-contracts/usage'
 import { activity, runKind, runsCancel, runsStart } from '@notrecode/runs'
 import { Clock, Duration, Effect, Option, Random, Redacted, Schema } from 'effect'
@@ -255,6 +256,7 @@ export const computePlugin = (options: ComputeOptions = {}) =>
           input: { machineId, provider: input.provider, spec, ...(input.from === undefined ? {} : { from: input.from }) },
           runId,
         }).pipe(
+          StartedKind.startedBy(computeProvision.id),
           Effect.mapError(
             error =>
               new ComputeFailure({
@@ -484,7 +486,9 @@ export const computePlugin = (options: ComputeOptions = {}) =>
           if (onDemand === undefined || !onDemand.enabled)
             return { workerId: null, summary: 'on-demand provisioning is off (set compute.onDemand.enabled to provision a matching worker)' }
           const labels = [...new Set([...(onDemand.spec?.labels ?? []), ...input.labels])]
-          const machine = yield* invoke(computeProvision, { provider: onDemand.provider, spec: { ...onDemand.spec, labels } }).pipe(
+          const machine = yield* Participants.asPartOf('compute')(
+            invoke(computeProvision, { provider: onDemand.provider, spec: { ...onDemand.spec, labels } }),
+          ).pipe(
             Effect.mapError(
               error =>
                 new FleetFailure({

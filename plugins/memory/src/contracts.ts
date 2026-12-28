@@ -216,6 +216,7 @@ export const memoryHistory = defineOperation({
 export const memoryForget = defineOperation({
   id: 'memory.forget',
   kind: 'mutation',
+  asksAs: 'deletes a note for good',
   description:
     'Delete one note permanently. `confirm: true` is required; without it the call is rejected as invalid input and changes nothing. Runs only when the user asked to forget it.',
   input: Schema.Struct({ id: Schema.String, confirm: Schema.Literal(true) }),

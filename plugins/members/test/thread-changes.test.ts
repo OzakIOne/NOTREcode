@@ -319,7 +319,9 @@ describe('changing a thread’s agent or budget', () => {
               const said = yield* answer(who, operation, input)
               // Some of these only a person writes, and the settings say so before the right is asked.
               const refusal =
-                operation === 'config.write' && who.participant.kind !== 'human' ? /only an owner or admin|Only a person changes/u : /only an owner or admin/u
+                operation.startsWith('config.') && who.participant.kind !== 'human'
+                  ? /only an owner or admin|Only a person changes/u
+                  : /only an owner or admin/u
               assert.match(said, refusal, `${who.participant.id} ${JSON.stringify(input)}`)
             }
           assert.deepStrictEqual(yield* read(root, 'config.location'), before)

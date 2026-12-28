@@ -10,13 +10,36 @@ import { type CompactionMarker, Conversation, partKinds, type PruneKeep, type Th
 import { CompactingFor } from './turn-messages.ts'
 import type { FrozenPrefixes } from './prompt-prefix.ts'
 import type { ResolvedAgent, ResolvedCompaction, ResolvedMemory } from './settings.ts'
+import { notesLimit, notesSeparator, partsOf, summarySectionsOf } from './summary-sections.ts'
 
-const summarizerBrief = [
+/**
+ * The working summary, which is what the agent continues from: the wording this brief has on main, sentence for sentence,
+ * because an agent that loses the goal, the constraints, the files or what was verified pays for the notes
+ * (`plans/work/thread-notes-layout.md`).
+ */
+const workingBrief = [
   'You summarize the earlier part of a conversation between a user and a coding agent so the agent can continue without it.',
   'Keep: the goal and constraints the user stated, decisions made, files and commands involved, what was done and verified, and open problems.',
   'Drop: chit-chat, repeated tool output, and anything already superseded. Write plain prose and short lists, no preamble.',
   'Memory digests in the transcript are snapshots: only the latest version of each memory is current, and superseded versions were left out of this transcript.',
 ].join(' ')
+
+/**
+ * The notes a person reads at the marker, asked for after the working summary and after `notesSeparator`, so the summary
+ * the prompt keeps is the one it kept before the notes existed. The parts are read back by `partsOf`.
+ */
+const notesBrief = [
+  `Then write a line holding only "${notesSeparator}", and under it the meeting notes a person reads to catch up on the same part of the conversation.`,
+  'Three sections, each heading alone on its line: "## Topics", "## Decisions", "## Follow-ups".',
+  `One point per line, starting with "- ", the most important first, at most ${notesLimit} points in all; end a point with the seq of the one message it came from, as "[#12]", taken from the label in front of that message, and leave it off when no one message holds it.`,
+  'Leave out a section with nothing in it, and write nothing after the notes.',
+].join(' ')
+
+/**
+ * What the summarizer is asked for: the working summary, then the notes. The whole brief is 1 106 characters, about 277
+ * tokens, of which 569 characters and about 142 tokens are the notes' part — measured, once per compaction.
+ */
+const summarizerBrief = `${workingBrief} ${notesBrief}`
 
 const instructionHead = 'Summarize this conversation:'
 
@@ -80,9 +103,23 @@ const clipped = (text: string, budget: number) => {
 }
 
 /**
- * The head transcript cut into the requests that summarize it, greedily in seq order: whole head entries per chunk, each
- * transcript within `budgetChars`, and an entry that alone overflows clipped to its start and end. A head that already
- * fits is one chunk, the transcript today's single request sends.
+ * A run of entries as the summarizer reads it: its words, with the seq a point of the summary may cite in front of them
+ * (`[#12]`, about two tokens), and nothing in front of a run no point can be about (`Conversation.citableSeq`). One run
+ * per block, never two merged: a block is what one citation names.
+ */
+const labeledRun = (run: ReadonlyArray<HistoryEntry>, pruned: ReadonlyMap<string, PruneKeep>): string => {
+  const text = Conversation.transcript(Conversation.toModelMessages({ entries: run, summary: undefined, pruned }))
+  const seq = run.flatMap(entry => Conversation.citableSeq(entry) ?? [])[0]
+  return seq === undefined ? text : `[#${seq}] ${text}`
+}
+
+const blockGap = '\n\n'
+
+/**
+ * The head transcript cut into the requests that summarize it, greedily in seq order: whole entries per chunk, each
+ * transcript within `budgetChars`, and a run that alone overflows clipped to its start and end. A head that already fits
+ * is one chunk, the transcript today's single request sends. The first chunk opens with the summary the head replaces,
+ * as the prompt it stands for does.
  */
 export const summaryChunks = (input: {
   readonly entries: ReadonlyArray<HistoryEntry>
@@ -92,20 +129,26 @@ export const summaryChunks = (input: {
 }): ReadonlyArray<string> => {
   const chunks: Array<string> = []
   // The summary replaces the messages before the head, so it belongs to the first request only.
-  const transcriptOf = (entries: ReadonlyArray<HistoryEntry>) =>
-    Conversation.transcript(Conversation.toModelMessages({ entries, summary: chunks.length === 0 ? input.first.summary : undefined, pruned: input.pruned }))
-  let current: Array<HistoryEntry> = []
-  let length = Conversation.transcriptLength({ summary: input.first.summary, pruned: input.pruned })
-  for (const entry of input.entries) {
-    if (length.add(entry) > input.budgetChars && current.length > 0) {
-      chunks.push(clipped(transcriptOf(current), input.budgetChars))
-      current = []
-      length = Conversation.transcriptLength({ summary: undefined, pruned: input.pruned })
-      length.add(entry)
+  const preface = Conversation.transcript(Conversation.toModelMessages({ entries: [], summary: input.first.summary, pruned: input.pruned }))
+  /** What the first request sends ahead of its entries: the summary, and the blank line under it. */
+  const head = () => (chunks.length === 0 && preface !== '' ? preface.length + blockGap.length : 0)
+  const textOf = (blocks: ReadonlyArray<string>) =>
+    chunks.length === 0 && preface !== '' ? `${preface}${blockGap}${blocks.join(blockGap)}` : blocks.join(blockGap)
+  let current: Array<string> = []
+  let joined = 0
+  for (const run of Conversation.summaryGroups(input.entries)) {
+    const block = labeledRun(run, input.pruned)
+    const grown = joined + (current.length === 0 ? 0 : blockGap.length) + block.length
+    if (head() + grown > input.budgetChars && current.length > 0) {
+      chunks.push(clipped(textOf(current), input.budgetChars))
+      current = [block]
+      joined = block.length
+      continue
     }
-    current.push(entry)
+    current.push(block)
+    joined = grown
   }
-  if (current.length > 0) chunks.push(clipped(transcriptOf(current), input.budgetChars))
+  if (current.length > 0) chunks.push(clipped(textOf(current), input.budgetChars))
   return chunks
 }
 
@@ -272,19 +315,24 @@ export const compactThread = (input: CompactInput) =>
       cache: input.cache,
     })
     const throughSeq = head.reduce((max, entry) => Math.max(max, entry.seq), 0)
+    // Only the working summary goes on: it is the part the prompt sends, and the notes never cost a prompt a token.
+    const { summary, notes } = partsOf(answer)
     const summarized = {
       ...history,
       entries: history.entries.filter(entry => entry.seq > throughSeq),
-      summary: { text: answer, throughSeq, skills },
+      summary: { text: summary, throughSeq, skills },
       pruned,
     }
     const marker: CompactionMarker = {
-      summary: answer,
+      summary,
       throughSeq,
       pruned: newlyPruned,
       kept: keep,
       tokensBefore,
       tokensAfter: estimate(Conversation.toModelMessages(summarized)),
     }
-    return yield* write(skills.length === 0 ? marker : { ...marker, skills })
+    // The notes a person reads at the marker. An answer with no separator, or with no heading of the three under it, gives
+    // none, and draws as it did.
+    const sections = notes === undefined ? [] : summarySectionsOf(notes, throughSeq)
+    return yield* write({ ...marker, ...(skills.length === 0 ? {} : { skills }), ...(sections.length === 0 ? {} : { sections }) })
   }).pipe(Effect.withSpan('context compact', { attributes: { threadId: input.threadId, agent: input.agent.id, force: input.force } }))

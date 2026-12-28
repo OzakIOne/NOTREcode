@@ -40,8 +40,8 @@
       "title": "What a model costs, how much it holds, and which one to pick",
       "summary": "models.list shows every known model with its provider, availability, price, vision support and context window; models.limits answers one id; models.recommend names the cheapest usable model for a setup, with the reason. An OpenAI-compatible provider lists its server's own GET /models chat models after a read (models.list { read: true }, which the composer's picker asks for once it has shown the kept lists), and the list kept in its source otherwise. The web composer's picker lists each model once under its provider, picks the paying account from chips that show what is left, and keeps the picked model, account and effort on the thread (Use for new threads makes it what threads with no pick start on); configured prices override the provider default, and the catalog fills what a provider leaves out.",
       "surfaces": ["web", "cli", "agent"],
-      "operations": ["models.list", "models.limits", "models.recommend"],
-      "settings": ["models.prices", "models.catalog"],
+      "operations": ["models.list", "models.limits", "models.recommend", "models.defaults.resolve"],
+      "settings": ["models.prices", "models.catalog", "models.defaults"],
       "proof": [
         {
           "kind": "unit",
@@ -62,6 +62,21 @@
           "kind": "unit",
           "file": "plugins/models/test/picker-rows.test.ts",
           "test": "lists each model once under its provider or CLI, with every account that can pay, and never offers agent profiles"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/models/test/models.test.ts",
+          "test": "explicit model groups share effort and cap only on listed routes, with independent provider overrides"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/models/artifacts/defaults-form-1280.png",
+          "phone": "plugins/models/artifacts/defaults-form-390.png"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/models/artifacts/defaults-picker-1280.png",
+          "phone": "plugins/models/artifacts/defaults-picker-390.png"
         },
         { "kind": "cli", "recording": "plugins/models/artifacts/models-providers.txt" },
         {

@@ -166,6 +166,7 @@ const InstructionsModel = Schema.Struct({
   /** The path being read, or `''` for the list. */
   reading: Schema.String,
   error: Schema.String,
+  received: Schema.Boolean,
   busy: Schema.Boolean,
 })
 
@@ -328,10 +329,11 @@ const readerView = InstructionsDef.fragment((h, row: Row) => {
 })
 
 export const InstructionsNoDeps = InstructionsDef.make({
-  init: $ => $.set({ project: null, workspaceRoot: '', documents: [], entries: null, reading: '', error: '', busy: false }).run(LoadInfo.make()),
+  init: $ =>
+    $.set({ received: false, project: null, workspaceRoot: '', documents: [], entries: null, reading: '', error: '', busy: false }).run(LoadInfo.make()),
   update: {
     Loaded: ($, { project, workspaceRoot, documents, entries }) =>
-      $.evolve({ project, workspaceRoot, documents, entries: entries ?? null, reading: '', busy: false, error: '' }),
+      $.evolve({ received: true, project, workspaceRoot, documents, entries: entries ?? null, reading: '', busy: false, error: '' }),
     ClickedReload: $ => $.evolve({ busy: true, error: '', reading: '' }).run(LoadInfo.make()),
     Opened: ($, { path }) => $.evolve({ reading: path }),
     Closed: $ => $.evolve({ reading: '' }),
@@ -352,9 +354,13 @@ export const InstructionsNoDeps = InstructionsDef.make({
         model.error === ''
           ? h.p.attr('id', 'instructions-error')
           : h.p.attrs({ id: 'instructions-error', role: 'alert' }).class(inlineError).children(model.error),
-        model.project === null
-          ? h.p.attr('data-instructions-empty', '').class(settingsNote).children('No project open: instruction files belong to a directory.')
-          : [],
+        !model.received
+          ? model.error === ''
+            ? PanelParts.loading(h, { label: 'Reading instructions', marker: 'data-instructions-loading' })
+            : []
+          : model.project === null
+            ? h.p.attr('data-instructions-empty', '').class(settingsNote).children('No project open: instruction files belong to a directory.')
+            : [],
         model.project === null
           ? []
           : h.div

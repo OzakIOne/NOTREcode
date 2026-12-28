@@ -361,6 +361,7 @@ const PoliciesModel = Schema.Struct({
   decision: Schema.NullOr(Decision),
   notice: Schema.String,
   error: Schema.String,
+  received: Schema.Boolean,
   busy: Schema.Boolean,
 })
 
@@ -573,6 +574,7 @@ const testerView = PoliciesDef.fragment((h, model: PoliciesModel) => {
 export const PoliciesNoDeps = PoliciesDef.make({
   init: $ =>
     $.set({
+      received: false,
       rules: [],
       operations: [],
       pickerOpen: false,
@@ -586,7 +588,7 @@ export const PoliciesNoDeps = PoliciesDef.make({
       busy: false,
     }).run(LoadPolicies.make(), LoadOperations.make()),
   update: {
-    Loaded: ($, { rules }) => $.evolve({ rules, busy: false, error: '' }),
+    Loaded: ($, { rules }) => $.evolve({ received: true, rules, busy: false, error: '' }),
     Failed: ($, { message }) => $.evolve({ busy: false, error: message }),
     OperationsLoaded: ($, { operations }) => $.evolve({ operations }),
     PickerToggled: ($, { open }) => $.evolve({ pickerOpen: open, query: open ? '' : $.model.query }),
@@ -625,21 +627,25 @@ export const PoliciesNoDeps = PoliciesDef.make({
         model.notice === ''
           ? []
           : h.p.attr('id', 'policies-notice').attr('data-policies-notice', '').attr('role', 'status').class(panelClasses.notice).children(model.notice),
-        model.rules.length === 0
-          ? // A failed read knows nothing about the list: the alert says why, and no empty state claims there is none.
-            model.error === ''
-            ? h.div.attr('data-policies-empty', '').children(
-                PanelParts.empty(h, {
-                  icon: panelIcons.check,
-                  title: 'No policy yet',
-                  text: 'Nothing is denied. The command palette’s “Policies: Save” adds one; from a terminal, notre policies save does the same.',
-                }),
-              )
+        !model.received
+          ? model.error === ''
+            ? PanelParts.loading(h, { label: 'Reading policies', marker: 'data-policies-loading' })
             : []
-          : h.ul
-              .attr('data-policies-list', '')
-              .class(panelClasses.list)
-              .children(...model.rules.map(rule => rowView(h, model, rule))),
+          : model.rules.length === 0
+            ? // A failed read knows nothing about the list: the alert says why, and no empty state claims there is none.
+              model.error === ''
+              ? h.div.attr('data-policies-empty', '').children(
+                  PanelParts.empty(h, {
+                    icon: panelIcons.check,
+                    title: 'No policy yet',
+                    text: 'Nothing is denied. The command palette’s “Policies: Save” adds one; from a terminal, notre policies save does the same.',
+                  }),
+                )
+              : []
+            : h.ul
+                .attr('data-policies-list', '')
+                .class(panelClasses.list)
+                .children(...model.rules.map(rule => rowView(h, model, rule))),
         testerView(h, model),
       ),
 })

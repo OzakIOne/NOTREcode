@@ -76,5 +76,4 @@ falls back to the system font.
 
 ## Tests
 
-`pnpm exec vitest run plugins/whiteboard/test/whiteboard.test.ts`: scope and listing, stale revision, drawing and
-bindings, unknown and duplicate ids, SVG/PNG export, soft delete and restore, size limit, restart, tool schemas.
+`pnpm exec vitest run plugins/whiteboard/test/whiteboard.test.ts`

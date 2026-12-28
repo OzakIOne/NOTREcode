@@ -1,5 +1,5 @@
 import { agentRun } from '@notrecode/agent-loop/contracts'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { Participants, CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { type UsageCorrection, usageReport } from '@notrecode/runtime-contracts/usage'
 import { DecisionAdvice } from '@notrecode/runtime-contracts/decision-advice'
@@ -259,6 +259,7 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
       if (answered !== undefined) return answered
       const kernel = yield* Kernel
       const answer = yield* DecisionAdvice.ask(kernel, {
+        caller: 'backlog/readiness',
         question: 'Is this backlog item specified enough to start?',
         criteria:
           'A pass needs a concrete outcome and a way to tell it is done: acceptance criteria, a reproduction, or a linked spec the attempt can read. A title with no described outcome is underspecified.',
@@ -650,6 +651,7 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
     Effect.gen(function* () {
       const kernel = yield* Kernel
       const answer = yield* DecisionAdvice.ask(kernel, {
+        caller: 'backlog/capture',
         question: 'Is this backlog capture actionable work (not a note, an idea or a question to discuss)?',
         criteria: 'A pass is a concrete change someone could start: a fix, a feature, a chore with a describable outcome.',
         evidence: `Title: ${item.title}\nBody: ${item.body === '' ? '(empty)' : item.body.slice(0, 2_000)}\nTags: ${item.tags.length === 0 ? '(none)' : item.tags.join(', ')}`,
@@ -1586,7 +1588,7 @@ export const makeBacklog = Effect.fn('backlog make')(function* (options: Backlog
       )
       const input =
         item === undefined ? { source: 'thread', thread: threadId } : { source: 'thread', thread: threadId, description: `b:${item.id} ${item.title}` }
-      const result = yield* Effect.result(kernel.invokeEncoded('landing.enqueue', input))
+      const result = yield* Effect.result(Participants.asPartOf('backlog')(kernel.invokeEncoded('landing.enqueue', input)))
 
       if (result._tag === 'Failure') {
         const inner = result.failure._tag === 'OperationFailed' ? Option.getOrUndefined(decodeInnerFailure(result.failure.error)) : undefined

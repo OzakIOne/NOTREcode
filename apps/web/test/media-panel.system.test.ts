@@ -116,7 +116,7 @@ describe('web: the Media panel', () => {
           // The thread's workspace: the dev server serves it, so fs.readImage reads the image a message names inside it.
           const project = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-media-project-' })
           yield* fs.makeDirectory(path.join(project, 'shots'), { recursive: true })
-          const { open, pageErrors, home } = yield* openSession('[]', { devArgs: ['--project', project] })
+          const { open, pageErrors, home, invoke } = yield* openSession('[]', { devArgs: ['--project', project] })
           yield* fs.writeFile(
             path.join(project, 'shots', 'later-phone.png'),
             Uint8Array.from(atob(picture), char => char.charCodeAt(0)),
@@ -134,6 +134,7 @@ describe('web: the Media panel', () => {
             const page = yield* open(viewport)
             yield* openAllMedia(page)
             yield* Effect.promise(() => page.locator('[data-media-tile]').first().waitFor({ timeout: 15_000 }))
+            yield* Effect.promise(() => page.locator('[data-media-tile]').nth(1).waitFor())
             assert.strictEqual(yield* count(page, '[data-media-tile]'), 2, 'the pair is one tile, the named image another')
             assert.strictEqual(yield* count(page, '[data-media-pair]'), 1)
             assert.strictEqual(yield* count(page, '[data-media-panel][data-media-scope=""]'), 1, 'over every thread, not the focused one')
@@ -154,22 +155,51 @@ describe('web: the Media panel', () => {
               yield* Effect.promise(() => page.locator('[data-media-title]').innerText()),
               'Before and after · header-before.png → header-after.png',
             )
-            assert.match(yield* Effect.promise(() => page.locator('[data-media-facts]').innerText()), /^1 of 2 · #1 · You · /u)
+            assert.match(yield* Effect.promise(() => page.locator('[data-media-facts]').innerText()), /^2 of 2 · (?:#1 · )?You · /u)
             yield* shot(page, `media-${viewport.name}-02-viewer.png`)
 
-            yield* pressKey(page, 'ArrowRight')
+            yield* pressKey(page, 'ArrowLeft')
             yield* Effect.promise(() => page.locator('[data-media-viewer] [data-media-full]').first().waitFor({ timeout: 5_000 }))
             yield* Effect.promise(() => page.locator('[data-media-jump]').click())
             yield* Effect.promise(() => page.locator(`[data-message-id="${seeded.named}"]`).first().waitFor({ state: 'visible', timeout: 15_000 }))
             yield* shot(page, `media-${viewport.name}-03-jumped.png`)
             yield* Effect.promise(() => page.locator('#thread-menu').click())
             yield* Effect.promise(() => page.locator('[data-tab-menu-item]', { hasText: 'Media…' }).first().click())
-            yield* Effect.promise(() => page.getByRole('button', { name: "In this thread's folder" }).click())
+            yield* Effect.promise(() => page.getByRole('button', { name: 'Folder', exact: true }).click())
             yield* Effect.promise(() => page.locator('button[data-tip=".tmp/preview.png"] img').waitFor({ state: 'visible' }))
             yield* seeAttached(page, 'button[data-tip=".tmp/report.html"]')
             yield* shot(page, `media-${viewport.name}-04-folder.png`)
             yield* Effect.promise(() => page.close())
           }
+          // A single busy message crosses the first page. Its first two pictures have disappeared.
+          const names = Array.from({ length: 96 }, (_, index) => `shots/image-${index}.png`)
+          const bytes = Uint8Array.from(atob(picture), char => char.charCodeAt(0))
+          for (const name of names.slice(2)) yield* fs.writeFile(path.join(project, name), bytes)
+          yield* invoke('messages.send', { thread: seeded.thread, parts: [{ _tag: 'Text', text: names.map(name => '`' + name + '`').join(' ') }] })
+          const page = yield* open({ name: 'scroll', width: 390, height: 844, touch: true })
+          yield* Effect.promise(() => page.goto(`${page.url().split('?')[0] ?? ''}?thread=${encodeURIComponent(seeded.thread)}`))
+          yield* Effect.promise(() => page.locator('#thread-menu').click())
+          yield* Effect.promise(() => page.locator('[data-tab-menu-item]', { hasText: 'Media…' }).first().click())
+          yield* Effect.promise(() => page.locator('[data-media-tile][aria-label*="image-2.png"]').waitFor())
+          const end = page.locator('[data-media-end]')
+          yield* Effect.promise(() => end.waitFor({ state: 'attached' }))
+          assert.strictEqual(yield* count(page, '[data-media-unreadable]'), 0)
+          const toggle = page.locator('[data-media-filter]')
+          yield* Effect.promise(() => toggle.click())
+          yield* Effect.promise(() => page.locator('[data-media-gone]').click())
+          const missing = page.locator('[data-media-unreadable]')
+          yield* Effect.promise(() => missing.nth(1).waitFor())
+          const clear = page.locator('[data-media-clear]')
+          if (!(yield* Effect.promise(() => clear.isVisible()))) yield* Effect.promise(() => toggle.click())
+          yield* Effect.promise(() => clear.click())
+          yield* Effect.promise(() => missing.first().waitFor({ state: 'detached' }))
+          yield* Effect.promise(() => page.locator('[data-media-undo]').click())
+          yield* Effect.promise(() => missing.nth(1).waitFor())
+          const initial = yield* count(page, '[data-media-tile]')
+          assert.isBelow(initial, names.length)
+          yield* Effect.promise(() => end.scrollIntoViewIfNeeded())
+          yield* Effect.promise(() => page.locator('[data-media-tile]').nth(initial).waitFor({ state: 'attached' }))
+          yield* Effect.promise(() => page.close())
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
         }).pipe(Effect.scoped),
       // Justified: one dev process, Chromium, three CLI calls on a cold home, and two viewports.

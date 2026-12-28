@@ -63,8 +63,8 @@ const probing = Effect.fnUntraced(function* (duringFirst: Effect.Effect<unknown>
 
   const probe = defineOperation({
     id: 'fixture.probe',
-    kind: 'mutation',
-    description: 'Probes who the call is for. Runs only when the user asked.',
+    kind: 'query',
+    description: 'Probes who the call is for.',
     input: Schema.Struct({}),
     output: Schema.Struct({ ok: Schema.Boolean }),
   })

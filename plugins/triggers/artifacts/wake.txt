@@ -3,71 +3,97 @@ $ notre threads new 'deploy watch'
 <thread>
 deploy watch
 
+$ notre config set agent-loop.modelRoute {"model":"scripted/default","account":null,"effort":null} --thread <thread>
+agent-loop.modelRoute = {"model":"scripted/default","account":null,"effort":null}  [thread: <tmp>/home/data/config/threads/<thread>.json]
+Set for this thread only; elsewhere null from default applies.
+Applies to this thread from its next call.
+
 $ notre wake <thread> on timer 30m --message 'Check the deploy.'
-<trigger-1>	on	timer	after 30 minutes	0 fires	wake <thread> on timer 30m
-wake <thread> on timer 30m: after 30 minutes (once) → wakes <thread>
-fires while `notre serve` (or `notre triggers run`) runs; see why with `notre triggers history <trigger-1>`
+✓ created trigger <trigger-1>
+source timer · after 30 minutes (once)
+wakes  <thread>
+runs   while `notre serve` (or `notre triggers run`) is up
+next   notre triggers history <trigger-1>
 
 $ notre wake <thread> on pr astahmer/notrecode#12 --event merged
-<trigger-2>	on	github.pr	PR astahmer/notrecode#12 merged	0 fires	wake <thread> on pr astahmer/notrecode#12 (merged)
-wake <thread> on pr astahmer/notrecode#12 (merged): PR astahmer/notrecode#12 merged (once) → wakes <thread>
-fires while `notre serve` (or `notre triggers run`) runs; see why with `notre triggers history <trigger-2>`
+✓ created trigger <trigger-2>
+source github.pr · PR astahmer/notrecode#12 merged (once)
+wakes  <thread>
+runs   while `notre serve` (or `notre triggers run`) is up
+next   notre triggers history <trigger-2>
 
 $ notre wake <thread> on script ./check.sh
-<trigger-3>	on	script	script ./check.sh	0 fires	wake <thread> on script ./check.sh
-wake <thread> on script ./check.sh: script ./check.sh → wakes <thread>
-fires while `notre serve` (or `notre triggers run`) runs; see why with `notre triggers history <trigger-3>`
+✓ created trigger <trigger-3>
+source script · script ./check.sh
+wakes  <thread>
+runs   while `notre serve` (or `notre triggers run`) is up
+next   notre triggers history <trigger-3>
 
 $ notre wake <thread> on webhook github --secret secret:GH_HOOK --event pull_request.closed
-<trigger-4>	on	webhook	webhook github pull_request.closed at /hooks/<id>	0 fires	wake <thread> on webhook github (pull_request.closed)
-wake <thread> on webhook github (pull_request.closed): webhook github pull_request.closed at /hooks/<id> → wakes <thread>
-deliveries: POST <notre serve address>/hooks/<trigger-4>
-fires while `notre serve` (or `notre triggers run`) runs; see why with `notre triggers history <trigger-4>`
+✓ created trigger <trigger-4>
+source     webhook · webhook github pull_request.closed at /hooks/<id>
+wakes      <thread>
+deliveries POST <notre serve address>/hooks/<trigger-4>
+runs       while `notre serve` (or `notre triggers run`) is up
+next       notre triggers history <trigger-4>
 
 $ notre wake <thread> on pr notrecode#12
 error: cannot read "notrecode#12" as owner/repo#number
 hint: Use e.g. astahmer/notrecode#12.
 
 $ notre triggers list
-<trigger-4>	on	webhook	webhook github pull_request.closed at /hooks/<id>	0 fires	wake <thread> on webhook github (pull_request.closed)
-<trigger-3>	on	script	script ./check.sh	0 fires	wake <thread> on script ./check.sh
-<trigger-2>	on	github.pr	PR astahmer/notrecode#12 merged	0 fires	wake <thread> on pr astahmer/notrecode#12 (merged)
-<trigger-1>	on	timer	after 30 minutes	0 fires	wake <thread> on timer 30m
+ID            STATE  SOURCE     FIRES  WHAT FIRES IT
+<trigger-4>  on     webhook    0      webhook github pull_request.closed at /h…
+<trigger-3>  on     script     0      script ./check.sh
+<trigger-2>  on     github.pr  0      PR astahmer/notrecode#12 merged
+<trigger-1>  on     timer      0      after 30 minutes
 
 $ notre triggers fire <trigger-1> --dry-run
-<time>	dryRun	<trigger-1>	would fire on timer: test fire
+dryRun · <trigger-1> · would fire on timer: test fire
 
 $ notre triggers fire <trigger-1> --summary 'manual check'
-<time>	fired	<trigger-1>	timer: manual check
+fired · <trigger-1> · timer: manual check
 
 $ notre wake <thread> on timer 200ms --message 'Second look.'
-<trigger-5>	on	timer	after 200 ms	0 fires	wake <thread> on timer 200ms
-wake <thread> on timer 200ms: after 200 ms (once) → wakes <thread>
-fires while `notre serve` (or `notre triggers run`) runs; see why with `notre triggers history <trigger-5>`
+✓ created trigger <trigger-5>
+source timer · after 200 ms (once)
+wakes  <thread>
+runs   while `notre serve` (or `notre triggers run`) is up
+next   notre triggers history <trigger-5>
 
 $ notre triggers run   # Ctrl-C after the first fire
-<time>	fired	<trigger-5>	timer: 200 ms elapsed
+✓ fired <trigger-5> · timer: 200 ms elapsed
 
 $ notre triggers history
-<time>	fired	<trigger-5>	timer: 200 ms elapsed
-<time>	fired	<trigger-1>	timer: manual check
-<time>	dryRun	<trigger-1>	would fire on timer: test fire
+FIRED                     OUTCOME  TRIGGER       WHY
+<time>  fired    <trigger-5>  timer: 200 ms elapsed
+<time>  fired    <trigger-1>  timer: manual check
+<time>  dryRun   <trigger-1>  would fire on timer: test fire
 
 $ notre threads messages <thread>
 1	automation:trigger:<trigger-1>	Check the deploy. [trigger.fire]
-2	agent:agent:default	[agent.step] On it: the deploy check is green.
-3	automation:trigger:<trigger-5>	Second look. [trigger.fire]
+2	automation:trigger:<trigger-5>	Second look.
+
+Scheduled run date: <time> [trigger.fire]
+3	agent:default	On it: the deploy check is green. [Answered on my-machine · scripted/default]
 
 $ notre triggers sources
-cron	A cron schedule. After downtime only the latest missed occurrence fires.
-event	An event on events.watch: MCP server notifications (source mcp:<server>) or anything a plugin publishes with events.publish.
-github.pr	A GitHub pull request changed, polled with `gh pr view`: merged, closed, reopened, review, checks (settled), comment, push.
-operation	An operation call finished (succeeded or failed), e.g. fs.write, workspaces.integrate. Observed only while a trigger watches it.
-poll	Runs a command or an operation on an interval and fires when its output (or the `select`ed part) changes.
-process	A managed process (processes.start) exited, or printed a line matching `match`.
-run	A run reached a state (completed, failed, cancelled, waiting, waitingApproval): one run, a list (each or all done), or any run of a kind or thread.
-script	A custom long-running command: every stdout line is an event (a JSON line keeps its fields; `key`/`id` dedups, `summary` describes).
-tests	tests.run finished (the fleet test runner): any outcome, succeeded (passed) or failed.
-thread	A message was posted in a thread (by default by a human or as agent mail), optionally matching text or an @mention.
-timer	A durable timer: once after a delay, once at an instant, or every interval. Survives restarts (the next due instant is computed from the trigger).
-webhook	An HTTP delivery to POST /hooks/<trigger id> on the server profile, verified with an HMAC secret (GitHub, Linear or generic preset).
+SOURCE          WHAT FIRES IT
+webhook         An HTTP delivery to POST /hooks/<trigger id> on the server prof…
+vcs.ref         A jj revision or git ref moved in the local checkout (it does n…
+timer           A durable timer: once after a delay, once at an instant, or eve…
+thread          A message was posted in a thread (by default by a human or as a…
+tests           tests.run finished (the fleet test runner): any outcome, succee…
+script          A custom long-running command: every stdout line is an event (a…
+run             A run reached a state (completed, failed, cancelled, waiting, w…
+process         A managed process (processes.start) exited, or printed a line m…
+poll            Runs a command or an operation on an interval and fires when it…
+plugin          A plugin lifecycle outcome (plugins.outcomes): Reloaded (a new …
+operation       An operation call finished (succeeded or failed), e.g. fs.write…
+landing         A fleet bookmark was pushed, refused or cancelled, or its chang…
+guard           A stored guard flipped between met and unmet, after two agreein…
+github.pr       A GitHub pull request changed, read with `gh pr view` every min…
+event           An event on events.watch: MCP server notifications (source mcp:…
+cron            A cron schedule. After downtime only the latest missed occurren…
+goal.turns      Internal to the goals plugin: the agent turns of a goal’s threa…
+accounts.quota  An AI account crossed a quota line: low (remaining below belowP…

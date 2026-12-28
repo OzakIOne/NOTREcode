@@ -103,3 +103,33 @@ describe('the fold of a strip above the composer', () => {
     assert.isTrue(StripFold.mount('subagents', [at('t400')]))
   })
 })
+
+describe('the fold of one group inside a list', () => {
+  it('starts every group the way its list says, and keeps a press over a reload, for its group and thread only', () => {
+    for (const reload of [true, false]) {
+      if (reload) StripFold.forgetPage()
+      assert.isTrue(StripFold.mountGroup('workstream', [at('t1')], 'in-progress', true))
+      assert.isFalse(StripFold.mountGroup('workstream', [at('t1')], 'built', false))
+      assert.isFalse(StripFold.mountGroup('workstream', [at('t1')], 'landed', false))
+    }
+    StripFold.pressGroup('workstream', [at('t1')], 'built', true)
+    assert.isTrue(StripFold.mountGroup('workstream', [at('t1')], 'built', false))
+    assert.isFalse(StripFold.mountGroup('workstream', [at('t2')], 'built', false))
+    assert.isFalse(StripFold.mountGroup('workstream', [at('t1')], 'landed', false))
+    // Another list on the same thread keeps its own groups.
+    assert.isFalse(StripFold.mountGroup('subagents', [at('t1')], 'built', false))
+    assert.isTrue(StripFold.mountGroup('subagents', [at('t1')], 'failed', true))
+    StripFold.forgetPage()
+    assert.isTrue(StripFold.mountGroup('workstream', [at('t1')], 'built', false))
+  })
+
+  it('keeps two tabs on one thread apart once both drew the group, after a reload too', () => {
+    StripFold.pressGroup('workstream', [at('t1')], 'built', true)
+    StripFold.mountGroup('workstream', [at('t1', 'p2')], 'built', false)
+    StripFold.pressGroup('workstream', [at('t1')], 'built', false)
+    assert.isTrue(StripFold.mountGroup('workstream', [at('t1', 'p2')], 'built', false))
+    StripFold.forgetPage()
+    assert.isFalse(StripFold.mountGroup('workstream', [at('t1')], 'built', true))
+    assert.isTrue(StripFold.mountGroup('workstream', [at('t1', 'p2')], 'built', false))
+  })
+})

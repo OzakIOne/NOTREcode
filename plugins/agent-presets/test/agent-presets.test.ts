@@ -7,7 +7,6 @@ import {
   agentPresetsList,
   agentPresetsEnable,
   agentPresetsRemove,
-  agentPresetsResolve,
   agentPresetsSet,
   agentPresetsShow,
   agentPresetsUpdate,
@@ -17,6 +16,7 @@ import {
   operations,
   PresetPolicy,
 } from '@notrecode/agent-presets'
+import { agentPresetsResolve } from '@notrecode/runtime-contracts/tool-policy'
 import { agentPresetsReach } from '@notrecode/agent-presets/contracts'
 import { toolsList } from '@notrecode/runtime-contracts/exposure'
 import { withInvocation } from '@notrecode/kernel/invocation'
@@ -769,6 +769,7 @@ describe('disabled presets', () => {
               file: null,
               shadows: [],
               active: 'disabled',
+              rulesOutsideCli: false,
             })
             // A disabled preset is not a choice: a thread that already runs it fails closed.
             const threadId = yield* startThread('hi')

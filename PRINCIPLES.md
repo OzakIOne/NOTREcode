@@ -108,6 +108,7 @@ first label ships; `tooling/tree-rules/test/tree-rules.test.ts` fails on any wor
 | ------------------------------------------------------- | ------------------ | --------------------------------------------- |
 | One agent's line of work: its messages, runs and folder | thread             | `conversation`, `conversations`               |
 | What a thread said, in order                            | messages           | `conversation`                                |
+| The notes a compaction writes: Topics, Decisions, Follow-ups | summary | — |
 | What a thread changed in its workspace, file by file    | changes            | `diffs`, `change set`, `change sets`          |
 | A run held for a person to accept or send back          | review             | changes (that is what a review looks at)      |
 | Pictures of a visible change a person judges by eye     | visual review      | review alone (that is a held run)             |

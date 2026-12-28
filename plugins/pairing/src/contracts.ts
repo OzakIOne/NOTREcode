@@ -201,6 +201,7 @@ export const pairingMethods = defineOperation({
 export const pairingOffer = defineOperation({
   id: 'pairing.offer',
   kind: 'mutation',
+  asksAs: 'offers to pair a device',
   exposure: ['admin'],
   description:
     'Mints a pairing offer on this installation with the named method: what to show, how long it lives, which carriers a joiner may race, and what the device will be granted. Runs only when the user asked: the offer lets someone else in.',
@@ -222,6 +223,7 @@ export const pairingOffer = defineOperation({
 export const pairingAccept = defineOperation({
   id: 'pairing.accept',
   kind: 'mutation',
+  asksAs: 'pairs with another installation',
   exposure: ['admin'],
   description:
     'Joins an offer minted elsewhere: hands the method its value (a link, a code, a blob), presents the caller name, runs the handshake and returns the installation, the device, the code both sides compare and the chosen path. Runs only when the user asked: it makes this installation a device of another.',
@@ -254,6 +256,7 @@ export const pairingRequests = defineOperation({
 export const pairingDecide = defineOperation({
   id: 'pairing.decide',
   kind: 'mutation',
+  asksAs: 'answers a pairing request',
   exposure: ['admin'],
   approval: true,
   description:

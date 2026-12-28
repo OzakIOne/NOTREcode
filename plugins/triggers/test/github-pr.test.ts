@@ -49,9 +49,17 @@ const fakeGh = (views: ReadonlyArray<ReturnType<typeof view>>) =>
     const script = path.join(dir, 'gh')
     yield* fs.writeFileString(
       script,
-      ['#!/bin/sh', `count=$(cat "${dir}/count")`, 'next=$((count + 1))', `printf '%s' "$next" > "${dir}/count"`, `cat "${dir}/view-$next.json"`, ''].join(
-        '\n',
-      ),
+      [
+        '#!/bin/sh',
+        'case "$1 $2" in',
+        '  "event listen") exit 1 ;;',
+        'esac',
+        `count=$(cat "${dir}/count")`,
+        'next=$((count + 1))',
+        `printf '%s' "$next" > "${dir}/count"`,
+        `cat "${dir}/view-$next.json"`,
+        '',
+      ].join('\n'),
     )
     yield* fs.chmod(script, 0o755)
 
@@ -125,6 +133,47 @@ describe('github.pr checks per head', () => {
       [
         view('a1', [completed('SUCCESS')]),
         view('b2', [{ status: 'IN_PROGRESS' }, legacy('PENDING')]),
+        view('b2', [completed('SUCCESS')]),
+        merged('b2', [completed('SUCCESS')]),
+      ],
+    ),
+  )
+
+  it.live('a new head with no checks yet fires push, not checks none, and its checks fire once they settle', () =>
+    withSource(
+      (gh, kernel) =>
+        Effect.map(collect(kernel, config(gh)), events =>
+          assert.deepStrictEqual(
+            keys(events),
+            ['pr:acme/app#12:push:b2', 'pr:acme/app#12:checks:b2:passing'],
+            'a head with no checks is not a settled check result: none fires nothing, and a wait for checks wakes once a check has run',
+          ),
+        ),
+      [
+        view('a1', [completed('SUCCESS')]),
+        view('b2', []),
+        view('b2', [{ status: 'IN_PROGRESS' }]),
+        view('b2', [completed('SUCCESS')]),
+        merged('b2', [completed('SUCCESS')]),
+      ],
+    ),
+  )
+
+  it.live('a head with no checks that gets one finished check fires checks once, however many equal looks follow', () =>
+    withSource(
+      (gh, kernel) =>
+        Effect.map(collect(kernel, config(gh)), events =>
+          assert.deepStrictEqual(
+            keys(events),
+            ['pr:acme/app#12:push:b2', 'pr:acme/app#12:checks:b2:passing'],
+            'one settled result gives exactly one checks event',
+          ),
+        ),
+      [
+        view('a1', [completed('SUCCESS')]),
+        view('b2', []),
+        view('b2', [completed('SUCCESS')]),
+        view('b2', [completed('SUCCESS')]),
         view('b2', [completed('SUCCESS')]),
         merged('b2', [completed('SUCCESS')]),
       ],

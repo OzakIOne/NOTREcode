@@ -1,6 +1,7 @@
 import { SlotPlace } from '@notrecode/runs/slot-place'
 import { usedYes } from '@notrecode/runtime-contracts/used-yes'
 import { cutOffLine, cutOffPartKind, type Message as ThreadMessage, MessageAnchor, messageAnchorKind, type MessagePart } from '../follow-contracts.ts'
+import { CompactedSummary, compactedSummaryPartKind, SummarySections } from '../compacted-summary-contracts.ts'
 import { Interrupts, interruptPartKind } from '../interrupts.ts'
 import { ModelChanges, modelChangePartKind } from '../model-changes.ts'
 import { Quote, Quotes } from '../quotes.ts'
@@ -201,6 +202,14 @@ export const TimelineItem = Schema.Union([
   /** `receipt`: the line under a thread's first answer naming the machine, account and model that handled it. */
   Schema.TaggedStruct('Notice', { key: Schema.String, text: Schema.String, receipt: Schema.optionalKey(Schema.Boolean) }),
   /**
+   * The thread's summary, as the model wrote it when it compacted the prompt: the meeting notes read where the messages
+   * they stand for were left out (`plans/work/thread-notes-layout.md`) — Topics, Decisions, Follow-ups, one line per
+   * point, and a point that names the message it came from opens it. `closed`: the reader folded the notes away; the
+   * notes longer than a row start folded, so their row says what they hold. A marker whose answer named no section is a
+   * `Notice`, as it always was.
+   */
+  Schema.TaggedStruct('Summary', { key: Schema.String, sections: SummarySections, closed: Schema.Boolean }),
+  /**
    * After the last item of a finished agent turn: where plugins draw the turn's summary (`timeline.turn.footer`).
    * `latest`: nothing follows it, no message and no running turn, so it ends the thread (dshfiles' newest-turn offers).
    */
@@ -266,6 +275,16 @@ export const TimelineItem = Schema.Union([
 ])
 export type Item = typeof TimelineItem.Type
 
+/**
+ * Above this many points a compaction's notes start folded: ten of them, open, push a phone's conversation off its screen,
+ * and the row they fold under keeps their counts (`plans/work/thread-notes-layout.md`). Fewer read open, because a person
+ * who opened a compacted thread is there to read the notes.
+ */
+const notesFoldAt = 6
+
+/** Whether a compaction's notes start folded: longer than `notesFoldAt` points, and the row is all that shows. */
+const startsFolded = (sections: SummarySections): boolean => sections.reduce((all, section) => all + section.points.length, 0) > notesFoldAt
+
 interface LiveStep {
   readonly runId: string
   readonly step: number
@@ -283,6 +302,8 @@ export interface TimelineInput {
   readonly toolStatus: Readonly<Record<string, 'running' | 'approval' | 'done' | 'failed'>>
   /** The local participant: their messages carry no name. */
   readonly me: string
+  /** The id this person's own messages carry in a thread on a paired machine; absent on a thread of this server. */
+  readonly meThere?: string | undefined
   /** The default agent's participant id: its messages carry no name either. */
   readonly defaultAuthor: string
   readonly busy: boolean
@@ -377,7 +398,6 @@ const echoesSend = (
 
 /** The loop stamps each step's message with `{ runId, step }` under this extension kind. */
 const stepKind = 'agent.step'
-const compactionKind = 'agent.compaction'
 const reasoningKind = 'agent.reasoning'
 const ReasoningData = Schema.Struct({ text: Schema.String })
 const decodeReasoning = Schema.decodeUnknownOption(ReasoningData)
@@ -637,13 +657,14 @@ const postedRows = (input: PostedInput) => {
     const runId = stamp?.runId ?? ''
     if (runId !== turn) endTurn()
     turn = runId
-    const named = isHuman ? message.author.id !== input.me : message.author.id !== input.defaultAuthor
+    const mine = message.author.id === input.me || message.author.id === input.meThere
+    const named = isHuman ? !mine : message.author.id !== input.defaultAuthor
     const principal = principalNameOf(message, input.me, input.names)
     let author: string | undefined = named ? nameOf(message.author.id, input.names) : undefined
     let authorName: AuthorName | undefined = named ? input.names?.get(message.author.id) : undefined
     if (author !== undefined && principal !== undefined) author = `${author} for ${principal}`
     if (isHuman) lastHumanAt = message.at
-    if (!since && seenThrough > 0 && message.seq > seenThrough && message.author.id !== input.me) {
+    if (!since && seenThrough > 0 && message.seq > seenThrough && !mine) {
       since = true
       items.push({ _tag: 'Since', key: 'since', at: message.at, seq: seenThrough })
     }
@@ -746,7 +767,22 @@ const postedRows = (input: PostedInput) => {
             open: expanded.has(`trigger:${key}`),
           })
       }
-      if (part._tag === 'Extension' && part.kind === compactionKind) items.push({ _tag: 'Notice', key, text: 'Context compacted' })
+      if (part._tag === 'Extension' && part.kind === compactedSummaryPartKind) {
+        const sections = CompactedSummary.sectionsOf(part.data)
+        // A marker written before sections, or one whose answer named none, says what it always said: one line.
+        items.push(
+          sections === undefined
+            ? { _tag: 'Notice', key, text: 'Context compacted' }
+            : {
+                _tag: 'Summary',
+                key,
+                sections: sections.filter(section => section.points.length > 0),
+                // Notes longer than a row start folded, the row keeping their counts: ten points push a phone's conversation
+                // off its screen. `expanded` holds what the reader toggled, so a folded default reads inverted.
+                closed: expanded.has(key) !== startsFolded(sections),
+              },
+        )
+      }
       if (part._tag === 'Extension' && part.kind === modelChangePartKind) {
         const change = ModelChanges.decode(part.data)
         const first = change === undefined ? undefined : ModelChanges.receipt(change)

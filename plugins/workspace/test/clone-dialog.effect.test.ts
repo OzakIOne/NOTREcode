@@ -1,7 +1,7 @@
 import { Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { Clone, CloneDialogEvents, CloneDialogMessage, CloneDialogNoDeps } from '../src/ui/clone-dialog.ts'
+import { cloneFailure, Clone, LookInFolder, CloneDialogEvents, CloneDialogMessage, CloneDialogNoDeps } from '../src/ui/clone-dialog.ts'
 
 /**
  * Clone a repository… as data (`ui/clone-dialog.ts`): the folder follows the repository until the person edits it, Clone
@@ -75,3 +75,20 @@ describe('Clone a repository…', () => {
     }),
   )
 })
+
+it.effect('a lost reply leaves the result unknown without retrying', () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(CloneDialogNoDeps, { id: 'clone', anchor: 'folder', host: 'box', source: 'a/app', parent: '~/dev', destination: '' })
+    s.send(CloneDialogMessage.PressedClone())
+      .resolve(Clone, cloneFailure({ _tag: 'Disconnected', message: 'socket closed' }))
+      .expectNone()
+    assert.include(s.model.error, 'whether the clone finished')
+    s.send(CloneDialogMessage.PressedClone()).expectNone()
+    s.send(CloneDialogMessage.LookInFolder())
+      .expectExact(LookInFolder.make({ host: 'box', destination: '~/dev/app' }))
+      .resolve(LookInFolder, CloneDialogMessage.Looked({ destination: '~/dev/app', words: 'Folder exists.' }))
+      .expectNone()
+    assert.include(s.model.error, 'Folder exists.')
+    assert.strictEqual(s.model.cloning, '')
+  }),
+)

@@ -96,7 +96,7 @@ export const expandWake = (input: WakeInput, threadId: string): Expanded => {
           Template.present({
             repo: parsed[1] ?? '',
             number: Number(parsed[2]),
-            every: input.every ?? '1m',
+            every: input.every,
             events: input.event === undefined ? undefined : input.event.split(','),
           }),
           input.event === undefined ? undefined : input.event.split(',').every(name => name === 'merged' || name === 'closed'),

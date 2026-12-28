@@ -11,7 +11,8 @@ import { layerEnvSecrets } from '@notrecode/runtime'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { threadsPlugin } from '@notrecode/threads'
 import { human } from '@notrecode/kernel-test/invocation'
-import { ConfigProvider, Effect, FileSystem, Layer, Path, Queue, Ref, Schema, Stream } from 'effect'
+import { ConfigProvider, Context, Effect, FileSystem, Layer, Path, Queue, Ref, Schema, Stream } from 'effect'
+import { ChildProcessSpawner } from 'effect/process'
 import { type Fire, triggersPlugin, type TriggersOptions, triggersRun } from '../src/index.ts'
 
 const fixtureRecord = defineOperation({
@@ -90,6 +91,8 @@ export const boot = (options: {
   readonly calls: Ref.Ref<ReadonlyArray<Recorded>>
   readonly triggers?: TriggersOptions
   readonly plugins?: ReadonlyArray<Plugin>
+  /** Answers the processes the kernel's sources start (a test's stand-in for `gh`); the real spawner when absent. */
+  readonly spawner?: ChildProcessSpawner.ChildProcessSpawner['Service']
 }) =>
   Effect.flatMap(
     Layer.build(
@@ -107,7 +110,9 @@ export const boot = (options: {
         triggersPlugin({ resolveSecret, reconcileInterval: '50 millis', restartDelay: '50 millis', ...options.triggers }),
         fixturePlugin(options.calls),
         ...(options.plugins ?? []),
-      ]).pipe(Effect.provideContext(services)),
+      ]).pipe(
+        Effect.provideContext(options.spawner === undefined ? services : Context.add(services, ChildProcessSpawner.ChildProcessSpawner, options.spawner)),
+      ),
   )
 
 /** Runs the supervisor (`triggers.run`) in the background and hands out its fires one by one. */

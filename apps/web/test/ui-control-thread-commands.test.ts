@@ -4,7 +4,7 @@ import { Effect } from 'effect'
 import { type ShellModel, ShellMessage } from '../src/web/shell/shell-model.ts'
 import { showThread, ThreadPanelMessage, ThreadPanelPart } from '@notrecode/threads/web/thread-panel-part'
 import { pageActions } from '../src/web/shell-actions.ts'
-import { ThreadViewMessage } from '@notrecode/threads/web/thread-view-part'
+import { ThreadViewMessage, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 import { WebCommands } from '../src/web/ui-control/commands.ts'
 import { makeWebUiController } from '../src/web/ui-control/controller.ts'
 import { WebItems, webPlaceOf, webUiSnapshot } from '../src/web/ui-control/snapshot.ts'
@@ -74,6 +74,9 @@ const driver = (start: ShellModel) =>
 
     return { controller, model: () => model }
   })
+
+// The find bar's code loads on its first open; the driver below applies Messages and runs no Command, so it is loaded first.
+await Effect.runPromise(ThreadViewPart.loadFind)
 
 describe('the thread’s click-only rows as commands', () => {
   it('declares a command for send now, the tool row’s head, earlier messages and Settings’ size', () => {

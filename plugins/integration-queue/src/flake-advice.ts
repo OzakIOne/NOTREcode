@@ -80,6 +80,7 @@ export class FlakeAdvice {
    */
   static ask(kernel: KernelShape, evidence: FlakeEvidence): Effect.Effect<Option.Option<FlakeAdviceVerdict>> {
     return DecisionAdvice.ask(kernel, {
+      caller: 'integration-queue/flake',
       question: FlakeAdvice.question,
       criteria: FlakeAdvice.criteria,
       evidence: FlakeAdvice.evidence(evidence),

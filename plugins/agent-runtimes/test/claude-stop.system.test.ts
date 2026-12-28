@@ -33,10 +33,11 @@ const stage = Effect.fn(function* (env: string) {
     tool: beside('tool.pid'),
     jobs: beside('jobs.pid'),
     reported: beside('reported'),
+    inputs: beside('inputs.log'),
   }
   const interrupts = beside('interrupts.log')
   const fake = yield* path.fromFileUrl(new URL('./fixtures/fake-claude-warm.mjs', import.meta.url))
-  const told = `FAKE_CLI_SPAWNS='${files.spawns}' FAKE_WARM_GATE='${files.gate}' FAKE_WARM_TOOL='${files.tool}' FAKE_WARM_JOBS='${files.jobs}' FAKE_WARM_TASK_GATE='${files.reported}' FAKE_WARM_CALL_GATE='${beside('never')}' FAKE_WARM_INTERRUPTS='${interrupts}'`
+  const told = `FAKE_CLI_SPAWNS='${files.spawns}' FAKE_WARM_GATE='${files.gate}' FAKE_WARM_TOOL='${files.tool}' FAKE_WARM_JOBS='${files.jobs}' FAKE_WARM_TASK_GATE='${files.reported}' FAKE_WARM_CALL_GATE='${beside('never')}' FAKE_WARM_INTERRUPTS='${interrupts}' FAKE_WARM_INPUTS='${files.inputs}'`
   yield* fs.writeFileString(files.claude, `#!/bin/sh\nexec env ${env} ${told} '${process.execPath}' '${fake}' "$@"\n`)
   yield* fs.chmod(files.claude, 0o755)
   const soon = Schedule.spaced('50 millis')
@@ -177,6 +178,40 @@ describe('the commands of a claude-code turn', () => {
         assert.include(yield* turn.said, 'echo: and now this')
         assert.strictEqual((yield* on.pidsIn(on.files.spawns, 1)).length, 1)
         assert.deepStrictEqual(yield* turn.resumes, [])
+      }),
+    )
+
+  for (const { name, joins, state } of [
+    { name: 'a turn closes when its result leaves out a message that joined it', joins: 'completed', state: 'completed' },
+    { name: 'Stop ends a turn whose idle CLI never said that such a message is done', joins: 'started', state: 'cancelled' },
+  ])
+    live(name, `FAKE_WARM_JOINS=${joins}`, on =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const listed = (file: string, count: number) =>
+          fs.readFileString(file).pipe(
+            Effect.orElseSucceed(() => ''),
+            Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: text => text.split('\n').length > count }),
+            Effect.timeout('10 seconds'),
+          )
+        const turn = yield* started(on, 'one thing')
+        yield* listed(on.files.inputs, 1)
+        yield* turn.kernel.invoke(agentSteer, { runId: turn.runId, text: 'and another', mode: 'next-step' })
+        yield* listed(on.files.inputs, 2)
+        yield* on.openGate
+        yield* listed(`${on.files.inputs}.answered`, 1)
+        if (joins === 'started') {
+          assert.strictEqual((yield* turn.kernel.invoke(runsGet, { runId: turn.runId })).state, 'running')
+          yield* turn.kernel.invoke(agentInterrupt, { runId: turn.runId })
+        }
+        yield* turn.settles(turn.runId, state)
+        assert.deepStrictEqual(yield* on.alive([turn.cli]), [true])
+
+        // The same CLI answers the next message, and nothing is asked twice.
+        const next = yield* turn.turn('and now this')
+        yield* turn.settles(next, 'completed')
+        assert.strictEqual((yield* listed(on.files.inputs, 3)).trim().split('\n').length, 3)
+        assert.strictEqual((yield* on.pidsIn(on.files.spawns, 1)).length, 1)
       }),
     )
 

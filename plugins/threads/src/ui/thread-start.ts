@@ -1,3 +1,4 @@
+import { HostCall } from '@notrecode/web-plugin/host-call'
 import { Effect, Predicate, Schema } from 'effect'
 import type { KernelClient } from '@notrecode/web-plugin/client'
 
@@ -79,8 +80,29 @@ const startThread = (
   )
 }
 
+const decodePairedMachine = Schema.decodeUnknownEffect(Schema.Struct({ name: Schema.String }))
+const decodeFolderListing = Schema.decodeUnknownEffect(Schema.Struct({ directory: Schema.String, home: Schema.String }))
+
+const decodeConnectedHost = Schema.decodeUnknownEffect(Schema.Struct({ server: Schema.String }))
+
+const pair = (client: typeof KernelClient.Service, name: string, url: string, code: string) =>
+  client.invokeById('servers.add', code === '' ? { name, url } : { name, url, code }).pipe(Effect.flatMap(decodePairedMachine))
+const connect = (client: typeof KernelClient.Service, host: string) =>
+  client.invokeById('fleet.hostConnect', { host }).pipe(Effect.flatMap(decodeConnectedHost))
+const check = (client: typeof KernelClient.Service, host: string, project: string) =>
+  HostCall.call(client, { host, operation: 'projects.browse', input: { path: `${project.replace(/\/+$/u, '')}/` }, readOnly: true }).pipe(
+    Effect.flatMap(decodeFolderListing),
+    Effect.map(listed => {
+      const wanted = project.replace(/\/+$/u, '')
+      return listed.directory === wanted || listed.directory === wanted.replace(/^~(?=\/|$)/u, listed.home)
+    }),
+  )
+
 /** The start chunk's operations, loaded together on the first send that needs one. */
 export class ThreadStart {
+  static readonly pair = pair
+  static readonly connect = connect
+  static readonly check = check
   static readonly setFolder = setFolder
   static readonly settle = settle
   static readonly createWorkspace = createWorkspace

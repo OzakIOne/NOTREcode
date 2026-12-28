@@ -19,7 +19,7 @@ import { ownerOf } from './scope.ts'
  * cannot diff against, or a closure wide enough that narrowing buys nothing, which is what a shared package looks like.
  */
 
-/** One directory the root tsconfig's `include` selects, with the entry that selected it. */
+/** One directory or file the root tsconfig's `include` selects, with the entry that selected it. */
 export interface IncludeDirectory {
   readonly entry: string
   readonly directory: string
@@ -39,7 +39,7 @@ export interface TypecheckPlan {
   readonly reason: string
   /** The packages an `affected` run covers, sorted; empty when the run covers the whole repository. */
   readonly packages: ReadonlyArray<string>
-  /** The repo-relative `include` directories of an `affected` run; empty for `all`, which uses the root tsconfig. */
+  /** The repo-relative `include` directories and files of an `affected` run; empty for `all`, which uses the root tsconfig. */
   readonly include: ReadonlyArray<string>
 }
 
@@ -204,9 +204,9 @@ const matches = (segment: string, name: string): boolean => {
 }
 
 /**
- * Every directory under `root` the root tsconfig's `include` selects: a literal path, or `*` segments expanded from
- * disk. Entries that select files (`deploy/*.ts`, `vitest.config.ts`) select no directory and are dropped here; a run
- * that needs them is the whole-repository run, because they are outside every workspace package.
+ * Every directory and file under `root` the root tsconfig's `include` selects: a literal path, or `*` segments expanded
+ * from disk. The files matter as much as the directories: a pattern such as `apps/*` followed by `*.ts` selects the build
+ * scripts at the root of a package, which no directory entry holds and often no source imports.
  */
 export const expandInclude = Effect.fn('expand include')(function* (options: {
   readonly root: string
@@ -235,7 +235,8 @@ export const expandInclude = Effect.fn('expand include')(function* (options: {
       const selected: Array<IncludeDirectory> = []
       for (const candidate of yield* expand([options.root], entry.split('/'))) {
         const info = yield* fs.stat(candidate).pipe(Effect.orElseSucceed((): { readonly type: string } | undefined => undefined))
-        if (info?.type === 'Directory') selected.push({ entry, directory: path.relative(options.root, candidate).split(path.sep).join('/') })
+        if (info?.type === 'Directory' || info?.type === 'File')
+          selected.push({ entry, directory: path.relative(options.root, candidate).split(path.sep).join('/') })
       }
 
       return selected

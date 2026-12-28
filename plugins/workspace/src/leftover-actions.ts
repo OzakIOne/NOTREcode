@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -238,7 +239,9 @@ export class WorkspaceLeftovers {
               if (workspace !== undefined) {
                 if (Option.isNone(yield* Effect.option(kernel.operation('landing.enqueue'))))
                   return { id, done: false, message: 'Landing failed: the landing queue is not loaded; enable integration-queue to land a workspace.' }
-                const answer = yield* Effect.result(kernel.invokeEncoded('landing.enqueue', { source: 'thread', thread: workspace.thread }))
+                const answer = yield* Effect.result(
+                  Participants.asPartOf('workspace')(kernel.invokeEncoded('landing.enqueue', { source: 'thread', thread: workspace.thread })),
+                )
                 if (answer._tag === 'Failure')
                   return { id, done: false, message: `Landing failed: landing.enqueue failed (${answer.failure._tag}); read the workspace again, then retry.` }
                 const decoded = yield* Effect.result(decodeEnqueuedLanding(answer.success))

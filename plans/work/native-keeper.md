@@ -21,6 +21,24 @@ memory and speed, and never landed. Nothing here waits for it: every open item b
 - [ ] Ship it in our releases: a way to run the compiler in CI, Linux arm64 and Intel Mac builds, signing on macOS, and the license of the runtime Blood links in ^nksh2p5r
 - [ ] Run the keeper's system tests against the native one in CI, once CI can build it ^nkc4test
 
+## Protocol 4 (2026-12-27): built and compared on Linux only
+
+A cleanup of ended sessions' logs relies on what the log itself says: where each run started reading (`Reader`), that a
+reader went on before its start was on disk (`Unrecorded`), the session the CLI named (`Identity`) and an end with nothing
+left to do (`Exit.settled`). The native keeper writes the same entries by the same rules, so `keeperProtocol` and
+`PROTOCOL` are 4 in both. Built on Linux on 2026-12-27: 532,608 bytes, sha256
+`5f8ae0c6c42ad1f10bcd1912bdd93da9f052d77577ce88b32f84e591716d69a1`. The one new call out of it is `fsync`.
+
+On Linux the same day: 28 of 28 scenarios the same as the built-in keeper, and the built-in keeper's own tests pass against
+it, 10 of 10 in `keeper-log.system.test.ts` and 8 of 8 in `keeper-shared-session.system.test.ts`. Not run on a Mac yet.
+
+The program installed on the owner's Mac speaks protocol 3. Once a server with this version runs, that program is refused:
+new sessions run under the built-in keeper, with one notice a day, until a new build is put in its place.
+The week of real use starts again from then.
+
+- [ ] Build the current protocol for the Mac (5 since the tool lists; 4 was never installed), run it on m1 as the versions below, then put it in place of the installed one; until then the owner's new sessions use the built-in keeper ^nkpr4mac
+- [x] A native keeper that does not match this server is recognised once per server start: one warning that names the next step, then the built-in keeper without a failed start on every turn (the lead, 2026-12-28; one server log held 557 identical refusals). `native/README.md` says who rebuilds the program when the format changes. Proof: `keeper-native.system.test.ts` red on the old code (`7939a4aa9560c3dc`), green on the new (`d6b05fe85210cab6`). ^nkrfsd1c
+
 ## Runs on a Mac so far
 
 The version with protocol 3, which puts a removed log back: built on Linux on 2026-12-25, twice, byte for byte the same,
@@ -129,7 +147,7 @@ server, not in it.
 - [x] The native keeper writes the `Opened` entry (its token) before the first line of its spool, so a text recovered from a dead native session is stored once ^nkpn4t7x
 - [x] The native keeper says on the thread when its disk refuses the log (`src/keeper/log-notice.ts`), and stays while lines no server has are unwritten ^nkfd7rmq
 - [x] The native keeper puts a log back that somebody removed while the session runs, never over another session's, and removes its own before its record goes ^nkrm5vgd
-- [ ] The native keeper goes on right after somebody cut its log short; the built-in one writes the lost lines again from memory. Nothing cuts a log today; start it before the native keeper becomes the default ^nkct8fsh
+- [ ] The native keeper goes on right after somebody cut its log short; the built-in one writes the lost lines again from memory. It does not write the starts of its readers again either, which a cleanup needs. Nothing cuts a log today; start it before the native keeper becomes the default ^nkct8fsh
 - [ ] A keeper that cannot run `ps` at all says so in its log and in the error: today, when a CLI dies, it leaves that CLI's command running and says nothing. Seen with the native one in a sandbox that refuses `ps`; the built-in one does the same by its code. Waits because a normal machine has `ps`; start it before the native keeper becomes the default ^nkps8mte
 - [x] Check where Blood runs for ag8e7ebp. The session helper ships. YumCSS and JSON sizing have experiments in poc/native-cores. The secret CLI checkout uses Swift. The TypeScript import experiment matched 9,833 scripts in fleet run 14b1d324b6a3213c ^b6sc4n7a
 - [ ] Compare Blood with ModuleCut.outline for ag8e7ebp using poc/native-cores/outline.ts. Resume when test:remote can pin a networkless, homeless, secret-free sandbox on cachyos with one Blood job and a cutoff above 80 °C. Its unit runner chose m1 and the existing Blood gate measures CSS eligibility ^b6sc4n7b

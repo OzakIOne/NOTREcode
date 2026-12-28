@@ -15,9 +15,10 @@ const Owner = Schema.Struct({ home: Schema.String, pid: Schema.Int })
  * The version of everything in this file. The native keeper is built apart from the server, so it refuses a spec of a
  * version it does not know, and the turn runs under the built-in one. Raise it with `PROTOCOL` in `native/helper.blood`
  * whenever a frame, the spec, the record or the spool changes (`test/keeper-wire.test.ts` notices). It is never sent a
- * spec with `steerServer`, `leftover` or `session.onlyReads`, which it does not know: those run under the built-in one.
+ * spec with `steerServer`, `leftover`, `session.onlyReads` or `session.presetSignature`, which it does not know: those run
+ * under the built-in one.
  */
-export const keeperProtocol = 3
+export const keeperProtocol = 5
 
 export const KeeperSpec = Schema.Struct({
   /** `keeperProtocol` of the server that wrote it. The built-in keeper is always the server's own build and ignores it. */
@@ -81,6 +82,8 @@ export const KeeperSpec = Schema.Struct({
       unansweredMs: Schema.Int,
       threadId: Schema.optionalKey(Schema.String),
       onlyReads: Schema.optionalKey(Schema.Boolean),
+      /** The preset signature the session was started with (`warmSessionSignature`): a session of another preset or list never takes a turn. */
+      presetSignature: Schema.optionalKey(Schema.String),
     }),
   ),
 })
@@ -106,6 +109,8 @@ export const KeeperRecord = Schema.Struct({
   threadId: Schema.optionalKey(Schema.String),
   /** A warm session's CLI was started so that it can only read (`ReadingHold`): a thread that only reads joins no other. */
   onlyReads: Schema.optionalKey(Schema.Boolean),
+  /** A warm session's CLI was started held to this preset signature (`warmSessionSignature`): a turn of another preset or list joins no other. */
+  presetSignature: Schema.optionalKey(Schema.String),
   /** A warm session's CLI took a user line it has not answered yet. */
   answering: Schema.optionalKey(Schema.Boolean),
   /** The process groups of the tools a warm session's CLI runs now, as last seen (`ToolGroups`). */
@@ -144,6 +149,7 @@ export const ClientFrame = Schema.Union([
   Schema.TaggedStruct('Hello', {
     token: Schema.String,
     after: Schema.NullOr(Schema.Int),
+    reader: Schema.optionalKey(Schema.String),
     control: Schema.optionalKey(Schema.Boolean),
     /** Also the lines before `after` that no server stored: a turn that could not read the mark from the session's file. An old keeper ignores it. */
     unstored: Schema.optionalKey(Schema.Boolean),
@@ -232,13 +238,22 @@ export const socketLines = Effect.fn('keeper socket open')(function* (socket: So
 
 /**
  * One entry of a keeper's spool: which keeper prints it (its token, before the first line), a CLI stdout line, the highest
- * line a server acknowledged, or how the CLI ended.
+ * line a server acknowledged, or how the CLI ended. `Reader` is where a run started reading, `Unrecorded` that one went on
+ * before its start was on disk, `Identity` the session the CLI named.
  */
 export const SpoolEntry = Schema.Union([
   Schema.TaggedStruct('Opened', { token: Schema.String }),
+  Schema.TaggedStruct('Reader', { id: Schema.String, after: Schema.Int }),
+  Schema.TaggedStruct('Unrecorded', {}),
+  Schema.TaggedStruct('Identity', { sessionId: Schema.String, seq: Schema.Int }),
   Schema.TaggedStruct('Line', { seq: Schema.Int, text: Schema.String }),
   Schema.TaggedStruct('Ack', { seq: Schema.Int }),
-  Schema.TaggedStruct('Exit', { exitCode: Schema.NullOr(Schema.Int), signal: Schema.NullOr(Schema.String), stderr: Schema.Array(Schema.String) }),
+  Schema.TaggedStruct('Exit', {
+    settled: Schema.optionalKey(Schema.Struct({ pid: Schema.Int, threadId: Schema.String, keeperId: Schema.String })),
+    exitCode: Schema.NullOr(Schema.Int),
+    signal: Schema.NullOr(Schema.String),
+    stderr: Schema.Array(Schema.String),
+  }),
 ])
 export type SpoolEntry = typeof SpoolEntry.Type
 export const encodeSpoolEntry = Schema.encodeSync(Schema.fromJsonString(SpoolEntry))

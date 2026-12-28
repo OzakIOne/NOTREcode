@@ -381,13 +381,23 @@ const styles = {
   /** The direction select led by a people glyph: it filters by who asked, not a second set of tabs. */
   direction: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.5, flex: 'none', minWidth: 0 }),
   directionIcon: css.class({ flex: 'none', width: '14px', height: '14px', color: 'fg-subtle' }),
-  filters: css.class({ gridArea: 'filters', display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', minWidth: 0, marginTop: 2 }),
+  filters: css.class({
+    gridArea: 'filters',
+    display: 'flex',
+    alignItems: 'center',
+    gap: 1,
+    flexWrap: 'nowrap',
+    minWidth: 0,
+    marginTop: 2,
+    paneNarrow: { flexWrap: 'wrap' },
+  }),
   errorArea: css.class({ gridArea: 'error', marginTop: 2 }),
   bodyArea: css.class({ gridArea: 'body', alignSelf: 'stretch', display: 'flex', flexDirection: 'column', minHeight: 0, marginTop: 2 }),
   /** On a phone the tabs take the row's width and the direction select keeps its own size beside them. */
   tabs: css.class({
     flex: 'none',
     minWidth: 0,
+    maxWidth: '100%',
     phone: {
       flex: '1 1 auto',
       '& > [role="group"]': { width: '100%', flexWrap: 'nowrap' },
@@ -981,6 +991,8 @@ export const QuestionsNoDeps = QuestionsDef.make({
           Closed: () => QuestionsMessage.Reviewing({ id: '' }),
           Changed: () => QuestionsMessage.ReviewChanged(),
           Next: ({ id }) => QuestionsMessage.Reviewing({ id }),
+          // Only a tab lists the thread's reviews.
+          Listed: () => undefined,
         },
       })
     }

@@ -2,10 +2,13 @@ import { Effect, Queue, Schema, Stream } from 'effect'
 import { deviceStore } from './device-store.ts'
 
 /** The strips above the composer a person opens and closes. */
-export type FoldedStrip = 'subagents' | 'working' | 'goal' | 'automations' | 'queue'
+export type FoldedStrip = 'subagents' | 'working' | 'goal' | 'automations' | 'queue' | 'workstream'
 
 /** How a strip starts before anyone pressed it: one constant each, never read from what the strip shows. */
-const startsOpen = { subagents: false, working: false, goal: false, automations: false, queue: false } as const satisfies Record<FoldedStrip, boolean>
+const startsOpen = { subagents: false, working: false, goal: false, automations: false, queue: false, workstream: false } as const satisfies Record<
+  FoldedStrip,
+  boolean
+>
 
 const isFoldedStrip = (strip: string): strip is FoldedStrip => Object.hasOwn(startsOpen, strip)
 
@@ -33,6 +36,21 @@ export interface StripPlace {
 }
 
 const keyOf = (strip: FoldedStrip, place: StripPlace) => [strip, place.panel, place.thread, place.turn ?? ''].join('\u0000')
+
+/**
+ * One group inside a list a person folds (the Workstream line's stages, the Subagents list's states): kept like the
+ * strip's own fold, by the places it sits in and the group's own key, so a thread's other tab and a new turn's list
+ * find the same answer. A row that joins a group never changes it.
+ */
+const keptGroupPresses = 2_000
+const foldedGroups = deviceStore('notrecode.group-folds', Schema.Record(Schema.String, Schema.Boolean), {})
+const groupKeyOf = (strip: FoldedStrip, place: StripPlace, group: string) => [...keyOf(strip, place).split('\u0000'), group].join('\u0000')
+
+/** Stores `states` as the newest group presses this browser keeps. */
+const storeGroups = (states: ReadonlyMap<string, boolean>) => {
+  const all = [...Object.entries(foldedGroups.read()).filter(([key]) => !states.has(key)), ...states]
+  foldedGroups.write(Object.fromEntries(all.slice(-keptGroupPresses)))
+}
 
 /** The place in whichever tab: a thread closed and opened again sits in a new tab, which finds the last press here. */
 const inAnyTab = (place: StripPlace): StripPlace => ({ ...place, panel: '' })
@@ -133,6 +151,28 @@ export class StripFold {
         release => Effect.sync(release),
       ),
     )
+
+  /**
+   * Whether one group starts open: the person's own press on this thread (or its tab), else the group's rule. A group
+   * whose rows change never folds or unfolds itself.
+   */
+  static readonly mountGroup = (strip: FoldedStrip, places: ReadonlyArray<StripPlace>, group: string, startsOpen: boolean): boolean => {
+    const stored = foldedGroups.read()
+    const own = places.map(place => groupKeyOf(strip, place, group))
+    const all = [...own, ...places.map(place => groupKeyOf(strip, inAnyTab(place), group))]
+    const open = all.map(key => drawn.get(key) ?? stored[key]).find(state => state !== undefined) ?? startsOpen
+    for (const key of own) keep(drawn, key, open)
+    return open
+  }
+
+  /** The person folded or unfolded one group. The thread's other tabs on this page store what they show. */
+  static readonly pressGroup = (strip: FoldedStrip, places: ReadonlyArray<StripPlace>, group: string, open: boolean): void => {
+    const keys = [...places, ...places.map(inAnyTab)].map(place => groupKeyOf(strip, place, group))
+    const stored = foldedGroups.read()
+    const others = [...drawn].filter(([key]) => !keys.includes(key) && keys.includes(anyTabOf(key)) && stored[key] === undefined)
+    for (const key of keys) keep(drawn, key, open)
+    storeGroups(new Map([...others, ...keys.map(key => [key, open] as const)]))
+  }
 
   /** What a reload forgets: the page's memory, never the person's presses. */
   static readonly forgetPage = (): void => {

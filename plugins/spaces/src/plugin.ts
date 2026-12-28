@@ -705,9 +705,9 @@ export const makeSpacesPlugin = (options: SpacesOptions = {}) =>
           strength: 'default',
           run: input =>
             Effect.gen(function* () {
-              yield* requireDrafts
               const space = yield* spaceOf(input.space)
               const pages = yield* store.pages(space)
+              if (pages.length > 0) yield* requireDrafts
               const kernel = yield* Kernel
               // Media first, fail closed: a release that fails leaves the page and its bytes as they were.
               yield* Effect.forEach(pages, page => releaseMedia(page), { discard: true, concurrency: 1 })
@@ -899,7 +899,6 @@ export const makeSpacesPlugin = (options: SpacesOptions = {}) =>
           strength: 'default',
           run: input =>
             Effect.gen(function* () {
-              yield* requireDrafts
               const at = yield* Clock.currentTimeMillis
               const page = yield* pageOf(input.page)
               const space = yield* spaceOfPage(page)
@@ -943,7 +942,6 @@ export const makeSpacesPlugin = (options: SpacesOptions = {}) =>
           strength: 'default',
           run: input =>
             Effect.gen(function* () {
-              yield* requireDrafts
               const at = yield* Clock.currentTimeMillis
               const page = yield* pageOf(input.page)
               yield* store.updatePage({ id: page.id, title: input.title, at })

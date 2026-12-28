@@ -344,16 +344,7 @@ Program start, `node verification/bench/codemode-prestart/main.ts --backend <b> 
 
 ## Tests
 
-`pnpm exec vitest run plugins/codemode` (unit + system):
-
-1. `sandbox.system.test.ts`: no `process`/`require`/`fetch`/`Buffer`/timers, `import()` and `eval`/`Function` blocked, the host `Function` reached through `api.x.constructor` blocked, `api` frozen; a static-import breakout is a `SyntaxError`; `while (true) {}` killed at the time limit; a program that hung after logging keeps those logs (`Timeout` with the lines it wrote); log and result caps; a program calling two operations through the typed API and catching a typed operation error; an uncaught error's tag; Ask → park (`ApprovalRequired` on `codemode.run`, earlier call ran once, asked call not run) → approved re-run replays the earlier call, runs the asked one as the agent → a completed program leaves no journal.
-2. `declarations.system.test.ts`: the generated `.d.ts` for tools-core plus fixtures compiles with tsrs; a program passing a wrong field fails with `'file' does not exist in type 'ReadInput'`.
-3. `agent-loop.system.test.ts`: an agent in `codemode` gets only `codemode_run` and the API of its allowlist in the prompt; its program parks on `fs.write` (approval mode `ask`), `runs.approve` resumes it, the reads come from the journal (`replayed: true`), the file is written and the model receives the value.
-4. `tool-mode.test.ts`: `tools` hides code mode, `both` offers the tools plus `codemode_run` with the API, `hybrid` offers the tools plus `codemode_run` with the batching note (edits stay tool calls) and no API, an agent without `codemode.run` is untouched.
-5. `declarations.test.ts`: namespaces, unions, nulls, tuples, records, quoted keys, recursive `$ref`, reserved words, comment escaping; `codemode.api` filtering; the runner is never imported.
-6. `wrapper.system.test.ts`: a `wrapper` prefix receives the real `node --permission … sandbox-runner` command line and the program still runs; a wrapper that cannot start fails with `SandboxUnavailable` and its recovery hint. Whether the OS sandbox denies the network is `pnpm run verify:periodic --only codemode/network-isolation` (macOS `sandbox-exec`).
-7. `prestart.system.test.ts`: with `prestart` on, an idle child waits before the first program and a new one replaces it after a claim; the plugin starts no child by default, and with `prestart` on keeps one warm and kills it on unload; off, it starts nothing; pre-started programs share no state; a killed idle child is skipped and the program still runs; closing the owner scope (a sandbox scope, and the kernel setup scope through `makePrestart`) kills the idle child; an idle child exits when its parent's pipe closes (pins the runner behaviour the SIGKILL case relies on).
-8. `backends.system.test.ts`: the same plain-JavaScript cases against `process`, `psychoscript` and `quickjs` (no process, network, timers or code generation; a static import is a `SyntaxError`; a runaway program stops at the time limit with its earlier logs; a thrown error keeps its name, message and line; log and result caps; calls, `Promise.all` and a caught `OperationError`; an uncaught one keeps its tag; approval parking and replay; no state between pre-started programs), and the one difference: a type annotation is stripped by `process` and `quickjs` and a `SyntaxError` on its line for `psychoscript`.
+`pnpm exec vitest run plugins/codemode`
 
 ## Open
 

@@ -143,7 +143,12 @@ describe('web: a queued message on a slow machine', () => {
           const script = JSON.stringify([
             {
               match: 'Hold',
-              toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e ${gate} ]; do sleep 0.05; done`, description: 'Run the test suite' } }],
+              toolCalls: [
+                {
+                  name: 'shell_run',
+                  params: { command: `while [ ! -e ${gate} ] && [ -d ${path.dirname(gate)} ]; do sleep 0.05; done`, description: 'Run the test suite' },
+                },
+              ],
             },
             { text: ['First done.'] },
             ...Array.from({ length: 4 }, (_, index) => ({ text: [`Queued ${index + 1} done.`] })),

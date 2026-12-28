@@ -1,3 +1,4 @@
+import { defaultAgents } from '../default-agents.ts'
 import { threadChanged } from '@notrecode/threads/latest-messages'
 import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html, HtmlSubscription } from '@effect/ui/html'
@@ -85,6 +86,11 @@ export class Load extends Command.Service<Load>()('ai-accounts-route/Load', {
   success: Message,
   mode: 'switch',
 }) {
+  static readonly accountFor = <A extends { readonly provider: string | null; readonly kind: string }>(provider: string, accounts: ReadonlyArray<A>) => {
+    const kind = Object.entries(defaultAgents).find(([agent]) => agent === provider)?.[1] ?? provider
+    return accounts.find(account => account.provider === provider || (account.provider === null && account.kind === kind)) ?? null
+  }
+
   /**
    * The route a thread with no answer on record runs on (its first turn, qs-2026-12-11b E): its effective
    * `agent-loop.modelRoute`, the thread's pick or the installation's default, with its account named. `null` when none.
@@ -127,9 +133,12 @@ export class Load extends Command.Service<Load>()('ai-accounts-route/Load', {
                     Effect.map(answer => Message.Loaded({ thread, route: Load.routedOf({ answer, accounts }) })),
                     Effect.orElseSucceed(() => Message.Loaded({ thread, route: null })),
                   )
-                // The routed account that serves this model's provider; else the one the thread was last routed to.
-                const views = routed.accounts.flatMap(entry => accounts.filter(view => view.account.id === entry.account))
-                const chosen = (views.find(view => view.account.provider === current.provider) ?? views[0])?.account ?? null
+                // CLI accounts identify their provider by kind. A previous provider cannot name this answer.
+                const views = routed.accounts.flatMap(entry => accounts.filter(view => view.account.id === (entry.standIn ?? entry.account)))
+                const chosen = Load.accountFor(
+                  current.provider,
+                  views.map(view => view.account),
+                )
                 const models = new Set(model.changes.map(change => change.to.model))
                 models.delete(current.model)
                 return Effect.succeed(
@@ -315,14 +324,26 @@ const rowContent = (h: ChipH, row: RouteRow, index: number) => [
   h.span.class(styles.rowMark).children(providerIcon(h, { agent: '', provider: row.provider, model: row.model })),
   h.span
     .class(styles.rowText)
-    .children(h.span.class(styles.rowTitle).children(routeWords(row)), h.span.class(styles.rowMeta).children(`${countWords(row)} · ${spanWords(row)}`)),
+    .children(
+      h.span
+        .class(styles.rowTitle)
+        .children(
+          routeWords({ ...row, effort: null }),
+          row.effort !== null && h.span.class(styles.rowMeta).attr('data-row-effort', row.effort).children(` · ${row.effort}`),
+        ),
+      h.span.class(styles.rowMeta).children(`${countWords(row)} · ${spanWords(row)}`),
+    ),
   index === 0 ? h.span.class(styles.now).children('Now') : null,
 ]
 
 /** What the list holds once read: its rows, the failure that stopped the read, or the read in flight. */
 const listBody = <A>(h: ChipH, model: typeof Model.Type, row: (row: RouteRow, index: number) => A) => {
   if (model.error !== '') return [h.div.class(styles.note).attr('role', 'alert').children(model.error)]
-  if (model.rows === null) return [h.div.class(styles.note).attr('aria-busy', 'true').children('Reading the thread’s routes…')]
+  if (model.rows === null) {
+    // The kit draws the closed list too, and a closed list reads nothing.
+    if (!model.open && !model.sheetOpen) return []
+    return [h.div.class(styles.note).attr('aria-busy', 'true').children('Reading the thread’s routes…')]
+  }
   if (model.rows.length === 0) return [h.div.class(styles.note).children('No recorded calls yet.')]
   return model.rows.map(row)
 }
@@ -363,7 +384,9 @@ export const RouteChipNoDeps = Def.make({
       const route = $.model.route
       const [first, ...rest] = rows
       const named =
-        first === undefined || first.accountId !== null || route === null ? rows : [{ ...first, accountId: route.accountId, account: route.account }, ...rest]
+        first === undefined || first.accountId !== null || route === null || first.provider !== route.provider
+          ? rows
+          : [{ ...first, accountId: route.accountId, account: route.account }, ...rest]
       return $.evolve({ rows: named, error: '' })
     },
     RoutesFailed: ($, { message }) => $.evolve({ error: message }),

@@ -30,6 +30,26 @@ export const questionsPanel = {
 } satisfies UiContribution
 
 /**
+ * The visual reviews of one thread in a tab of their own, one after the other (`ui/reviews.ts`): "Review all" on the line
+ * they fold to above the composer opens it. `thread` is whose they are, `review` the one it starts on.
+ */
+export const reviewsPanel = {
+  _tag: 'PanelKind',
+  plugin: 'agent-loop',
+  id: 'questions.reviews',
+  title: 'Visual reviews',
+  category: 'work',
+  description: 'The visual reviews of a thread, one after the other: look at the pictures, answer each, send, and the next one opens.',
+  icon: 'image',
+  multiple: true,
+  params: ['thread', 'review'],
+  instanceKey: 'thread',
+  keywords: 'visual review pictures screenshots before after approve refuse',
+  header: 'own',
+  source: { _tag: 'Island', module: '@notrecode/agent-loop/ui/reviews' },
+} satisfies UiContribution
+
+/**
  * The thread context column's Questions card, before Work (rank 340): open questions first, then the newest answer, and
  * a line the person presses to open the panel on that row. Withdrawn and older answers fold into one action whose count
  * the counts carry, so the card stays short.
@@ -43,11 +63,12 @@ export const questionsCard = {
   rank: 340,
   // Without its watch, an answer given on another page or in a subagent's thread showed here up to 30 s late.
   query: { operation: 'questions.board', input: { threadId: '{threadId}' }, watch: 'questions.watch', watchSnapshot: false },
-  has: { field: 'rows' },
+  // A visual review that waits stands above the composer with its own number: this card neither lists nor counts it.
+  has: { field: 'listed' },
   // "Questions · 3 waiting · 1 new": one line that never wraps; the anchor of "new" rides in the tip and a quiet line.
-  needs: { field: 'counts.needsYou', reason: ['{counts.needsYou} waiting'] },
-  answeredInPlace: ['{counts.needsYou} waiting'],
-  summary: ['{settled}', '{counts.answered} answered of {counts.total}'],
+  needs: { field: 'counts.waiting', reason: ['{counts.waiting} waiting'] },
+  answeredInPlace: ['{counts.waiting} waiting'],
+  summary: ['{settled}', '{counts.answered} answered of {counts.listed}'],
   // Every question answered: the strip and the folded card wear the answered check (golden rule 16, not a "✓" in the words).
   settled: { field: 'settled', equals: 'answered', as: 'answered' },
   // What changed since this viewer last read the thread, dated: the card's one marker for a person coming back.
@@ -85,7 +106,7 @@ export const questionsCard = {
   tabs: [
     { value: 'unanswered', label: 'Unanswered', list: 'unanswered' },
     { value: 'answered', label: 'Answered', list: 'answered' },
-    { value: 'all', label: 'All', list: 'rows' },
+    { value: 'all', label: 'All', list: 'listed' },
   ],
   actions: [
     {
@@ -189,7 +210,20 @@ export const questionBand = {
   title: 'Questions',
   rank: 50,
   query: { operation: 'questions.pending', input: { threadId: '{threadId}' }, watch: 'questions.watch', watchSnapshot: false },
-  needs: [{ where: { field: 'detached', equals: true }, text: ['{count|plural:question|questions} to answer'] }],
+  // A visual review is counted by its own band.
+  needs: [{ where: { field: 'detached', equals: true }, unless: { field: 'review' }, text: ['{count|plural:question|questions} to answer'] }],
+} satisfies UiContribution
+
+/** The visual reviews that wait, while Status is folded: open, their own line there carries the number (`review-group.ts`). */
+export const reviewBand = {
+  _tag: 'ThreadBand',
+  plugin: 'agent-loop',
+  id: 'reviews',
+  title: 'Visual reviews',
+  rank: 51,
+  query: { operation: 'questions.pending', input: { threadId: '{threadId}' }, watch: 'questions.watch', watchSnapshot: false },
+  foldedOnly: true,
+  needs: [{ where: { field: 'review' }, text: ['{count|plural:visual review|visual reviews} to answer'] }],
 } satisfies UiContribution
 
 /**

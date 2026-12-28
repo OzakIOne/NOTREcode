@@ -2,6 +2,7 @@ import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { contribute } from '@notrecode/kernel/contribution'
+import { principalOf } from '@notrecode/kernel/delegation'
 import { CurrentInvocation, type Invocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -10,7 +11,7 @@ import { temporaryDatabase } from '@notrecode/kernel-test/database'
 import { makeInboxPlugin } from '@notrecode/inbox'
 import { makeHttpApp, mcpPlugin } from '@notrecode/mcp'
 import { inboxList } from '@notrecode/inbox/contracts'
-import { runKind, runsPlugin, runsStart } from '@notrecode/runs'
+import { runKind, runsGet, runsPlugin, runsStart } from '@notrecode/runs'
 import { threadsPlugin } from '@notrecode/threads'
 import { type MessagePart, messagesList, messagesSend, threadsArchive, threadsCreate, threadsLink } from '@notrecode/threads/contracts'
 import { toolsExposed } from '@notrecode/runtime-contracts/exposure'
@@ -65,6 +66,9 @@ interface Wake {
   readonly parts?: ReadonlyArray<MessagePart>
   readonly from?: Participant
 }
+
+/** Whom each woken turn acts for. */
+const actingFor = (wakes: ReadonlyArray<Wake>) => wakes.map(wake => (wake.from === undefined ? null : principalOf(wake.from).id))
 
 /** Records each turn started to wake a parent agent: the thread it woke and the message it was woken with. */
 const wakesPlugin = (wakes: Ref.Ref<ReadonlyArray<Wake>>) =>
@@ -123,6 +127,36 @@ const cliPlugin = (wakes: Ref.Ref<ReadonlyArray<Wake>>) =>
     ]),
   })
 
+/** Every run is a turn of `user`; a kernel without it knows none of the turns these tests ask from. */
+const turnsOfPlugin = (user: Participant) =>
+  definePlugin({
+    id: 'fixture-turns-of',
+    version: '1.0.0',
+    operations: [runsGet],
+    setup: Effect.succeed([
+      contribute(runsGet).around({
+        name: 'turns-of',
+        wrap: () => input =>
+          Effect.succeed({
+            runId: input.runId,
+            kind: 'agent.turn',
+            state: 'completed' as const,
+            threadId: null,
+            reason: null,
+            pendingApproval: null,
+            pendingWait: null,
+            createdAt: 0,
+            updatedAt: 0,
+            input: { user: Schema.decodeUnknownSync(Schema.Json)(user) },
+            output: null,
+            pin: { identity: 'fixture', plugins: [] },
+            activities: [],
+            redrives: 0,
+          }),
+      }),
+    ]),
+  })
+
 /** A judge that reads every question as moot and records the evidence it was given. */
 const mootJudge = (asked: Ref.Ref<ReadonlyArray<string>>) =>
   definePlugin({
@@ -151,7 +185,13 @@ const agentIn = (thread: string, runId: string, id = 'agent:coder'): Invocation 
   agent(id, { onBehalfOf: alice.participant, scope: { thread }, correlationId: runId })
 
 const withQuestions = <A, E>(
-  options: QuestionsOptions & { readonly wake?: boolean | 'cli'; readonly mcp?: boolean; readonly judge?: Ref.Ref<ReadonlyArray<string>> },
+  options: QuestionsOptions & {
+    readonly wake?: boolean | 'cli'
+    readonly mcp?: boolean
+    readonly approvals?: boolean
+    readonly turnsOf?: Participant
+    readonly judge?: Ref.Ref<ReadonlyArray<string>>
+  },
   body: (kernel: KernelShape, wakes: Ref.Ref<ReadonlyArray<Wake>>) => Effect.Effect<A, E, Scope.Scope | SqlClient.SqlClient>,
 ) =>
   Effect.gen(function* () {
@@ -161,14 +201,21 @@ const withQuestions = <A, E>(
   }).pipe(Effect.provide(database), Effect.scoped, Effect.provide(NodeServices.layer))
 
 const questionsKernel = (
-  options: QuestionsOptions & { readonly wake?: boolean | 'cli'; readonly mcp?: boolean; readonly judge?: Ref.Ref<ReadonlyArray<string>> },
+  options: QuestionsOptions & {
+    readonly wake?: boolean | 'cli'
+    readonly mcp?: boolean
+    readonly approvals?: boolean
+    readonly turnsOf?: Participant
+    readonly judge?: Ref.Ref<ReadonlyArray<string>>
+  },
   wakes: Ref.Ref<ReadonlyArray<Wake>>,
 ) => {
-  const { wake, mcp, judge, ...settings } = options
+  const { wake, mcp, approvals, judge, turnsOf, ...settings } = options
   return makeKernelWithBus([
     // The MCP endpoint lists the tools the mcp plugin's catalog holds; without that plugin it lists none. Under any
     // mode but full access that plugin asks the person before every change an MCP caller makes, a parent's turn included.
     ...(mcp === true ? [mcpPlugin(), approvalsPlugin({ defaultMode: 'full-access' })] : [exposureBase]),
+    ...(approvals === true ? [approvalsPlugin()] : []),
     uiHostPlugin(),
     threadsPlugin,
     runsPlugin(),
@@ -176,6 +223,7 @@ const questionsKernel = (
     definePlugin({ id: 'agent-loop', version: '0.0.0', operations: questionOperations, setup: questionContributions(settings) }),
     ...(wake === false ? [] : [wake === 'cli' ? cliPlugin(wakes) : wakesPlugin(wakes)]),
     ...(judge === undefined ? [] : [mootJudge(judge)]),
+    ...(turnsOf === undefined ? [] : [turnsOfPlugin(turnsOf)]),
   ]).pipe(Effect.provide(layerEnvSecrets()))
 }
 
@@ -770,7 +818,7 @@ describe.concurrent('a question climbs the delegation chain one agent at a time'
   )
 
   it.live('an agent that lets its window pass hands a question asked without waiting one level up', () =>
-    withQuestions({ pollMillis: 10, parentWindowSeconds: 1, sweepMillis: 20 }, (kernel, wakes) =>
+    withQuestions({ pollMillis: 10, parentWindowSeconds: 1, sweepMillis: 20, turnsOf: alice.participant }, (kernel, wakes) =>
       Effect.gen(function* () {
         const top = yield* createThread(kernel, 'Orchestrate')
         const middle = yield* delegated(kernel, top.id, 'Benchmark')
@@ -787,6 +835,7 @@ describe.concurrent('a question climbs the delegation chain one agent at a time'
           (yield* Ref.get(wakes)).map(wake => wake.threadId),
           [middle.id, top.id],
         )
+        assert.deepStrictEqual(actingFor(yield* Ref.get(wakes)), ['alice', 'alice'], 'each agent asked acts for the person of the turn that asked')
         yield* eventually(kernel.invoke(questionsGet, { id: asked.questionId }).pipe(withInvocation(alice)), found => found.heldBy === undefined)
         yield* eventually(questionRows(kernel), found => found.length === 1 && found[0]?.thread === top.id)
       }),
@@ -794,12 +843,44 @@ describe.concurrent('a question climbs the delegation chain one agent at a time'
   )
 })
 
-// Owner 2026-12-20: questions asked without waiting stayed open for days. Nothing timed them out: only a waiting call did.
-describe.concurrent('a question asked without waiting times out on the server', () => {
-  it.live('takes its recommended option and tells the asking thread; without one it stays with the person', () =>
-    withQuestions({ pollMillis: 10, sweepMillis: 20 }, (kernel, wakes) =>
+// A turn that names nobody readable is not taken for anybody's, the owner's least of all.
+it.live('a question of a turn that names nobody wakes the agent above for nobody', () =>
+  withQuestions({ pollMillis: 10, parentWindowSeconds: 1, sweepMillis: 20 }, (kernel, wakes) =>
+    Effect.gen(function* () {
+      const top = yield* createThread(kernel, 'Orchestrate')
+      const middle = yield* delegated(kernel, top.id, 'Benchmark')
+      const leaf = yield* delegated(kernel, middle.id, 'Run on the M1')
+      yield* kernel
+        .invoke(questionsAsk, { questions: [{ question: 'Use the warm cache?', options: [{ label: 'Yes' }, { label: 'No' }] }], wait: false })
+        .pipe(withInvocation(agentIn(leaf.id, 'run-leaf', 'agent:bench')))
+      const seen = yield* eventually(Ref.get(wakes), found => found.length === 2)
+      assert.deepStrictEqual(actingFor(seen), ['alice', 'automation:questions-sweep'])
+    }),
+  ),
+)
+
+describe.concurrent('question deadlines', () => {
+  it.live('uses the configured default only when waiting', () =>
+    withQuestions({ defaultTimeoutSeconds: 1 }, kernel =>
+      Effect.gen(function* () {
+        const thread = yield* createThread(kernel, 'Waiting')
+        const waiting = yield* kernel
+          .invoke(questionsAsk, { questions: [{ question: 'Ready?' }], wait: true })
+          .pipe(withInvocation(agentIn(thread.id, 'run-waiting')))
+        assert.strictEqual(waiting.status, 'expired')
+        const stored = yield* kernel.invoke(questionsGet, { id: waiting.questionId }).pipe(withInvocation(alice))
+        assert.strictEqual(stored.expiresAt, stored.createdAt + 1_000)
+      }),
+    ),
+  )
+
+  it.live('only an explicit timeout settles a detached question and wakes the thread on a recommendation', () =>
+    withQuestions({ defaultTimeoutSeconds: 1, pollMillis: 10, sweepMillis: 20, turnsOf: alice.participant }, (kernel, wakes) =>
       Effect.gen(function* () {
         const thread = yield* createThread(kernel, 'Defaults')
+        const kept = yield* kernel
+          .invoke(questionsAsk, { questions: [{ question: 'Keep waiting?', options: [{ label: 'Yes', recommended: true }] }], wait: false })
+          .pipe(withInvocation(agentIn(thread.id, 'run-kept')))
         const ask = (question: string, options: ReadonlyArray<{ readonly label: string; readonly recommended?: boolean }>) =>
           kernel
             .invoke(questionsAsk, { questions: [{ question, options }], timeoutSeconds: 1, wait: false })
@@ -818,9 +899,16 @@ describe.concurrent('a question asked without waiting times out on the server', 
           told.messages.flatMap(message => message.parts.flatMap(part => (part._tag === 'Text' ? [part.text] : []))).join('\n'),
           `[answer] Question ${recommended.questionId} (“Which cache?”) timed out without an answer, so its recommended option applies: None.`,
         )
-        yield* eventually(Ref.get(wakes), seen => seen.some(wake => wake.threadId === thread.id))
+        const woken = yield* eventually(Ref.get(wakes), seen => seen.some(wake => wake.threadId === thread.id))
+        assert.deepStrictEqual(actingFor(woken), ['alice'], 'the turn that reads the answer acts for the person of the turn that asked')
         const unanswered = yield* kernel.invoke(questionsGet, { id: open.questionId }).pipe(withInvocation(alice))
-        assert.strictEqual(unanswered.status, 'open', 'no recommended option: the person still decides')
+        const pending = yield* kernel.invoke(questionsGet, { id: kept.questionId }).pipe(withInvocation(alice))
+        assert.isNull(pending.expiresAt)
+        assert.strictEqual(pending.status, 'open')
+        yield* eventually(kernel.invoke(questionsGet, { id: unanswered.id }).pipe(withInvocation(alice)), found => found.status === 'expired')
+        const late = yield* kernel.invoke(questionsAnswer, { id: unanswered.id, selected: ['eu-west'] }).pipe(withInvocation(alice))
+        assert.strictEqual(late.status, 'answered')
+        yield* Effect.flip(kernel.invoke(questionsAnswer, { id: recommended.questionId, selected: ['Redis'] }).pipe(withInvocation(alice)))
       }),
     ),
   )
@@ -937,5 +1025,40 @@ describe('a question asked before questions climbed', () => {
       assert.deepNestedInclude(kept, { status: 'open', relayThreadId: seeded.root, waitsForPerson: true })
       assert.isUndefined(kept.heldBy)
     }).pipe(Effect.provide(database), Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+})
+
+// A turn that works in a thread of another installation posts its question's row there unasked; the same row-shaped
+// message sent by that agent itself asks.
+describe('a question asked in a thread of another installation', () => {
+  it.live('posts its row without an approval, and the same row-shaped message from its agent asks', () =>
+    withQuestions({ approvals: true, wake: false }, kernel =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const there = 'notre://zThere/thread/t9'
+        const seeded = yield* createThread(kernel, 'Elsewhere')
+        // The real store holds the remote thread the turn works in, so the row lands in its messages.
+        yield* sql`INSERT INTO threads (id, title, project, created_by, created_at, updated_at, archived_at, forked_from, imported_from, folder, newest_seq, temporary)
+          SELECT ${there}, title, project, created_by, created_at, updated_at, archived_at, forked_from, imported_from, folder, newest_seq, temporary
+          FROM threads WHERE id = ${seeded.id}`
+        const asking = yield* kernel
+          .invoke(questionsAsk, { questions: [{ question: 'Ready?', options: [{ label: 'Yes' }] }], wait: true })
+          .pipe(withInvocation(agentIn(there, 'run-elsewhere')), Effect.forkScoped)
+        const [stored] = yield* eventually(sql<{ readonly id: string }>`SELECT id FROM inbox_questions WHERE thread_id = ${there}`, found => found.length > 0)
+        assert.isDefined(stored)
+        if (stored === undefined) return
+        yield* kernel.invoke(questionsAnswer, { id: stored.id, selected: ['Yes'] }).pipe(withInvocation(alice))
+        yield* Fiber.join(asking)
+        const page = yield* kernel.invoke(messagesList, { thread: there }).pipe(withInvocation(alice))
+        const row = page.messages.find(message => message.parts.some(part => part._tag === 'ToolCall' && part.tool === questionsAsk.id))
+        const rowPart = row?.parts.find(part => part._tag === 'ToolCall')
+        assert.isDefined(rowPart, 'the question’s row was posted into its thread without an approval')
+        if (rowPart === undefined) return
+        const direct = yield* Effect.flip(
+          kernel.invoke(messagesSend, { thread: there, parts: [rowPart] }).pipe(withInvocation(agentIn(there, 'run-elsewhere'))),
+        )
+        assert.strictEqual(direct._tag, 'ApprovalRequired', 'the same row-shaped message sent by the agent itself asks')
+      }),
+    ),
   )
 })

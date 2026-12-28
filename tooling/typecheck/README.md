@@ -31,7 +31,8 @@ matches.
 No per-package `tsconfig.json` is committed. The root `tsconfig.json` holds the one include list and
 `tsconfig.base.json` the compiler options. A run writes a generated config to
 `node_modules/.cache/notrecode-typecheck/tsconfig-<scope>.json` that extends the base and includes, as absolute paths
-(tsrs selects nothing from a `../` entry), the root include directories the package owns plus every ambient `.d.ts`.
+(tsrs selects nothing from a `../` entry), the root include directories the package owns, the files `include` selects at its root
+(`apps/*/*.ts`) and every ambient `.d.ts`.
 Files imported from sibling packages enter the program through their imports and report diagnostics only inside the
 scope.
 
@@ -44,7 +45,7 @@ other one: add a new folder to `include` and fix its errors. An exception that h
 ## Affected scope
 
 Changed files against `origin/main` (or `NOTRECODE_TYPECHECK_BASE`) map to their deepest owning package, closed over
-dependents through the pnpm workspace graph. One generated config holds the union of their include directories. A scope
+dependents through the pnpm workspace graph. One generated config holds the union of their include directories and files. A scope
 is named by `sha256(include list).slice(0, 16)`, so an affected run and a package run over the same directories share
 one `.tsbuildinfo`.
 

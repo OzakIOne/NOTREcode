@@ -26,7 +26,10 @@ ones before it were skipped.
 
 The editor lists an agent's models in the order they are tried: name, who pays, the CLI that runs it when it is not
 NOTREcode, and at the right what holds now (`Runs next`, `Limit reached until 14:20`). A click opens one row to change
-the model, the account and the program that runs it, or to move it, turn it off or remove it. ![The models of an agent](artifacts/cli-fallback-desktop.webp)
+the model, the account and the program that runs it, or to move it, turn it off or remove it. A row also moves by its
+grip, with a mouse or a finger (Escape puts it back), and with Alt and the up or down arrow; what each row says follows
+the new order, and Save stores it. Add a fallback offers every API model and each CLI's recorded models under "Any <CLI> account" and each account that is on, here and signed in; a CLI row says "runs in <CLI>" beside its model, and a fallback saves the CLI it runs in. A model that only a CLI runs cannot come first. ![The models of an agent](artifacts/cli-fallback-desktop.webp)
+![A model carried above the first one](artifacts/model-order-drag-desktop.webp)
 
 ## Templates
 

@@ -371,6 +371,8 @@ const styles = {
     minHeight: '36px',
     paddingInline: 1.5,
     paneNarrow: { gridTemplateColumns: 'minmax(0, 1fr) 56px 72px 56px' },
+    // Too tight for a readable name beside the numbers: the name takes its own line, the numbers the next one.
+    paneTight: { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', '& > :first-child': { gridColumn: '1 / -1' } },
     phone: { gridTemplateColumns: 'minmax(0, 1fr) 56px 72px 56px', paddingInline: 1.25, minHeight: '52px' },
   }),
   head: css.class({ backgroundColor: 'bg-muted', color: 'fg-muted', fontSize: 'xs', fontWeight: 'medium', minHeight: '32px' }),
@@ -378,6 +380,7 @@ const styles = {
     display: 'inline-flex',
     alignItems: 'center',
     gap: 0.5,
+    minHeight: '28px',
     padding: 0,
     border: 0,
     backgroundColor: 'transparent',
@@ -438,6 +441,7 @@ const styles = {
     fontSize: 'sm',
     textAlign: 'left',
     '&:first-child': { borderTopWidth: 0 },
+    paneNarrow: { gridTemplateColumns: '96px minmax(0, 1fr) 56px 72px', paddingInline: 1.25 },
     phone: { gridTemplateColumns: '96px minmax(0, 1fr) 56px 72px', minHeight: '44px', paddingInline: 1.25 },
   }),
   ownerRow: css.class({
@@ -450,9 +454,13 @@ const styles = {
   totalRow: css.class({ backgroundColor: 'bg-muted', fontWeight: 'medium' }),
   totalLabel: css.class({ gridColumn: 'span 2' }),
   totalNumber: css.class({ justifySelf: 'end', textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontSize: 'sm', color: 'fg' }),
-  ownerCount: css.class({ phone: { display: 'none' } }),
+  ownerCount: css.class({ paneNarrow: { display: 'none' }, phone: { display: 'none' } }),
   /** A thread row is named by its title alone: no owner chip column. */
-  threadRow: css.class({ gridTemplateColumns: 'minmax(0, 1fr) 64px 80px 40px', phone: { gridTemplateColumns: 'minmax(0, 1fr) 56px 72px' } }),
+  threadRow: css.class({
+    gridTemplateColumns: 'minmax(0, 1fr) 64px 80px 40px',
+    paneNarrow: { gridTemplateColumns: 'minmax(0, 1fr) 56px 72px' },
+    phone: { gridTemplateColumns: 'minmax(0, 1fr) 56px 72px' },
+  }),
   /** A By thread line: the row that filters the processes, and beside it the button that opens the thread in a tab. */
   threadLine: css.class({
     display: 'flex',

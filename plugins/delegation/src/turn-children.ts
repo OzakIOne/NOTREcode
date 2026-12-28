@@ -64,6 +64,7 @@ export class ChildOutcome {
   static readonly verdict = (input: { readonly cancelled: boolean; readonly error: string | null }): string => {
     const tag = /^(\w+)(?::|$)/u.exec(input.error?.trim() ?? '')?.[1] ?? ''
     if (/time(d)?out/iu.test(tag)) return 'Timed out'
+    if (input.cancelled && input.error?.startsWith('time limit of ') === true) return 'Stopped at its time limit'
     if (input.cancelled || /cancel|interrupt/iu.test(tag)) return 'Cancelled'
     if (tag === 'ModelError') return 'Failed · the model rejected the request'
     return 'Failed'
