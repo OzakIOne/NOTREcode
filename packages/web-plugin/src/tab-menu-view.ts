@@ -2,7 +2,7 @@ import { Mount, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Menu, type MenuParts } from './menu.ts'
 import { Array, Effect, Schema } from 'effect'
-import { classes, popupHeight, truncate } from './design.ts'
+import { classes, menuSheet, popupHeight, truncate } from './design.ts'
 import { css } from '@notrecode/design/css'
 import { iconMasks, isMask } from './icons.ts'
 import { PaletteCommand, pageCommandId } from './palette-command.ts'
@@ -72,6 +72,8 @@ const TabMenuProps = Schema.Struct({
   submenu: Schema.String,
   /** Opened from the thread's ⋯ in its header, with the header chips that did not fit (the `chips` slot). */
   header: Schema.Boolean,
+  /** A phone shows one panel at a time: no sidebar, split or strip of tabs for an entry to act on. */
+  phone: Schema.Boolean,
   /** Where a right click opened it (client px): it opens at the pointer; `null` hangs it off `facts.anchor`. */
   point: Schema.NullOr(Schema.Struct({ x: Schema.Number, y: Schema.Number })),
 })
@@ -180,8 +182,13 @@ const rail = (facts: TabFacts): boolean => facts.place === 'left' || facts.place
  * What the menu offers for the tab, section by section (a separator between two). The thread's own ⋯ also offers Replay:
  * a phone's header has no room for its button beside the title (`thread-panel-part.ts`), so the ⋯ carries it.
  */
-export const sectionsOf = (facts: TabFacts, header: boolean): ReadonlyArray<ReadonlyArray<Entry>> =>
-  allSectionsOf(facts, header).filter(Array.isReadonlyArrayNonEmpty)
+export const sectionsOf = (facts: TabFacts, header: boolean, phone = false): ReadonlyArray<ReadonlyArray<Entry>> =>
+  allSectionsOf(facts, header)
+    .map(section => (phone ? section.filter(entry => !wideOnly.has(entry.value)) : section))
+    .filter(Array.isReadonlyArrayNonEmpty)
+
+/** Entries about sidebars, splits and a strip of tabs, which a phone does not have. */
+const wideOnly: ReadonlySet<string> = new Set(['sidebar:left', 'sidebar:right', 'close-others', 'close-right', 'layout'])
 
 const allSectionsOf = (facts: TabFacts, header: boolean): ReadonlyArray<ReadonlyArray<Entry>> => [
   [
@@ -363,6 +370,8 @@ const styles = {
     borderBottomStyle: 'solid',
     borderBottomColor: 'border',
     '&:not(:has(:is(button, a, p, li, [role])))': { display: 'none' },
+    // A phone's sheet starts at its grab bar: a chip that draws nothing would leave a rule alone at the top.
+    phone: { paddingBlock: 0, marginBottom: 0, borderBottomWidth: 0 },
   }),
 }
 
@@ -425,11 +434,11 @@ export const TabMenuView = TabMenuDef.make({
               .children(...body(row), h.span.class(iconMasks.chevron).attr('aria-hidden', 'true')),
             inner
               .positioner(h.div.class(styles.positioner))
-              .children(inner.popup(h.div.class(classes(styles.popup, popupHeight))).children(...entries.map(entry => item(inner, entry)))),
+              .children(inner.popup(h.div.class(classes(styles.popup, popupHeight, menuSheet))).children(...entries.map(entry => item(inner, entry)))),
           ),
       })
     const row = (menu: MenuParts, entry: Entry) => (entry.entries === undefined ? item(menu, entry) : submenu(menu, entry, entry.entries))
-    const sections = sectionsOf(props.facts, props.header)
+    const sections = sectionsOf(props.facts, props.header, props.phone)
     const anchor = props.facts.anchor
     const chipRow = h.div.class(styles.chips).attr('data-tab-menu-chips', '')
     return Menu(h, {
@@ -457,7 +466,7 @@ export const TabMenuView = TabMenuDef.make({
       view: (menu: MenuParts) =>
         menu.positioner(h.div.class(styles.positioner)).children(
           menu
-            .popup(h.div.class(classes(styles.popup, popupHeight)))
+            .popup(h.div.class(classes(styles.popup, popupHeight, menuSheet)))
             .attr('aria-label', 'Tab actions')
             .attr('data-tab-menu', props.facts.panel)
             // Where a right click opened it, readable as state: `x,y` at the pointer, absent when it hangs off its tab.

@@ -40,6 +40,38 @@ export const phoneTargets = css.class({
  */
 export const popupHeight = css.class({ maxHeight: 'min(400px, 50dvh, var(--available-height, 400px))', overflowY: 'auto', overscrollBehavior: 'contain' })
 
+/**
+ * A menu of actions on a phone: a sheet from the bottom, the whole width, over the page the `:popover-open` backdrop dims, so its rows are under the
+ * thumb wherever the control that opened it is. Joined after the menu's own popup class; a wide page draws nothing of it.
+ */
+export const menuSheet = css.class({
+  phone: {
+    position: 'fixed',
+    right: 0,
+    left: 0,
+    bottom: 0,
+    minWidth: 0,
+    maxHeight: '80dvh',
+    paddingInline: 1,
+    borderBottomWidth: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderTopLeftRadius: 'xl',
+    borderTopRightRadius: 'xl',
+    $raw: { paddingBottom: 'max(12px, env(safe-area-inset-bottom))' },
+    '&::before': {
+      content: '""',
+      flex: 'none',
+      alignSelf: 'center',
+      width: '36px',
+      height: '4px',
+      marginBlock: 1,
+      borderRadius: 'full',
+      backgroundColor: 'border-strong',
+    },
+  },
+})
+
 /** `popupHeight` for a menu placed by hand: `room` is the space beside its anchor, `viewport` the visible height. */
 export const popupMaxHeight = (input: { readonly room: number; readonly viewport: number }) =>
   Math.max(88, Math.min(input.room, 400, Math.round(input.viewport / 2)))

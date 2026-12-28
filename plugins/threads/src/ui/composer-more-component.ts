@@ -4,7 +4,7 @@ import { Menu } from '@notrecode/web-plugin/menu'
 import type { ComposerCommand } from '@notrecode/runtime-contracts/ui'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { Effect, Record, Schema } from 'effect'
-import { classes, popupHeight } from '@notrecode/web-plugin/design'
+import { classes, menuSheet, popupHeight } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks, isMask } from '@notrecode/web-plugin/icons'
@@ -455,7 +455,7 @@ const ComposerMoreNoDeps = MoreDef.make({
             .class(buttonClasses.iconHeader)
             .children(h.span.class(iconMasks.dots).attr('aria-hidden', 'true')),
           menu.positioner(h.div.class(styles.positioner)).children(
-            menu.popup(h.div.class(classes(styles.popup, popupHeight)).attr('data-composer-more', '')).children(
+            menu.popup(h.div.class(classes(styles.popup, popupHeight, menuSheet)).attr('data-composer-more', '')).children(
               ...usable.map(entry =>
                 menu
                   .item({ element: h.div, value: entry.id })

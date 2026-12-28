@@ -108,7 +108,7 @@ const view = (h: H, model: ShellModel, options: { readonly chips: (panel: string
   const fromHeader = facts.threadId !== '' && facts.anchor !== `wb-tab-${facts.panel}`
   return TabMenuChild(h, {
     key: 'tab-menu',
-    props: { facts, submenu: model.tabSubmenu, header: fromHeader, point: pointOf(model.panels) },
+    props: { facts, submenu: model.tabSubmenu, header: fromHeader, phone: model.panels.phone, point: pointOf(model.panels) },
     slots: fromHeader ? { chips: options.chips(facts.panel, facts.threadId) } : {},
     onEmit: event => {
       return Match.valueTags(event, {
