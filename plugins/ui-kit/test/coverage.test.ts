@@ -79,6 +79,7 @@ const notComponents = new Map<string, string>(
     '@notrecode/web-plugin/id-picker-control': "registers the shell's picker as a setting control",
     '@notrecode/web-plugin/fuzzy': 'ranks rows by what was typed',
     '@notrecode/web-plugin/share-intent': 'a hand-off between two dialogs',
+    '@notrecode/web-plugin/swipe-dismiss': 'the drag that closes a sheet; it draws nothing',
     '@notrecode/web-plugin/hovered-row': 'what a row drawn by a slot item tells the list whose hover card shows it',
     '@notrecode/web-plugin/hover-intent': 'the open and close timing of a shared hover card; the card is the Preview card entry',
     '@notrecode/web-plugin/safe-triangle': 'the geometry that keeps a hover card open while the mouse heads for it; it draws nothing',
