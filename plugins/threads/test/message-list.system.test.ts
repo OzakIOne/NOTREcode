@@ -164,7 +164,7 @@ const reached = (page: Page, selector: string) =>
       .first()
       .evaluate(button => {
         const box = button.getBoundingClientRect()
-        return button.contains(document.elementFromPoint(box.x + box.width / 2, box.bottom - 42))
+        return [-21, 21].every(by => button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2 + by)))
       }),
   )
 

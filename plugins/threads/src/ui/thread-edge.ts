@@ -132,6 +132,8 @@ const roundButton = {
   width: '36px',
   minWidth: 0,
   height: '36px',
+  // A phone's pane is narrow too, and `paneNarrow`'s 44 px of `stackedButton` win over this height.
+  maxHeight: '36px',
   borderWidth: '1px',
   borderStyle: 'solid',
   borderColor: 'border',
@@ -326,6 +328,8 @@ const places = {
     gridColumn: '-2 / -1',
     gridRow: '1',
     '[data-sent] &': { gridColumn: '-3 / -2' },
+    // Out of its place and up to the list's circle, 8 px before it.
+    '[data-phone] [data-sent] &': { marginInlineEnd: 'calc(40px - 100%)' },
   }),
 }
 

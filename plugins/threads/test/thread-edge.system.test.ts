@@ -108,7 +108,9 @@ const drawnRow = (page: Page) =>
           button.edge > 0 && button.bottom + button.edge > card.top - 4 && `${button.name} cuts the message box's focus ring`,
           !button.solid && `${button.name} lets the words behind it through`,
           transcript.bottom < button.bottom && `the messages end above ${button.name}`,
+          // The two circles stand so near that a finger's room around one meets the other's.
           next !== undefined &&
+            !(button.round && next.round) &&
             !messagesAt((button.right + next.left) / 2, (button.top + button.bottom) / 2) &&
             `${button.name} and ${next.name} have something between them`,
           next !== undefined && button.right > next.left && `${button.name} is over ${next.name}`,
@@ -302,6 +304,18 @@ describe("web: the composer's edge", () => {
             assert.deepStrictEqual(wrong, [], `five buttons, each whole in ${String(width)} px`)
             assert.lengthOf(buttons, phone ? 4 : 5)
             if (phone) for (const { name, target } of buttons) assert.isTrue(target, `${name}: a 44 px target`)
+            if (phone) {
+              const circles = buttons.slice(-2)
+              assert.deepStrictEqual(
+                circles.map(circle => [Math.round(circle.width), Math.round(circle.height)]),
+                [
+                  [36, 36],
+                  [36, 36],
+                ],
+                `two circles in ${String(width)} px`,
+              )
+              assert.strictEqual(Math.round((circles[1]?.left ?? 0) - (circles[0]?.right ?? 0)), 8, `side by side in ${String(width)} px`)
+            }
             if (width === 400) yield* paths.shoot(page, 'thread-edge/desktop-03-narrow-pane.png')
           }
 
