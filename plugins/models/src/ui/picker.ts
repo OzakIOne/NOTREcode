@@ -828,7 +828,8 @@ const styles = {
   }),
   sectionNote: css.class({ color: 'fg-muted', fontSize: 'sm', fontWeight: 'normal' }),
   // DSH's segmented control: one track, the chosen segment raised on it. On a phone, the 44 px box stays the touch target
-  // while `::before` draws a sleek 34 px track / 30 px active pill so effort buttons stay compact.
+  // while `::before` draws a sleek 34 px track / 30 px active pill so effort buttons stay compact, and levels past one row take a second:
+  // a row that scrolls hides the last ones.
   segments: css.class({
     display: 'grid',
     padding: 0.5,
@@ -838,10 +839,7 @@ const styles = {
       position: 'relative',
       isolation: 'isolate',
       display: 'flex',
-      flexWrap: 'nowrap',
-      overflowX: 'auto',
-      scrollbarWidth: 'none',
-      '&::-webkit-scrollbar': { display: 'none' },
+      flexWrap: 'wrap',
       paddingBlock: 0,
       paddingInline: 0.25,
       backgroundColor: 'transparent',
@@ -874,8 +872,7 @@ const styles = {
     phone: {
       position: 'relative',
       isolation: 'isolate',
-      flex: '1 1 0',
-      minWidth: 'fit-content',
+      flex: '1 0 auto',
       minHeight: '44px',
       paddingInline: 0.75,
       fontSize: 'xs',
