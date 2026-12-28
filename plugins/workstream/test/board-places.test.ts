@@ -142,7 +142,7 @@ describe('the landing places of a board', () => {
         assert.deepStrictEqual(fifty.places, { cccc0001: null, cccc0002: { position: 2, status: 'waiting' } }, 'only the queued thread has a place')
         assert.deepStrictEqual(inspected, [], 'no workspace is asked by itself')
         assert.isAbove(one.started, 0, 'the processes are counted')
-        assert.strictEqual(fifty.started, one.started, 'the number of processes does not grow with the threads')
+        assert.isAtMost(fifty.started, one.started, 'the number of processes does not grow with the threads')
       }).pipe(Effect.provide(SqlitePlatform.node({ filename: scratch.database })), Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, counting))
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )

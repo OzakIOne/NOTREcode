@@ -211,6 +211,29 @@ describe('the board reads its trunk revisions incrementally', () => {
     60_000,
   )
 
+  // Dogfood 2026-12-28: nine of ten projects had no `Work-` commit, and each of their reads walked the whole history again.
+  it.effect(
+    'a trunk that holds no Work- commit is answered from the cache too',
+    () =>
+      Effect.gen(function* () {
+        const scratch = yield* scratchRepository(0)
+        yield* Effect.gen(function* () {
+          const kernel = yield* makeKernel([workstreamPlugin()])
+          const read = measured(kernel.invoke(workstreamBoard, { roots: [scratch.root], since: windowStart, changelog: false }))
+          yield* read
+          const settled = yield* read
+          const again = yield* read
+          assert.strictEqual(again.spawns, 0, 'nothing moved, so jj has nothing new to say')
+          assert.deepStrictEqual(again.value.rows, settled.value.rows)
+
+          yield* scratch.jj('commit', '-m', 'feat(board): the first one\n\nWork-Item: bbbb0000')
+          yield* scratch.jj('bookmark', 'set', 'main', '-r', '@-')
+          assert.strictEqual((yield* read).value.rows.find(row => row.id === 'bbbb0000')?.commits?.length, 1, 'its first landing is on the board')
+        }).pipe(Effect.provide(SqlitePlatform.node({ filename: scratch.database })))
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, countingSpawner))),
+    60_000,
+  )
+
   it.effect(
     'a Git commit jj has not imported changes neither the kept answer nor a fresh one',
     () =>

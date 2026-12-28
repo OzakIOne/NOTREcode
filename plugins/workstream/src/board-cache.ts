@@ -133,13 +133,14 @@ export const readCachedBoardRevisions = Effect.fn('workstream board revisions re
   const cachedHead = yield* Effect.option(input.store.head({ roots: key })).pipe(Effect.map(found => (found._tag === 'Some' ? found.value : undefined)))
   // The head moved (a landing) or there is nothing to answer from: the full read pays once and starts the cache.
   if (cachedHead !== head) return yield* rememberFull({ store: input.store, root: input.root, revs: input.revs, since: input.since, head, key })
-  const cachedRows = yield* Effect.option(input.store.rows({ roots: key })).pipe(Effect.map(found => (found._tag === 'Some' ? found.value : [])))
-  if (cachedRows.length === 0) return yield* rememberFull({ store: input.store, root: input.root, revs: input.revs, since: input.since, head, key })
+  // The head is kept after its rows, so no rows at this head means a trunk without `Work-` commits: an answer, not a miss.
+  const cachedRows = yield* Effect.option(input.store.rows({ roots: key }))
+  if (cachedRows._tag === 'None') return yield* rememberFull({ store: input.store, root: input.root, revs: input.revs, since: input.since, head, key })
   // The answer is the same either way; the cache only decides whether jj walks the trunk's whole life or not.
   const bounded = yield* Effect.option(WorkstreamRepo.boardBounded({ root: input.root, unmoved: input.unmoved, revs: input.revs, since: input.since }))
   if (bounded._tag === 'None') return yield* rememberFull({ store: input.store, root: input.root, revs: input.revs, since: input.since, head, key })
 
-  const merged = new Map<string, BoardRevision>(cachedRows.map(row => [row.commit, row]))
+  const merged = new Map<string, BoardRevision>(cachedRows.value.map(row => [row.commit, row]))
   for (const row of bounded.value) merged.set(row.commit, row)
   return [...merged.values()]
 })
