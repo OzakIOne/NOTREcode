@@ -780,13 +780,14 @@ describe('web: reading older messages', () => {
             const button = page.locator('[data-part="thread-own"]')
             const row = page.locator('#messages [data-message-id]').filter({ hasText: `Row ${own}.` })
             yield* scrollTo(page, -4000)
-            yield* Effect.promise(() => button.waitFor({ state: 'visible' }))
+            // A phone does not draw the button; the jump it asks for is the same one Search and the marks ask for.
+            yield* Effect.promise(() => button.waitFor({ state: 'attached' }))
             yield* Effect.promise(() => page.screenshot({ path: new URL(`../artifacts/own-last-${viewport.name}.png`, import.meta.url).pathname }))
             // The page around a message is asked for without a cursor.
             link.tail = true
             link.only = '"around"'
             link.pages = 'hold'
-            yield* Effect.promise(() => button.click())
+            yield* Effect.promise(() => button.evaluate((element: HTMLElement) => element.click()))
             yield* Effect.promise(() => going.filter({ hasText: 'waiting for the server' }).waitFor({ state: 'visible', timeout: 20_000 }))
             yield* Effect.promise(() => page.screenshot({ path: new URL(`../artifacts/own-last-waits-${viewport.name}.png`, import.meta.url).pathname }))
             assert.isAtLeast(link.lost, 1, 'the ask got no answer')
@@ -811,7 +812,7 @@ describe('web: reading older messages', () => {
             const own = 1000
             const { page, link, pageErrors } = yield* openedOn(viewport, unevenRows(own))
             yield* scrollTo(page, -4000)
-            yield* Effect.promise(() => page.locator('[data-part="thread-own"]').waitFor({ state: 'visible' }))
+            yield* Effect.promise(() => page.locator('[data-part="thread-own"]').waitFor({ state: 'attached' }))
             // The pages above and below stay away: only the jump itself moves the message.
             link.only = '"cursor"'
             link.pages = 'hold'
@@ -848,7 +849,7 @@ describe('web: reading older messages', () => {
             const own = 1000
             const { page, link, pageErrors } = yield* openedOn(viewport, unevenRows(own))
             yield* scrollTo(page, -4000)
-            yield* Effect.promise(() => page.locator('[data-part="thread-own"]').waitFor({ state: 'visible' }))
+            yield* Effect.promise(() => page.locator('[data-part="thread-own"]').waitFor({ state: 'attached' }))
             link.only = '"cursor"'
             link.pages = 'hold'
             const { from, to } = yield* Effect.promise(() =>
@@ -885,7 +886,7 @@ describe('web: reading older messages', () => {
             const own = 1001
             const { page, pageErrors } = yield* openedOn(viewport, cardAbove(own))
             yield* scrollTo(page, -4000)
-            yield* Effect.promise(() => page.locator('[data-part="thread-own"]').waitFor({ state: 'visible' }))
+            yield* Effect.promise(() => page.locator('[data-part="thread-own"]').waitFor({ state: 'attached' }))
             const seen = yield* Effect.promise(() =>
               page.evaluate(
                 async ({ target, above }) => {
@@ -964,7 +965,7 @@ describe('web: reading older messages', () => {
             assert.strictEqual(anchoring, follows ? 'auto' : 'none')
             yield* frames(page, 10)
             yield* scrollTo(page, -4000)
-            yield* Effect.promise(() => page.locator('[data-part="thread-own"]').waitFor({ state: 'visible' }))
+            yield* Effect.promise(() => page.locator('[data-part="thread-own"]').waitFor({ state: 'attached' }))
             yield* Effect.promise(() => page.mouse.move(viewport.width / 2, viewport.height / 2))
             link.besideAsked.clear()
             const beside = { held: new Map<'asc' | 'desc', string | Buffer>(), sent: new Set<'asc' | 'desc'>() }
@@ -1258,7 +1259,7 @@ describe('web: reading older messages', () => {
           const own = 1000
           const { page, link, pageErrors } = yield* openedOn(desktop, unevenRows(own))
           yield* scrollTo(page, -4000)
-          yield* Effect.promise(() => page.locator('[data-part="thread-own"]').waitFor({ state: 'visible' }))
+          yield* Effect.promise(() => page.locator('[data-part="thread-own"]').waitFor({ state: 'attached' }))
           // The pages above and below stay away: only the jump itself moves the message.
           link.only = '"cursor"'
           link.pages = 'hold'

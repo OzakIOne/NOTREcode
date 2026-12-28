@@ -176,8 +176,10 @@ const hidden = (page: Page, selector: string) =>
         .filter(button => {
           const box = button.getBoundingClientRect()
           const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
-          // Words wider than their button are drawn over what is beside it.
-          const spills = button.scrollWidth > button.clientWidth + 1
+          // Words wider than their button are drawn over what is beside it. A button that draws no word can only
+          // be wider by its touch area, which nobody sees: the round arrow on a phone.
+          const words = button instanceof HTMLElement ? button.innerText.trim() : ''
+          const spills = words !== '' && button.scrollWidth > button.clientWidth + 1
           return (
             spills ||
             [

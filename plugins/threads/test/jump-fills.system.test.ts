@@ -147,12 +147,12 @@ describe('web: a jump far back in a thread of agent work', () => {
             yield* seeVisible(page, `#messages [data-message-id]:has-text("Row ${messages}.")`, 60_000)
             const button = page.locator('[data-part="thread-own"]')
             yield* scrolled(page, -400)
-            yield* Effect.promise(() => button.waitFor({ state: 'visible' }))
+            yield* Effect.promise(() => button.waitFor({ state: 'attached' }))
 
             link.held = true
             link.asked.length = 0
             yield* watched(page, `Row ${own}.`)
-            yield* Effect.promise(() => button.click())
+            yield* Effect.promise(() => button.evaluate((element: HTMLElement) => element.click()))
             yield* Effect.promise(() => page.waitForFunction('globalThis.jumpWatch.frames > 20'))
             const landed = yield* looked(page)
             const asked = [...link.asked]

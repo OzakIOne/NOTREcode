@@ -23,6 +23,10 @@ import { lineViews } from './line-views.ts'
  * with that word. Where more than one thing needs the person, their number stands after "Needs you", or beside the icon where
  * the word stands under it: the number the thread's line says in full.
  *
+ * A phone has one way down and no more: the way to the newest message is a small round arrow at the thumb's side, with a dot
+ * once something is new, and its spoken name keeps the count. The way to the person's own last message is not drawn there:
+ * the marks beside the messages and Search ("Go to your last message") go to it.
+ *
  * The two newest buttons show while the reader is back in the messages, and a keyboard that has just Tabbed onto one of them
  * keeps it: the reader reaching the newest message while the focus is there (`held`) changes nothing under the focus, and the
  * next Tab is the composer's. A press's focus is not the keyboard's, so a button pressed and done with still goes at once.
@@ -227,15 +231,41 @@ const styles = {
     alignItems: 'center',
     gap: 0.5,
   }),
-  mobileCount: css.class({ display: 'none', paneNarrow: { display: 'inline' }, phoneLayout: { display: 'inline' } }),
+  mobileCount: css.class({ display: 'none', paneNarrow: { display: 'inline' }, phoneLayout: { display: 'none' } }),
   desktopCount: css.class({ paneNarrow: { display: 'none' }, phoneLayout: { display: 'none' } }),
   /** Holds "Newest" and a count of three digits alike, so the button before it stays where it is as the count changes. */
   newest: css.class({
     '[data-crowded] &': { minWidth: '88px', paddingInline: 0.5, paneNarrow: { minWidth: 0 }, phoneLayout: { minWidth: 0 } },
     minWidth: '120px',
     paneNarrow: { minWidth: 0 },
-    phoneLayout: { minWidth: 0 },
+    phoneLayout: {
+      justifySelf: 'end',
+      alignSelf: 'center',
+      width: '36px',
+      minWidth: 0,
+      height: '36px',
+      borderWidth: '1px',
+      borderStyle: 'solid',
+      borderColor: 'border',
+      borderRadius: 'full',
+      backgroundColor: 'bg',
+      boxShadow: 'raised',
+      // A finger's 44 px around the circle.
+      '&::after': { content: '""', position: 'absolute', inset: '-5px', height: 'auto' },
+      '&[data-new]::before': {
+        content: '""',
+        position: 'absolute',
+        top: '-1px',
+        insetInlineEnd: '-1px',
+        width: '10px',
+        height: '10px',
+        borderRadius: 'full',
+        backgroundColor: 'accent',
+      },
+    },
   }),
+  /** The word of the way down, and the way to the own last message: a phone draws neither. */
+  offPhone: css.class({ phoneLayout: { display: 'none' } }),
   /** The whole words, and the short ones a phone, a small pane and a row of four or five have room for. */
   long: css.class({ paneCompact: { display: 'none' }, phoneLayout: { display: 'none' }, '[data-crowded] &': { display: 'none' } }),
   short: css.class({
@@ -285,7 +315,13 @@ const places = {
   }),
   going: css.class({ gridColumn: '1 / 3', gridRow: '1' }),
   own: css.class({ gridColumn: '-3 / -2', gridRow: '1', '[data-sent] &': { gridColumn: '-4 / -3' } }),
-  newest: css.class({ gridColumn: '-2 / -1', gridRow: '1', '[data-sent] &': { gridColumn: '-3 / -2' } }),
+  newest: css.class({
+    gridColumn: '-2 / -1',
+    gridRow: '1',
+    '[data-sent] &': { gridColumn: '-3 / -2' },
+    // In the middle of its place beside Sent, so a finger's target reaches over neither button.
+    '[data-phone] [data-sent] &': { justifySelf: 'center' },
+  }),
 }
 
 /**
@@ -503,7 +539,7 @@ export const ThreadEdge = Html.component({
             .key('own')
             .attr('type', 'button')
             .attr('data-part', 'thread-own')
-            .class(classes(styles.button, places.own))
+            .class(classes(styles.button, places.own, styles.offPhone))
             .attr('data-tip', 'Go to your last message')
             .attr('aria-label', 'Last sent: go to your last message')
             .on('click', ThreadEdgeMessage.PressedOwn())
@@ -522,7 +558,7 @@ export const ThreadEdge = Html.component({
             .on('focus', ({ focusVisible }) => (focusVisible ? ThreadEdgeMessage.Held() : undefined))
             .children(
               h.span.class(styles.down).children(icon(iconMasks.arrowDown), count !== '' && h.span.class(styles.mobileCount).children(count)),
-              word('Newest', short),
+              h.span.class(styles.offPhone).children(word('Newest', short)),
               count !== '' && h.span.class(styles.desktopCount).children(`(${count})`),
             ),
       )

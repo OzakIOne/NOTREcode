@@ -162,9 +162,11 @@ const approvalIsUnderOneThumb = (page: Page) =>
     yield* Effect.promise(() => page.locator('[id$="thread-scroll"]').evaluate(node => node.scrollBy(0, -900)))
     yield* seeVisible(page, '[id$="to-bottom"]')
     yield* seeVisible(page, '#approval #approve')
-    // `innerText`: only the word that is drawn, of the long and the short one the button holds.
+    // `innerText`: only what is drawn. A phone's way down is an arrow, and its spoken name says where it goes.
     const drawn = yield* Effect.promise(() => page.locator('[id$="to-bottom"]').innerText())
-    assert.strictEqual(drawn.trim(), 'Newest', 'the button says where it goes, and the request is not said twice')
+    assert.strictEqual(drawn.trim(), '', 'the round arrow holds no word')
+    const said = yield* Effect.promise(() => page.locator('[id$="to-bottom"]').getAttribute('aria-label'))
+    assert.match(said ?? '', /^Newest\b.*back to the newest message$/u, 'it says where it goes, and the request is not said twice')
     const later = yield* boxOf(page, turnMark)
     assert.isAtMost(later.y + later.height, (yield* boxOf(page, '#approval')).y, 'the marks end above the request, never over its answers')
     yield* clickOn(page, '[id$="to-bottom"]')
