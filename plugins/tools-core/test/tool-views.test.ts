@@ -51,7 +51,7 @@ describe('the approval card’s reading of a parked core tool call', () => {
 
   it('an edit previews what goes and what comes; a path outside the project is flagged', () => {
     const read = reading('fs.edit', { path: '/etc/hosts', edits: [{ old: 'a', new: 'b' }] })
-    assert.deepInclude(read, { verb: 'Edit', target: '/etc/hosts', risk: 'Outside the project' })
+    assert.deepInclude(read, { verb: 'Edit', target: '/etc/hosts', risk: 'Outside the project', special: true })
     assert.deepStrictEqual(read.lines, [
       { sign: '-', text: 'a' },
       { sign: '+', text: 'b' },
@@ -60,7 +60,7 @@ describe('the approval card’s reading of a parked core tool call', () => {
 
   it('a command reads Run with the command line; a destructive one says so', () => {
     const run = reading('shell.run', { command: 'pnpm test' })
-    assert.deepInclude(run, { verb: 'Run', target: 'pnpm test', risk: 'Runs a command' })
+    assert.deepInclude(run, { verb: 'Run', target: 'pnpm test', risk: 'Runs a command', special: false })
     assert.deepStrictEqual(run.lines, [{ sign: '$', text: 'pnpm test' }])
     assert.strictEqual(reading('shell.run', { command: 'rm -rf build' }).risk, 'Deletes files')
   })
@@ -81,6 +81,6 @@ describe('the approval card’s reading of a parked core tool call', () => {
 
   it('a stop names the job; a redacted call keeps the verb and previews nothing', () => {
     assert.deepInclude(reading('shell.kill', { jobId: 'job-1' }), { verb: 'Stop', noun: 'a job', target: 'job-1', risk: null })
-    assert.deepStrictEqual(reading('fs.write', '[redacted:arguments]'), { verb: 'Write', noun: 'a file', target: '', risk: null, lines: [] })
+    assert.deepStrictEqual(reading('fs.write', '[redacted:arguments]'), { verb: 'Write', noun: 'a file', target: '', risk: null, special: false, lines: [] })
   })
 })

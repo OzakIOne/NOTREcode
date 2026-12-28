@@ -439,7 +439,9 @@ export const projectChecksPlugin = (options: ProjectChecksOptions = {}) =>
                     if (receipt.status === 'passed' && receipt.revision !== null)
                       yield* Effect.ignore(
                         Effect.flatMap(Kernel, kernel =>
-                          kernel.invokeEncoded('workspaces.landReady', { thread: input.threadId, checkedCommit: receipt.revision }),
+                          Participants.asPartOf('project-checks')(
+                            kernel.invokeEncoded('workspaces.landReady', { thread: input.threadId, checkedCommit: receipt.revision }),
+                          ),
                         ),
                       )
 

@@ -65,6 +65,21 @@ matches the previous head; a rollup still running (`state: PENDING`, or a `statu
 and a legacy commit `StatusContext` (`state: SUCCESS | FAILURE | ERROR | PENDING`, no `status`/`conclusion`) counts like a
 check run's `conclusion`.
 
+`github.pr` looks with `gh pr view` every minute by default, or on `every`. With `pullRequestEvents: auto` it also
+hears GitHub's pull request events at once through `gh event listen` while the pull request is open on `github.com`
+(gh 2.105.0 or later). One listener process
+per gh executable, repository and pull request serves every trigger, and the last release stops it. Where gh or the
+account cannot listen, the source keeps polling; an event may arrive before `gh pr view` shows the change. A listener
+first asks for all six types, including `com.github.pull_request.comment.created.v1`; when gh refuses that one, or the
+stream listens and ends at once, it falls back to the five documented types at once, and keeps to them while the stream
+works. A run that did not hold waits longer each time, up to an hour. Comments are heard at once where GitHub sends that
+event, otherwise at the next look; REST commit statuses still come only from the look, and whether GitHub accepts the
+comment event is unproven ([plans/17 TR3](../../plans/17-verification-debt.md)). The subscription gh leaves behind is not
+deleted because another machine on the account may share it; GitHub expires it after 24 h. The first look is always
+`gh pr view`; with `auto` and while listening a trigger without `every` looks every minute when its wait includes comments (no `events`,
+or `comment` among them) and every 5 minutes otherwise (1 minute when checks are pending or an event just arrived), and
+keeps an explicit `every`.
+
 `vcs.ref` reads `jj log --ignore-working-copy --no-graph -r <ref> -T 'commit_id'` (or `git rev-parse --verify
 <ref>^{commit}` when `tool: git`) in the local checkout and fires when the commit it names moves; it never fetches, so a
 ref another machine pushed fires once a `jj git fetch` or `git fetch` brought it in. A revset that names no revision, or
@@ -119,7 +134,7 @@ fire until its `where` is changed.
 
 ```sh
 notre wake <thread> on timer 30m --message 'Check the deploy.'
-notre wake <thread> on pr astahmer/notrecode#12 --event merged     # gh pr view, polled every minute
+notre wake <thread> on pr astahmer/notrecode#12 --event merged     # gh pr view every minute; with pullRequestEvents auto also gh event listen
 notre wake <thread> on script ./check.sh                         # each stdout line wakes the agent
 notre wake <thread> on poll 'gh run view 12' --match 'completed'   # once, when the output matches; without --match, on every change
 notre wake <thread> on run <runId>                               # when that run completes/fails
@@ -166,8 +181,10 @@ their file.
 
 Runtime built-in `triggers` (on by default), `plugins.builtin.triggers.config`: `maxDepth` (3), `reconcileIntervalMillis`
 (5000), `restartDelayMillis` (5000), `checkpointIntervalMillis` (5000: how far apart a source's saved positions are while it fires
-nothing), `quietLimitMillis` (86400000, a day: how long a one-time wait may see nothing move, or fail to look, before it ends), `supervise` (true: `notre serve` runs `triggers.run`), `webhooks: { enabled, path }`
-(on, `/hooks/`).
+nothing), `quietLimitMillis` (86400000, a day: how long a one-time wait may see nothing move, or fail to look, before it ends), `supervise` (true: `notre serve` runs `triggers.run`), `pullRequestEvents` (`off`: looks every minute, or on `every`; `auto`: also hears GitHub’s
+events through `gh event listen` where gh 2.105.0 or later and the account allow it, and keeps looking besides every minute while a wait
+includes comments and every 5 minutes otherwise), `webhooks: { enabled, path }` (on,
+`/hooks/`).
 
 ## Design
 
@@ -202,8 +219,8 @@ nothing), `quietLimitMillis` (86400000, a day: how long a one-time wait may see 
    `trigger:<id>:<fireId>`, so guards, approvals and provenance see an automation, not a person. The trigger stores that
    creator as a participant (`creator`, the whole chain it acted for when it was created, not just its id), so the wake
    turn of a coordinator acts for the human at the root of the chain, and `members` keeps granting the person's rights
-   through it; a trigger made before that column existed, or by a file source, falls back to `createdBy` with a guessed
-   kind.
+   through it; a trigger made before that column existed, or by a file source, falls back to `createdBy`: `local` is a
+   person, any other id counts as an agent and follows the approval mode.
 8. **Pay only for what you use.** The `operation`/`tests` sources tap operations through `contributeEach` only for the
    operations some trigger watches; creating one refreshes the kernel. No trigger, no supervisor work.
 9. **A `Steps` action is in-fire, not durable.** Its steps run in order inside one fire and later steps interpolate earlier
@@ -236,34 +253,11 @@ nothing), `quietLimitMillis` (86400000, a day: how long a one-time wait may see 
 
 ## Tests
 
-`pnpm exec vitest run plugins/triggers` (in-process, real SQLite):
+The pull request test uses a stand-in for `gh`. It does not verify a live GitHub account. The event-listener test
+(`github-pr-events.test.ts`) uses a fake `gh` that streams events and refuses a call asking for `comment.created`; it
+does not verify a live GitHub account either.
 
-1. `triggers.test.ts`: webhook generic HMAC (valid fires as the trigger with the templated payload, forged `401`
-   rejected, replayed delivery deduped, stale timestamp `409`, history), GitHub preset + event filter + `where`; poll
-   change detection (baseline, unselected change ignored, one event); script lines (JSON key/summary, plain line); MCP
-   event source signalling a run parked in `awaitEvent`; loop protection (own output → `loop`, a ping/pong chain stops at
-   `maxDepth`); dedup/dry run/rate limit/history; run source batched "all done" and `once`.
-2. `where-steps.test.ts`: compound `where` as unit tests on `Template.matchesAll` (`any` holds on one member and fails with
-   `none of: …`, `not: true` inverts, `any` ANDs with plain conditions), a stored compound `where` that decodes back out of
-   SQLite and fires only when it holds; `Steps` fires both steps in order with `{{steps.0.…}}` in the second and records
-   both outputs, a failing second step reports `step 2 (Invoke) failed` + `step 1 already ran` and keeps the first step's
-   effect, and a `Wake` step naming a missing thread is refused when the trigger is created.
-3. `wake.test.ts`: `wake.me` on a 30-minute timer survives a restart (new runtime on the same home, `TestClock`), wakes
-   the agent with the message and disables itself; every `wake … on …` expansion and its invalid forms.
-4. Coordinator wake: `plugins/delegation/test`. CLI: `apps/cli/test/wake.test.ts` (records the artifact; an open REPL fires a due timer). Web: Settings › Triggers lists every trigger (`test/triggers-ui.effect.test.ts`); the thread's reminders part is planned (plans/work/web-thread-ux.md, slice 5).
-5. `plugin-source.test.ts`: `triggers.sources` lists the `plugin` source with its config JSON Schema, and `triggers.check` refuses an unknown or empty `on` and `plugin` beside `Kept` alone; a `Reverted` outcome fires once and a `Reloaded` one only when watched; an outcome older than the trigger's `createdAt` never fires it; a restart from the cursor skips what it handled while a newer history entry still fires across processes; `plugin` narrows to the outcomes that name it.
-6. `github-pr.test.ts`: `github.pr` driven by a fake `gh` in a temp dir (no real GitHub) — a new head whose checks already finished fires `checks` for that head beside `push`, a legacy `StatusContext` `state` lands in the same aggregate, and a head still running fires only `push` until its checks settle.
-7. `vcs-source.test.ts`: `vcs.ref` driven by a fake `jj`/`git` in a temp dir (no repository, no network) — a revision that
-   stands still fires nothing and each move fires once with the commit it came from; `tool: git` asks `rev-parse --verify
-   main@origin^{commit}`; an unreadable `every` is refused by `triggers.check`.
-8. `ended-wake.test.ts`: an archived thread and the same one restored, a spent timer, a cancelled run, an unknown run after its hour and a one-time poll with nothing new
-   for the quiet limit each end and tell their thread once; a standing poll beside it goes on and a moving one stays
-   armed.
-9. Arming a command: `plugins/agent-loop/test/armed-commands.test.ts` (asks by all three calls, a no, a yes that then
-   fires, a mode that does not ask, an unchanged command, kept approvals, a stored trigger).
-10. `archive-wakes.test.ts`: archiving turns a thread's wakes off and says how many, restoring offers them back.
-    `archived-wakes.system.test.ts` does the same in the page, desktop and phone
-    ([pictures](artifacts/archived-wakes/)).
+`pnpm exec vitest run plugins/triggers`
 
 ## Open
 
@@ -273,7 +267,15 @@ nothing), `quietLimitMillis` (86400000, a day: how long a one-time wait may see 
    supervisor ran are not replayed.
 3. A `run` source without `runIds` starts "from now" on its first start; events between creation and that start are
    missed (runs with `runIds` replay their own journal and miss nothing).
-4. `github.pr` polls `gh`; a GitHub webhook trigger with the `github` preset is the push alternative. No Linear poller.
+4. `github.pr` looks every minute (or on `every`); with `pullRequestEvents: auto` it also hears events through `gh event listen`
+   where gh 2.105.0 or later and the account allow it; `gh event listen`
+   is a public preview on github.com only. Comments are heard at once where GitHub sends
+   `com.github.pull_request.comment.created.v1`, otherwise at the next look; REST commit statuses still come only from
+   the poll. Whether GitHub accepts that comment event is unproven, so with `auto` a wait that includes comments looks every minute
+   until it is; that exception goes once the event is proven. A listener that asks for all six falls back to the five
+   documented types when gh refuses it or its stream ends at once. A GitHub webhook trigger with the `github` preset is the push
+   alternative; the subscription gh leaves behind is left on purpose, because another machine on the account may share
+   it, and GitHub expires it after 24 h. No Linear poller. Listening is off by default; a run against real GitHub is unproven until a try with `auto` has run ([plans/17 TR3](../../plans/17-verification-debt.md)).
 5. The web thread has no wake menu since the DSH-parity composer (2026-12-02): wakes go through the CLI, MCP or an agent until the thread's reminders part lands.
 6. The `process` source needs the `processes` capability loaded in the supervising process; untested here (the supervisor
    tests in `plugins/processes` cover `processes.follow`).

@@ -177,7 +177,7 @@ answer. A keeper started before this change sends no `asks`, so its session gain
 Still open (read in the code, not tested): a session whose own turn asked while no turn is attached counts as unused, so
 its idle time or a server making room can close it, and the request goes with it.
 
-- [ ] Live proof of D5a: once this runs on the owner's server, look (read only) at the next real request that waits, in a session started after the deploy: the inbox and the count show it, and both clear after the person's answer. ^prf7askd
+- [x] Live proof of D5a: once this runs on the owner's server, look (read only) at the next real request that waits, in a session started after the deploy: the inbox and the count show it, and both clear after the person's answer. Seen on 2026-12-28 with run 5e7360e6: open and counted from 00:02:40, answered 00:03:16, then resolved and counted 0; it was a question, not a tool permission ^prf7askd
 
 ### D5b A message to a run that reads nothing (DECIDED, orchestrator, 2026-12-23)
 
@@ -407,6 +407,44 @@ logged each start's argv, stdin and stdout, and each mode's Claude session trans
    is built. The gap is the connectors, not the warm session itself. ⚠ That both modes cost the same without connectors
    is expected but not measured (no connector-free login was run).
 
+## Compacting an open session
+
+The spool keeps reader starts and the session identity across a keeper crash. The start-up sweep removes the record of an
+ended session only, when no retry and no resend can read it. Before lines of an open session may be cut:
+
+1. The end of each run's reader position is durable: a finished run frees its lines, a lost one does not.
+2. Recovery keeps the task outputs, command ids and message names that `SessionReadings.resends` reads.
+3. The start of a reader that is away for now is kept.
+4. An unknown start keeps everything. A spool with an `Unrecorded` entry let a reader go on before its start was on
+   disk (full disk, slow sync): none of its lines are cut while the session is open.
+5. Tests cover every crash point and readers that reconnect at the same time.
+
 ## Open items
 
 - [x] A warm session with an open permission request is not closed as idle or to make room, so its keeper no longer leaves while a request waits; done by `49f4494bb229` with its own tests (`plugins/agent-runtimes/test/keeper-closing.system.test.ts`) ^kp7asw3d #internal
+- [x] Close a Claude turn when its result names only the first 64 messages and the remaining commands completed. Live tracking, stop and replay without resending passed in session-tracker.test.ts on Emi (ea9c94213d4c07a9). ^rnstk27k #internal
+- [x] A coordinator that sends its finished subagent more work is told when that turn ends, as it was for the first brief (red 1080c82af4150149, green 5ae15062a50f031c) ^brfs2nd7 #internal
+- [x] A thread that takes over settings without an approval setting no longer keeps an empty one, which refused every later settings change there (red f60508e5bbcc11e8, green 5ae15062a50f031c) ^cpyset4k #internal
+- [x] A later brief from a coordinator that is a CLI agent (its calls come through the MCP server) reports too, and a finished child whose report trigger ended itself without firing (a batch mate's run record was gone) is reported within a minute, also while it is busy; both seen live on 2026-12-28: runs 8ed1bb1a and 66a3ab9c were each reported once, into one turn of their coordinator; dc605281 was picked up at the restart and reported at 01:09 ^brfs5mcp #internal
+- [ ] Why a delegated child's run has no record at all (one of three in a batch of 2026-12-26, and the batches whose triggers ended on 2026-12-25) is not known; waits because no fresh case is at hand; starts with the next child reported as never started ^gnrvn6rc #internal
+- [x] A coordinator's mail handed to a running CLI turn that ends without reading it goes back to the child's queue, and the turn that reads it then reports, once, also after a restart in between (red 59480674269ede86, green 2aa74846c9fcc299; tests in later-briefs.test.ts). The case of 27 December, 23:40 was not this one: that mail was sent without waking ^brfs3gap #internal
+- [ ] See one such mail reported on the live server; waits for the next one after this is live; until then it is proven with a stand-in CLI turn only ^brfs7rvw #internal
+- [ ] A queued brief deleted or merged before it is sent leaves its row in `delegation_briefs`; harmless and small, so it waits; starts with the next change of that table ^brfs6rws #internal
+- [x] A parent whose subagent stopped on a limit reads in its one report "stopped on a limit, continues by itself on <CLI>" or "at <time>", never "failed" first; another subagent with the same title or naming its thread, or an archived/stopped child, cancels the resume and the parent is told once why, which child, and to send a message; a promised resume that cannot start tells the parent once it failed after all (red f1a35946f0485446, green e6a0571853303326) ^rsmtp4rt #internal
+  Seen on 28 December: at 02:41 about 20 subagents stopped on the five-hour limit of their provider and each parent read "failed"; at 02:44 they were started again on the fallback account and no parent was told. Three (6e3e8bb2, 5a6c55eb, b24ab1d2) had started a second subagent for the same work by then.
+  A thread nobody delegated (9cb15bd9) stopped on the same limit and was not started again. The code does this on purpose only in part: the resume is written for delegated subagents and reads the delegation records, where such a thread has none; no decision says it should stay stopped. Decide that when this is built.
+- [ ] A subagent that fell back to another CLI returns to its set model: once the set account has room again its next turn uses it, and a route the coordinator sets wins over an old fallback. Source: the report of coordinator thread 410b1e95 on 28 December (steering, or setting the account and mailing it, started the next turn on the fallback again, although the stored route named the set model); not checked in the code. Starts after 4 January ^fbkrte7m #internal
+  28 December: likely cause of the steering half: `agent.steer` on the last run copies that run's agent and model; naming the last run from before the fallback starts it on the set model. The half with a set account plus a mail is not explained.
+- [ ] A thread nobody delegated that stops on a limit is started again after the reset by the same rules as a subagent, and if that fails, whoever created the thread is told: no stopped work stays silent. Today it is not started again, since the resume reads delegation records and it has none. Later item; starts when the two repairs around it are on main and the coordinator names it ^q8n3v6bt #internal
+  Decided on 28 December by the orchestrator; the owner may veto.
+- [ ] The other half of the given-away resume has no test: another subagent whose task names the stopped child's thread id (the full id or its first 8) must also cancel it, and only the same-title half is proven. Waits because nothing here is wrong; starts with the next change to limit-resume.ts ^d7n2k4qs #internal
+- [ ] Two notices about a stopped subagent ("failed after all", "not started again") can reach the parent twice: one exit covers the post and the wake, so when the post went through and only the wake failed, the record is put back and the next sweep posts again. Read in the code on 28 December, not tried. Wanted: once posted, only the wake is tried again. Starts with the next change to these notices in plugins/delegation/src/plugin.ts ^ntc2wk7p #internal
+- [x] A coordinator whose last report of a subagent was failed or cancelled hears once when that subagent's next turn completes, with its result ("went on by itself and finished"), also after a restart and when tools-core messages start it; silent after a success, when another path reports it, or the child mailed it (red 2a86a6ef68c1173a, green 6d0b56c652a39da9; late-finished.test.ts) ^w4k9x7ma #internal
+- [x] A Claude turn closes once its result came, whatever number of messages that result leaves out: a message the CLI started and completed before it counts as answered, and a Stop without force ends a turn whose CLI is idle. A message not started yet still keeps the turn open; all 26 recorded captures agree with the rule. Tests in session-tracker.test.ts ^sttrn7kd #internal
+- [x] Shown on a scratch server, with a stand-in CLI that leaves a message out of its result: the turn closes, and a Stop without force ends it when the CLI never says the message is done. Both time out without the repair; tests in claude-stop.system.test.ts ^stcvw4qh #internal
+- [ ] Look for a step after the result whose failure keeps a Claude turn open; none was found by reading, so nothing was changed. Starts when a turn sticks again although its result came ^stcvs6pn #internal
+- [ ] Compact the spool of a session that is still open (request 168f39d2). Stopped on purpose on 27 Dec (e6d0e722): a message sent twice is worse than a full disk. Only ended sessions are swept. Resume once the five conditions under "Compacting an open session" hold. ^sp7crs42
+
+## Open work from the December 7 list
+
+- [ ] **NOT STARTED** `claude-live.system.test.ts` leaves processes behind: a green run (84 of 84, emi, main 7bdb46c5f587, 2026-12-24) ended with two session keepers and two children still working, which the leak check stopped. Find the cases that start them and end them there (mail d44bbb2e) ^cv7kp3rn

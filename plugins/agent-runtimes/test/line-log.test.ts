@@ -11,13 +11,27 @@ const lineOf = (seq: number) => `line ${seq} é ${'x'.repeat(seq % 97)}`
 const numbered = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => lineOf(from + i))
 const quiet = () => Effect.void
 
-const open = (options: { readonly file?: (home: string) => string; readonly retryEvery?: '20 millis' | '1 hour'; readonly named?: boolean } = {}) =>
+const open = (
+  options: {
+    readonly file?: (home: string) => string
+    readonly retryEvery?: '20 millis' | '1 hour'
+    readonly named?: boolean
+    readonly registerWithin?: '20 millis'
+  } = {},
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const home = yield* fs.makeTempDirectoryScoped({ prefix: 'line-log-' })
     const file = options.file?.(home) ?? path.join(home, 's.jsonl')
-    const log = yield* makeLineLog({ file, token: 'token', named: Effect.succeed(options.named ?? true), tailLines: 10, retryEvery: options.retryEvery })
+    const log = yield* makeLineLog({
+      file,
+      token: 'token',
+      named: Effect.succeed(options.named ?? true),
+      tailLines: 10,
+      retryEvery: options.retryEvery,
+      registerWithin: options.registerWithin,
+    })
 
     return { fs, path, home, file, log }
   })
@@ -292,3 +306,93 @@ describe('the keeper log', () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 })
+
+it.live('a disk that refuses keeps no reader out, and its start is written once the disk takes it', () =>
+  Effect.gen(function* () {
+    const real = yield* FileSystem.FileSystem
+    let full = false
+    const refusing = FileSystem.FileSystem.of({
+      ...real,
+      open: (path, options) =>
+        Effect.map(real.open(path, options), file => {
+          const writeAll: FileSystem.File['writeAll'] = bytes =>
+            Effect.suspend(() =>
+              full
+                ? Effect.fail(PlatformError.systemError({ _tag: 'Unknown', module: 'FileSystem', method: 'write', description: 'ENOSPC: no space left' }))
+                : file.writeAll(bytes),
+            )
+          const wrapped: FileSystem.File = Object.create(file, { writeAll: { value: writeAll } })
+          return wrapped
+        }),
+    })
+    const { file, log } = yield* open({ retryEvery: '1 hour' }).pipe(Effect.provideService(FileSystem.FileSystem, refusing))
+    yield* log.print(['one', 'two'], quiet)
+    full = true
+    yield* log.register('turn', 1)
+    assert.deepStrictEqual(texts(yield* reading(log, 1, 2)), ['two'])
+    assert.isUndefined(Option.getOrThrow(yield* KeeperClient.readSpoolFile(file)).readers)
+    full = false
+    yield* log.ended({ exitCode: 0, signal: null, stderr: [] })
+    const spool = Option.getOrThrow(yield* KeeperClient.readSpoolFile(file))
+    assert.deepStrictEqual(spool.readers, [{ id: 'turn', after: 1 }])
+    assert.isTrue(spool.unrecorded, 'the session says for good that it let a reader go on')
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+)
+
+it.live('a sync that does not end holds back neither the reader nor a new line, and the session says so', () =>
+  Effect.gen(function* () {
+    const real = yield* FileSystem.FileSystem
+    const goOn = yield* Deferred.make<void>()
+    const slow = FileSystem.FileSystem.of({
+      ...real,
+      open: (path, options) => Effect.map(real.open(path, options), (file): FileSystem.File => Object.create(file, { sync: { value: Deferred.await(goOn) } })),
+    })
+    const { file, log } = yield* open({ registerWithin: '20 millis' }).pipe(Effect.provideService(FileSystem.FileSystem, slow))
+    yield* log.print(['one', 'two'], quiet)
+    yield* log.register('turn', 0)
+    yield* log.print(['three'], quiet)
+    assert.deepStrictEqual(texts(yield* reading(log, 0, 3)), ['one', 'two', 'three'])
+    const spool = Option.getOrThrow(yield* KeeperClient.readSpoolFile(file))
+    assert.deepStrictEqual(spool.readers, [{ id: 'turn', after: 0 }])
+    assert.isTrue(spool.unrecorded)
+    yield* Deferred.succeed(goOn, undefined)
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+)
+
+it.live('a spool cut to nothing gets the start of each reader again', () =>
+  Effect.gen(function* () {
+    const { fs, file, log } = yield* open()
+    yield* log.print(['one', 'two'], quiet)
+    yield* log.register('turn', 1)
+    yield* fs.truncate(file, 0)
+    yield* log.print(['three'], quiet)
+    assert.deepStrictEqual(Option.getOrThrow(yield* KeeperClient.readSpoolFile(file)).readers, [{ id: 'turn', after: 1 }])
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+)
+
+it.live('reopens the identity and earliest position per reader after a reconnect and a torn final checkpoint', () =>
+  Effect.gen(function* () {
+    const { log, file, fs, path, home } = yield* open()
+    const init = JSON.stringify({ type: 'system', subtype: 'init', session_id: 'session' })
+    yield* log.print([init, 'two'], quiet)
+    yield* log.register('turn', 1)
+    yield* log.register('wake', 0)
+    yield* log.acknowledge(2)
+    yield* log.register('turn', 2)
+    const snapshot = path.join(home, 'crash')
+    const committed = yield* fs.readFileString(file)
+    for (const suffix of ['', '{"_tag":"Reader","id":"turn","after":']) {
+      yield* fs.writeFileString(snapshot, committed + suffix)
+      const spool = Option.getOrThrow(yield* KeeperClient.readSpoolFile(snapshot))
+      assert.equal(spool.identity, 'session')
+      assert.isUndefined(spool.unrecorded)
+      assert.deepStrictEqual(spool.readers, [
+        { id: 'turn', after: 1 },
+        { id: 'wake', after: 0 },
+      ])
+      assert.equal(spool.acked, 2)
+      assert.deepStrictEqual(texts(spool.lines), [init, 'two'])
+    }
+    assert.deepStrictEqual(texts(yield* reading(log, 1, 2)), ['two'])
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+)

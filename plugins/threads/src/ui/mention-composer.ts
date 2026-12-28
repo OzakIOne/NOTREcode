@@ -587,7 +587,13 @@ export const compose = (host: Host) =>
 
       /** The rows the draft's mention asks for: the same sources every other view reads, on the page's one connection. */
       const read = (draft: string, browse: boolean) =>
-        MentionRows.load({ draft, threadId: mode.dataset.thread ?? '', browse, filter: browse ? filter.value : '' })
+        MentionRows.load({
+          draft,
+          project: mode.closest('[data-thread-panel]')?.querySelector<HTMLElement>('[data-project-chip]')?.dataset.projectChip,
+          threadId: mode.dataset.thread ?? '',
+          browse,
+          filter: browse ? filter.value : '',
+        })
       /** Whether the list on screen is the `+` menu's, which answers no draft. */
       let browse = false
 

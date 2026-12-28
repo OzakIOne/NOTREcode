@@ -8,8 +8,9 @@ import { RadioGroup, RadioGroupEvents } from '@effect/ui-kit'
 import { assert, describe, it } from '@effect/vitest'
 import { ThreadBands } from '@notrecode/runtime-contracts/thread-bands'
 import { Effect, Schema } from 'effect'
+import { questionBoardOf, questionRowOf } from '../src/question-board.ts'
 import { Question } from '../src/question-contracts.ts'
-import { questionBand, questionDockItem, questionStatusItem } from '../src/ui-metadata.ts'
+import { questionBand, questionDockItem, questionStatusItem, reviewBand } from '../src/ui-metadata.ts'
 import { answerPlace, AnswerQuestion, QuestionCardMessage, QuestionCardNoDeps } from '../src/ui/question-card.ts'
 
 /**
@@ -69,6 +70,31 @@ describe('the questions dock above the composer', () => {
       text: '2 questions to answer',
       count: 2,
     })
+  })
+
+  it('counts a waiting visual review on the line as a review, never as a question, and only while Status is folded', () => {
+    const review = question({
+      id: 'q-r',
+      question: 'Is the page good?',
+      detached: true,
+      review: { changes: [{ title: 'Rows', note: '', after: 'p-1', before: null, mark: null, replaced: null }], pictures: [] },
+    })
+    const asked = Schema.encodeSync(Schema.Array(Question))([review, { ...review, id: 'q-s' }])
+    assert.isNull(ThreadBands.view(questionBand, asked), 'no question waits')
+    assert.deepInclude(ThreadBands.view(reviewBand, asked), { state: 'needs', text: '2 visual reviews to answer', count: 2, foldedOnly: true })
+    const both = Schema.encodeSync(Schema.Array(Question))([review, question({ detached: true })])
+    assert.deepInclude(ThreadBands.view(questionBand, both), { text: '1 question to answer' })
+    assert.isNull(ThreadBands.view(reviewBand, Schema.encodeSync(Schema.Array(Question))([question({ detached: true })])))
+
+    // The context card says "N waiting" of questions alone; the whole list keeps the review.
+    const board = questionBoardOf([review, question({ detached: true })].map(questionRowOf), { now: 1_796_490_000_000, viewer: 'person:alice' })
+    assert.deepStrictEqual([board.counts.waiting, board.counts.listed, board.counts.needsYou], [1, 1, 2])
+    assert.deepStrictEqual(
+      [board.card, board.listed, board.unanswered].map(rows => rows.map(row => row.id)),
+      [['q:q-1'], ['q:q-1'], ['q:q-1']],
+    )
+    assert.strictEqual(board.rows.length, 2)
+    assert.strictEqual(questionBoardOf([questionRowOf(review)], { now: 1_796_490_000_000, viewer: 'person:alice' }).listed.length, 0, 'no card for it alone')
   })
 
   it.effect('scene: in Status an open form asks for no more than a band’s room', () =>

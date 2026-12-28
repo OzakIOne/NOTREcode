@@ -50,7 +50,10 @@ describe('web: threads that only wait stand under Waiting', () => {
             },
             ...Array.from({ length: 3 }, () => ({ match: 'Lead the fixes', text: ['Delegated.'] })),
             { match: 'Quick: fix the red checks', text: ['Two of the three are fixed.'] },
-            { match: 'Write the release notes', toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e ${gate} ]; do sleep 0.05; done` } }] },
+            {
+              match: 'Write the release notes',
+              toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e ${gate} ] && [ -d ${path.dirname(gate)} ]; do sleep 0.05; done` } }],
+            },
             { match: 'Write the release notes', text: ['Written.'] },
             { match: 'Read the landing plan', text: ['It lands in three steps.'] },
           ])

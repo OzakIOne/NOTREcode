@@ -65,14 +65,7 @@ gpg-agent available). That is what the `next` command on each row says.
 
 ## Tests
 
-`plugins/secret-vaults/test` runs against fake CLIs on a scratch `PATH`: executable `secret`, `op`, `bw`, `pass`,
-`doppler` and `gpg-connect-agent` scripts that answer like the real ones (JSON `bw status`, pass's version banner,
-`op://` references) and take locked/name/value from files. No real vault, network or keychain is touched; the value
-never appears in argv, so the fake records what it was asked.
-
-```sh
-pnpm exec vitest run plugins/secret-vaults
-```
+`pnpm exec vitest run plugins/secret-vaults/test`
 
 ### The live `pass` proof
 

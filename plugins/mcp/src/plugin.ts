@@ -177,9 +177,11 @@ const pendingMillis = 10 * 60 * 1000
 
 const storeTokens = (kernel: KernelShape, name: string, tokens: Tokens) =>
   Effect.gen(function* () {
-    yield* kernel.invoke(secretsSet, { value: Redacted.make(`Bearer ${tokens.access_token}`), alias: tokenAlias(name), replace: true })
+    yield* Participants.asPartOf('mcp')(
+      kernel.invoke(secretsSet, { value: Redacted.make(`Bearer ${tokens.access_token}`), alias: tokenAlias(name), replace: true }),
+    )
     if (tokens.refresh_token !== undefined)
-      yield* kernel.invoke(secretsSet, { value: Redacted.make(tokens.refresh_token), alias: refreshAlias(name), replace: true })
+      yield* Participants.asPartOf('mcp')(kernel.invoke(secretsSet, { value: Redacted.make(tokens.refresh_token), alias: refreshAlias(name), replace: true }))
   }).pipe(
     Effect.mapError(
       error =>
@@ -590,7 +592,7 @@ export const mcpPlugin = (options: McpPluginOptions = {}): Plugin<SqlClient.SqlC
               const kernel = yield* Kernel
               // A token another backend already lost is signed out too: removing what is not stored changes nothing.
               yield* Effect.forEach([tokenAlias(input.name), refreshAlias(input.name)], alias =>
-                kernel.invoke(secretsRemove, { alias, confirm: true }).pipe(Effect.ignore),
+                Participants.asPartOf('mcp')(kernel.invoke(secretsRemove, { alias, confirm: true })).pipe(Effect.ignore),
               )
               yield* Effect.flatMap(poolFor, connections => connections.invalidate(input.name))
               yield* refreshKernel

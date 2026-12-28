@@ -1,8 +1,8 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Kernel } from '@notrecode/kernel/kernel-service'
-import { runsApprove, runsGet } from '@notrecode/runs'
-import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
+import { runsApprove, runsGet, runsReject } from '@notrecode/runs'
+import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, type Scope } from 'effect'
 import { agentRun } from '../src/index.ts'
 import { scratch, session } from './harness.ts'
@@ -63,6 +63,77 @@ describe('allow for this thread', () => {
           const other = yield* startThread('write elsewhere')
           const elsewhere = yield* kernel.invoke(agentRun, { threadId: other, agent: 'careful', wait: true })
           assert.strictEqual(elsewhere.state, 'waitingApproval', 'another thread still asks')
+        }),
+      )
+    }),
+  )
+})
+
+describe('one card for the calls of one step', () => {
+  const three = {
+    toolCalls: [
+      { name: 'fs_write', params: { path: 'a.txt', content: 'one' } },
+      { name: 'fs_write', params: { path: 'b.txt', content: 'two' } },
+      { name: 'fs_edit', params: { path: 'a.txt', edits: [{ old: 'one', new: 'three' }] } },
+      { name: 'fs_write', params: { path: 'c.txt', content: 'four' } },
+    ],
+  }
+
+  live('names the calls of the same tool, runs exactly those after a yes, and asks for another tool on its own card', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* session(
+        {
+          home: dirs.home,
+          workspace: dirs.workspace,
+          agentLoop: { agents: [{ id: 'careful', model, approvalMode: 'ask' }] },
+          turns: [three, { toolCalls: [{ name: 'fs_write', params: { path: 'd.txt', content: 'later' } }] }, { text: ['done'] }],
+        },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const threadId = yield* startThread('write three files')
+          const parked = yield* kernel.invoke(agentRun, { threadId, agent: 'careful', wait: true })
+          const asked = (yield* kernel.invoke(runsGet, { runId: parked.runId })).pendingApproval
+          assert.strictEqual(asked?.request?.alike?.length, 2, 'the two other writes are on the card')
+          assert.include(asked?.reason ?? '', 'one answer for 3 calls')
+          assert.notInclude(JSON.stringify(asked), 'b.txt', 'the wait names the calls, not what they were given')
+
+          yield* kernel.invoke(runsApprove, { runId: parked.runId, approval: asked?.key ?? '', request: asked?.request?.digest ?? '' })
+          assert.strictEqual(yield* dirs.read('b.txt'), 'two')
+          const edit = (yield* kernel.invoke(runsGet, { runId: parked.runId })).pendingApproval
+          assert.strictEqual(edit?.request?.tool, 'fs.edit')
+          assert.isUndefined(edit?.request?.alike)
+
+          yield* kernel.invoke(runsApprove, { runId: parked.runId, approval: edit?.key ?? '' })
+          assert.strictEqual(yield* dirs.read('c.txt'), 'four', 'a listed call runs in its own place, after the edit')
+          const next = (yield* kernel.invoke(runsGet, { runId: parked.runId })).pendingApproval
+          assert.strictEqual(next?.request?.tool, 'fs.write', 'a write of the next step was not on the card, so it asks')
+        }),
+      )
+    }),
+  )
+
+  live('a no refuses every call it names, and asks nothing more about them', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* session(
+        {
+          home: dirs.home,
+          workspace: dirs.workspace,
+          agentLoop: { agents: [{ id: 'careful', model, approvalMode: 'ask' }] },
+          turns: [{ toolCalls: three.toolCalls.filter(call => call.name === 'fs_write') }, { text: ['done'] }],
+        },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const threadId = yield* startThread('write three files')
+          const parked = yield* kernel.invoke(agentRun, { threadId, agent: 'careful', wait: true })
+          const asked = (yield* kernel.invoke(runsGet, { runId: parked.runId })).pendingApproval
+          const refused = yield* kernel.invoke(runsReject, { runId: parked.runId, approval: asked?.key ?? '', reason: 'not now' })
+          assert.strictEqual(refused.run.state, 'completed')
+          const { messages } = yield* kernel.invoke(messagesList, { thread: threadId })
+          const results = messages.flatMap(message => message.parts.filter(part => part._tag === 'ToolResult'))
+          assert.lengthOf(results, 3)
+          for (const result of results) assert.include(JSON.stringify(result), 'the user rejected fs.write: not now')
         }),
       )
     }),

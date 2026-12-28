@@ -7,13 +7,14 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, phoneTargets } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
+import { FocusedThread } from '@notrecode/web-plugin/focused-thread'
 import { linkNodes } from '@notrecode/web-plugin/link-nodes'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { panelClasses, panelIcons, PanelParts } from '@notrecode/web-plugin/panel'
 import { readThreadTitles, ThreadTitle, titleOfThread } from '@notrecode/web-plugin/thread-titles'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { PageVisibility } from '@notrecode/web-plugin/visibility'
-import { Effect, Schema, Stream } from 'effect'
+import { Effect, Layer, Schema, Stream } from 'effect'
 import { Process, processesList, processesLogs, processesRestart, processesStart, processesStop } from '../contracts.ts'
 import { ProcessNames } from '../names.ts'
 import { processChanges } from './process-changes.ts'
@@ -103,7 +104,7 @@ export class LoadLogs extends Command.Service<LoadLogs>()('processes-island/Load
   )
 }
 
-/** `processes.start`: idempotent by name, so a second click on a running name returns the running one. */
+/** `processes.start`: idempotent by name, so a second click on a running name returns the running one. It belongs to the thread the page acts on, if any. */
 export class Start extends Command.Service<Start>()('processes-island/Start', {
   args: { name: Schema.String, command: Schema.String },
   success: ProcessesMessage,
@@ -111,9 +112,14 @@ export class Start extends Command.Service<Start>()('processes-island/Start', {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
+      const focused = yield* FocusedThread
 
       return ({ name, command }: { readonly name: string; readonly command: string }) =>
-        client.invoke(processesStart, { name, command }).pipe(
+        Effect.suspend(() => {
+          const thread = focused.current()
+
+          return client.invoke(processesStart, thread === '' ? { name, command } : { name, command, thread })
+        }).pipe(
           Effect.match({
             onSuccess: started => ProcessesMessage.Started({ name: started.name }),
             onFailure: error => ProcessesMessage.Failed({ message: describeError(error) }),
@@ -403,9 +409,9 @@ const rowView = ProcessesDef.fragment((h, model: ProcessesModel, row: ProcessRow
             .class(styles.detailsList)
             .children(
               detail('Command', row.command),
-              detail('Directory', row.cwd),
+              row.cwd === '' ? [] : detail('Directory', row.cwd),
               detail('PID', row.pid === null ? '—' : String(row.pid)),
-              detail('Log', row.log),
+              row.log === '' ? [] : detail('Log', row.log),
               detail('Restart', policy(row)),
               detail('Since', moment(row.startedAt)),
             ),
@@ -601,6 +607,8 @@ export const ProcessesNoDeps = ProcessesDef.make({
 export const ProcessesEvents = IslandEvents
 
 /** Processes on Effect UI: its Commands and the log poll read and write through the page's connection. */
-export const Processes = ProcessesNoDeps.pipe(Component.provide([LoadLogs.layer, Start.layer, Stop.layer, Restart.layer], { local: true }))
+export const Processes = ProcessesNoDeps.pipe(
+  Component.provide([LoadLogs.layer, Start.layer.pipe(Layer.provide(FocusedThread.layer)), Stop.layer, Restart.layer], { local: true }),
+)
 
 export default { component: Processes, events: ProcessesEvents } satisfies IslandModule

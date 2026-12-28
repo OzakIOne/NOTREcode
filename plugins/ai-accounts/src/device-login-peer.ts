@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
@@ -619,9 +620,9 @@ const call = Effect.fn('accounts device login peer call')(function* (options: {
   readonly input: Readonly<Record<string, Schema.Json>>
 }) {
   const kernel = yield* Kernel
-  const answer = yield* kernel
-    .invokeEncoded('peers.call', { resource: options.resource, operation: options.operation, input: options.input })
-    .pipe(Effect.mapError(error => relayFailure(options.resource, error)))
+  const answer = yield* Participants.asPartOf('ai-accounts')(
+    kernel.invokeEncoded('peers.call', { resource: options.resource, operation: options.operation, input: options.input }),
+  ).pipe(Effect.mapError(error => relayFailure(options.resource, error)))
   return yield* Schema.decodeUnknownEffect(DeviceLoginView)(answer).pipe(
     Effect.mapError(
       () =>

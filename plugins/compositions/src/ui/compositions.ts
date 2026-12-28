@@ -230,6 +230,8 @@ const styles = {
 }
 
 const CompositionsModel = Schema.Struct({
+  proposalsReady: Schema.Boolean,
+  historyReady: Schema.Boolean,
   proposals: Schema.Array(Proposal),
   /** Whether this session may decide a proposal: the participant the page's connection was authenticated as. */
   canDecide: Schema.Boolean,
@@ -402,6 +404,8 @@ const versionView = CompositionsDef.fragment((h, model: CompositionsModel, row: 
 export const CompositionsNoDeps = CompositionsDef.make({
   init: $ =>
     $.set({
+      proposalsReady: false,
+      historyReady: false,
       proposals: [],
       canDecide: false,
       openId: '',
@@ -416,9 +420,9 @@ export const CompositionsNoDeps = CompositionsDef.make({
     Loaded: ($, { proposals, canDecide }) => {
       const known = proposals.some(proposal => proposal.id === $.model.openId)
       const openId = known ? $.model.openId : (proposals.find(proposal => proposal.status === 'pending')?.id ?? '')
-      return $.evolve({ proposals, canDecide, openId, error: '' })
+      return $.evolve({ proposalsReady: true, proposals, canDecide, openId })
     },
-    LoadedHistory: ($, { active, versions }) => $.evolve({ history: { active, versions }, error: '' }),
+    LoadedHistory: ($, { active, versions }) => $.evolve({ historyReady: true, history: { active, versions } }),
     LoadedDiff: ($, { from, to, changes }) => $.evolve({ diff: { from, to, changes }, error: '' }),
     ClickedProposal: ($, { id }) => $.evolve({ openId: id, error: '' }),
     ClickedApprove: ($, { id }) => $.evolve({ notice: '', error: '' }).run(Approve.make({ id })),
@@ -454,21 +458,25 @@ export const CompositionsNoDeps = CompositionsDef.make({
             h.p
               .class(panelClasses.sectionNote)
               .children('An agent proposes a change to how the pieces are composed; a person decides it. Proposals made from a terminal show here too.'),
-            model.proposals.length === 0
-              ? // A failed read knows nothing about the list: the alert says why, and no empty state claims there is none.
-                model.error === ''
-                ? h.div.attr('id', 'compositions-proposals-empty').children(
-                    PanelParts.empty(h, {
-                      icon: panelIcons.list,
-                      title: 'No proposal yet',
-                      text: 'Ask the agent for a change to how the pieces are composed, or propose one from a terminal with notre compositions propose.',
-                    }),
-                  )
+            !model.proposalsReady
+              ? model.error === ''
+                ? PanelParts.loading(h, { label: 'Reading proposals', marker: 'data-compositions-loading' })
                 : []
-              : h.ul
-                  .attr('id', 'compositions-proposals')
-                  .class(panelClasses.list)
-                  .children(...model.proposals.map(proposal => proposalView(h, model, proposal))),
+              : model.proposals.length === 0
+                ? // A failed read knows nothing about the list: the alert says why, and no empty state claims there is none.
+                  model.error === ''
+                  ? h.div.attr('id', 'compositions-proposals-empty').children(
+                      PanelParts.empty(h, {
+                        icon: panelIcons.list,
+                        title: 'No proposal yet',
+                        text: 'Ask the agent for a change to how the pieces are composed, or propose one from a terminal with notre compositions propose.',
+                      }),
+                    )
+                  : []
+                : h.ul
+                    .attr('id', 'compositions-proposals')
+                    .class(panelClasses.list)
+                    .children(...model.proposals.map(proposal => proposalView(h, model, proposal))),
           ),
         h.div
           .attr('data-compositions-history', '')
@@ -476,20 +484,24 @@ export const CompositionsNoDeps = CompositionsDef.make({
           .children(
             h.h2.class(panelClasses.sectionTitle).children('History'),
             h.p.class(panelClasses.sectionNote).children('Every saved version; restoring one appends a version, so nothing is lost.'),
-            model.history.versions.length === 0
+            !model.historyReady
               ? model.error === ''
-                ? h.div.attr('id', 'compositions-history-empty').children(
-                    PanelParts.empty(h, {
-                      icon: panelIcons.clock,
-                      title: 'No stored composition yet',
-                      text: 'A saved version appears here once a change is applied.',
-                    }),
-                  )
+                ? PanelParts.loading(h, { label: 'Reading history', marker: 'data-history-loading' })
                 : []
-              : h.ul
-                  .attr('id', 'compositions-history')
-                  .class(panelClasses.list)
-                  .children(...model.history.versions.map(row => versionView(h, model, row))),
+              : model.history.versions.length === 0
+                ? model.error === ''
+                  ? h.div.attr('id', 'compositions-history-empty').children(
+                      PanelParts.empty(h, {
+                        icon: panelIcons.clock,
+                        title: 'No stored composition yet',
+                        text: 'A saved version appears here once a change is applied.',
+                      }),
+                    )
+                  : []
+                : h.ul
+                    .attr('id', 'compositions-history')
+                    .class(panelClasses.list)
+                    .children(...model.history.versions.map(row => versionView(h, model, row))),
           ),
       ),
 })

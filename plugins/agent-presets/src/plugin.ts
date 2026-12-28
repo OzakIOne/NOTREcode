@@ -1,6 +1,6 @@
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, type Invocation } from '@notrecode/kernel/invocation'
+import { Participants, CurrentInvocation, type Invocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -227,17 +227,15 @@ export const agentPresetsPlugin = (options: AgentPresetsOptions = {}, dependenci
                 'Load the config built-in, or run notre presets disable <id> from notre.',
               )
             const kernel = yield* Kernel
-            yield* kernel
-              .invokeEncoded('config.set', { key: disabledSetting, value: ids })
-              .pipe(
-                Effect.mapError(error =>
-                  writeFailed(
-                    [...ids].join(', '),
-                    `saving ${disabledSetting} failed: ${error._tag}`,
-                    `Check the setting with notre config get ${disabledSetting}, then retry.`,
-                  ),
+            yield* Participants.asPartOf('agent-presets')(kernel.invokeEncoded('config.set', { key: disabledSetting, value: ids })).pipe(
+              Effect.mapError(error =>
+                writeFailed(
+                  [...ids].join(', '),
+                  `saving ${disabledSetting} failed: ${error._tag}`,
+                  `Check the setting with notre config get ${disabledSetting}, then retry.`,
                 ),
-              )
+              ),
+            )
           }),
         )
 

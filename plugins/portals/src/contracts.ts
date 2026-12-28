@@ -132,6 +132,7 @@ export type PortalsError = typeof PortalsError.Type
 export const portalsOpen = defineOperation({
   id: 'portals.open',
   kind: 'mutation',
+  asksAs: 'makes a port of this machine reachable',
   exposure: ['ui'],
   description:
     'Open a portal: a local 127.0.0.1 port of this machine that everyone who may read the thread can reach, with an 8 hour lifetime by default. The port is probed first and refused when nothing listens on it. The agent may open one for a thread manager when the user asked. Runs only when the user asked.',
@@ -276,6 +277,7 @@ export const portalsAttach = defineOperation({
 export const portalsRoute = defineOperation({
   id: 'portals.route',
   kind: 'mutation',
+  asksAs: 'points a portal at another port',
   description:
     'Point an open portal at the port a moved service answers on now, keeping its id, thread, expiry and every grant. The gateway and each carrier forward there from then on, carrying the move epoch so a worker from an earlier move refuses the request rather than answering for a service that is gone. Needs the receipt `processes.scratchRestore` answered: a route moves only to a service this installation restored and whose readiness port answered. Requires `confirm: true`. Runs only when the user asked.',
   input: Schema.Struct({

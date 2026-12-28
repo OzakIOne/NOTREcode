@@ -18,6 +18,13 @@ export const ToolsConfig = Schema.Struct({
     description:
       'A foreground `shell.run` past its timeout keeps running as a background job instead of being killed, returning its job id and output so far (read it with shell.output, stop it with shell.kill). A call can choose either with `onTimeout`. Default false.',
   }),
+  shellWarningMs: Schema.optionalKey(
+    Schema.Struct({
+      general: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+      jjStatus: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+      workspaceCreation: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+    }),
+  ).annotate({ description: 'Warn once after this many milliseconds without stopping the command. General 60000, jj status 10000, jj workspace add 60000.' }),
   shellDetachAfterMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).annotate({
     description:
       'How long a foreground `shell.run` of an agent holds its turn, in milliseconds. Past it the command goes on as a background job, the agent continues with the job id and the output so far, and the end is posted to the thread. A person’s message moves it after 2 seconds. A command you run yourself, one called with `onTimeout: "kill"` and one whose own `timeoutMs` is shorter stay in the foreground. 0 never moves one. Default 30000.',
@@ -39,6 +46,23 @@ export const toolsBuiltin = {
   config: ToolsConfig,
   personSettings: ['enabled', 'riskAdvice'],
   personLoosens: { sandbox: loosensSandbox },
+  asksWhile: {
+    when: Schema.is(Schema.Struct({ riskAdvice: Schema.Literal('gate') })),
+    // The judge the review asks, the models it runs on, and the plugins that could answer in its place.
+    settings: [
+      'decide.enabled',
+      'decide.model',
+      'decide.maxOutputTokens',
+      'decide.gates',
+      'decide.rules',
+      'decide.jev',
+      'models.enabled',
+      'plugins.installed',
+      'plugins.directories',
+      'plugins.load',
+    ],
+    because: 'while the call review (`tools.riskAdvice`) relies on it',
+  },
   manifest: { area: 'general' as const, tags: ['agents'] as const, capabilities: { operations: ['fs.*', 'shell.*', 'workspace.*'] } },
   notificationKinds: async () => (await import('./notification.ts')).shellNotificationKinds,
   load: async (config: ToolsConfig) => {

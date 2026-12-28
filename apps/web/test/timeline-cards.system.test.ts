@@ -97,9 +97,16 @@ const look = (page: Page, label: string) =>
     }),
   )
 
-/** Every box height a selector matches, in CSS pixels: the 44 px touch target is measured, not assumed. */
-const heights = (page: Page, selector: string) =>
-  Effect.promise(() => page.locator(selector).evaluateAll(elements => elements.map(element => element.getBoundingClientRect().height)))
+/** Every control a selector matches, named by its aria-label or trimmed text, with its box height in CSS pixels. */
+const controls = (page: Page, selector: string) =>
+  Effect.promise(() =>
+    page.locator(selector).evaluateAll(elements =>
+      elements.map(element => ({
+        name: (element.getAttribute('aria-label') ?? element.textContent ?? '').trim(),
+        height: element.getBoundingClientRect().height,
+      })),
+    ),
+  )
 
 /** Every box a selector matches, left edge and width in CSS pixels: a row's width is measured, not assumed. */
 const boxes = (page: Page, selector: string) =>
@@ -242,11 +249,24 @@ describe('web: the ask-the-user card in the timeline', () => {
             assert.deepStrictEqual(yield* look(page, 'Production'), rest, 'a pressed choice toggles off')
             assert.deepStrictEqual(yield* look(page, 'Staging'), { pressed: true, accent: true }, 'the first choice stays pressed')
             // A finger gets the 44 px target on every control (AGENTS.md plugin rule 5); a pointer gets rows of 32 px or more.
-            const controls = viewport.touch === true ? '[data-question="open"] button' : '[data-question="open"] [data-question-choice]'
-            const boxes = yield* heights(page, controls)
-            assert.strictEqual(boxes.length, viewport.touch === true ? 5 : 2, 'the two choices, Attach files, Skip and Send')
+            const selector = viewport.touch === true ? '[data-question="open"] button' : '[data-question="open"] [data-question-choice]'
+            const boxes = yield* controls(page, selector)
+            if (viewport.touch === true) {
+              assert.deepStrictEqual(
+                boxes.map(box => box.name),
+                [
+                  'Open the question large',
+                  '1StagingShip to the staging cluster first',
+                  '2ProductionShip straight to production',
+                  'Attach files',
+                  'Skip',
+                  'Send',
+                ],
+                'the controls of a waiting question on a phone, in page order',
+              )
+            } else assert.strictEqual(boxes.length, 2, 'the two choices')
             const target = viewport.touch === true ? 44 : 32
-            for (const height of boxes) assert.isAtLeast(height, target - 0.5, `every control is ${target} px tall, measured ${height}`)
+            for (const box of boxes) assert.isAtLeast(box.height, target - 0.5, `${box.name} is ${target} px tall, measured ${box.height}`)
             // Skip and Send stay inside the composer's box however tall the preview.
             const placed = yield* Effect.promise(() =>
               page.evaluate(() => {

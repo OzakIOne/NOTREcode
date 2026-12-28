@@ -25,7 +25,9 @@ import { clickOn, door, isTouchTarget, makeProject, openOnPhone, openThreadId } 
 /**
  * The sizes and places of what a thread with work to land draws, whose content is checked in the test process
  * (`turn-land`, `thread-row-purge`, `dock-r33` and `context-column`): only a real browser lays them out. A width shows the
- * thread's context column or its one-line strip, never both, and a fact's label sits on its value's baseline. A card's
+ * thread's context column or its one-line strip, never both, and a fact's label sits on its value's baseline, its icon
+ * level with its words, also on a phone where the line of a fact that opens something is 44 px high; the facts of a card
+ * are evenly spaced, and its main verb's icon has the ink of its button. A card's
  * places menu opens in the top layer, every row whole and on top: the card and the column clipped its left half while it
  * hung off the chevron in place. The Landing card is the one whose action still has places. On a phone the turn's Land and
  * the purge question are 44 px targets inside the screen. The other views' boxes are in `answer-boxes`, so two workers can
@@ -128,6 +130,82 @@ const factBaselineGaps = (page: Page, selector: string) =>
     }, selector),
   )
 
+/** How far each fact's icon sits from the middle of its words, in CSS pixels: on a line that opens something as on any other. */
+const factIconGaps = (page: Page, selector: string) =>
+  Effect.promise(() =>
+    page.evaluate(
+      query =>
+        [...document.querySelectorAll(`${query} [data-context-fact-value]`)].map(value => {
+          const [icon, words] = [...value.children].map(child => child.getBoundingClientRect())
+          return icon === undefined || words === undefined ? Number.POSITIVE_INFINITY : Math.abs(icon.top + icon.height / 2 - (words.top + words.height / 2))
+        }),
+      selector,
+    ),
+  )
+
+const assertIconsLevel = (page: Page, selector: string, where: string) =>
+  Effect.gen(function* () {
+    const gaps = yield* factIconGaps(page, selector)
+    assert.isAtLeast(gaps.length, 2, `${where}: the Changes card draws its facts`)
+    assert.isTrue(
+      gaps.every(gap => gap <= 2),
+      `${where}: each icon is level with its words, px apart: ${gaps.join(', ')}`,
+    )
+  })
+
+/** From the middle of one fact's words to the middle of the next one's, in CSS pixels. */
+const factSteps = (page: Page, selector: string) =>
+  Effect.promise(() =>
+    page.evaluate(query => {
+      const middles = [...document.querySelectorAll(`${query} [data-context-fact-value] > span:last-child`)].map(words => {
+        const box = words.getBoundingClientRect()
+        return box.top + box.height / 2
+      })
+      return middles.slice(1).map((middle, index) => middle - (middles[index] ?? 0))
+    }, selector),
+  )
+
+const assertEvenSteps = (page: Page, selector: string, where: string) =>
+  Effect.gen(function* () {
+    const steps = yield* factSteps(page, selector)
+    assert.isAtLeast(steps.length, 2, `${where}: the Changes card draws three facts or more`)
+    assert.isAtMost(Math.max(...steps) - Math.min(...steps), 1, `${where}: the facts are evenly spaced, px apart: ${steps.join(', ')}`)
+  })
+
+/** The main verb beside the title is its icon alone: at rest, under the mouse, focused and in both themes it has the button's own ink, in its middle. */
+const assertMainVerbInk = (page: Page, selector: string, where: string) =>
+  Effect.gen(function* () {
+    const button = page.locator(`${selector} [data-part="context-card-head-actions"] [data-context-action][data-primary]`)
+    yield* waitStep({ page, step: `${where}: the main verb is drawn`, locator: button, state: 'visible' })
+    const offCentre = yield* Effect.promise(() =>
+      button.evaluate(element => {
+        const own = element.getBoundingClientRect()
+        const icon = element.querySelector('[aria-hidden="true"]')?.getBoundingClientRect()
+        return icon === undefined ? Number.POSITIVE_INFINITY : Math.abs(icon.left + icon.width / 2 - (own.left + own.width / 2))
+      }),
+    )
+    assert.isAtMost(offCentre, 1, `${where}: the icon sits in the middle of its button`)
+    const inks = () =>
+      button.evaluate(element => {
+        const icon = element.querySelector('[aria-hidden="true"]')
+        const own = getComputedStyle(element)
+        return { icon: icon === null ? 'no icon' : getComputedStyle(icon).color, ink: own.color, fill: own.backgroundColor }
+      })
+    for (const colorScheme of ['light', 'dark'] as const) {
+      yield* Effect.promise(() => page.emulateMedia({ colorScheme }))
+      for (const state of ['rest', 'hover', 'focus'] as const) {
+        if (state === 'hover') yield* Effect.promise(() => button.hover())
+        if (state === 'focus') yield* Effect.promise(() => button.focus())
+        const drawn = yield* Effect.promise(inks)
+        assert.strictEqual(drawn.icon, drawn.ink, `${where}, ${colorScheme}, ${state}: the icon has the button's ink`)
+        assert.notStrictEqual(drawn.ink, drawn.fill, `${where}, ${colorScheme}, ${state}: the ink is not the fill`)
+      }
+      yield* Effect.promise(() => button.blur())
+      yield* Effect.promise(() => page.mouse.move(0, 0))
+    }
+    yield* Effect.promise(() => page.emulateMedia({ colorScheme: null }))
+  })
+
 describe('web: the boxes of a thread with work to land', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
@@ -156,6 +234,8 @@ describe('web: the boxes of a thread with work to land', () => {
           )
           yield* fs.writeFileString(path.join(workspace.path, 'app.ts'), 'export const ready = true\n')
           yield* jj({ args: ['describe', '-m', 'feat: the app is ready'], cwd: workspace.path })
+          // Named, the card draws a fact of words alone (Branch) above two that open something.
+          yield* jj({ args: ['bookmark', 'create', 'app-ready', '-r', '@'], cwd: workspace.path })
           yield* jj({ args: ['new'], cwd: workspace.path })
           yield* fs.writeFileString(path.join(workspace.path, 'notes.md'), '# Notes\n')
           yield* fill(page, '#message-draft', 'Ship it')
@@ -169,6 +249,9 @@ describe('web: the boxes of a thread with work to land', () => {
           const gaps = yield* factBaselineGaps(page, changes)
           assert.isAbove(gaps.length, 0, 'the Changes card draws its facts')
           for (const gap of gaps) assert.isBelow(Math.abs(gap), 0.05, 'a fact’s label sits on its value’s baseline')
+          yield* assertIconsLevel(page, changes, 'desktop')
+          yield* assertEvenSteps(page, changes, 'desktop')
+          yield* assertMainVerbInk(page, changes, 'desktop')
           assert.isFalse(yield* visible(page, `${contextOf('context-strip')} button`), 'no strip beside the column')
 
           const small = yield* open(phone)
@@ -191,6 +274,17 @@ describe('web: the boxes of a thread with work to land', () => {
           yield* assertPlaceRows(small, phone)
           yield* pressKey(small, 'Escape')
           yield* waitStep({ page: small, step: 'the places menu closes', locator: small.locator(placesMenu), state: 'detached' })
+          const sheetChanges = '[data-part="context-sheet"] [data-context-card="workspace.changes"]'
+          yield* openCard(small, sheetChanges)
+          yield* waitStep({
+            page: small,
+            step: 'the sheet draws the facts',
+            locator: small.locator(`${sheetChanges} [data-context-fact]`).first(),
+            state: 'visible',
+          })
+          yield* assertIconsLevel(small, sheetChanges, 'phone')
+          yield* assertEvenSteps(small, sheetChanges, 'phone')
+          yield* assertMainVerbInk(small, sheetChanges, 'phone')
           yield* clickOn(small, '[data-part="context-sheet-close"]')
 
           yield* openThreads(page, desktop)

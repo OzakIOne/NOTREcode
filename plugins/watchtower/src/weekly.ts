@@ -1,13 +1,14 @@
 import { withInvocation } from '@notrecode/kernel/invocation'
-import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
+import { Kernel, KernelHandle, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { activity, runKind } from '@notrecode/runs/authoring'
 import { migrate } from '@notrecode/storage'
-import { Cause, Clock, Effect, Exit, Schema } from 'effect'
+import { Cause, Clock, Effect, Exit, Predicate, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { watchtowerReport, watchtowerScan, watchtowerSources, WatchtowerStorageFailure } from './contracts.ts'
 import { WeeklyOptions } from './options.ts'
 import { makeStore, migrations } from './store.ts'
+import { makeReportWriter } from './write-report.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 const dayMillis = 24 * 60 * 60 * 1000
@@ -82,19 +83,30 @@ const describeCause = (cause: Cause.Cause<unknown>) => {
  * one fixed id, so a restart updates it instead of adding another. Registering happens once the generation is live (a
  * setup cannot call the kernel), and the setting's off state disables the trigger it created.
  */
-const registerSchedule = Effect.fn('schedule register')(function* (input: { readonly enabled: boolean; readonly cadence: string }) {
-  const handle = yield* KernelHandle
-  const kernel = yield* handle.ready
+export const registerSchedule = Effect.fn('schedule register')(function* (kernel: KernelShape, input: { readonly enabled: boolean; readonly cadence: string }) {
   const call = (operation: string, payload: Schema.Json) =>
     kernel
       .invokeEncoded(operation, payload)
       .pipe(withInvocation({ participant: { id: `automation:${watchtowerScheduleId}`, kind: 'automation' }, scope: {}, correlationId: watchtowerScheduleId }))
+  // The disabled schedule is checked by every CLI process. Only this plugin creates its fixed id.
+  // Forget a confirmed miss before enabling, even if the process dies just after creating the trigger.
+  const sql = yield* SqlClient.SqlClient
+  const [previous] = yield* sql<{ readonly generation: number; readonly missing: number }>`
+    SELECT generation, missing FROM watchtower_schedule WHERE id = ${watchtowerScheduleId}`
+  if (input.enabled)
+    yield* sql`INSERT INTO watchtower_schedule VALUES (${watchtowerScheduleId}, 1, 0)
+      ON CONFLICT(id) DO UPDATE SET generation = generation + 1, missing = 0`
+  else if (previous?.missing === 1) return
   // Read first: a mutation that fails (disabling or updating a trigger that was never created) is friction the
   // self-improve plugin records, and a fresh installation would report one on every boot.
   const existing = yield* Effect.result(call('triggers.get', { id: watchtowerScheduleId }))
   if (!input.enabled) {
     // A trigger this plugin never created is not ours to delete: disabling is the reversible stop.
     if (existing._tag === 'Success') yield* Effect.ignore(call('triggers.disable', { id: watchtowerScheduleId }))
+    else if (existing.failure._tag === 'OperationFailed' && Predicate.isTagged(existing.failure.error, 'TriggerNotFound'))
+      // A late miss from another boot must not hide a schedule enabled meanwhile.
+      yield* sql`INSERT INTO watchtower_schedule VALUES (${watchtowerScheduleId}, 0, 1)
+        ON CONFLICT(id) DO UPDATE SET missing = 1 WHERE generation = ${previous?.generation ?? 0}`
     return
   }
   const spec = {
@@ -123,14 +135,17 @@ export const watchtowerWeeklyPlugin = (options: WeeklyOptions = {}, schedule: We
       const settings = yield* Schema.decodeUnknownEffect(WeeklyOptions)(options)
       const wanted = yield* Schema.decodeUnknownEffect(WeeklySchedule)(schedule)
       const sql = yield* SqlClient.SqlClient
+      const writeReport = yield* makeReportWriter
       const store = makeStore(sql)
       // The receipts table lives in the watchtower database; applying its migrations here keeps the weekly run usable
       // without `watchtowerPlugin`'s rows, and is a no-op when that plugin already ran them.
       yield* migrate({ plugin: 'watchtower', migrations })
       const intervalMillis = (settings.intervalDays ?? 7) * dayMillis
 
+      const handle = yield* KernelHandle
       yield* Effect.forkScoped(
-        registerSchedule({ enabled: wanted.enabled === true, cadence: wanted.cadence ?? '1 day' }).pipe(
+        handle.ready.pipe(
+          Effect.flatMap(kernel => registerSchedule(kernel, { enabled: wanted.enabled === true, cadence: wanted.cadence ?? '1 day' })),
           Effect.catchCause(cause =>
             Effect.logWarning(
               'watchtower: the schedule could not be registered (is the triggers plugin loaded?); the weekly run still starts from cron or `notre runs start`',
@@ -167,10 +182,13 @@ export const watchtowerWeeklyPlugin = (options: WeeklyOptions = {}, schedule: We
           )
           const reported = yield* activity(
             'report',
-            Effect.map(kernel.invoke(watchtowerReport, settings.reportPath === undefined ? {} : { writeTo: settings.reportPath }), result => ({
-              reportId: result.reportId,
-              written: result.written,
-            })),
+            // The setting names the file, so the run writes it itself: nobody is there to answer a question.
+            Effect.gen(function* () {
+              const { reportId, markdown } = yield* kernel.invoke(watchtowerReport, {})
+              const written = settings.reportPath === undefined ? null : yield* writeReport(settings.reportPath, markdown)
+
+              return { reportId, written }
+            }),
             { output: ReportActivity },
           )
 

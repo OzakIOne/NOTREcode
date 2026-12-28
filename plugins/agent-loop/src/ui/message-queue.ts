@@ -2,13 +2,14 @@ import { Mount, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { agentQueueList, QueuedMessage, QueueHold } from '../queue-contracts.ts'
 import { Quotes } from '@notrecode/threads/contracts'
-import { Effect, Queue as Mailbox, Schedule, Schema, Stream } from 'effect'
+import { Effect, Schedule, Schema, Stream } from 'effect'
 import { classes, inlineError, phoneTargets, popupHeight, srOnly } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
 import { unlessNotExposed } from '@notrecode/web-plugin/unless-not-exposed'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { Link } from '@notrecode/web-plugin/link'
 import { gripGlyph } from '@notrecode/web-plugin/grip'
+import { DragRows, RowDrag, RowDrags, rowGrip } from '@notrecode/web-plugin/row-drag'
 import { Menu } from '@notrecode/web-plugin/menu'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
@@ -102,14 +103,6 @@ const heldWords = (input: { readonly held: QueueHold | null; readonly paused: 's
   }
 }
 
-/** A drag in progress, from the handle's pointer: the row it carries and where it would land. */
-const Drag = Schema.Union([
-  Schema.TaggedStruct('Over', { id: Schema.String, index: Schema.Int }),
-  Schema.TaggedStruct('Drop', { id: Schema.String, index: Schema.Int }),
-  Schema.TaggedStruct('Cancel', {}),
-])
-type Drag = typeof Drag.Type
-
 export const QueueMessage = UiSchema.TaggedEnum({
   Loaded: { messages: Schema.Array(QueuedMessage), paused: Schema.Boolean, held: Schema.NullOr(QueueHold) },
   Failed: { message: Schema.String },
@@ -124,9 +117,10 @@ export const QueueMessage = UiSchema.TaggedEnum({
   Toggled: {},
   PauseToggled: {},
   /** The header's Send all. */
-  PressedSendAll: {},
+  PressedSendAll: { mode: Schema.optionalKey(Schema.Literals(['next', 'split'])) },
   Pressed: { id: Schema.String, change: QueueChange },
-  Dragged: { drag: Drag },
+  /** The rows' drag: where the carried row would land, that it was dropped there, or that it was cancelled. */
+  Dragged: { drag: RowDrag },
   /** A row's "N images" or one of its @ImageN names: the gallery opens on that picture. */
   OpenedImages: { id: Schema.String, imageRef: Schema.NullOr(Schema.String) },
   /** The row asks for the Move to thread… dialog. */
@@ -143,7 +137,7 @@ export const QueueEvents = UiSchema.TaggedEnum({
   /** The pictures a queued message carries, the one to open first. */
   OpenImages: { images: Schema.Array(QueuedImage) },
   /** The stored queue was read again: the panel's answered pending rows can go. */
-  Read: { ids: Schema.Array(Schema.String), sendable: Schema.Number },
+  Read: { grouped: Schema.optionalKey(Schema.Boolean), ids: Schema.Array(Schema.String), sendable: Schema.Number },
   /** Send an unconfirmed draft again, put it back in the composer, or forget it. */
   SendAgain: { id: Schema.String },
   TakeBack: { id: Schema.String },
@@ -151,7 +145,7 @@ export const QueueEvents = UiSchema.TaggedEnum({
   /** The header's pause button: pause the thread's queue, or resume it. */
   Pause: { paused: Schema.Boolean },
   /** The header's Send all: the whole queue goes now, in order. */
-  SendAll: {},
+  SendAll: { mode: Schema.optionalKey(Schema.Literals(['next', 'split'])) },
   /** A row's Move to thread…: the panel asks which thread, then answers a `Transfer` change. */
   PickThread: { id: Schema.String },
 })
@@ -264,68 +258,8 @@ const watchQueue = ([threadId]: readonly [string, string]) =>
 /** How long a call may stay unanswered before the card says what it waits for. */
 const patience = '2500 millis'
 
-/**
- * Where a dragged row would land: how many of the other rows have their middle above the pointer, which is the `index`
- * `agent.queue.move` takes (the list without the moving row).
- */
-const landing = (list: HTMLElement, id: string, y: number) =>
-  Array.from(list.querySelectorAll('[data-queued]')).filter(row => {
-    if (row.getAttribute('data-queued') === id) return false
-    const box = row.getBoundingClientRect()
-    return y > box.top + box.height / 2
-  }).length
-
-/**
- * The handles' drag, with pointer events so a mouse, a pen and a finger drag alike: the pointer is captured on the
- * handle, each move that changes the landing reports `Over`, release reports `Drop`, a cancelled touch `Cancel`.
- */
-export const DragQueued = Mount.makeStream('DragQueued', { args: {} }, (list: HTMLElement) =>
-  Stream.callback<Drag>(queue =>
-    Effect.gen(function* () {
-      const onDown = (down: PointerEvent) => {
-        if (!(down.target instanceof Element)) return
-        const grip = down.target.closest('[data-queue-grip]')
-        const row = grip?.closest('[data-queued]')
-        const id = row?.getAttribute('data-queued') ?? ''
-        if (!(grip instanceof HTMLElement) || id === '') return
-        down.preventDefault()
-        grip.setPointerCapture(down.pointerId)
-        let index = landing(list, id, down.clientY)
-        Mailbox.offerUnsafe(queue, { _tag: 'Over', id, index })
-        const onMove = (move: PointerEvent) => {
-          const next = landing(list, id, move.clientY)
-          if (next === index) return
-          index = next
-          Mailbox.offerUnsafe(queue, { _tag: 'Over', id, index })
-        }
-        const end = (drag: Drag) => () => {
-          grip.removeEventListener('pointermove', onMove)
-          grip.removeEventListener('pointerup', onUp)
-          grip.removeEventListener('pointercancel', onCancel)
-          Mailbox.offerUnsafe(queue, drag._tag === 'Drop' ? { _tag: 'Drop', id, index } : drag)
-        }
-        const onUp = end({ _tag: 'Drop', id, index })
-        const onCancel = end({ _tag: 'Cancel' })
-        grip.addEventListener('pointermove', onMove)
-        grip.addEventListener('pointerup', onUp)
-        grip.addEventListener('pointercancel', onCancel)
-      }
-      yield* Effect.acquireRelease(
-        Effect.sync(() => list.addEventListener('pointerdown', onDown)),
-        () => Effect.sync(() => list.removeEventListener('pointerdown', onDown)),
-      )
-      return yield* Effect.never
-    }),
-  ),
-)
-
-/** The list with `id` at `index`, as the store will answer it: the row is drawn there before the read confirms it. */
-const moved = (messages: ReadonlyArray<QueuedMessage>, id: string, index: number) => {
-  const moving = messages.find(message => message.id === id)
-  if (moving === undefined) return messages
-  const rest = messages.filter(message => message.id !== id)
-  return [...rest.slice(0, index), moving, ...rest.slice(index)]
-}
+/** The rows' handles drag the queue into another order (`RowDrags`): a press on a grip, a move, a drop or an Escape. */
+export const queueDrag = DragRows({ row: 'data-queued', grip: 'data-queue-grip' })
 
 const action = css.class({
   display: 'inline-flex',
@@ -355,6 +289,7 @@ const styles = {
   underTitle: css.class({ phone: { flex: '0 0 100%', boxSizing: 'border-box', $raw: { paddingInlineStart: '22px' } } }),
   /** The shortcut beside Send all's words, where a keyboard and the room for it are. */
   keys: css.class({ marginInlineStart: '4px', color: 'fg-muted', phone: { display: 'none' }, touch: { display: 'none' }, paneNarrow: { display: 'none' } }),
+  playback: css.class({ justifyContent: 'center', phone: { minWidth: '44px' }, touch: { minWidth: '44px' } }),
   headerState: css.class({ flex: 'none', color: 'fg-muted', '&[data-needs]': { color: 'warning', fontWeight: 'semibold' } }),
   /** What runs next, cut to one line. */
   next: css.class({ minWidth: 0, flex: 1, color: 'fg-muted', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
@@ -429,19 +364,6 @@ const styles = {
     '&[data-drop="before"]': { borderTopColor: 'accent' },
     '&[data-drop="after"]': { borderBottomColor: 'accent' },
     phone: { minHeight: '44px', gap: 0.5, paddingInline: 0.5, paddingBlock: 0, lineHeight: 3.385 },
-  }),
-  grip: css.class({
-    display: 'inline-flex',
-    flex: 'none',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '20px',
-    height: '28px',
-    color: 'fg-subtle',
-    cursor: 'grab',
-    touchAction: 'none',
-    _active: { cursor: 'grabbing' },
-    phone: { width: '32px', height: '44px' },
   }),
   text: css.class({ minWidth: 0, flex: 1 }),
   /** Who wrote a row that is not the reader's own; the words keep the room a long name would take. */
@@ -544,7 +466,16 @@ const styles = {
     paneNarrow: { display: 'none' },
   }),
   more: css.class({ display: 'none', phone: { display: 'flex' }, touch: { display: 'flex' }, paneNarrow: { display: 'flex' } }),
-  menuPositioner: css.class({ margin: 0, padding: 0, border: 0, backgroundColor: 'transparent', overflow: 'visible', outline: 'none' }),
+  /** Until the kit has placed the menu (`--anchor-width` written) it sits at the page's corner: see-through, and no press lands on it. */
+  menuPositioner: css.class({
+    margin: 0,
+    padding: 0,
+    border: 0,
+    backgroundColor: 'transparent',
+    overflow: 'visible',
+    outline: 'none',
+    '&:not([style*="--anchor-width"])': { opacity: 0, pointerEvents: 'none' },
+  }),
   menuPopup: css.class({
     display: 'flex',
     flexDirection: 'column',
@@ -579,7 +510,7 @@ const styles = {
 
 /** How many messages Send all would send into a running turn: none once that turn refused the first. */
 const sendableOf = (messages: ReadonlyArray<QueuedMessage>) =>
-  messages[0]?.heldBy === null ? messages.filter(message => message.state === 'queued').length : 0
+  messages[0]?.heldBy === null && !messages.some(row => row.grouped) ? messages.filter(message => message.state === 'queued').length : 0
 
 const counted = (count: number, one: string) => (count === 0 ? [] : [`${count} ${one}${count === 1 ? '' : 's'}`])
 
@@ -745,14 +676,12 @@ const pendingWords = (entry: PendingDraft, slow: boolean): PendingWords => {
   return { short: 'Not sent yet', whole: files === '' ? 'Not sent yet, saved on this device' : `Not sent yet, saved on this device without ${files}` }
 }
 
-const dropSide = (model: typeof QueueModel.Type, id: string, index: number): string | null => {
+const dropSide = (model: typeof QueueModel.Type, index: number): string | null => {
   const drag = model.drag
-  if (drag === null || drag.id === id) return null
+  if (drag === null) return null
   const from = model.messages.findIndex(message => message.id === drag.id)
-  // The landing counts the rows without the dragged one: row `index` is under the line when the drag comes from above.
-  const at = from < index ? index - 1 : index
-  if (at !== drag.over) return null
-  return from < index ? 'after' : 'before'
+  // The landing counts the rows without the dragged one: `RowDrags.edge` says which row draws the line, and on which edge.
+  return RowDrags.edge({ from, over: drag.over, row: index }) ?? null
 }
 
 const QueueDef = Html.component({ name: 'Queue', props: QueueProps, model: QueueModel, message: QueueMessage, events: QueueEvents })
@@ -788,11 +717,16 @@ export const Queue = QueueDef.make({
     Loaded: ($, { messages, paused, held }) => {
       const ids = messages.map(message => message.id)
       const sendable = sendableOf(messages)
-      const same = $.model.read && ids.join(' ') === $.model.messages.map(message => message.id).join(' ') && sendable === sendableOf($.model.messages)
+      const grouped = messages.some(row => row.grouped)
+      const same =
+        grouped === $.model.messages.some(row => row.grouped) &&
+        $.model.read &&
+        ids.join(' ') === $.model.messages.map(message => message.id).join(' ') &&
+        sendable === sendableOf($.model.messages)
       const loaded = $.evolve({ messages, paused, held, error: '', read: true, late: false })
       return same && !$.props.pending.some(entry => entry.state === 'queued' || ids.includes(entry.id))
         ? loaded
-        : loaded.emit(QueueEvents.Read({ ids, sendable }))
+        : loaded.emit(QueueEvents.Read({ ids, sendable, ...(grouped ? { grouped: true } : {}) }))
     },
     Named: ($, { writers }) => $.evolve({ writers }),
     Waited: ($, { ids }) => $.evolve({ late: !$.model.read, slow: [...$.model.slow, ...ids] }),
@@ -806,7 +740,7 @@ export const Queue = QueueDef.make({
       return $.evolve({ folded: !$.model.folded })
     },
     PauseToggled: $ => $.emit(QueueEvents.Pause({ paused: !$.model.paused })),
-    PressedSendAll: $ => $.emit(QueueEvents.SendAll()),
+    PressedSendAll: ($, { mode }) => $.emit(QueueEvents.SendAll(mode ? { mode } : {})),
     PressedMore: ($, { id }) => $.evolve({ more: $.model.more === id ? null : id }),
     ClosedMore: $ => $.evolve({ more: null }),
     StartedPick: ($, { id }) => $.evolve({ more: null }).emit(QueueEvents.PickThread({ id })),
@@ -815,7 +749,7 @@ export const Queue = QueueDef.make({
         const index = Math.min(change.index, Math.max(0, $.model.messages.length - 1))
         const from = $.model.messages.findIndex(message => message.id === id)
         if (from === -1 || from === index) return $.evolve({ more: null })
-        return $.evolve({ messages: moved($.model.messages, id, index), error: '', more: null }).emit(
+        return $.evolve({ messages: RowDrags.placed($.model.messages, from, index), error: '', more: null }).emit(
           QueueEvents.Change({ id, change: { _tag: 'Move', index } }),
         )
       }
@@ -831,7 +765,7 @@ export const Queue = QueueDef.make({
       if (drag._tag === 'Cancel') return $.evolve({ drag: null })
       const from = $.model.messages.findIndex(message => message.id === drag.id)
       if (from === -1 || from === drag.index) return $.evolve({ drag: null })
-      return $.evolve({ drag: null, messages: moved($.model.messages, drag.id, drag.index), error: '' }).emit(
+      return $.evolve({ drag: null, messages: RowDrags.placed($.model.messages, from, drag.index), error: '' }).emit(
         QueueEvents.Change({ id: drag.id, change: { _tag: 'Move', index: drag.index } }),
       )
     },
@@ -882,9 +816,12 @@ export const Queue = QueueDef.make({
     // Folded, the header is one line that a hold, a pause or an unconfirmed message already fills: Send all waits for the
     // open queue there. A turn that already refused the first message reads none until it ends, so the row's own Stop and
     // send is the way out.
+    const grouped = model.messages.some(row => row.grouped)
+    const canGroup = h.props.busy && !goingAll && !model.paused && model.messages.filter(row => row.state === 'queued' && !row.posted).length > 1
     const sendsAll =
       goingAll ||
-      (model.messages.filter(message => message.state === 'queued').length > 1 &&
+      (!grouped &&
+        model.messages.filter(message => message.state === 'queued').length > 1 &&
         !(h.props.busy && top?.heldBy !== null) &&
         (!model.folded || (h.props.busy && !model.paused && !holds && unconfirmed === undefined)))
     const moreId = (id: string) => `queue-more-${h.props.panel}-${id}`
@@ -914,7 +851,7 @@ export const Queue = QueueDef.make({
         .attr('data-taking', going === undefined ? undefined : (h.props.sends[queued.id]?.taking ?? h.props.sendingAll ?? 'sending'))
         .attr('data-queued', queued.id)
         .attr('data-dragging', model.drag?.id === queued.id ? 'true' : 'false')
-        .attr('data-drop', dropSide(model, queued.id, index) ?? '')
+        .attr('data-drop', dropSide(model, index) ?? '')
         .attr('tabindex', '0')
         .attr('data-queue-state', queued.state)
         .attr(
@@ -933,12 +870,8 @@ export const Queue = QueueDef.make({
           { preventDefault: true },
         )
         .children(
-          h.span
-            .class(styles.grip)
-            .attr('data-queue-grip', '')
-            .attr('data-tip', 'Drag to reorder')
-            .attr('aria-hidden', 'true')
-            .children(h.span.class(gripGlyph)),
+          h.span.class(rowGrip).attr('data-queue-grip', '').attr('data-tip', 'Drag to reorder').attr('aria-hidden', 'true').children(h.span.class(gripGlyph)),
+          queued.grouped && h.span.class(styles.headerState).attr('data-queue-grouped', '').children('Next'),
           writer !== undefined &&
             h.span.class(classes(styles.writer, stackText)).attr('data-queue-writer', '').attr('data-tip', `Written by ${writer}`).children(writer),
           h.span
@@ -1164,13 +1097,6 @@ export const Queue = QueueDef.make({
                     .children(next),
               ),
             model.folded && unconfirmed !== undefined && again(unconfirmed).class(stackBanner.button),
-            model.paused &&
-              h.button
-                .attr('type', 'button')
-                .class(stackBanner.button)
-                .attr('data-queue-action', 'resume')
-                .on('click', QueueMessage.PauseToggled())
-                .children('Resume', h.span.class(srOnly).children(' the queue')),
             holds &&
               top !== undefined &&
               h.button
@@ -1189,22 +1115,30 @@ export const Queue = QueueDef.make({
                 .attr('data-tip', h.props.busy ? `Send every queued message now, in order. ${leavesCommand}` : 'Send every queued message now, in order')
                 .attr('aria-keyshortcuts', h.props.busy ? 'Meta+Enter Control+Enter' : undefined)
                 .attr('disabled', goingAll ? '' : undefined)
-                .on('click', QueueMessage.PressedSendAll())
+                .on('click', QueueMessage.PressedSendAll({}))
                 .children(
                   goingAll ? 'Sending…' : 'Send all now',
                   !goingAll &&
                     h.props.busy &&
                     h.span.class(styles.keys).attr('data-part', 'queue-send-all-keys').attr('aria-hidden', 'true').children(ShortcutKeys.sendNow()),
                 ),
-            !model.folded &&
-              !model.paused &&
-              !holds &&
+            (grouped || canGroup) &&
               h.button
                 .attr('type', 'button')
                 .class(stackBanner.button)
-                .attr('data-queue-action', 'pause')
+                .attr('data-queue-action', grouped ? 'split' : 'merge-all')
+                .attr('data-tip', grouped ? 'Give each message its own turn.' : 'Send these messages together in the next turn.')
+                .on('click', QueueMessage.PressedSendAll({ mode: grouped ? 'split' : 'next' }))
+                .children(grouped ? 'Split' : 'Merge all'),
+            (model.paused || (!model.folded && !holds)) &&
+              h.button
+                .attr('type', 'button')
+                .class(classes(stackBanner.button, styles.playback))
+                .attr('aria-label', model.paused ? 'Resume' : 'Pause')
+                .attr('data-tip', model.paused ? 'Resume' : 'Pause')
+                .attr('data-queue-action', model.paused ? 'resume' : 'pause')
                 .on('click', QueueMessage.PauseToggled())
-                .children('Pause', h.span.class(srOnly).children(' the queue')),
+                .children(h.span.class(model.paused ? stackIcons.play : stackIcons.pause).attr('aria-hidden', 'true')),
           ),
         sendWaits !== null &&
           h.p
@@ -1216,7 +1150,7 @@ export const Queue = QueueDef.make({
           h.ul
             .class(styles.list)
             .attr('data-part', 'queue-list')
-            .onMount(DragQueued({}).pipe(Mount.map(drag => QueueMessage.Dragged({ drag }))))
+            .onMount(queueDrag.pipe(Mount.map(drag => QueueMessage.Dragged({ drag }))))
             .children(...rows, ...pendingItems),
         moreMenu,
         model.error !== '' && h.p.class(inlineError).attr('role', 'alert').children(model.error),

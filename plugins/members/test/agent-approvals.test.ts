@@ -5,6 +5,7 @@ import { type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { exposeTools, toolsExposed } from '@notrecode/runtime-contracts/exposure'
 import { threadsPlugin } from '@notrecode/threads'
 import { Effect, Exit, Schema } from 'effect'
 import { type ApprovalPolicy, membersAdd, orgsCreate, type Right, threadsAccess, threadsApprovalsSet, threadsShare, threadsUnshare } from '../src/contracts.ts'
@@ -34,11 +35,118 @@ const exportNotes = defineOperation({
   input: Schema.Struct({ folder: Schema.String }),
   output: Schema.Struct({ files: Schema.Number }),
 })
+const summarizeNotes = defineOperation({
+  id: 'notes.summarize',
+  kind: 'mutation',
+  changesFiles: { field: 'writeTo', onlyWhenNamed: true },
+  input: Schema.Struct({ writeTo: Schema.optionalKey(Schema.String) }),
+  output: Schema.Struct({ words: Schema.Number }),
+})
+const publishNotes = defineOperation({
+  id: 'notes.publish',
+  kind: 'mutation',
+  asksAs: 'publishes notes',
+  input: Schema.Struct({ site: Schema.String }),
+  output: Schema.Struct({ pages: Schema.Number }),
+})
+const shareNotes = defineOperation({
+  id: 'notes.share',
+  kind: 'mutation',
+  asksAs: { does: 'sends notes to another installation', elsewhere: 'to' },
+  input: Schema.Struct({ to: Schema.String }),
+  output: Schema.Struct({ shared: Schema.Number }),
+})
+/** Names a run: the thread it works in may be another installation's. */
+const nudgeRun = defineOperation({
+  id: 'notes.nudge',
+  kind: 'mutation',
+  asksAs: { does: 'writes to a run of another installation', elsewhere: 'runId' },
+  input: Schema.Struct({ runId: Schema.String }),
+  output: Schema.Struct({ nudged: Schema.Boolean }),
+})
 const notes = definePlugin({
   id: 'fixture-notes',
   version: '1.0.0',
-  operations: [exportNotes],
-  setup: Effect.succeed([contribute(exportNotes).impl({ name: 'fixture', run: () => Effect.succeed({ files: 3 }) })]),
+  operations: [exportNotes, summarizeNotes, publishNotes, shareNotes, nudgeRun],
+  setup: Effect.succeed([
+    contribute(exportNotes).impl({ name: 'fixture', run: () => Effect.succeed({ files: 3 }) }),
+    contribute(summarizeNotes).impl({ name: 'fixture', run: () => Effect.succeed({ words: 9 }) }),
+    contribute(publishNotes).impl({ name: 'fixture', run: () => Effect.succeed({ pages: 2 }) }),
+    contribute(shareNotes).impl({ name: 'fixture', run: () => Effect.succeed({ shared: 5 }) }),
+    contribute(nudgeRun).impl({ name: 'fixture', run: () => Effect.succeed({ nudged: true }) }),
+  ]),
+})
+
+class StoreClosed extends Schema.TaggedError<StoreClosed>()('StoreClosed', { message: Schema.String }) {}
+
+/** Stands in for the runs plugin: kinds of runs, each with the operation that normally starts it. */
+const runsStart = defineOperation({
+  id: 'runs.start',
+  kind: 'mutation',
+  input: Schema.Struct({ kind: Schema.String, threadId: Schema.String }),
+  output: Schema.Struct({ started: Schema.Boolean }),
+})
+const runsKinds = defineOperation({
+  id: 'runs.kinds',
+  kind: 'query',
+  input: Schema.Struct({}),
+  output: Schema.Array(Schema.Struct({ kind: Schema.String, startOperation: Schema.optionalKey(Schema.NullOr(Schema.String)) })),
+})
+const runsGet = defineOperation({
+  id: 'runs.get',
+  kind: 'query',
+  input: Schema.Struct({ runId: Schema.String }),
+  output: Schema.Struct({ runId: Schema.String, kind: Schema.String, threadId: Schema.String, input: Schema.Struct({}) }),
+  error: StoreClosed,
+})
+const runsRetry = defineOperation({
+  id: 'runs.retry',
+  kind: 'mutation',
+  input: Schema.Struct({ runId: Schema.String }),
+  output: Schema.Struct({ started: Schema.Boolean }),
+})
+const runs = definePlugin({
+  id: 'fixture-runs',
+  version: '1.0.0',
+  operations: [runsStart, runsRetry, runsKinds, runsGet],
+  setup: Effect.succeed([
+    contribute(runsStart).impl({ name: 'fixture', run: () => Effect.succeed({ started: true }) }),
+    contribute(runsRetry).impl({ name: 'fixture', run: () => Effect.succeed({ started: true }) }),
+    // A run is named `<kind>@<thread>`.
+    contribute(runsGet).impl({
+      name: 'fixture',
+      run: ({ runId }) => {
+        if (runId === 'run_unread') return Effect.fail(new StoreClosed({ message: 'the store is closed' }))
+        const [kind = '', threadId = runId === 'run_there' ? 'notre://zThere/thread/t9' : 't2'] = runId.split('@')
+
+        return Effect.succeed({ runId, kind, input: {}, threadId })
+      },
+    }),
+    contribute(runsKinds).impl({
+      name: 'fixture',
+      run: () =>
+        Effect.succeed([
+          { kind: 'publishing', startOperation: 'notes.publish' },
+          { kind: 'waiting', startOperation: null },
+        ]),
+    }),
+  ]),
+})
+
+/** A tool of a plugin that says nothing of what it changes, and one the list of what asks nobody names. */
+const labelTool = <const Id extends string>(id: Id) =>
+  defineOperation({ id, kind: 'mutation', input: Schema.Struct({ name: Schema.String }), output: Schema.Struct({ done: Schema.Boolean }) })
+const addLabel = labelTool('labels.add')
+const writeTodos = labelTool('todos.write')
+const labels = definePlugin({
+  id: 'fixture-labels',
+  version: '1.0.0',
+  operations: [toolsExposed, addLabel, writeTodos],
+  setup: Effect.succeed([
+    contribute(toolsExposed).impl({ name: 'base', strength: 'default', run: () => Effect.succeed([]) }),
+    exposeTools({ name: 'labels', entries: [addLabel, writeTodos].map(({ id }) => ({ _tag: 'Tool', operation: id })) }),
+    ...[addLabel, writeTodos].map(operation => contribute(operation).impl({ name: 'fixture', run: () => Effect.succeed({ done: true }) })),
+  ]),
 })
 
 const fixtureTools = definePlugin({
@@ -53,6 +161,13 @@ const agentFor = (person: Invocation, thread: string): Invocation => ({
   participant: { id: 'agent:builder', kind: 'agent', onBehalfOf: person.participant },
   scope: { thread },
   correlationId: `turn-${person.participant.id}`,
+})
+
+/** The same call through the MCP server, from the command-line agent that carries `person`'s turn. */
+const cliFor = (person: Invocation, thread: string): Invocation => ({
+  participant: { id: 'mcp:claude-code', kind: 'mcp', onBehalfOf: person.participant },
+  scope: { thread },
+  correlationId: `cli-${person.participant.id}`,
 })
 
 /** Profiles as `participants.resolve` names them: the guest who joined as Lee. */
@@ -114,6 +229,18 @@ describe('who must approve agent changes in a shared thread (multiplayer D48)', 
     }).pipe(Effect.provide(database)),
   )
 
+  it.effect('a command-line agent’s call asks by whose turn it serves, as the native agent’s does', () =>
+    Effect.gen(function* () {
+      const { kernel, thread, setPolicy } = yield* setUp
+      assert.isTrue(asked(yield* write(kernel, cliFor(pair, thread))))
+      assert.isTrue(asked(yield* write(kernel, cliFor(human('unknown:turn-person'), thread))), 'a person nobody can name is another person')
+      assert.isTrue(Exit.isSuccess(yield* write(kernel, cliFor(root, thread))), 'the sharer’s own turn runs')
+      yield* setPolicy('by-role')
+      assert.isTrue(asked(yield* write(kernel, cliFor(pair, thread))))
+      assert.isTrue(Exit.isSuccess(yield* write(kernel, cliFor(reviewer, thread))))
+    }).pipe(Effect.provide(database)),
+  )
+
   it.effect('everyone, the default: every other person’s turn asks, the sharer’s still runs', () =>
     Effect.gen(function* () {
       const { kernel, thread } = yield* setUp
@@ -132,6 +259,91 @@ describe('who must approve agent changes in a shared thread (multiplayer D48)', 
       const run = (who: Invocation) => Effect.exit(kernel.invoke(exportNotes, { folder: 'out' }).pipe(withInvocation(who)))
       assert.strictEqual(reasonOf(yield* run(agentFor(pair, thread))), 'Lee started this turn. This thread asks before anyone else’s agent changes files.')
       assert.isTrue(Exit.isSuccess(yield* run(agentFor(root, thread))), 'the sharer keeps full access')
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('a tool that says what it asks as asks in another person’s turn, one that writes only where it is told when it is told', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([threadsPlugin, notes, namedGuests, makeMembersPlugin({ owners: ['root'] })])
+      const thread = (yield* createThread(kernel, root, 'Retries')).id
+      yield* share(kernel, thread, ['read', 'queue', 'steer'], 'guest:inv_m:*')
+      const publish = (who: Invocation) => Effect.exit(kernel.invoke(publishNotes, { site: 'blog' }).pipe(withInvocation(who)))
+      assert.strictEqual(
+        reasonOf(yield* publish(agentFor(pair, thread))),
+        'Lee started this turn. This thread asks before anyone else’s agent publishes notes.',
+      )
+      assert.isTrue(Exit.isSuccess(yield* publish(agentFor(root, thread))), 'the sharer keeps full access')
+      const shareWith = (to: string, who: Invocation) => Effect.exit(kernel.invoke(shareNotes, { to }).pipe(withInvocation(who)))
+      assert.strictEqual(
+        reasonOf(yield* shareWith('notre://zThere/agent/reviewer', agentFor(pair, thread))),
+        'Lee started this turn. This thread asks before anyone else’s agent sends notes to another installation.',
+      )
+      assert.isTrue(Exit.isSuccess(yield* shareWith('agent:reviewer', agentFor(pair, thread))), 'an agent here is no other installation')
+      assert.isTrue(Exit.isSuccess(yield* shareWith('notre://zThere/agent/reviewer', agentFor(root, thread))), 'the sharer keeps full access')
+      const summarize = (input: typeof summarizeNotes.input.Type) =>
+        Effect.exit(kernel.invoke(summarizeNotes, input).pipe(withInvocation(agentFor(pair, thread))))
+      assert.isTrue(Exit.isSuccess(yield* summarize({})), 'it writes no file')
+      assert.strictEqual(reasonOf(yield* summarize({ writeTo: 'out.md' })), 'Lee started this turn. This thread asks before anyone else’s agent changes files.')
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('a run that works in a thread of another installation asks in another person’s turn, a run here does not', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([threadsPlugin, notes, runs, namedGuests, makeMembersPlugin({ owners: ['root'] })])
+      const thread = (yield* createThread(kernel, root, 'Retries')).id
+      yield* share(kernel, thread, ['read', 'queue', 'steer'], 'guest:inv_m:*')
+      const nudge = (runId: string, who: Invocation) => Effect.exit(kernel.invoke(nudgeRun, { runId }).pipe(withInvocation(who)))
+      for (const run of ['run_there', 'run_unread'])
+        assert.strictEqual(
+          reasonOf(yield* nudge(run, agentFor(pair, thread))),
+          'Lee started this turn. This thread asks before anyone else’s agent writes to a run of another installation.',
+          run,
+        )
+      assert.isTrue(Exit.isSuccess(yield* nudge('run_here', agentFor(pair, thread))))
+      assert.isTrue(Exit.isSuccess(yield* nudge('run_there', agentFor(root, thread))), 'the sharer keeps full access')
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('a run an agent starts or retries in another person’s turn asks like the operation that starts its kind', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([threadsPlugin, notes, runs, namedGuests, makeMembersPlugin({ owners: ['root'] })])
+      const thread = (yield* createThread(kernel, root, 'Retries')).id
+      yield* share(kernel, thread, ['read', 'queue', 'steer'], 'guest:inv_m:*')
+      const start = (kind: string, who: Invocation) => Effect.exit(kernel.invoke(runsStart, { kind, threadId: thread }).pipe(withInvocation(who)))
+      assert.strictEqual(
+        reasonOf(yield* start('publishing', agentFor(pair, thread))),
+        'Lee started this turn. This thread asks before anyone else’s agent starts a run that publishes notes.',
+      )
+      assert.isTrue(Exit.isSuccess(yield* start('waiting', agentFor(pair, thread))), 'nothing asks before this kind')
+      assert.isTrue(Exit.isSuccess(yield* start('publishing', agentFor(root, thread))), 'the sharer keeps full access')
+
+      const other = (yield* createThread(kernel, root, 'Notes')).id
+      yield* share(kernel, other, ['read', 'queue', 'steer'], 'guest:inv_m:*')
+      const retry = (kind: string, who: Invocation, where = other) =>
+        Effect.exit(kernel.invoke(runsRetry, { runId: `${kind}@${where}` }).pipe(withInvocation(who)))
+      assert.strictEqual(
+        reasonOf(yield* retry('publishing', agentFor(pair, thread))),
+        'Lee started this turn. This thread asks before anyone else’s agent goes on with a run that publishes notes.',
+      )
+      assert.isTrue(Exit.isSuccess(yield* retry('waiting', agentFor(pair, thread))), 'nothing asks before this kind')
+      assert.isTrue(Exit.isSuccess(yield* retry('publishing', agentFor(pair, thread), thread)), 'a run of the turn’s own thread')
+      assert.isTrue(Exit.isSuccess(yield* retry('publishing', agentFor(root, thread))), 'the sharer keeps full access')
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('a tool that says nothing of what it changes asks in another person’s turn, one the list names does not', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([threadsPlugin, labels, namedGuests, makeMembersPlugin({ owners: ['root'] })])
+      const thread = (yield* createThread(kernel, root, 'Retries')).id
+      yield* share(kernel, thread, ['read', 'queue', 'steer'], 'guest:inv_m:*')
+      const add = (who: Invocation) => Effect.exit(kernel.invoke(addLabel, { name: 'red' }).pipe(withInvocation(who)))
+      assert.strictEqual(
+        reasonOf(yield* add(agentFor(pair, thread))),
+        'Lee started this turn. This thread asks before anyone else’s agent uses a tool that changes something.',
+      )
+      assert.isTrue(Exit.isSuccess(yield* add(agentFor(root, thread))), 'the sharer keeps full access')
+      const plan = yield* Effect.exit(kernel.invoke(writeTodos, { name: 'red' }).pipe(withInvocation(agentFor(pair, thread))))
+      assert.isFalse(asked(plan), 'an agent plans its own work unasked')
     }).pipe(Effect.provide(database)),
   )
 

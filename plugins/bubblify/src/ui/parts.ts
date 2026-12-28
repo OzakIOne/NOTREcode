@@ -25,7 +25,7 @@ const decodeProjects = Schema.decodeUnknownEffect(Schema.Struct({ projects: Sche
 /** `projects.list` in the rail's order (Discord's: placed ones by position, then by name). */
 const readProjects = Effect.gen(function* () {
   const client = yield* KernelClient
-  const { projects } = yield* client.invokeById('projects.list', {}).pipe(Effect.flatMap(decodeProjects))
+  const { projects } = yield* client.invokeById('projects.list', {}, { maxAge: 5_000 }).pipe(Effect.flatMap(decodeProjects))
 
   return projects.toSorted(
     (left, right) => (left.position ?? Number.MAX_SAFE_INTEGER) - (right.position ?? Number.MAX_SAFE_INTEGER) || left.name.localeCompare(right.name),

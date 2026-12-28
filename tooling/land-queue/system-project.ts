@@ -19,6 +19,10 @@ const outsideUnit = ['poc/interop/test/', 'poc/machine-home-handoff/test/', 'ver
 export const quarantineList = 'tooling/quarantine/quarantine.json'
 
 export class SystemProject {
+  static deferred(file: string, quarantined: ReadonlySet<string>) {
+    return quarantined.has(file) || SystemProject.outsideUnit(file) || file.endsWith('.system.test.ts') ? SystemProject.of(file, quarantined) : 'unit'
+  }
+
   static of(file: string, quarantined: ReadonlySet<string>): SystemProjectName {
     if (quarantined.has(file)) return 'quarantine'
 

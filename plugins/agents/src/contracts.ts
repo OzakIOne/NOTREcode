@@ -177,6 +177,7 @@ export class AgentDirectoryFailure extends Schema.TaggedError<AgentDirectoryFail
 export const agentsSave = defineOperation({
   id: 'agents.save',
   kind: 'mutation',
+  asksAs: 'changes a saved agent',
   description:
     'Creates or edits a saved agent: its name, glyph, colour, description, instructions, model, the account paying for it, its fallback models, reasoning effort, policy (tool preset), the harness that runs it and whether mentions reach it. Writes `agent-loop.agents` in the installation configuration, so the next turn that names the agent runs with it; running threads keep the turn they are in. `create: true` refuses a handle that exists; without it an unknown handle is refused, so a typo never creates an agent. An agent the native loop runs is refused without a model. Runs only when the user asked.',
   input: Schema.Struct({
@@ -228,6 +229,7 @@ export const agentsTemplates = defineOperation({
 export const agentsRemove = defineOperation({
   id: 'agents.remove',
   kind: 'mutation',
+  asksAs: 'removes a saved agent',
   description:
     'Removes a saved agent from `agent-loop.agents` and its list of threads; the threads themselves stay, and `@handle` mentions stop reaching it. The built-in `default` agent cannot be removed (turn it off with agents.enable). Runs only when the user asked; `confirm: true` is required.',
   input: Schema.Struct({
@@ -241,6 +243,7 @@ export const agentsRemove = defineOperation({
 export const agentsEnable = defineOperation({
   id: 'agents.enable',
   kind: 'mutation',
+  asksAs: 'switches a saved agent on or off',
   description:
     'Turns a saved agent on or off. An agent that is off is left out of the `@` menu and mentions; a turn that names it explicitly still runs. Runs only when the user asked.',
   input: Schema.Struct({ handle: AgentHandle, enabled: Schema.Boolean.annotate({ description: 'true turns it on, false off.' }) }),

@@ -7,6 +7,10 @@ const staysOpen: ReadonlySet<string> = new Set(['wait', 'started'])
  * itself after ten idle minutes, and within 15 s when the network under it froze. A host takes ten sessions on one
  * connection (`MaxSessions`) and ssh opens another for each call past them, so the calls that stay open share a
  * connection of their own: on the same one they took every place, and each short call paid for a handshake.
+ *
+ * The tag tells ssh settings that share connections themselves that this call brings its own: without it, such settings
+ * on the owner's Mac ran eight commands before each call and then declined. An ssh older than 9.4 has no tags and ignores
+ * it; that option replaces the one in the person's own settings, so it repeats the name people most often put there.
  */
 export const sshArgs = (sshTarget: string, command: string, connectSeconds: number, verb = ''): ReadonlyArray<string> => [
   '-T',
@@ -19,6 +23,8 @@ export const sshArgs = (sshTarget: string, command: string, connectSeconds: numb
     `ControlPath=~/.ssh/notrecode-${staysOpen.has(verb) ? 'wait' : 'test'}-%C`,
     'ServerAliveInterval=5',
     'ServerAliveCountMax=3',
+    'IgnoreUnknown=Tag,UseKeychain',
+    'Tag=shared',
   ].flatMap(option => ['-o', option]),
   '--',
   sshTarget,

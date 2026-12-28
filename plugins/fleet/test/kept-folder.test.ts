@@ -1,4 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
+import { FileStamp } from '@notrecode/host'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { ShellJobs, toolsCorePlugin, Workspace } from '@notrecode/tools-core'
 import { Deferred, Effect, Fiber, FileSystem, Layer, Option, Path, PubSub, Ref, Schedule } from 'effect'
@@ -114,7 +115,7 @@ describe('the folder a worker keeps for a workspace', () => {
           const outside = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-kept-signal-' })
           const go = path.join(outside, 'go')
           const here = path.join(outside, 'here')
-          const long = yield* Effect.forkScoped(run(`pwd; touch ${here}; until [ -e ${go} ]; do sleep 0.05; done`))
+          const long = yield* Effect.forkScoped(run(`pwd; touch ${here}; until [ -e ${go} ] || [ ! -d ${path.dirname(go)} ]; do sleep 0.05; done`))
           yield* fs.exists(here).pipe(Effect.repeat({ until: found => found }))
           const other = yield* run('pwd; cat a.txt')
           yield* fs.writeFileString(go, '')
@@ -187,7 +188,7 @@ describe('the folder a worker keeps for a workspace', () => {
           // Each command waits for the other to be inside its folder, so the two always overlap.
           const both = (round: string) => {
             const meet = (mine: string, theirs: string) =>
-              `touch ${path.join(signals, round + mine)}; until [ -e ${path.join(signals, round + theirs)} ]; do sleep 0.05; done; pwd; cat a.txt; echo; ls`
+              `touch ${path.join(signals, round + mine)}; until [ -e ${path.join(signals, round + theirs)} ] || [ ! -d ${signals} ]; do sleep 0.05; done; pwd; cat a.txt; echo; ls`
             return Effect.all([run(meet('a', 'b')), runOther(meet('b', 'a'))], { concurrency: 2 })
           }
           yield* putOther('two')
@@ -342,15 +343,23 @@ const folders = Effect.fn('kept folders alone')(function* (
   const blobDirectory = path.join(homeDirectory, 'blobs')
   yield* fs.makeDirectory(blobDirectory)
   const { beforeCopy = () => Effect.void, maxFolders, probe = freeDisk(64) } = options
-  // The real file system, with a point where a test can stop an update between two files, and a count of two calls.
-  const calls = { makeDirectory: 0, remove: 0 }
+  // The real file system, with a point where a test can stop an update between two files, and counts of file operations.
+  const stamps = yield* FileStamp
+  const calls = { makeDirectory: 0, remove: 0, single: 0, batches: 0 }
   const stoppable: FileSystem.FileSystem = {
     ...fs,
     copyFile: (from, to) => Effect.andThen(beforeCopy(path.basename(from)), fs.copyFile(from, to)),
     makeDirectory: (target, input) => Effect.suspend(() => ((calls.makeDirectory += 1), fs.makeDirectory(target, input))),
     remove: (target, input) => Effect.suspend(() => ((calls.remove += 1), fs.remove(target, input))),
   }
-  const kept = yield* KeptFolders.make({ homeDirectory, blobDirectory, maxFolders, probe }).pipe(Effect.provideService(FileSystem.FileSystem, stoppable))
+  const kept = yield* KeptFolders.make({ homeDirectory, blobDirectory, maxFolders, probe }).pipe(
+    Effect.provideService(FileSystem.FileSystem, stoppable),
+    Effect.provideService(FileStamp, {
+      ...stamps,
+      stamp: file => Effect.suspend(() => ((calls.single += 1), stamps.stamp(file))),
+      stampAll: files => Effect.suspend(() => ((calls.batches += 1), stamps.stampAll(files))),
+    }),
+  )
   const entry = Effect.fnUntraced(function* (file: string, content: string) {
     const bytes = new TextEncoder().encode(content)
     const hash = yield* digest.digestHex(Digest.sha256, bytes)
@@ -461,6 +470,7 @@ describe('kept folders on the worker', () => {
         const seen: Array<string> = []
         yield* use('f', whole('s1', files), directory =>
           Effect.gen(function* () {
+            assert.deepStrictEqual([calls.single - before.single, calls.batches - before.batches], [0, 1])
             filled.makeDirectory = calls.makeDirectory - before.makeDirectory
             filled.remove = calls.remove - before.remove
             for (const file of files) seen.push(yield* fs.readFileString(path.join(directory, file.path)))

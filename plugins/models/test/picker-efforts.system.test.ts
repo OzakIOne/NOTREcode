@@ -6,7 +6,7 @@ import { desktop, liveTimeout, openLiveSession, phone, platform, seeAttached, se
 /**
  * The model picker offers the reasoning efforts the selected model takes, as its own CLI reports them, never a fixed
  * list: a model with nine levels shows nine, one with two shows two, one with none shows no effort row. The levels
- * come from the model cache a Codex run leaves in its profile, so no CLI runs here. The buttons' sizes are measured in
+ * come from the model cache a Codex run leaves in its profile, so no CLI runs here. The boxes are measured in
  * `apps/web/test/menu-boxes.system.test.ts`. Screenshots under
  * `plugins/models/artifacts/picker-efforts/` with `NOTRECODE_SCREENSHOTS=1`.
  */
@@ -17,6 +17,7 @@ const levels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultr
 
 const cached = (slug: string, efforts: ReadonlyArray<string>) => ({
   slug,
+  ...(slug === 'deep-model' ? { description: 'For multi-step coding tasks' } : {}),
   visibility: 'list',
   // Codex spells no thinking `none`.
   supported_reasoning_levels: efforts.map(effort => ({ effort: effort === 'off' ? 'none' : effort })),
@@ -67,6 +68,12 @@ describe('web: the efforts the model picker offers', () => {
           yield* Effect.promise(() => large.locator(row('deep-model')).hover())
           yield* seeAttached(large, '#picker-efforts [data-effort="persistent"]')
           assert.deepStrictEqual(yield* efforts(large), ['default', ...levels])
+          assert.strictEqual(
+            yield* Effect.promise(() => large.locator(row('deep-model') + ' [data-part="model-description"]').textContent()),
+            'For multi-step coding tasks',
+          )
+          assert.strictEqual(yield* Effect.promise(() => large.locator(row('plain-model') + ' [data-part="model-description"]').count()), 0)
+          yield* Effect.promise(() => large.getByText('No threads yet', { exact: true }).first().waitFor({ state: 'visible' }))
           yield* paths.shoot(large, 'picker-efforts/desktop.png')
 
           const small = yield* open(phone)

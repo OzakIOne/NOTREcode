@@ -36,6 +36,8 @@ export const ApprovalRequest = Schema.Struct({
   account: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** The call's id in the thread, when the body asked for one: a page that opens the thread late marks that call as waiting. */
   callId: Schema.optionalKey(Schema.String),
+  /** The other calls of the step this answer decides too, by their ids in the thread; the digest covers them. */
+  alike: Schema.optionalKey(Schema.Array(Schema.String)),
   digest: Schema.String,
   /** An approval covers this one call: the card offers no "Allow for this thread". */
   once: Schema.optionalKey(Schema.Literal(true)),

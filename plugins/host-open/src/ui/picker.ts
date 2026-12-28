@@ -1,7 +1,6 @@
 import { Command, Component, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Menu } from '@notrecode/web-plugin/menu'
-import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { describeError } from '@notrecode/web-plugin/errors'
@@ -72,13 +71,6 @@ export class Open extends Command.Service<Open>()('host-open-picker/Open', { arg
   )
 }
 
-const styles = {
-  /** A folder with an arrow leaving it: the Open mark (Codex's toolbar glyph). */
-  openIcon: css.class({
-    maskImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3h7v7'/%3E%3Cpath d='M10 14 21 3'/%3E%3Cpath d='M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5'/%3E%3C/svg%3E")`,
-  }),
-}
-
 const Model = Schema.Struct({
   thread: Schema.String,
   editors: Schema.Array(EditorRow),
@@ -136,7 +128,7 @@ export const OpenInEditorPickerNoDeps = Def.make({
             .attr('disabled', '')
             .attr('data-split-part', 'start')
             .class(headerChip.splitStart)
-            .children(h.span.class(headerChip.icon, styles.openIcon).attr('aria-hidden', 'true'), 'Open'),
+            .children(h.span.class(headerChip.icon, headerChip.openIcon).attr('aria-hidden', 'true'), 'Open'),
           h.button
             .attr('type', 'button')
             .attr('disabled', '')
@@ -170,7 +162,7 @@ export const OpenInEditorPickerNoDeps = Def.make({
           .attr('data-split-part', 'start')
           .class(headerChip.splitStart)
           .on('click', Message.OpenEditor({ editor: preferred }))
-          .children(h.span.class(headerChip.icon, styles.openIcon).attr('aria-hidden', 'true'), 'Open'),
+          .children(h.span.class(headerChip.icon, headerChip.openIcon).attr('aria-hidden', 'true'), 'Open'),
         Menu(h, {
           key: 'open-in-editor-menu',
           props: { open: model.open, id: 'open-in-editor-menu', items, side: 'bottom', align: 'end' },

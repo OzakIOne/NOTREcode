@@ -116,6 +116,7 @@ const Id = Schema.Struct({ id: Schema.NonEmptyString.annotate({ description: 'Th
 export const prStewardWatch = defineOperation({
   id: 'prSteward.watch',
   kind: 'mutation',
+  asksAs: 'follows a pull request and keeps its branch updated',
   description:
     'Starts stewarding a GitHub PR for a thread: a github.pr trigger (and a webhook trigger with `webhookSecret`) checks it; on new review feedback or failing CI it wakes the thread’s agent with the context, keeps the branch updated, and summarizes the status. `also` starts a steward for each more repository’s PR in the same call, so a project that spans repositories is watched in one action. It never merges: prSteward.merge is a person’s call. Idempotent per PR; watching again resumes a stopped steward. Runs only when the user asked.',
   input: Schema.Struct({

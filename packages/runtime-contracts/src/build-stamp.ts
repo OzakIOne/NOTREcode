@@ -14,7 +14,7 @@ declare global {
 }
 
 /** The release version: a release bumps it here (`chore(release): version x.y.z`). */
-export const notrecodeVersion = '0.1.0'
+export const notrecodeVersion = '0.2.0'
 
 /** The repository releases are published from: a commit's page is `<sourceRepository>/commit/<sha>`. */
 export const sourceRepository = 'https://github.com/astahmer/notrecode'

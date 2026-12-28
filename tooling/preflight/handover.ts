@@ -1,7 +1,9 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
+import { Host } from '@notrecode/host'
 import { Clock, Console, Effect, FileSystem, Path, Runtime, Schema, Stdio, Stream } from 'effect'
 import { ChildProcess } from 'effect/process'
+import { ChildEnd } from '../land/child-end.ts'
 import { GateSteps } from '../land-queue/gate-steps.ts'
 import { type Fingerprint, type StaticStep, StaticDiff } from '../land-queue/static-diff.ts'
 import { LintAll, type LintStep, type StepOutcome } from '../lint-all/main.ts'
@@ -18,7 +20,7 @@ import { Preflight } from './main.ts'
  *
  * `--base <rev>` is main (the host's snapshot is one commit on it), `--concurrency <n>` bounds the steps at once, and
  * `--lane` says that this checkout belongs to the run: comparing puts main into it, so without the flag it refuses.
- * Exit: 0 green, 1 red, 2 not checked (a step whose output cannot be read): never a pass.
+ * Exit: 0 green, 1 red (a step that crashed too: `ChildEnd.crashed`), 2 not checked (a step whose output cannot be read): never a pass.
  */
 
 interface HandoverStep {
@@ -66,7 +68,7 @@ const stepsOf = (input: { readonly reach: Reach; readonly base?: string | undefi
         ]
       : []),
     ...(names.length > 0
-      ? [{ step: 'lint' as const, command: ['node', 'tooling/lint-all/main.ts', '--allow-local', '--steps', names.join(','), ...listed] }]
+      ? [{ step: 'lint' as const, command: ['node', 'tooling/lint-all/main.ts', '--allow-local', '--crash-first', '--steps', names.join(','), ...listed] }]
       : []),
     { step: 'tree', command: ['node', 'tooling/tree-rules/main.ts'] },
   ]
@@ -79,6 +81,8 @@ interface Judged {
   readonly step: string
   readonly own: ReadonlyArray<Fingerprint>
   readonly mains: ReadonlyArray<Fingerprint>
+  /** The code of a step that crashed: it is red, and what it printed before is no answer. */
+  readonly crashed?: number | undefined
   /** Why the step has no verdict. */
   readonly unchecked?: string | undefined
   /** Why main could not be compared: every red then counts as the line's. */
@@ -95,7 +99,8 @@ const judge = (input: {
   readonly root: string
 }): Judged => {
   const { step, line, main, root } = input
-  const scan = StaticDiff.scanOf(step, textOf(line), { root })
+  if (ChildEnd.crashed(line.code)) return { step, own: [], mains: [], crashed: line.code }
+  const scan = StaticDiff.scanOf(step, textOf(line), { root, rc: line.code })
   if (line.code === 0) return step === 'tree' && !scan.complete ? { step, own: [], mains: [], unchecked: scan.why } : { step, own: [], mains: [] }
   if (!scan.complete || scan.fingerprints.length === 0)
     return { step, own: [], mains: [], unchecked: scan.why === '' ? `it exited ${String(line.code)} and named no finding` : scan.why }
@@ -104,7 +109,7 @@ const judge = (input: {
   if (main === 'nothing') return { step, own: scan.fingerprints, mains: [] }
   if ('unknown' in main) return all(main.unknown)
   if (main.code === 0) return { step, own: scan.fingerprints, mains: [] }
-  const theirs = StaticDiff.scanOf(step, textOf(main), { root })
+  const theirs = StaticDiff.scanOf(step, textOf(main), { root, rc: main.code })
   if (!theirs.complete) return all(`main's own output could not be read: ${theirs.why}`)
   const own = StaticDiff.newOnly(theirs.fingerprints, scan.fingerprints).new
 
@@ -122,17 +127,21 @@ interface Report {
 }
 
 /** The verdict in lines, the last one summing up, and the exit code: red wins, and a step without a verdict is never a pass. */
-const report = (judged: ReadonlyArray<Judged>): Report => {
+const report = (judged: ReadonlyArray<Judged>, host?: string): Report => {
+  const crashed = judged.flatMap(each => (each.crashed === undefined ? [] : [`red: ${each.step} ${ChildEnd.crashText({ code: each.crashed, host })}`]))
   const own = judged.flatMap(each => each.own.map(row => `red: ${each.step} ${shown(row)}`))
   const mains = judged.flatMap(each => each.mains.map(row => `${each.step} ${shown(row)}`))
   const unchecked = judged.flatMap(each => (each.unchecked === undefined ? [] : [`not checked: ${each.step}: ${each.unchecked}`]))
   const uncompared = judged.flatMap(each =>
     each.uncompared === undefined ? [] : [`${each.step} could not be compared with main, so main may have some of its reds too: ${each.uncompared}`],
   )
-  const code = own.length > 0 ? 1 : unchecked.length > 0 ? 2 : 0
+  const code = own.length + crashed.length > 0 ? 1 : unchecked.length > 0 ? 2 : 0
+  const ended = `${String(crashed.length)} step${crashed.length === 1 ? '' : 's'} crashed, not checked: run it again on another host`
   const verdict =
     code === 1
-      ? `handover: ${String(own.length)} red from this line; fix them all, then run it again`
+      ? own.length === 0
+        ? `handover: ${ended}`
+        : `handover: ${String(own.length)} red from this line; fix them all, then run it again${crashed.length === 0 ? '' : `; ${ended}`}`
       : code === 2
         ? 'handover: not checked, which is not a pass; run it again, and tell the landing lead if it stays'
         : 'handover: green'
@@ -140,6 +149,7 @@ const report = (judged: ReadonlyArray<Judged>): Report => {
   return {
     lines: [
       ...own,
+      ...crashed,
       ...uncompared,
       ...unchecked,
       ...mains.slice(0, mostNamed).map(row => `main is red too: ${row}`),
@@ -240,10 +250,10 @@ const check = Effect.fn('handover verdict')(function* (input: Parameters<typeof 
   for (const outcome of outcomes) {
     const found = judged.find(each => each.step === outcome.name)
     // The tree rules answer in one line for programs; the reds below spell it out.
-    if (outcome.code === 0 || (outcome.name === 'tree' && found?.unchecked === undefined)) continue
+    if (outcome.code === 0 || (outcome.name === 'tree' && found?.unchecked === undefined && found?.crashed === undefined)) continue
     yield* Console.error(`== ${outcome.name} (exit ${String(outcome.code)})\n${Preflight.excerpt(textOf(outcome))}`)
   }
-  const { lines: said, code } = report(judged)
+  const { lines: said, code } = report(judged, yield* (yield* Host).hostname)
   const seconds = (millis: number) => `${(millis / 1000).toFixed(1)} s`
   yield* Console.error(
     `${outcomes.map(outcome => `${outcome.name} ${seconds(outcome.millis)}`).join(', ')}; ${String(changed.length)} changed files, ${seconds((yield* Clock.currentTimeMillis) - started)} in all`,

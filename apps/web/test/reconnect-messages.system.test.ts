@@ -132,7 +132,9 @@ describe('what happened while this tab was offline', () => {
                 {
                   id: gate,
                   name: 'shell_run',
-                  params: { command: `while [ ! -e ${path.join(gates, gate)} ]; do sleep 0.05; done; : > ${path.join(gates, `${gate}.held`)}` },
+                  params: {
+                    command: `while [ ! -e ${path.join(gates, gate)} ] && [ -d ${gates} ]; do sleep 0.05; done; : > ${path.join(gates, `${gate}.held`)}`,
+                  },
                 },
               ],
             },

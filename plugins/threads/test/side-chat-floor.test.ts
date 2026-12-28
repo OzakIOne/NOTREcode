@@ -1,7 +1,11 @@
-import { assert, describe, it } from '@effect/vitest'
+import { assert, beforeAll, describe, it } from '@effect/vitest'
+import { Effect } from 'effect'
 import type { Message } from '@notrecode/threads/contracts'
 import { timelinePage } from '@notrecode/threads/timeline'
 import { openThread, Recording, ThreadViewMessage, type ThreadViewModel, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
+
+// The find bar's code loads the way the bar's first open loads it, before any Find message is sent to `update`.
+beforeAll(() => Effect.runPromise(ThreadViewPart.loadFind))
 
 /**
  * A side chat starts under the messages it shares with the thread it was made from (`after`): it draws, counts and pages

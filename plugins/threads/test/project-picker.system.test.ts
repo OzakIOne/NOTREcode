@@ -49,22 +49,19 @@ describe('web: start a thread in any folder', () => {
           // Add project is the head's folder-plus (owner 2026-12-19): a typed path lists its folders, Enter opens the one
           // the name matches, Enter again adds it.
           yield* Effect.promise(() => page.locator('#add-project-trigger').click())
-          yield* Effect.promise(() => page.waitForFunction(placed, 'add', { timeout: 10_000 }))
-          yield* fill(page, '#add-project-search', '~/dev/')
+          yield* Effect.promise(() => page.locator('[data-host-option="host:"]').click())
+          yield* Effect.promise(() => page.waitForFunction(placed, 'choose', { timeout: 10_000 }))
+          yield* fill(page, '[data-project-picker="choose"] input', '~/dev/')
           yield* seeVisible(page, `[data-folder-option="open:${project}"]`, 10_000)
           yield* session.paths.shoot(page, 'project-picker/add-project-desktop.png')
-          yield* fill(page, '#add-project-search', '~/dev/acme-a')
+          yield* fill(page, '[data-project-picker="choose"] input', '~/dev/acme-a')
           yield* seeVisible(page, `[data-folder-option="open:${project}"]`, 10_000)
-          yield* press(page, '#add-project-search', 'Enter')
-          yield* seeText(page, '[data-project-picker="add"]', 'Add ~/dev/acme-app')
-          yield* press(page, '#add-project-search', 'Enter')
-          // The list groups by project, and the folder has its header (no thread yet) with its own +.
-          yield* seeVisible(page, `[data-project="${project}"]`, 10_000)
-          assert.strictEqual(new URL(page.url()).searchParams.get('p.threads.group'), 'project')
-          assert.include(JSON.stringify(yield* session.invoke('projects.list', {})), project)
+          yield* press(page, '[data-project-picker="choose"] input', 'Enter')
+          yield* seeText(page, '[data-project-picker="choose"]', 'Use ~/dev/acme-app')
+          yield* press(page, '[data-project-picker="choose"] input', 'Enter')
 
-          yield* Effect.promise(() => page.locator(`[data-project-new="${project}"]`).click())
           yield* seeVisible(page, `[data-part="start-bar-row"] [data-project-chip="${project}"]`, 10_000)
+          assert.include(JSON.stringify(yield* session.invoke('projects.list', {})), project)
           yield* session.paths.shoot(page, 'project-picker/new-thread-in-project-desktop.png')
 
           // The chip lists no folder (a plain chat), the recent projects and the server's own folder as one of them.

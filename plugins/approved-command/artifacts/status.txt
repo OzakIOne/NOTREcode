@@ -1,0 +1,8 @@
+$ notre approved-command status
+Mac: yes   window: not built   key: not made
+box  ssh me@box
+window: The approval window is not built (<home>/data/approved-command/approve-command).
+  next: Run `notre approved-command prepare --machine <name> --ssh <me@box> --services <x.service>` on this Mac: it builds the window from mac/build.sh.
+key: There is no approver key (<home>/Library/Application Support/NOTREcode approved command/key.blob), so nothing can be signed.
+  next: Run `notre approved-command prepare --machine <name> --ssh <me@box> --services <x.service>` on this Mac: it makes the key when there is none.
+machines asked: no (not checked)

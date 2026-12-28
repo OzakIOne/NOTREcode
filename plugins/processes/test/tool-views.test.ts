@@ -19,9 +19,16 @@ describe('processes tool views', () => {
 
   it('a start names the process, previews its command and says it runs one; a destructive one says so', () => {
     const start = ToolViews.approval({ view: viewOf('processes.start'), label: 'Tool', input: { name: 'web', command: 'pnpm dev' }, cwd: null })
-    assert.deepStrictEqual(start, { verb: 'Start', noun: 'a process', target: 'web', risk: 'Runs a command', lines: [{ sign: '$', text: 'pnpm dev' }] })
+    assert.deepStrictEqual(start, {
+      verb: 'Start',
+      noun: 'a process',
+      target: 'web',
+      risk: 'Runs a command',
+      special: false,
+      lines: [{ sign: '$', text: 'pnpm dev' }],
+    })
     const wipe = ToolViews.approval({ view: viewOf('processes.start'), label: 'Tool', input: { name: 'wipe', command: 'rm -rf dist' }, cwd: null })
-    assert.strictEqual(wipe.risk, 'Deletes files')
+    assert.deepInclude(wipe, { risk: 'Deletes files', special: true })
   })
 
   it('a restart and a stop name the process', () => {
@@ -35,6 +42,7 @@ describe('processes tool views', () => {
       noun: 'a process',
       target: 'web',
       risk: null,
+      special: false,
       lines: [],
     })
   })

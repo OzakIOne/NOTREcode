@@ -44,7 +44,9 @@ case "\$1" in
   --run) sleep "\$(cat "$T/static-sleep" 2>/dev/null || echo 0)"; exit 0 ;;
   verification/src/scratch/main.ts) exit 0 ;;
   # A shard run whose only round is still running: its output is in <host>.log.batch, and <host>.log is still empty.
-  */shard-unit.ts) mkdir -p "\$3"; cat "\$SHARD_LIKELY_RED" >"$T/shard-red" 2>/dev/null; cat "\$SHARD_FIRST" >"$T/shard-first" 2>/dev/null; : >"\$3/one.log"; { echo ' ✓ extra2.test.ts (1 test) 3ms'
+  */shard-unit.ts) mkdir -p "\$3"; cat "\$SHARD_LIKELY_RED" >"$T/shard-red" 2>/dev/null; cat "\$SHARD_FIRST" >"$T/shard-first" 2>/dev/null
+    if [ -f "$T/shard-share-lost" ]; then printf ' ✓ extra2.test.ts (1 test) 3ms\n' >"\$3/tests.log"; printf 'helper lost: emi after 0 files (Killed)\n' >"\$3/lost.note"; echo 0 >"\$3/rc"; exit 0; fi
+    : >"\$3/one.log"; { echo ' ✓ extra2.test.ts (1 test) 3ms'
     [ -f "$T/extra-red" ] && printf ' ❯ extra1.test.ts (1 test | 1 failed) 3ms\n   ❯ rest (1)\n     × breaks 1ms\n'; } >"\$3/one.log.batch"
     sleep "\$(cat "$T/extra-sleep")"; exit 0 ;;
   *verdict-notes.ts) exit 0 ;;
@@ -100,6 +102,8 @@ check "the floor run held the guard and the line's test file, not the rest" 'gre
 check "the gate lands on the floor with the rest named untested" '[ "$GATERV" = 0 ] && echo "$GATETIME" | grep -q "untested 2 "'
 check "the tests step reports its seconds instead of an empty field" 'echo "$GATETIME" | grep -qE " tests [0-9]+ "'
 check "the cut came long before the slow rest would have ended" '[ "$ELAPSED" -lt 100 ]'
+check "each cut file is frozen in cut.files and named as not run" '[ "$(cat "$G/cut.files")" = "$(printf "unit\textra1.test.ts\nunit\textra2.test.ts")" ] && echo "$GATETIME" | grep -qF "cut 2 test file(s): extra1.test.ts, extra2.test.ts; 0 queued to run after the push within a daily time limit, nobody runs the other 2"'
+check "a file the deadline cut is not counted as passed" '! grep -qE "✓ .*extra[12]\\.test\\.ts" "$G/tests.log" 2>/dev/null && [ "$(tr -dc 0-9 <"$G/tests.ran" 2>/dev/null)" = 2 ]'
 
 # 2. The deadline clock starts with the test step: a slow install no longer eats the tests' time.
 set_case 12 0 1 1
@@ -189,13 +193,68 @@ LAND_PRECHECK=1 run_gate
 check "a precheck is never handed back" '[ "$GATEFAIL" != handback ] && [ ! -e "$G/handback" ]'
 unset LAND_HANDBACK LAND_HANDBACK_ABOVE; rm -f "$T/x/map/results.json"; echo "$SEL" >"$T/selection"
 fi
+if part cuts; then
+# (a) and (d): a deadline cut rest, and more than ten cut files: every name in the clause, the rest in cut.files.
+set_case 0 0 0 30
+LAND_GATE_DEADLINE=2 run_gate
+check "the deadline-cut rest is frozen in cut.files in its kind" '[ "$(cat "$G/cut.files")" = "$(printf "unit\textra1.test.ts\nunit\textra2.test.ts")" ]'
+check "the verdict names each cut file and says how many nobody runs" 'echo "$GATETIME" | grep -qF "cut 2 test file(s): extra1.test.ts, extra2.test.ts; 0 queued to run after the push within a daily time limit, nobody runs the other 2"'
+check "neither cut file is counted as passed" '! grep -qE "✓ .*extra[12]\\.test\\.ts" "$G/tests.log" 2>/dev/null && [ "$(tr -dc 0-9 <"$G/tests.ran" 2>/dev/null)" = 2 ]'
+echo "${SEL%\}},\"deferred\":{\"files\":[\"o1.test.ts\",\"o2.test.ts\",\"o3.test.ts\"],\"seconds\":30,\"slow\":[],\"budgetSeconds\":900}}" >"$T/selection"
+set_case 0 0 0 30
+LAND_GATE_DEADLINE=2 run_gate
+check "the detail starts with the untested sums and the cut clause names all five" 'case "$GATETIME" in "gate "*" (untested 5 unit file(s), all in unrun.files: 2 not finished after 2s, 3 over the budget; cut 5 test file(s): extra1.test.ts, extra2.test.ts, o1.test.ts, o2.test.ts, o3.test.ts; 0 queued to run after the push within a daily time limit, nobody runs the other 5;"*) ;; *) false ;; esac'
+echo '{"_tag":"Selected","files":["changed.test.ts","guard.test.ts"],"deferred":{"files":["f01.test.ts","f02.test.ts","f03.test.ts","f04.test.ts","f05.test.ts","f06.test.ts","f07.test.ts","f08.test.ts","f09.test.ts","f10.test.ts","f11.test.ts","f12.test.ts"],"seconds":60,"slow":[],"budgetSeconds":900}}' >"$T/selection"
+set_case 0 0 0 0
+run_gate
+check "more than ten cut files: ten names and the right rest in cut.files" 'echo "$GATETIME" | grep -qF "cut 12 test file(s): f01.test.ts, f02.test.ts, f03.test.ts, f04.test.ts, f05.test.ts, f06.test.ts, f07.test.ts, f08.test.ts, f09.test.ts, f10.test.ts and 2 more in cut.files; 0 queued to run after the push within a daily time limit, nobody runs the other 12"'
+echo "$SEL" >"$T/selection"
+fi
+
+if part lost-share; then
+# (b): a shard lost its share of the rest: its file is named as cut and is not counted as passed.
+set_case 0 0 0 0; : >"$T/shard-share-lost"
+STUB_NO_SHARD=0 LAND_SHARD_ABOVE=-1 LAND_GATE_DEADLINE=60 run_gate
+rm -f "$T/shard-share-lost"
+check "the file a lost shard share left unrun is named as cut, not passed" '[ "$(cat "$G/cut.files")" = "$(printf "unit\textra1.test.ts")" ] && echo "$GATETIME" | grep -qF "cut 1 test file(s): extra1.test.ts; 0 queued to run after the push within a daily time limit, nobody runs the other 1" && ! grep -q "✓ extra1.test.ts" "$G/tests.log" && [ "$(tr -dc 0-9 <"$G/tests.ran")" = 3 ]'
+check "the verdict also names the lost helper" 'echo "$GATETIME" | grep -qF "helper lost: emi after 0 files (Killed)"'
+echo "$SEL" >"$T/selection"
+fi
+
+if part cases; then
+# The six known cases of plans/work/land-rebuild.md, replayed by their kind of cut (not the original commits).
+lg_do() { PATH="$T/bin:$PATH" LAND_SOURCE_ONLY=1 LAND_W=$W LAND_G=$G bash -c '. "$1"; shift; "$@"' _ "$LG" "$@"; }
+while IFS='|' read -r name source kind file; do
+  [ -n "$name" ] || continue
+  rm -rf "$G"/*; : >"$G/unrun.files"; : >"$G/moved.untested"; : >"$G/direct.unrun"; : >"$G/linked.unrun"
+  case $source in
+    direct) printf '%s\n' "$file" >"$G/direct.unrun" ;;
+    linked) printf '%s\tmarks lib.ts\n' "$file" >"$G/linked.unrun" ;;
+    moved) printf '%s\n' "$file" >"$G/moved.untested" ;;
+    reached) printf 'reached\t%s\n' "$file" >"$G/system.deferred" ;;
+    own) printf 'own\t%s\n' "$file" >"$G/system.deferred" ;;
+  esac
+  [ "$name" != 'reason the budget did not know' ] || printf '%s\trule-unknown lib.ts\n' "$file" >>"$G/unrun.files"
+  lg_do cut_files_build "$G" "$G/cut.files"
+  check "$name: named in the cut clause" 'echo "$(lg_do cut_clause "$G/cut.files")" | grep -qF "cut 1 test file(s): '"$file"'; 1 queued to run after the push within a daily time limit"'
+  check "$name: queued after push as $kind" '[ "$(cat "$G/cut.files")" = "$(printf "%s\t%s" "'"$kind"'" "'"$file"'")" ] && [ "$(lg_do deferred_pending "$G/cut.files")" = "$(printf "%s\t%s" "'"$kind"'" "'"$file"'")" ]'
+done <<'CASES'
+reader cut for time|linked|near|plugins/settings/test/remote-b1.test.ts
+check over the per-file cap|reached|reached|apps/web/test/screen-shot.system.test.ts
+the edited test itself too long|own|own|plugins/reading/test/reading-kept.system.test.ts
+direct test sorted as distant|direct|near|plugins/panel/test/direct.test.ts
+reason the budget did not know|direct|near|plugins/panel/test/w1.test.ts
+linked then cut|linked|near|plugins/panel/test/linked.test.ts
+CASES
+fi
+
 if [ -n "$PART" ]; then echo "pass=$pass fail=$fail"; [ "$fail" = 0 ]; exit; fi
 
 # 4c. Line 3291 (2026-12-24) read as 251 untested files; 1,355 more were over the budget, in a clause the ledger had cut.
 echo "${SEL%\}},\"deferred\":{\"files\":[\"o1.test.ts\",\"o2.test.ts\",\"o3.test.ts\"],\"seconds\":30,\"slow\":[],\"budgetSeconds\":900}}" >"$T/selection"
 set_case 0 0 0 30
 LAND_GATE_DEADLINE=2 run_gate
-check "the detail starts with every file left untested: the ones the time cut and the ones over the budget" 'echo "$GATETIME" | grep -q "^gate [^(]*(untested 5 unit file(s), nobody runs them, all in unrun.files: 2 not finished after 2s, 3 over the budget;"'
+check "the detail starts with every file left untested, the sums, and the cut clause naming the time cut and the budget cut" 'case "$GATETIME" in "gate "*" (untested 5 unit file(s), all in unrun.files: 2 not finished after 2s, 3 over the budget; cut 5 test file(s): extra1.test.ts, extra2.test.ts, o1.test.ts, o2.test.ts, o3.test.ts; 0 queued to run after the push within a daily time limit, nobody runs the other 5;"*) ;; *) false ;; esac'
 # 028eaecdad6f (2026-12-25): a test left out for time turned main red, and the verdict had only counted it.
 echo "${SEL%\}},\"deferred\":{\"files\":[\"o1.test.ts\",\"o2.test.ts\",\"o3.test.ts\"],\"seconds\":30,\"slow\":[],\"budgetSeconds\":900},\"why\":{\"o1.test.ts\":[\"imports x.ts\"],\"o2.test.ts\":[\"traced y.json\"],\"o3.test.ts\":[\"spells 'a'\"]}}" >"$T/selection"
 set_case 0 0 0 0

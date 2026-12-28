@@ -98,7 +98,7 @@ describe('notre wake / notre triggers', () => {
 
         const ids = [...new Set(transcript.join('\n').match(/trg_\w{8}/g) ?? [])]
         yield* recordOutput({
-          directory: 'apps/cli/artifacts',
+          directory: 'plugins/triggers/artifacts',
           name: 'wake',
           command: '# one session: wake a thread on a timer, a PR, a script and a webhook; list, dry-run, fire, run the supervisor, read the history',
           text: transcript.join('\n'),

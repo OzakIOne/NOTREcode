@@ -375,6 +375,28 @@ commands. The workspace is still created, its `setup` reads empty in `workspaces
 was withheld and names `notre trust grant`, the one command that loads it. A kernel that registers no `trust.status` (an
 embedding, this plugin's own tests) has no trust model and applies the recipe as written.
 
+## Spare workspaces
+
+`workspace.pool` keeps some workspaces made ahead, per project folder, so a new thread does not wait for a checkout and
+its setup. It is empty by default, which keeps none:
+
+```json
+{ "workspace": { "pool": { "/home/me/shop": 2 } } }
+```
+
+- A new thread takes a waiting folder, moves it to the commit it starts from and runs the project's setup again with its
+  own port slot. On any doubt (a change in the folder, a failed step) the workspace is made as usual. The folder keeps
+  its name, `thread-pool-<id>`; the workspace record says which thread has it.
+- The next one is made in the background at low priority, one at a time, by the server only. None is made below 8 GB free
+  or while a landing check runs on the machine. A making that failed is tried again at the next new thread.
+- A folder older than two days is replaced once the base moved. Setting the size to 0 removes the unused ones;
+  one with changes stays on disk and shows in `notre leftovers list`. Ignored files do not count as changes.
+- The Workspaces page says nothing while all is well, and two words when no more can be made: `1 of 2 spare · low disk`,
+  `landing check running` or `setup failed`. The whole sentence, with its figure and the next step, is in its tip on a
+  pointer's rest and behind a press on a phone. A landing check says nothing for its first ten minutes: it passes by
+  itself. `notre workspaces landing` always has the figures.
+- Only a project that is one jj repository has them, and a thread that names its own folder never takes one.
+
 ## Plugin, options, layers
 
 `workspacePlugin(options?)`:
@@ -400,6 +422,9 @@ embedding, this plugin's own tests) has no trust model and applies the recipe as
 - `git`: `{ command, environment, timeoutMs }` for the git side (default `git` on `PATH`, with the plugin's
   `environment` plus these entries). Set `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` on a machine without a git identity.
 - `setupTimeoutMs` (default 10 min): a recipe setup command still running after this long is killed with its group.
+- `minFreeGb` (default 6; 0 never refuses): `workspaces.create`, the automatic one before a first turn included, refuses
+  with `WorkspaceDiskLow` while the project's disk has less free. The message says how much is free, how much is needed
+  and that `notre leftovers list` shows what can go. A disk nobody can measure refuses nothing.
 - `autoWorkspace: { projectRoot, base?, when? }` (off by default): contribute an `around` on `agent.run` that creates the
   thread's workspace before its first turn runs when the thread has none, so tools scoped to the thread work in it
   without a second explicit `workspaces.create`. `base` defaults to the plugin's `base`. If provisioning fails the run
@@ -492,8 +517,8 @@ program.pipe(
    workspace before the next implementation runs, so the thread still comes from the threads plugin and the workspace
    from this one, while `threads.create` returns at once and does no workspace work. A failure fails the run with
    `ThreadsStorageFailure` (which `agent.run` shares with `threads.create`): the message names the repository and the
-   JJ reason, and the hint gives the way back and how to turn it off for the thread (`notre config unset
-   workspace.autoWorkspace --thread <id>`). Nothing is archived on failure: archiving would close the tab and hide the
+   JJ reason, and the hint gives the way back and how to turn it off for the thread (`notre config set
+   workspace.autoWorkspace false --thread <id>`; `unset` would only bring the installation's setting back). Nothing is archived on failure: archiving would close the tab and hide the
    error, so the thread stays open and the client sends again. A `WorkspaceExists` from another provisioning in flight
    is treated as success. Repository base state never fails a send: `resolveJjBase` picks the remote-tracking tip when
    local `main` is conflicted or ahead, and the notice's one-press repair is separate from creation.

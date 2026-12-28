@@ -58,6 +58,7 @@ export const AgentModelChoice = Schema.Struct({
   available: Schema.Boolean,
   /** The reasoning efforts it takes, least first; empty when it takes none, or nobody knows of one. */
   efforts: Schema.Array(ReasoningEffort),
+  description: Schema.optionalKey(Schema.String),
   /**
    * Set on an alias (`opus`): the exact id it resolves to today (`claude-opus-5-5`). A picker shows the alias once with
    * this id beside it instead of listing the same model twice; the exact id stays a choice of its own, so a turn that
@@ -211,6 +212,7 @@ export type ThreadModelRoute = typeof ThreadModelRoute.Type
 export const agentRun = defineOperation({
   id: 'agent.run',
   kind: 'mutation',
+  asksAs: { does: 'starts a turn in a thread of another installation', elsewhere: 'threadId' },
   exposure: ['ui', 'guest'],
   description:
     "Runs the native agent loop on a thread's pending messages as a durable `agent.turn` run and returns its run id; follow it with agent.events or runs.watch. An active turn returns its own run (new messages join it at its next model call). `wait: true` returns once the run completes or parks. Spends model tokens: runs only when the user asked.",
@@ -314,9 +316,10 @@ type SteerState = typeof SteerState.Type
 export const agentSteer = defineOperation({
   id: 'agent.steer',
   kind: 'mutation',
+  asksAs: { does: 'sends a message to a turn of another installation', elsewhere: 'runId' },
   exposure: ['ui', 'guest'],
   description:
-    'Posts a user message to the thread of a turn. `mode: "next-step"` (default): a running turn reads it at its next model call; `mode: "now"` interrupts the model call (and an interruptible tool) and starts the next step with it. If the turn ended, a new one starts with the same agent and model (`delivered: "new-run"`). A runtime that cannot read mid-turn queues it for the next turn (`delivered: "queued"`, `queuedId`; see agent.queue.list). agent.events reports its delivery (queued, delivered, applied). Runs only when the user asked. `attachments` (pictures, files, annotations, as in agent.queue.add) go with the text.',
+    'Posts a user message to the thread of a turn. `mode: "next-step"` (default): a running turn reads it at its next model call; `mode: "now"` interrupts the model call (and an interruptible tool) and starts the next step with it. If the turn ended, a new one starts with the same agent and model (`delivered: "new-run"`). A runtime that cannot read mid-turn queues it for the next turn (`delivered: "queued"`, `queuedId`; see agent.queue.list). agent.events reports its delivery. Runs only when the user asked. `attachments` (pictures, files, annotations, as in agent.queue.add) go with the text.',
   input: Schema.Struct({
     runId: Schema.String,
     text: Schema.String,
@@ -394,7 +397,7 @@ export const agentInterrupt = defineOperation({
   kind: 'mutation',
   exposure: ['ui', 'guest'],
   description:
-    'Stops a turn: a model call in flight is cut at once (within `runs.pollIntervalMillis` when another process drives the turn), a running command ends with its child processes and a read is cut, any other started change finishes first, and the run ends `cancelled`. Parked turns cancel at once. `force` ends a turn that never reaches a step boundary (runs.cancel `force`). Background commands the thread started go on after a stop; `force` ends them too and names them on the thread (agent.backgroundCommands lists them first). `force` is a person’s to use, and an agent’s only in full access. Runs only when the user asked; agent.run starts a new turn.',
+    'Stops a turn: a model call or read is cut at once (within `runs.pollIntervalMillis` when another process drives the turn), a running command ends with its child processes, any other started change finishes first, and the run ends `cancelled`. Parked turns cancel at once. `force` ends a turn that never reaches a step boundary (runs.cancel `force`). Background commands the thread started go on after a stop; `force` ends them too and names them on the thread (agent.backgroundCommands lists them first). `force` is a person’s to use, and an agent’s only in full access. Runs only when the user asked; agent.run starts a new turn.',
   input: Schema.Struct({
     runId: Schema.String,
     reason: Schema.optionalKey(Schema.String),
@@ -653,7 +656,7 @@ export const agentTools = defineOperation({
   id: 'agent.tools',
   kind: 'query',
   description:
-    "An agent's resolved tool set: the always-loaded tools, the deferred catalog's size and token cost, and with `threadId` the catalog tools a search in that thread loaded. With `threadId`, the agent of that thread's next turn (its own unless `agent` names another) under the thread's preset.",
+    "An agent's resolved tool set: the always-loaded tools, the deferred catalog's size and token cost. With `threadId`: the agent of that thread's next turn (or `agent`) under its preset, and the catalog tools a search there loaded.",
   input: Schema.Struct({
     agent: Schema.optionalKey(Schema.String),
     threadId: Schema.optionalKey(Schema.String),
@@ -721,11 +724,5 @@ export const operations = [
   agentThreadRoute,
   agentCliFallback,
 ] as const
-
-/**
- * How a turn's failure reason starts when the process carrying the turn was lost (its CLI, its keeper or its server), not
- * when the turn itself failed: the thread's queue goes on after such a turn once the old process is proven gone.
- */
-export const deliveryUncertain = 'delivery uncertain'
 
 export { liveGoalRounds } from './goal-rounds.ts'

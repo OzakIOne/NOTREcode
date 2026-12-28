@@ -55,6 +55,9 @@
 //                         for a task that is not there too (stop-one-task-2.1.354.ndjson)
 // FAKE_WARM_NO_STOP=1     does not know `stop_task`, as an older claude
 // FAKE_WARM_DEAF=1        reads an interrupt and never answers it
+// FAKE_WARM_JOINS=<state>  a message read while a turn runs joins that turn, whose result does not name it, as claude leaves
+//                         out what goes beyond 64 messages: `completed` says it is done, `started` never does. With
+//                         FAKE_WARM_INPUTS, each answered message is listed in `<file>.answered` once the CLI is idle
 // FAKE_WARM_LEDGER=1     each result carries the process's cumulative `modelUsage` (and no `model_usage_since_last_result`),
 //                         as an older warm CLI did: every turn's whole prompt is cached (reads) plus a small write
 // FAKE_WARM_REPORT_USAGE=1 a background task's report carries its own `model_usage_since_last_result` too, as claude's does
@@ -118,6 +121,7 @@ const opened = () => gated(gate)
 
 const inputs = process.env.FAKE_WARM_INPUTS
 const interrupts = process.env.FAKE_WARM_INTERRUPTS
+const joins = process.env.FAKE_WARM_JOINS
 const backgrounds = process.env.FAKE_WARM_BACKGROUNDS
 const queue = []
 const read = new Set()
@@ -342,6 +346,7 @@ const next = async () => {
     })
   lifecycle(line.uuid, 'completed')
   running = null
+  if (joins !== undefined && inputs !== undefined) appendFileSync(`${inputs}.answered`, `${line.uuid}\n`)
   for (const task of tasks) void reportLater(task, { asks: text.includes('WAKE-ASK'), calls: text.includes('CALLS') })
   if (subagent) void subagentSaysLater()
   void next()
@@ -515,6 +520,10 @@ process.stdin.on('data', chunk => {
     }
     if (read.has(line.uuid)) continue
     read.add(line.uuid)
+    if (joins !== undefined && running !== null) {
+      for (const state of joins === 'completed' ? ['queued', 'started', 'completed'] : ['queued', 'started']) lifecycle(line.uuid, state)
+      continue
+    }
     if (line.priority === 'now') queue.unshift(line)
     else queue.push(line)
     lifecycle(line.uuid, 'queued')

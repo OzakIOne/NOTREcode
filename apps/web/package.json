@@ -109,6 +109,7 @@
     "@notrecode/team": "workspace:*",
     "@notrecode/terminal": "workspace:*",
     "@notrecode/themes": "workspace:*",
+    "@notrecode/thread-titles": "workspace:*",
     "@notrecode/threads": "workspace:*",
     "@notrecode/timestamps": "workspace:*",
     "@notrecode/tools-core": "workspace:*",
@@ -131,7 +132,6 @@
   },
   "devDependencies": {
     "@effect/ui-devtools": "catalog:",
-    "@notrecode/federation": "workspace:*",
     "@notrecode/host": "workspace:*",
     "@notrecode/kernel-test": "workspace:*",
     "@notrecode/web-testing": "workspace:*",

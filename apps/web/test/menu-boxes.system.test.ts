@@ -147,9 +147,13 @@ const openGraph = (page: Page) =>
   })
 
 /** The agent menu's details follow the pointer without moving its rows. */
-const agentMenuKeepsItsHeight = (page: Page) =>
+const agentMenuKeepsItsHeight = (page: Page, viewport: Viewport) =>
   Effect.gen(function* () {
-    yield* clickOn(page, '[data-thread-tools]:not([disabled])')
+    yield* seeAttached(page, '[data-thread-tools]:not([disabled])')
+    if (viewport.name === 'phone') {
+      yield* clickOn(page, '#composer-more')
+      yield* clickOn(page, '[data-more-entry="page:agent"]')
+    } else yield* clickOn(page, '[data-thread-tools]:not([disabled])')
     const heightOver = (agent: string) =>
       Effect.gen(function* () {
         yield* seeVisible(page, `[data-agent-option="${agent}"]`, 20_000)
@@ -199,7 +203,7 @@ const threadMenuHangsFromItsButton = (page: Page) =>
  * The agent chip's words are drawn whole on a desk, and left to its label on a phone, where its mark is a 44 px target:
  * never cut to a stub (dogfood 2026-12-05: "All tools" read "Al").
  */
-const agentChipIsWhole = (page: Page, viewport: Viewport) =>
+const agentChipIsWhole = (page: Page) =>
   Effect.gen(function* () {
     // The row settles once the model chip names its model: the agent chip shares what is left.
     yield* seeText(page, '#model-chip', 'default')
@@ -208,21 +212,31 @@ const agentChipIsWhole = (page: Page, viewport: Viewport) =>
     const chip = yield* Effect.promise(() =>
       page.getByRole('button', { name: 'Agent for this thread: Agent', exact: true }).evaluate(node => {
         const words = node.querySelector('[data-part="tools-label"]')
-        const { width, height } = node.getBoundingClientRect()
         return {
           shown: (words?.getBoundingClientRect().width ?? 0) > 1,
           // Words left to the label are moved out of the flow on purpose; words in the flow narrower than they are, cut.
           cut: words instanceof HTMLElement && getComputedStyle(words).position !== 'absolute' && words.scrollWidth > words.clientWidth + 1,
-          least: Math.round(Math.min(width, height)),
           tip: node.getAttribute('data-tip'),
           text: words?.textContent,
         }
       }),
     )
-    assert.isFalse(chip.cut, `${viewport.name}: the chip's words are not cut`)
+    assert.isFalse(chip.cut, "the chip's words are not cut")
     assert.deepStrictEqual([chip.text, chip.tip], ['Agent', 'Agent'])
-    assert.strictEqual(chip.shown, viewport.name !== 'phone', 'a desk shows the words, a phone the mark alone')
-    if (viewport.name === 'phone') assert.isAtLeast(chip.least, 44, 'the mark is a 44 px target')
+    assert.isTrue(chip.shown, 'a desk shows the words')
+  })
+
+/** A phone leaves the default agent out of the composer's row: ⋯ names it, and opens its picker (`agentMenuKeepsItsHeight`). */
+const defaultAgentIsInMore = (page: Page) =>
+  Effect.gen(function* () {
+    yield* seeText(page, '#model-chip', 'default')
+    yield* seeAttached(page, '[data-thread-agent="default"] [data-thread-tools]:not([disabled])')
+    const drawn = yield* Effect.promise(() => page.locator('[data-thread-agent="default"] [data-thread-tools]').isVisible())
+    assert.isFalse(drawn, 'the default agent takes no room in the row')
+    yield* clickOn(page, '#composer-more')
+    yield* seeVisible(page, '[data-more-entry="page:agent"]')
+    yield* Effect.promise(() => page.keyboard.press('Escape'))
+    yield* Effect.promise(() => page.locator('[data-composer-more]').waitFor({ state: 'hidden', timeout: 5_000 }))
   })
 
 /** What the composer's button row draws past its card's edges. */
@@ -287,6 +301,20 @@ const effortsAreWhole = (page: Page, least: number) =>
       yield* clickOn(page, '#model-chip')
     } else yield* Effect.promise(() => page.locator(choice).hover())
     yield* seeAttached(page, '#picker-efforts [data-effort="persistent"]')
+    const text = yield* Effect.promise(() =>
+      page.locator(choice).evaluate(node => {
+        const name = node.querySelector('[data-part="model-name"]')
+        const description = node.querySelector('[data-part="model-description"]')
+        return {
+          name: name?.getBoundingClientRect().x,
+          description: description?.getBoundingClientRect().x,
+          cut: description === null || description.scrollWidth > description.clientWidth,
+        }
+      }),
+    )
+    assert.isDefined(text.description, 'the model says what it is for')
+    assert.strictEqual(text.description, text.name, 'the description starts under the name')
+    assert.isFalse(text.cut, 'the description is not cut')
     const buttons = yield* Effect.promise(() =>
       page.locator('#picker-efforts [data-effort]').evaluateAll(nodes =>
         nodes.map(node => {
@@ -629,7 +657,9 @@ describe('web: the boxes of menus checked in process', () => {
           yield* Effect.addFinalizer(() => Effect.ignore(fs.writeFileString(gate, '')))
           const hang = (name: string) => ({
             match: `Hang on ${name}`,
-            toolCalls: [{ id: `${name}-hang`, name: 'shell_run', params: { command: `while [ ! -e ${gate} ]; do sleep 0.05; done` } }],
+            toolCalls: [
+              { id: `${name}-hang`, name: 'shell_run', params: { command: `while [ ! -e ${gate} ] && [ -d ${path.dirname(gate)} ]; do sleep 0.05; done` } },
+            ],
           })
           const { open, invoke, pageErrors, paths } = yield* openSession(
             JSON.stringify([{ match: 'One', text: ['First answer.'] }, hang(desktop.name), hang(phone.name)]),
@@ -640,7 +670,7 @@ describe('web: the boxes of menus checked in process', () => {
           yield* invoke('projects.add', { path: project })
           yield* invoke('plugins.configure', { id: 'plugin-manager', config: { catalog: { sources: [{ url: yield* catalogHost, name: 'community' }] } } })
 
-          yield* agentMenuKeepsItsHeight(page)
+          yield* agentMenuKeepsItsHeight(page, desktop)
           yield* slashMenuSitsOnTheCard(page)
           yield* clickOn(page, '[data-context-island="plus"] button')
           yield* seeText(page, menu, 'File/file')
@@ -683,7 +713,7 @@ describe('web: the boxes of menus checked in process', () => {
 
           yield* Effect.promise(() => page.goto(answered))
           yield* seeText(page, '#messages', 'First answer.')
-          yield* agentChipIsWhole(page, desktop)
+          yield* agentChipIsWhole(page)
           yield* paths.shoot(page, 'composer-chips/desktop.png')
           yield* threadMenuHangsFromItsButton(page)
           yield* plusEndsTheStrip(page)
@@ -714,7 +744,7 @@ describe('web: the boxes of menus checked in process', () => {
           const small = yield* open(phone)
           yield* isTall(small, `[data-thread-empty="true"] [data-landing-threads] [data-thread="${held}"]`, 44)
           yield* neverWider(small, 'the landing')
-          yield* agentMenuKeepsItsHeight(small)
+          yield* agentMenuKeepsItsHeight(small, phone)
           yield* slashMenuSitsOnTheCard(small)
           yield* clickOn(small, `${row} [data-project-chip]`)
           yield* clickOn(small, `[data-folder-option="pick:${project}"]`)
@@ -726,7 +756,7 @@ describe('web: the boxes of menus checked in process', () => {
           assert.strictEqual(Math.round(where.x + where.width), phone.width, 'the Where sheet spans the phone')
 
           yield* Effect.promise(() => small.goto(answered))
-          yield* agentChipIsWhole(small, phone)
+          yield* defaultAgentIsInMore(small)
           yield* paths.shoot(small, 'composer-chips/phone.png')
           yield* phoneBarReplacesTheDesktopChrome(small, held)
           yield* Effect.promise(() => small.goto(answered))
@@ -810,7 +840,14 @@ describe('web: the boxes of menus checked in process', () => {
             path.join(profileDir, 'models_cache.json'),
             JSON.stringify({
               fetched_at: new Date(yield* Clock.currentTimeMillis).toISOString(),
-              models: [{ slug: 'deep-model', visibility: 'list', supported_reasoning_levels: levels.map(effort => ({ effort })) }],
+              models: [
+                {
+                  slug: 'deep-model',
+                  description: 'For multi-step coding tasks',
+                  visibility: 'list',
+                  supported_reasoning_levels: levels.map(effort => ({ effort })),
+                },
+              ],
             }),
           )
           yield* effortsAreWhole(yield* open(desktop), 32)

@@ -345,7 +345,7 @@ const advise = Effect.fn('watchtower advise')(function* (input: {
 const kernelJudge =
   (kernel: KernelShape): Judge =>
   question =>
-    DecisionAdvice.ask(kernel, question).pipe(
+    DecisionAdvice.ask(kernel, { ...question, caller: 'watchtower/weak-detection' }).pipe(
       Effect.flatMap(encoded =>
         Option.match(DecisionAdvice.attributed(encoded), {
           onNone: () => Effect.fail(`${DecisionAdvice.id} answered a shape watchtower cannot read`),

@@ -134,6 +134,7 @@ export class HandbackAdvice {
     if (kind === 'handback') return Effect.succeed(Option.some({ verdict: 'handback' as const, reason: 'the answer says the task is handed back, not done' }))
     return kernel
       .invokeEncoded('decide.ask', {
+        caller: 'delegation/handback',
         question: HandbackAdvice.question,
         criteria: HandbackAdvice.criteria,
         evidence: HandbackAdvice.evidence(evidence),

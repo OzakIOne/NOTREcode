@@ -108,6 +108,10 @@ describe('a narrowed one-shot query resolves the paired server token', () => {
           const notre = (home: string, args: ReadonlyArray<string>) =>
             ran([process.execPath, bundle, ...args], { env: { ...base, NOTRECODE_HOME: home, NOTRECODE_PROJECT: serverProject }, cwd: serverProject })
 
+          const skills = yield* notre(serverHome, ['skills', 'list', '--json'])
+          assert.isTrue(skills.success, skills.output)
+          assert.include(skills.stdout, 'megacook')
+
           const login = yield* notre(serverHome, ['web', 'login', '--json'])
           assert.isTrue(login.success, login.output)
           const code = /#login=([A-Za-z0-9_-]{20,})/u.exec(login.stdout)?.[1]

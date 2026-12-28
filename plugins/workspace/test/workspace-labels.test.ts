@@ -6,6 +6,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { threadsCreate, threadsGet } from '@notrecode/threads/contracts'
 import { threadsPlugin } from '@notrecode/threads'
 import { Effect } from 'effect'
+import { workspacesList } from '../src/contracts.ts'
 import { workspaceLabels } from '../src/workspace-labels.ts'
 
 /**
@@ -38,6 +39,43 @@ describe('workspace labels', () => {
         { name: `thread-${gone}`, label: '4fbbaf05', thread: null },
         'a thread that is gone leaves a short id, never the long raw name',
       )
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.effect('a workspace made ahead takes the title of the thread its record names, and keeps its name while it waits', () =>
+    Effect.gen(function* () {
+      const threadOf = new Map<string, string>()
+      const records = definePlugin({
+        id: 'workspace-records',
+        version: '1.0.0',
+        operations: [workspacesList],
+        setup: Effect.succeed([
+          contribute(workspacesList).impl({
+            name: 'base',
+            run: () =>
+              Effect.succeed(
+                [...threadOf].map(([name, thread]) => ({
+                  name,
+                  thread,
+                  project: '/p',
+                  path: `/p-threads/${name}`,
+                  base: 'main',
+                  vcs: 'jj' as const,
+                  createdAt: 0,
+                  repos: [],
+                })),
+              ),
+          }),
+        ]),
+      })
+      const kernel = yield* makeKernelWithBus([threadsPlugin, records])
+      const thread = yield* kernel.invoke(threadsCreate, { title: 'Fix the graph chips' })
+      threadOf.set('thread-pool-1a2b3c4d', thread.id)
+
+      const labels = yield* workspaceLabels({ kernel, names: ['thread-pool-1a2b3c4d', 'thread-pool-5e6f7a8b'] })
+
+      assert.deepStrictEqual(labels.get('thread-pool-1a2b3c4d'), { name: 'thread-pool-1a2b3c4d', label: 'Fix the graph chips', thread: thread.id })
+      assert.deepStrictEqual(labels.get('thread-pool-5e6f7a8b'), { name: 'thread-pool-5e6f7a8b', label: 'thread-pool-5e6f7a8b', thread: null })
     }).pipe(Effect.provide(database)),
   )
 

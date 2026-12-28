@@ -49,9 +49,17 @@ const fakeGh = (views: ReadonlyArray<ReturnType<typeof view>>) =>
     const script = path.join(dir, 'gh')
     yield* fs.writeFileString(
       script,
-      ['#!/bin/sh', `count=$(cat "${dir}/count")`, 'next=$((count + 1))', `printf '%s' "$next" > "${dir}/count"`, `cat "${dir}/view-$next.json"`, ''].join(
-        '\n',
-      ),
+      [
+        '#!/bin/sh',
+        'case "$1 $2" in',
+        '  "event listen") exit 1 ;;',
+        'esac',
+        `count=$(cat "${dir}/count")`,
+        'next=$((count + 1))',
+        `printf '%s' "$next" > "${dir}/count"`,
+        `cat "${dir}/view-$next.json"`,
+        '',
+      ].join('\n'),
     )
     yield* fs.chmod(script, 0o755)
 

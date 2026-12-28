@@ -69,12 +69,14 @@ type ThreadRegionExtra = { readonly runId: string; readonly panel: string } | { 
 /**
  * What the shell adds to a region's input beside the thread and the agent (`shell-view.ts`; the slots declare them,
  * `packages/runtime-contracts/src/ui.ts`): the dock and the Working line take the `panel` that draws them, which their
- * strips keep their fold for (`StripFold`), and the Working line the turn it draws (`runId`). Every other region takes the
- * thread and the agent only. Where the context column stands is for the dock items' `when`, out of their params.
+ * strips keep their fold for (`StripFold`), and the Working line the turn it draws (`runId`). The meter line takes the
+ * `panel` too: its jump list lists the turns that panel's own rail drew, so two tabs on one thread list their own. Every
+ * other region takes the thread and the agent only. Where the context column stands is for the dock items' `when`, out of
+ * their params.
  */
 export const threadRegionExtra = (input: { readonly name: ThreadRegionName; readonly runId: string; readonly panel: string }): ThreadRegionExtra => {
   if (input.name === ThreadRegions.composerWorking) return { runId: input.runId, panel: input.panel }
-  return input.name === ThreadRegions.composerDock ? { panel: input.panel } : {}
+  return input.name === ThreadRegions.composerDock || input.name === ThreadRegions.composerMeter ? { panel: input.panel } : {}
 }
 
 /**

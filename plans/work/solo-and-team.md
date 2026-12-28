@@ -1,3 +1,11 @@
+---
+work: plan
+id: xktfez5x
+workstream: rcjhw814
+short: Solo
+audience: internal
+---
+
 # Solo and team: one product that excels alone and together, switched by profile
 
 Owner, 2026-12-06: "does notrecode feel multiplayer-first AND solo-first? it must excel at both through different
@@ -98,3 +106,8 @@ Q5 (solo and multiplayer): Sol 6.5 (solo 7.5, multiplayer 7, switching 5), Opus 
 | M13 | Private default | `plugins/members/test/policy.test.ts`: a new thread on an organisation installation is visible to its creator only | M3 | open (`defaultVisibility` still `'shared'` in `plugins/members`) |
 | M14 | Explicit draft publish | `apps/web/test/shared-composer.test.ts`: a second watcher sees an empty draft until "Share draft" | — | open |
 | M11 | Presets with removals | `plugins/plugin-manager/test/presets.test.ts`: applying a preset with `enabled: false` turns the plugin off, undo restores | M8 | ◐ (`offline` preset uses `enabled: false`; preset undo still never disables a plugin) |
+
+## Open work from the December 7 list
+
+- [ ] **NOT STARTED** Solo and team M1–M15 (`minimal` the solo default, `team` profile, `plugins.on/off`, lazy-on at first share) — solo-and-team (owner decisions M1, M8 2026-12-06) ^s2f34779
+- [ ] **PARTIAL** Approval card says whose turn wants what in plain words; agents named by their agent, never "Agent"; where an agent runs; drag or tuck the following tag — `pyxoknoz`, `lpmmuzzy` (r47-expose), `skytozyx` (`agent-web-ux-r48-council`), thread-dc5aec7d, thread-15dc6551 — Codex asks name their command and folder `5315d4fc06`, patch asks name file and lines `11ef738381`, Allow sticks `68a5fb637c`; "named by their agent, never Agent" ⚠ unverified, the drag/tuck tag open ^hf7ncxee

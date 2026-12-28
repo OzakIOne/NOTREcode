@@ -85,6 +85,7 @@ const lamp = (name: string, use: (lamp: Lamp) => Effect.Effect<void, unknown, Sc
       const store = PersonSettings.guarded({
         store: plain,
         catalog: [{ id: 'lamp', personSettings: ['color', 'brightness'] }],
+        running: Effect.succeed({ plugins: { builtin: {} } }),
         project: null,
         requested: undefined,
       })
@@ -351,6 +352,60 @@ describe('taking back a change', () => {
       assert.strictEqual(yield* color, 'blue')
       yield* signedIn('approvals.takeBack', lampRead.id, lampWrite.id)
       assert.strictEqual(yield* color, 'red')
+    }),
+  )
+})
+
+describe('a setting another entry relies on', () => {
+  const target = { scope: 'installation' } as const
+  const documentOf = (watch: string, bulb: string): JsonObject => ({
+    plugins: { builtin: { guard: { config: { watch } }, bulb: { config: { kind: bulb } } } },
+  })
+  /** What a write of `after` over `before` answers while the guard runs with `running`, and what is stored then. */
+  const written = (running: string, after: JsonObject) =>
+    Effect.gen(function* () {
+      const plain = yield* ConfigStores.memory([[target, documentOf('on', 'warm')]])
+      const store = PersonSettings.guarded({
+        store: plain,
+        catalog: [
+          {
+            id: 'guard',
+            asksWhile: { when: Schema.is(Schema.Struct({ watch: Schema.Literal('on') })), settings: ['bulb.kind'], because: 'while it is watched' },
+          },
+          { id: 'bulb' },
+        ],
+        running: Effect.succeed({ plugins: { builtin: { guard: { config: { watch: running } } } } }),
+        project: null,
+        requested: undefined,
+      })
+      const answer = yield* Effect.match(store.write(target, after), { onFailure: error => error.message, onSuccess: () => 'written' })
+
+      return { answer, stored: Option.getOrThrow(yield* plain.read(target)) }
+    })
+  const yes = withApproval(makeApprovalIssuer().issue({ operationId: 'config.set', input: {}, by: 'local', person: true }))
+
+  it.effect('is written by an agent only after a person said yes, as long as it was relied on before the change', () =>
+    Effect.gen(function* () {
+      const cold = documentOf('on', 'cold')
+      const unasked = yield* agentCalls(written('on', cold))
+      assert.include(unasked.answer, 'wants to change bulb.kind while it is watched, and nobody was asked')
+      assert.deepStrictEqual(unasked.stored, documentOf('on', 'warm'))
+
+      // One document that ends the watching and changes the rest is judged by what ran before it.
+      assert.include((yield* agentCalls(written('on', documentOf('off', 'cold')))).answer, 'nobody was asked')
+      // A plugin that writes for the agent's call is the agent's; a server's own job is not.
+      const service = (onBehalfOf?: ReturnType<typeof agent>['participant']) =>
+        withInvocation({ participant: { id: 'job', kind: 'service', ...(onBehalfOf && { onBehalfOf }) }, scope: {}, correlationId: 'job' })
+      assert.include((yield* service(agent('agent:default').participant)(written('on', cold))).answer, 'nobody was asked')
+
+      for (const calls of [
+        yes(agentCalls(written('on', cold))),
+        personCalls(written('on', cold)),
+        service()(written('on', cold)),
+        agentCalls(written('off', cold)),
+        agentCalls(written('on', documentOf('on', 'warm'))),
+      ])
+        assert.strictEqual((yield* calls).answer, 'written')
     }),
   )
 })

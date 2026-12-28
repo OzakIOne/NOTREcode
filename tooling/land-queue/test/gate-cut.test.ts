@@ -11,5 +11,8 @@ describe.concurrent('a gate cut by its deadline', () => {
     'gives the direct tests more time than the rest, and names the ones that did not run': { part: 'direct', checks: 2 },
     'cuts a rest whose direct tests all ended': { part: 'direct-ended', checks: 1 },
     'leaves a line whose direct tests take too long here to a faster lander, at once': { part: 'handback', checks: 4 },
+    'freezes the cut rest in cut.files, names each cut file and the rest of more than ten': { part: 'cuts', checks: 5 },
+    'names the file a lost shard share left unrun and never counts it as passed': { part: 'lost-share', checks: 2 },
+    'replays the six known cuts by kind and sees each named and queued': { part: 'cases', checks: 12 },
   })
 })

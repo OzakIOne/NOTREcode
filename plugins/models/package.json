@@ -15,6 +15,7 @@
     "./scripted-file": "./src/scripted-file.ts",
     "./settings": "./src/settings.ts",
     "./picker-contracts": "./src/picker-contracts.ts",
+    "./ui/defaults": "./src/ui/defaults.ts",
     "./ui/models": "./src/ui/models.ts",
     "./ui/picker": "./src/ui/picker.ts",
     "./picker-rows": "./src/ui/picker-rows.ts",

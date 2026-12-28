@@ -38,6 +38,7 @@ export type ServeRestarted = typeof ServeRestarted.Type
 export const serveRestart = defineOperation({
   id: 'serve.restart',
   kind: 'mutation',
+  asksAs: 'restarts the server',
   exposure: ['admin'],
   description:
     "Restarts this installation's `notre serve` on the build installed now, interrupting nothing: a new server takes the port over, the old one finishes its turns (external CLI ones too, up to its drain cap) and exits, and open pages reconnect. Answers once the new server is started; `notre serve --restart` waits until it serves. Who asked and `reason` go to the server's log. Runs only when the user asked.",

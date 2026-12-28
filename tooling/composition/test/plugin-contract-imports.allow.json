@@ -21,7 +21,6 @@
     "plugins/agent-runtimes/src/turn.ts → @notrecode/agent-loop",
     "plugins/agent-runtimes/src/turn.ts → @notrecode/inbox/osc",
     "plugins/agent-runtimes/src/turn.ts → @notrecode/runs",
-    "plugins/agents/src/templates.ts → @notrecode/ai-accounts/panel-contracts",
     "plugins/agents/src/ui/agents.ts → @notrecode/agent-presets",
     "plugins/agents/src/ui/agents.ts → @notrecode/models/routes-contracts",
     "plugins/ai-accounts/smoke.ts → @notrecode/models",
@@ -170,6 +169,7 @@
     "plugins/workstream/src/plugin.ts → @notrecode/runs/authoring",
     "plugins/agent-loop/src/contributions/sources.ts → @notrecode/runs/authoring",
     "plugins/agent-runtimes/src/contributions/sources.ts → @notrecode/runs/authoring",
-    "plugins/tweet-context/src/builtin.ts → @notrecode/artifacts/node"
+    "plugins/tweet-context/src/builtin.ts → @notrecode/artifacts/node",
+    "plugins/approved-command/src/ssh.ts → @notrecode/compute/ssh"
   ]
 }

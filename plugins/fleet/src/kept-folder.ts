@@ -156,7 +156,9 @@ const make = Effect.fn('kept folders open')(function* (options: KeptFoldersOptio
       }
       yield* fs.copyFile(path.join(options.blobDirectory, entry.hash), target)
       if (entry.executable === true) yield* fs.chmod(target, 0o755)
-      yield* remember(folder, entry, yield* stamps.stamp(target))
+      if (!fresh) yield* remember(folder, entry, yield* stamps.stamp(target))
+
+      return target
     }).pipe(Effect.mapError(toFolderError))
 
   /** Whether the file on disk is still `entry`. A stamp that may hide a second write is settled by reading the content. */
@@ -236,18 +238,28 @@ const make = Effect.fn('kept folders open')(function* (options: KeptFoldersOptio
     const fresh = folder.empty
     // Before the first write: a fill that is cut short leaves files, which the next one must replace.
     folder.empty = false
-    yield* fresh ? makeDirectories(folder) : removeStrangers(folder)
-    yield* Effect.forEach(
-      folder.files.values(),
-      entry =>
-        Effect.flatMap(holds(folder, entry), held => {
-          if (held) return Effect.void
-          rewritten += 1
-          lockfileChanged(folder, entry.path)
-          return write(folder, entry, fresh)
-        }),
-      { concurrency: 16, discard: true },
-    )
+    if (fresh) {
+      // The command cannot touch these files until the whole fill is stamped.
+      yield* makeDirectories(folder)
+      const entries = [...folder.files.values()]
+      const targets = yield* Effect.forEach(entries, entry => write(folder, entry, true), { concurrency: 16 })
+      const found = yield* stamps.stampAll(targets)
+      for (const [index, entry] of entries.entries()) yield* remember(folder, entry, found[index] ?? Option.none())
+      rewritten = entries.length
+    } else {
+      yield* removeStrangers(folder)
+      yield* Effect.forEach(
+        folder.files.values(),
+        entry =>
+          Effect.flatMap(holds(folder, entry), held => {
+            if (held) return Effect.void
+            rewritten += 1
+            lockfileChanged(folder, entry.path)
+            return Effect.asVoid(write(folder, entry))
+          }),
+        { concurrency: 16, discard: true },
+      )
+    }
     for (const file of folder.written.keys()) if (!folder.files.has(file)) folder.written.delete(file)
     yield* removeStaleInstalls(folder)
     folder.dirty = false

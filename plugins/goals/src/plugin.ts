@@ -274,6 +274,7 @@ export const goalsPlugin = (options: GoalsOptions = {}) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const answer = yield* DecisionAdvice.ask(kernel, {
+            caller: 'goals/stall',
             question: 'Has meaningful progress occurred on this goal while it ran?',
             criteria:
               'The rounds produced new messages, tool calls, evidence or a diff that advances the objective. Repeating the same work, or reporting the same status again, is not progress.',
@@ -577,6 +578,11 @@ export const goalsPlugin = (options: GoalsOptions = {}) =>
           const plan = input.doneWhen === undefined ? null : waitPlanOf({ id: input.goalId, objective: input.objective, doneWhen: input.doneWhen })
           if (plan === null) return null
           const kernel = yield* Kernel
+          if (!(yield* ConditionProbes.available(kernel, plansStart.id)))
+            return yield* refused(
+              'the goal waits for an approval or an event, and Plans is off: Plans is what waits',
+              'Turn on Plans with `notre plugins enable plans` or in Settings › Plugins, then try again; or keep doneWhen to Checks, Guard and Judge.',
+            )
           const started = yield* kernel
             .invoke(plansStart, { threadId: input.threadId, plan })
             .pipe(

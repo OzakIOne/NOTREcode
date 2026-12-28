@@ -4,7 +4,13 @@ import { Locator, Story } from '@effect/ui/testing'
 import { Subscription } from '@effect/ui'
 import { assert, describe, it } from '@effect/vitest'
 import type { Process } from '@notrecode/processes/contracts'
-import { Effect } from 'effect'
+import { contribute } from '@notrecode/kernel/contribution'
+import { makeKernel } from '@notrecode/kernel/kernel'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { processesStart } from '@notrecode/processes/contracts'
+import { KernelClient } from '@notrecode/web-plugin/client'
+import { FocusedThread, focusedThread } from '@notrecode/web-plugin/focused-thread'
+import { Effect, Layer, Stream } from 'effect'
 import { LoadLogs, ProcessesMessage, ProcessesNoDeps, Restart, Start, Stop } from '@notrecode/processes/ui/processes'
 
 /**
@@ -123,6 +129,19 @@ describe('Processes on Effect UI', () => {
     }),
   )
 
+  it.effect('scene: Details leave out a folder and a log path the row does not carry', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(ProcessesNoDeps, {})
+      s.subscription(listKey(), loaded([process('dev', { command: '[redacted:arguments]', cwd: '', log: '' })]))
+        .expect(inProcess('dev', detail('Command', '[redacted:arguments]')))
+        .toExist()
+        .expect(inProcess('dev', Locator.attr('data-process-detail', 'Directory')))
+        .toBeAbsent()
+        .expect(inProcess('dev', Locator.attr('data-process-detail', 'Log')))
+        .toBeAbsent()
+    }),
+  )
+
   it.effect('scene: Restart restarts the same process and the list is read again', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(ProcessesNoDeps, {})
@@ -170,6 +189,62 @@ describe('Processes on Effect UI', () => {
         .toExist()
         .subscription(listKey(1), loaded([process('watcher', { command: 'pnpm run watch' })]))
     }),
+  )
+
+  it.effect('Start names the thread the page acts on, and none while there is none', () =>
+    Effect.gen(function* () {
+      const asked: Array<typeof processesStart.input.Type> = []
+      const kernel = yield* makeKernel(
+        [
+          definePlugin({
+            id: 'fixture-start',
+            version: '1.0.0',
+            operations: [processesStart],
+            setup: Effect.succeed([
+              contribute(processesStart).impl({
+                name: 'fixture-start',
+                run: input =>
+                  Effect.sync(() => {
+                    asked.push(input)
+
+                    return process(input.name)
+                  }),
+              }),
+            ]),
+          }),
+        ],
+        {},
+      )
+      const client = KernelClient.of({
+        participant: { id: 'local', kind: 'human' },
+        invoke: (operation, input) => kernel.invoke(operation, input),
+        invokeById: (operation, input) => kernel.invokeEncoded(operation, input),
+        stream: (operation, input) => kernel.stream(operation, input),
+        generations: Stream.empty,
+        status: Stream.empty,
+        nextAttempt: Stream.empty,
+        retryNow: Effect.void,
+        protocol: Effect.succeed(2),
+        backlog: Effect.succeed({ streams: 0, queued: 0 }),
+      })
+      const startOn = (thread: string) =>
+        Effect.gen(function* () {
+          const start = yield* Start
+
+          // SAFETY: Start reads only the client and the focused thread; the page framework services its type names are never touched.
+          return yield* start({ name: 'dev', command: 'pnpm dev' }) as Effect.Effect<typeof ProcessesMessage.Type>
+        }).pipe(
+          Effect.provide(
+            Start.layer.pipe(Layer.provide([Layer.succeed(KernelClient, client), Layer.succeed(FocusedThread, { ...focusedThread, current: () => thread })])),
+          ),
+        )
+      assert.deepStrictEqual(yield* startOn('thr_a'), ProcessesMessage.Started({ name: 'dev' }))
+      yield* startOn('')
+      assert.deepStrictEqual(asked, [
+        { name: 'dev', command: 'pnpm dev', thread: 'thr_a' },
+        { name: 'dev', command: 'pnpm dev' },
+      ])
+    }).pipe(Effect.scoped),
   )
 
   it.effect('scene: a terminal is named Terminal and by the thread that opened it, never by its terminal:<uuid> key', () =>

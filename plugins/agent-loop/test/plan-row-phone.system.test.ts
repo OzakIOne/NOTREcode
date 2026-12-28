@@ -97,7 +97,11 @@ describe('web: the message box row on a phone in plan mode', () => {
               ...(['first', 'held'] as const).map(call => ({
                 match: `Plan on ${viewport.name}`,
                 toolCalls: [
-                  { id: `${viewport.name}-${call}`, name: 'shell_run', params: { command: `while [ ! -e ${gate(viewport, call)} ]; do sleep 0.05; done` } },
+                  {
+                    id: `${viewport.name}-${call}`,
+                    name: 'shell_run',
+                    params: { command: `while [ ! -e ${gate(viewport, call)} ] && [ -d ${gates} ]; do sleep 0.05; done` },
+                  },
                 ],
               })),
               { match: `Plan on ${viewport.name}`, text: ['Done.'] },

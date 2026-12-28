@@ -16,14 +16,15 @@ const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }
 const modKey = globalThis.process?.platform === 'darwin' ? 'Meta' : 'Control'
 const front = (lines: ReadonlyArray<string>) => ['---', ...lines, '---', ''].join('\n')
 
-/** A jj repository holding the owner's long open-work ledger, so the list scrolls, and one plan with four items. */
+/** A jj repository holding the long sample worklist, so the list scrolls, and one plan with four items. */
 const seedRepository = (project: string, root: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const work = path.join(project, 'plans', 'work')
     yield* fs.makeDirectory(work, { recursive: true })
-    for (const name of ['notrecode-roadmap.md', 'open-work-2026-12-07.md']) yield* fs.copyFile(path.join(root, 'plans', 'work', name), path.join(work, name))
+    yield* fs.copyFile(path.join(root, 'plans', 'work', 'notrecode-roadmap.md'), path.join(work, 'notrecode-roadmap.md'))
+    yield* fs.copyFile(path.join(root, 'plugins', 'workstream', 'test', 'worklist.md'), path.join(work, 'worklist.md'))
     yield* fs.writeFileString(path.join(work, 'files.md'), `${front(['work: workstream', 'id: ws000001'])}# Files panel\n`)
     yield* fs.writeFileString(
       path.join(work, 'files-highlight.md'),
@@ -137,7 +138,7 @@ const lastShownRowMore = (page: Page) =>
     }),
   )
 
-/** A scratch jj project seeded with the owner's open-work ledger, and the dev app serving it. */
+/** A scratch jj project seeded with the sample worklist, and the dev app serving it. */
 const session = () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem

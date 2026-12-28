@@ -15,7 +15,7 @@ const settings = (keys: ReadonlyArray<string>) =>
     Effect.orElseSucceed((): ReadonlyArray<Schema.Json> => []),
   )
 
-const projects = KernelClient.use(client => client.invoke(projectsList, {})).pipe(Effect.map(answer => answer.projects))
+const projects = KernelClient.use(client => client.invoke(projectsList, {}, { maxAge: 5_000 })).pipe(Effect.map(answer => answer.projects))
 
 const phoneHeaderKey = 'threads.phoneHeader'
 const phoneHeaderOnce = settings([phoneHeaderKey]).pipe(Effect.map(([value]) => (value === 'project' ? ('project' as const) : ('title' as const))))

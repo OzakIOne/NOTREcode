@@ -236,7 +236,7 @@ describe('Fleet landing queue panel', () => {
     }),
   )
 
-  it.effect('scene: a stopped line main does not have stands on top with its commits, and goes only with a written reason', () =>
+  it.effect('scene: a stopped line main does not have starts folded with its commits, and goes only with a written reason', () =>
     Effect.gen(function* () {
       const lost: OpenLandingLine = {
         seq: 41,
@@ -253,7 +253,9 @@ describe('Fleet landing queue panel', () => {
       }
       const s = yield* opened([alpha], [], [lost, { ...lost, seq: 42, bookmark: 'l-gone', commits: [] }])
       const at = (seq: string) => Locator.attr('data-fleet-stopped', seq)
-      s.expect(Locator.attr('data-fleet-group', 'stopped')).toHaveText('Stopped, not on main2')
+      s.expect(Locator.attr('data-fleet-group', 'stopped')).toHaveText('Stopped2')
+      s.expect(at('41')).toBeAbsent()
+      s.click(Locator.attr('data-fleet-group-toggle', 'stopped'))
       s.expect(Locator.inside(at('41'), Locator.attr('data-fleet-stopped-commit', 'a'.repeat(40)))).toHaveText(/feat: the page says why it is empty/u)
       s.expect(Locator.inside(at('41'), Locator.attr('data-fleet-stopped-commit', 'b'.repeat(40)))).toHaveText(/now in line 44/u)
       s.expect(at('42')).toHaveText(/Its commits are unknown/u)
@@ -277,6 +279,7 @@ describe('Fleet landing queue panel', () => {
         ?.fixtures.find(each => each.operation === 'landing.queue')?.reply
       const view = Schema.decodeUnknownSync(LandingQueueView)(populated?.ok === true ? populated.output : null)
       const drawn = yield* opened(view.entries, [], view.open)
+      drawn.click(Locator.attr('data-fleet-group-toggle', 'stopped'))
       assert.strictEqual(drawn.all(Locator.attr('data-fleet-stopped')).length, 2)
     }),
   )
@@ -699,6 +702,7 @@ describe('Fleet landing queue panel', () => {
         commits: [{ sha: 'a'.repeat(40), title: 'feat: delta', carriedBy: null }],
       }
       const s = yield* opened([], [historyRefused], [refused])
+      s.click(Locator.attr('data-fleet-group-toggle', 'stopped'))
       const at = Locator.attr('data-fleet-stopped', '9')
       s.expect(Locator.attr('data-fleet-group', 'attention')).toBeAbsent()
       s.expect(row('l-r124-delta')).toBeAbsent()
@@ -715,6 +719,7 @@ describe('Fleet landing queue panel', () => {
       // Queued again, the new attempt stands in Next and the old one stays listed until main has its work.
       const again = yield* opened([entry({ position: 1, id: '', bookmark: 'l-r124-delta', status: 'queued', seq: 12 })], [historyRefused], [refused])
       again.expect(Locator.inside(row('l-r124-delta'), Locator.attr('data-fleet-verdict'))).toHaveText('#1')
+      again.click(Locator.attr('data-fleet-group-toggle', 'stopped'))
       again.expect(at).toExist()
     }),
   )
@@ -753,6 +758,7 @@ describe('Fleet landing queue panel', () => {
         LandingFleetMessage.Loaded({ entries: [], open, history, threads: null, now })
       for (const at of [Locator.attr('data-fleet-stopped', '41'), row('l-r124-delta')]) {
         const s = yield* opened([], [historyRefused], [cancelled])
+        s.click(Locator.attr('data-fleet-group-toggle', 'stopped'))
         s.click(Locator.inside(at, Locator.attr('data-fleet-action', 'drop')))
         s.type(reason, 'not wanted')
         s.click(Locator.attr('data-fleet-refresh')).resolve(LoadLandingFleet, reads([cancelled], [historyRefused]))

@@ -345,6 +345,11 @@ export const vibeProtocol: ExternalProtocol = {
   binary: 'vibe',
   defaultModel: vibeDefaultModel,
   efforts: [],
+  // Vibe 3.x merges mcp_servers by name. Keep the turn identity out of the shared profile,
+  // pass the executable as one argv element even with spaces, and allow a cold MCP boot as in OpenCode.
+  gatewayEnvironment: ({ name, command, args, env }) => ({
+    VIBE_MCP_SERVERS: JSON.stringify([{ name, transport: 'stdio', command: [command], args, env, startup_timeout_sec: 60 }]),
+  }),
   args: vibeArgs,
   stdin: () => null,
   parseLine: vibeEvents,

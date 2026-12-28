@@ -18,7 +18,6 @@ import { EmptyActions } from '../empty-actions.ts'
 import { scopedId, withIdScope } from '@notrecode/web-plugin/id-scope'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import type { KernelClient } from '../kernel-client.ts'
-import { ColumnHandle } from '@notrecode/web-plugin/column-handle'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { viewer } from '@notrecode/web-plugin/viewer'
 import { maxPending } from '@notrecode/threads/web/attachments'
@@ -166,6 +165,7 @@ const FollowFrame = pagePart('FollowFrame', () => import('@notrecode/presence/we
 const FollowTagChip = pagePart('FollowTagChip', () => import('@notrecode/presence/web/follow-frame').then(module => module.FollowTagChip))
 const SettingsDialogChild = pagePart('SettingsDialog', () => import('./settings-dialog.ts').then(module => module.SettingsDialog))
 /** A panel's width handle, keyed by the panel: two unkeyed handles would share one instance once a panel is copied. */
+const ColumnHandle = pagePart('ColumnHandle', () => import('@notrecode/web-plugin/column-handle').then(module => module.ColumnHandle))
 const DocumentColumnChild = pagePart('DocumentColumn', () => import('../views/column-handle-component.ts').then(module => module.DocumentColumn))
 
 /** Whether the right side area holds a panel and shows it: DSH's top bar toggle says Hide then. */
@@ -427,7 +427,14 @@ export const makeShellView = (options: ShellViewOptions) => {
     const shownRuntime = installationRoute === null ? threadView.agent.id : (installationRoute.model.split('/')[0] ?? '')
     const accountLabel = installationRoute?.account ?? threadView.accountName
     // What the composer runs with, for the model seat a plugin draws in `thread.composer.end` (`composerSeat.shown`).
+    const pick = threadView.runningPick
+    const active =
+      threadView.busy && threadView.runId !== ''
+        ? (ModelChanges.currentOf(threadView.messages, threadView.runId) ??
+          (pick?.runId === threadView.runId ? { model: pick.model, provider: pick.provider, effort: null } : null))
+        : null
     const seatRoute = {
+      ...(active === null ? {} : { running: active }),
       agent: shownRuntime,
       model: shownModel,
       effort: installationRoute?.effort ?? threadView.effort,
@@ -598,7 +605,8 @@ export const makeShellView = (options: ShellViewOptions) => {
           // `agent`: the agent profile (role) the thread runs, apart from its model route (`roleOf`; `''` lets an item read
           // the thread's own), so an item names who answers next. `reader`: who sits in the composer's place, so a
           // plugin's item can stand in for the reader's line (`readerOf`). The Working line's items also read the turn they
-          // count from `runId`, and it and the dock their `panel` (`threadRegionExtra`).
+          // count from `runId`, and it, the dock and the meter line take their `panel` (`threadRegionExtra`): the meter
+          // lists the turns of that panel's own rail, so two tabs on one thread each list their own.
           input:
             threadId === ''
               ? {
@@ -892,6 +900,11 @@ export const makeShellView = (options: ShellViewOptions) => {
       replaying: (item?.threadView.scrub ?? null) !== null,
       pendingApproval: pending === null || runId === '' ? null : { runId, approval: pending.key },
       composerOpen: item !== undefined,
+      ...(item?.threadView.queueGrouped
+        ? { queueAction: 'split' as const }
+        : item?.threadView.busy && (item.threadView.queueIds?.length ?? 0) > 1
+          ? { queueAction: 'next' as const }
+          : {}),
       canSend: item !== undefined && (item.threadView.draft.trim() !== '' || (!item.threadView.busy && item.threadView.pending.length > 0)),
       canAttach: item !== undefined && !item.threadView.busy && item.threadView.pending.length < maxPending,
       enabledPlugins: model.enabledPlugins,
@@ -1305,6 +1318,12 @@ export const makeShellView = (options: ShellViewOptions) => {
                         .class(shellStyles.railFoot)
                         .attr('data-rail-top', '')
                         .children(railFoot(h, model, { compact: true, pick: { only: lifted }, key: 'rail-top' }))
+                    : null,
+                // Folded, the rail stands alone: the threads that run or need the person go over its views, so folding the
+                // sidebar no longer hides both (a tile each, one `threads.atWork` read). Open, the thread list says it.
+                railBelow: (side, state) =>
+                  side === 'left' && state.collapsed && fills(model, ShellRegions.railThreads)
+                    ? region(h, model, { name: ShellRegions.railThreads, input: {}, key: 'rail-threads', core: {} })
                     : null,
                 // At the rail's top, above the launchers and the +: the projects, Discord's servers (VP8, B8). The bubbles
                 // head the rail only while this layout scopes a project; scope off keeps today's rail, launchers on top.

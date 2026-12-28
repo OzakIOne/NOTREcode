@@ -239,7 +239,7 @@ export const runsApprove = defineOperation({
   exposure: ['default', 'guest'],
   approval: true,
   description:
-    'Approves the approval a run waits for and resumes it. Recorded once per wait, so a repeated delivery returns `recorded: false`. Without `runId`, answers the only run waiting for approval. `request` binds it to the call with that digest: another one is refused with ApprovalChanged, nothing recorded. The approver is the caller. Runs only when the user asked.',
+    'Approves the approval a run waits for and resumes it. Recorded once per wait: a repeat returns `recorded: false`. Without `runId`, answers the only run waiting for approval. `request` binds it to the call with that digest: another one is refused with ApprovalChanged, nothing recorded. The approver is the caller. Runs only when the user asked.',
   input: Schema.Struct({
     runId: Schema.optionalKey(Schema.String),
     approval: approvalKey,
@@ -287,7 +287,7 @@ export const runsGet = defineOperation({
   id: 'runs.get',
   kind: 'query',
   exposure: ['default', 'guest'],
-  description: 'One run: lifecycle state, pending approval, input, output, pin and committed activities.',
+  description: 'Run state, pending approval, input, output, pin and committed activities.',
   input: Schema.Struct({ runId: Schema.String }),
   output: RunDetail,
   error: RunError,

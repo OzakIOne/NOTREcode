@@ -1,5 +1,5 @@
 import { ChildProcessSpawner } from 'effect/process'
-import { deliveryUncertain } from '@notrecode/agent-loop/contracts'
+import { deliveryUncertain } from '@notrecode/agent-loop/delivery-uncertain'
 import { type InvokeError } from '@notrecode/kernel/errors'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { makeOscScanner, type TerminalNotification } from '@notrecode/inbox/osc'
@@ -40,6 +40,8 @@ import {
 } from '@notrecode/agent-runtime-contracts/protocol'
 import { ExternalAgentFailure } from '@notrecode/agent-runtime-contracts/turn'
 import type { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
+import { vibeProtocolId } from '@notrecode/agent-runtime-contracts/ids'
+import { makeToolGroups } from './keeper/tool-groups.ts'
 import { KeeperClient, type Spooled } from './keeper/client.ts'
 import { LogNotice } from './keeper/log-notice.ts'
 import { LeftoverWork } from './leftover-work.ts'
@@ -122,6 +124,11 @@ export interface KeeperOptions {
         readonly onUnread: (uuids: ReadonlyArray<string>) => Effect.Effect<void>
       }
     | undefined
+  /**
+   * Asked once this turn is known to start a CLI of its own, never when it joins one that runs: brings the session it
+   * resumes to the account it starts on. False when that failed: nothing starts, and the result says `notCarried`.
+   */
+  readonly beforeStart?: Effect.Effect<boolean> | undefined
   /** Run the turn on the thread's warm session (`agent-runtimes.claudeSessions`) instead of a CLI of its own. */
   readonly session?: WarmSession | undefined
 }
@@ -312,6 +319,11 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (
   yield* Effect.sync(() => {
     for (const uuid of uuids) expectNow(uuid)
   })
+  /** The messages the CLI started, and those it completed, since its last result. */
+  const startedNow = new Set<string>()
+  const completed = new Set<string>()
+  /** The messages the CLI started before a result that ended its turn normally without naming them. */
+  const leftOut = new Set<string>()
   /** The messages the turn itself sends; a steer is known as sent by the line it keeps. */
   const written = new Set(uuids)
   /** The line that sends each unread message again, should a person take it now. */
@@ -389,6 +401,12 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (
     return Effect.succeed(true)
   })
 
+  /** Counts the messages the CLI read as answered, where no result will name them. */
+  const applyRead = (over: (uuid: string) => boolean) =>
+    Effect.sync(() => {
+      for (const [uuid, entry] of tracked) if (Deferred.isDoneUnsafe(entry.delivered) && over(uuid)) Deferred.doneUnsafe(entry.applied, Effect.void)
+    })
+
   /** Moves the messages a line names; true once every tracked message has its result. */
   const readLine = (text: string) =>
     Effect.gen(function* () {
@@ -432,7 +450,10 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (
         if (request_id === stopId) stopAnswered = true
         // Answered with no turn running: no result follows, so the answer itself ends this turn. A message may also be given
         // back only after the interrupted turn's result, and is then the last thing this turn waits for.
-        return stopAnswered && !working ? yield* settles : false
+        if (!stopAnswered || working) return false
+        // Nor does a result follow for a message read before the last one: that result left it out.
+        yield* applyRead(uuid => !startedNow.has(uuid))
+        return yield* settles
       }
       if (line.value.type === 'command_lifecycle') {
         // A steer still posting is about to name its message: this may be it.
@@ -443,7 +464,18 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (
         // turn's calls as its own, and stayed open for as long as messages came (runs …-10144 and …-10151, 2026-12-24).
         if (wake && entry === undefined && line.value.state === 'started') othersMessage = line.value.command_uuid
         if (line.value.state === 'completed' && line.value.command_uuid === othersMessage) othersMessage = undefined
-        if (line.value.state === 'started') lines.delete(line.value.command_uuid)
+        if (line.value.state === 'started') {
+          lines.delete(line.value.command_uuid)
+          startedNow.add(line.value.command_uuid)
+        }
+        if (entry !== undefined && line.value.state === 'completed' && Deferred.isDoneUnsafe(entry.delivered)) {
+          completed.add(line.value.command_uuid)
+          // Completed only after the result that left it out: no other one names it.
+          if (leftOut.has(line.value.command_uuid) && !Deferred.isDoneUnsafe(entry.applied)) {
+            yield* Deferred.succeed(entry.applied, undefined)
+            return yield* settles
+          }
+        }
         if (entry !== undefined && line.value.state === 'started') yield* Deferred.succeed(entry.delivered, undefined)
         // A resumed claude completes a message its session already holds without a turn (resume-same-uuid.ndjson, claude
         // 2.1.332): twelve retried turns waited on it for hours (2026-12-19 18:17), their sessions held answering.
@@ -468,7 +500,15 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (
       working = false
       // A wake turn ends at the result of the CLI's own next turn, which answers no message (claude 2.1.332, recorded).
       if (wake && line.value.user_message_uuids === undefined) woken = true
-      for (const uuid of line.value.user_message_uuids ?? []) {
+      // Claude names at most 64 messages in one result (73 sent: fe91b992; 82 and 88: 345c2386, 65df8281). Whatever the
+      // count, a message it started and completed before the result was answered by it.
+      const named = line.value.user_message_uuids ?? []
+      const finished = named.length > 0 && line.value.terminal_reason === 'completed'
+      const answered = new Set([...named, ...(finished ? completed : [])])
+      if (finished) for (const uuid of startedNow) if (!answered.has(uuid)) leftOut.add(uuid)
+      startedNow.clear()
+      completed.clear()
+      for (const uuid of answered) {
         if (uuid === othersMessage) othersMessage = undefined
         const entry = tracked.get(uuid)
         if (entry === undefined) continue
@@ -476,8 +516,7 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (
         yield* Deferred.succeed(entry.applied, undefined)
       }
       // The interrupted turn's result may name only the message that started it: one that joined it is over with it.
-      if (stopId !== undefined && SessionLines.aborted(line.value))
-        for (const entry of tracked.values()) if (Deferred.isDoneUnsafe(entry.delivered)) yield* Deferred.succeed(entry.applied, undefined)
+      if (stopId !== undefined && SessionLines.aborted(line.value)) yield* applyRead(() => true)
       if (wake && !woken && !foreign) return false
 
       return yield* settles
@@ -827,6 +866,8 @@ export const runExternalProcess = <E>(
     readonly events: number
     /** The CLI ended by itself in the middle of this warm turn: the caller may resume its session once. */
     readonly cut?: CutTurn | undefined
+    /** No CLI started: the session this turn resumes could not be brought to its account (`KeeperOptions.beforeStart`). */
+    readonly notCarried?: true | undefined
   },
   E | ExternalAgentFailure,
   FileSystem.FileSystem | Path.Path
@@ -901,6 +942,7 @@ export const runExternalProcess = <E>(
       /** The CLI session this process named, and the turn it left unfinished (`CutTurn`). */
       let cliSession: string | undefined
       let cut: CutTurn | undefined
+      let notCarried = false
       /** The event that closes this protocol's turn (`terminalEvents`), or undefined for one whose stream has no such line. */
       const closing = terminalEvents.get(request.protocol.id)
       const answered = yield* Ref.make(false)
@@ -1091,7 +1133,19 @@ export const runExternalProcess = <E>(
           },
         }).pipe(Effect.mapError(couldNotStart))
         const handle = yield* spawner.spawn(command).pipe(Effect.mapError(couldNotStart))
-        request.register({ kill: Effect.ignore(handle.kill()), pid: handle.pid })
+        // Vibe starts its shell in a new session. Without a keeper, take the same ancestry snapshot
+        // before the CLI dies, whether Stop reaches the registered handle or interrupts its scope first.
+        let kill = Effect.ignore(handle.kill())
+        if (request.protocol.id === vibeProtocolId) {
+          const tools = yield* makeToolGroups.pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
+          kill = yield* Effect.cached(
+            tools
+              .lookBeforeKill(handle.pid)
+              .pipe(Effect.andThen(kill), Effect.andThen(tools.end({ cli: handle.pid, grace: Duration.seconds(1) })), Effect.uninterruptible),
+          )
+          yield* Effect.addFinalizer(exit => (Exit.hasInterrupts(exit) ? kill : Effect.void))
+        }
+        request.register({ kill, pid: handle.pid })
         yield* Effect.addFinalizer(() => Effect.sync(request.unregister))
         if (stdin !== null && prompt !== undefined) {
           yield* Queue.offer(answers, stdin)
@@ -1425,6 +1479,12 @@ export const runExternalProcess = <E>(
             session === undefined
               ? null
               : unsent.map(message => request.protocol.stdin(message.text, message.images, spoolRead.renamed.get(message.uuid) ?? message.uuid) ?? '').join('')
+          // Joining and starting part here, under the thread's start lock: a session that closed since it was found comes
+          // back through `keptUntilRead` and gets its copy then.
+          if (keeper.existing === undefined && Option.isNone(warm) && keeper.beforeStart !== undefined && !(yield* keeper.beforeStart)) {
+            notCarried = true
+            return { exitCode: null, signal: 'the earlier session could not be brought to the account of this turn' }
+          }
           if (session !== undefined && resumedAt === undefined && Option.isNone(warm))
             yield* ClaudeSessions.makeRoom({ home: keeper.home, cap: session.maxWarmIdle })
           if (session !== undefined) {
@@ -1548,6 +1608,7 @@ export const runExternalProcess = <E>(
               .map(asked => ClaudeSessions.answerOnce(`${record.token}:${asked.id}`, answerAsk(prompt, asked, true)))
           }
           const attached = KeeperClient.attach({
+            reader: session === undefined ? undefined : keeper.runId,
             record,
             authorize: keeper.authorize ?? Effect.void,
             lostMs: keeper.lostMs,
@@ -1840,6 +1901,7 @@ export const runExternalProcess = <E>(
         unhandledLines,
         events,
         ...(cut === undefined ? {} : { cut }),
+        ...(notCarried ? { notCarried: true as const } : {}),
       }
     }),
   ).pipe(Effect.withSpan('agent external process', { attributes: { binary: request.binary } }))

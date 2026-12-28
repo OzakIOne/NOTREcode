@@ -28,6 +28,7 @@ export const catalogMigrations: ReadonlyArray<Migration> = [
 const StoredReading = Schema.fromJsonString(
   Schema.Struct({
     ids: Schema.Array(Schema.String),
+    descriptions: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
     aliases: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
     efforts: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(ReasoningEffort))),
     state: Schema.Literal('discovered'),
@@ -58,10 +59,17 @@ export const makeCatalogStore = (sql: SqlClient.SqlClient) => ({
   ),
   /** Records what a profile's CLI listed; any other reading leaves the last discovered one in place. */
   put: (input: { readonly accountId: string; readonly reading: CatalogReading; readonly at: number }) => {
-    const { ids, aliases, efforts, state, detail } = input.reading
+    const { ids, descriptions, aliases, efforts, state, detail } = input.reading
     if (state !== 'discovered') return Effect.void
     return Effect.flatMap(
-      encodeReading({ ids, state, detail, ...(aliases === undefined ? {} : { aliases }), ...(efforts === undefined ? {} : { efforts }) }),
+      encodeReading({
+        ids,
+        state,
+        detail,
+        ...(descriptions === undefined ? {} : { descriptions }),
+        ...(aliases === undefined ? {} : { aliases }),
+        ...(efforts === undefined ? {} : { efforts }),
+      }),
       json => sql`INSERT INTO ai_accounts_catalogs (account_id, reading, read_at) VALUES (${input.accountId}, ${json}, ${input.at})
         ON CONFLICT (account_id) DO UPDATE SET reading = excluded.reading, read_at = excluded.read_at`,
     ).pipe(Effect.asVoid)

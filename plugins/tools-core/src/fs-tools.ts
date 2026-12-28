@@ -1,6 +1,7 @@
 import { contribute } from '@notrecode/kernel/contribution'
 import { callerRootedAtOwner, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
-import { invoke } from '@notrecode/kernel/kernel-service'
+import { projectsBrowse } from '@notrecode/threads/projects'
+import { invoke, isLoaded, Kernel } from '@notrecode/kernel/kernel-service'
 import { Clock, Deferred, Effect, FileSystem, Glob, Option, Path, Predicate, Semaphore, Stream } from 'effect'
 import { SecureRandom } from 'effect/crypto'
 import { Base64, Hex } from 'effect/encoding'
@@ -51,7 +52,7 @@ import { applyChunks, parsePatch } from './patch.ts'
 import { contentHash, type ReadLedger } from './read-ledger.ts'
 import { isNotFound, toFsFailure } from './fs-errors.ts'
 import { isDependencyDirectory, isIgnored, makeWorkspaceWalk, vcsDirectories } from './walk.ts'
-import { type Access, insideRoot, isClosedRelative, type Resolved, type Resolver } from './workspace.ts'
+import { Workspace, insideRoot, isClosedRelative, type Resolved, type Resolver } from './workspace.ts'
 
 type Step = { readonly _tag: 'Write'; readonly target: Resolved; readonly content: string } | { readonly _tag: 'Remove'; readonly target: Resolved }
 
@@ -137,17 +138,7 @@ export const fsContributions = Effect.fn('fs contributions')(function* (options:
   /** One receipt check and write per path at a time, so a concurrent change cannot slip between them. */
   const withPathLock = <A, E, R>(absolute: string, effect: Effect.Effect<A, E, R>) => Effect.suspend(() => lockOf(absolute).withPermit(effect))
 
-  /**
-   * Resolves in the thread a client names. A call that names `thread` and carries no thread of its own (the web page)
-   * resolves in that thread's workspace; an agent's call keeps its own, so `thread` never widens what it reaches. Only
-   * the resolution moves: receipts stay the caller's, so a page read never lets the thread's agent write blind.
-   */
-  const resolveIn = (input: string, thread: string | undefined, access: Access = 'write', locate = false) =>
-    Effect.gen(function* () {
-      const invocation = yield* CurrentInvocation
-      if (thread === undefined || invocation.scope.thread !== undefined) return yield* resolve(input, access, locate)
-      return yield* resolve(input, access, locate).pipe(withInvocation({ ...invocation, scope: { ...invocation.scope, thread } }))
-    })
+  const resolveIn = Workspace.clientResolver(resolve)
 
   /**
    * A picture's path in the thread a page names. The page draws pictures of any thread, also of one that has no folder or
@@ -741,6 +732,37 @@ export const fsContributions = Effect.fn('fs contributions')(function* (options:
       }),
   })
 
+  // Check access with the folder picker on this machine. A missing plugin, denied folder or
+  // mixed scope must never fall back to the installation directory.
+  const emptyWalk = { files: [], complete: true }
+  const projectFiles = Effect.fn('draft project files')(function* (project: string) {
+    const { scope, participant } = yield* CurrentInvocation
+    const kernel = yield* Kernel
+    if (
+      scope.thread !== undefined ||
+      participant.kind === 'agent' ||
+      !(project.startsWith('/') || project.startsWith('~/')) ||
+      !(yield* isLoaded(kernel, projectsBrowse.id))
+    )
+      return emptyWalk
+    const listed = yield* kernel.invoke(projectsBrowse, { path: project.replace(/\/+$/u, '') + '/' })
+    const root = yield* fs.realPath(listed.directory)
+
+    return yield* walkFiles({ root, base: '', maxFiles: limits.walkFiles })
+  })
+
+  const mentionFiles = Effect.fn('mention files')(function* (input: typeof fsMentions.input.Type) {
+    if (input.project !== undefined) {
+      if (input.thread !== undefined) return emptyWalk
+
+      return yield* projectFiles(input.project).pipe(Effect.orElseSucceed(() => emptyWalk))
+    }
+    const scope = yield* searchBase(undefined, input.thread)
+    if (!scope.directory) return yield* notFound(scope.target, 'as a directory')
+
+    return yield* walkIn(scope)
+  })
+
   /**
    * The composer's \`@\` completion: the same walk as fs.glob (so .gitignore, nested rules, VCS and dependency
    * directories are honoured once), then the fuzzy ranking every palette uses. The whole filtered list is counted
@@ -751,12 +773,10 @@ export const fsContributions = Effect.fn('fs contributions')(function* (options:
     strength: 'default',
     run: input =>
       Effect.gen(function* () {
-        const scope = yield* searchBase(undefined, input.thread)
-        if (!scope.directory) return yield* notFound(scope.target, 'as a directory')
-        const walked = yield* walkIn(scope)
-
+        const walked = yield* mentionFiles(input)
         const ranked = Fuzzy.rank(walked.files, input.query ?? '')
         const limit = input.limit ?? limits.mentionResults
+
         return { paths: ranked.slice(0, limit), total: ranked.length, truncated: ranked.length > limit || !walked.complete }
       }),
   })

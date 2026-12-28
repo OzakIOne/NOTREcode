@@ -1,10 +1,11 @@
 import { assert, describe, it } from '@effect/vitest'
 import { fleetEnroll, fleetRun, fleetWorkers, runWorker } from '@notrecode/fleet'
 import { fleetHosts } from '@notrecode/fleet/contracts'
-import { contribute } from '@notrecode/kernel/contribution'
+import { contribute, Verdict } from '@notrecode/kernel/contribution'
 import { definePlugin } from '@notrecode/kernel/plugin'
+import { StartedKind } from '@notrecode/runtime-contracts/started-kind'
 import { usageReport } from '@notrecode/runtime-contracts/usage'
-import { runsGet, runsRecover } from '@notrecode/runs'
+import { runsGet, runsRecover, runsStart } from '@notrecode/runs'
 import { Deferred, Effect, Exit, Fiber, FileSystem, Path, Ref } from 'effect'
 import { TestClock } from 'effect/testing'
 import {
@@ -39,6 +40,18 @@ const observer = (seen: { readonly creates: Ref.Ref<number>; readonly tokens: Re
     ]),
   })
 
+/** Refuses a run that does not say `compute.provision` starts it: an agent would be asked a second time for the same thing. */
+const startsAsPart = definePlugin({
+  id: 'starts-as-part',
+  version: '1.0.0',
+  setup: Effect.succeed([
+    contribute(runsStart).admit({
+      name: 'says-so',
+      guard: () => Effect.map(StartedKind.current, by => (by === 'compute.provision' ? Verdict.allow : Verdict.deny('no operation starts this run'))),
+    }),
+  ]),
+})
+
 /** Shell builtins only: a PATH lookup of `cat` costs seconds on a Nix machine. */
 const readHello = 'IFS= read -r line < hello.txt; printf "%s\n" "$line"'
 
@@ -52,7 +65,7 @@ describe('compute', () => {
         Effect.gen(function* () {
           const dir = yield* scratch
           const seen = yield* makeSeen
-          const kernel = yield* boot({ dir, coordinator: yield* coordinator, extra: [observer(seen)] })
+          const kernel = yield* boot({ dir, coordinator: yield* coordinator, extra: [observer(seen), startsAsPart] })
           const providers = yield* kernel.invoke(computeProviders, {})
           assert.deepStrictEqual(
             providers.map(provider => [provider.provider, provider.configured]),

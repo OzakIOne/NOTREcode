@@ -41,7 +41,7 @@ describe('web: a burst of commands is one row while it runs', () => {
                   {
                     id: `${viewport.name}-c`,
                     name: 'shell_run',
-                    params: { command: `while [ ! -e ${gate(viewport)} ]; do sleep 0.05; done\necho patched` },
+                    params: { command: `while [ ! -e ${gate(viewport)} ] && [ -d ${gates} ]; do sleep 0.05; done\necho patched` },
                   },
                 ],
               },

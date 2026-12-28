@@ -89,7 +89,7 @@ describe("the page's reads by id", () => {
   it.effect('a palette scope reads its rows and their facts as reads', () =>
     Effect.gen(function* () {
       const asked: Array<string> = []
-      yield* PaletteScopes.read({ query: 'x', threadId: '' }).pipe(Effect.provideService(KernelClient, recording(asked)))
+      yield* PaletteScopes.read({ query: 'x', threadId: '' }).pipe(Stream.runDrain, Effect.provideService(KernelClient, recording(asked)))
       assert.deepStrictEqual(asked, readOnly(['threads.search', 'threads.facts']))
     }),
   )
@@ -98,10 +98,13 @@ describe("the page's reads by id", () => {
     Effect.gen(function* () {
       const left = ['beginnings of words in messages (type three letters)']
       const client: KernelClient['Service'] = { ...recording([]), invokeById: () => Effect.succeed({ hits: [], notSearched: left }) }
-      const read = yield* PaletteScopes.read({ query: 'se', threadId: '' }).pipe(Effect.provideService(KernelClient, client))
-      assert.deepStrictEqual(read.notSearched, { threads: left })
-      const whole = yield* PaletteScopes.read({ query: 'sea', threadId: '' }).pipe(Effect.provideService(KernelClient, recording([])))
-      assert.isUndefined(whole.notSearched)
+      const reads = yield* PaletteScopes.read({ query: 'se', threadId: '' }).pipe(Stream.runCollect, Effect.provideService(KernelClient, client))
+      assert.deepStrictEqual(reads.at(-1)?.notSearched, { threads: left })
+      const whole = yield* PaletteScopes.read({ query: 'sea', threadId: '' }).pipe(Stream.runCollect, Effect.provideService(KernelClient, recording([])))
+      assert.deepStrictEqual(
+        whole.map(read => read.notSearched),
+        [undefined, undefined],
+      )
     }),
   )
 

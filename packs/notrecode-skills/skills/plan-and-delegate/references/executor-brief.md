@@ -42,7 +42,7 @@ jj -R <repo> workspace add --name <agent> --revision main@origin <repo-parent>/a
    `pnpm exec oxfmt <your files>`.
 6. On the Mac, run `system` and `acceptance` on Linux via `node --run test:remote -- <project> [file filters]`;
    keep unit tests and fast checks local. Use one file alone to rerun a timeout. See the
-   [worker setup](../../../../verification/README.md#run-heavy-tests-on-a-remote-worker); if remote execution is unavailable,
+   [worker setup](../../../../../verification/README.md#run-heavy-tests-on-a-remote-worker); if remote execution is unavailable,
    report the blocker rather than silently running the heavy project locally.
 7. Look a command or a flag up in the CLI instead of guessing: `notre --help` is the everyday menu, `notre help <group>` one
    group, `notre --help --all` every hand-written and generated command, `notre ops list --json` the registry.

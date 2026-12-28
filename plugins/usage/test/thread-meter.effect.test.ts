@@ -33,7 +33,7 @@ const usage = {
 /** The scene's name for the one stream the meter follows (`usage.watchThread`). */
 const told = Subscription.keyOf('usage', [])
 
-const loaded = (overrides: Partial<ThreadUsage> = {}) => ThreadMeterMessage.Loaded({ thread: 't1', usage: { ...usage, ...overrides } })
+const loaded = (overrides: Partial<ThreadUsage> = {}) => ThreadMeterMessage.Loaded({ thread: 't1', panel: 'p1', usage: { ...usage, ...overrides } })
 
 describe('the thread meter on the composer’s meter line', () => {
   it.effect('reads turns and steps, then tokens, cache hit and cost, as dshfiles’ two pills', () =>
@@ -55,7 +55,7 @@ describe('the thread meter on the composer’s meter line', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(ThreadMeterNoDeps, {})
       s.subscription(told, loaded())
-      s.childEmit(Popover, 'meter-stats', PopoverEvents.RequestedOpen({ triggerId: 'meter-stats-t1', reason: 'trigger-press' }))
+      s.childEmit(Popover, 'meter-stats', PopoverEvents.RequestedOpen({ triggerId: 'meter-stats-t1-p1', reason: 'trigger-press' }))
       s.expect(Locator.attr('data-meter', 'stats')).toHaveAttribute('aria-expanded', 'true')
       s.expectHas(LoadTiming.make()).resolve(
         LoadTiming,
@@ -80,7 +80,7 @@ describe('the thread meter on the composer’s meter line', () => {
       s.subscription(told, loaded({ cacheWriteTokens: 0, cacheHit: 0, costMicros: 0 }))
       // A zero cache hit and no cost leave the pill; the popover still lists the cache hit.
       s.expect(Locator.attr('data-meter', 'tokens')).toHaveText('3005M tok')
-      s.childEmit(Popover, 'meter-tokens', PopoverEvents.RequestedOpen({ triggerId: 'meter-tokens-t1', reason: 'trigger-press' }))
+      s.childEmit(Popover, 'meter-tokens', PopoverEvents.RequestedOpen({ triggerId: 'meter-tokens-t1-p1', reason: 'trigger-press' }))
       s.expect(Locator.attr('data-meter-rows', 'tokens')).toHaveText('Cache hit0.00%Uncached input10,902 tokCached input2,897,202,208 tokOutput3,879,465 tok')
     }),
   )
@@ -88,7 +88,7 @@ describe('the thread meter on the composer’s meter line', () => {
   it.effect('draws no pill before a step ran, or when the totals could not be read', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(ThreadMeterNoDeps, {})
-      s.subscription(told, ThreadMeterMessage.Loaded({ thread: 't1', usage: null }))
+      s.subscription(told, ThreadMeterMessage.Loaded({ thread: 't1', panel: 'p1', usage: null }))
       s.expect(Locator.attr('data-meter', 'stats')).toBeAbsent()
       const fresh = yield* HtmlScene.make(ThreadMeterNoDeps, {})
       fresh.subscription(told, loaded({ turns: 0, steps: 0, tokens: 0, uncachedInputTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 0 }))
@@ -103,10 +103,10 @@ describe('the thread meter on the composer’s meter line', () => {
         { seq: 1, title: 'first ask', preview: 'first answer', kind: 'Asked a question' },
         { seq: 9, title: 'User message', preview: 'the reply that named it', kind: 'Edited files' },
       ]
-      turnList.publish({ thread: 't2', turns })
+      turnList.publish({ panel: 't2', thread: 't2', turns })
       const s = yield* HtmlScene.make(ThreadMeterNoDeps, {})
-      s.subscription(told, ThreadMeterMessage.Loaded({ thread: 't2', usage }))
-      s.childEmit(Popover, 'meter-stats', PopoverEvents.RequestedOpen({ triggerId: 'meter-stats-t2', reason: 'trigger-press' }))
+      s.subscription(told, ThreadMeterMessage.Loaded({ thread: 't2', panel: 'p1', usage }))
+      s.childEmit(Popover, 'meter-stats', PopoverEvents.RequestedOpen({ triggerId: 'meter-stats-t2-p1', reason: 'trigger-press' }))
       // The rail's list is read when Thread statistics opens, as the timing is.
       s.expectHas(LoadTiming.make()).resolve(
         LoadTiming,
@@ -117,12 +117,12 @@ describe('the thread meter on the composer’s meter line', () => {
       s.expect(Locator.attr('data-meter-turn')).toHaveCount(2)
       s.expect(Locator.attr('data-meter-turn', '9')).toHaveText('Edited filesthe reply that named it')
       s.expect(Locator.attr('data-meter-turn', '1')).toHaveText('Asked a questionfirst ask')
-      s.childEmit(Combobox, 'meter-jump:t2', ComboboxEvents.RequestedInputValue({ inputValue: 'first', reason: 'input-change' }))
+      s.childEmit(Combobox, 'meter-jump:t2-p1', ComboboxEvents.RequestedInputValue({ inputValue: 'first', reason: 'input-change' }))
         .expect(Locator.attr('data-meter-turn'))
         .toHaveCount(1)
         .expect(Locator.attr('data-meter-turn', '1'))
         .toExist()
-      s.childEmit(Combobox, 'meter-jump:t2', ComboboxEvents.RequestedInputValue({ inputValue: 'nothing like it', reason: 'input-change' }))
+      s.childEmit(Combobox, 'meter-jump:t2-p1', ComboboxEvents.RequestedInputValue({ inputValue: 'nothing like it', reason: 'input-change' }))
         .expect(Locator.attr('data-meter-turn'))
         .toBeAbsent()
         .expect(Locator.attr('data-meter-jump-empty'))
@@ -136,17 +136,17 @@ describe('the thread meter on the composer’s meter line', () => {
         { seq: 1, title: 'first ask', preview: 'first answer', kind: 'Answered' },
         { seq: 9, title: 'second ask', preview: '', kind: 'Ran commands' },
       ]
-      turnList.publish({ thread: 't3', turns })
+      turnList.publish({ panel: 't3', thread: 't3', turns })
       const s = yield* HtmlScene.make(ThreadMeterNoDeps, {})
-      s.subscription(told, ThreadMeterMessage.Loaded({ thread: 't3', usage }))
-      s.childEmit(Popover, 'meter-stats', PopoverEvents.RequestedOpen({ triggerId: 'meter-stats-t3', reason: 'trigger-press' }))
+      s.subscription(told, ThreadMeterMessage.Loaded({ thread: 't3', panel: 'p1', usage }))
+      s.childEmit(Popover, 'meter-stats', PopoverEvents.RequestedOpen({ triggerId: 'meter-stats-t3-p1', reason: 'trigger-press' }))
         .resolve(
           LoadTiming,
           ThreadMeterMessage.TimingLoaded({ timing: { llmMs: 1_200, toolMs: null, turnMs: null, activeMs: null, ttftMs: 400, tokensPerSecond: 40 } }),
         )
         .resolve(LoadTurns, ThreadMeterMessage.TurnsRead({ turns }))
         // Pressing the row is the combobox's own pick (the kit's tests cover the press itself).
-        .childEmit(Combobox, 'meter-jump:t3', ComboboxEvents.Picked({ value: '9', reason: 'item-press' }))
+        .childEmit(Combobox, 'meter-jump:t3-p1', ComboboxEvents.Picked({ value: '9', reason: 'item-press' }))
         // ^n7bjmp11: a turn whose row is not on the page did nothing. The page's command reads the messages around it first.
         .emitted(IslandEvents.RunCommand({ command: 'timeline.message.reveal', input: { seq: 9 } }))
         .expect(Locator.attr('data-meter', 'stats'))

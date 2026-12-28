@@ -1,9 +1,13 @@
 import type { Command } from '@effect/ui'
 import { assert, describe, it } from '@effect/vitest'
+import { Effect } from 'effect'
 import type { Message as ThreadMessage } from '@notrecode/threads/contracts'
 import { timelinePage } from '@notrecode/threads/timeline'
 import { openThread, ThreadViewMessage, type ThreadViewModel, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 import { MessageWindow, windowLimit } from '../src/ui/message-window.ts'
+
+// The find bar's code loads the way the bar's first open loads it, before any Find message is sent to `update`.
+await Effect.runPromise(ThreadViewPart.loadFind)
 
 /**
  * The budget of a thread tab (`verification/bench/tab-memory`): however far a reader scrolls, the tab holds at most
@@ -241,6 +245,80 @@ describe('the pages a thread tab holds', () => {
     assert.strictEqual(sent.model.ownSend?.after, 1_000, 'and is told apart from every message before it')
   })
 
+  /** The newest page, read before a message that is told of first: its own page is read next (`ReceivedTail`, then `ShowedLater`). */
+  const readTooEarly = (press: ThreadViewMessage) => {
+    const reader = new Reader(1_000)
+    reader.toTop()
+    const update = (model: ThreadViewModel, sent: ThreadViewMessage) => ThreadViewPart.update(model, sent)
+    const pressed = update({ ...reader.model, draft: 'And the tests?' }, press)
+    assert.include(names(pressed.commands), 'LoadTail')
+    const told = update(pressed.model, delta(1_001))
+    const tail = update(told.model, ThreadViewMessage.ReceivedTail({ threadId: 't1', opened: told.model.opened, messages: range(921, 1_000), next: 921 }))
+    assert.strictEqual(tail.model.later, 1_000, 'the page ends before the message')
+    assert.include(names(tail.commands), 'LandOnNewest')
+    const landed = update(tail.model, ThreadViewMessage.LandedOnNewest())
+    return update(landed.model, ThreadViewMessage.ShowedLater()).model
+  }
+  const nextRead = (model: ThreadViewModel, to: number) =>
+    ThreadViewPart.update(
+      model,
+      ThreadViewMessage.ReceivedLater({
+        threadId: 't1',
+        opened: model.opened,
+        cursor: model.later ?? 0,
+        messages: range((model.later ?? 0) + 1, to),
+        next: null,
+      }),
+    )
+
+  it.each([
+    ['a sent message', ThreadViewMessage.Submitted({})],
+    ['the newest message from the button', ThreadViewMessage.ReturnedToNewest()],
+  ])('reach %s when the newest page was read before it arrived', (_, press) => {
+    const joined = nextRead(readTooEarly(press), 1_001)
+    assert.strictEqual(seqs(joined.model).at(-1), 1_001)
+    assert.isNull(joined.model.later)
+    assert.include(names(joined.commands), 'LandOnNewest')
+    const more = ThreadViewPart.update(joined.model, delta(1_002))
+    assert.notInclude(names(more.commands), 'LandOnNewest', 'and only until it is reached')
+  })
+
+  it('go on to the newest message while more arrive than each page brings', () => {
+    const told = ThreadViewPart.update(readTooEarly(ThreadViewMessage.ReturnedToNewest()), delta(1_002)).model
+    const first = nextRead(told, 1_001)
+    assert.strictEqual(first.model.later, 1_001)
+    assert.include(names(first.commands), 'LandOnNewest')
+    const last = nextRead(first.model, 1_002)
+    assert.isNull(last.model.later)
+    assert.include(names(last.commands), 'LandOnNewest')
+  })
+
+  it('leave a reader alone who scrolled away, or jumped, before the newest message was read', () => {
+    const waiting = readTooEarly(ThreadViewMessage.Submitted({}))
+    const away = ThreadViewPart.update(waiting, ThreadViewMessage.LeftLater()).model
+    const jumped = ThreadViewPart.update(waiting, ThreadViewMessage.RevealedMessage({ messageId: 'm950', root: 'thread-scroll' })).model
+    for (const model of [away, jumped]) {
+      const joined = nextRead(model, 1_001)
+      assert.isNull(joined.model.later)
+      assert.notInclude(names(joined.commands), 'LandOnNewest')
+    }
+  })
+
+  it('never go to a message sent with `stay` as its page is read', () => {
+    const reader = new Reader(1_000)
+    reader.toTop()
+    const sent = ThreadViewPart.update({ ...reader.model, afterSend: 'stay', draft: 'And the tests?' }, ThreadViewMessage.Submitted({}))
+    reader.model = sent.model
+    reader.total = 1_001
+    const run = reader.send(delta(1_001))
+    while (reader.model.later !== null) {
+      reader.at = reader.model.later
+      run.push(...reader.send(ThreadViewMessage.ShowedLater()))
+    }
+    assert.strictEqual(seqs(reader.model).at(-1), 1_001)
+    assert.notInclude(run, 'LandOnNewest')
+  })
+
   it('stay on the line being read after a send when `web.afterSend` says so, near the newest message or far from it', () => {
     const far = new Reader(1_000)
     far.toTop()
@@ -253,11 +331,11 @@ describe('the pages a thread tab holds', () => {
     }
   })
 
-  it('go to a message sent a little above the newest one, and stay put when the reader is already there', () => {
-    const sentFrom = (following: boolean) =>
-      names(ThreadViewPart.update({ ...new Reader(1_000).model, following, draft: 'And the tests?' }, ThreadViewMessage.Submitted({})).commands)
-    assert.include(sentFrom(false), 'LandOnNewest')
-    assert.notInclude(sentFrom(true), 'LandOnNewest')
+  it('go to a message sent a little above the newest one, also before the page heard that the reader left it', () => {
+    for (const following of [false, true]) {
+      const sent = ThreadViewPart.update({ ...new Reader(1_000).model, following, draft: 'And the tests?' }, ThreadViewMessage.Submitted({}))
+      assert.include(names(sent.commands), 'LandOnNewest', `following: ${following}`)
+    }
   })
 
   it('reach a linked message below the window, and one above it', () => {
@@ -272,10 +350,15 @@ describe('the pages a thread tab holds', () => {
     }
   })
 
-  it('are all read while Find is open, and let go once it closes', () => {
+  it('stay the ones on screen while Find searches, which reads no page of the thread', () => {
     const reader = new Reader(1_000)
-    reader.send(ThreadViewMessage.FindOpened({}))
-    assert.lengthOf(reader.model.messages, 1_000, 'Find matches over the whole thread')
+    const run = [...reader.send(ThreadViewMessage.FindOpened({})), ...reader.send(ThreadViewMessage.FindTyped({ value: 'nowhere' }))]
+    assert.deepStrictEqual(
+      run.filter(name => name.startsWith('Load')),
+      [],
+      'the server is asked for the matches, never for the messages',
+    )
+    assert.isAtMost(reader.model.messages.length, windowLimit)
     reader.send(ThreadViewMessage.FindClosed())
     assert.isAtMost(reader.model.messages.length, windowLimit)
   })

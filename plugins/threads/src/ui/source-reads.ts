@@ -9,6 +9,7 @@ import { Record, Schema } from 'effect'
 interface Placeholders {
   readonly query: string
   readonly threadId: string
+  readonly project?: string | undefined
   readonly limit: number
   readonly targets?: ReadonlyArray<string>
 }
@@ -16,6 +17,7 @@ interface Placeholders {
 /** An `input` with `{query}` and `{threadId}` filled in its strings, `{limit}` and `{targets}` as the whole value. */
 const inputOf = (template: Record.ReadonlyRecord<string, Schema.Json>, values: Placeholders): Record.ReadonlyRecord<string, Schema.Json> =>
   Record.map(template, (value): Schema.Json => {
+    if (value === '{project}') return values.project ?? ''
     if (value === '{limit}') return values.limit
     if (value === '{targets}') return [...(values.targets ?? [])]
     return typeof value === 'string' ? value.replaceAll('{query}', values.query).replaceAll('{threadId}', values.threadId) : value

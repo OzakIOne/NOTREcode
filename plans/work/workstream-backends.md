@@ -212,3 +212,13 @@ per request, and whether an object's 30 seconds of processor time hold on the fr
     stable ids, and a tracker edit is the engine's proposal. The engine is not on main yet: B4 waits for its storage
     slice, B6 for its proposal slice and dry-run pass, B8 for its pass as a run kind, as the table says. Until those land
     B4, B6 and B8 are blocked, not redesigned.
+
+## Open work from the December 7 list
+
+- [ ] **NOT STARTED** The asks captured before a thread was recorded are linked to the thread they were written in, without looking started (mail 71a2ae41). A link moves an ask to In progress (`askStage`) and stamps it as `Work-Item:` on that thread's commits (`work-stamp.ts`). Proposed: a link says whether the ask was written there or is worked on there, and only the second does both; starts with the lead's choice ^k7askfrm
+- [ ] Old asks get their subject in the title, by hand and only where the entry before surely names it (asks `qa85njzd`); the owner's words stay as written and each change can be undone. Waits so that all titles are made one way; starts once `l-ask-subjects` is landed and live. ^as7kttea
+- [ ] A thread can undo a wrong capture it made itself, as long as nobody has touched those asks since; today only a person can close them, so eight false asks wait for the owner (ask `rf8h94p3`; the orchestrator asked for this line on 2026-12-26). Recorded, not started; starts when the orchestrator says so. ^as7kvndw
+
+### Earlier decisions
+
+- OW12. Workstream follow-ups: plugin named `workstream`, schema-checked markdown, derived changelog, context-column cards, landing queue consumer — owner 2026-12-07 00:00 (queue D), VISION 8.9–8.10 (the hierarchy and recap), `DECIDED` (owner)

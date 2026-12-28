@@ -63,7 +63,4 @@ Tool kinds map from the operation id: `fs.read`/`fs.list`/`fs.glob` → `read`, 
 
 ## Tests
 
-`plugins/acp/test` runs in-process with no model and no process: `json-rpc.test.ts` drives the peer over queue-backed
-stdio (ids, unknown method, garbage line, response matching, a slow request not blocking a cancel, handler defects), and
-`agent.test.ts` drives the real `serveStdio` through `Stdio.layerTest` over a `:memory:` kernel (`initialize`,
-`session/new` plus the foreign-cwd refusal, `session/load` replay order, `session/list`).
+`pnpm exec vitest run plugins/acp/test`

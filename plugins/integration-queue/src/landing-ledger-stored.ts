@@ -46,10 +46,15 @@ export const makeStoredLandingLedger = Effect.fnUntraced(function* (input: {
   )
   const latest = Effect.map(rows, LedgerFormat.latest)
   const withdrawn = mirror.importNow.pipe(Effect.andThen(mirror.rows), Effect.map(LedgerFormat.withdrawals))
+  const withdrawalFor = (seq: number) =>
+    mirror.importNow.pipe(
+      Effect.andThen(mirror.notesFor(seq)),
+      Effect.map(notes => LedgerFormat.withdrawals(notes).get(seq)),
+    )
   const clearRefused = (branch: string) => fs.remove(RefusedNote.file({ path, directory: input.directory, branch })).pipe(Effect.ignore)
 
   const append = Effect.fn('landing ledger stored append')(function* (seq: number, branch: string, asked: LedgerRow['state'], said: string) {
-    const { state, detail } = LedgerFormat.settled({ state: asked, detail: said, withdrawal: (yield* withdrawn).get(seq) })
+    const { state, detail } = LedgerFormat.settled({ state: asked, detail: said, withdrawal: yield* withdrawalFor(seq) })
     const at = LedgerFormat.time(yield* Clock.currentTimeMillis)
     const written = yield* mirror.write({ seq, at, branch, state, detail })
     // A branch that is queued again or pushed has no sticky refusal to read (F7): its note goes with the state.
@@ -88,7 +93,7 @@ export const makeStoredLandingLedger = Effect.fnUntraced(function* (input: {
         if (Option.isNone(found)) return { _tag: 'NotQueued', key } satisfies CancelResult
         if (found.value.state === 'running') {
           const { seq, branch } = found.value
-          if ((yield* withdrawn).get(seq)?.word !== word) yield* note({ seq, branch, detail: LedgerFormat.withdrawal({ by, word }) })
+          if ((yield* withdrawalFor(seq))?.word !== word) yield* note({ seq, branch, detail: LedgerFormat.withdrawal({ by, word }) })
           // Its gate may have ended between the read and the note: a line queued again by then is a queued one.
           const now = Array.findFirst(yield* latest, row => row.seq === seq && (row.state === 'queued' || row.state === 'held'))
           if (Option.isNone(now)) return { _tag: 'Withdrawn', row: found.value, word } satisfies CancelResult
@@ -110,7 +115,15 @@ export const makeStoredLandingLedger = Effect.fnUntraced(function* (input: {
 
   // The export grows in the transaction that writes the row, so its size says when to read the table again
   // (a read between that write and its commit, a few milliseconds, waits for the poll).
-  const wait = LedgerWait.of({ fs, file: files.file, latest })
+  const wait: LandingLedger<LandingQueueUnavailable>['wait'] = (seq, options) =>
+    LedgerWait.of({
+      fs,
+      file: files.file,
+      latest: mirror.importNow.pipe(
+        Effect.andThen(mirror.latestFor(seq)),
+        Effect.map(found => found.flatMap(asRow)),
+      ),
+    })(seq, options)
 
   return {
     file: files.file,

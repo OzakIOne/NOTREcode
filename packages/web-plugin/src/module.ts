@@ -25,7 +25,7 @@ export interface PluginModuleEffectUi {
    */
   readonly params: typeof IslandParams
   /**
-   * The page's focused thread (`''` for none): `current()` now, `switches(toMessage)` each later one as a message for a
+   * The page's focused thread (`''` for none): `current()` now, `changes` starts with the current value at
    * subscription. A status bar item follows it instead of a slot input, so a thread switch keeps the item mounted.
    */
   readonly focusedThread: typeof focusedThread

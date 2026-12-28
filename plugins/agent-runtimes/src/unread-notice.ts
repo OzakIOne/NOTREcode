@@ -1,3 +1,4 @@
+import { AskedAddress } from '@notrecode/runtime-contracts/asked-address'
 import { BackgroundCommands } from '@notrecode/agent-loop/background-commands'
 import { turnRunKind } from '@notrecode/agent-loop/contracts'
 import { externalTurnKind, unreadNoticeKind } from '@notrecode/agent-runtime-contracts/ids'
@@ -64,7 +65,10 @@ export class UnreadNotice {
           { _tag: 'Extension', kind: unreadNoticeKind, data: { model: input.model } },
         ],
       })
-      .pipe(withInvocation({ participant: { id: `agent:${input.agent}`, kind: 'agent', onBehalfOf: user }, scope: { thread }, correlationId: key }))
+      .pipe(
+        AskedAddress.ownRow(messagesSend.id, thread),
+        withInvocation({ participant: { id: `agent:${input.agent}`, kind: 'agent', onBehalfOf: user }, scope: { thread }, correlationId: key }),
+      )
     yield* Effect.logWarning('input a turn never read waits for a person: its thread is set to a model of another runtime', {
       threadId: thread,
       agent: input.agent,
@@ -93,7 +97,10 @@ export class UnreadNotice {
           { _tag: 'Extension', kind: unreadNoticeKind, data: { reason: 'cli-too-old' } },
         ],
       })
-      .pipe(withInvocation({ participant: { id: `agent:${input.agent}`, kind: 'agent', onBehalfOf: participant }, scope: { thread }, correlationId: key }))
+      .pipe(
+        AskedAddress.ownRow(messagesSend.id, thread),
+        withInvocation({ participant: { id: `agent:${input.agent}`, kind: 'agent', onBehalfOf: participant }, scope: { thread }, correlationId: key }),
+      )
     yield* Effect.logWarning('a message waits behind a command: the installed CLI is too old to move one to the background', {
       threadId: thread,
       agent: input.agent,
@@ -118,6 +125,9 @@ export class UnreadNotice {
         thread,
         parts: [BackgroundCommands.endedPart(input.ended), { _tag: 'Extension', kind: unreadNoticeKind, data: { reason: 'force-stop-ended' } }],
       })
-      .pipe(withInvocation({ participant: { id: `agent:${input.agent}`, kind: 'agent', onBehalfOf: participant }, scope: { thread }, correlationId: key }))
+      .pipe(
+        AskedAddress.ownRow(messagesSend.id, thread),
+        withInvocation({ participant: { id: `agent:${input.agent}`, kind: 'agent', onBehalfOf: participant }, scope: { thread }, correlationId: key }),
+      )
   })
 }

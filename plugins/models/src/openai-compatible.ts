@@ -49,6 +49,7 @@ const ModelList = Schema.Struct({
   data: Schema.Array(
     Schema.Struct({
       id: Schema.String,
+      description: Schema.optionalKey(Schema.NullOr(Schema.String)),
       type: Schema.optionalKey(Schema.String),
       modalities: Schema.optionalKey(Schema.Struct({ input: Schema.optionalKey(Schema.Array(Schema.String)) })),
     }),
@@ -61,7 +62,11 @@ const chatModels = (list: typeof ModelList.Type): ReadonlyArray<CatalogEntry> =>
     .filter(model => model.type === undefined || model.type === 'chat')
     .map(model => {
       const inputs = model.modalities?.input
-      return inputs === undefined ? { name: model.id } : { name: model.id, vision: inputs.some(input => input.startsWith('image')) }
+      return {
+        name: model.id,
+        description: model.description?.trim() || undefined,
+        ...(inputs === undefined ? {} : { vision: inputs.some(input => input.startsWith('image')) }),
+      }
     })
 
 /** Unknown request properties pass through to the chat-completions body. */

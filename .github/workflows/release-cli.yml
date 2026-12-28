@@ -146,10 +146,13 @@ jobs:
             apps/cli/dist/SHA256SUMS
             apps/cli/dist/SHA256SUMS.sig
           )
+          notes="docs/releases/$TAG.md"
+          test -s "$notes"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${assets[@]}" --clobber
+            gh release edit "$TAG" --notes-file "$notes"
           else
-            gh release create "$TAG" "${assets[@]}" --title "$TAG" --generate-notes --verify-tag
+            gh release create "$TAG" "${assets[@]}" --title "$TAG" --notes-file "$notes" --verify-tag
           fi
           gh release view "$TAG" --json tagName,url,assets --jq '.tagName, .url, (.assets[].name)'
 

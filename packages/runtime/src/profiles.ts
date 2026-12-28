@@ -155,6 +155,8 @@ export interface ProfileOptions {
    * operation's plan needs. Omitted: every enabled built-in.
    */
   readonly onlyBuiltins?: ReadonlyArray<string>
+  /** A local query can inspect the installation even with an unrecognized plugin switch. */
+  readonly readOnly?: boolean
   /** A capability-scoped one-shot query leaves stranded runs for a complete generation. Defaults to true. */
   readonly recoverRuns?: boolean
   /** How long each core read may take while a built-in switched on live is on probation. Default fifteen seconds. */
@@ -439,7 +441,10 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
           : undefined
       const only = scoped === undefined ? options.onlyBuiltins : scoped.only
       const narrowing = load === 'off' && only !== undefined ? { only } : {}
-      const builtins = yield* BootTrace.phase('plugin resolution', resolveBuiltins({ builtins: catalog, config, profile, ...narrowing }))
+      const builtins = yield* BootTrace.phase(
+        'plugin resolution',
+        resolveBuiltins({ builtins: catalog, config, profile, ...narrowing, readOnly: options.readOnly === true }),
+      )
       // What the enabled entries serve to clients beyond `server.expose` (`BuiltinPlugin.exposes`: fleet's worker calls).
       const exposedBy = (ids: ReadonlyArray<string>) => {
         const enabled = new Set(ids)
@@ -572,6 +577,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       const hotGate = hotOn ? yield* makeHotGate : null
       const pluginControl: PluginControlShape = {
         catalog,
+        running: currentConfig,
         home: paths.home,
         project: paths.project,
         files: {
@@ -706,6 +712,7 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
           PersonSettings.guarded({
             store,
             catalog,
+            running: currentConfig,
             project: paths.project,
             requested: Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_PROFILE'))),
           }),

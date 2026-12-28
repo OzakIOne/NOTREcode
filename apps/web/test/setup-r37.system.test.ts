@@ -20,7 +20,7 @@ describe('owner round 37: setup, themes, receipt and picker', () => {
       'theme cards draw each theme’s picture, Explain this repo answers with a receipt, Finish later resumes, the picker groups by account',
       () =>
         Effect.gen(function* () {
-          const { paths, open, openAt, pageErrors } = yield* openSession(
+          const { paths, open, openAt, pageErrors, invoke } = yield* openSession(
             JSON.stringify([{ text: ['A small CLI that greets people, laid out as src/ and test/.'] }]),
             {
               env: { NOTRECODE_WEB_SETTINGS_OPENS_IN: 'tab' },
@@ -78,6 +78,10 @@ describe('owner round 37: setup, themes, receipt and picker', () => {
             yield* Effect.promise(() => picker.close())
           }
 
+          // A new user has not chosen approvals: the dev fixture's config answers approvals.mode, which would make the
+          // approvals step read done and a saved place there move on to the first screen still to do. Unset it as the
+          // first-run tests do (`clearApprovalsChoice`), on the running server so the next page reads it.
+          yield* invoke('config.unset', { key: 'approvals.mode' })
           // Finish later keeps the place: the next visit to ?setup opens it again.
           const later = yield* openAt(desktop, '/?setup=harness%2Fapprovals')
           yield* seeAttached(later, '#setup-leave')

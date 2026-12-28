@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { allowPeerOperations, type PeerError, type PeerOperation, peersAsk } from '@notrecode/federation/contracts'
 import { type InvokeError, OperationFailed } from '@notrecode/kernel/errors'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
@@ -121,7 +122,7 @@ export const TeamRequests = {
     ),
   /** Answers one request: `allow` makes the asker a member of the organization that carries the team. */
   decide: (options: { readonly kernel: KernelShape; readonly request: string; readonly allow: boolean }) =>
-    options.kernel.invokeEncoded('members.decide', { request: options.request, allow: options.allow, confirm: true }).pipe(
+    Participants.asPartOf('team')(options.kernel.invokeEncoded('members.decide', { request: options.request, allow: options.allow, confirm: true })).pipe(
       Effect.mapError(error => asTeamFailure('members.decide', error)),
       Effect.flatMap(answer => decode(answered, answer, 'members.decide')),
     ),

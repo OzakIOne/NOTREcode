@@ -64,6 +64,7 @@ export class RefusalAdvice {
    */
   static ask(kernel: KernelShape, evidence: RefusalEvidence): Effect.Effect<Option.Option<RefusalAdviceVerdict>> {
     return DecisionAdvice.ask(kernel, {
+      caller: 'integration-queue/refusal',
       question: RefusalAdvice.question,
       criteria: RefusalAdvice.criteria,
       evidence: RefusalAdvice.evidence(evidence),

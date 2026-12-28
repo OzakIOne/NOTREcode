@@ -1,10 +1,12 @@
 import { contribute } from '@notrecode/kernel/contribution'
 import { CallerGrant, CallerOwner, CurrentInvocation, type Participant } from '@notrecode/kernel/invocation'
+import { Kernel } from '@notrecode/kernel/kernel-service'
 import { Clock, Config, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { Base64 } from 'effect/encoding'
 import { SqlClient } from 'effect/sql'
 import type { Migration } from '@notrecode/storage'
 import { ThreadProjectUnavailable, ThreadsStorageFailure } from './contracts.ts'
+import { threadsReadable } from './facts-contracts.ts'
 import {
   type BrowsedFolder,
   type KnownProject,
@@ -57,8 +59,10 @@ const ProjectRow = Schema.Struct({
   image: Schema.NullOr(Schema.String),
 })
 const UsageRow = Schema.Struct({ path: Schema.String, last_used: Schema.Number, open: Schema.Number })
+const ThreadRow = Schema.Struct({ id: Schema.String, path: Schema.String, updated_at: Schema.Number, archived_at: Schema.NullOr(Schema.Number) })
 const decodeProjectRows = Schema.decodeUnknownEffect(Schema.Array(ProjectRow))
 const decodeUsageRows = Schema.decodeUnknownEffect(Schema.Array(UsageRow))
+const decodeThreadRows = Schema.decodeUnknownEffect(Schema.Array(ThreadRow))
 
 const storageFailure = (cause: { readonly message: string }) =>
   new ThreadsStorageFailure({ message: cause.message, hint: 'Check the server can write its database, then retry.' })
@@ -69,12 +73,38 @@ const nameOf = (path: string): string =>
     .filter(segment => segment !== '')
     .at(-1) ?? path
 
+/** How every project folder is used, over all stored threads. */
+const usageOfAll = (sql: SqlClient.SqlClient) =>
+  sql`SELECT project AS path, max(updated_at) AS last_used, sum(CASE WHEN archived_at IS NULL THEN 1 ELSE 0 END) AS open
+    FROM threads WHERE project LIKE '/%' AND temporary = 0 GROUP BY project`.pipe(Effect.flatMap(decodeUsageRows))
+
+/** The same over the threads the caller reads. */
+const usageOfReadable = Effect.fn('projects usage')(function* (sql: SqlClient.SqlClient) {
+  // whole-table-read: which threads a caller reads is `threads.readable`'s answer in the members plugin, so every thread of a folder is read here and the counts per folder follow from them.
+  const threads = yield* sql`SELECT id, project AS path, updated_at, archived_at FROM threads WHERE project LIKE '/%' AND temporary = 0`.pipe(
+    Effect.flatMap(decodeThreadRows),
+  )
+  if (threads.length === 0) return []
+  const answer = yield* (yield* Kernel).invoke(threadsReadable, { threads: threads.map(({ id }) => id) })
+  const read = new Set(answer.threads)
+  const used = new Map<string, typeof UsageRow.Type>()
+  for (const { id, path, updated_at, archived_at } of threads) {
+    if (!read.has(id)) continue
+    const before = used.get(path)
+    used.set(path, { path, last_used: Math.max(before?.last_used ?? 0, updated_at), open: (before?.open ?? 0) + (archived_at === null ? 1 : 0) })
+  }
+
+  return [...used.values()]
+})
+
 /** Every known project, newest use first: the added ones and the folders threads name, minus the removed ones. */
-const listProjects = (sql: SqlClient.SqlClient) =>
+const listProjects = <E extends { readonly message: string }, R>(
+  sql: SqlClient.SqlClient,
+  usageOf: (sql: SqlClient.SqlClient) => Effect.Effect<ReadonlyArray<typeof UsageRow.Type>, E, R>,
+) =>
   Effect.gen(function* () {
     const rows = yield* sql`SELECT path, added_at, removed_at, position, image FROM projects`.pipe(Effect.flatMap(decodeProjectRows))
-    const usage = yield* sql`SELECT project AS path, max(updated_at) AS last_used, sum(CASE WHEN archived_at IS NULL THEN 1 ELSE 0 END) AS open
-      FROM threads WHERE project LIKE '/%' GROUP BY project`.pipe(Effect.flatMap(decodeUsageRows))
+    const usage = yield* usageOf(sql)
 
     const used = new Map(usage.map(row => [row.path, row]))
     const marked = new Map(rows.map(row => [row.path, row]))
@@ -168,7 +198,7 @@ const isInside = (files: Files, root: string, candidate: string) => {
 
 const refuseOutsideProjects = Effect.fn('projects refuse outside')(function* (context: ProjectsContext, files: Files, directory: string) {
   if (!(yield* remoteCaller(context.installation))) return
-  const known = yield* listProjects(context.sql)
+  const known = yield* listProjects(context.sql, usageOfAll)
   if (known.some(project => isInside(files, project.path, directory))) return
   const invocation = yield* CurrentInvocation
   return yield* new ProjectBrowseRefused({
@@ -274,7 +304,7 @@ const add = Effect.fn('projects add')(function* (context: ProjectsContext, typed
   const at = yield* Clock.currentTimeMillis
   yield* context.sql`INSERT INTO projects (path, added_at, removed_at) VALUES (${directory.named}, ${at}, NULL)
       ON CONFLICT (path) DO UPDATE SET added_at = ${at}, removed_at = NULL`.pipe(Effect.mapError(storageFailure))
-  const known = yield* listProjects(context.sql)
+  const known = yield* listProjects(context.sql, usageOfAll)
 
   const project = known.find(each => each.path === directory.named)
   return (
@@ -285,7 +315,7 @@ const add = Effect.fn('projects add')(function* (context: ProjectsContext, typed
 const remove = Effect.fn('projects remove')(function* (context: ProjectsContext, typed: string) {
   const files = yield* filesOf(context.localFolders)
   const path = Option.match(files, { onNone: () => typed.trim(), onSome: each => each.path.normalize(expand(each, typed.trim())) })
-  const known = yield* listProjects(context.sql)
+  const known = yield* listProjects(context.sql, usageOfAll)
   if (!known.some(project => project.path === path)) return { path, removed: false }
   const at = yield* Clock.currentTimeMillis
   yield* context.sql`INSERT INTO projects (path, added_at, removed_at) VALUES (${path}, NULL, ${at})
@@ -296,7 +326,7 @@ const remove = Effect.fn('projects remove')(function* (context: ProjectsContext,
 
 /** Writes the whole order at once: every known project gets its index, so a later move never ties with a gap. */
 const move = Effect.fn('projects move')(function* (context: ProjectsContext, path: string, before: string | undefined) {
-  const known = (yield* listProjects(context.sql)).toSorted(byPlacement)
+  const known = (yield* listProjects(context.sql, usageOfAll)).toSorted(byPlacement)
   const unknown = [path, ...(before === undefined ? [] : [before])].find(each => !known.some(project => project.path === each))
   if (unknown !== undefined)
     return yield* new ProjectUnavailable({
@@ -394,7 +424,7 @@ const detectedImage = Effect.fn('projects detected image')(function* (context: P
 
 /** `projects.list` with each project without a set picture given the one its folder holds, when detection is on. */
 const listWithImages = Effect.fn('projects list')(function* (context: ProjectsContext) {
-  const projects = yield* listProjects(context.sql)
+  const projects = yield* listProjects(context.sql, usageOfReadable)
   const files = context.detectImages ? yield* filesOf(context.localFolders) : Option.none<Files>()
   if (Option.isNone(files)) return projects
 
@@ -413,7 +443,7 @@ const listWithImages = Effect.fn('projects list')(function* (context: ProjectsCo
 
 /** `projects.list` for a caller that shows no picture: it reads the database alone, and no project folder. */
 const listWithoutImages = (context: ProjectsContext) =>
-  Effect.map(listProjects(context.sql), projects => projects.map(project => ({ ...project, image: null, imageSource: null })))
+  Effect.map(listProjects(context.sql, usageOfReadable), projects => projects.map(project => ({ ...project, image: null, imageSource: null })))
 
 /** Sets or clears a known project's picture, after `ProjectImage` checked it (an in-process call skips the input's decode). */
 const setImage = Effect.fn('projects set image')(function* (context: ProjectsContext, typed: string, image: string | null) {
@@ -426,7 +456,7 @@ const setImage = Effect.fn('projects set image')(function* (context: ProjectsCon
       message: problem,
       hint: 'Pick a PNG, JPEG, WebP or plain SVG of at most 256 KB (Change image… on the bubble, or `notre projects set-image <path> --image data:image/png;base64,…`).',
     })
-  if (!(yield* listProjects(context.sql)).some(project => project.path === path))
+  if (!(yield* listProjects(context.sql, usageOfAll)).some(project => project.path === path))
     return yield* new ProjectUnavailable({
       path,
       message: `${path} is not a known project`,
@@ -445,7 +475,7 @@ const setImage = Effect.fn('projects set image')(function* (context: ProjectsCon
 const detectedImageOf = Effect.fn('projects detected image query')(function* (context: ProjectsContext, typed: string) {
   const files = yield* filesOf(context.localFolders)
   const path = Option.match(files, { onNone: () => typed.trim(), onSome: each => each.path.normalize(expand(each, typed.trim())) })
-  if (!(yield* listProjects(context.sql)).some(project => project.path === path))
+  if (!(yield* listProjects(context.sql, usageOfAll)).some(project => project.path === path))
     return yield* new ProjectUnavailable({
       path,
       message: `${path} is not a known project`,

@@ -12,7 +12,8 @@ import { cutOffPartKind, type Message, MessagePart, messagesList, messagesSend, 
 import { MessagePages } from '@notrecode/threads/message-pages'
 import { Array, Cause, Clock, Duration, Effect, Exit, Option, Result, Schedule, Schema, Scope, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { agentRun, agentSteer, deliveryUncertain, turnRunKind } from './contracts.ts'
+import { agentRun, agentSteer, turnRunKind } from './contracts.ts'
+import { deliveryUncertain } from './delivery-uncertain.ts'
 import { postOnce } from './engine.ts'
 import { LastTurn, nextTurnOf } from './last-turn.ts'
 import { joinsTurn, turnClosedTo } from './own-turn.ts'
@@ -145,6 +146,12 @@ const migrations: ReadonlyArray<Migration> = [
     id: '010-posted-for',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => Effect.asVoid(sql`ALTER TABLE message_queue ADD COLUMN posted_for TEXT`)),
   },
+  {
+    id: '011-send-all-next',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(sql`ALTER TABLE message_queue ADD COLUMN grouped INTEGER NOT NULL DEFAULT 0`),
+    ),
+  },
 ]
 
 /** The prompt a turn's message read (its `agent.step` stamp): an answer covers the input up to it, not past it. */
@@ -211,6 +218,8 @@ interface Row {
   readonly attachments: string | null
   /** Who queued it, as JSON: the message is posted as them; null for a row queued before senders were kept. */
   readonly sender?: string | null
+  /** Membership belongs to a row, not a range that can grow when another message arrives. */
+  readonly grouped?: number
   /** The running turn that refused it on Send now; null otherwise. */
   readonly held_by?: string | null
   /** When a row refused for now tries again; null otherwise. */
@@ -229,7 +238,7 @@ interface Row {
 }
 
 const rowColumns =
-  'id, thread_id, text, created_at, state, error, attachments, sender, held_by, retry_at, sending_until, attempts, posted_seq, steers, steer_mode, posted_for'
+  'id, thread_id, text, created_at, state, error, attachments, sender, held_by, retry_at, sending_until, attempts, posted_seq, steers, steer_mode, posted_for, grouped'
 
 /** The person a queued message is posted as: their own drafts (annotations) join it, and the thread names them. */
 const decodeSender = Schema.decodeUnknownOption(Schema.fromJsonString(ParticipantSchema))
@@ -240,6 +249,9 @@ const decodeAttachments = Schema.decodeUnknownOption(Schema.fromJsonString(Schem
 const encodeAttachments = Schema.encodeSync(Schema.fromJsonString(Schema.Array(MessagePart)))
 const encodeParts = Schema.encodeSync(Schema.Array(Schema.toCodecJson(MessagePart)))
 const attachmentsOf = (row: Row): ReadonlyArray<MessagePart> => (row.attachments === null ? [] : Option.getOrElse(decodeAttachments(row.attachments), () => []))
+
+const partsOf = (row: Row, attachments = attachmentsOf(row)): ReadonlyArray<MessagePart> =>
+  row.text === '' ? attachments : [{ _tag: 'Text', text: row.text }, ...attachments]
 
 /** Who queued a row; undefined for one queued before senders were kept. */
 const senderOf = (row: Row) => (row.sender === null || row.sender === undefined ? undefined : Option.getOrUndefined(decodeSender(row.sender)))
@@ -279,6 +291,7 @@ const toMessage = (row: Row): QueuedMessage => ({
   attachments: attachmentsOf(row),
   state: isQueuedState(row.state) ? row.state : 'queued',
   error: row.error,
+  ...(row.grouped === 1 ? { grouped: true } : {}),
   heldBy: row.held_by ?? null,
   retryAt: row.retry_at ?? null,
   posted: row.posted_seq !== null && row.posted_seq !== undefined,
@@ -496,7 +509,7 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
    */
   const personFirst = (row: Row) =>
     automationOf(row) === undefined
-      ? Effect.asVoid(place(row.thread_id, row.id, others => others.findLastIndex(other => automationOf(other) === undefined) + 1))
+      ? Effect.asVoid(place(row.thread_id, row.id, others => others.findLastIndex(other => other.grouped === 1 || automationOf(other) === undefined) + 1))
       : Effect.void
 
   /** Notes that the queue's last post on `threadId` is `seq`: the next row waits until a turn answered it. */
@@ -599,7 +612,7 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
       const participant = senderOf(row) ?? invocation.participant
       const posted = withInvocation({ ...invocation, participant, correlationId: row.id })
       const attachments = attachmentsOf(row)
-      const parts: ReadonlyArray<MessagePart> = row.text === '' ? attachments : [{ _tag: 'Text', text: row.text }, ...attachments]
+      const parts = partsOf(row, attachments)
       const last = yield* LastTurn.of(row.thread_id)
       const steers = row.steers ?? undefined
       const closed =
@@ -898,7 +911,7 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
       : Effect.succeed(null)
 
   /** Whether a row may share a turn: automatic, text only, and not posted by an earlier try. */
-  const shares = (row: Row) => automationOf(row) !== undefined && row.attachments === null && !toMessage(row).posted
+  const shares = (row: Row) => row.grouped !== 1 && automationOf(row) !== undefined && row.attachments === null && !toMessage(row).posted
 
   /** Whether a row's words may be read by a turn that `starter` starts. */
   const mayJoin = (row: Row, starter: Participant | undefined) => {
@@ -914,6 +927,12 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
    * with the same words is dropped, so only the newest is read.
    */
   const stepFor = Effect.fnUntraced(function* (head: Row, gathered: number) {
+    if (head.grouped === 1 && !toMessage(head).posted) {
+      const [next] = yield* sql<Row>`SELECT ${columns} FROM message_queue WHERE thread_id = ${head.thread_id} AND state = 'queued' ORDER BY seq LIMIT 1`
+      if (next?.grouped !== 1 || !(yield* mayJoin(head, senderOf(next)))) return 'send' as const
+      const last = yield* LastTurn.of(head.thread_id)
+      return Option.isSome(last) && activeStates.includes(last.value.state) ? ('send' as const) : ('post' as const)
+    }
     if (combineChars === 0 || !shares(head)) return 'send' as const
     const now = yield* Clock.currentTimeMillis
     const behind = yield* sql<Row>`SELECT ${columns} FROM message_queue WHERE thread_id = ${head.thread_id} AND state = 'queued' ORDER BY seq`
@@ -937,8 +956,8 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
       const kernel = yield* Kernel
       const invocation = yield* CurrentInvocation
       const claimed: Claim = { until: row.sending_until ?? 0 }
-      yield* kernel.invoke(messagesSend, { thread: row.thread_id, parts: [{ _tag: 'Text', text: row.text }], once: row.id }).pipe(
-        withInvocation({ ...invocation, participant: automationOf(row) ?? invocation.participant, correlationId: row.id }),
+      yield* kernel.invoke(messagesSend, { thread: row.thread_id, parts: partsOf(row), once: row.id }).pipe(
+        withInvocation({ ...invocation, participant: senderOf(row) ?? invocation.participant, correlationId: row.id }),
         Effect.raceFirst(renewing(row, claimed)),
         Effect.tapError(error => refused(row, claimed, error)),
       )
@@ -1252,7 +1271,7 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
             })
           if (busy) {
             const [updated] =
-              yield* sql<Row>`UPDATE message_queue SET thread_id = ${toThreadId}, seq = (SELECT COALESCE(MAX(seq), 0) + 1 FROM message_queue), client_id = NULL, state = 'queued', error = NULL, held_by = NULL, steers = NULL, steer_mode = NULL, retry_at = NULL, sending_until = NULL, attempts = 0, posted_seq = NULL WHERE id = ${id} AND state != 'sending' RETURNING ${columns}`
+              yield* sql<Row>`UPDATE message_queue SET grouped = 0, thread_id = ${toThreadId}, seq = (SELECT COALESCE(MAX(seq), 0) + 1 FROM message_queue), client_id = NULL, state = 'queued', error = NULL, held_by = NULL, steers = NULL, steer_mode = NULL, retry_at = NULL, sending_until = NULL, attempts = 0, posted_seq = NULL WHERE id = ${id} AND state != 'sending' RETURNING ${columns}`
 
             if (updated !== undefined) yield* personFirst(updated)
 
@@ -1606,6 +1625,16 @@ export const queueContributions = Effect.fnUntraced(function* (settings: {
         strength: 'default',
         run: input =>
           Effect.suspend(() => {
+            // Mark the current rows in one statement. No text moves and later inserts default to separate turns.
+            if (input.mode !== undefined) {
+              const next = input.mode === 'next'
+              return sql`UPDATE message_queue SET grouped = ${next ? 1 : 0}
+                WHERE thread_id = ${input.threadId} AND state = 'queued' AND posted_seq IS NULL AND steers IS NULL
+                AND NOT EXISTS (SELECT 1 FROM message_queue WHERE thread_id = ${input.threadId} AND state = 'sending')
+                AND (${next ? 1 : 0} = 0 OR NOT EXISTS (SELECT 1 FROM message_queue WHERE thread_id = ${input.threadId} AND grouped = 1 AND state = 'queued'))`.pipe(
+                Effect.as({ sent: [], stopped: null }),
+              )
+            }
             if (sendingAll.has(input.threadId)) return Effect.succeed({ sent: [], stopped: null })
             sendingAll.add(input.threadId)
 

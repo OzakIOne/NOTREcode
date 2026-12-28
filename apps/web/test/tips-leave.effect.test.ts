@@ -53,6 +53,19 @@ describe('web: a tip whose control the pointer left', () => {
     }),
   )
 
+  it.effect('never opens on a touch screen, whatever pointer the event names', () =>
+    Effect.gen(function* () {
+      const { over, said } = yield* page
+      const asked = vi
+        .spyOn(globalThis, 'matchMedia')
+        .mockReturnValue(Object.defineProperty(globalThis.matchMedia('(hover: none)'), 'matches', { value: true }))
+      over('edit')
+      vi.advanceTimersByTime(pastTheWait)
+      assert.strictEqual(said(), '')
+      asked.mockRestore()
+    }),
+  )
+
   it.effect('never opens once the pointer is over something without a tip', () =>
     Effect.gen(function* () {
       const { over, said } = yield* page

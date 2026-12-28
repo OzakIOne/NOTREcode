@@ -2,7 +2,7 @@ Package {
     name: "helper"
     ffi: Ffi {
         symbols: [
-            "access", "accept", "bind", "clock_gettime", "close", "connect", "fcntl", "getpid", "getsockname", "kill", "link", "listen", "mkdir",
+            "access", "accept", "bind", "clock_gettime", "close", "connect", "fcntl", "fsync", "getpid", "getsockname", "kill", "link", "listen", "mkdir",
             "open", "pipe", "poll", "posix_spawn*", "pread", "read", "rename", "setsockopt", "sigpending", "signal", "sigprocmask", "socket",
             "unlink", "waitpid", "write",
         ]

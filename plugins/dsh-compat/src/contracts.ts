@@ -111,6 +111,7 @@ type ImportResult = typeof ImportResult.Type
 export const dshImport = defineOperation({
   id: 'dsh.import',
   kind: 'mutation',
+  asksAs: { does: 'installs a DSH plugin', unless: 'dryRun' },
   description:
     'Import one DSH/Cordis plugin package as a notrecode plugin: inspect it (dsh.inspect), write a generated plugin directory and install it with plugins.install, so it runs isolated with exactly `grant` (none by default) and its tools become operations on every channel. `profile` takes the settings from that DSH profile; `guard` lists other operations its tool guards also admit. Runs only when the user asked.',
   input: Schema.Struct({
@@ -143,6 +144,7 @@ export type SyncRow = typeof SyncRow.Type
 export const dshSync = defineOperation({
   id: 'dsh.sync',
   kind: 'mutation',
+  asksAs: { does: 'updates the imported DSH plugins', unless: 'dryRun' },
   description:
     'Re-import every imported DSH plugin from its upstream package (after a dshfiles rebuild or a DSH upgrade): reload each one whose build changed and report its version change and the operations it added or removed. `dryRun` only reports. Runs only when the user asked.',
   input: Schema.Struct({ dryRun: Schema.optionalKey(Schema.Boolean) }),

@@ -231,6 +231,7 @@ export const dropTargets = defineOperation({
 export const dropSend = defineOperation({
   id: 'drop.send',
   kind: 'mutation',
+  asksAs: 'sends a text, a file or a secret',
   exposure: ['default', 'guest'],
   description:
     'Send one text, file or sealed secret to one target: a paired device, a person in a thread the caller can queue on, or another installation. The recipient gets a notification and one inbox row; the payload never appears in either. Sending a secret needs the recipient’s key (`drop.keys.get`; a `secret:ALIAS` payload is sealed here and the value never leaves the server). An agent may send to the owner’s own devices and to thread participants, never a bare tailnet host, and a `secret:ALIAS` needs `approveSecret: true`. Runs only when the user asked.',

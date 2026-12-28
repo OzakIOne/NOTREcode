@@ -380,6 +380,8 @@ describe('delete-landed', () => {
         const local = path.join(root, 'local')
         yield* fs.makeDirectory(local)
         yield* jj(local, ['git', 'init'])
+        yield* jj(local, ['git', 'remote', 'add', 'origin', t.origin])
+        yield* jj(local, ['git', 'fetch', '--remote', 'origin', '--branch', 'main'])
         for (const bookmark of ['l-one', 'l-done']) yield* jj(local, ['bookmark', 'create', bookmark, '-r', '@'])
         const ledger = yield* ledgerOf(t, ['l-one\tqueued\tby=t', 'l-piece\trunning\tby=t', 'l-old\tpushed\tby=t'])
         const outcome = yield* run(['origin', 'l-one', 'l-done'], {
@@ -712,6 +714,7 @@ describe('delete-landed', () => {
             all.filter(name => name !== 'l-gone'),
           )
           assert.strictEqual((yield* git(seed, ['rev-parse', 'refs/heads/keep/l-gone'])).stdout.trim(), old)
+          assert.strictEqual((yield* git(local, ['rev-parse', 'refs/heads/keep/l-gone'])).stdout.trim(), old)
         }),
       ),
     // About 60 starts of jj, git and node: 4 to 10 s on a busy host.
@@ -752,6 +755,39 @@ describe('delete-landed', () => {
     // About 60 starts of jj, git and node: 4 to 10 s on a busy host.
     40_000,
   )
+
+  for (const event of ['pull request', 'refusal']) {
+    it.live(`a ${event} after the last listing protects the branch`, () =>
+      live(
+        Effect.gen(function* () {
+          const t = yield* replacedFixture
+          const { fs, path, seed, origin, local, line, jj, run, heads } = t
+          const old = yield* line({ from: 'main', branch: 'l-old', text: 'one' })
+          yield* line({ amend: 'l-old', branch: 'l-new', text: 'two' })
+          yield* jj(local, ['new', 'main@origin'])
+          const ledger = yield* ledgerOf(t, [])
+          const hook = path.join(seed, '.git', 'hooks', 'reference-transaction')
+          const action =
+            event === 'refusal'
+              ? `printf '1\\t2026-12-26 10:00:00\\tl-old\\trefused\\tby=t\\n' >> '${ledger}'`
+              : `GIT_DIR='${origin}' git update-ref refs/pull/8/head ${old}`
+          yield* fs.makeDirectory(path.dirname(hook), { recursive: true })
+          yield* fs.writeFileString(hook, `#!/bin/sh\n[ "$1" = committed ] && grep -q 'refs/heads/keep/l-old$' && ${action}\nexit 0\n`)
+          yield* fs.chmod(hook, 0o755)
+          yield* run(['origin'], {
+            env: {
+              DELETE_LANDED_LEDGER: ledger,
+              DELETE_LANDED_REPLACED: 'delete',
+              DELETE_LANDED_JJ_REPO: local,
+              DELETE_LANDED_REFUSED: '-',
+              DELETE_LANDED_SETTLED_SECONDS: '0',
+            },
+          })
+          assert.deepStrictEqual(yield* heads(), ['l-new', 'l-old', 'main'])
+        }),
+      ),
+    )
+  }
 
   it.live(
     'a refused line goes once the version that replaced it is in the queue',

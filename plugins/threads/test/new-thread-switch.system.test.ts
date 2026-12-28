@@ -40,7 +40,10 @@ const makeFolders = Effect.gen(function* () {
   yield* fs.makeDirectory(path.join(project, '.notrecode'), { recursive: true })
   yield* git(project, ['init', '-b', 'main'])
   yield* fs.writeFileString(path.join(project, 'README.md'), 'the app\n')
-  yield* fs.writeFileString(path.join(project, '.notrecode', 'workspace.json'), JSON.stringify({ setup: [`until [ -f '${gate}' ]; do sleep 0.05; done`] }))
+  yield* fs.writeFileString(
+    path.join(project, '.notrecode', 'workspace.json'),
+    JSON.stringify({ setup: [`until [ -f '${gate}' ] || [ ! -d '${parent}' ]; do sleep 0.05; done`] }),
+  )
   yield* git(project, ['add', '-A'])
   yield* git(project, ['commit', '--no-verify', '-m', 'docs: the readme'])
   yield* git(project, ['branch', 'release'])

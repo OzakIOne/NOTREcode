@@ -94,3 +94,35 @@ one page after the other. m1 / cachyos:
 
 The last row held 57 and 70 ms while every match was scored and sorted; now only the sets of words they hold are. The file was
 in memory: from a cold disk the search takes longer and ends after two seconds, saying from which message on it had read.
+
+## Any part of a word in one long thread (Find in thread)
+
+The find bar asks `messages.find` where the matches are. Before, the page read the whole thread to look for them itself.
+
+```sh
+node verification/bench/thread-search/find.ts
+```
+
+2026-12-28, one made-up thread of 100,000 messages in memory, 40,000 of them with text (21 MB), on emi (12 cores, in use by others), three runs per
+question. Before: 1,250 calls, 75.5 MB and 2.8 s in the server alone, whatever the word. After:
+
+| query, in messages                   | first answer, ms | bytes  | whole thread, ms | calls | held at most, ms |
+| ------------------------------------ | ---------------- | ------ | ---------------- | ----- | ---------------- |
+| `ba` (stops at 500 matches)          | 3                | 4,730  | 3                | 1     | 3                |
+| `conder` (stops at 500 matches)      | 8 to 11          | 15,618 | 7 to 8           | 1     | 12               |
+| `midneedle` (100 matches)            | 63 to 70         | 1,318  | 208 to 222       | 4     | 10               |
+| `destneed` (part of the oldest word) | 56 to 60         | 67     | 244 to 265       | 4     | 15               |
+| a word nobody wrote                  | 76 to 81         | 67     | 291 to 317       | 4     | 12               |
+
+| query, in tool calls            | first answer, ms | bytes | whole thread, ms | calls | held at most, ms |
+| ------------------------------- | ---------------- | ----- | ---------------- | ----- | ---------------- |
+| `ba` (stops at 500 matches)     | 1 to 2           | 2,036 | 1 to 2           | 1     | 2                |
+| `conder` (stops at 500 matches) | 10 to 15         | 8,363 | 11 to 12         | 1     | 6                |
+| `midneedle` (none there)        | 258 to 320       | 67    | 876 to 1,098     | 4     | 16               |
+| a word nobody wrote             | 328 to 504       | 67    | 1,107 to 1,293   | 4     | 22               |
+
+The bytes are what the page receives. In messages the bar goes on by itself to the start of the thread; in tool calls one press asks for the next
+slice. A second run the same day held the server 34 ms at most; a run on m1, at a load of 14 to 20, had one question that held it 61, 83 and 112 ms while
+the old way held it 104 ms there too, and that did not come back. Not shown here: a cold disk.
+
+2026-12-28, the same thread with 40 messages carrying a `redacted` text and `asRedacted: true` for messages only, on cachyos (load 4): first answer 4 to 106 ms, whole thread 4 to 482 ms, held at most 19 ms.

@@ -75,15 +75,9 @@ relay.
 
 ## Tests
 
-`pnpm exec vitest run plugins/carrier-iroh` runs two in-process endpoints with `relays: []` and the real relay channel:
-handshake, both match codes equal, a sealed record in each direction, both sides reporting `iroh-direct`, a record past
-the 2-byte bound refused, the n0 counters at zero and the home relay `null`, and the unavailable path. A platform with no
-prebuild skips the transport tests; the unavailable, service and did:key tests run everywhere.
+`pnpm exec vitest run plugins/carrier-iroh`
 
-`test/race.test.ts` runs the path ladder end to end against a loopback relay: a serving installation listening on iroh,
-a `code` offer listing `Iroh` then `Relay`, and `pairing.accept` winning on `iroh-direct` with the same path on both
-sides; the relay fallback when the binding is absent on either side (an injected loader); and a losing iroh dial whose
-endpoint is closed once the relay won.
+The transport tests skip hosts without a native prebuild.
 
 ## Limits (unproven here)
 

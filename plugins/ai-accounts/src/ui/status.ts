@@ -9,7 +9,7 @@ import { KernelClient } from '@notrecode/web-plugin/client'
 import { PanelParts } from '@notrecode/web-plugin/panel'
 import { toasts } from '@notrecode/web-plugin/toast'
 import { BrandMarks } from '@notrecode/web-plugin/provider-icon'
-import { FocusedThread } from '@notrecode/web-plugin/focused-thread'
+import { FocusedThread, focusedThread } from '@notrecode/web-plugin/focused-thread'
 import { changeEvents } from '@notrecode/web-plugin/change-signals'
 import { followRead } from '@notrecode/web-plugin/followed-reads'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
@@ -17,6 +17,7 @@ import { PageVisibility, pageShown } from '@notrecode/web-plugin/visibility'
 import { Clock, Effect, Layer, Option, Queue, Schema, Stream } from 'effect'
 import {
   AccountChange,
+  Account,
   AccountKind,
   accountsDisable,
   accountsEnable,
@@ -57,6 +58,9 @@ const Chip = Schema.Struct({
   kind: AccountKind,
   /** API-key accounts: the provider the key pays for, which names the mark. */
   provider: Schema.NullOr(Schema.String),
+  announcement: Account.fields.announcement,
+  maximums: Account.fields.maximums,
+  maximumReason: Schema.optionalKey(Schema.String),
   windows: Schema.Array(QuotaWindow),
   extra: Schema.NullOr(ExtraUsage),
   /** How many threads it works for right now (`accounts.working`). */
@@ -132,6 +136,7 @@ const Message = UiSchema.TaggedEnum({
   },
   Failed: {},
   Refreshed: {},
+  Followed: { thread: Schema.String },
   /** One write of the chip preferences ended, kept or refused: the chips read back what is stored. */
   SavedPrefs: {},
   /** A run started or ended for a thread an account serves (`accounts.watch` `working`): only the counts move. */
@@ -182,11 +187,11 @@ const Message = UiSchema.TaggedEnum({
   ClosedAddAccount: { added: Schema.String },
 })
 
-/** The thread's last route named the account, and the account is still on: one turned off since takes none of its next turns. */
+/** The thread's last route named the account, or it stood in for the one a person chose, and the account is still on: one turned off since takes none of its next turns. */
 export const inUseBy = (input: {
   readonly account: { readonly id: string; readonly enabled: boolean }
-  readonly routed: ReadonlyArray<{ readonly account: string }>
-}) => input.account.enabled && input.routed.some(entry => entry.account === input.account.id)
+  readonly routed: ReadonlyArray<{ readonly account: string; readonly standIn?: string }>
+}) => input.account.enabled && input.routed.some(entry => (entry.standIn ?? entry.account) === input.account.id)
 
 /** The accounts the focused thread's turns were last routed to. */
 type Routed = typeof accountsThread.output.Type & { readonly thread: string }
@@ -242,6 +247,9 @@ const readChips = Effect.fn('account chips read')(function* (refresh: boolean, e
           name: view.account.displayName,
           kind: view.account.kind,
           provider: view.account.provider,
+          ...(view.account.announcement ? { announcement: view.account.announcement } : {}),
+          ...(view.maximumReason === undefined ? {} : { maximumReason: view.maximumReason }),
+          ...(view.account.maximums === undefined ? {} : { maximums: view.account.maximums }),
           windows: view.quota?.windows ?? [],
           extra: view.quota?.extraUsage ?? null,
           working: working.find(entry => entry.account === view.account.id)?.threads.length ?? 0,
@@ -249,7 +257,7 @@ const readChips = Effect.fn('account chips read')(function* (refresh: boolean, e
           exhausted: view.quota?.exhausted === true,
           signedOut: view.auth?.state === 'unauthenticated',
           reason: view.quota?.reason ?? null,
-          checkedAt: view.quota?.checkedAt ?? null,
+          checkedAt: view.quota?.fullReadAt ?? view.quota?.checkedAt ?? null,
           inUse: inUseBy({ account: view.account, routed: routed.accounts }),
           chosen: routed.accounts.some(entry => entry.account === view.account.id && entry.pinned),
           plan: view.quota?.plan ?? view.auth?.plan ?? null,
@@ -1058,6 +1066,7 @@ const Model = Schema.Struct({
   refreshing: Schema.Boolean,
   /** The reads the page itself asked for (a focus switch, a press that wrote): each one reads at once. */
   asked: Schema.Number,
+  followed: Schema.String,
   /** The list of accounts hidden by the person is unfolded. */
   hiddenOpen: Schema.Boolean,
   /** The budget rules on accounts, as sentences (`LoadRules`). */
@@ -1163,7 +1172,12 @@ const quotaCard = <M>(
                   .attr('data-part', 'account-unread')
                   .children(h.p.class(styles.unreadTitle).children(each.signedOut ? 'Sign in again' : 'Quota unavailable'), h.p.children(unreadWords(each))),
               ]
-            : each.windows.map(window => QuotaWindowView.row(h, { window, now: input.now, dense: true }))),
+            : each.windows.map(window => QuotaWindowView.row(h, { window, maximums: each.maximums, now: input.now, dense: true }))),
+          ...QuotaWindowView.announcement(h, each.announcement, input.now),
+          each.maximums !== undefined &&
+            h.p
+              .class(styles.note)
+              .children(each.maximumReason === undefined ? '' : each.maximumReason + ' ', 'Work already running can go slightly past the maximum.'),
           ...(each.extra === null || !each.extra.enabled
             ? []
             : [QuotaWindowView.amountRow(h, { label: 'Extra usage', amount: extraAmount(each.extra), used: extraUsed(each.extra), part: 'account-extra' })]),
@@ -1243,6 +1257,7 @@ export const AccountStatusNoDeps = StatusDef.make({
       provider: 'all',
       refreshing: false,
       asked: 0,
+      followed: focusedThread.current(),
       hiddenOpen: false,
       rules: [],
       bar: defaultBar,
@@ -1301,6 +1316,7 @@ export const AccountStatusNoDeps = StatusDef.make({
           ),
     // The bar keeps the chips it draws: the next change, or the next reading due, reads again.
     Failed: $ => $.evolve({ refreshing: false }),
+    Followed: ($, { thread }) => (thread === $.model.followed ? $ : $.evolve({ followed: thread, asked: $.model.asked + 1 })),
     Refreshed: $ => $.evolve({ asked: $.model.asked + 1 }),
     SavedPrefs: $ => $.evolve({ prefsEdits: $.model.prefsEdits + 1, prefsSaving: $.model.prefsSaving - 1, asked: $.model.asked + 1 }),
     Ticked: ($, { now }) =>
@@ -1334,7 +1350,10 @@ export const AccountStatusNoDeps = StatusDef.make({
     Subscription.make('tick', refreshTicks),
     // Back from a terminal or another app (a sign-in finished there): the refresh reads a watched sign-in at once.
     Subscription.make('shown', pageShown.pipe(ticked)),
-    Subscription.make('focused', Stream.unwrap(FocusedThread.use(focused => Effect.succeed(focused.switches(() => Message.Refreshed()))))),
+    Subscription.make(
+      'focused',
+      Stream.unwrap(FocusedThread.use(focused => Effect.succeed(focused.changes.pipe(Stream.map(thread => Message.Followed({ thread })))))),
+    ),
     // A preference written by this page asks once the write answered, so the edits counted here are the written ones.
     Subscription.make('accounts', [model.asked] as const, () => liveChips(model.prefsEdits)),
     Subscription.make('working', workingRead),
@@ -1360,6 +1379,12 @@ export const AccountStatusNoDeps = StatusDef.make({
       ...(each.windows.length === 0
         ? [h.span.children(unreadWords(each))]
         : each.windows.map(window => h.span.key(window.id).attr('data-tip-window', window.id).children(QuotaSummary.windowLine(window, model.now)))),
+      ...(each.maximums === undefined
+        ? []
+        : [
+            h.span.children(each.maximumReason === undefined ? '' : each.maximumReason + ' ', 'Work already running can go slightly past the maximum.'),
+            h.span.children(QuotaWindowView.updated({ checkedAt: each.checkedAt, now: model.now })),
+          ]),
       ...(each.extra === null || !each.extra.enabled ? [] : [h.span.children(`Extra usage: ${extraAmount(each.extra)}`)]),
       ...(each.inUse ? [h.span.children('In use by this thread')] : []),
       ...(each.working === 0 ? [] : [h.span.children(workingWords(each.working))]),

@@ -247,7 +247,7 @@ export const presenceLeave = defineOperation({
   kind: 'mutation',
   exposure: ['default', 'guest'],
   description:
-    "Stop watching a thread now instead of waiting for the lease to expire: removes the caller's lease for `session` (default session when omitted). Runs only when the user asked or closed the thread. Readers of the thread only.",
+    "Stop watching a thread now: removes the caller's lease for `session` (default session when omitted). Runs only when the user asked or closed the thread. Readers of the thread only.",
   input: Schema.Struct({ thread: Schema.optionalKey(ThreadRef), session: Schema.optionalKey(Session) }),
   output: Schema.Struct({ thread: Schema.String, left: Schema.Boolean }),
   error: PresenceError,

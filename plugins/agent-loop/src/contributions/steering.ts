@@ -1,3 +1,4 @@
+import { AskedAddress } from '@notrecode/runtime-contracts/asked-address'
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
 import { callerIsPerson, CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
@@ -82,7 +83,9 @@ export const steeringDomain: ContributionDomain = {
                     ...(input.once === undefined ? {} : { once: input.once }),
                     ...(key === undefined ? {} : { idempotencyKey: key }),
                   })
-                  .pipe(effect => (key === undefined ? effect : Effect.provideService(effect, CurrentInvocation, { ...invocation, correlationId: key })))
+                  .pipe(AskedAddress.partOf(messagesSend.id, turn.threadId), effect =>
+                    key === undefined ? effect : Effect.provideService(effect, CurrentInvocation, { ...invocation, correlationId: key }),
+                  )
             const sent = { messageSeq: message.seq, messageId: message.id, mode }
             // Queued before any turn can read it, so the turn that does always reports it delivered. A message found
             // again was queued by the call that posted it.
@@ -99,7 +102,9 @@ export const steeringDomain: ContributionDomain = {
             if (activeStates.some(candidate => candidate === state)) return { runId: detail.runId, ...sent, delivered: 'next-step' as const }
             // A new turn on the thread's agent and route (council 2026-12-15): an agent or model the last turn was named
             // is the thread's already (sticky), and a pick made since wins over it.
-            const started = yield* kernel.invoke(agentRun, { threadId: turn.threadId, ...(key === undefined ? {} : { idempotencyKey: key }) })
+            const started = yield* kernel
+              .invoke(agentRun, { threadId: turn.threadId, ...(key === undefined ? {} : { idempotencyKey: key }) })
+              .pipe(AskedAddress.partOf(agentRun.id, turn.threadId))
 
             return {
               runId: started.runId,

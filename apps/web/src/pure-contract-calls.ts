@@ -85,7 +85,9 @@ const helpTextsIn = (definition: ObjectExpression): ReadonlyArray<Range> =>
   definition.properties.flatMap((property, index) => {
     if (property.type !== 'Property' || property.computed || property.key.type !== 'Identifier' || !helpKeys.has(property.key.name)) return []
     const next = definition.properties[index + 1]
-    return [{ from: property.start, to: next?.start ?? property.end }]
+    // The last property goes up to the closing brace, so the comma that followed it and any comment after it go too: a
+    // cut at `property.end` left `{ kind: 'x', , }` behind, and a page build stopped on it.
+    return [{ from: property.start, to: next?.start ?? definition.end - 1 }]
   })
 
 /** The help text of a field, `Name.annotate({ description })`: the whole call goes when it says nothing else. */

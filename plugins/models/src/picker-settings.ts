@@ -1,6 +1,6 @@
 import { contribute } from '@notrecode/kernel/contribution'
 import type { WireError } from '@notrecode/kernel/errors'
-import { callerIsPerson } from '@notrecode/kernel/invocation'
+import { Participants, callerIsPerson } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { RoutePick } from '@notrecode/runtime-contracts/route-pick'
 import { Effect, Option, Schema } from 'effect'
@@ -58,8 +58,8 @@ const writeValue = (input: {
 }) =>
   Effect.flatMap(Kernel, kernel =>
     (input.value === null
-      ? kernel.invokeEncoded('config.unset', { key: input.key, ...input.where })
-      : kernel.invokeEncoded('config.set', { key: input.key, value: input.value, ...input.where })
+      ? Participants.asPartOf('models')(kernel.invokeEncoded('config.unset', { key: input.key, ...input.where }))
+      : Participants.asPartOf('models')(kernel.invokeEncoded('config.set', { key: input.key, value: input.value, ...input.where }))
     ).pipe(Effect.mapError(error => failed({ setting: input.key, error, hint: input.hint }))),
   )
 

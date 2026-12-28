@@ -91,6 +91,7 @@ export const secretBackends = defineOperation({
 export const secretsSet = defineOperation({
   id: 'secrets.set',
   kind: 'mutation',
+  asksAs: 'stores a secret',
   exposure: ['admin'],
   description:
     'Stores a pasted credential in the first ready backend (or the one secret-stores.writeTo names) and answers the secret:ALIAS reference to configure in its place. The value never comes back: not to the caller, a log or a span. Runs only when the user asked.',
@@ -110,6 +111,7 @@ export const secretsSet = defineOperation({
 export const secretsRemove = defineOperation({
   id: 'secrets.remove',
   kind: 'mutation',
+  asksAs: 'deletes a secret',
   exposure: ['admin'],
   description:
     'Deletes a stored credential from the first backend that holds it, and says which. Fails closed: an unreadable backend aborts the removal rather than guess that nothing holds the alias. Destructive: requires confirm: true. Runs only when the user asked.',

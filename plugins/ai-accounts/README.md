@@ -51,8 +51,8 @@ reference, resolved server-side.
 | `agent.external.rateLimits`                              | mutation         | Registered here, defined by agent-runtimes: a turn's rate-limit report, recorded through `accounts.observeRateLimits`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `agent.external.planCheck`                               | query            | Registered here, defined by agent-runtimes: whether a running turn may go on, or its account has to stop inside its plan.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `agent.external.room`                                    | query            | Registered here, defined by agent-runtimes: until when a turn started now would wait, because every account it may run as is spent; it reads no quota.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `accounts.working`                                       | query            | How many threads each account is working for: the account each thread was last routed to (the `ai_accounts_sticky` row every `accounts.select` with a thread writes, external CLI leases included) joined with the thread runs still going; the status bar chip's count and its card.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `accounts.thread`                                        | query            | The account a focused thread runs as (the per-thread routing record), which the status bar's chip and cards read.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `accounts.working`                                       | query            | How many threads each account is working for: the account each thread was last routed to (the `ai_accounts_sticky` row every `accounts.select` with a thread writes, external CLI leases included) joined with the thread runs still going; the status bar chip's count and its card. A turn that runs as another account than the one chosen for its thread counts under the one it runs as.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `accounts.thread`                                        | query            | The account a focused thread runs as (the per-thread routing record), which the status bar's chip and cards read. `standIn` names the account the last CLI turn ran as when it is not the chosen one (spent, or a session still open on another account); the header, the thread list and the cards then show that one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `accounts.useForThread`                                  | mutation         | Pins an account to one thread (`pinned` in the routing record): `accounts.select` puts a person's choice first under every strategy while it is usable, and a fallback never overwrites it. Refused, with nothing stored, when the thread's agent runs only as other accounts; with `rest: "any"` the choice leads the agent's own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ## The status bar
@@ -228,6 +228,13 @@ A subscription is not a model route: its turns run through the official CLI as a
    window comes last, because a long turn could not finish there. It compares percentages, not plan sizes, only orders
    accounts of one kind that may already be used, and starts no extra usage or API credit. `most-remaining` steps of an
    agent's own account set keep their order.
+
+   **Why this account.** The lease says it (`pick`), and the run keeps it: `notre runs record <run>`, entry `account-pick`,
+   with the account, the one the thread's session ran as before (`from`), `by` (`named`, `pinned`, `warm`, `ranked` with its
+   `strategy`) and each account it could not use with the reason. A `ranked` pick that left `from` without listing it as
+   skipped is a thread whose cache had expired. The run's own account is the one that answered: a turn that joins a session
+   still open on another account runs there.
+
 2. Status and quota are what `accounts.status`/`accounts.quota`, turn reports and runtime refusals recorded; see
    [Keeping quota fresh](#keeping-quota-fresh).
 3. An account is exhausted when every lane its reading names is spent, and the user did not allow billed extra usage
@@ -237,6 +244,14 @@ A subscription is not a model route: its turns run through the official CLI as a
    `vibe-studio` (the `vibe` lane) on one account, so a spent API credit holds `mistral/*` calls and leaves `vibe` turns
    alone (`Quota.limitedRoutes` names what is spent, and every surface reads the same rules in `quota-lanes.ts`). A
    window that names no lane is a plan window and holds the whole account, as it always did.
+   **Account maximum.** In AI accounts → Settings, enter a percentage for Session, Weekly or Monthly.
+   The same edit is available with `notre accounts update work --maximum-window weekly --maximum-percent 40`.
+   Use `--clear-maximum` in place of `--maximum-percent 40` to remove it. Only a person can approve either change.
+   Each maximum counts all usage the provider reports in that window. Work already running can go slightly past it.
+   Reaching one maximum is enough to move work to another allowed account. A saved pin stays in place.
+   Missing or pre-reset usage needs a fresh reading. Current readings remain usable during retries for
+   `maximumReadingAgeMs` (30 minutes by default). After that a turn stops at its next step if usage is still unknown.
+
    **Inside the plan.** A provider whose extra usage is on does not refuse a turn when a window fills up, it bills it. An
    account with that switch on at the provider and `allowExtraUsage` off here therefore stops `stopBeforeFullPercent` (2)
    points before a plan window is full (`plan-guard.ts`). A reading proves room only as long as the window could not have
@@ -251,6 +266,7 @@ A subscription is not a model route: its turns run through the official CLI as a
    not bring it back sooner. Extra usage billed by another app on the same login counts too, since a reading cannot tell
    them apart. A turn's subagents on another model are covered by that amount only. Accounts signed in as the same person fill the same windows, so a report or
    refusal of one counts for all of them.
+
 4. External turns: agent-runtimes asks `agent.external.account` for a lease (`{ account, environment, host }`), spawns
    the CLI with that environment (or streams it on `host` when the account's profile lives on a fleet worker, see
    [Turns on a remote worker](#turns-on-a-remote-worker)), and on a quota or sign-in refusal reports `agent.external.accountFailed`
@@ -435,6 +451,19 @@ enrolled) and then refuses `transport`, so nothing leaves the machine and the ap
     Off, that key pays for neither `mistral/*` models nor a Vibe turn. `mistral/*` models are API-only: no subscription
     pays for them.
 
+    **Vibe has its own switch, on by default** (the same Settings tab › **Run Vibe in threads**):
+
+    ```sh
+    notre accounts update mistral-api --no-run-vibe       # no thread starts a Vibe turn; the allowance is still read
+    notre accounts update mistral-api --run-vibe
+    notre accounts update mistral-api --cards two         # one card per quota in the accounts list; `one` is the default
+    ```
+
+    Off, every Vibe turn is refused at once with the switch that stopped it: on any Vibe sign-in, with a named account,
+    and never moved to API credit. Nothing records which Vibe sign-in spends which key's allowance, so one switched-off
+    key stops them all; to stop one of several, leave Vibe on and use `notre accounts disable <login>`. Only the owner,
+    in person, switches it either way. Two cards are still one account with one key, and each card's switch is its quota's.
+
 11. **The provisioning policy is data and denies by default.** The credential policy is a Schema-checked table, one row per provider and credential kind with the reason in the user’s words; a pair it does not name is refused, never defaulted to a copy, and a new provider arrives with a refusal until someone writes the row. Rows for subscription CLIs say `relay`: their terms forbid copying the login, and golden rule 7 keeps notrecode from ever reading it.
 12. **Fleet logins: one grant per machine, never a copied rotating login.** Ranked designs: a long-lived token minted
     per machine with the CLI's own command (Claude `setup-token`), sealed to that machine's drop key; a device-code
@@ -467,51 +496,9 @@ enrolled) and then refuses `transport`, so nothing leaves the machine and the ap
 
 ## Tests
 
-`pnpm exec vitest run plugins/ai-accounts` — no real CLI runs. `test/fixtures/fake-cli.mjs` answers the exact commands
-(auth status, login status, auth list, OpenCode's usage limits, `get_usage`, app-server rate limits, Vibe's setup) per
-profile, keyed by the profile directory it receives through the environment, so a correct answer proves the isolation.
+`pnpm exec vitest run plugins/ai-accounts`
 
-1. `test/drivers.test.ts`: profile environments and shell lines (Vibe unsets `MISTRAL_API_KEY`); status parsing for
-   each CLI (including the real claude 2.1.314 signed-out shape and OpenCode's `--format json` array, with the text
-   fallback an older OpenCode prints); `get_usage`, app-server and OpenCode usage-limits replies to windows, extra usage
-   and honest `unknown`/minimum-version hints; the four strategies.
-2. `test/accounts.test.ts`: 0700 profile creation, API-key validation (a pasted key is rejected and never echoed),
-   duplicates, an unknown kind refused by the widened enum, enable/disable, `confirm`-gated removal that deletes only
-   owned profiles, every strategy, quota refusal lifting with `TestClock`, sign-in refusal, labels/hosts, the
-   agent-runtimes lease and refusal, two OpenCode accounts answering per profile, Copilot's sign-in state from its last
-   recorded outcome, and no API key in any output, error or span. Freshness: a turn report becomes the reading and the
-   next select reads no CLI; merge by window; a rejected plan window exhausts until its reset (a model window never
-   does) and an admitted turn lifts a cool-down; select re-reads only never-read, past-TTL or past-reset accounts, never
-   exhausted ones; `probeOnSelect: false` and `accounts.refresh`; the background refresher is off by default and reads
-   on its interval. The harness points every CLI at a missing binary, so no test can start a real one.
-3. `test/detect.test.ts`: a temp `HOME` with fake `.claude`, `.codex`, `.local/share/opencode`, `.vibe` (each holding a
-   token file no output may echo) is detected, adopted once (`<kind>-default`), settled; the adopted Claude profile runs
-   without `CLAUDE_CONFIG_DIR` but still unsets `ANTHROPIC_API_KEY`; OpenCode's default gets no home override, Vibe pins
-   `VIBE_HOME` and enables OIDC, and an owned profile still moves its home. Removal never deletes an adopted CLI's
-   profile; `CLAUDE_CONFIG_DIR` moves detection; the `gh copilot` extension is reported and skipped; an empty `HOME` is
-   settled.
-4. `test/plan-guard-lease.test.ts`: an account whose provider would bill extra usage stops before a window is full, with an
-   old reading, with two entries of one login and while a turn runs; late events; the CLI saying it already bills;
-   one model's full week; a billed amount that grew.
-5. `test/models-routing.test.ts`: a provider refusing one key for quota falls back to the next and records the
-   exhaustion; all keys refused gives one `ModelError` with the way out; `models.list` availability; a pinned account.
-6. `test/cli.system.test.ts` (real processes): per-profile status for claude, codex, opencode (JSON and signed out),
-   copilot and vibe; quota for Claude, Codex and OpenCode Go (windows, a 404 answered with the minimum version); spent
-   windows and `allowExtraUsage`; `probeOnSelect`; one process per stale signed-in account and
-   none within the TTL; a usage read slower than the deadline (the select routes on the recorded reading, the read lands
-   later and a concurrent `accounts.refresh` joins it); login instructions and interactive login; a missing binary; a
-   remote account through a stand-in `fleet.run`.
-
-`test/accounts.test.ts` also covers remote turns: `remoteTurns` off (a remote-only account is not leased) and on (the
-lease names the account, its profile environment and `host: 'w1'`; a local account still wins), and a refusal that names
-every skipped account from every host.
-
-The other half of the seam is covered in `plugins/agent-runtimes/test/accounts.system.test.ts` (a real turn falls back
-from an exhausted profile to the next, resumes only within the same account, and each attempt's `rate_limit_event`
-reaches `agent.external.rateLimits` for its account), `plugins/agent-runtimes/test/protocols.test.ts` (the recorded
-event shape) and `plugins/models/test/models.test.ts` (`models.account`).
-
-Opt-in smoke against the real CLIs (no prompt is sent, no tokens spent), recorded in [evidence/smoke.txt](evidence/smoke.txt):
+The standard suite uses fixtures. Opt-in smoke against the real CLIs (no prompt is sent, no tokens spent), recorded in [evidence/smoke.txt](evidence/smoke.txt):
 
 ```sh
 NOTRECODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts

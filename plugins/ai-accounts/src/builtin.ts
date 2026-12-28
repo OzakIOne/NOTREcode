@@ -12,7 +12,7 @@ export const aiAccountsBuiltin = {
   config: AiAccountsOptions,
   // What a person decides: which models a provider's accounts may run (`cli.<kind>.only`) changes what every account of
   // it offers and what a turn may run there, and a person is the one asked about it.
-  personSettings: ['enabled', 'cli'],
+  personSettings: ['enabled', 'cli', 'maximumReadingAgeMs'],
   personAsks: {
     cli: 'Ask for it with accounts.models.allow: the provider, the models before and after, and which accounts follow the change are on a card, and the person answers there.',
   },

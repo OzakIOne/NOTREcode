@@ -1,0 +1,21 @@
+{
+  "name": "@notrecode/approved-command",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./builtin": "./src/builtin.ts",
+    "./contracts": "./src/contracts.ts"
+  },
+  "dependencies": {
+    "@notrecode/compute": "workspace:*",
+    "@notrecode/host": "workspace:*",
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
+    "effect": "catalog:"
+  },
+  "notrecode": {
+    "id": "approved-command"
+  }
+}

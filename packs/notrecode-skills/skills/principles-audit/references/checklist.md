@@ -3,7 +3,7 @@
 Mark each row `ok`, `gap`, `n/a` (why) or `unknown` (what decides it). Evidence is `path:line` or a command and its
 output.
 
-## Axioms ([PRINCIPLES.md](../../../../PRINCIPLES.md))
+## Axioms ([PRINCIPLES.md](../../../../../PRINCIPLES.md))
 
 | #   | Question                                                                                                                       | Look at                                                                                          |
 | --- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
@@ -29,7 +29,7 @@ output.
 | D10 | Complexity solves a real problem?                                                          | unused options and abstractions                                                                                 |
 | D11 | Avoidable architectural debt?                                                              | duplication, vendored code, one-channel wiring                                                                  |
 
-## Golden rules ([AGENTS.md](../../../../AGENTS.md))
+## Golden rules ([AGENTS.md](../../../../../AGENTS.md))
 
 | #   | Rule                                | Question                                                                                                     |
 | --- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------ |

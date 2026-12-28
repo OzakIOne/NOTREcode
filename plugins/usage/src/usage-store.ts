@@ -7,6 +7,7 @@ import { type KeepTurns, type KeptTurns, UsageTurns } from './usage-turns.ts'
 
 /** One recorded call as a thread's route list reads it: who paid, which model, when. */
 export interface UsageCall {
+  readonly run: string | null
   readonly account: string | null
   readonly provider: string
   readonly model: string
@@ -105,6 +106,7 @@ const matches = (entry: UsageEntry, query: UsageQuery) =>
   (query.to === undefined || entry.at < query.to) &&
   (query.participant === undefined || entry.participant === query.participant) &&
   (query.thread === undefined || entry.thread === query.thread) &&
+  (query.run === undefined || entry.run === query.run) &&
   (query.model === undefined || isModelNamed(entry, query.model)) &&
   (query.provider === undefined || entry.provider === query.provider) &&
   (query.account === undefined || entry.account === query.account) &&
@@ -264,7 +266,7 @@ export const memoryUsageStore: Layer.Layer<UsageStore> = Layer.sync(UsageStore, 
           .filter(entry => entry.thread === query.thread)
           .toSorted((left, right) => left.at - right.at)
           .slice(-query.limit)
-          .map(entry => ({ account: entry.account, provider: entry.provider, model: entry.model, at: entry.at })),
+          .map(entry => ({ run: entry.run ?? null, account: entry.account, provider: entry.provider, model: entry.model, at: entry.at })),
       ),
   }
 })

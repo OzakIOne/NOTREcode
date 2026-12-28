@@ -137,36 +137,7 @@ default because it spends model tokens on every stall.
 
 ## Tests
 
-`pnpm exec vitest run plugins/goals` — 29 tests on the local runtime with the scripted model, real SQLite:
-
-1. Rounds continue on each turn end until the agent calls `goals_complete` with evidence (round 3); history, round
-   prompts posted by the trigger, trigger disabled after.
-2. The round limit blocks at 2/2 with an inbox notification naming `notre goals extend`; resume is refused; extend
-   reopens one more round.
-3. The blocked rule end to end (three consecutive `goals_block` rounds), one report per round, a person blocks at once.
-4. Stall: four identical rounds pause the goal (`stalled`) with a notification; the goal’s own agent can resume it and
-   another thread’s is refused; a person can, which starts round 5.
-5. A paused goal starts no round when a person's turn ends (`triggers.history`), resuming starts one.
-6. Restart: round 1 ends in a process without a supervisor; the next process continues and completes it (fails without
-   the source's catch-up).
-7. `maxCostMicros`: a trigger budget is created, the spent budget's refusal pauses the goal (`budget`); an agent cannot
-   create one.
-8. A deferred-tools agent loads the goal tools with `tools_search` and completes.
-9. Extension rules and the 256 ceiling; `goals.get` on an unknown id or an empty thread.
-10. Stall guard: a round-limited goal whose last round repeated the one before refuses an agent's extension, accepts
-    its evidence; a goal a person paused refuses an agent's completion and accepts a person's (fails with the two rules
-    removed).
-11. `rules.test.ts`: idle counting, block-report counting, who may complete, the stall message, the round prompt, the
-    render specs, JSON-Schema inputs.
-12. `stall-advice.test.ts`: with `stallAdvice: 'decide'`, a judge that sees progress defers the stall by one round (the
-    `idle` history line records its reason) and the goal stalls on the round after; a judge whose answer no verdict can
-    be read from, and the default `off`, both stall on time and the second asks nobody; a deferred stall at the round
-    limit blocks on `round-limit` instead of running another round.
-13. `goals.sweep`: an active goal older than `staleAfterMinutes` with no running turn starts its next round; a fresh goal
-    and a paused goal are left alone.
-
-Also `apps/cli/test/goals.test.ts` (recorded session), `plugins/goals/test/goals.system.test.ts` (desktop and phone
-screenshots `apps/web/artifacts/{desktop,phone}-goal-*.png`) and the TUI screen `thread-goal`.
+`pnpm exec vitest run plugins/goals`
 
 ## Open
 

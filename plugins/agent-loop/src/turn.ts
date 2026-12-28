@@ -7,13 +7,13 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { type AnyOperation, type CarriedCall, repeatable } from '@notrecode/kernel/operation'
 import { CurrentPin } from '@notrecode/kernel/pin'
 import { invoke } from '@notrecode/kernel/kernel-service'
-import type { ApprovalGrantsShape } from '@notrecode/runs'
+import type { ApprovalDecision, ApprovalGrantsShape } from '@notrecode/runs'
 import type { StoppedBy, WaitReason } from '@notrecode/runs/contracts'
 import { activity, awaitApproval, awaitEvent, RunScope, StepRecords, WaitRequests } from '@notrecode/runs/authoring'
 import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
 import type { AccountChoice } from '@notrecode/runtime-contracts/account-choice'
 import { type Finish, type ModelMessage, ModelError, type ModelRequest, routeAttemptSink } from '@notrecode/models/contracts'
-import { MessageWaiting } from '@notrecode/runtime-contracts/message-waiting'
+import { CommandHandoff, CommandNotice, MessageWaiting } from '@notrecode/runtime-contracts/message-waiting'
 import { OutputSoFar } from '@notrecode/runtime-contracts/output-so-far'
 import { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 import { modelsLimits } from '@notrecode/models'
@@ -23,8 +23,8 @@ import { type MessagePart, type ModelChange, modelChangePartKind, messagesList }
 import { Deferred, Duration, Effect, Exit, Option, Random, Ref, Schema } from 'effect'
 import { type Exposure, toolsExposed } from '@notrecode/runtime-contracts/exposure'
 import { toolsSearch } from '@notrecode/mcp/contracts/search'
-import { orNoFolder, shellRun, workspaceRoot } from '@notrecode/tools-core/contracts'
-import { assemblePrompt, threadMessages } from './context.ts'
+import { approvalsGetMode, GuardedCall, orNoFolder, shellRun, workspaceRoot } from '@notrecode/tools-core/contracts'
+import { assemblePrompt } from './context.ts'
 import { liveGoalRounds } from './goal-rounds.ts'
 import type { ContextInjection } from './context-injection-contracts.ts'
 import { StoredContextInjection } from './context-injection.ts'
@@ -227,11 +227,11 @@ const cutReason = (cause: CutCause, started: boolean) => {
 const skipped = (cause: CutCause): ToolOutcome => ({ _tag: 'Done', output: { status: 'skipped', error: cutReason(cause, false) }, isError: true })
 
 /** What a call cut while it ran becomes: why, by whom, and what it had put out until then. */
-const cutOutcome = (cause: CutCause, soFar: Option.Option<Schema.Json>): ToolOutcome => ({
+const cutOutcome = (cause: CutCause, soFar: Option.Option<Schema.Json>, reason?: string): ToolOutcome => ({
   _tag: 'Done',
   output: {
     status: 'interrupted',
-    error: cutReason(cause, true),
+    error: reason ?? cutReason(cause, true),
     ...(cause._tag === 'Stop' ? { stoppedBy: cause.by } : {}),
     ...(Option.isSome(soFar) ? { soFar: soFar.value } : {}),
   },
@@ -473,12 +473,15 @@ const approvalSentence = Effect.fn('approval sentence')(function* (options: {
   readonly agent: ResolvedAgent
   readonly operation: AnyOperation
   readonly reason: string
+  /** How many calls the answer decides. */
+  readonly calls: number
 }) {
   const title = yield* toolTitle(options.operation.id)
 
   const what = title === undefined ? `run ${options.operation.id}` : midSentence(title)
   const who = options.agent.isDefault ? 'The agent' : `The ${options.agent.id} agent`
-  return `${who} wants to ${what} — ${options.reason}`
+  const together = options.calls === 1 ? '' : ` · one answer for ${options.calls} calls`
+  return `${who} wants to ${what} — ${options.reason}${together}`
 })
 
 /**
@@ -530,6 +533,7 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
     // An `own`-memory preset reads its role's notes; anything else keeps the shared digest it always had.
     const memoryRole = input.preset?.memory === 'own' ? input.preset.id : undefined
     const reader: TurnReader | undefined = input.readsAfter === undefined ? undefined : { user, readsAfter: input.readsAfter, selfId: agent.participantId }
+    const commandNotices: string[] = []
     const promptOptions = {
       threadId: input.threadId,
       reader,
@@ -547,7 +551,11 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
     // A replay never calls the model; a live drive cuts an in-flight call when a cancel is recorded for this run.
     const replaying = scope.mode === 'replay'
     const abort = yield* Deferred.make<StoppedBy>()
-    if (!replaying) yield* Effect.forkScoped(Effect.flatMap(scope.stopRequested, by => Deferred.succeed(abort, by)))
+    const movedCommands = new Set<Effect.Effect<void>>()
+    if (!replaying)
+      yield* Effect.forkScoped(
+        Effect.flatMap(scope.stopRequested, by => Effect.andThen(Effect.all([...movedCommands], { discard: true }), Deferred.succeed(abort, by))),
+      )
     const base = { runId, threadId: input.threadId }
     const recorder = makeStepRecorder()
     // Set once a compaction this turn could not bring the prompt under the threshold: a retry each step would only burn
@@ -645,7 +653,12 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
         const drift = assembled.prompt.drift
         // A change to the frozen system prompt's live pieces (an instruction file edited, memory saved or cleared, the
         // agent's brief changed) rides as an appended reminder: the cached prefix keeps its bytes.
-        const injections: Array<ContextInjection> = []
+        const injections: Array<ContextInjection> = commandNotices.splice(0).map((text, index) => ({
+          kind: 'notification',
+          key: `command-${runId}-${step}-${index}`,
+          text,
+          source: 'agent-loop/command',
+        }))
         if (drift?.agent !== undefined) injections.push({ kind: 'instructions', key: 'agent', text: drift.agent, source: 'agent-loop/instructions' })
         for (const document of drift?.instructions ?? [])
           injections.push({
@@ -869,6 +882,9 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
         )
         return yield* runTool(call, as, agent, mode).pipe(
           Effect.provideService(MessageWaiting, makesWay),
+          Effect.provideService(CommandNotice, text => {
+            commandNotices.push(text)
+          }),
           Effect.ensuring(deps.steering.disarm({ threadId: input.threadId, cut: waiting })),
         )
       })
@@ -886,21 +902,42 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
         const stopped = yield* Deferred.poll(abort)
         if (Option.isSome(stopped)) return skipped({ _tag: 'Stop', by: yield* stopped.value })
         if (operation === undefined || !deps.settings.steering.interruptible(operation)) return yield* run
-        const steered = yield* deps.steering.arm({ threadId: input.threadId, step: at.step, through: at.through, by: 'now' })
+        const steered = yield* deps.steering.arm({ threadId: input.threadId, step: at.step, through: at.through, by: 'other-now' })
+        const person = yield* deps.steering.arm({ threadId: input.threadId, ...at, by: 'person-now' })
+        const move = yield* Deferred.make<void>()
+        let offered: Effect.Effect<void> | undefined
+        const sendNow = Effect.gen(function* () {
+          yield* Deferred.await(person)
+          if (offered === undefined) return byMessage
+          movedCommands.add(offered)
+          madeWay = at.step
+          yield* Deferred.succeed(move, undefined)
+
+          return yield* Effect.never
+        })
         const soFar = yield* Ref.make(Option.none<Schema.Json>())
         const cause = yield* Deferred.make<CutCause>()
         const cut = Effect.raceFirst(
-          Effect.as(Deferred.await(steered), byMessage),
+          Effect.raceFirst(Effect.as(Deferred.await(steered), byMessage), sendNow),
           Effect.map(Deferred.await(abort), (by): CutCause => ({ _tag: 'Stop', by })),
         ).pipe(Effect.flatMap(why => Deferred.succeed(cause, why)))
         // The race ends once the call it lost ended, so its output is read after the last line.
         const answer = yield* Effect.raceFirst(Effect.asSome(run), Effect.as(cut, Option.none<A>())).pipe(
+          Effect.provideService(CommandHandoff, stop => {
+            offered = stop
+            return Deferred.await(move)
+          }),
+          Effect.ensuring(deps.steering.disarm({ threadId: input.threadId, cut: person })),
           Effect.provideService(OutputSoFar, output => Ref.set(soFar, Option.some(output))),
           Effect.ensuring(deps.steering.disarm({ threadId: input.threadId, cut: steered })),
         )
         if (Option.isSome(answer)) return answer.value
         const why = yield* Deferred.await(cause)
         const output = yield* Ref.get(soFar)
+
+        if (operation.id === 'shell.run' && why._tag !== 'Stop' && (yield* Deferred.isDone(person))) {
+          return cutOutcome(why, output, 'The command could not move to the background and was interrupted. Check its output before retrying.')
+        }
 
         return cutOutcome(why, output)
       })
@@ -912,7 +949,42 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
         return yield* cuttable(operation, at, attentiveTool(call, at))
       })
 
-    const toolStep = (step: number, index: number, call: ToolCallRecord, through: number, slot: ToolSlot) =>
+    /** The answers given on the card of an earlier call of the same step, by the call each one decides. */
+    const answered = new Map<string, ApprovalDecision>()
+
+    /**
+     * The later calls of the step the card of `call` asks about too: the same operation, where the thread's approval mode or
+     * the operation itself makes every call ask, whatever its input is.
+     * A call whose question depends on what it was given, or that sets up another one, keeps a card of its own.
+     */
+    const alikeCalls = Effect.fn('calls asked together')(function* (options: {
+      readonly key: string
+      readonly call: ToolCallRecord
+      readonly later: ReadonlyArray<ToolCallRecord>
+      readonly operation: AnyOperation
+      readonly asksFirst: boolean
+    }) {
+      const { operation, later } = options
+      const same = later.filter(each => each.operationId === options.call.operationId && carriedBy(operation, each.input).length === 0)
+      if (same.length === 0) return []
+      const ids = yield* activity(
+        `${options.key}:alike`,
+        Effect.gen(function* () {
+          const mode = yield* Effect.option(invoke(approvalsGetMode, {}).pipe(withInvocation(as)))
+          if (!options.asksFirst && !GuardedCall.asksEach(operation, Option.getOrUndefined(mode)?.mode)) return []
+          const allowed = yield* Effect.filter(same, each =>
+            Effect.map(presetRefusal(agent, { operationId: operation.id, input: each.input }), refused => refused === undefined),
+          )
+
+          return allowed.map(each => each.callId)
+        }),
+        { output: Schema.Array(Schema.String) },
+      )
+
+      return same.filter(each => ids.includes(each.callId))
+    })
+
+    const toolStep = (step: number, index: number, calls: ReadonlyArray<ToolCallRecord>, call: ToolCallRecord, through: number, slot: ToolSlot) =>
       Effect.gen(function* () {
         // The activity keeps the call it ran in its name, beside its step: the index alone repeats across steps, so a
         // journal that named the call `step:<n>:tool:<i>` could not tell two tools' failures apart (runs.timeline groups
@@ -927,6 +999,8 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
           operation !== undefined &&
           operation.kind === 'mutation' &&
           (yield* presetRefusal(agent, { operationId: operation.id, input: call.input })) === undefined
+        // A no given to several calls holds for each of them, also for one that would now run unasked.
+        const refusedTogether = answered.get(call.callId)?._tag === 'Rejected'
         const options = { output: ToolOutcome, repeatable: operation === undefined || repeatable(operation) }
         /** Runs the call, unless an earlier drive was cut off inside it and a second run could repeat its effect. */
         const unlessCutOff = <E, R>(cutOff: boolean, run: Effect.Effect<ToolOutcome, E, R>) =>
@@ -935,7 +1009,8 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
         const toAsk = (outcome: ToolOutcome) =>
           Effect.gen(function* () {
             if (outcome._tag !== 'NeedsApproval') return outcome
-            const { change, reason } = outcome
+            const { change, covers, reason } = outcome
+            if (change === undefined && covers === undefined && answered.has(call.callId)) return outcome
             const refused = change === undefined ? undefined : yield* ChangeAsks.refusal({ refusals: deps.remembered, threadId: input.threadId, change })
             if (refused !== undefined) return { _tag: 'Done', output: { error: refused }, isError: true } satisfies ToolOutcome
             yield* deps.publish({ _tag: 'ApprovalNeeded', ...base, step, callId: call.callId, reason })
@@ -949,7 +1024,7 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
               yield* slot.started
               // The call itself answers with the refusal, so a person is not asked about a change that cannot run.
               const asks =
-                asksFirst &&
+                (asksFirst || (operation !== undefined && refusedTogether)) &&
                 (yield* OnlyReads.refusal({ threadId: as.scope.thread, operationId: operation.id, input: call.input, apart, threads: lockedThreads })) ===
                   undefined
               // An envelope runs the call here too, so a cut-off attempt may have happened even when the agent asks first.
@@ -987,21 +1062,30 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
             change === undefined
               ? ((yield* deps.remembered.find(rememberKey)) ?? (covers === undefined ? undefined : yield* deps.remembered.find(keptFor(covers))))
               : undefined
+          // An answer already given on an earlier call's card holds for this call as it was listed there, and for nothing more.
+          const shared = round === 0 && change === undefined && covers === undefined ? answered.get(call.callId) : undefined
+          const alike =
+            round > 0 || shared !== undefined || rememberedBy !== undefined || change !== undefined || covers !== undefined
+              ? []
+              : yield* alikeCalls({ key: at, call, later: calls.slice(index + 1), operation, asksFirst })
           const request = {
             tool: operation.id,
             input: call.input,
+            alike: alike.map(each => ({ callId: each.callId, input: each.input })),
             cwd: yield* callDirectory(call.input, as),
             agent: agent.id,
             account: (yield* Ref.get(accountUsed)) ?? accountIdOf(input.route?.account) ?? accountIdOf(agent.account),
             callId: call.callId,
             change,
           }
-          const sentence = yield* approvalSentence({ agent, operation, reason: asked.reason })
+          const sentence = yield* approvalSentence({ agent, operation, reason: asked.reason, calls: alike.length + 1 })
           // A remembered approval is journaled under its own name, so a replay reads who allowed it instead of asking.
           const approval =
-            rememberedBy === undefined
+            shared ??
+            (rememberedBy === undefined
               ? yield* awaitApproval(sentence, { key: at, onReject: 'return', request })
-              : { _tag: 'Approved' as const, by: yield* activity(`${at}:remembered`, Effect.succeed(rememberedBy), { output: Schema.String }) }
+              : { _tag: 'Approved' as const, by: yield* activity(`${at}:remembered`, Effect.succeed(rememberedBy), { output: Schema.String }) })
+          for (const each of alike) answered.set(each.callId, approval)
           if (change === undefined && approval._tag === 'Approved' && 'remember' in approval && approval.remember === 'thread')
             yield* deps.remembered.keep(rememberKey, approval.by)
           if (approval._tag === 'Rejected') {
@@ -1092,7 +1176,7 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
     const verifyResumed = (seqs: ReadonlyArray<number | null | undefined>) =>
       Effect.gen(function* () {
         if (replaying) return
-        const missing = missingJournalMessages({ messages: yield* threadMessages(input.threadId), seqs })
+        const missing = yield* missingJournalMessages(seqs, query => kernel.invoke(messagesList, { thread: input.threadId, ...query }))
         if (missing.length === 0) return
         return yield* new AgentLoopFailure({
           message: `This run's journal references thread messages ${missing.join(', ')} that thread ${input.threadId} no longer holds, so its committed steps cannot resume on this thread.`,
@@ -1292,7 +1376,7 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
           }),
         run: (call, index, slot) =>
           Effect.gen(function* () {
-            const outcome = yield* toolStep(step, index, call, answer.promptThrough, slot)
+            const outcome = yield* toolStep(step, index, answer.toolCalls, call, answer.promptThrough, slot)
             outcomes.set(call.callId, outcome)
             if (outcome._tag !== 'Done') return
             const description = firstUseDescriptions.get(call.callId)

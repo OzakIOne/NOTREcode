@@ -50,7 +50,10 @@ describe('web: a turn in line says its place', () => {
               match: 'Prepare the release',
               toolCalls: [{ name: 'agent_delegate', params: { tasks: titles.map(title => ({ task: `${title}.`, agent: 'worker', title })) } }],
             },
-            { match: 'Prepare the release', toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e ${gate} ]; do sleep 0.05; done` } }] },
+            {
+              match: 'Prepare the release',
+              toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e ${gate} ] && [ -d ${path.dirname(gate)} ]; do sleep 0.05; done` } }],
+            },
             ...Array.from({ length: titles.length }, () => ({ match: 'Prepare the release', text: ['The release is prepared.'] })),
             ...titles.map(title => ({ match: `${title}\\.`, text: ['Nothing is missing.'] })),
           ])

@@ -1,5 +1,5 @@
 import type { Exposure } from '@notrecode/runtime-contracts/exposure'
-import { agentTurnAdmits } from '@notrecode/runtime-contracts/turn-admission'
+import { agentTurnAdmits, agentTurnPerson } from '@notrecode/runtime-contracts/turn-admission'
 import { agentContext } from './context-contracts.ts'
 import { agentContextInject } from './context-injection-contracts.ts'
 import { agentMode, agentPlanApprove } from './mode-contracts.ts'
@@ -275,6 +275,12 @@ export const catalogEntries: ReadonlyArray<Exposure> = [
     _tag: 'Internal',
     operation: agentTurnAdmits.id,
     reason: 'seam: the loop and the message queue ask it before a message joins a running turn; membership answers it',
+  },
+
+  {
+    _tag: 'Internal',
+    operation: agentTurnPerson.id,
+    reason: 'seam: the MCP server asks it whose turn a command-line agent’s call serves; the loop answers it from the thread’s runs',
   },
 
   {

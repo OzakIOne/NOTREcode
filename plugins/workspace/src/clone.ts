@@ -3,7 +3,16 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { projectsAdd, projectsBrowse } from '@notrecode/threads/projects'
 import { Duration, Effect, type FileSystem, Option, type Path, Stream } from 'effect'
 import { ChildProcess, type ChildProcessSpawner } from 'effect/process'
-import { CloneFailed, type CloneProgress, type CloneStage, type CloneVcs, cloneSourceOf, projectsClone, projectsCloneProgress } from './clone-contracts.ts'
+import {
+  CloneFailed,
+  type CloneProgress,
+  type CloneStage,
+  type CloneVcs,
+  cloneSourceOf,
+  invalidCloneSource,
+  projectsClone,
+  projectsCloneProgress,
+} from './clone-contracts.ts'
 
 export interface CloneDependencies {
   readonly spawner: ChildProcessSpawner.ChildProcessSpawner['Service']
@@ -64,8 +73,8 @@ export const cloneContributions = (deps: CloneDependencies) => {
       Effect.gen(function* () {
         const [command, args] =
           input.vcs === 'jj'
-            ? [deps.jjCommand, ['git', 'clone', '--colocate', input.url, input.destination]]
-            : [deps.gitCommand, ['clone', '--progress', input.url, input.destination]]
+            ? [deps.jjCommand, ['git', 'clone', '--colocate', '--', input.url, input.destination]]
+            : [deps.gitCommand, ['clone', '--progress', '--', input.url, input.destination]]
         const handle = yield* deps.spawner.spawn(
           ChildProcess.make(command, args, {
             cwd: deps.path.dirname(input.destination),
@@ -95,13 +104,37 @@ export const cloneContributions = (deps: CloneDependencies) => {
         return { exitCode: Number(exitCode), stderr: tail(lines) }
       }),
     ).pipe(
-      Effect.mapError(
-        error =>
-          new CloneFailed({
+      Effect.catch(error =>
+        Effect.gen(function* () {
+          if (input.vcs === 'git' && error.reason._tag === 'NotFound') {
+            const managers = [
+              ['/usr/bin/apt-get', 'sudo apt-get install git'],
+              ['/usr/bin/pacman', 'sudo pacman -S git'],
+              ['/usr/bin/dnf', 'sudo dnf install git'],
+              ['/opt/homebrew/bin/brew', 'brew install git'],
+              ['/usr/local/bin/brew', 'brew install git'],
+              ['/System/Library/CoreServices', 'xcode-select --install'],
+              ['/run/current-system/sw/bin/nix', 'nix profile install nixpkgs#git'],
+            ] as const
+            let install = deps.path.sep === '\\' ? 'winget install --id Git.Git' : ''
+            for (const [file, command] of managers) {
+              if (yield* deps.fs.exists(file).pipe(Effect.orElseSucceed(() => false))) {
+                install = command
+                break
+              }
+            }
+            return yield* new CloneFailed({
+              source: input.source,
+              message: install ? `Git is missing. Run on that machine: ${install}` : 'Git is missing.',
+              hint: 'After installing Git, check again to clone.',
+            })
+          }
+          return yield* new CloneFailed({
             source: input.source,
             message: `${input.vcs === 'jj' ? deps.jjCommand : deps.gitCommand} could not start: ${error.message}`,
-            hint: input.vcs === 'jj' ? 'Install jj on that machine, or clone with git.' : 'Install git on that machine.',
-          }),
+            hint: input.vcs === 'jj' ? 'Install jj on that machine, or clone with git.' : 'Check that git can run on that machine.',
+          })
+        }),
       ),
       Effect.timeoutOption(Duration.millis(deps.timeoutMs)),
       Effect.flatMap(
@@ -134,6 +167,8 @@ export const cloneContributions = (deps: CloneDependencies) => {
   const clone = (input: typeof projectsClone.input.Type) =>
     Effect.gen(function* () {
       const kernel = yield* Kernel
+      if (input.source.trimStart().startsWith('-'))
+        return yield* new CloneFailed({ source: input.source, message: invalidCloneSource, hint: 'Paste a repository URL or owner/repository.' })
       const source = cloneSourceOf(input.source)
       const typed = input.destination.replace(/\/+$/u, '')
       const name = deps.path.basename(typed)

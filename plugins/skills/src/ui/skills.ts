@@ -505,6 +505,7 @@ const SkillsModel = Schema.Struct({
   importable: Schema.NullOr(Schema.Array(ImportableSkill)),
   notice: Schema.String,
   error: Schema.String,
+  received: Schema.Boolean,
   busy: Schema.Boolean,
 })
 
@@ -737,6 +738,7 @@ export const SkillsNoDeps = SkillsDef.make({
   // A link may carry the search it narrows and the skill whose instructions it shows: `skills.get` loads with the list.
   init: $ =>
     $.set({
+      received: false,
       skills: [],
       query: '',
       requested: null,
@@ -753,7 +755,7 @@ export const SkillsNoDeps = SkillsDef.make({
       busy: false,
     }).run(skillsUrl.load(openedByUrl), LoadSkills.make()),
   update: {
-    Loaded: ($, { skills }) => $.evolve({ skills, busy: false, error: '' }),
+    Loaded: ($, { skills }) => $.evolve({ received: true, skills, busy: false, error: '' }),
     // `skills.get` answers one skill at a time: only the skill asked for last is drawn, so Back, a clear or a newer
     // Show makes an answer still in flight obsolete.
     LoadedDetail: ($, { detail }) => (detail.name === $.model.requested ? $.evolve({ detail, error: '' }).run(LoadHistory.make({ name: detail.name })) : $),
@@ -880,10 +882,9 @@ export const SkillsNoDeps = SkillsDef.make({
                       .class(styles.list)
                       .children(...model.importable.map(row => importRowView(h, model, row))),
               ),
+        !model.received && model.error === '' && PanelParts.loading(h, { label: 'Reading skills', marker: 'data-skills-loading' }),
         model.skills.length === 0
-          ? model.error === ''
-            ? h.p.attr('data-skills-empty', '').class(settingsNote).children('No skill installed or in the project.')
-            : []
+          ? model.received && model.error === '' && h.p.attr('data-skills-empty', '').class(settingsNote).children('No skill installed or in the project.')
           : listed.length === 0
             ? h.p.attr('data-skills-no-match', '').class(settingsNote).children(`No skill matches ${model.query.trim()}.`)
             : h.ul

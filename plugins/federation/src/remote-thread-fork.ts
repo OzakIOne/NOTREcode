@@ -1,6 +1,6 @@
 import { type Contribution, contribute } from '@notrecode/kernel/contribution'
 import { type InvokeError, OperationDenied, type WireError } from '@notrecode/kernel/errors'
-import { CurrentInvocation, type Invocation } from '@notrecode/kernel/invocation'
+import { Participants, CurrentInvocation, type Invocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { ContentHash } from '@notrecode/kernel/hash'
@@ -259,12 +259,14 @@ export const remoteThreadFork = (options: ThreadForkOptions): ReadonlyArray<Cont
       // The child never outlives the right that produced it: at most an hour, at most what the fork grant has left, and
       // a second under it, because the grant adds the milliseconds between the reads of this clock.
       const remaining = grant.signed.capability.expiresAt - (yield* Clock.currentTimeMillis)
-      const invitation = yield* kernel.invoke(capabilitiesGrant, {
-        resource: child,
-        grantee: invocation.participant.id,
-        operations: [...childOperations],
-        ttlMs: Math.max(1_000, Math.min(remaining - 1_000, childGrantTtlMs)),
-      })
+      const invitation = yield* Participants.asPartOf('federation')(
+        kernel.invoke(capabilitiesGrant, {
+          resource: child,
+          grantee: invocation.participant.id,
+          operations: [...childOperations],
+          ttlMs: Math.max(1_000, Math.min(remaining - 1_000, childGrantTtlMs)),
+        }),
+      )
 
       return { child, thread: sharedChildThread(childThread, child, call.thread), invitation }
     })

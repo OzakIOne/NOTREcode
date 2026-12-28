@@ -8,6 +8,7 @@ import {
   judgeRecovery,
   matrixRows,
   renderReport,
+  rowConfig,
   type RowResult,
 } from '../src/plugin-off/matrix.ts'
 
@@ -114,4 +115,9 @@ describe('the any-plugin-off matrix', () => {
     expect(report).toContain('| off:threads | 2 | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ |')
     expect(report).toContain('- web: blank page (HTTP 200)')
   })
+})
+
+it('keeps a fresh shell on the palette page without enabling a disabled web plugin', () => {
+  expect(rowConfig(['ai-accounts']).plugins.builtin).toEqual({ web: { config: { setupOpens: 'never' } }, 'ai-accounts': { enabled: false } })
+  expect(rowConfig(['web']).plugins.builtin.web).toMatchObject({ enabled: false })
 })

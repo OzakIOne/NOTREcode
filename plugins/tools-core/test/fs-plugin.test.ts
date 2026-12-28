@@ -96,6 +96,8 @@ describe('toolsCoreFsPlugin', () => {
           './sandbox-settings': './src/sandbox-settings.ts',
           './secret-files': './src/secret-files.ts',
           './spawn-guard': './src/spawn-guard.ts',
+          // The built-in tools that ask nobody, with the reason: the members plugin's rule reads the same list.
+          './unasked': './src/unasked.ts',
           './workspace': './src/workspace.ts',
           './written-command': './src/written-command.ts',
         })

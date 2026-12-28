@@ -52,6 +52,8 @@ export interface SnapshotOptions {
   /** Refuse a snapshot holding one file larger than this many bytes. Unset carries no cap. */
   readonly maxFileBytes?: number | undefined
   /** The memo of this same root's last snapshot; it is updated in place. Unset reads and hashes every file. */
+  /** Owned and cleared by the command after transfer. */
+  readonly transfer?: Map<string, { readonly stamp: FileChangeStamp; readonly content: Uint8Array }> | undefined
   readonly memo?: SnapshotMemo | undefined
 }
 
@@ -249,16 +251,36 @@ export const takeSnapshot = Effect.fn('snapshot take')(function* (root: string, 
   const memo = options.memo
   const next = new Map<string, RememberedFile>()
   let read = 0
-  const readEntry = (relative: string) =>
+  // Bound both bytes and entries. Prefer small files where opening them again costs more than carrying them.
+  const transfer = options.transfer
+  let remaining = 32 * 1024 * 1024
+  const readEntry = (relative: string, stamp: FileChangeStamp | undefined) =>
     Effect.gen(function* () {
       const content = yield* readWorkspaceFile(relative)
       const contentHash = yield* hash(content)
       // The mode travels with the content: a test that spawns a fixture CLI fails on the worker when it lands as 0600.
-      const info = yield* fs.stat(path.join(root, relative)).pipe(Effect.mapError(error => failure(relative, error.message)))
+      if (
+        transfer &&
+        stamp &&
+        memo &&
+        content.length <= 8192 &&
+        content.length <= remaining &&
+        transfer.size < 16384 &&
+        !isRacyStamp(stamp, now, memo.racyWindowNanos)
+      ) {
+        transfer.set(relative, { stamp, content })
+        remaining -= content.length
+      }
+      const executable =
+        stamp?.executable ??
+        (yield* fs.stat(path.join(root, relative)).pipe(
+          Effect.map(info => (info.mode & 0o111) !== 0),
+          Effect.mapError(error => failure(relative, error.message)),
+        ))
       read += 1
 
       const entry: FileEntry = { path: relative, hash: contentHash, size: content.byteLength }
-      if ((info.mode & 0o111) === 0) return entry
+      if (!executable) return entry
       const runnable: FileEntry = { ...entry, executable: true }
       return runnable
     })
@@ -278,7 +300,7 @@ export const takeSnapshot = Effect.fn('snapshot take')(function* (root: string, 
   yield* Effect.forEach(
     unread,
     ({ relative, stamp }) =>
-      Effect.map(readEntry(relative), entry => {
+      Effect.map(readEntry(relative, stamp), entry => {
         entries.set(relative, entry)
         if (memo !== undefined && stamp !== undefined) next.set(relative, { stamp, entry, racy: isRacyStamp(stamp, now, memo.racyWindowNanos) })
       }),
@@ -299,6 +321,12 @@ export const takeSnapshot = Effect.fn('snapshot take')(function* (root: string, 
       Effect.gen(function* () {
         const relative = pathByHash.get(contentHash)
         if (relative === undefined) return yield* failure(contentHash, 'blob is not part of this snapshot')
+        const held = transfer?.get(relative)
+        if (held !== undefined) {
+          transfer?.delete(relative)
+          const current = stamps.stampNow(path.join(root, relative))
+          if (current._tag === 'Present' && sameFileStamp(current.stamp, held.stamp)) return held.content
+        }
         const content = yield* readWorkspaceFile(relative)
         if ((yield* hash(content)) !== contentHash) return yield* failure(relative, 'file changed after the snapshot; take a new snapshot and retry')
 

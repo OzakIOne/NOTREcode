@@ -208,7 +208,7 @@ describe('harness update', () => {
           const versionFile = path.join(work.prefix, 'lib', 'node_modules', packages.claude.pkg, 'version')
           yield* fs.writeFileString(
             path.join(work.prefix, 'lib', 'node_modules', packages.claude.pkg, 'bin', 'claude'),
-            `#!/bin/sh\nprintf x > '${signal}'\nwhile [ ! -f '${trigger}' ]; do /bin/sleep 0.02; done\nIFS= read -r version < '${versionFile}'\nprintf '%s\\n' "$version"\n`,
+            `#!/bin/sh\nprintf x > '${signal}'\nwhile [ ! -f '${trigger}' ] && [ -d '${path.dirname(trigger)}' ]; do /bin/sleep 0.02; done\nIFS= read -r version < '${versionFile}'\nprintf '%s\\n' "$version"\n`,
           )
           const reading = yield* Effect.forkChild(invoke(kernel, harnessVersions, {}, work.env))
           yield* work.waitFor(fs.exists(signal))

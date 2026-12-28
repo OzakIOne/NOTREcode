@@ -581,7 +581,7 @@ const destructiveVerbs: ReadonlySet<string> = new Set(['archive', 'delete', 'pur
  * The verbs that apply only in one archived state (`unarchive` restores an archived object, `archive` sets one aside): the
  * actions page lists the one the object is in, as Linear offers Archive or Unarchive, never both (council 2026-12-14).
  */
-const archivedVerbs: Readonly<Record<string, boolean>> = { archive: false, unarchive: true }
+const archivedVerbs: Readonly<Record<string, boolean>> = { archive: false, unarchive: true, generatetitle: false }
 
 /** The glyph an action's own verb names, or the command glyph the plate falls back to. */
 const actionGlyph = (operation: string): string => actionGlyphs[(operation.split('.').pop() ?? '').toLowerCase()] ?? ''
@@ -737,10 +737,12 @@ export class PaletteRows {
       // At rest every scope's rows share one Recent section; a typed query is one flat list, and the group only breaks ties.
       return scopeRows(scope, rows, query === '' ? groups.recent : scope.title)
     }
+    // A way to create waits for every answer: until then a row still on its way may be the one that was typed.
+    const createsOf = (scope: PaletteScope, listed: Parameters<typeof createRows>[0]['listed']) =>
+      input.loading === true ? [] : createRows({ scope, query, group: scope.title, listed })
     const chosen = scoped.scopes.find(scope => scope.id === tab)
     // A scope's tab lists its rows, then the row that creates from what is typed when no row answers it exactly.
-    if (chosen !== undefined)
-      return [...listed(chosen, Number.POSITIVE_INFINITY), ...createRows({ scope: chosen, query, group: chosen.title, listed: scoped.rows[chosen.id] ?? [] })]
+    if (chosen !== undefined) return [...listed(chosen, Number.POSITIVE_INFINITY), ...createsOf(chosen, scoped.rows[chosen.id] ?? [])]
     if (tab.startsWith('capture:')) {
       const scope = scoped.scopes.find(scope => capturePage(scope.id) === tab)
       return scope === undefined ? [] : columnRows(scope, query)
@@ -795,7 +797,7 @@ export class PaletteRows {
       // Every scope that can create from the typed text, when nothing already answers it: one generic way out of a query
       // no row names, declared by the owning plugin (a backlog item from a title).
       const known = [...actions, ...tools, ...scoped.scopes.flatMap(scope => scoped.rows[scope.id] ?? [])]
-      const creates = scoped.scopes.flatMap(scope => createRows({ scope, query, group: scope.title, listed: known }))
+      const creates = scoped.scopes.flatMap(scope => createsOf(scope, known))
       const matched = [...leading, ...actions, ...scopes, ...operationsRow(query, tools.length)]
       // A dead query offers what could be made or looked for instead (`PaletteFallback`), never a bare sentence; the
       // scopes' own ways in and create rows join that block, under its one heading, as the plugins that declare them.

@@ -22,6 +22,7 @@
     "./ui/files": "./src/ui/files.ts",
     "./ui/tool-body": "./src/ui/tool-body.ts",
     "./ui/folder-ask": "./src/ui/folder-ask.ts",
+    "./unasked": "./src/unasked.ts",
     "./spawn-guard": "./src/spawn-guard.ts"
   },
   "dependencies": {
@@ -49,6 +50,7 @@
     "extends": [
       "./secret-files",
       "./spawn-guard",
+      "./unasked",
       "./workspace"
     ]
   }

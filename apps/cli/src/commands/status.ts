@@ -141,7 +141,7 @@ const decodeStatusItems = Schema.decodeUnknownEffect(Schema.Array(StatusItemText
 export const runStatus = (target: RemoteTarget, probe: boolean) =>
   // Only the config capability: `Elsewhere` names the servers this installation pairs, and that setting is what `notre
   // servers list` already reads this way. Everything else a status line shows comes from the runtime.
-  withCaller(target, { capabilities: ['config'] }, caller =>
+  withCaller(target, { capabilities: ['config'], readOnly: true }, caller =>
     Effect.gen(function* () {
       const out = yield* Output
       const info = yield* caller.invoke(runtimeInfo, {})

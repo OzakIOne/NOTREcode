@@ -78,7 +78,7 @@ const fixture = Effect.gen(function* () {
 
 const agentIn = (thread: string) => withInvocation({ participant: { id: 'agent:claude', kind: 'agent' }, scope: { thread }, correlationId: 'hardening-test' })
 const person = withInvocation({ participant: { id: 'local', kind: 'human' }, scope: {}, correlationId: 'hardening-test' })
-const automation = withInvocation({ participant: { id: 'automation:leftovers-reap', kind: 'automation' }, scope: {}, correlationId: 'hardening-test' })
+const automation = withInvocation({ participant: { id: 'service:leftovers-reap', kind: 'service' }, scope: {}, correlationId: 'hardening-test' })
 
 const declare = (kernel: Effect.Success<typeof fixture>['kernel'], kind: 'bookmark' | 'trigger' | 'notification', key: string, thread = archived) =>
   kernel.invoke(leftoversDeclare, { kind, key, title: `${kind} ${key}`, detail: `a ${kind}`, revision: null }).pipe(agentIn(thread))

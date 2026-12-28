@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./builtin": "./src/builtin.ts",
     "./cli/headless": "./src/cli/headless.ts"
   },
   "dependencies": {

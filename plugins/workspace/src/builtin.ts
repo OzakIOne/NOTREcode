@@ -5,6 +5,17 @@ export const WorkspaceConfig = Schema.Struct({
   autoWorkspace: Schema.optionalKey(Schema.Boolean).annotate({
     description: 'Give every new thread its own workspace before its first turn runs. Default off.',
   }),
+  minFreeGb: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))).annotate({
+    description:
+      'Refuse a new workspace while the disk it goes on has less than this many GB free, so parallel threads cannot fill it. 0 never refuses. Default 6.',
+  }),
+  pool: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8 }))).annotate({
+      description:
+        'How many spare workspaces a project keeps made ahead, by project folder (its absolute path, as `notre workspaces landing` prints it): a new thread takes one instead of waiting for a checkout and its setup, and the next is made in the background. Each takes the disk space of one workspace. None is made below 8 GB free or while a landing check runs. For a project that is one jj repository. Unset or 0 keeps none, and turning it off removes the unused ones.',
+      default: {},
+    }),
+  ),
   /**
    * Reading and publishing pull requests, one token per forge: a GitHub token is never sent to a GitLab server, nor the
    * reverse. Unset keeps that forge off: publishing spends the user's token and is visible to everyone with repository

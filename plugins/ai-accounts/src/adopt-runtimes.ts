@@ -1,4 +1,5 @@
 import { contribute } from '@notrecode/kernel/contribution'
+import { Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { Effect } from 'effect'
@@ -18,7 +19,7 @@ const turnRuntimesOnFor = Effect.fn('accounts turn runtimes on')(function* (agen
   const missing = yield* Effect.filter(wanted, agent => Effect.map(isLoaded(agent), loaded => !loaded))
   if (missing.length === 0) return false
   const kernel = yield* Kernel
-  return yield* Effect.isSuccess(kernel.invokeEncoded('plugins.enable', { id: runtimesPlugin }))
+  return yield* Effect.isSuccess(Participants.asPartOf('ai-accounts')(kernel.invokeEncoded('plugins.enable', { id: runtimesPlugin })))
 })
 
 /**

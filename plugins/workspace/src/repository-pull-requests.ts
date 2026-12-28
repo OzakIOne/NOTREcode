@@ -11,7 +11,7 @@ import { makeGitLabForge } from './gitlab-forge.ts'
 import { makeKnownAnswer } from './known-answer.ts'
 import { readLastFetch } from './last-fetch.ts'
 import { PullRequestRefused, pullRequestAlias } from './pull-request-contracts.ts'
-import { originRemote, pullRequestRoot } from './pull-request-root.ts'
+import { jjGitDir, originRemote, pullRequestRoot } from './pull-request-root.ts'
 import { ForgeSelection, type ForgeSettings } from './pull-requests.ts'
 import {
   type PullRequestCheck,
@@ -380,6 +380,16 @@ export const repositoryPullRequestContributions = (deps: RepositoryPullRequestDe
 
   const locate = makeKnownAnswer((root: string) =>
     Effect.gen(function* () {
+      // With both forges off, a plain jj store without remotes can explain the refusal without starting jj.
+      // Leave remote selection, includes and unfamiliar layouts to the CLI.
+      if (!deps.forges.github?.secret && !deps.forges.gitlab?.secret) {
+        const empty = yield* jjGitDir(deps.fs, deps.path, root).pipe(
+          Effect.flatMap(dir => deps.fs.readFileString(deps.path.join(dir, 'config'))),
+          Effect.map(config => !/remote|include/iu.test(config)),
+          Effect.orElseSucceed(() => false),
+        )
+        if (empty) return { located: { root, vcs: 'jj' as const }, remote: undefined }
+      }
       const located = yield* pullRequestRoot(deps, root)
 
       return { located, remote: yield* originRemote(deps, located) }

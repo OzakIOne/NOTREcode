@@ -45,6 +45,7 @@ const serving = (routes: Readonly<Record<string, Schema.Json>>) =>
   })
 
 const routes = {
+  'fs.mentions': { paths: ['README.md'], total: 1, truncated: false },
   'workspaces.startOptions': {
     project: '/srv/app',
     vcs: 'git',
@@ -91,9 +92,26 @@ describe('web.serverInvoke and web.serverStart: a new thread on a paired server'
     }),
   )
 
+  scenario('asks only the chosen machine for names and forwards no draft or thread', ({ kernel, seen }) =>
+    Effect.gen(function* () {
+      const operation = 'fs.mentions'
+      const server = 'worker-b'
+      const input = { project: '/srv/app', query: 'draft words', thread: 'other' }
+      const names = yield* kernel.invoke(webServerInvoke, { server, operation, input })
+      assert.deepStrictEqual(names, routes[operation])
+      assert.deepStrictEqual(
+        seen.map(call => call.body),
+        [{ project: '/srv/app', limit: 20000 }],
+      )
+      yield* Effect.flip(kernel.invoke(webServerInvoke, { server: 'unknown', operation, input }))
+      assert.strictEqual(seen.length, 1)
+    }),
+  )
+
   scenario('refuses an operation outside the start bar before anything is sent', ({ seen }) =>
     Effect.sync(() => {
       const decode = Schema.decodeUnknownExit(webServerInvoke.input)
+      assert.strictEqual(decode({ server: 'worker-b', operation: 'fs.mentions', input: { project: '/srv/app' } })._tag, 'Success')
       assert.isTrue(decode({ server: 'worker-b', operation: 'threads.purge', input: {} })._tag === 'Failure', 'the contract names the allowed operations')
       assert.deepStrictEqual(seen, [])
     }),

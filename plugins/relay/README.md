@@ -270,74 +270,9 @@ endpoint id is the key the did:key embeds, so no second identity exists); see `p
 
 ## Tests
 
-Channel reuse, `node plugins/relay/bench/peer-exchange.ts` (50 sequential `messages.list` from A to B through a
-loopback relay; Apple M4, load average ~30 from other agents, so wide spread), three runs on 2026-11-25:
+`pnpm exec vitest run plugins/relay`
 
-| Mode                              | ms / exchange    | relay channels opened |
-| --------------------------------- | ---------------- | --------------------- |
-| one channel per exchange (before) | 19.4, 55.5, 15.3 | 50                    |
-| pooled channel (after)            | 16.5, 17.1, 7.8  | 0                     |
-
-An earlier quieter run: 9.0 before, 3.7 after.
-
-Peers: `plugins/relay/test/peers.test.ts` (two `startInstallation`s, one loopback relay: B publishes a `relay://`
-URL, A pairs with `relay.pair`, then posts to, lists and watches B's thread through the relay; the relay's frames hold no
-message text, operation name, route, participant did or signature; five more calls open no relay channel; a signed call
-accepted through the relay is refused as a replay on B's loopback route, because both peer apps of one installation
-share one nonce cache; a revoked peer is refused at the next exchange); `verification/acceptance/test/13-installations-federate-through-relay.test.ts`
-(TR1: a standalone relay process, B on `notre serve` publishing its `relay://` URL, A — which never serves — pairs with
-`notre relay pair`, accepts B's invitation, then sends to and lists B's thread) and
-`plugins/relay/test/cli-relay-peers.system.test.ts` (`notre relay status` peer url, `notre devices pair --peer`, `notre relay pair`,
-`notre devices list` on B shows A's did; recorded in `plugins/relay/artifacts/relay-peers-pair.txt`). Mutation-checked: a
-client that does not route `relay://` URLs through the relay, a client that does not reuse channels, or one nonce cache
-per peer app fail the peers test; a runtime that does not wrap federation's client fails the acceptance test.
-
-`pnpm exec vitest run plugins/relay` (unit) and `--project system plugins/relay plugins/relay/test/cli-relay-pair.system.test.ts
-plugins/relay/test/pair-browser.system.test.ts deploy/test/relay.system.test.ts`:
-
-1. `channel.test.ts`: matching keys and transcript, tampered record, replayed/skipped/reflected record, wrong pinned
-   did, swapped ephemeral key, wrong pairing secret, rekey in step (a non-ratcheting peer fails at record 2);
-   a long message crosses in parts its carrier takes and is read whole across key changes, a changed part mark, a dropped
-   part and a part before the device is proven are refused. `any-size.test.ts` (Node relay with its default limits): a
-   paired phone gets a 3 MB answer and sends one of more than 1 MiB, and the same connection answers the next call.
-2. `hub.test.ts`: only the key holder hosts, backlog bound, rate limit, frame size, full room.
-3. `qr.test.ts`: link fields round-trip, QR decoded by jsQR equals the link, relay URL mapping.
-4. `relay.test.ts` (Node relay, loopback): pairing end to end, `threads.list` over `relays://`, the relay's
-   frames hold no token, seed, pairing secret, title, operation name or `Hello`; `@admin` denied unless granted; a link
-   pairs once; revocation closes the session and refuses the reconnect; frames replayed by the relay are refused.
-5. `expiry.test.ts`: the device lifetime is copied from the pairing and expires at that instant (`TestClock`), a device
-   without one never does, `devices.list` shows it, an expired device is refused on its very next call and on reconnect
-   with the pairing hint, and `--scope`/`--expires` parse as documented.
-6. `approvals.test.ts`: a device paired without the approval grant cannot answer the approval its own run parked
-   (`OperationDenied`, the side effect never runs); the same device paired with `approve: true` can. Before the rule,
-   the first test failed with the run `completed` and the device's did as the approver.
-7. `sas.test.ts`: both ends of one handshake derive one code (format `XXXX-XXXX`, Crockford), the code is a pure
-   function of the transcript and two pairings differ, and a relay that splices two handshakes gives the two sides two
-   different codes while the spliced halves cannot open each other's records.
-8. `confirmation.test.ts` (Node relay, loopback): the installation announces `Paired` with the device's code, the device
-   is refused (`Unauthenticated`, the hint names `notre devices confirm`) until the owner retypes it, a code that differs
-   admits nothing, the code may be typed without its dash and in any case, and a pairing that did not ask for
-   confirmation still admits its device at once.
-9. `../pairing/test/pairing-code.test.ts` (Node relay, loopback): the door round-trips through its prefix only; the joiner reads a
-   Crockford code off its own handshake and the owner sees that same code on its request; **no device exists before the
-   approval**, and the approval creates a confirmed one whose token the channel mints and hands to the joiner (no token is ever written to
-   the request row; `../pairing/test/pairing-methods.test.ts` checks a joiner that hung up before the approval); a refusal pairs nothing; five refusals burn the door; an expired door is refused, as is
-   a joiner pinning another installation's key.
-10. `../pairing/test/pairing-methods.test.ts` (through `@notrecode/pairing`): `pairing.methods` lists `link` (link + QR, no decision) and
-    `code` (one code, owner decides); a link offer pairs through `pairing.accept` and `pairing.watch` reports the device;
-    `grant.confirm` holds a link device until `devices.confirm`; a code offer parks the joiner until `pairing.decide`,
-    which creates the device and whose `Paired` event carries the same code; five refusals burn it; and a paired phone is
-    refused `OperationDenied` on all four `pairing.*` operations.
-11. `plugins/relay/test/cli-relay-pair.system.test.ts`: `notre pair --confirm` QR → a device pairs → `devices list` shows its code →
-    `notre devices confirm <id> --code <code>` → `devices list`, `relay status`, `revoke` (recorded in
-    `plugins/relay/artifacts/relay-pair.txt`; the output is unchanged by `notre pair` now minting through `pairing.offer`).
-12. `plugins/assist/test/get-help-cli.system.test.ts --method code`: the host prints one `notre-door-1:` code, `notre join` on another
-    installation parks its request, **no device exists while the request waits**, and the host's approval shows one code on
-    both screens and one confirmed device (the link method's whole session is the same file's other tests).
-13. `plugins/relay/test/pair-browser.system.test.ts`: Chromium pairs on the page (WebCrypto), the page shows the match code, then
-    the app lists threads over `relays://` (screenshots `apps/web/artifacts/relay-*.png`).
-14. `deploy/test/relay.system.test.ts`: the same pairing and call through the `RelayRoom` Durable Object in workerd; the
-    bundle stays free of `node:`.
+Measure channel reuse with `node plugins/relay/bench/peer-exchange.ts`.
 
 ## Open
 

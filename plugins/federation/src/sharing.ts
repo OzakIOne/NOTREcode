@@ -1,7 +1,7 @@
 import { type Contribution, contribute } from '@notrecode/kernel/contribution'
 import { type InvokeError, type OperationDenied, type WireError } from '@notrecode/kernel/errors'
 import { minIdPrefix, resolveIdPrefix } from '@notrecode/kernel/id-prefix'
-import { CurrentInvocation, type Invocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
+import { Participants, CurrentInvocation, type Invocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { activity, runKind, runsGet, runsStart, runsWatch } from '@notrecode/runs'
 import {
@@ -62,6 +62,7 @@ import {
 } from './sharing-contracts.ts'
 import type { FederationStore } from './store.ts'
 import { RunStates } from '@notrecode/runs/contracts'
+import { StartedKind } from '@notrecode/runtime-contracts/started-kind'
 
 const day = 24 * 60 * 60 * 1_000
 const threadGrantTtlMs = 60 * 60 * 1_000
@@ -80,6 +81,8 @@ const workerObserve = ['workers.remote.describe'] as const
 const builtinPeerOperations: ReadonlyArray<PeerOperation> = [
   ...federatedOperations.map(operation => ({ operation, resourceKind: 'thread', resourceField: 'thread' })),
   { operation: 'threads.get', resourceKind: 'thread', resourceField: 'thread', requires: 'messages.list' },
+  // Find in thread rides the read grant: sharing a thread for reading is enough, and grants nothing more by name.
+  { operation: 'messages.find', resourceKind: 'thread', resourceField: 'thread', requires: 'messages.list' },
   // Runs, approvals, steering and agent events of a shared thread: each rides the grant for the same thing on messages.*.
   { operation: 'peers.thread.read', resourceKind: 'thread', resourceField: 'thread', requires: 'messages.list' },
   { operation: 'peers.thread.watch', resourceKind: 'thread', resourceField: 'thread', requires: 'messages.watch' },
@@ -249,12 +252,14 @@ export const sharingContributions = (options: SharingOptions): ReadonlyArray<Con
       const kernel = yield* Kernel
       const [first, ...rest] = input.operations
       if (first === undefined) return yield* new InvalidRecord({ reason: 'a share names no operation', hint: 'pick a scope: invoke or observe' })
-      const invitation = yield* kernel.invoke(capabilitiesGrant, {
-        resource: input.resource,
-        grantee: input.grantee,
-        operations: [first, ...rest],
-        ttlMs: input.ttlMs,
-      })
+      const invitation = yield* Participants.asPartOf('federation')(
+        kernel.invoke(capabilitiesGrant, {
+          resource: input.resource,
+          grantee: input.grantee,
+          operations: [first, ...rest],
+          ttlMs: input.ttlMs,
+        }),
+      )
 
       return {
         resource: input.resource,
@@ -392,12 +397,14 @@ export const sharingContributions = (options: SharingOptions): ReadonlyArray<Con
       const described = yield* decodeRemoteAgent(yield* remote(input.agent, agentsRemoteDescribe.id, { agent: input.agent })).pipe(
         Effect.mapError(protocol(input.agent)),
       )
-      const invitation = yield* kernel.invoke(capabilitiesGrant, {
-        resource: thread,
-        grantee: described.did,
-        operations: [...federatedOperations],
-        ttlMs: threadGrantTtlMs,
-      })
+      const invitation = yield* Participants.asPartOf('federation')(
+        kernel.invoke(capabilitiesGrant, {
+          resource: thread,
+          grantee: described.did,
+          operations: [...federatedOperations],
+          ttlMs: threadGrantTtlMs,
+        }),
+      )
       const { text: _text, ...rest } = input
       return yield* decodeRemoteRun(
         yield* remote(input.agent, agentsRemoteRun.id, encodeRemoteRunInput({ ...rest, invitation: encodeInvitation(invitation) })),
@@ -445,19 +452,19 @@ export const sharingContributions = (options: SharingOptions): ReadonlyArray<Con
               ),
             { discard: true, concurrency: 8 },
           )
-          const raw = yield* kernel
-            .invokeEncoded('fleet.run', {
+          const raw = yield* Participants.asPartOf('federation')(
+            kernel.invokeEncoded('fleet.run', {
               command: input.command,
               workerId: worker,
               placement: 'remote',
               workspace: root,
               ...(input.timeoutMs === undefined ? {} : { timeoutMs: input.timeoutMs }),
-            })
-            .pipe(
-              Effect.mapError(
-                error => new ShareTargetMissing({ target: worker, reason: wireReason(error), hint: 'check `notre fleet workers` on the owner installation' }),
-              ),
-            )
+            }),
+          ).pipe(
+            Effect.mapError(
+              error => new ShareTargetMissing({ target: worker, reason: wireReason(error), hint: 'check `notre fleet workers` on the owner installation' }),
+            ),
+          )
           const run = yield* decodeFleetRun(raw).pipe(Effect.mapError(protocol('fleet.run')))
 
           return {
@@ -999,11 +1006,10 @@ export const sharingContributions = (options: SharingOptions): ReadonlyArray<Con
       run: input =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
-          const started = yield* kernel
-            .invoke(runsStart, { kind: spreadRunKind, input: encodeSpreadInput(input) })
-            .pipe(
-              Effect.mapError(error => new ShareTargetMissing({ target: spreadRunKind, reason: error._tag, hint: 'federation.spread needs the runs plugin' })),
-            )
+          const started = yield* kernel.invoke(runsStart, { kind: spreadRunKind, input: encodeSpreadInput(input) }).pipe(
+            StartedKind.startedBy(federationSpread.id),
+            Effect.mapError(error => new ShareTargetMissing({ target: spreadRunKind, reason: error._tag, hint: 'federation.spread needs the runs plugin' })),
+          )
           const detail = yield* kernel.invoke(runsGet, { runId: started.runId }).pipe(Effect.option)
 
           const output = Option.flatMap(detail, value => decodeSpreadOutput(value.output))

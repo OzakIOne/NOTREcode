@@ -1,0 +1,24 @@
+[Unit]
+Description=NOTREcode approved-command helper
+Requires=notrecode-approved-command.socket
+After=notrecode-approved-command.socket
+
+[Service]
+Type=simple
+ExecStart=/usr/local/libexec/notrecode-approved-command serve
+User=root
+Group=root
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+MemoryDenyWriteExecute=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+CapabilityBoundingSet=

@@ -87,10 +87,10 @@ describe('web: subagent threads, orphans and drafts in the thread list', () => {
           assert.strictEqual((yield* rows(page, '[data-section="earlier"] [data-thread]:not([data-child-of])')).length, 2)
           yield* paths.shoot(page, 'thread-list/children-desktop.png')
 
-          // Archive all clears the drafts, with the batch notice's Undo.
+          // Archive all clears the drafts, with the page toast's Undo.
           yield* Effect.promise(() => page.locator('[data-archive-group="drafts"]').click())
           yield* Effect.promise(() => page.locator('[data-extra-group="drafts"]').waitFor({ state: 'detached', timeout: 10_000 }))
-          yield* seeAttached(page, '#batch-notice')
+          yield* seeAttached(page, '#toast-undo')
 
           // No project: the project's thread leaves, the others stay.
           yield* listOption(page, 'project:none')

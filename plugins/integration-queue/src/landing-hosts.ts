@@ -3,9 +3,9 @@ import { Array, Clock, Effect, FileSystem, Option, Path, Schema } from 'effect'
 /**
  * Transport (integration-queue-step2 S5): whether a lander can land, decision for decision as `landq.sh probe_lander`.
  * A host can land when it answers over ssh, has its lander.conf with every required key, the land command's script, the
- * clone that config names with origin/main, node + pnpm + git, main's gate helpers, and can fetch origin. The answer is
- * cached in `<probe dir>/<host>` as `<epoch>|ok` or `<epoch>|<reason>` for the TTL; on success the paths the config names
- * go to `<host>.env`, which every later ssh to that host reads. Same files, same reasons, same TTL as the shell.
+ * clone that config names with origin/main, node + pnpm + git, a Node no older than main's `.node-version`, main's gate
+ * helpers, and can fetch origin. The answer is cached in `<probe dir>/<host>` as `<epoch>|ok` or `<epoch>|<reason>` for
+ * the TTL; on success the paths the config names go to `<host>.env`, which every later ssh to that host reads.
  */
 
 /** The lander.conf keys every land command needs, and the one `land-project.sh` adds: the project's own checks. */
@@ -120,6 +120,14 @@ export class ProbeRules {
       'command -v git >/dev/null || { echo no-git; exit 1; }',
       ...(landGit ? ['command -v node >/dev/null && command -v pnpm >/dev/null || { echo no-node-pnpm; exit 1; }'] : []),
       `git rev-parse --verify -q origin/${base} >/dev/null || { echo no-origin-${base}; exit 1; }`,
+      ...(landGit
+        ? [
+            // A gate on an older Node than the branch pins judges the change on a runtime nobody ships: another host takes the line.
+            `want=$(git show origin/${base}:.node-version 2>/dev/null); want=\${want#v}`,
+            // Compared as versions, not text (9 is below 24); a pin that is no version passes.
+            `case "$want" in [0-9]*) have=$(node -v); [ "$(printf '%s\\n' "$want" "\${have#v}" | sort -V | head -1)" = "$want" ] || { echo "old-node:$have, ${base} pins v$want"; exit 1; };; esac`,
+          ]
+        : []),
       ...(landGit ? [`for t in ${helpers.join(' ')}; do git show origin/${base}:$t >/dev/null 2>&1 || { echo missing-scripts:$t; exit 1; }; done`] : []),
       `${proof} >/dev/null 2>&1 || { echo ${fail}; exit 1; }`,
       // One line per key: a check command is the lander's own business, not a path a later ssh needs.
@@ -137,6 +145,8 @@ export class ProbeRules {
       return `${why} (origin has no such branch: name the one this queue lands on with base= in ${conf}, then fetch the clone on ${host.name})`
     if (why.startsWith('no-node-pnpm'))
       return `no-node-pnpm (install node+pnpm on ${host.name}, or set its LANDER_PATH with node tooling/land-queue/setup-lander.ts --path)`
+    if (why.startsWith('old-node'))
+      return `${why} (update Node on ${host.name}, or point its LANDER_PATH at a current one with node tooling/land-queue/setup-lander.ts --path)`
     if (why.startsWith('missing-scripts:tooling')) return `${why} (deploy main: the gate runs its helpers from the gated tree)`
     if (why.startsWith('missing-scripts'))
       return `${why} (the queue installs land-git.sh and land-project.sh itself before its next landing, or now: notre landing install-scripts; any other land command is yours to put on ${host.name})`

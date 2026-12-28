@@ -5,7 +5,7 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { makeApprovalGrants } from '@notrecode/runs'
 import { runKind } from '@notrecode/runs/authoring'
-import { agentTurnAdmits } from '@notrecode/runtime-contracts/turn-admission'
+import { agentTurnAdmits, agentTurnPerson } from '@notrecode/runtime-contracts/turn-admission'
 import { Cause, Effect, Option, Schema, Semaphore } from 'effect'
 import { makeCacheWarmer } from './cache-warm.ts'
 import { agentContext } from './context-contracts.ts'
@@ -108,6 +108,7 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
       agentPrompt,
       agentStopCheck,
       agentTurnAdmits,
+      agentTurnPerson,
       agentWriters,
       ...turnOperations,
       ...(options.questions?.enabled === false ? [] : questionOperations),

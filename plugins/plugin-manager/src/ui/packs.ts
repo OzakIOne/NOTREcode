@@ -311,6 +311,7 @@ const PacksModel = Schema.Struct({
   planSource: Schema.String,
   notice: Schema.String,
   error: Schema.String,
+  received: Schema.Boolean,
   busy: Schema.Boolean,
 })
 
@@ -532,6 +533,7 @@ const sourceView = PacksDef.fragment((h, model: PacksModel) =>
 export const PacksNoDeps = PacksDef.make({
   init: $ =>
     $.set({
+      received: false,
       packs: [],
       selected: '',
       plan: null,
@@ -545,7 +547,7 @@ export const PacksNoDeps = PacksDef.make({
       busy: false,
     }).run(LoadPacks.make()),
   update: {
-    Loaded: ($, { packs }) => $.evolve({ packs, busy: false, error: '' }),
+    Loaded: ($, { packs }) => $.evolve({ received: true, packs, busy: false, error: '' }),
     ClickedPreview: ($, { name }) =>
       $.evolve({ selected: name, plan: null, confirm: '', planSource: '', notice: '', error: '', busy: true }).run(Preview.make({ name })),
     Previewed: ($, { plan }) => $.evolve({ plan, selected: plan.pack, busy: false }),
@@ -601,21 +603,25 @@ export const PacksNoDeps = PacksDef.make({
         }),
         model.error === '' ? h.p.attr('id', 'packs-error') : PanelParts.error(h, { message: model.error, id: 'packs-error' }),
         model.notice === '' ? [] : h.p.attr('id', 'packs-notice').attr('role', 'status').class(panelClasses.notice).children(model.notice),
-        model.packs.length === 0
-          ? // A failed read knows nothing about the list: the alert says why, and no empty state claims there is none.
-            model.error === ''
-            ? h.div.attr('id', 'packs-empty').children(
-                PanelParts.empty(h, {
-                  icon: panelIcons.box,
-                  title: 'No pack here yet',
-                  text: 'Install one from a terminal with notre packs install, or save a pack folder in your notrecode home.',
-                }),
-              )
+        !model.received
+          ? model.error === ''
+            ? PanelParts.loading(h, { label: 'Reading packs', marker: 'data-packs-loading' })
             : []
-          : h.ul
-              .attr('id', 'packs-list')
-              .class(panelClasses.list)
-              .children(...model.packs.map(row => rowView(h, model, row))),
+          : model.packs.length === 0
+            ? // A failed read knows nothing about the list: the alert says why, and no empty state claims there is none.
+              model.error === ''
+              ? h.div.attr('id', 'packs-empty').children(
+                  PanelParts.empty(h, {
+                    icon: panelIcons.box,
+                    title: 'No pack here yet',
+                    text: 'Install one from a terminal with notre packs install, or save a pack folder in your notrecode home.',
+                  }),
+                )
+              : []
+            : h.ul
+                .attr('id', 'packs-list')
+                .class(panelClasses.list)
+                .children(...model.packs.map(row => rowView(h, model, row))),
         sourceView(h, model),
         exportView(h, model),
       ),

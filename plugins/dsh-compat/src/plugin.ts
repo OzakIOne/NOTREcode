@@ -1,5 +1,6 @@
 import { Host } from '@notrecode/host'
 import { contribute } from '@notrecode/kernel/contribution'
+import { Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { InstallationDirectories } from '@notrecode/runtime-contracts/installation-directories'
@@ -190,6 +191,7 @@ export const dshCompatPlugin = (options: DshCompatOptions) =>
           const output = yield* kernel
             .invokeEncoded('plugins.install', { source: input.directory, enable: input.enable, ...(input.grant.length === 0 ? {} : { grant: input.grant }) })
             .pipe(
+              Participants.asPartOf('dsh-compat'),
               Effect.mapError(error =>
                 failed(
                   `plugins.install refused the generated plugin: ${error.message}`,

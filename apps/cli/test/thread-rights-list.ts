@@ -1,6 +1,6 @@
 /** Operations that name a thread, or something that belongs to one, and need no right in the members plugin, by why. */
 export const exceptions = {
-  'a person’s, or the owner’s of this computer, whatever thread it names': ['chrome.answer', 'chrome.goOn', 'fs.open', 'runs.decideMany', 'web.serverStart'],
+  'a person’s, or the owner’s of this computer, whatever thread it names': ['chrome.answer', 'chrome.goOn', 'fs.open', 'fs.reveal', 'web.serverStart'],
   'the caller’s own inbox and marks': ['inbox.list', 'inbox.markAllRead', 'inbox.watch', 'threads.mark', 'threads.see', 'threads.seen', 'threads.seenMany'],
   'checks by itself who may': [
     'agents.list',
@@ -67,7 +67,8 @@ export const exceptions = {
     'vcs.source.trust',
   ],
   'called from inside, by an operation that has passed its own right': ['fleet.readHost'],
-  'its address is a web address, never one of a thread or an agent': ['fabric.files', 'fabric.look'],
+  'its address is a web address, never one of a thread or an agent': ['fabric.copy', 'fabric.files', 'fabric.look'],
+  'its field says yes or no and names no thread': ['fleet.hostSet'],
 } satisfies Readonly<Record<string, ReadonlyArray<string>>>
 
 /** Operations that reach a thread through a project, a queue, an answer or a list, so no field of theirs names it. */
@@ -87,4 +88,4 @@ export const reachesThrough: ReadonlyArray<string> = [
  * How many other operations name a thread, and the hash of their sorted ids. A new operation gets its right instead of a
  * place in this count; the count goes down when the members plugin gives one of them its right (^apm9rght).
  */
-export const counted = { operations: 100, hash: '3c1bd394712bd3a2' }
+export const counted = { operations: 97, hash: '45e5efc7d28f824d' }

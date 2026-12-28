@@ -1,3 +1,11 @@
+---
+work: plan
+id: rmc5tq8s
+workstream: rcjhw814
+short: Themes
+audience: internal
+---
+
 # Themes v2: a theme can change the whole look, be forked, diffed, previewed and shared
 
 Owner, 2026-12-06: "can we make 100% custom themes that drastically change the look? should themes carry layouts/slots or
@@ -116,3 +124,7 @@ New claims only, checked on main `wntxnksu`.
 | T12 | Built-ins as contributions | `packages/design/test/preset.test.ts`: the preset holds no `_warm`/`_contrast` condition; byte-identical CSS for `default` | T1b | open (`_warm`/`_contrast` still in `preset.ts`) |
 | T18 | Christmas leaves the main repo | with the theme repo installed, the page paints it (needs T6) | T6, T20, T21 | built 2026-12-20 (uncommitted): the loading side; the external repo `notre-theme-christmas` installs and paints on a scratch instance (desktop: scene, garland, countdown, `data:` worker under the production CSP; phone: scene not seen, see plans/17). Install from a git URL with a tag not yet tried |
 | T21a | Falsifier for the worker assumption | `apps/web/test/theme-painter.test.ts`: a fixture three.js-free and a three.js bundle both draw frames in a worker under the production CSP; a throwing bundle gives default colours and exactly one notice | T6 | partly built 2026-12-20: `apps/web/test/theme-painter-csp.test.ts` pins the policy (`data:` allowed, `blob:` worker refused); a worker drawing frames under the policy was seen in a browser, not yet a test |
+
+## Open work from the December 7 list
+
+- [ ] **NOT STARTED** themes-v2 T1–T12, T14 (role groups, `extends`, export/import/diff/fork, scoped preview, kit variants, third-party decorations, profile theme ids, looks as packs, TUI tokens, listing) — themes-v2 resume line ^dp01kw5x

@@ -148,32 +148,7 @@ hiding works for a built-in nobody copied.
 
 ## Tests
 
-`pnpm exec vitest run plugins/agent-presets` (the local runtime with the scripted model, tools-core, the agent loop and
-config; about 4 s per case alone, so the cases run sequentially with a 30 s budget):
-
-1. A preset's instructions reach the system prompt as exactly `<prompt without preset>\n\n<instructions>`; a thread with
-   no preset sends the same system prompt and tools as a runtime without the plugin.
-2. A policy `allow: ['fs.*'], deny: ['fs.write', 'fs.edit', 'fs.applyPatch']` offers exactly `fs_glob, fs_grep, fs_read`
-   (no catalog, no `tools_search`), in the request and in `agent.context`; `deny: ['shell.*']` keeps the file tools and
-   drops `shell_*`.
-3. Under an agent with `approvalMode: 'ask'`, a preset with `approvals: inherit` still parks a write for approval; an agent
-   switching presets gets `ApprovalRequired` for other approvals, a dropped deny, clearing, the default and writes, and
-   succeeds for a narrower preset.
-4. `set` while a turn waits in a tool call: the rest of that turn keeps the old role, the next turn has the new one.
-5. Resolution order home > trusted project > config > built-in, with shadows, skipped files and an untrusted project.
-6. A thread set to `none` under an installation default sends the same system prompt and tools as an untouched thread,
-   while a thread that inherits gets the role and the filter; `none` without a default changes nothing; `inherit` follows
-   the default again.
-7. A steer after a turn ended starts a turn with the newly chosen preset's model (`scripted/fast` → `scripted/deep`); a
-   turn started with `model` keeps it.
-8. create, list by tag, update by shadowing a built-in, remove back to the built-in, the installation default, and a
-   dangling thread preset failing the turn.
-9. `memory: 'own'` reaches the resolved overlay, an absent `memory` resolves `'shared'`, every built-in stays `'shared'`,
-   switching `shared` ↔ `own` is never flagged as loosening, `update { memory }` copies a built-in to the home file, and a
-   file with `memory: 'mine'` is skipped with its reason.
-10. `PresetPolicy.loosening` cases; every `agentPresets.*` operation is in `tools.list` (agent, MCP, CLI and palette).
-
-Recorded: [`artifacts/presets-cli.txt`](artifacts/presets-cli.txt) (`notre presets list|show|set|resolve` on a scratch home).
+`pnpm exec vitest run plugins/agent-presets`
 
 ## Progress
 

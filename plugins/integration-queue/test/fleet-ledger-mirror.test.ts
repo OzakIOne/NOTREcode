@@ -12,7 +12,7 @@ import { uiHostPlugin } from '@notrecode/runtime-contracts/ui-host'
 import { migrate } from '@notrecode/storage'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { messagesSend } from '@notrecode/threads/contracts'
-import { Effect, Fiber, FileSystem, Layer, Path, Ref, Schedule } from 'effect'
+import { Effect, Fiber, FileSystem, Layer, Path, Ref, Schedule, Tracer } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { type IntegrationEntry, integrationsList, landingHistory, landingWait } from '../src/contracts.ts'
 import { integrationQueuePlugin } from '../src/index.ts'
@@ -542,6 +542,35 @@ describe('the fleet ledger mirror (R3a)', () => {
         )
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     20_000,
+  )
+
+  it.live('reconciliation reads the events once when the export agrees', () =>
+    Effect.gen(function* () {
+      const w = yield* world
+      yield* w.write(fixture)
+      yield* withMirror(w, mirror =>
+        Effect.gen(function* () {
+          yield* mirror.importNow
+          const sql = yield* SqlClient.SqlClient
+          const spans: Array<Tracer.NativeSpan> = []
+          const tracer = Tracer.make({
+            span: options => {
+              const span = new Tracer.NativeSpan(options)
+              spans.push(span)
+              return span
+            },
+          })
+          const result = yield* mirror.reconcile.pipe(Effect.withTracer(tracer))
+          assert.isTrue(result.comparison.agree)
+          const queries = spans.flatMap(span => {
+            const query = span.attributes.get('db.query.text')
+            return typeof query === 'string' && query.includes('FROM integration_fleet_events') ? [query] : []
+          })
+          const reads = yield* Effect.forEach(queries, query => sql.unsafe(query))
+          assert.strictEqual(reads.flat().length, fixture.length)
+        }),
+      )
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
   it.live(

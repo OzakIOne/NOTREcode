@@ -13,6 +13,8 @@ export const Quote = Schema.Struct({
   text: Schema.String,
   /** What they said about it; `''` for a bare quote. */
   comment: Schema.String,
+  /** The uploaded files immediately following this quote, in order, for restoring a queued draft. */
+  fileUris: Schema.optionalKey(Schema.Array(Schema.String)),
   /** The message the passage was selected in; `''` when unknown, and a reader then finds the passage by its text. */
   messageId: Schema.String,
   /** A passage of a workspace file instead of the thread: its path, relative to the thread's folder. */
@@ -27,7 +29,7 @@ export type Quote = typeof Quote.Type
 
 const decodeQuote = Schema.decodeUnknownOption(Quote)
 
-interface PartLike {
+export interface PartLike {
   readonly _tag: string
   readonly kind?: string
   readonly data?: unknown

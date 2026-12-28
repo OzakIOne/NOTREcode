@@ -42,6 +42,8 @@ const regions = {
   'shell.rail-foot': ['core:install', 'core:theme', 'core:settings', 'core:connection'],
   // The bubblify plugin's bubbles are its only item (its `ui-metadata.ts`, off by default); the shell has none there.
   'shell.rail-projects': [],
+  // The threads plugin's list of what runs or needs the person is a folded rail's only item there (`ui-metadata.ts`).
+  'shell.rail-threads': [],
   // The bubblify plugin's apps column (VP8): a second 60 px column beside the rail, its only item.
   'shell.rail-project-apps': [],
   // The bubblify plugin's chip (VP11) is the phone lead's only item; the shell has none of its own there.
@@ -192,6 +194,28 @@ describe('the shell’s regions as slots', () => {
       assert.deepStrictEqual(items(page.element, 'shell.empty-main'), ['core:new-thread'])
       if (button instanceof HTMLElement) button.click()
       yield* appeared(page.element, '[data-thread-panel]')
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('draws what a plugin fills over a folded rail, above its views, and nothing while the sidebar keeps its list', () =>
+    Effect.gen(function* () {
+      const registry = shellRegistry()
+      registry.registerSlotItem({ slot: 'shell.rail-threads', id: 'demo-rail', body: () => Promise.resolve(demoBody('Runs')) })
+      const page = yield* bootShell({ registry })
+      yield* appeared(page.element, '#thread-title')
+      // Open, the thread list is the place that says what runs: the rail draws no section.
+      assert.isNull(page.element.querySelector('[data-wb-rail-below]'))
+      page.root.send(ShellMessage.GotPanelsMessage({ message: LayoutMessage.ToggledDock({ side: 'left' }) }))
+      const drawn = yield* appeared(page.element, '[data-wb-rail="left"] [data-wb-rail-below="left"] [data-ui-item="demo-rail"] [data-demo]')
+      assert.strictEqual(drawn.textContent, 'Runs')
+      // Above the rail's views, where the layout puts the host's section.
+      const below = page.element.querySelector('[data-wb-rail-below="left"]')
+      const views = page.element.querySelector('[data-wb-rail-scroll="left"]')
+      assert.isTrue(
+        below !== null && views !== null && below.compareDocumentPosition(views) === Node.DOCUMENT_POSITION_FOLLOWING,
+        'the section stands over the rail’s views',
+      )
+      conform(page.element)
     }).pipe(Effect.scoped),
   )
 

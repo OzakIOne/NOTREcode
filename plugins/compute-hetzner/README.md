@@ -71,16 +71,11 @@ takes one to two minutes on top of the boot.
 
 ## Tests
 
-1. `test/hetzner.test.ts` (unit, against `test/hetzner-stub.ts`, a local HTTP server with Hetzner's response and error
-   shapes): the stub plays cloud-init (it reads the token and worker flags out of the user data and starts an in-process
-   worker), so `compute.provision` → `fleet.run` on the server by label → `compute.release` deletes the server and
-   records the cost under `hetzner`; the API token only in the bearer header; destroy idempotent (twice, and with a
-   null handle) and a resumed start replacing the server; `invalid_input` and `resource_limit_exceeded` with hints and
-   the failed provision cleaned up; a server that never reaches `running` deleted by compensation; an unresolvable or
-   refused token is `ComputeNotConfigured` naming the secret.
-2. `test/hetzner-real.system.test.ts`: the real API (cx23, cloud-init downloads the bundled worker from this machine),
-   run only by `pnpm run verify:periodic --only compute/hetzner-real` with `NOTRECODE_VERIFY_SPEND=1`,
-   `NOTRECODE_SECRET_HCLOUD_TOKEN` and `NOTRECODE_VERIFY_PUBLIC_HOST`; a finalizer deletes the server whatever happened.
+`pnpm exec vitest run plugins/compute-hetzner/test`
+
+The live check creates a billable server and deletes it on exit. Set `NOTRECODE_VERIFY_SPEND=1`,
+`NOTRECODE_SECRET_HCLOUD_TOKEN` and `NOTRECODE_VERIFY_PUBLIC_HOST`, then run
+`pnpm run verify:periodic --only compute/hetzner-real`.
 
 ## Open
 

@@ -178,7 +178,4 @@ attempt), read from the same operations.
 
 ## Tests
 
-`pnpm exec vitest run plugins/evals/test/evals.system.test.ts` (system: it starts this checkout's `notre`): the three tasks
-run dry under the `executor` preset at 0 µ$, every scratch directory is gone afterwards, and `evals.results` reads the
-rows back; a run on a listed account plays through the agent path on its own CLI and copies no login; a transcript that never writes its file fails with the file named; an unpriced real run and a plan above the
-accepted total are refused before a scratch directory exists.
+`pnpm exec vitest run plugins/evals/test/evals.system.test.ts`

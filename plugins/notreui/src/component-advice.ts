@@ -62,8 +62,9 @@ const unanswered = nothing('No judge answered: pick from the catalog yourself. I
 
 /** Whether the judge passes one kind; `None` when it abstains or its answer cannot be read. */
 const judged = (kernel: KernelShape, kind: Kind, data: string) =>
-  Effect.map(DecisionAdvice.ask(kernel, { question: kind.question, criteria: kind.criteria, evidence: `Data: ${data}` }), answer =>
-    Option.map(DecisionAdvice.verdictOnly(answer), decoded => decoded.verdict === 'pass'),
+  Effect.map(
+    DecisionAdvice.ask(kernel, { caller: 'notreui/components', question: kind.question, criteria: kind.criteria, evidence: `Data: ${data}` }),
+    answer => Option.map(DecisionAdvice.verdictOnly(answer), decoded => decoded.verdict === 'pass'),
   )
 
 export const suggestComponents = Effect.fn('notreui suggest components')(function* (input: { readonly data: string }) {

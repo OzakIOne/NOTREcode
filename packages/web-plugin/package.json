@@ -38,6 +38,7 @@
     "./hovered-row": "./src/hovered-row.ts",
     "./row-fold": "./src/row-fold.ts",
     "./stack-card": "./src/stack-card.ts",
+    "./group-heading": "./src/group-heading.ts",
     "./ask-card": "./src/ask-card.ts",
     "./status-dot": "./src/status-dot.ts",
     "./status-glyph": "./src/status-glyph.ts",
@@ -138,7 +139,9 @@
     "./page-registry": "./src/page-registry.ts",
     "./thread-header-channels": "./src/thread-header-channels.ts",
     "./reach-edge": "./src/reach-edge.ts",
+    "./board-lane": "./src/board-lane.ts",
     "./drag-preview": "./src/drag-preview.ts",
+    "./row-drag": "./src/row-drag.ts",
     "./grip": "./src/grip.ts",
     "./theme-decoration": "./src/theme-decoration.ts",
     "./theme-scene": "./src/theme-scene.ts",
@@ -157,6 +160,7 @@
     "./settings-form": "./src/settings-form.ts",
     "./settings-form/controls": "./src/settings-form/controls.ts",
     "./settings-form/labels": "./src/settings-form/labels.ts",
+    "./settings-form/styles": "./src/settings-form/styles.ts",
     "./settings-form/shape": "./src/settings-form/shape.ts",
     "./dialog-chrome": "./src/dialog-chrome.ts",
     "./qr": "./src/qr.ts",
@@ -202,7 +206,8 @@
     "./theme-painter": "./src/theme-painter.ts",
     "./unless-not-exposed": "./src/unless-not-exposed.ts",
     "./ui-source": "./src/ui-source.ts",
-    "./vite-ui-source": "./src/vite-ui-source.ts"
+    "./vite-ui-source": "./src/vite-ui-source.ts",
+    "./fallback-list": "./src/fallback-list.ts"
   },
   "dependencies": {
     "@codemirror/language": "6.13.1",

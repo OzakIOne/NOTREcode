@@ -223,6 +223,7 @@ const SecretBinding = Schema.Struct({
 export const secretsRun = defineOperation({
   id: 'secrets.run',
   kind: 'mutation',
+  asksAs: 'runs a program with shared secrets',
   exposure: ['admin'],
   description:
     'Run one program with secrets another machine shares with this one, as `op run` does: the values are resolved for this run from the owner installation at `owner` (its URL), held in memory, put in the program’s environment only, and masked in its stdout and stderr. Waits while the owner is unreachable (never a cached value); stops the program when its lease ends. Runs only when the user asked.',

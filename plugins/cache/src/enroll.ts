@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { migrate, type Migration } from '@notrecode/storage'
@@ -63,6 +64,7 @@ type CacheEnrollment = typeof CacheEnrollment.Type
 export const cacheEnroll = defineOperation({
   id: 'cache.enroll',
   kind: 'mutation',
+  asksAs: 'lets this machine write the shared cache',
   description:
     'Enrol this machine as a writer of the shared result cache: generate its own Ed25519 key into this installation’s secret store as `secret:CACHE_SIGNING` (or reuse the key already enrolled, or replace it with `--rotate`) and answer the `trusted-keys.json` line to commit. Only that public line is ever answered; the seed stays in the store. Runs only when the user asked.',
   input: Schema.Struct({
@@ -200,7 +202,7 @@ export const makeEnroller = Effect.fn('enroller make')(function* (options: { rea
         ),
       )
       const setInput = input.rotate === true ? { value: stored, alias: signingKeyAlias, replace: true } : { value: stored, alias: signingKeyAlias }
-      yield* kernel.invokeEncoded('secrets.set', setInput).pipe(
+      yield* Participants.asPartOf('cache')(kernel.invokeEncoded('secrets.set', setInput)).pipe(
         Effect.asVoid,
         Effect.catch(error => Effect.fail(isResolution(error) ? noStore() : storeRefusal(error))),
       )

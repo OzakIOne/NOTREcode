@@ -67,8 +67,4 @@ Not ported: the Backlog import API (`backlog-api.ts`), which fed DSH Backlog ite
 
 ## Tests
 
-1. `test/tweets.test.ts`: the plugin in a real kernel with the artifacts plugin, against a local HTTP server standing in for FxEmbed and the X media hosts; the recorded FxEmbed answer for post 2111694212857266430 (`test/fixtures/`), photos, quotes, follow-ups, host and redirect refusals, limits and typed failures.
-2. `test/tweet-model.test.ts`, `test/animation-model.test.ts`: the pure logic, ported.
-3. `test/videos.test.ts`: `animations.save` against a local HTTP server standing in for public pages — a direct file, each of the four places a page names one, several videos, none, too large by the announced length and while streaming, bytes that are not a video, a redirect to a private address, a cut connection, and nothing stored on any refusal.
-4. `test/ffmpeg.system.test.ts` (real ffmpeg): an MP4 slide, a GIF, staggered motions, a loop, refusals with hints, a missing ffmpeg, the recorded post's video sampled into JPEG artifacts, and a saved page video read back through `animations.frames` from its artifact URI.
-5. CLI recordings: [tweet-context.txt](../../plugins/tweet-context/artifacts/tweet-context.txt) (live FxEmbed), [animations-frames.txt](../../plugins/tweet-context/artifacts/animations-frames.txt).
+`pnpm exec vitest run plugins/tweet-context/test`

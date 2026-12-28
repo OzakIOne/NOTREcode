@@ -108,6 +108,4 @@ The correction themes, credential patterns and error signature are adapted from 
 
 ## Tests
 
-```sh
-pnpm exec vitest run plugins/self-improve   # 28 tests: collectors, bounds, redaction, patterns, review (rules, model, model failure, bounds, duplicates), retro ceiling (charge attribution, skip, no ceiling), apply, proof, verdict, contracts
-```
+`pnpm exec vitest run plugins/self-improve/test`

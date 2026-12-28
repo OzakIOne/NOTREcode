@@ -23,6 +23,7 @@ describe('web-tools tool views', () => {
       noun: 'a web page',
       target: 'https://example.com/a',
       risk: 'Network',
+      special: false,
       lines: [],
     })
     assert.deepInclude(ToolViews.approval({ view: viewOf('web.search'), label: 'Tool', input: { query: 'effect schema' }, cwd: null }), {

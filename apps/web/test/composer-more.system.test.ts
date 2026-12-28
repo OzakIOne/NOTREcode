@@ -50,7 +50,17 @@ describe("web: the composer's more actions and running tool", () => {
           yield* fill(page, '#message-draft', 'Write a note')
           yield* press(page, '#message-draft', 'Enter')
           yield* seeText(page, '#approval', 'Demo write')
+          // The approval card is the one signal. Measured on cachyos over three repeats, the running tool chip was still
+          // drawn in the frame the card appeared and gone 8 ms later, the Working row 170-250 ms before it: none of the
+          // three stays, so wait for them all to go and then count none.
           const working = page.locator('[data-running-tool], [data-part="live-work"] [data-part="working"], #thread-working')
+          yield* Effect.promise(() =>
+            page.waitForFunction(
+              () => document.querySelectorAll('[data-running-tool], [data-part="live-work"] [data-part="working"], #thread-working').length === 0,
+              undefined,
+              { timeout: 10_000 },
+            ),
+          )
           assert.strictEqual(yield* Effect.promise(() => working.count()), 0)
           yield* paths.shoot(page, 'dogfood-fixes/06-approval-one-signal-desktop.png')
           yield* Effect.promise(() => page.getByRole('button', { name: 'Allow once', exact: true }).click())

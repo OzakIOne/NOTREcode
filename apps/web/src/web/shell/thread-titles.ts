@@ -108,6 +108,7 @@ export const threadListChanges: Stream.Stream<ShellMessage, never, KernelClient>
       const fed = change._tag === 'Fed' ? change.event : undefined
       const left = fed?._tag === 'Removed' ? [ShellMessage.ThreadLeftList({ threadId: fed.thread })] : []
       if (fed?._tag !== 'Snapshot' && sameTitles(titles.shown, shown)) return [next, left]
+      ThreadGuesses.recent.publish(shown)
       return [next, [ShellMessage.ReceivedThreadTitles({ threads: shown.map(each => ({ threadId: each.id, title: each.title })) }), ...left]]
     },
   ),

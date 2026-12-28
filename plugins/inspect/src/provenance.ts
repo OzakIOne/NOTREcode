@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { configResolve, type ResolvedSource } from '@notrecode/runtime-contracts/config-resolve'
 import type { UiContribution } from '@notrecode/runtime-contracts/ui'
@@ -105,7 +106,7 @@ export const hideItem = Effect.fn('region item hide')(function* (input: { readon
   const others = (region.hidden ?? []).filter(id => id !== input.itemId)
   const hidden = input.hidden ? [...others, input.itemId] : others
   const next: RegionLayout = { ...current, [input.regionId]: { ...region, hidden } }
-  yield* kernel.invokeEncoded('config.set', { key: regionsKey, value: Schema.encodeSync(RegionLayout)(next) }).pipe(
+  yield* Participants.asPartOf('inspect')(kernel.invokeEncoded('config.set', { key: regionsKey, value: Schema.encodeSync(RegionLayout)(next) })).pipe(
     Effect.mapError(
       error =>
         new HideFailed({

@@ -93,6 +93,8 @@ it.live('with a web shell loaded, the same loop declares its timeline islands', 
         // Its Threads tab on a project's page.
         'threads.project',
         'threads:landing',
+        // Its threads that run or need the person, on the folded sidebar.
+        'threads:rail',
         // Its setup-project command: start a thread in a fresh project folder.
         'threads.setup-project',
         // Its page command that sets a project's picture.
@@ -118,6 +120,8 @@ it.live('with a web shell loaded, the same loop declares its timeline islands', 
         'runs.run-code',
         // The models plugin's Settings section (moved from apps/web, round 12 B1).
         'models',
+        // Its shared effort and context limits, in the same section.
+        'models.shared-defaults',
         // Its model seat on the composer (the picker popover), the thread header's model chip and the verdict line.
         'models.picker',
         // The models plugin's effort command the chip's popover runs (4c-seams).
@@ -144,6 +148,7 @@ it.live('with a web shell loaded, the same loop declares its timeline islands', 
         'agent-loop.review-opener',
         // The Questions panel and the thread's Questions card (thread-questions, slice 3), the row of a question in the messages.
         'questions.questions',
+        'questions.reviews',
         'questions',
         'agent-loop.view.questions.ask',
         'agent-loop.view.ask-user-question',
@@ -154,6 +159,8 @@ it.live('with a web shell loaded, the same loop declares its timeline islands', 
         // The questions of finished runs, in Status, and what they say while folded into the thread's one line.
         'questions.status',
         'questions',
+        // The waiting visual reviews, counted on their own.
+        'reviews',
         // The answers a person gave, drawn as one record.
         'questions.answers',
         'questions.subagent',

@@ -8,7 +8,8 @@
 set -u
 . "$(cd "$(dirname "$0")" && pwd)/fake-guards.sh"
 . "$(cd "$(dirname "$0")" && pwd)/stub-watch.sh"
-LG=${1:-$(cd "$(dirname "$0")/.." && pwd)/land-git.sh}
+LG=${1:--}; [ "$LG" = - ] && LG=$(cd "$(dirname "$0")/.." && pwd)/land-git.sh
+PARTS="${2:-}"; want() { [ -z "$PARTS" ] || case " $PARTS " in *" $1 "*) ;; *) return 1 ;; esac; }
 SETUPDIR=$(cd "$(dirname "$0")/.." && pwd)
 REAL_NODE=$(command -v node)
 T=$(mktemp -d "${TMPDIR:-/tmp}/system-deadline-stub.XXXXXX") || exit 1; trap 'rm -rf "$T"' EXIT; watch_stub "$T"
@@ -65,7 +66,8 @@ exit "\$rc"
 EOF
 chmod +x "$T/bin/"*
 run_gate() { # run_gate → GATERV, GATEFAIL, GATETIME, ELAPSED
-  rm -rf "$G"/* "$T/landed.list" "$T/system-runs" "$T/system-order" "$T/floor-done" "$T/rc" "$T/gatetime"
+  [ "${KEEP_G:-0}" = 1 ] || rm -rf "$G"/*
+  rm -f "$T/landed.list" "$T/system-runs" "$T/system-order" "$T/floor-done" "$T/rc" "$T/gatetime"
   local t0; t0=$(date +%s)
   PATH="$T/bin:$PATH" LAND_SOURCE_ONLY=1 LAND_W=$W LAND_G=$G bash -c '
     . "$1"
@@ -74,7 +76,7 @@ run_gate() { # run_gate → GATERV, GATEFAIL, GATETIME, ELAPSED
     # The first reader of the checkout after the steps: what it finds changed (3280, 2026-12-24).
     boundaries_owed() { git status --porcelain >"'"$T"'/owed-saw"; }
     # What READY and a refusal do with the files this gate left out.
-    deferred() { deferred_system_files >"$G/system.deferred"; keep_deferred "$1" "${MEMBERS[@]}"; }
+    deferred() { deferred_system_files >"$G/system.deferred"; keep_deferred "$1" "$G/system.deferred" "${MEMBERS[@]}"; }
     gates; r=$?; if [ "$r" = 0 ]; then deferred "'"$T"'/landed.list"; else deferred "$(deferred_kept one)"; fi; echo "RC=$r FAILGATE=${FAILGATE:-}" >"'"$T"'/rc"; echo "${GATETIME:-}" >"'"$T"'/gatetime"' _ "$LG" >"$T/out" 2>&1
   ELAPSED=$(( $(date +%s) - t0 ))
   GATERV=$(sed -n 's/^RC=\([0-9]*\).*/\1/p' "$T/rc"); GATETIME=$(cat "$T/gatetime" 2>/dev/null)
@@ -85,6 +87,7 @@ run_gate() { # run_gate → GATERV, GATEFAIL, GATETIME, ELAPSED
 KEPT=$T/x/system-deferred/refused/one # beside the lander's known reds
 set_case() { echo "$1" >"$T/floor-sleep"; echo "$2" >"$T/extra-sleep"; echo "${3:-0}" >"$T/floor-rc"; }
 
+if want deadline; then
 # 1. A slow rest of the plan is cut at the system deadline; the floor ran to completion.
 # The rest would take 300 s and the limit is 100: a loaded host makes the whole gate slow, never the cut.
 set_case 1 300; : >"$T/extra-edits"
@@ -92,9 +95,12 @@ LAND_SYSTEM_DEADLINE=3 run_gate; rm "$T/extra-edits"
 check "the edit a stopped system file left is gone before the owed tree rules read the checkout" '[ -f "$T/owed-saw" ] && [ ! -s "$T/owed-saw" ] && grep -q "guard.test.ts" "$G/restored.log"'
 check "the rest of the system plan is stopped at its deadline, the gate lands and the verdict names the cut file" '[ "$GATERV" = 0 ] && echo "$GATETIME" | grep -q "untested 1 system file(s), stopped [0-9]*s after the step started (LAND_SYSTEM_REACHED 180s, LAND_SYSTEM_DEADLINE 3s), listed for the deferred run after the push: reached.system.test.ts;"'
 check "the cut file is on the landing's list, with the line's name" '[ "$(cat "$T/landed.list")" = "$(printf "branch\tone\ncut\treached.system.test.ts")" ]'
+check "the cut file is frozen in cut.files and named in the cut clause" '[ "$(cat "$G/cut.files")" = "$(printf "cut\treached.system.test.ts")" ] && echo "$GATETIME" | grep -qF "cut 1 test file(s): reached.system.test.ts; 1 queued to run after the push within a daily time limit"'
 check "the cut came long before the slow rest would have ended" '[ "$ELAPSED" -lt 100 ]'
 check "the floor held the always files and the line's own file, not the reached one" 'head -1 "$T/system-runs" | grep -q own.system.test.ts && ! head -1 "$T/system-runs" | grep -q reached.system.test.ts'
+fi
 
+if want core; then
 # 1b. The files the line only reaches have a limit of their own, from their own start (2026-12-26): the step's is far off.
 set_case 1 300
 LAND_SYSTEM_REACHED=3 run_gate
@@ -124,7 +130,9 @@ check "a system rest file that finished red before the cut refuses the gate at s
 check "the cut names no file untested once every rest file finished" 'echo "$GATETIME" | grep -q "untested 0 system file(s)"'
 check "a refused gate that left nothing out leaves no list" '[ ! -e "$T/landed.list" ] && [ ! -e "$KEPT" ]'
 rm -f "$T/extra-red"
+fi
 
+if want plan; then
 # 5. With the planner: the floor is the always files and what the line really changed, inside the wall (2026-12-23, line
 # 3151: 70 own files, most of them one import edit, ran 662 s and the queue cut the gate).
 : >"$T/planner"
@@ -155,6 +163,7 @@ check "nothing is named untested while the floor fits, and the gate lands" '[ "$
 # 6. A floor over the wall: the moved file keeps its old path's price (200 s), does not fit and is named.
 LAND_SYSTEM_WALL=100 run_gate
 check "an own file past the wall is named untested, never dropped silently" 'echo "$GATETIME" | grep -q "untested 1 system file(s) this line changed.*: kit/renamed.system.test.ts"'
+check "the over-wall own file is frozen in cut.files and named in the cut clause" '[ "$(cut -f1,2 "$G/cut.files")" = "$(printf "own\tkit/renamed.system.test.ts")" ] && echo "$GATETIME" | grep -qF "cut 1 test file(s): kit/renamed.system.test.ts; 1 queued to run after the push within a daily time limit"'
 check "it is first on the landing's list, as the line's own file" 'sed -n 2p "$T/landed.list" | grep -q "^own	kit/renamed.system.test.ts$"'
 check "it did not run, the other own files and the always files did" '! grep -q kit/renamed "$T/system-runs" && floor_has assertion.system && floor_has apps/cli/test/bundle-smoke.system'
 echo kit/renamed.system.test.ts >"$T/prior"
@@ -169,6 +178,12 @@ book apps/cli/test/bundle-pty.system.test.ts=1000 apps/cli/test/bundle-smoke.sys
 run_gate; rm -rf "$T/x/logs/20260101-000000-older"; [ "${STUB_DEBUG:-0}" = 1 ] && { echo "--- order"; cat "$T/system-order"; }
 check "the last red one runs first, then the cheapest" 'sed -n 2p "$T/system-order" | grep -q "^kit/moved.system.test.ts reached.system.test.ts imports.system.test.ts own.system.test.ts *$"'
 book apps/cli/test/bundle-pty.system.test.ts=1000 apps/cli/test/bundle-smoke.system.test.ts=1000 renamed.system.test.ts=200000
+# 6c. A reached system file over the per-file cap is deferred, named and queued.
+book apps/cli/test/bundle-pty.system.test.ts=1000 apps/cli/test/bundle-smoke.system.test.ts=1000 imports.system.test.ts=1000 own.system.test.ts=1000 \
+  reached.system.test.ts=900000 moved.system.test.ts=9000 renamed.system.test.ts=1000 assertion.system.test.ts=1000 broken.system.test.ts=1000
+LAND_SYSTEM_MAX_FILE=120 run_gate
+check "a reached system file over the per-file cap is frozen in cut.files and named in the cut clause" '[ "$GATERV" = 0 ] && [ "$(cut -f1,2 "$G/cut.files")" = "$(printf "reached\treached.system.test.ts")" ] && echo "$GATETIME" | grep -qF "cut 1 test file(s): reached.system.test.ts; 1 queued to run after the push within a daily time limit"'
+book apps/cli/test/bundle-pty.system.test.ts=1000 apps/cli/test/bundle-smoke.system.test.ts=1000 renamed.system.test.ts=200000
 
 # 7. A refused gate left files out, and the repeat reuses its green system step, so it never plans: the list is carried over.
 mkdir -p "${KEPT%/*}"; printf 'branch\tone\nown\tkit/renamed.system.test.ts\n' >"$KEPT"
@@ -177,11 +192,22 @@ check "a repeat that reuses the system step keeps the refused gate's list" 'carr
 rm -f "$G/system.reused" "$KEPT"
 set_case 0 0 1; LAND_SYSTEM_WALL=100 run_gate
 check "a refused gate keeps its list for the repeat, not for a landing" 'grep -q "^own	kit/renamed.system.test.ts$" "$KEPT" && [ ! -e "$T/landed.list" ]'
+# A later full gate never reads an earlier gate's list, and a fresh gates() wipes a stale system.deferred from G.
+printf 'own\tstale.system.test.ts\n' >"$G/system.deferred"; set_case 0 0
+KEEP_G=1 LAND_SYSTEM_WALL=100 run_gate
+check "an earlier gate's list never leaks into the next full gate" '! grep -q stale "$G/system.deferred" && ! grep -q stale "$G/cut.files"'
 set_case 0 0
 
 # 8. No planner (an older gated tree): every changed file stays in the floor.
 rm -f "$T/planner"; run_gate
 check "with no planner every changed file is in the floor" 'floor_has imports.system && floor_has kit/moved.system'
+fi
+
+# 9. The post-push list keeps the system files and the near unit files; another unit file only with LAND_RUN_CUT_FIRST=1.
+pending() { PATH="$T/bin:$PATH" LAND_SOURCE_ONLY=1 LAND_W=$W LAND_G=$G bash -c '. "$1"; shift; "$@"' _ "$LG" "$@"; }
+printf 'own\ta.system.test.ts\ncut\tb.system.test.ts\nnear\tnear.test.ts\nunit\tother.test.ts\nreached\tr.system.test.ts\n' >"$G/cut.files"
+check "the post-push list keeps system and near unit files, not the other unit files" '[ "$(pending deferred_pending "$G/cut.files")" = "$(printf "own\ta.system.test.ts\ncut\tb.system.test.ts\nnear\tnear.test.ts\nreached\tr.system.test.ts")" ]'
+check "LAND_RUN_CUT_FIRST=1 queues the other cut unit files too" '[ "$(LAND_RUN_CUT_FIRST=1 pending deferred_pending "$G/cut.files")" = "$(printf "own\ta.system.test.ts\ncut\tb.system.test.ts\nnear\tnear.test.ts\nunit\tother.test.ts\nreached\tr.system.test.ts")" ]'
 
 echo "pass=$pass fail=$fail"
 [ "$fail" = 0 ]

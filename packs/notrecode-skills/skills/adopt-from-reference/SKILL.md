@@ -6,7 +6,7 @@ description: Researches how other projects solve a need, compares them with NOTR
 # Adopt from a reference
 
 A reference shows how someone else solved a problem; it does not authorize a change. Research first, then plan only
-what fits. An approved whole-plugin port from DSH follows [plans/22-dsh-ports.md](../../../plans/22-dsh-ports.md).
+what fits. An approved whole-plugin port from DSH follows [plans/22-dsh-ports.md](../../../../plans/22-dsh-ports.md).
 
 Research workflow adapted from [dshfiles’ plugin-research-plan](https://github.com/astahmer/dshfiles/blob/86f27c2a33fa64e4ecbfd283756e22bf8681b2d4/.agents/skills/plugin-research-plan/SKILL.md) (MIT).
 
@@ -19,8 +19,8 @@ and no access to private session data or secrets without explicit authorization.
 
 ## 2. Research alternatives before writing a plan
 
-1. Start with `watchtower.sources` ([catalog guide](../../../plugins/watchtower/README.md)) and
-   [COMPARISON.md](../../../COMPARISON.md) to shortlist relevant alternatives. A detected feature is a lead, not proof
+1. Start with `watchtower.sources` ([catalog guide](../../../../plugins/watchtower/README.md)) and
+   [COMPARISON.md](../../../../COMPARISON.md) to shortlist relevant alternatives. A detected feature is a lead, not proof
    of how it works; no detection does not prove absence.
 2. Check relevant source under `~/.references/*` and `~/dev/dshfiles`, then look for web prior art beyond the shortlist.
    Prefer versioned source, upstream docs, release notes, and official listings. For each source category, say what
@@ -51,7 +51,7 @@ and what nobody needs yet. A rejection with a reason is as valuable as an adopti
 
 Record `adopt` (take as is), `adapt` (keep the intent, reshape it), or `reject` (does not fit), with a sourced reason
 for each alternative. If an otherwise viable option is deferred, name what would reopen it. Keep one durable log:
-[plans/15-inspiration.md](../../../plans/15-inspiration.md) for product ideas, `references/<topic>.md` beside the skill
+[plans/15-inspiration.md](../../../../plans/15-inspiration.md) for product ideas, `references/<topic>.md` beside the skill
 for repository guidance. In a report-only request, include the log in the report instead of editing files.
 
 Only then propose the plan: outcome, recommendation (reuse, extend, build, or defer), owner and seams, phased

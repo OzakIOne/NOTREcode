@@ -4,6 +4,7 @@ import { defineOperation } from '@notrecode/kernel/operation'
 import { Schema } from 'effect'
 import {
   Account,
+  AccountCards,
   AccountId,
   AccountKind,
   AccountNotFound,
@@ -26,11 +27,20 @@ import {
 export const accountsUpdate = defineOperation({
   id: 'accounts.update',
   kind: 'mutation',
+  asksAs: 'changes an account',
   exposure: ['admin'],
   description:
-    "Renames an account (`displayName`), changes whether routing may bill the provider's extra usage once its plan is spent (`allowExtraUsage`), limits an API-key account to named models (`models`), turns a Mistral API-key account's API credit on or off (`spendCredit`), or replaces its labels (`labels`; `council` keeps it for councils). Reverse by calling it again with the old value. Runs only when the user asked.",
+    "Sets a maximum with maximumWindow and maximumPercent or removes it with clearMaximum. A person must approve. Work already running can go slightly past it. Renames an account (`displayName`), changes whether routing may bill the provider's extra usage once its plan is spent (`allowExtraUsage`), limits an API-key account to named models (`models`), turns a Mistral API-key account's API credit on or off (`spendCredit`) or its Vibe turns (`runVibe`), draws its two quotas on one card or two (`cards`), or replaces its labels (`labels`; `council` keeps it for councils). Reverse by calling it again with the old value. Runs only when the user asked.",
   input: Schema.Struct({
     account: AccountId.annotate({ description: 'The account id, as `notre accounts list` prints it.' }),
+    useFullyBeforeAnnouncedReset: Schema.optionalKey(Schema.Boolean).annotate({
+      description: 'Use fully before an announced reset. Only the owner can change this on a Codex account.',
+    }),
+    maximumWindow: Schema.optionalKey(Schema.Literals(['session', 'weekly', 'monthly'])).annotate({ description: 'Usage window to limit or clear.' }),
+    maximumPercent: Schema.optionalKey(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 }))).annotate({
+      description: 'Maximum percentage of this window to use.',
+    }),
+    clearMaximum: Schema.optionalKey(Schema.Boolean).annotate({ description: 'Remove the maximum for this window.' }),
     displayName: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(120))).annotate({
       description: 'The name the account shows under.',
     }),
@@ -40,6 +50,13 @@ export const accountsUpdate = defineOperation({
     spendCredit: Schema.optionalKey(Schema.Boolean).annotate({
       description:
         'A Mistral API-key account: false stops every spend of its API credit (the `mistral/*` models, and a Vibe turn whose subscription is spent) and keeps reading its budgets; true allows spending. Off by default.',
+    }),
+    runVibe: Schema.optionalKey(Schema.Boolean).annotate({
+      description:
+        'A Mistral API-key account: false starts no Vibe turn, on its key or on a Vibe login, and keeps reading its budgets; true starts them again. On by default. Only the owner changes it, in person.',
+    }),
+    cards: Schema.optionalKey(AccountCards).annotate({
+      description: 'A Mistral API-key account: `one` card in the accounts list for API credit and Vibe, or `two`, one for each. It stays one account.',
     }),
     models: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))).annotate({
       description: 'Only these `<provider>/<model>` ids; null allows every model again.',
@@ -153,6 +170,9 @@ export const AccountModelSettingsChange = Schema.Struct({
   /** A model id the catalog does not return, offered for this account from now on. */
   addModel: Schema.optionalKey(ModelName).annotate({ description: 'A model id the catalog does not return, offered for this account from now on.' }),
   /** A model added by hand, removed again. */
+  forceRemoveModel: Schema.optionalKey(Schema.Boolean).annotate({
+    description: 'Remove a hand-added model even if routes still name it. Only when the user explicitly accepts that those routes may fail.',
+  }),
   removeModel: Schema.optionalKey(ModelName).annotate({ description: 'A model added by hand, removed again.' }),
   /** true: show every model in the picker; false: hide them all. */
   showAll: Schema.optionalKey(Schema.Boolean).annotate({ description: '`true`: show every model in the picker; `false`: hide them all.' }),
@@ -348,3 +368,27 @@ export const accountsGuardHookRevoke = defineOperation({
 export const guardHookOperations = [accountsGuardHook, accountsGuardHookTrust, accountsGuardHookRevoke] as const
 
 export type GuardHookAnswer = typeof GuardHookAnswer.Type
+
+/** The optional codex-resets plugin supplies these answers for the Usage tab. */
+export const SavedResetCard = Schema.Struct({
+  name: Schema.String,
+  email: Schema.NullOr(Schema.String),
+  identity: Schema.NonEmptyString,
+  availableCount: Schema.Int,
+  /** The one that expires first: the only one a press uses. */
+  next: Schema.NullOr(Schema.Struct({ credit: Schema.NonEmptyString, expiresAt: Schema.NullOr(Schema.Int) })),
+  /** What a person should know before a press now, as one question: a free reset or the refill is near, or that is unknown. */
+  caution: Schema.NullOr(Schema.String),
+  /** An agent asked for one and nobody has answered yet. */
+  requested: Schema.Boolean,
+  unconfirmed: Schema.NullOr(Schema.String),
+  automatic: Schema.Boolean,
+  minutes: Schema.Int,
+})
+export const AutomaticResets = Schema.Struct({
+  account: Schema.NonEmptyString,
+  identity: Schema.NonEmptyString,
+  enabled: Schema.Boolean,
+  /** How long before its expiry a reset is used, whatever the usage. */
+  minutes: Schema.Literals([5, 10, 15]),
+})

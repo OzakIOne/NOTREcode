@@ -178,7 +178,7 @@
         "operations": [
           "plugins.update"
         ],
-        "json": "{id, from, to, changed}[]"
+        "json": "{id, from, to, changed, kept?: {file, change}[]}[]"
       },
       {
         "path": [

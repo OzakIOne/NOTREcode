@@ -5,6 +5,10 @@ description: Run large multi-agent work as a planner→executor pipeline — a r
 
 # Plan and delegate
 
+For model discovery in Codex, call `list_agent_models` without arguments. Use the models and efforts it returns
+in place of the provider queries below. Where only `list_subagent_models` is exposed, follow those queries.
+If neither tool is available, mark model selection blocked and leave seats unassigned.
+
 Multi-agent work fails in two places: the plan leaves a decision to the executor, and the batch lands without one
 consistent check. Everything below was learned from one night of ~187 commits and two audits of the result.
 
@@ -107,7 +111,7 @@ at the cause, keep main green, run the heavy checks on the CI host, stop the pro
 7. **Tally.** `node --run burst:tally -- --tally <rows.json> --ledger <ledger.tsv> --out <file>`: AS-IS / FIX / DROP with
    its reason, and a row reads landed only when the landing ledger says the line was pushed.
 
-Details and the exact refusals: [tooling/burst/README.md](../../../tooling/burst/README.md).
+Details and the exact refusals: [tooling/burst/README.md](../../../../tooling/burst/README.md).
 
 ## 5. Landing
 
@@ -116,7 +120,7 @@ Focused tests first; the batch's full set once, before the push. Never push with
 
 ## Fleet lessons
 
-Use [fleet-lead](../../../tooling/fleet-lead/README.md) with owner-supplied host configuration. Check disk as well as session
+Use [fleet-lead](../../../../tooling/fleet-lead/README.md) with owner-supplied host configuration. Check disk as well as session
 capacity, isolate failed landing batches, and supervise the fleet loop. Reclaim only confirmed orphaned session work after
 a grace period; preserve dirty work for rescue before moving it to another host.
 
@@ -149,7 +153,7 @@ A read-only audit by the strongest model over the landed range (`<base>::main@or
    models; `provider` + `model`: its efforts) and assign routes so no one account carries more than its share: planner
    and integrator on the strongest route, executors round-robin over the cheap routes of different accounts. On the
    fleet, `node --run fleet -- place --quota-file <file> --route <id>` names the account per session from fresh readings
-   ([tooling/fleet-lead](../../../tooling/fleet-lead/README.md#quota-gated-preview)); stale or missing readings are
+   ([tooling/fleet-lead](../../../../tooling/fleet-lead/README.md#quota-gated-preview)); stale or missing readings are
    "quota unknown", never capacity.
 8. **An account at 0 %.** Do not start a chunk on it and do not retry into it. Send the next chunk (and the stopped
    one, with its plan path and what is done) to the fallback route: the same tier on another account of the same
@@ -219,7 +223,7 @@ A read-only audit by the strongest model over the landed range (`<base>::main@or
 8. **Mark the plan row in the landing push.** The slice's own plan row and resume line say built (with the change id)
    in the same push that lands it; a row left `open` sends the next helper to build it again.
 9. **Helpers never edit size budgets.** A failing budget test is reported with the number it measured; the landing
-   script ([tooling/land-line](../../../tooling/land-line/README.md)) sets the web, thin TUI graph, docklayout and SDK
+   script ([tooling/land-line](../../../../tooling/land-line/README.md)) sets the web, thin TUI graph, docklayout and SDK
    budgets from the build on the integrated tree, with a `Budget-Raise:` trailer. Generated files (the research index,
    `*.gen.*`, the scene index) and capture stamps (one file per group) are never merged by hand either.
 10. **The auto-fixer never pushes to a line it did not create** (rule 5, as built). A refused `l-*` (or `relay-*`, or any branch the fleet
@@ -255,7 +259,7 @@ red <file> > <describe> > <test>  # one line per test that fails on main
    fixed or quarantined the same day; a second failure refuses.
 5. **Land the line, not a copy.** A fixer's git rebase keeps jj's change-id header, so after an import jj can take the
    fixer's copy for the newest version of the line's commits. Name the tip by commit id and let
-   [tooling/land-line](../../../tooling/land-line/README.md) pin it with its own bookmark; never resolve a tip through
+   [tooling/land-line](../../../../tooling/land-line/README.md) pin it with its own bookmark; never resolve a tip through
    `latest(change_id(…))`. Fixers build on the line's tip pinned by sha and add commits on top, never rewrite it.
 6. The list going down is the lead's job (AGENTS.md: a red on main is fixed or quarantined the same day); a line that
    stays on it for a day is a bug.

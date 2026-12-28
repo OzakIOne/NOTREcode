@@ -242,7 +242,9 @@ export const servedHome = (options: {
         {
           match: 'through the edit',
           text: ['Waiting for the gate.'],
-          toolCalls: [{ name: 'shell_run', params: { command: `touch ${started}; while [ ! -e ${gate} ]; do sleep 0.05; done; echo gate-open` } }],
+          toolCalls: [
+            { name: 'shell_run', params: { command: `touch ${started}; while [ ! -e ${gate} ] && [ -d ${root} ]; do sleep 0.05; done; echo gate-open` } },
+          ],
         },
         { match: 'through the edit', text: ['Finished after the edit.'] },
       ]),

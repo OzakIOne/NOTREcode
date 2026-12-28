@@ -1,7 +1,7 @@
 import type { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { TextKit } from '@notrecode/runtime-contracts/text'
-import type { QuotaWindow } from '../contracts.ts'
+import type { Account, QuotaWindow } from '../contracts.ts'
 import { QuotaSummary } from '../quota-summary.ts'
 
 /**
@@ -55,6 +55,7 @@ const styles = {
   }),
   resetEnds: css.class({ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1 }),
   bar: css.class({ gridColumn: '1 / -1', position: 'relative', height: '4px', borderRadius: 'full', backgroundColor: 'bg-active', overflow: 'hidden' }),
+  tick: css.class({ position: 'absolute', insetBlock: 0, width: '2px', backgroundColor: 'fg' }),
   fill: css.class({
     position: 'absolute',
     insetBlock: 0,
@@ -110,7 +111,10 @@ const styles = {
 }
 
 /** The bar is what is left, as DSH draws it: a full bar is a fresh window, an empty one a spent window. */
-const meter = <M>(h: Html.Tags<M>, input: { readonly left: number; readonly tone: QuotaTone; readonly compact?: boolean; readonly pane?: boolean }) =>
+const meter = <M>(
+  h: Html.Tags<M>,
+  input: { readonly maximum?: number | undefined; readonly left: number; readonly tone: QuotaTone; readonly compact?: boolean; readonly pane?: boolean },
+) =>
   h.span
     .class(input.compact === true ? styles.compactBar : styles.bar, input.pane === true ? styles.barPane : '')
     .attr('aria-hidden', 'true')
@@ -119,6 +123,7 @@ const meter = <M>(h: Html.Tags<M>, input: { readonly left: number; readonly tone
         .class(styles.fill)
         .attr('data-tone', input.tone)
         .style({ width: `${input.left}%` }),
+      input.maximum !== undefined && h.span.class(styles.tick).style({ left: `clamp(0px, calc(${100 - input.maximum}% - 1px), 100% - 2px)` }),
     )
 
 /** A window's tone, as DSH's QUOTA_TONE: amber at 15% left or less, red once spent; a window that is over is neutral. */
@@ -187,13 +192,18 @@ const resetParts = (window: QuotaWindow, now: number): ReadonlyArray<string> => 
 /** When it resets, after the window's spend when it is money (dshfiles' caption: "$12.34 of $50.00 · resets in 3d"). */
 const resetWords = (window: QuotaWindow, now: number) => resetParts(window, now).join(' · ')
 
+/** How long ago a window reset, `8h 0m ago`; null while it runs or when it names no reset. */
+const sinceReset = (window: QuotaWindow, now: number) => {
+  if (window.resetsAt === null || !QuotaSummary.isOver(window, now)) return null
+  const since = QuotaSummary.formatResetShort(now, window.resetsAt)
+  return since === null || since === 'now' ? 'just now' : `${since} ago`
+}
+
 /** `4d 9h · Thu 08:00` before the reset, `13h ago · Thu 08:00` after it; null when the provider names no reset. */
 const resetWhen = (window: QuotaWindow, now: number) => {
   if (window.resetsAt === null) return null
   const clock = QuotaSummary.resetClock(window.resetsAt)
-  if (!QuotaSummary.isOver(window, now)) return `${QuotaSummary.formatResetShort(window.resetsAt, now)} · ${clock}`
-  const since = QuotaSummary.formatResetShort(now, window.resetsAt)
-  return `${since === 'now' ? 'just now' : `${since} ago`} · ${clock}`
+  return `${sinceReset(window, now) ?? QuotaSummary.formatResetShort(window.resetsAt, now)} · ${clock}`
 }
 
 /**
@@ -211,8 +221,15 @@ const denseWords = (window: QuotaWindow, now: number) => {
  * One window: label and what is left on a line, the bar, then its reset with the exact time on hover. `dense` (the
  * status bar's cards) puts the countdown beside what is left, so a window takes two lines instead of three.
  */
-const row = <M>(h: Html.Tags<M>, input: { readonly window: QuotaWindow; readonly now: number; readonly pane?: boolean; readonly dense?: boolean }) => {
+const maximumFor = (window: QuotaWindow, maximums: Account['maximums']) =>
+  window.kind === 'weekly' || window.kind === 'session' || window.kind === 'monthly' ? maximums?.[window.kind] : undefined
+
+const row = <M>(
+  h: Html.Tags<M>,
+  input: { readonly maximums?: Account['maximums']; readonly window: QuotaWindow; readonly now: number; readonly pane?: boolean; readonly dense?: boolean },
+) => {
   const window = input.window
+  const maximum = maximumFor(window, input.maximums)
   const over = QuotaSummary.isOver(window, input.now)
   const spent = QuotaSummary.isSpent(window, input.now)
   const windowTone = tone(window, input.now)
@@ -224,12 +241,12 @@ const row = <M>(h: Html.Tags<M>, input: { readonly window: QuotaWindow; readonly
     .attr('data-over', over ? '' : undefined)
     .attr('data-spent', spent ? '' : undefined)
     .children(
-      h.span.class(styles.label).children(labelOf(window)),
+      h.span.class(styles.label).children(labelOf(window), maximum === undefined ? '' : ` · Up to ${maximum}%`),
       h.span
         .class(styles.left, input.pane === true ? styles.leftPane : '', windowTone === 'ok' ? '' : toneText[windowTone])
         .attr('data-tip', input.dense === true && window.resetsAt !== null ? `Resets ${TextKit.timestamp({ at: window.resetsAt })}` : undefined)
         .children(input.dense === true ? denseWords(window, input.now) : headline(window, input.now)),
-      meter(h, { left: over ? 0 : QuotaSummary.percentLeft(window), tone: windowTone, pane: input.pane === true }),
+      meter(h, { maximum, left: over ? 0 : QuotaSummary.percentLeft(window), tone: windowTone, pane: input.pane === true }),
       ...(input.dense === true
         ? []
         : [
@@ -261,20 +278,24 @@ const amountRow = <M>(h: Html.Tags<M>, input: { readonly label: string; readonly
  * Every window of an account, a line each, for a list card (dshfiles' cards show Session and Weekly together): nothing
  * when no window was read, so an unknown quota draws no empty bar.
  */
-const compact = <M>(h: Html.Tags<M>, input: { readonly windows: ReadonlyArray<QuotaWindow>; readonly now: number }) => {
+const compact = <M>(
+  h: Html.Tags<M>,
+  input: { readonly maximums?: Account['maximums']; readonly windows: ReadonlyArray<QuotaWindow>; readonly now: number },
+) => {
   if (input.windows.length === 0) return null
   return h.div
     .class(styles.compact)
     .attr('data-part', 'account-quota')
     .children(
       ...input.windows.flatMap(window => {
+        const maximum = maximumFor(window, input.maximums)
         const over = QuotaSummary.isOver(window, input.now)
         const spent = QuotaSummary.isSpent(window, input.now)
         const windowTone = tone(window, input.now)
         const reset = QuotaSummary.formatResetShort(window.resetsAt, input.now)
         return [
-          h.span.key(`${window.id}-label`).children(labelOf(window)),
-          meter(h, { left: over ? 0 : QuotaSummary.percentLeft(window), tone: windowTone, compact: true }),
+          h.span.key(`${window.id}-label`).children(labelOf(window), maximum === undefined ? '' : ` · Up to ${maximum}%`),
+          meter(h, { maximum, left: over ? 0 : QuotaSummary.percentLeft(window), tone: windowTone, compact: true }),
           h.span
             .key(`${window.id}-left`)
             .class(styles.compactLeft, windowTone === 'ok' ? '' : toneText[windowTone])
@@ -285,9 +306,9 @@ const compact = <M>(h: Html.Tags<M>, input: { readonly windows: ReadonlyArray<Qu
     )
 }
 
-/** What a table cell says is left: `74%`, `Spent`, `6.13 EUR`, `75% · 5,234 left`, or `—` for a window that is over. */
+/** What a table cell says is left: `74%`, `Spent`, `6.13 EUR`, `75% · 5,234 left`, or `Reset` for a window that is over. */
 const shortLeft = (window: QuotaWindow, now: number) => {
-  if (QuotaSummary.isOver(window, now)) return '—'
+  if (QuotaSummary.isOver(window, now)) return 'Reset'
   if (QuotaSummary.isSpent(window, now)) return 'Spent'
   const amount = amountOf(window)
   if (amount !== undefined) return `${Math.max(0, amount.limit - amount.used).toFixed(2)} ${amount.currency}`
@@ -296,9 +317,10 @@ const shortLeft = (window: QuotaWindow, now: number) => {
   return `${Math.round(QuotaSummary.percentLeft(window))}%`
 }
 
-/** A table cell's reset: the countdown, and for a count of units its day (`7d 21h · Jan 1`), which a month hides. */
+/** A table cell's reset: how long ago for a window that is over, else the countdown, and for a count of units its day (`7d 21h · Jan 1`), which a month hides. */
 const shortReset = (window: QuotaWindow, now: number) => {
-  if (window.resetsAt === null || QuotaSummary.isOver(window, now)) return null
+  if (QuotaSummary.isOver(window, now)) return sinceReset(window, now)
+  if (window.resetsAt === null) return null
   const countdown = QuotaSummary.formatResetShort(window.resetsAt, now)
   return unitsOf(window) === undefined ? countdown : `${countdown} · ${resetDay(window.resetsAt)}`
 }
@@ -308,10 +330,11 @@ const shortReset = (window: QuotaWindow, now: number) => {
  * then what is left and the countdown on one line; the reset's day and time on hover, the window's name in the label.
  * A count of units also says how many of how many are used, and that part is the one cut when the column is narrow.
  */
-const cell = <M>(h: Html.Tags<M>, input: { readonly window: QuotaWindow; readonly now: number }) => {
+const cell = <M>(h: Html.Tags<M>, input: { readonly maximums?: Account['maximums']; readonly window: QuotaWindow; readonly now: number }) => {
   const window = input.window
   const over = QuotaSummary.isOver(window, input.now)
   const windowTone = tone(window, input.now)
+  const maximum = maximumFor(window, input.maximums)
   const reset = shortReset(window, input.now)
   const units = over ? undefined : unitsOf(window)
   return h.div
@@ -321,14 +344,18 @@ const cell = <M>(h: Html.Tags<M>, input: { readonly window: QuotaWindow; readonl
     .attr('aria-label', `${labelOf(window)}: ${leftWords(window, input.now)}, ${resetWords(window, input.now)}`)
     .attr('data-tip', window.resetsAt === null ? undefined : `${labelOf(window)} · resets ${TextKit.timestamp({ at: window.resetsAt })}`)
     .children(
-      meter(h, { left: over ? 0 : QuotaSummary.percentLeft(window), tone: windowTone, compact: true }),
+      meter(h, { maximum, left: over ? 0 : QuotaSummary.percentLeft(window), tone: windowTone, compact: true }),
       h.span
         .class(styles.cellLine)
         .attr('aria-hidden', 'true')
         .children(
           h.span.class(styles.cellLeft, windowTone === 'ok' ? styles.cellOk : toneText[windowTone]).children(shortLeft(window, input.now)),
           ...(units === undefined ? [] : [h.span.class(styles.cellUsed).children(unitsUsed(units))]),
-          ...(reset === null ? [] : [h.span.class(styles.cellReset).children(reset)]),
+          ...(maximum !== undefined
+            ? [h.span.class(styles.cellReset).children(`Up to ${maximum}%`)]
+            : reset === null
+              ? []
+              : [h.span.class(styles.cellReset).children(reset)]),
         ),
     )
 }
@@ -340,6 +367,25 @@ const updated = (input: { readonly checkedAt: number | null; readonly now: numbe
     : `Updated ${TextKit.age({ now: input.now, at: input.checkedAt, style: 'detail' })} · ${new Date(input.checkedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' })}`
 
 export class QuotaWindowView {
+  static readonly announcement = <M>(h: Html.Tags<M>, reset: Account['announcement'], now: number) => {
+    if (!reset || reset.at <= now || reset.kind === 'forecast') return []
+    const time = new Date(reset.at).toLocaleString(undefined, {
+      hour: '2-digit',
+      minute: '2-digit',
+      ...(reset.at - now >= 86400000 ? { month: 'short', day: 'numeric' } : {}),
+    })
+    const label = reset.kind === 'regular' ? 'Reset announced, by ' : 'Banked credit announced, by '
+    const stale = reset.missed > 0 || reset.validUntil <= now
+    return [
+      h.a
+        .class(styles.label)
+        .attr('href', 'https://codex-resets.com/')
+        .attr('rel', 'noopener noreferrer')
+        .attr('target', '_blank')
+        .attr('data-tip', 'Unofficial · codex-resets.com · Plan coverage unknown')
+        .children(label + time + (stale ? ' · Last known' : '') + ' ↗'),
+    ]
+  }
   static readonly updated = updated
   static readonly toneText = toneText
   static readonly meter = meter

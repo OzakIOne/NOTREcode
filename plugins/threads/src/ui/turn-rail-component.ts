@@ -251,13 +251,13 @@ const styles = {
   }),
   count: css.class({ color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
   check: css.class({ display: 'inline-block', width: '16px' }),
-  // A quiet 24 px control above and below the pill: the filter, ↑ and ↓.
+  // A quiet 28 px control above and below the pill: the filter, ↑ and ↓.
   control: css.class({
     display: 'grid',
     placeItems: 'center',
     flex: 'none',
-    width: '24px',
-    height: '24px',
+    width: '28px',
+    height: '28px',
     padding: 0,
     border: 0,
     borderRadius: 'md',

@@ -289,6 +289,7 @@ export const runsReconcile = defineOperation({
 export const runsCompensate = defineOperation({
   id: 'runs.compensate',
   kind: 'mutation',
+  asksAs: 'undoes what a run did',
   exposure: ['default'],
   description:
     'Undoes a failed, cancelled or completed run: replays its journal and runs the `compensate` effect of every committed activity, newest first, each journaled once (a repeat or a restart continues where it stopped). Completed child runs are compensated too. A compensated run cannot be retried. Requires `confirm: true`. Runs only when the user asked.',
@@ -585,6 +586,7 @@ export const runsForkInput = defineOperation({
 export const runsPrune = defineOperation({
   id: 'runs.prune',
   kind: 'mutation',
+  asksAs: 'deletes runs for good',
   exposure: ['default'],
   description:
     'Deletes settled runs (completed, failed or cancelled, no saga pending) with their journal, records and child runs: the runs named in `runIds`, or every one last updated more than `olderThanDays` ago except the `keepLatest` most recent settled ones. What only they held (a recorded system prompt) is deleted too. A file journal first writes each run’s rows to a verified zstd segment under `archive/runs` beside it and counts them in `runs_daily`; the runs leave every list. Cannot be undone from here: requires `confirm: true` and runs only when the user asked.',

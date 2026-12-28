@@ -20,6 +20,7 @@ import { pageCode } from '@notrecode/web-plugin/page-part'
 import { describe, LayoutStore, type LayoutStoreFailure } from '../store.ts'
 import type { KeyState } from '../keys.ts'
 import { Bodies, type Registry } from './body.ts'
+import { gestureListening } from './gesture-listening.ts'
 import { type GroupAction, type KeyCommand, LayoutMessage, type LayoutModel, layoutsMenu, mountOf, sameParams } from './model.ts'
 import { sameKindTarget } from './same-kind-target.ts'
 
@@ -247,14 +248,27 @@ const callbackStream = <A>(register: (emit: (value: A) => void) => () => void): 
     }),
   )
 
-const mediaChanges = (query: string) =>
-  callbackStream<boolean>(emit => {
-    const list = window.matchMedia(query)
-    const listener = (event: MediaQueryListEvent) => emit(event.matches)
-    emit(list.matches)
-    list.addEventListener('change', listener)
-    return () => list.removeEventListener('change', listener)
-  })
+/** Listens to several event types at once; the answer stops all of them. */
+const listen = (target: EventTarget, types: ReadonlyArray<string>, listener: (event: Event) => void, capture = false) => {
+  for (const type of types) target.addEventListener(type, listener, capture)
+  return () => {
+    for (const type of types) target.removeEventListener(type, listener, capture)
+  }
+}
+
+/**
+ * Whether the page is as narrow as a phone, said again at each resize of the window, which the query's own change does not
+ * cover: a strip narrows while the page stays wider than a phone, and the shown tab has to come back into view.
+ */
+const phoneWidths = callbackStream<boolean>(emit => {
+  const list = window.matchMedia(phoneQuery)
+  const read = () => emit(list.matches)
+  read()
+  const stops = [listen(list, ['change'], read), listen(window, ['resize'], read)]
+  return () => {
+    for (const stop of stops) stop()
+  }
+})
 
 /**
  * A press anywhere in an unfocused group focuses it (VS Code's editor groups), from the document's capture phase: Effect UI
@@ -264,15 +278,18 @@ const mediaChanges = (query: string) =>
  * whose click opened a tab left the focus, and the address, on the sidebar.
  */
 const groupPresses = callbackStream<{ readonly group: string; readonly opens: number }>(emit => {
-  const listener = (event: PointerEvent) => {
-    const group = event.target instanceof Element ? event.target.closest('[data-wb-group][data-active-group="false"]') : null
-    const id = group?.getAttribute('data-wb-group')
-    // `-1`: drawn outside the layout's root, so no count to compare; the press focuses as before.
-    const opens = Number(group?.closest('[data-wb-opens]')?.getAttribute('data-wb-opens') ?? -1)
-    if (typeof id === 'string' && id !== '') emit({ group: id, opens })
-  }
-  document.addEventListener('pointerdown', listener, true)
-  return () => document.removeEventListener('pointerdown', listener, true)
+  return listen(
+    document,
+    ['pointerdown'],
+    event => {
+      const group = event.target instanceof Element ? event.target.closest('[data-wb-group][data-active-group="false"]') : null
+      const id = group?.getAttribute('data-wb-group') ?? ''
+      // `-1`: drawn outside the layout's root, so no count to compare; the press focuses as before.
+      const opens = Number(group?.closest('[data-wb-opens]')?.getAttribute('data-wb-opens') ?? -1)
+      if (id !== '') emit({ group: id, opens })
+    },
+    true,
+  )
 })
 
 /**
@@ -316,37 +333,35 @@ const keyCommands = (dependencies: KeyState): Stream.Stream<LayoutMessage> =>
   )
 
 /**
- * Pointer events while a gesture runs; the drop-target reading loads with the first gesture. The listeners attach
- * before it loads, so a first drag's moves wait for it, in order with the release, instead of landing before anything
- * listens.
+ * Pointer events while a gesture runs; what a move or a key means (`dom.ts`) loads with the first gesture. The listeners
+ * attach before it loads, so a first drag's moves wait for it, in order with the release, instead of landing before
+ * anything listens. While they are on the page (`gestureListening`) the layout's root leaves the release to them.
  */
-const pointerMessages = (dependencies: { readonly value: GestureState; readonly path: string }): Stream.Stream<LayoutMessage> => {
-  if (dependencies.value === 'idle') return Stream.empty
-  const path = dependencies.path === '' ? [] : dependencies.path.split('.').map(Number)
-  const tracking = dependencies.value === 'pressed' || dependencies.value === 'dragging'
-  const loadDom = pageCode(() => import('../dom.ts'))
-  const moved = (event: PointerEvent) =>
-    loadDom.pipe(Effect.map(dom => LayoutMessage.PointerMoved(dom.LayoutDom.pointerMove(event, path, tracking, dependencies.value === 'resizing'))))
-  const copyKeys = Stream.merge(Stream.fromEventListener<KeyboardEvent>(document, 'keydown'), Stream.fromEventListener<KeyboardEvent>(document, 'keyup')).pipe(
-    Stream.filter(event => tracking && (event.key === 'Meta' || event.key === 'Control')),
-    Stream.map(event => Effect.map(loadDom, loaded => LayoutMessage.ChangedDragCopy({ copy: loaded.LayoutDom.copyHeld(event) }))),
+const pointerMessages = ({ value, path }: { readonly value: GestureState; readonly path: string }): Stream.Stream<LayoutMessage> => {
+  if (value === 'idle') return Stream.empty
+  return callbackStream<Event>(emit => {
+    // On the window: a field's `blur` does not bubble, so the one heard here is the window's own.
+    const stop = listen(window, ['pointermove', 'pointerup', 'mouseup', 'click', 'pointercancel', 'keydown', 'keyup', 'blur'], emit)
+    gestureListening.count += 1
+    return () => {
+      stop()
+      gestureListening.count -= 1
+    }
+  }).pipe(
+    // What ends the gesture never waits for that code: a click's release that did would end the drag begun after it.
+    Stream.mapEffect(event => {
+      const { type, buttons, key }: { readonly type: string; readonly buttons?: number; readonly key?: string } = event
+      if (type === 'pointercancel' || (type === 'keydown' && key === 'Escape')) return Effect.succeed(LayoutMessage.GestureCancelled())
+      // The listeners attach once the press reached the layout, which a quick click's pointerup can beat: a move with no
+      // button held, or the click itself, ends a press that never became a drag.
+      if (['pointerup', 'mouseup', 'blur'].includes(type) || (value === 'pressed' && buttons === 0)) return Effect.succeed(LayoutMessage.PointerReleased())
+      return Effect.map(
+        pageCode(() => import('../dom.ts')),
+        dom => dom.LayoutDom.messageFor(event, value, path),
+      )
+    }),
+    Stream.filter(message => message !== undefined),
   )
-  // These listeners attach once the press reached the layout, which a quick click's pointerup can beat: a move with no
-  // button held, or the click itself, ends a press that never became a drag.
-  const released = (event: PointerEvent) => dependencies.value === 'pressed' && event.buttons === 0
-  const moves = Stream.fromEventListener<PointerEvent>(document, 'pointermove').pipe(
-    Stream.map(event => (released(event) ? Effect.succeed(LayoutMessage.PointerReleased()) : moved(event))),
-  )
-  const clicks = Stream.fromEventListener(document, 'click').pipe(Stream.filter(() => dependencies.value === 'pressed'))
-  const releases = Stream.mergeAll([Stream.fromEventListener(document, 'pointerup'), Stream.fromEventListener(window, 'blur'), clicks], {
-    concurrency: 3,
-  }).pipe(Stream.map(() => Effect.succeed(LayoutMessage.PointerReleased())))
-  const cancels = Stream.merge(
-    Stream.fromEventListener(document, 'pointercancel'),
-    Stream.fromEventListener<KeyboardEvent>(document, 'keydown').pipe(Stream.filter(event => event.key === 'Escape')),
-  ).pipe(Stream.map(() => Effect.succeed(LayoutMessage.GestureCancelled())))
-  const streams: ReadonlyArray<Stream.Stream<Effect.Effect<LayoutMessage>>> = [moves, releases, cancels, copyKeys]
-  return Stream.mergeAll(streams, { concurrency: streams.length }).pipe(Stream.mapEffect(message => message))
 }
 
 /**
@@ -1479,16 +1494,7 @@ export const makeLayoutPart = <R>(options: LayoutPartOptions<R>) => {
     keyState.focused = model.focused !== null
     keyState.closing = model.closing !== null
     return [
-      Subscription.make('docklayout-viewport', mediaChanges(phoneQuery).pipe(Stream.map(phone => wrap(LayoutMessage.ChangedViewport({ phone }))))),
-      // The window's own resize, which the breakpoint query above does not see: a strip narrows while the page
-      // stays wider than a phone, and the shown tab has to come back into view. The stream outlives the Model it was
-      // made from, so it reads the breakpoint at each resize: a captured `model.phone` would undo the query's switch.
-      Subscription.make(
-        'docklayout-resize',
-        Stream.fromEventListener(window, 'resize').pipe(
-          Stream.map(() => wrap(LayoutMessage.ChangedViewport({ phone: window.matchMedia(phoneQuery).matches }))),
-        ),
-      ),
+      Subscription.make('docklayout-viewport', phoneWidths.pipe(Stream.map(phone => wrap(LayoutMessage.ChangedViewport({ phone }))))),
       Subscription.make(
         'docklayout-kinds',
         callbackStream<number>(emit => registry.subscribe(() => emit(registry.version()))).pipe(

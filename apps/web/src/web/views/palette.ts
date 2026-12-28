@@ -142,6 +142,7 @@ export const PaletteContext = Schema.Struct({
   composerOpen: Schema.Boolean,
   /** Its message box holds text or files to send. */
   canSend: Schema.Boolean,
+  queueAction: Schema.optionalKey(Schema.Literals(['next', 'split'])),
   /** It takes another file now (no turn running, under the file limit). */
   canAttach: Schema.Boolean,
   /** The ids of the plugins the current generation loaded. */

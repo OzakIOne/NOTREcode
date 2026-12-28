@@ -26,7 +26,7 @@ if (mode !== 'app-server') {
   const name = (process.env.CODEX_HOME ?? '').split('/').filter(Boolean).at(-1) ?? ''
   const levels = (...names) => names.map(reasoningEffort => ({ reasoningEffort, description: '' }))
   const pages = {
-    'codex-1': { data: [{ id: 'gpt-5-codex', supportedReasoningEfforts: levels('low', 'xhigh', 'max', 'galactic') }, { id: 'gpt-5' }, { id: 'gpt-5-internal', hidden: true }], nextCursor: null },
+    'codex-1': { data: [{ id: 'gpt-5-codex', description: 'GPT-5 optimized for agentic coding in Codex', supportedReasoningEfforts: levels('low', 'xhigh', 'max', 'galactic') }, { id: 'gpt-5' }, { id: 'gpt-5-internal', hidden: true }], nextCursor: null },
     'codex-2': { data: [{ id: 'gpt-5-codex', supportedReasoningEfforts: levels('low', 'medium') }, { id: 'o4-mini' }], nextCursor: 'page-2' },
   }
   const answer = message => {
@@ -280,6 +280,7 @@ describe('an account-backed CLI model catalog', () => {
           ['gpt-5', 'discovered'],
           ['gpt-5-codex', 'discovered'],
         ])
+        assert.strictEqual(recorded.choices.find(choice => choice.id === 'gpt-5-codex')?.description, 'GPT-5 optimized for agentic coding in Codex')
         assert.deepStrictEqual(effortsById(recorded)['gpt-5-codex'], ['low', 'xhigh', 'max'], 'the efforts the CLI listed are recorded with its ids')
         assert.strictEqual(runs(), 1, 'the recorded reading answers, with no second process')
       }),

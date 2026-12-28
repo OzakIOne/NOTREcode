@@ -74,6 +74,13 @@ const WebConfig = Schema.Struct({
       default: 'folded',
     }),
   ),
+  recentThreads: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
+      description:
+        'How many previously opened threads each panel keeps ready to show immediately. Set to 0 to reload every time. Drafts and attached files stay.',
+      default: 8,
+    }),
+  ),
   threadMarks: Schema.optionalKey(
     Schema.Literals(['rail', 'list', 'both']).annotate({
       description:
@@ -87,11 +94,28 @@ const WebConfig = Schema.Struct({
       default: 'queue',
     }),
   ),
+  tintOwnMessages: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description: 'Use a light wash of the theme accent behind your messages. Turn off to keep them grey.',
+      default: true,
+    }),
+  ),
   afterSend: Schema.optionalKey(
     Schema.Union([Schema.Literal('stay').annotate({ title: 'Stay where I am' }), Schema.Literal('go').annotate({ title: 'Go to my message' })]).annotate({
       description:
         'What a thread does when you send or steer while you read further up: stay on the line you read, or go to your message. At the newest message it follows the answer either way. Every open page follows a change.',
       default: 'go',
+    }),
+  ),
+  draftNames: Schema.optionalKey(
+    Schema.Union([
+      Schema.Literal('auto').annotate({ title: 'Ask by itself' }),
+      Schema.Literal('press').annotate({ title: 'Only when I press' }),
+      Schema.Literal('off').annotate({ title: 'Off' }),
+    ]).annotate({
+      description:
+        'Ask which file or recent thread you mean as you type, or only when you press Check names. Matching runs on this page without a model. Off loads no names. Enter sends your words as written unless you confirm a reference.',
+      default: 'auto',
     }),
   ),
   forceStopAfter: Schema.optionalKey(

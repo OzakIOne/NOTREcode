@@ -1056,7 +1056,7 @@ describe('wake', () => {
     assert.deepStrictEqual(spec({ on: 'timer', target: '30m' }), { source: { type: 'timer', config: { after: '30m' } }, once: true })
     assert.deepStrictEqual(spec({ on: 'timer', every: '1h' }), { source: { type: 'timer', config: { every: '1h' } }, once: undefined })
     assert.deepStrictEqual(spec({ on: 'pr', target: 'astahmer/notrecode#12', event: 'merged' }), {
-      source: { type: 'github.pr', config: { repo: 'astahmer/notrecode', number: 12, every: '1m', events: ['merged'] } },
+      source: { type: 'github.pr', config: { repo: 'astahmer/notrecode', number: 12, events: ['merged'] } },
       once: true,
     })
     assert.deepStrictEqual(spec({ on: 'script', target: './check.sh' }), { source: { type: 'script', config: { command: './check.sh' } }, once: undefined })

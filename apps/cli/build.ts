@@ -9,7 +9,7 @@
 // plugin package stays external, so the bundle reports it as not installed when a command reaches it.
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
-import { Console, Clock, Effect, FileSystem, Option, Path, Schema, Stdio } from 'effect'
+import { Console, Clock, Effect, FileSystem, Option, Path, type PlatformError, Schema, Stdio } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
 import { SecureRandom } from 'effect/crypto'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
@@ -25,6 +25,36 @@ import { isolationChildPlugin, packEmbeddedChild } from './isolation-child.ts'
 import { contributedLoaders } from './src/contributed-loaders.gen.ts'
 import { readUiFolders, uiAssetsPlugin } from './ui-assets.ts'
 import { prepareWebAssets, webAssetsPlugin } from './web-assets.ts'
+
+/**
+ * Every file under `from` into `to` with its mode, except the tests: a `test/` folder and a `*_test.go` file are left out.
+ * The approval setup builds its window and helper from these folders (`plugins/approved-command/src/programs.ts`).
+ */
+const copyWithoutTests = Effect.fn('build copy without tests')(function* (
+  from: string,
+  to: string,
+): Effect.fn.Return<void, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  yield* fs.makeDirectory(to, { recursive: true })
+  const names = yield* fs.readDirectory(from)
+  yield* Effect.forEach(
+    names.filter(name => !name.endsWith('_test.go')),
+    name =>
+      Effect.gen(function* () {
+        const source = path.join(from, name)
+        const info = yield* fs.stat(source)
+        if (info.type === 'Directory') {
+          if (name !== 'test') yield* copyWithoutTests(source, path.join(to, name))
+        } else if (info.type === 'File') {
+          const target = path.join(to, name)
+          yield* fs.copyFile(source, target)
+          yield* fs.chmod(target, info.mode & 0o777)
+        }
+      }),
+    { discard: true },
+  )
+})
 
 /** The release targets, named `<os>-<arch>` like the assets, `SHA256SUMS` and the one-liner in `apps/cli/README.md`. */
 const releaseTargets = ['darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-arm64'] as const
@@ -209,6 +239,18 @@ const buildCli = Effect.fn('cli build')(function* () {
 
   // The command's stable name only imports the build's entry. Chunks import what they share with the entry back from it,
   // so an entry named `notre.mjs` handed a running server's chunks the next build's modules, and booted twice under a copy.
+  // The skills plugin reads the shipped pack beside the bundle, including in an out-of-tree distribution.
+  yield* fs.copy(path.resolve(root, '../../packs/notrecode-skills/skills'), path.join(stage, 'skills'))
+  // The approval setup builds its window and helper from the plugin's `mac/`, `native/` and `install/` folders, which the
+  // plugin finds beside the bundle (`sourcesFolderOf`). A slim build that leaves the plugin out ships none of them.
+  if (keep === undefined || keep.has('@notrecode/approved-command')) {
+    const pluginFolder = path.resolve(root, '../../plugins/approved-command')
+    yield* Effect.forEach(
+      ['mac', 'native', 'install'],
+      folder => copyWithoutTests(path.join(pluginFolder, folder), path.join(stage, 'approved-command', folder)),
+      { discard: true },
+    )
+  }
   const entryFile = path.join(stage, ownEntry)
   const [shebang] = (yield* fs.readFileString(entryFile)).split('\n', 1)
   yield* fs.writeFileString(path.join(stage, 'notre.mjs'), `${shebang?.startsWith('#!') === true ? `${shebang}\n` : ''}import './${ownEntry}'\n`)

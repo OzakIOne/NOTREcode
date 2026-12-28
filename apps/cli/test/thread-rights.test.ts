@@ -5,6 +5,8 @@ import { ContentHash } from '@notrecode/kernel/hash'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { pluginManagerBuiltin } from '@notrecode/plugin-manager/builtin'
 import { distributionBuiltins, local } from '@notrecode/runtime'
+import { workspaceChangeIds } from '@notrecode/tools-core/contracts'
+import { unasked } from '@notrecode/tools-core/unasked'
 import { toolsExposed } from '@notrecode/runtime-contracts/exposure'
 import { Config, ConfigProvider, Effect, FileSystem, Layer, Option, Schema } from 'effect'
 import { counted, exceptions, reachesThrough } from './thread-rights-list.ts'
@@ -66,7 +68,7 @@ describe('what names a thread has a right on it', () => {
         const home = yield* Effect.flatMap(FileSystem.FileSystem, fs => fs.makeTempDirectoryScoped({ prefix: 'thread-rights-' }))
         const builtins = yield* distributionBuiltins()
         const catalog = withConfigBuiltin([...builtins, pluginManagerBuiltin], { enabledByDefault: true })
-        const { running, guarded, internal } = yield* Effect.gen(function* () {
+        const { running, guarded, internal, changing } = yield* Effect.gen(function* () {
           const kernel = yield* Kernel
           const operations = yield* kernel.operations
           const marks = yield* kernel.invoke(toolsExposed, {})
@@ -75,10 +77,13 @@ describe('what names a thread has a right on it', () => {
             return kernel.explain(operation).pipe(
               Effect.map(({ steps }) => ({
                 id,
+                // `members/agent-change-*` asks before an agent's change and says nothing about who has a right on the thread.
                 // A guard, or a filter that leaves out the rows a caller cannot read. Settings are filtered by key, not by thread.
                 guarded: steps.some(
                   ({ phase, contribution }) =>
-                    contribution.startsWith('members/') && (phase === 'admit' || (contribution.startsWith('members/filter-') && !id.startsWith('config.'))),
+                    contribution.startsWith('members/') &&
+                    !contribution.startsWith('members/agent-change-') &&
+                    (phase === 'admit' || (contribution.startsWith('members/filter-') && !id.startsWith('config.'))),
                 ),
               })),
               // Declared here and implemented by a plugin that is not part of this set.
@@ -89,6 +94,7 @@ describe('what names a thread has a right on it', () => {
           return {
             running: operations,
             guarded: new Set(plans.filter(plan => plan.guarded).map(({ id }) => id)),
+            changing: new Set(marks.flatMap(mark => (mark._tag === 'Tool' && mark.readOnly !== true ? [mark.operation] : []))),
             internal: new Set(marks.flatMap(mark => (mark._tag === 'Internal' ? [mark.operation] : []))),
           }
         }).pipe(
@@ -108,6 +114,25 @@ describe('what names a thread has a right on it', () => {
         // What a plugin declares and does not add here counts as well: read, never started.
         const defined = yield* Effect.forEach(builtins, builtin => builtin.resolve({}))
         const operations = new Map([...defined.flat().flatMap(plugin => plugin.operations ?? []), ...running].map(operation => [operation.id, operation]))
+        const quiet: ReadonlyArray<string> = Object.values(unasked).flat()
+        assert.deepStrictEqual(
+          quiet.filter((id, at) => quiet.indexOf(id) !== at || operations.get(id)?.kind !== 'mutation'),
+          [],
+          'stale lines in tools-core/src/unasked.ts: the operation was renamed, is gone, changes nothing or is listed twice',
+        )
+        assert.deepStrictEqual(
+          [...operations.values()]
+            .filter(({ id, kind }) => kind === 'mutation' && changing.has(id))
+            .filter(({ asksAs, changesFiles, personOnly }) => asksAs === undefined && changesFiles === undefined && personOnly === undefined)
+            .flatMap(({ id }) => (quiet.includes(id) || workspaceChangeIds.includes(id) ? [] : [id])),
+          [],
+          'a tool that changes something says what it asks as (`asksAs`, `changesFiles`, `personOnly`), or stands in tools-core/src/unasked.ts with its reason',
+        )
+        assert.deepStrictEqual(
+          quiet.filter(id => operations.get(id)?.asksAs !== undefined || operations.get(id)?.changesFiles !== undefined),
+          [],
+          'an operation that says what it asks as needs no line in tools-core/src/unasked.ts',
+        )
         const open = [...operations.values()]
           // Reached from inside only: whoever calls it has passed the right of the operation they called.
           .filter(({ id, exposure }) => !internal.has(id) || (exposure ?? []).length > 0)

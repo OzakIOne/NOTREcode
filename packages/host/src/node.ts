@@ -173,6 +173,15 @@ export const nodeHost: HostShape = {
       return undefined
     }
   }),
+  isGone: pid =>
+    Effect.sync(() => {
+      try {
+        current()?.kill(pid, 0)
+        return false
+      } catch (error) {
+        return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ESRCH'
+      }
+    }),
   isAlive: pid => Effect.sync(() => probe(pid)),
   // A negative pid addresses the group, which is what reaches the grandchildren of `pnpm dev`.
   isGroupAlive: pid => Effect.sync(() => probe(-pid)),

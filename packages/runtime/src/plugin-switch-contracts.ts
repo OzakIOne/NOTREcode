@@ -189,6 +189,7 @@ export const pluginsList = defineOperation({
 export const pluginsEnable = defineOperation({
   id: 'plugins.enable',
   kind: 'mutation',
+  asksAs: 'switches a plugin on',
   exposure: ['admin'],
   description:
     'Enable a plugin in the installation (default), project or active profile config and load it live. Fails with the missing requirements and how to fix them, or with the permissions to grant. `grant` adds accepted permissions to an installed plugin. Runs only when the user asked.',
@@ -200,6 +201,7 @@ export const pluginsEnable = defineOperation({
 export const pluginsDisable = defineOperation({
   id: 'plugins.disable',
   kind: 'mutation',
+  asksAs: 'switches a plugin off',
   exposure: ['admin'],
   description:
     'Disable a plugin in the installation (default), project or active profile config and unload it live. A plugin other plugins require is refused unless `withDependents: true` turns them off with it (`plugins.impact` lists them first); the result names every plugin turned off. Runs only when the user asked.',

@@ -90,6 +90,21 @@ const inNote = (id: string, locator: Locator.Locator) => Locator.inside(Locator.
 const loaded = (notes: ReadonlyArray<Note>) => MemoryMessage.Loaded({ notes: [...notes] })
 
 describe('Memory on Effect UI', () => {
+  it.effect('kind counts narrow only this panel and persist in its URL', () =>
+    Effect.gen(function* () {
+      const notes = [note('a'), note('b', { kind: 'feedback' })]
+      const first = yield* opened(notes)
+      const second = yield* opened(notes)
+      first.click(Locator.attr('data-memory-kind', 'feedback')).expect(Locator.attr('data-note', 'a')).toBeAbsent()
+      first.expect(Locator.attr('data-note', 'b')).toExist()
+      second.expect(Locator.attr('data-note', 'a')).toExist()
+      first.expectExact(memoryUrl.save({ kind: 'feedback' }, 'push')).resolve(memoryUrl.writing, undefined)
+      first
+        .subscription('memoryUrl', MemoryMessage.ReadUrl({ kind: '', q: '', view: 'notes' }))
+        .expect(Locator.attr('data-note', 'a'))
+        .toExist()
+    }),
+  )
   it.effect('scene: with no note it says so, and the form adds the first one with its scope and kind', () =>
     Effect.gen(function* () {
       const s = yield* opened([])
@@ -272,7 +287,7 @@ describe('Memory on Effect UI', () => {
       s.send(MemoryMessage.TypedText({ value: 'A correction from the user.' }))
       // The search is the page's URL state: typing it writes the address bar and reads nothing yet.
       s.send(MemoryMessage.TypedQuery({ value: 'sql' }))
-        .expectExact(memoryUrl.save({ q: 'sql', view: 'notes' }))
+        .expectExact(memoryUrl.save({ kind: '', q: 'sql', view: 'notes' }))
         .resolve(memoryUrl.writing, undefined)
       assert.strictEqual(s.model.text, 'A correction from the user.')
       assert.deepStrictEqual(s.pending, [])

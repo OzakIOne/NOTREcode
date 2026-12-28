@@ -49,7 +49,7 @@ describe('Memory and Skills keep their search and their open item in the address
         .resolve(LoadNotes, MemoryMessage.Loaded({ notes: [] }))
         .resolve(LoadProposals, MemoryMessage.LoadedProposals({ proposals: [] }))
         // The panel reads its fields through the mount `PanelUrl` hands it; the scene is the one that answers it.
-        .resolve(memoryUrl.reading, { q: 'release notes', view: 'notes' })
+        .resolve(memoryUrl.reading, { kind: '', q: 'release notes', view: 'notes' })
         .expectExact(SearchNotes.make({ query: 'release notes', archived: false }))
         .resolve(SearchNotes, MemoryMessage.Searched({ query: 'release notes', hits: [] }))
       assert.strictEqual(panel.model.query, 'release notes', 'a reload boots on the search the URL names')
@@ -58,13 +58,13 @@ describe('Memory and Skills keep their search and their open item in the address
       // Typing is the address bar's: it carries the letters a reload opens, before the search runs.
       panel.send(MemoryMessage.TypedQuery({ value: 'build notes' }))
       // The scene stands for the panel's `WriteUrl` command: the write commits the address bar and the command settles.
-      Effect.runSync(memoryUrl.write({ q: 'build notes', view: 'notes' }))
+      Effect.runSync(memoryUrl.write({ kind: '', q: 'build notes', view: 'notes' }))
       panel.resolve(memoryUrl.writing, undefined)
       assert.include(search(), 'p.memory.q=build+notes')
 
       // Back: the address bar names no search again, and the island draws the newest notes.
       at('')
-      panel.send(MemoryMessage.ReadUrl({ q: '', view: 'notes' }))
+      panel.send(MemoryMessage.ReadUrl({ kind: '', q: '', view: 'notes' }))
       assert.strictEqual(panel.model.query, '')
       assert.isNull(panel.model.hits)
     }),
@@ -118,18 +118,18 @@ describe('Memory and Skills keep their search and their open item in the address
       first
         .resolve(LoadNotes, MemoryMessage.Loaded({ notes: [] }))
         .resolve(LoadProposals, MemoryMessage.LoadedProposals({ proposals: [] }))
-        .resolve(memoryUrl.reading, { q: 'release notes', view: 'notes' })
+        .resolve(memoryUrl.reading, { kind: '', q: 'release notes', view: 'notes' })
         .resolve(SearchNotes, MemoryMessage.Searched({ query: 'release notes', hits: [] }))
       const second = yield* Story.make(MemoryNoDeps, {})
       second
         .resolve(LoadNotes, MemoryMessage.Loaded({ notes: [] }))
         .resolve(LoadProposals, MemoryMessage.LoadedProposals({ proposals: [] }))
-        .resolve(memoryUrl.reading, { q: 'release notes', view: 'notes' })
+        .resolve(memoryUrl.reading, { kind: '', q: 'release notes', view: 'notes' })
         .resolve(SearchNotes, MemoryMessage.Searched({ query: 'release notes', hits: [] }))
       assert.strictEqual(second.model.query, 'release notes', 'both panels open on the search the link names')
 
       second.send(MemoryMessage.TypedQuery({ value: 'build notes' }))
-      Effect.runSync(memoryUrl.write({ q: 'build notes', view: 'notes' }))
+      Effect.runSync(memoryUrl.write({ kind: '', q: 'build notes', view: 'notes' }))
       second.resolve(memoryUrl.writing, undefined)
       assert.include(search(), 'p.memory.q=build+notes')
       assert.strictEqual(first.model.query, 'release notes', "one panel's keystroke never rewrites the other's search")

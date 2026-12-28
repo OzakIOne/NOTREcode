@@ -553,7 +553,9 @@ export const makeProvision = (deps: ProvisionDeps) => {
         Effect.provideContext(deps.crypto),
       )
       const kernel = yield* Kernel
-      const written = yield* kernel.invokeEncoded('secrets.set', { value: opened.value, alias: header.alias, replace: true }).pipe(
+      const written = yield* Participants.asPartOf('ai-accounts')(
+        kernel.invokeEncoded('secrets.set', { value: opened.value, alias: header.alias, replace: true }),
+      ).pipe(
         Effect.catch((error: unknown) => {
           if (isUnknownOperation(error))
             return Effect.fail(

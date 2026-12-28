@@ -698,6 +698,7 @@ const styles = {
     alignItems: 'start',
     gap: 2,
     paddingBlock: 1,
+    paneNarrow: { gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.5 },
     phone: { gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.5 },
   }),
   themeList: css.class({ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }),
@@ -820,7 +821,9 @@ const generalTopics: ReadonlyArray<{
       { key: 'web.settingsOpensIn', label: 'Open Settings in' },
       { key: 'web.maxTabs', label: 'Maximum open tabs' },
       { key: 'web.busyEnter', label: 'Enter while a turn runs' },
+      { key: 'web.tintOwnMessages', label: 'Tint your messages' },
       { key: 'web.afterSend', label: 'After you send a message' },
+      { key: 'web.draftNames', label: 'Names in drafts' },
       { key: 'web.forceStopAfter', label: 'Offer Force stop after', unit: 's' },
       { key: 'web.reloadOnUpdate', label: 'Reload onto a new build by itself' },
     ],
@@ -994,7 +997,10 @@ const previewSize = (root: Schema.Json, draft: string | undefined, shape: Shape)
 const rowView = ConfigDef.fragment((h, model: ConfigModel, info: SettingInfo, setting: EffectiveSetting, options: RowOptions = {}) => {
   const searching = h.props.query.trim() !== '' || h.props.modifiedOnly
   const shape = shapeFor(info)
-  const label = options.label
+  const schema = info.jsonSchema
+  const label =
+    options.label ??
+    (shape.kind === 'record' && schema && typeof schema === 'object' && 'title' in schema && typeof schema.title === 'string' ? schema.title : undefined)
   return h.li
     .key(info.key)
     .class(styles.row)

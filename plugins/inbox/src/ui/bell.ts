@@ -108,7 +108,7 @@ export class Configure extends Command.Service<Configure>()('inbox-bell/Configur
 const countsRead = () =>
   LiveRead.follow({
     changes: inboxChanged,
-    read: KernelClient.use(client => client.invoke(inboxCounts, {})).pipe(
+    read: KernelClient.use(client => client.invoke(inboxCounts, {}, { maxAge: 5_000 })).pipe(
       Effect.map(counts => ({
         unread: counts.unread,
         forYou: counts.forYou,

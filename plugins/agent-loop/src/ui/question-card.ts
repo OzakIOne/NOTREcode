@@ -2,13 +2,15 @@ import { answerPictures, Draft, FileEvent, UploadAnswer, filesView, fileDrop, fi
 import { Command, Component, Mount, Subscription, UiSchema, type View } from '@effect/ui'
 import { Html, HtmlCommand } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
+import { ImageGallery } from '@notrecode/threads/web/image-gallery-component'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { addressMoves } from '@notrecode/web-plugin/address-changes'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { askCard, askChoice, AskNumbers } from '@notrecode/web-plugin/ask-card'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { type AskedQuestion, composerAnswers } from '@notrecode/web-plugin/composer-answers'
-import { classes } from '@notrecode/web-plugin/design'
+import { classes, truncate } from '@notrecode/web-plugin/design'
+import { iconMasks } from '@notrecode/web-plugin/icons'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { InlineMarkdown } from '@notrecode/web-plugin/markdown'
@@ -16,11 +18,15 @@ import { stackCard, stackIcons } from '@notrecode/web-plugin/stack-card'
 import { Context, Effect, Option, Predicate, Result, Schema, Stream } from 'effect'
 import { QuestionLine } from '../question-board.ts'
 import { Question, QuestionRefused, questionsAnswer, questionsAnswerMany, questionsBatch, questionsPending } from '../question-contracts.ts'
-import { QuestionAnswer, stickyActions } from './question-answer.ts'
+import { QuestionPictures } from '../question-pictures.ts'
+import { type PictureOf, QuestionAnswer, stickyActions } from './question-answer.ts'
+import { questionLarge } from './question-large.ts'
 import { AnswerOverlay, type PressedAnswer } from './answer-overlay.ts'
+import { reviewsPanel } from '../ui-metadata.ts'
 import { QuestionCall } from './question-call.ts'
 import { questionChanges } from './question-changes.ts'
 import { QuestionCallRow } from './question-row.ts'
+import { ReviewGroup } from './review-group.ts'
 import { openReview, reviewUrl } from './review-open.ts'
 import { onPhone, reviewProps, VisualReview } from './visual-review.ts'
 
@@ -41,6 +47,9 @@ import { onPhone, reviewProps, VisualReview } from './visual-review.ts'
  * pressed Look in — on that Look while the review still waits, on the message box once it is answered. Asked for from
  * elsewhere (an inbox row's Open, a notification: `page.agentloop.review.open`), the page's opener names it in the address
  * bar and this card opens it here, so the same closing leaves the person on that thread (`review-open.ts`).
+ *
+ * A question opens large in that same window (`question-large.ts`), on the draft the card holds; its pictures open in the
+ * messages' own gallery, over the card or over the large question.
  */
 
 const EMPTY_DRAFT: Draft = { selected: [], custom: '' }
@@ -77,6 +86,13 @@ export { reviewUrl } from './review-open.ts'
 
 /** A review's Look: the focus comes back onto it when the review closes while its question still waits. */
 const reviewLook = (id: string) => Html.ref(`QuestionCardReview-${id}`, 'button')
+/** The line several waiting reviews fold to: the focus comes back onto it while their lines are folded away. */
+const reviewsFold = Html.ref('QuestionCardReviews', 'button')
+/** A question's expand button: the focus comes back onto it when the large question closes. */
+const largeButton = (id: string) => Html.ref(`QuestionCardLarge-${id}`, 'button')
+/** A pressed picture, on the card or in the large question: the focus comes back onto it when the gallery closes. */
+const pictureButton = (options: { readonly id: string; readonly index: number; readonly large: boolean }) =>
+  Html.ref(`QuestionCardPicture-${options.large ? 'large-' : ''}${options.id}-${String(options.index)}`, 'button')
 
 /**
  * The thread's message box, by the id focus moves to in a thread panel (`id-scope.ts`, which gives the focused tab the
@@ -104,7 +120,7 @@ export const FocusMessageBox = Command.make('QuestionCardFocusMessageBox', { arg
     const look = () => {
       if (stopped) return
       if (globalThis.performance.now() > giveUpAt) return stop()
-      if (page.querySelector('[data-visual-review]') !== null) return globalThis.requestAnimationFrame(look)
+      if (page.querySelector('[data-visual-review], [data-question-window]') !== null) return globalThis.requestAnimationFrame(look)
       const field = messageBox()
       if (field === undefined) return globalThis.requestAnimationFrame(look)
       field.focus()
@@ -116,6 +132,9 @@ export const FocusMessageBox = Command.make('QuestionCardFocusMessageBox', { arg
     look()
   }).pipe(Effect.as(Component.noop)),
 )
+
+/** The large question's send, once its window is closed: the card's own form sends every answer. */
+export const SubmitForm = Command.make('QuestionCardSubmitForm', { args: {} }, () => Effect.succeed(QuestionCardMessage.Submitted()))
 
 /** The questions this card shows: its call's, or what its place above the composer holds; with the thread's id. */
 const formFields = {
@@ -159,6 +178,10 @@ export const QuestionCardMessage = UiSchema.TaggedEnum({
   Folded: {},
   /** "Look" on a visual review: the card draws the review itself, over the whole window, and names it in the address bar. */
   Looked: { id: Schema.String },
+  /** The line of several waiting reviews, opened or folded: this device keeps it for the thread. */
+  ToggledReviews: {},
+  /** "Review all": the thread's reviews in a tab of their own, one after the other. */
+  ReviewAll: {},
   /** The review over the window was closed, sent or left: back on the thread it was opened from. */
   ReviewClosed: {},
   /** The review over the window was sent, or heard that the server holds another answer: the card's own read follows it. */
@@ -172,6 +195,20 @@ export const QuestionCardMessage = UiSchema.TaggedEnum({
    * review: that never closes it, the card writes the name back instead.
    */
   ReviewUrl: { review: Schema.String, restored: Schema.Boolean },
+  /** The question opened large over the whole window; named in the address bar, so Back closes it. */
+  OpenedLarge: { id: Schema.String },
+  ClosedLarge: {},
+  /** The large question's main button: the next question without an answer, or the answers sent. */
+  LargeNext: {},
+  LargeSkipped: {},
+  /** The address bar's large question, read again as `ReviewUrl` is. */
+  LargeUrl: { question: Schema.String, restored: Schema.Boolean },
+  /** A picture of a question, opened in the gallery. */
+  OpenedPicture: { id: Schema.String, index: Schema.Int },
+  SteppedPicture: { delta: Schema.Number },
+  ClosedPicture: {},
+  /** The gallery's own menu, which a question's picture has none of. */
+  Ignored: {},
   /** The focus a command moved. */
   Focused: {},
 })
@@ -222,9 +259,12 @@ const pressedOf = (options: { readonly params: Readonly<Record<string, string>>;
  * Where a review that closed puts the focus: back on its own Look while the question still waits, on the thread's message
  * box once every change is answered and the card has nothing left to show.
  */
-const backOnThread = (model: { readonly looking: string; readonly questions: ReadonlyArray<Question> }) => {
+const backOnThread = (model: { readonly looking: string; readonly questions: ReadonlyArray<Question>; readonly reviewsOpen: boolean }) => {
   const question = findQuestion(model, model.looking)
-  if (question !== undefined && openReview(question)) return [HtmlCommand.focus(reviewLook(question.id), () => QuestionCardMessage.Focused())]
+  if (question !== undefined && openReview(question)) {
+    const folded = model.questions.filter(openReview).length > 1 && !model.reviewsOpen
+    return [HtmlCommand.focus(folded ? reviewsFold : reviewLook(question.id), () => QuestionCardMessage.Focused())]
+  }
   // A phone keeps its keyboard down, as the shell's own focus moves do (`composerFallback`: a phone takes none): the
   // thread is what a review finished on leaves behind there, and the person writes when they choose to.
   return onPhone() ? [] : [FocusMessageBox.make({})]
@@ -380,6 +420,9 @@ const styles = {
     // A preview reads at a glance here and leaves the choices on screen; the timeline card draws it at full height.
     '& iframe': { height: '160px' },
   }),
+  expandIcon: css.class({ width: '14px', height: '14px' }),
+  /** Level with the first words of the ask card's question, as its mark is. */
+  expandAsked: css.class({ $raw: { marginBlock: '-4px', marginInlineEnd: '-6px' }, phone: { $raw: { marginBlock: '-10px' } } }),
   trail: css.class({ display: 'flex', flex: 'none', alignItems: 'center', gap: 1 }),
   head: css.class({ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, minWidth: 0 }),
   /** A question with no header: its own words share the fold's line, the first of them level with the arrow. */
@@ -439,24 +482,6 @@ const styles = {
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
     phone: { minHeight: '44px', minWidth: '44px', fontSize: 'sm' },
   }),
-  primary: css.class({
-    minHeight: '32px',
-    minWidth: '28px',
-    paddingInline: 1.5,
-    borderRadius: 'sm',
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'accent',
-    backgroundColor: 'accent',
-    color: 'accent-fg',
-    font: 'inherit',
-    fontSize: 'xs',
-    cursor: 'pointer',
-    _hover: { opacity: 0.9 },
-    '&[disabled]': { borderColor: 'border', backgroundColor: 'bg-muted', color: 'fg-subtle', cursor: 'default', _hover: { opacity: 1 } },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    phone: { minHeight: '44px', minWidth: '44px', fontSize: 'sm' },
-  }),
 }
 
 const labelOf = (question: Question) => (question.header === undefined || question.header === '' ? question.question : question.header)
@@ -472,10 +497,12 @@ const draftOf = (model: { readonly drafts: Readonly<Record<string, Draft>> }, id
 
 /**
  * What a review's last screen offers next: another one still waiting on the person in the same thread, which opens in the
- * same window. Never another thread's, which is opened where it was asked.
+ * same window: the one asked after it, else the oldest. Never another thread's, which is opened where it was asked.
  */
-export const nextReview = (questions: ReadonlyArray<Question>, question: Question): string =>
-  questions.find(each => each.id !== question.id && openReview(each) && each.threadId === question.threadId)?.id ?? ''
+export const nextReview = (questions: ReadonlyArray<Question>, question: Question): string => {
+  const waiting = questions.filter(each => each.id !== question.id && openReview(each) && each.threadId === question.threadId)
+  return (waiting.find(each => each.createdAt > question.createdAt) ?? waiting[0])?.id ?? ''
+}
 
 /** The questions this card's form answers, oldest ask first. The timeline card of a thread answers none (`answerPlace`). */
 const formOf = (model: { readonly questions: ReadonlyArray<Question>; readonly thread: string; readonly place: typeof Place.Type }) =>
@@ -520,7 +547,30 @@ const QuestionCardModel = Schema.Struct({
   /** How often a review drawn here asked for its questions at once: a send refused for an answer another window gave
    * reads them again, so the person can send what is saved. */
   reviewAsked: Schema.Int,
+  /** Several waiting reviews show their lines, not only their number. */
+  reviewsOpen: Schema.Boolean,
+  /** The question opened large over the window, by its id; `''` for none. */
+  large: Schema.String,
+  /** The choice whose picture the large question draws; `''` for the picked one. */
+  shown: Schema.String,
+  /** The picture open in the gallery, and the one the person pressed. */
+  picture: Schema.NullOr(Schema.Struct({ id: Schema.String, index: Schema.Int, from: Schema.Int })),
 })
+
+/** The question drawn large: one this card's form still answers. */
+const largeOf = (model: typeof QuestionCardModel.Type): Question | undefined =>
+  model.large === '' ? undefined : formOf(model).find(question => question.id === model.large)
+
+/** The next question of the form without an answer: after this one, else the first before it. */
+const nextOpen = (model: typeof QuestionCardModel.Type, id: string): Question | undefined => {
+  const open = formOf(model)
+  const at = open.findIndex(question => question.id === id)
+  return [...open.slice(at + 1), ...open.slice(0, Math.max(0, at))].find(question => !resolvedOf(model, question))
+}
+
+/** Large helps where there is something to compare or to look at. */
+const opensLarge = (question: Question) =>
+  question.options.length > 0 || question.preview !== null || QuestionAnswer.richParts(question.question).some(part => part._tag === 'Html')
 
 /**
  * The model after a read: the call's questions merged over what the card had, and a draft
@@ -641,6 +691,16 @@ const composed = ([panel, id]: readonly [string, string]) =>
     )
   })
 
+/** After Back, Forward or a view restoring its parameters: what the address names over this thread now. */
+const addressed = () =>
+  addressMoves.pipe(
+    Stream.flatMap(move => {
+      const { review, question } = reviewUrl.readShared()
+      const restored = move === 'restored'
+      return Stream.make(QuestionCardMessage.ReviewUrl({ review, restored }), QuestionCardMessage.LargeUrl({ question, restored }))
+    }),
+  )
+
 const Def = Html.component({ name: 'QuestionCard', model: QuestionCardModel, message: QuestionCardMessage, events: IslandEvents })
 
 export const QuestionCardNoDeps = Def.make({
@@ -664,6 +724,10 @@ export const QuestionCardNoDeps = Def.make({
       callId: '',
       looking: '',
       reviewAsked: 0,
+      reviewsOpen: false,
+      large: '',
+      shown: '',
+      picture: null,
     }),
   subscriptions: $ => {
     const asked = askedOf($.model)
@@ -696,9 +760,7 @@ export const QuestionCardNoDeps = Def.make({
       // The address bar under this card: Back or Forward on the thread, and the page telling its views to read their
       // parameters again (a review asked for elsewhere, `review-opener.ts`). A review it names opens here, and one Back
       // no longer names closes here, so either ends on this card's thread and never on another page.
-      Subscription.make('review', [] as const, () =>
-        addressMoves.pipe(Stream.map(move => QuestionCardMessage.ReviewUrl({ review: reviewUrl.readShared().review, restored: move === 'restored' }))),
-      ),
+      Subscription.make('review', [] as const, addressed),
     ]
   },
   update: {
@@ -710,6 +772,7 @@ export const QuestionCardNoDeps = Def.make({
         loaded: true,
         readError: null,
         missing: false,
+        reviewsOpen: $.model.loaded && next.thread === $.model.thread ? $.model.reviewsOpen : ReviewGroup.wasOpen(next.thread),
         error: formOf(next).some(question => before.has(question.id)) ? $.model.error : null,
       })
     },
@@ -733,7 +796,7 @@ export const QuestionCardNoDeps = Def.make({
       }
       saveDraft(id, draft)
       saveSkip(id, false)
-      return $.evolve({ drafts: { ...$.model.drafts, [id]: draft }, skipped: { ...$.model.skipped, [id]: false } })
+      return $.evolve({ shown: label, drafts: { ...$.model.drafts, [id]: draft }, skipped: { ...$.model.skipped, [id]: false } })
     },
     Files: ($, event) => {
       const { id } = event
@@ -750,6 +813,8 @@ export const QuestionCardNoDeps = Def.make({
     // The only choice is the answer; one of several toggles.
     Chose: ($, { id, label }) => {
       const asked = askedOf($.model)
+      // Under the large question a number is that window's own key.
+      if (largeOf($.model) !== undefined) return $
       if (asked?.id !== id || $.model.busy || !asked.options.some(option => option.label === label)) return $
       const kept = draftOf($.model, id)
       if (DraftFiles.heldBy(kept) !== '') return $
@@ -836,6 +901,11 @@ export const QuestionCardNoDeps = Def.make({
       reviewUrl.writeShared({ review: id }, 'push')
       return $.evolve({ looking: id })
     },
+    ToggledReviews: $ => {
+      ReviewGroup.remember($.model.thread, !$.model.reviewsOpen)
+      return $.evolve({ reviewsOpen: !$.model.reviewsOpen })
+    },
+    ReviewAll: $ => $.emit(IslandEvents.OpenPanel({ kind: reviewsPanel.id, params: { thread: $.model.thread } })),
     ReviewClosed: $ => {
       reviewUrl.writeShared({ review: '' })
       return $.evolve({ looking: '' }).run(...backOnThread($.model))
@@ -862,13 +932,79 @@ export const QuestionCardNoDeps = Def.make({
       reviewUrl.writeShared({ review: '' })
       return $.evolve({ looking: '' }).run(...backOnThread($.model))
     },
+    OpenedLarge: ($, { id }) => {
+      if (!formOf($.model).some(question => question.id === id)) return $
+      reviewUrl.writeShared({ question: '' })
+      reviewUrl.writeShared({ question: id }, 'push')
+      return $.evolve({ large: id, shown: '', picture: null })
+    },
+    ClosedLarge: $ => {
+      const { large } = $.model
+      reviewUrl.writeShared({ question: '' })
+      return $.evolve({ large: '', shown: '', picture: null }).run(HtmlCommand.focus(largeButton(large), () => QuestionCardMessage.Focused()))
+    },
+    LargeNext: $ => {
+      const question = largeOf($.model)
+      if (question === undefined || $.model.busy || !QuestionAnswer.ready(draftOf($.model, question.id), question.allowCustom)) return $
+      saveSkip(question.id, false)
+      const skipped = { ...$.model.skipped, [question.id]: false }
+      const next = nextOpen($.model, question.id)
+      reviewUrl.writeShared({ question: next?.id ?? '' })
+      const moved = $.evolve({ skipped, large: next?.id ?? '', shown: '', picture: null })
+      return next === undefined ? moved.run(SubmitForm.make({}), ...(onPhone() ? [] : [FocusMessageBox.make({})])) : moved
+    },
+    LargeSkipped: $ => {
+      const question = largeOf($.model)
+      if (question === undefined || $.model.busy) return $
+      if (alone($.model) && formOf($.model).length === 1) {
+        reviewUrl.writeShared({ question: '' })
+        forgetDraft(question.id)
+        return $.evolve({ large: '', shown: '', picture: null, busy: true, error: null }).run(
+          AnswerQuestion.make({ id: question.id, draft: EMPTY_DRAFT }),
+          ...(onPhone() ? [] : [FocusMessageBox.make({})]),
+        )
+      }
+      saveSkip(question.id, true)
+      const skipped = { ...$.model.skipped, [question.id]: true }
+      const next = nextOpen($.model, question.id)
+      reviewUrl.writeShared({ question: next?.id ?? '' })
+      const moved = $.evolve({ skipped, large: next?.id ?? '', shown: '', picture: null })
+      return next === undefined ? moved.run(SubmitForm.make({}), ...(onPhone() ? [] : [FocusMessageBox.make({})])) : moved
+    },
+    LargeUrl: ($, { question, restored }) => {
+      const { large } = $.model
+      if (question === large) return $
+      if (large === '') return formOf($.model).some(each => each.id === question) ? $.evolve({ large: question, shown: '', picture: null }) : $
+      if (restored) {
+        reviewUrl.writeShared({ question: large })
+        return $
+      }
+      return $.evolve({ large: '', shown: '', picture: null }).run(HtmlCommand.focus(largeButton(large), () => QuestionCardMessage.Focused()))
+    },
+    OpenedPicture: ($, { id, index }) => $.evolve({ picture: { id, index, from: index } }),
+    SteppedPicture: ($, { delta }) => {
+      const { picture } = $.model
+      const question = picture === null ? undefined : findQuestion($.model, picture.id)
+      if (picture === null || question === undefined) return $
+      const last = QuestionPictures.of(question).length - 1
+      return $.evolve({ picture: { ...picture, index: Math.min(last, Math.max(0, picture.index + delta)) } })
+    },
+    ClosedPicture: $ => {
+      const { picture } = $.model
+      if (picture === null) return $
+      const pressed = pictureButton({ id: picture.id, index: picture.from, large: largeOf($.model) !== undefined })
+      return $.evolve({ picture: null }).run(HtmlCommand.focus(pressed, () => QuestionCardMessage.Focused()))
+    },
+    Ignored: $ => $,
     Focused: $ => $,
   },
   view: (h, model) => {
     const error = model.error ?? model.readError
     const alert = error === null ? [] : [h.p.attr('role', 'alert').class(styles.alert).children(error)]
     const questions = model.questions.filter(question => !openReview(question))
-    const looks = model.questions.filter(openReview).map(question =>
+    const waiting = model.questions.filter(openReview)
+    const several = waiting.length > 1
+    const looks = (several ? [] : waiting).map(question =>
       h.div
         .key(`review:${question.id}`)
         .attr('data-question-review', question.id)
@@ -904,32 +1040,132 @@ export const QuestionCardNoDeps = Def.make({
           review: question.review,
           open: question.status === 'open',
           next: nextReview(model.questions, question),
+          // Sent, it is no longer one of those that wait, and its last screen says what comes next.
+          place: several && openReview(question) ? { at: waiting.indexOf(question) + 1, of: waiting.length } : null,
         }),
         onEmit: {
           Closed: () => QuestionCardMessage.ReviewClosed(),
           Changed: () => QuestionCardMessage.ReviewChanged(),
           Next: ({ id }) => QuestionCardMessage.ReviewNext({ id }),
+          // Only a tab lists the thread's reviews.
+          Listed: () => undefined,
         },
       })
     }
-    /** The card as the slot draws it, with the review over the page while one is open. */
-    const withReview = (card: View.Input<typeof QuestionCardMessage.Type, any>) => h.div.class(styles.host).children(card, review())
+    /** What a press on a picture of a question does: the gallery opens on it, over the card or over the large question. */
+    const pictureOf =
+      (question: Question): PictureOf<typeof QuestionCardMessage.Type> =>
+      html => {
+        const src = QuestionPictures.in(html)[0]?.src
+        const index = src === undefined ? -1 : QuestionPictures.of(question).findIndex(picture => picture.src === src)
+        if (index < 0) return undefined
+        return { index, message: QuestionCardMessage.OpenedPicture({ id: question.id, index }), ref: pictureButton({ id: question.id, index, large: false }) }
+      }
+    const gallery = () => {
+      const question = model.picture === null ? undefined : findQuestion(model, model.picture.id)
+      if (model.picture === null || question === undefined) return null
+      return ImageGallery(h, {
+        key: `gallery:${question.id}`,
+        props: {
+          images: QuestionPictures.of(question).map(({ name, src }, index) => ({
+            uri: `${question.id}:${String(index)}`,
+            name,
+            src,
+            thumb: src,
+            number: null,
+          })),
+          index: model.picture.index,
+          menu: null,
+        },
+        onEmit: {
+          Closed: () => QuestionCardMessage.ClosedPicture(),
+          Stepped: ({ delta }) => QuestionCardMessage.SteppedPicture({ delta }),
+          OpenedMenu: () => QuestionCardMessage.Ignored(),
+          PickedMenu: () => QuestionCardMessage.Ignored(),
+          ClosedMenu: () => QuestionCardMessage.Ignored(),
+          BrokeImage: () => QuestionCardMessage.Ignored(),
+        },
+      })
+    }
+    const largeQuestion = largeOf(model)
+    /** The question over the whole window, on the same draft as the card's own form. */
+    const large = () => {
+      if (largeQuestion === undefined) return null
+      const form = formOf(model)
+      const { id } = largeQuestion
+      const threadId = largeQuestion.threadId ?? model.thread
+      return questionLarge(h, {
+        question: largeQuestion,
+        place: form.length > 1 ? { at: form.indexOf(largeQuestion) + 1, of: form.length } : null,
+        threadId,
+        draft: draftOf(model, id),
+        shown: model.shown,
+        phone: onPhone(),
+        last: nextOpen(model, id) === undefined,
+        closed: QuestionCardMessage.ClosedLarge(),
+        skip: QuestionCardMessage.LargeSkipped(),
+        next: QuestionCardMessage.LargeNext(),
+        onChoice: label => QuestionCardMessage.Toggled({ id, label }),
+        onTyped: text => QuestionCardMessage.Typed({ id, text }),
+        onFile: action => QuestionCardMessage.Files({ id, threadId, action }),
+        onPicture: index => QuestionCardMessage.OpenedPicture({ id, index }),
+        pictureRef: index => pictureButton({ id, index, large: true }),
+        gallery: gallery(),
+      })
+    }
+    /** The card as the slot draws it, with what is open over the page: a review, a large question, a picture. */
+    const withReview = (card: View.Input<typeof QuestionCardMessage.Type, any>) =>
+      h.div.class(styles.host).children(card, group(), review(), large(), largeQuestion === undefined && gallery())
+    const expand = (question: Question, extra?: string) =>
+      opensLarge(question) &&
+      h.button
+        .attr('type', 'button')
+        .class(extra === undefined ? styles.fold : classes(styles.fold, extra))
+        .attr('data-question-large', question.id)
+        .attr('aria-label', 'Open the question large')
+        .attr('data-tip', 'Open large')
+        .ref(largeButton(question.id))
+        .on('click', QuestionCardMessage.OpenedLarge({ id: question.id }))
+        .children(h.span.class(classes(iconMasks.expand, styles.expandIcon)).attr('aria-hidden', 'true'))
+    /** Several waiting reviews are one line of their own beside the card, whatever else it asks. */
+    const group = () =>
+      several &&
+      ReviewGroup.view(h, {
+        questions: waiting,
+        open: model.reviewsOpen,
+        toggled: QuestionCardMessage.ToggledReviews(),
+        all: model.thread === '' ? null : QuestionCardMessage.ReviewAll(),
+        look: id => QuestionCardMessage.Looked({ id }),
+        foldRef: reviewsFold,
+        rowRef: reviewLook,
+      })
     const docked = model.place !== 'timeline'
     const cardClass = docked ? classes(stackCard, styles.dock) : styles.card
     // An open form on the composer gets the room of a row waiting on a person, and stays while the bands are folded.
     const dockRoom = model.place === 'composer' && !model.folded ? '' : undefined
+    if (formOf(model).length === 0 && several) return withReview(alert.length === 0 ? null : h.div.children(...alert))
     if (formOf(model).length === 0 && looks.length > 0)
       return withReview(
         h.section
           .attr('data-question', 'waiting')
-          .attr('aria-label', looks.length === 1 ? 'Visual review' : 'Visual reviews')
+          .attr('aria-label', 'Visual review')
           .class(cardClass)
           .children(...looks, ...alert),
       )
     if (docked && formOf(model).length === 0) return withReview(h.span.attr('data-question-dock', '').attr('hidden', ''))
     const open = formOf(model)
     // In the messages the questions are told, never answered: their one form is above the composer.
-    const row = open.length === 0 ? QuestionCallRow.view(h, { model, toggled: QuestionCardMessage.ToggledRow() }) : null
+    const row =
+      open.length === 0
+        ? QuestionCallRow.view(h, {
+            model,
+            toggled: QuestionCardMessage.ToggledRow(),
+            pictureOf: id => {
+              const question = findQuestion(model, id)
+              return question === undefined ? undefined : pictureOf(question)
+            },
+          })
+        : null
     if (row !== null) return withReview(row)
     // A call still streaming its input, or one that asked nothing, has no question: a card only draws a real one.
     if (questions.length === 0)
@@ -946,7 +1182,7 @@ export const QuestionCardNoDeps = Def.make({
       h.div
         .attr('data-question-prompt', question.id)
         .class(styles.prompt)
-        .children(...QuestionAnswer.rich(h, { text: question.question, label: 'Preview' }))
+        .children(...QuestionAnswer.rich(h, { text: question.question, label: 'Preview', pictureOf: pictureOf(question) }))
     /** Where a question came from when a subagent asked it in another thread: the eyebrow names that thread. */
     const origin = (question: Question) =>
       !relayed(question, model.thread)
@@ -976,7 +1212,7 @@ export const QuestionCardNoDeps = Def.make({
           h.div
             .class(classes(styles.head, styles.leadHead))
             .attr('data-question-lead', question.id)
-            .children(h.div.class(styles.lead).children(prompt(question)), h.span.class(styles.trail).children(...place, fold())),
+            .children(h.div.class(styles.lead).children(prompt(question)), h.span.class(styles.trail).children(...place, expand(question), fold())),
         ]
       const eyebrow = [
         ...origin(question),
@@ -990,13 +1226,13 @@ export const QuestionCardNoDeps = Def.make({
             ]
           : []),
       ]
-      if (eyebrow.length === 0 && progress === null && !docked) return []
+      if (eyebrow.length === 0 && progress === null && !docked && !opensLarge(question)) return []
       return [
         h.div
           .class(styles.head)
           .children(
             h.span.class(classes(styles.eyebrow, docked && model.folded && styles.foldedEyebrow)).children(...eyebrow),
-            h.span.class(styles.trail).children(...place, ...(docked ? [fold()] : [])),
+            h.span.class(styles.trail).children(...place, !(docked && model.folded) && expand(question), ...(docked ? [fold()] : [])),
           ),
       ]
     }
@@ -1029,7 +1265,10 @@ export const QuestionCardNoDeps = Def.make({
       const draft = draftOf(model, asked.id)
       const words = draft.custom.trim()
       // Several choices are picked, then sent; typed words wait here only after an answer that was refused.
-      const sends = !!draft.attachments?.length || asked.multiSelect || (words !== '' && !model.busy)
+      const picked = asked.multiSelect ? undefined : draft.selected[0]
+      // A choice picked in the large question and not sent waits here too.
+      const sends = !!draft.attachments?.length || asked.multiSelect || ((words !== '' || picked !== undefined) && !model.busy)
+      const kept = words === '' ? picked : `“${words}”`
       const added = (files: ReadonlyArray<globalThis.File>) =>
         QuestionCardMessage.Files({ id: asked.id, threadId: asked.threadId ?? model.thread, action: { _tag: 'Add', files } })
       const answerCard = h.section
@@ -1048,9 +1287,11 @@ export const QuestionCardNoDeps = Def.make({
             h.div
               .attr('data-question-prompt', asked.id)
               .class(askCard.question)
-              .children(...QuestionAnswer.rich(h, { text: asked.question, label: 'Preview' })),
+              .children(...QuestionAnswer.rich(h, { text: asked.question, label: 'Preview', pictureOf: pictureOf(asked) })),
+            expand(asked, styles.expandAsked),
           ),
-          asked.preview !== null && QuestionAnswer.preview(h, { html: asked.preview, label: 'Preview', choice: false }),
+          asked.preview !== null &&
+            QuestionAnswer.preview(h, { html: asked.preview, label: 'Preview', choice: false, picture: pictureOf(asked)(asked.preview) }),
           asked.options.length > 0 &&
             h.div
               .key(`choices:${asked.id}`)
@@ -1076,7 +1317,7 @@ export const QuestionCardNoDeps = Def.make({
                       .attr('data-question-choice', option.label)
                       .attr('aria-describedby', noteId)
                       .on('click', QuestionCardMessage.Chose({ id: asked.id, label: option.label })),
-                    ...QuestionAnswer.choiceBelow(h, { id: asked.id, option }),
+                    ...QuestionAnswer.choiceBelow(h, { id: asked.id, option, pictureOf: pictureOf(asked) }),
                   ]
                 }),
               ),
@@ -1106,7 +1347,7 @@ export const QuestionCardNoDeps = Def.make({
               .children('Skip'),
             sends &&
               h.span.class(askCard.footEnd).children(
-                words === '' ? 'Pick any, then' : h.span.attr('data-question-kept', asked.id).children(`“${words}”`),
+                kept === undefined ? 'Pick any, then' : h.span.attr('data-question-kept', asked.id).class(truncate).children(kept),
                 h.button
                   .attr('type', 'button')
                   .attr('data-question-submit', asked.id)
@@ -1118,7 +1359,19 @@ export const QuestionCardNoDeps = Def.make({
           ),
           ...alert,
         )
-      return withReview(answerCard)
+      return withReview(
+        looks.length === 0
+          ? answerCard
+          : [
+              answerCard,
+              h.section
+                .key('review')
+                .attr('data-question', 'waiting')
+                .attr('aria-label', 'Visual review')
+                .class(cardClass)
+                .children(...looks),
+            ],
+      )
     }
     if (docked && model.folded) {
       const active = open[0]
@@ -1143,7 +1396,9 @@ export const QuestionCardNoDeps = Def.make({
         .children(
           ...head(question, null),
           ...(untitled(question) ? [] : [prompt(question)]),
-          ...(question.preview === null ? [] : [QuestionAnswer.preview(h, { html: question.preview, label: 'Preview', choice: false })]),
+          ...(question.preview === null
+            ? []
+            : [QuestionAnswer.preview(h, { html: question.preview, label: 'Preview', choice: false, picture: pictureOf(question)(question.preview) })]),
           QuestionAnswer.form(h, {
             id: question.id,
             threadId: question.threadId ?? model.thread,
@@ -1151,6 +1406,7 @@ export const QuestionCardNoDeps = Def.make({
             multiSelect: question.multiSelect,
             allowCustom: question.allowCustom,
             draft,
+            pictureOf: pictureOf(question),
             proposal: question.proposal === undefined ? null : { messageId: question.proposal.messageId, text: QuestionAnswer.wordsOf(question.proposal) },
             busy: model.busy,
             onChoice: label => QuestionCardMessage.Toggled({ id: question.id, label }),
@@ -1176,7 +1432,9 @@ export const QuestionCardNoDeps = Def.make({
         .children(
           ...head(each, `${String(index + 1)} of ${String(open.length)}`),
           ...(untitled(each) ? [] : [prompt(each)]),
-          ...(each.preview === null ? [] : [QuestionAnswer.preview(h, { html: each.preview, label: 'Preview', choice: false })]),
+          ...(each.preview === null
+            ? []
+            : [QuestionAnswer.preview(h, { html: each.preview, label: 'Preview', choice: false, picture: pictureOf(each)(each.preview) })]),
           ...(skipped
             ? [h.p.class(styles.skipped).attr('data-question-skipped', each.id).children('Skipped')]
             : [
@@ -1187,6 +1445,7 @@ export const QuestionCardNoDeps = Def.make({
                   multiSelect: each.multiSelect,
                   allowCustom: each.allowCustom,
                   draft,
+                  pictureOf: pictureOf(each),
                   proposal: each.proposal === undefined ? null : { messageId: each.proposal.messageId, text: QuestionAnswer.wordsOf(each.proposal) },
                   busy: model.busy,
                   onChoice: label => QuestionCardMessage.Toggled({ id: each.id, label }),
@@ -1220,7 +1479,7 @@ export const QuestionCardNoDeps = Def.make({
           h.div.class(classes(styles.footer, stickyActions)).children(
             h.button
               .attr('type', 'button')
-              .class(styles.primary)
+              .class(buttonClasses.primary)
               .attr('data-question-submit', open[0]?.id ?? '')
               .attr('disabled', model.busy || !allResolved ? '' : undefined)
               .on('click', () => QuestionCardMessage.Submitted())

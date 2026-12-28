@@ -5,9 +5,9 @@ project or the team. The tree and every page's history are this plugin's SQLite 
 [`drafts`](../drafts) document, so an agent edit is a server-side Yjs delta that merges with a person typing instead of
 replacing the body.
 
-Opt-in: `notre plugins enable spaces`, which also enables the two built-ins it requires (`drafts` for the page bodies,
-`artifacts` for the media C5 adds). With drafts off the tree still reads (`spaces.list`, `spaces.get`) and every body
-operation fails `SpacesDependencyMissing` with the command that enables it, writing nothing.
+Run `notre plugins enable spaces` to enable Spaces. The page tree stays available with Drafts or Artifacts off.
+Body operations need Drafts. Media operations and removals that release media need Artifacts. Missing providers
+return `SpacesDependencyMissing` with the command to enable them and leave the page untouched.
 
 ## Addressing
 

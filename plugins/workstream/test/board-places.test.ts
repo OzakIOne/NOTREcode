@@ -36,6 +36,14 @@ const inspection = defineOperation({
   output: Schema.Struct({ branch: Schema.NullOr(Schema.String) }),
 })
 
+const workspaceRecords = defineOperation({
+  id: 'workspaces.list',
+  kind: 'query',
+  description: 'The recorded workspaces.',
+  input: Schema.Struct({}),
+  output: Schema.Array(Schema.Struct({ thread: Schema.String, name: Schema.String })),
+})
+
 const builtThreads = 50
 
 /** Runs the real jj in a folder: what it printed, and its exit code for a command that may refuse. */
@@ -136,6 +144,39 @@ describe('the landing places of a board', () => {
         assert.isAbove(one.started, 0, 'the processes are counted')
         assert.strictEqual(fifty.started, one.started, 'the number of processes does not grow with the threads')
       }).pipe(Effect.provide(SqlitePlatform.node({ filename: scratch.database })), Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, counting))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('a thread in a workspace made ahead has its place by the name its record holds', () =>
+    Effect.gen(function* () {
+      const scratch = yield* makeScratchRepository({
+        'asks.md': ['---', 'work: workstream', 'id: ws102030', '---', '# Asks', '', '- [ ] Name the tabs ^cccc0002 state:built seen:#2 owner:agent', ''],
+      })
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const jj = yield* jjRunner
+      const workspace = path.join(yield* fs.makeTempDirectoryScoped(), 'thread-pool-1a2b3c4d')
+      yield* jj(scratch.root, 'workspace', 'add', '--name', 'thread-pool-1a2b3c4d', '-r', 'main', workspace)
+      yield* jj(workspace, 'commit', '-m', 'feat: the tabs have names')
+      yield* jj(workspace, 'bookmark', 'create', 'l-tabs', '-r', '@-')
+      const records = definePlugin({
+        id: 'records-stand-in',
+        version: '1.0.0',
+        operations: [landingQueue, workspaceRecords],
+        setup: Effect.succeed([
+          contribute(landingQueue).impl({
+            name: 'base',
+            run: () => Effect.succeed({ entries: [{ bookmark: 'l-tabs', position: 2, status: 'waiting' }], open: [] }),
+          }),
+          contribute(workspaceRecords).impl({ name: 'base', run: () => Effect.succeed([{ thread: 't0', name: 'thread-pool-1a2b3c4d' }]) }),
+        ]),
+      })
+      yield* Effect.gen(function* () {
+        const kernel = yield* makeKernel([records, workstreamPlugin()])
+        yield* kernel.invoke(workstreamLink, { threadId: 't0', root: scratch.root, nodes: ['cccc0002'] })
+        const board = yield* kernel.invoke(workstreamBoard, { roots: [scratch.root], changelog: false })
+        assert.deepStrictEqual(board.rows.find(row => row.id === 'cccc0002')?.queue, { position: 2, status: 'waiting' })
+      }).pipe(Effect.provide(SqlitePlatform.node({ filename: scratch.database })))
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

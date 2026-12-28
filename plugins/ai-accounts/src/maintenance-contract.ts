@@ -177,6 +177,7 @@ export const harnessGrants = defineOperation({
 export const harnessGrant = defineOperation({
   id: 'harness.grant',
   kind: 'mutation',
+  asksAs: 'lets another machine update the command-line agents here',
   exposure: ['admin'],
   description:
     'Owner only: let one other machine ask this installation to preview and update its harness CLIs. The grant names the recipient principal, expires on its own, may cover only some CLIs, and is revocable at any time (harness.grantRevoke). Runs only when the user asked: it needs confirm:true.',
@@ -236,6 +237,7 @@ export const harnessPeers = defineOperation({
 export const harnessPeerEnroll = defineOperation({
   id: 'harness.peerEnroll',
   kind: 'mutation',
+  asksAs: 'adds a machine to update from here',
   exposure: ['admin'],
   description:
     'Owner only: name a machine this installation may ask to update its own CLIs — a fleet worker or a paired `notre serve`. Enrollment records who answers there; the machine still has to grant this installation (harness.grant on that machine). Runs only when the user asked: it needs confirm:true.',
@@ -292,6 +294,7 @@ export const harnessFleetPlan = defineOperation({
 export const harnessFleetUpdate = defineOperation({
   id: 'harness.fleetUpdate',
   kind: 'mutation',
+  asksAs: 'updates command-line agents on other machines',
   exposure: ['admin'],
   description:
     'Run an approved fleet plan: ask each enrolled machine, one at a time, to run its own harness update after re-checking the grant its owner issued here, and keep a durable receipt per machine. This installation never ships a credential and never runs an installer elsewhere; a refusal, an unreachable machine or a lost connection is reported as what it is. Runs only when the user asked: it needs the planId `harness.fleetPlan` printed and confirm:true.',

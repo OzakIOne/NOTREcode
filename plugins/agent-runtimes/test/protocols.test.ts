@@ -895,6 +895,15 @@ describe('claude code arguments', () => {
 
 describe('Claude Code’s token diet', () => {
   const input = { prompt: 'hi', sessionId: null, fullAccess: false }
+  it('a model context budget lowers the Claude window without raising a smaller one or changing other CLIs', () => {
+    const protocol = ClaudeCliPolicy.apply(claudeCodeProtocol, {})
+    const capped = ClaudeCliPolicy.capped(protocol, 64000)
+    assert.strictEqual(capped.environment?.['CLAUDE_CODE_AUTO_COMPACT_WINDOW'], '64000')
+    assert.strictEqual(ClaudeCliPolicy.capped(capped, 128000), capped)
+    assert.strictEqual(ClaudeCliPolicy.capped(protocol, 32000), protocol)
+    assert.strictEqual(ClaudeCliPolicy.capped(codexProtocol, 64000), codexProtocol)
+  })
+
   const disallowedOf = (options?: Parameters<typeof ClaudeCliPolicy.apply>[1]) => {
     const args = ClaudeCliPolicy.apply(claudeCodeProtocol, options ?? {}).args(input)
     const at = args.indexOf('--disallowedTools')

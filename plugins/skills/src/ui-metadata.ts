@@ -30,7 +30,7 @@ export const skillsMentionSource = {
   rank: 10,
   bare: 3,
   operation: 'skills.list',
-  input: {},
+  input: { thread: '{threadId}', project: '{project}' },
   target: 'name',
   detail: ['{description}'],
   search: ['{name}'],

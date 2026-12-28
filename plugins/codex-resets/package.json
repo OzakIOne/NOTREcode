@@ -1,0 +1,25 @@
+{
+  "name": "@notrecode/codex-resets",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/plugin.ts",
+    "./builtin": "./src/builtin.ts",
+    "./contracts": "./src/contracts.ts"
+  },
+  "dependencies": {
+    "@notrecode/ai-accounts": "workspace:*",
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/triggers": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@notrecode/agent-runtime-contracts": "workspace:*"
+  },
+  "notrecode": {
+    "id": "codex-resets"
+  }
+}

@@ -63,6 +63,7 @@ import {
   accountsDisable,
   accountsEnable,
   type AccountChange,
+  accountAnnouncement,
   accountsList,
   accountsWatch,
   accountsLogin,
@@ -77,6 +78,7 @@ import {
   accountsRemove,
   accountsSelect,
   accountsStatus,
+  type Selection,
   type AccountView,
   localHost,
   NoAccountAvailable,
@@ -84,7 +86,7 @@ import {
   accountsWorking,
   accountsQuotaHistory,
   accountsThread,
-  AccountKind,
+  type AccountKind,
   accountsUseForThread,
   AccountNotFound,
   InvalidAccount,
@@ -110,12 +112,13 @@ import { carryClaudeTrust } from './claude-trust.ts'
 import { type CatalogReading, type CliKind, profileModelCacheOf, readCatalog, withAllowedModels } from './cli-catalog.ts'
 import { maintainedAliases, maintainedEffortsOf, maintainedModelIds } from './maintained-models.ts'
 import { CliRunners } from './cli-runner.ts'
-import { shareWorkingChanges, workingNow } from './working.ts'
+import { shareWorkingChanges, threadAccounts, workingNow } from './working.ts'
 import { Logins } from './detect.ts'
 import { drivers } from './drivers.ts'
 import { accountQuotaSource } from './quota-source.ts'
 import { quotaResetLabel } from './quota-reset-label.ts'
-import { spendingIsForAPerson } from './spending-guard.ts'
+import { spendingIsForAPerson, vibeLaneIsForAPerson } from './spending-guard.ts'
+import { PlanGuard } from './plan-guard.ts'
 import { strictAccount, strictQuota } from './strict-quota.ts'
 import { rankBy } from './strategies.ts'
 import { makeProvision } from './provision.ts'
@@ -327,6 +330,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
         strategy: decoded.strategy ?? 'priority',
         statusTtlMs: decoded.statusTtlMs ?? 5 * minute,
         keyStatusTtlMs: decoded.keyStatusTtlMs ?? 6 * 60 * minute,
+        maximumReadingAgeMs: decoded.maximumReadingAgeMs ?? 30 * minute,
         quotaTtlMs: decoded.quotaTtlMs ?? 5 * minute,
         exhaustedQuotaTtlMs: decoded.exhaustedQuotaTtlMs ?? 60 * minute,
         exhaustedCooldownMs: decoded.exhaustedCooldownMs ?? 15 * minute,
@@ -622,6 +626,26 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
           : Effect.succeed({ account: account.id, environment: accounts.leaseEnvironmentOf(account), host, ...decided })
       }
 
+      /** The lease of a selected account, with why it was that one. `ineligible`: accounts dropped before the ranking, with their real reason. */
+      const leaseSelected = (
+        selection: Selection,
+        host: string,
+        model: string | null | undefined,
+        ineligible: ReadonlyArray<Skipped>,
+      ): Effect.Effect<ExternalAccountLease> => {
+        const dropped = new Set(ineligible.map(entry => entry.account))
+        const skipped = [...ineligible, ...selection.skipped.filter(entry => !dropped.has(entry.account))]
+
+        return Effect.map(leaseFor(selection.account, host, model), lease => ({
+          ...lease,
+          pick: { by: selection.by, strategy: selection.by === 'ranked' ? selection.strategy : null, skipped },
+        }))
+      }
+
+      /** The lease a later step found, naming the accounts the steps before it could not use too. */
+      const afterSkipping = (lease: ExternalAccountLease, before: ReadonlyArray<Skipped>): ExternalAccountLease =>
+        lease.pick === undefined || before.length === 0 ? lease : { ...lease, pick: { ...lease.pick, skipped: [...before, ...lease.pick.skipped] } }
+
       /** One step of an agent's account set: the accounts tried together, `best` first or by the installation's strategy. */
       interface AccountTier {
         readonly only: ReadonlyArray<string>
@@ -681,6 +705,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
           agent,
           message: `no ${kind} account can take a strict ${agent} turn: ${skipped.length === 0 ? 'there is none' : skipped.map(entry => `${entry.account} (${entry.reason})`).join('; ')}`,
           hint: hintOf(),
+          skipped,
         }
         // Only a confirmed finite quota hold names a reset: every other refusal omits the field rather than sending null.
         return resetAt === null ? new ExternalAccountUnavailable(refused) : new ExternalAccountUnavailable({ ...refused, resetAt })
@@ -697,7 +722,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
         signInHint,
       })
 
-      const weighed = { quotaTtlMs: settings.quotaTtlMs, stopBefore: settings.stopBeforeFullPercent }
+      const weighed = { maximumReadingAgeMs: settings.maximumReadingAgeMs, quotaTtlMs: settings.quotaTtlMs, stopBefore: settings.stopBeforeFullPercent }
 
       /**
        * One host's strict answer, from the readings already recorded: stale ones are re-read in the background, never
@@ -751,7 +776,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
               })
               .pipe(
                 Effect.tap(selection => prepareLease(selection.account, host)),
-                Effect.flatMap(selection => leaseFor(selection.account, host, decided._tag === 'chosen' ? decided.model : null)),
+                Effect.flatMap(selection => leaseSelected(selection, host, decided._tag === 'chosen' ? decided.model : null, verdict.skipped)),
                 Effect.map((lease): StrictAnswer => ({ _tag: 'Lease', lease })),
                 Effect.catch(error =>
                   error._tag === 'NoAccountAvailable'
@@ -877,7 +902,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
           // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop
           for (const host of hosts) {
             const answer = yield* strictAt(agent, kind, host, input)
-            if (answer._tag === 'Lease') return answer.lease
+            if (answer._tag === 'Lease') return afterSkipping(answer.lease, skipped)
             skipped.push(...answer.skipped)
             if (answer.resetAt !== null) holds.push(answer.resetAt)
             if (signInHint === undefined) signInHint = answer.signInHint
@@ -1008,7 +1033,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
                 }),
               ),
               Effect.tap(selection => prepareLease(selection.account, host)),
-              Effect.flatMap(selection => leaseFor(selection.account, host, unnamed._tag === 'chosen' ? unnamed.model : null)),
+              Effect.flatMap(selection => leaseSelected(selection, host, unnamed._tag === 'chosen' ? unnamed.model : null, [])),
               Effect.result,
             )
           const local = yield* leaseAt(localHost)
@@ -1032,7 +1057,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
           // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop
           for (const host of hosts) {
             const attempt = yield* leaseAt(host)
-            if (attempt._tag === 'Success') return attempt.success
+            if (attempt._tag === 'Success') return afterSkipping(attempt.success, skipped)
             if (attempt.failure._tag === 'NoAccountAvailable') skipped.push(...attempt.failure.skipped)
           }
           const refused = new NoAccountAvailable({
@@ -1063,6 +1088,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
                           : alternative === null
                             ? error.hint
                             : `${error.hint} ${alternative}`,
+                      skipped: error.skipped,
                     }),
                   ),
               ),
@@ -1101,7 +1127,15 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
               Effect.map(Result.succeed),
               Effect.catchTag('ExternalAccountUnavailable', refusal => Effect.succeed(Result.fail(refusal))),
             )
-            if (answer._tag === 'Success') return answer.success
+            if (answer._tag === 'Success') {
+              const lease = afterSkipping(
+                answer.success,
+                refusals.flatMap(refusal => refusal.skipped ?? []),
+              )
+              // One account at a time has nothing to rank: the agent's own list is what ordered it.
+              const inListOrder = lease.pick?.by === 'ranked' && !tier.best
+              return inListOrder ? { ...lease, pick: { ...lease.pick, strategy: 'listed' } } : lease
+            }
             refusals.push(answer.failure)
           }
           // Only an agent that may go on to any other account goes on to API credit.
@@ -1125,6 +1159,8 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
        */
       const roomAt = (kind: CliKind, input: typeof agentExternalRoom.input.Type) =>
         Effect.gen(function* () {
+          // No reset brings a switched-off lane back: the lease refuses it at once instead.
+          if (kind === 'vibe' && (yield* accounts.vibeRefusal) !== null) return { waitsUntil: null, proven: false }
           const required = input.requiredAccount === undefined ? undefined : yield* accountIdNow(input.requiredAccount)
           const listed = yield* Effect.forEach(yield* strictHosts(kind), host => accounts.list({ kind, host }))
           const now = yield* Clock.currentTimeMillis
@@ -1137,6 +1173,10 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
       /** `agent.external.account`: one named account, an agent's own set, or any usable account of the kind. */
       const leaseAccount = (agent: string, kind: CliKind, input: LeaseInput) =>
         Effect.gen(function* () {
+          // Before any other rule: the CLI's own login, a named account, a spent plan's API key and a strict wait all end here.
+          const vibeOff = kind === 'vibe' ? yield* accounts.vibeRefusal : null
+          if (vibeOff !== null)
+            return yield* new ExternalAccountUnavailable({ agent, message: `no Vibe turn can start: ${vibeOff.reason}`, hint: vibeOff.hint })
           const set = input.accounts
           if (input.requiredAccount === undefined)
             return yield* set === undefined ? leaseOne(agent, kind, input, undefined) : leaseFromSet(agent, kind, input, set)
@@ -1150,9 +1190,28 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
 
           // A turn on API credit asks for its key account again by id: `strictLease` knows it, whatever the turn's own quota rule.
           const onCredit = kind === 'vibe' && Option.exists(yield* store.get(required), found => MistralCredit.bills(found.account))
-          if (onCredit || input.strictQuota === true) return yield* leaseOne(agent, kind, { ...input, strictQuota: true }, undefined)
-          return yield* leaseOne(agent, kind, input, { only: [required], best: false })
+          const lease =
+            onCredit || input.strictQuota === true
+              ? yield* leaseOne(agent, kind, { ...input, strictQuota: true }, undefined)
+              : yield* leaseOne(agent, kind, input, { only: [required], best: false })
+
+          // The ranking saw this one account only: what it says about the others is not why the turn runs here.
+          return { ...lease, pick: { by: 'named' as const, strategy: null, skipped: [] } }
         }).pipe(
+          Effect.flatMap(lease =>
+            Effect.gen(function* () {
+              const pin = yield* store.pinnedFor(input.threadId, kind)
+              if (pin === null || pin === lease.account || lease.account === null) return lease
+              const found = yield* store.get(pin)
+              if (Option.isNone(found) || found.value.account.maximums === undefined) return lease
+              const now = yield* Clock.currentTimeMillis
+              const guard = PlanGuard.verdict({ account: found.value.account, quota: (yield* store.state(pin)).quota, now, ...weighed })
+
+              return guard._tag === 'maximum'
+                ? { ...lease, pinNotice: `${pin} reached its ${guard.labels.join(', ')}. This thread continues on ${lease.account}.` }
+                : lease
+            }),
+          ),
           Effect.catchTag('AccountStoreFailure', error => Effect.fail(new ExternalAccountUnavailable({ agent, message: error.message, hint: error.hint }))),
         )
 
@@ -1595,7 +1654,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
 
           return { models, state: reading.state, detail: reading.detail }
         })
-      const curation = makeModelCuration({ store, catalogOf: curationCatalog })
+      const curation = makeModelCuration({ agents, store, catalogOf: curationCatalog })
       /** A catalog nobody could read: the agent's row stays, with the reason and no invented ids. */
       const noCatalog = (detail: string): ExternalModelCatalog => ({ choices: [], state: 'unavailable', detail })
       /**
@@ -1662,6 +1721,9 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
               })
             })
           // An alias resolves to what the first reading that names it says: one CLI build per machine answers the same.
+          const descriptions = new Map<string, string>()
+          for (const { reading } of read)
+            for (const [id, text] of Object.entries(reading.descriptions ?? {})) if (!descriptions.has(id)) descriptions.set(id, text)
           const resolved = new Map<string, string>()
           for (const { reading } of read) for (const [alias, id] of Object.entries(reading.aliases ?? {})) if (!resolved.has(alias)) resolved.set(alias, id)
           const states = read.map(entry => entry.reading.state)
@@ -1673,7 +1735,16 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
               .toSorted(([, left], [, right]) => Number(right.favorite) - Number(left.favorite) || left.position - right.position)
               .map(([id, { source, accounts, available, efforts }]) => {
                 const resolves = resolved.get(id)
-                return { id, source, accounts, available, efforts, ...(resolves === undefined ? {} : { resolves }) }
+                const description = descriptions.get(id) ?? (resolves === undefined ? undefined : descriptions.get(resolves))
+                return {
+                  id,
+                  source,
+                  accounts,
+                  available,
+                  efforts,
+                  ...(description === undefined ? {} : { description }),
+                  ...(resolves === undefined ? {} : { resolves }),
+                }
               }),
             state,
             detail: details.slice(0, 2).join(' '),
@@ -1870,6 +1941,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
         unmapped,
         unmappedModels,
         unmappedCli,
+        contribute(accountAnnouncement).impl({ name: 'no-announcement', run: () => Effect.succeed(null) }),
         contribute(accountsList).impl({ name: 'sqlite', run: input => reconciling.pipe(Effect.andThen(accounts.list(input))) }),
         contribute(accountsWatch).impl({
           name: 'pubsub',
@@ -1892,14 +1964,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
         threadFactsContribution,
         contribute(accountsThread).impl({
           name: 'sqlite',
-          run: input =>
-            store.routedFor(input.thread).pipe(
-              Effect.map(rows => ({
-                accounts: rows.flatMap(row =>
-                  Schema.is(AccountKind)(row.kind) ? [{ kind: row.kind, account: row.account_id, pinned: row.pinned === 1 }] : [],
-                ),
-              })),
-            ),
+          run: input => Effect.map(threadAccounts(store, agents, input.thread), found => ({ accounts: found })),
         }),
         contribute(accountsUseForThread).impl({
           name: 'sqlite',
@@ -1971,7 +2036,18 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
         contribute(accountsQuota).impl({ name: 'cli', run: input => accounts.quota(input.account) }),
         contribute(accountsEnable).impl({ name: 'sqlite', run: input => accounts.enable(input).pipe(Effect.tap(added => writeClaudeProfileOf(added))) }),
         contribute(accountsDisable).impl({ name: 'sqlite', run: input => accounts.setEnabled(false)(input.account) }),
-        contribute(accountsUpdate).admit({ name: 'spending-person-only', guard: input => spendingIsForAPerson(input.account, input) }),
+        contribute(accountsUpdate).admit({
+          name: 'spending-person-only',
+          guard: input => {
+            const window = input.maximumWindow
+            if (window === undefined) return spendingIsForAPerson(input.account, input)
+            return store.get(input.account).pipe(
+              Effect.flatMap(found => spendingIsForAPerson(input.account, input, Option.getOrUndefined(found)?.account.maximums?.[window])),
+              Effect.catch(() => Effect.succeed(Verdict.deny('Refresh AI accounts and try again.'))),
+            )
+          },
+        }),
+        contribute(accountsUpdate).admit({ name: 'vibe-lane-person-only', guard: input => vibeLaneIsForAPerson(input.account, input) }),
         contribute(accountsUpdate).impl({ name: 'sqlite', run: input => accounts.update(input) }),
         contribute(accountsMove).impl({ name: 'sqlite', run: input => accounts.move(input) }),
         contribute(accountsRecovery).impl({ name: 'sqlite', run: input => accounts.recovery(input) }),

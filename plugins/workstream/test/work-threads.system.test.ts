@@ -207,7 +207,15 @@ describe("web: the threads of a task's sheet", () => {
             mintedOwner: true,
             guests: ['mira', 'jonas'],
             script: scriptedTurns([
-              { match: 'Hold', toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e ${gate} ]; do sleep 0.05; done`, description: 'Measure' } }] },
+              {
+                match: 'Hold',
+                toolCalls: [
+                  {
+                    name: 'shell_run',
+                    params: { command: `while [ ! -e ${gate} ] && [ -d ${path.dirname(gate)} ]; do sleep 0.05; done`, description: 'Measure' },
+                  },
+                ],
+              },
               { match: 'Write', toolCalls: [{ name: 'fs_write', params: { path: 'minimap.ts', content: 'export const width = 64\n' } }] },
             ]),
             plugins: {

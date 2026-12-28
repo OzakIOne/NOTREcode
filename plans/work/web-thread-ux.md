@@ -646,7 +646,7 @@ Set aside so they cannot hold the line up (orchestrator, 2026-12-24):
 - [x] The queue's card names the shortcut that sends every queued message at once (ask nsxx2t81), next to a visible "Send all now" button, 44 px on a phone. The owner chose it with clearer words on 2026-12-25 ("Better words first"). Proof: `queue-send-all.system.test.ts` and `queue-held.system.test.ts` with pictures (fleet run 7c07317451a214ca), typecheck 81bc1339484c84e8. Handed to the landing lead; lands with `^rb4appv2`. thread:bc896ec6-83f6-4559-8e3d-06e76b2b5929 ^qs3nda77
 - [x] The 15 changes that keep queued messages on screen (owner 2026-12-24, "they just.. dont appear anywhere") and add Send all are rebased on the approvals line, main 301388d5016b. Proof on the rebased top 646411439af4: typecheck 784179663f158e57, 31 unit files 9f73844c96ca3bb3 (519 tests), ten browser files 0507258810450767 (16 tests). Handed to the landing lead. thread:bc896ec6-83f6-4559-8e3d-06e76b2b5929 ^rb4appv2
 - [ ] **NOT STARTED** The words on a queued message the server has not confirmed (found with ask nsxx2t81; council 5 and 7.8): "Waiting for the server" for "Not sent yet", "May not have arrived" for "Not confirmed", "Check and resend" for "Send again", and Delete beside it. Waits for the owner's choice. ^wd5rnt8k
-- [ ] **NOT STARTED** "Send all next" (ask gvhcph53): the waiting messages become one task that starts when the running turn ends, each kept whole and separate, with Ungroup; messages queued later stay out of it. Offered beside "Send all", and in its place on a turn that reads nothing before it ends. Why: research/queue-merge-2026-12-24.md. ^sn8xtq4w
+- [x] **BUILT** "Merge all" (ask gvhcph53): the waiting messages become one task that starts when the running turn ends, each kept whole and separate, with Split; messages queued later stay out of it. Offered beside "Send all", and in its place on a turn that reads nothing before it ends. Why: research/queue-merge-2026-12-24.md. Proof: queue-pause.test.ts and queue-send-all.system.test.ts (adf943741d9f3b4a, 309ac5780247349e). Review 964bfcc4 requested Merge all and Pause/Resume icons. ^sn8xtq4w
 - [ ] **NOT STARTED** "Send now" on one queued message (found with ask nsxx2t81): when NOTREcode's own agent cannot leave its step, the row says "It waits for the turn’s end", but the agent reads it at its next step. "Send all" already says it right; `SteerAnswer.shown` in `thread-view-part.ts` has the reason at hand. ^st3pw8rd
 - [ ] **NOT STARTED** On a phone the approval card runs past the right edge of the screen (seen in the queue pictures of ask nsxx2t81, 390 px wide). Not measured on main. ^ph4ne7cd
 - [ ] **NOT STARTED** The live row says "Working 0s not waiting for Run the test suite" once a message is sent past a running command, which reads as an error (found with ask nsxx2t81; older than it, `working-leaving` in `plugins/agent-loop/src/ui/live-work.ts`). Say that the command goes on in the background. ^bg4rnd2w
@@ -664,6 +664,7 @@ Set aside so they cannot hold the line up (orchestrator, 2026-12-24):
 - [ ] **NOT STARTED** Review the page side of "send in one trip" (`agent.prompt`, mail ec1d5ad4, 2026-12-25; goes with fs4kw9pe): its author builds it on this stack's final sha, which they still have to be sent, and shows the diff first. Check: one turn when the page starts it itself, no message twice, a failed start keeps the message, a slow start is not called unconfirmed. ^wn4rt7hc
 - [ ] **NOT STARTED** A message pressed right after a reload, before the page has read that a turn runs, joins that turn instead of waiting in the queue (found by the browser test on a loaded machine for the owner's "dont appear anywhere", 2026-12-25). It is neither lost nor posted twice. Until the page knows, the press should wait in the queue (`submitted` in `thread-view-part.ts`). ^dk8ry5wc
 - [ ] **NOT STARTED** Not verified on the owner's own installation under load (rest of the same owner message, "they just.. dont appear anywhere", 2026-12-25): the queue that stays visible was proved against a server made silent on purpose. Once it is live, look read-only at real queued messages there; send none. ^vq5kw8rn
+- [x] A person's Send now moves a running command on NOTREcode's own agent, including after approval. Stop and Force stop end it. An agent's Send now still interrupts. The original cut came from 1274d1648010, with no owner instruction found. Fleet steering, stop-command and shell-detach tests passed in db69c3b44f87570a (orchestrator, 2026-12-27). ^nw4kt7hb
 - [x] Files picked, dropped or pasted while the server makes a new thread join the next message, instead of being ignored; the first message keeps only its own (found for the owner's "dont appear anywhere", 2026-12-25). ^gf7tw3nd
 - [x] Stop takes a press before the started turn has its id: it says "Stopping…" and stops the turn as soon as it has one (same search, 2026-12-25). ^st8pw4qe
 - [ ] **NOT STARTED** A Stop pressed before the turn has its id is forgotten when the person opens another thread, or reloads, before the server answered: the turn then runs on, and Stop has to be pressed again (rest of st8pw4qe, 2026-12-25). ^hk7wq3dn
@@ -722,6 +723,9 @@ Seen while proving that a tab lets go of far messages. The first and the third a
 - [ ] One order of the test that a message jumped to stays in place takes about 40 s on cachyos at load 9 (run 0488358e, 25 Dec), so four orders are kept in the suite and not all 24. Find out which part takes the time (import of 3,000 messages, the opening, or the wait for the two pages) and shorten it. ^prms1w4q
 - [ ] An answer the server has finished always reaches the page. On 24 Dec an older page of thread 7452629d was asked at 20:18:23.0 and finished on the server at 20:18:25.5, and the page had not taken it by 20:18:38. The page now asks again after 8 s, which hides the loss but does not explain it. ^r7yt2fcn
 - [x] A page knows exactly when the server follows a change stream for it: the server says so on the stream, once per connection, and the page drops what it read before (`followReads` in `packages/web-plugin/src/followed-reads.ts`). A view already on screen with the old answer still reads again only at its next cause: that is `^rcnfeed1`, which can listen to the same word (`client.following`). ^q5vh8wsn
+- [ ] The label in the message box names the running command also when that command started before the label listened. It hears new events only, so until the next command it stays empty while the thread shows the command running. Seen on the fleet, 28 Dec: `plugins/agent-loop/test/plan-row-phone.system.test.ts` was red in 3 of 7 runs on main (c5bf9ff4341c990a). The late start is read from the code and the times, not proven. ^rnt00k8c
+  - Next: the label listens first, then asks for the running command; an answer that comes after that command ended does not put it back. One test for each, red first.
+- [ ] The title "All threads" fits its box above the thread list. `plugins/threads/test/thread-list-compact.system.test.ts` is red on main on cachyos at desktop width (28 Dec, run 9ceb9843cd656910), after f380074b9b8 was meant to make it fit. Next: measure the text and the box there, then repair the box and not the check: a title cut with another font is also cut for a person who has that font. ^a11thr3d
 
 ### What runs before an opened thread is readable (25 Dec)
 
@@ -952,3 +956,36 @@ the name stays drawn at 1280 px and each mode has its own mark; a refused write 
 - [x] A new thread started on another machine with a mode picked in its composer: the send stops, the words stay, and the reason names both ways out (reset the mode, or start the thread on this machine), instead of the mode being dropped and the thread running under that machine's own, possibly full access. Red first in `thread-view-part.test.ts` (`08539d01`), green in `df69d829`. The paired start still takes no drafted settings: it cannot take the pick at all, named below. ^drftp2rn
 - [ ] A project's mode written through `approvals.setMode` at project scope lives in the approvals plugin's own map, not a setting, so no `config.changes` reaches a view: the chip reads it again only when its menu opens. It waits on the project's modes becoming a signalled setting, as a thread's is. ^prjmsgx2
 - [ ] A new thread started on a paired server takes no drafted settings at all (`ThreadStart.startThread`), so its approval mode draft is dropped with them. It waits on the paired start carrying the composer's draft; it is the one path where a new thread's mode cannot be picked, and the send refuses there now (`drftp2rn`) rather than running under a mode nobody picked. ^prhst172
+
+## Generated titles
+
+- [x] PR 146 added the fallback list to Generated titles. The desktop and phone captures and fleet results went to the lead for revision `93817df484f0`. ^99rt1zqw
+
+- [ ] The owner deferred attributing title costs on 2026-12-26. “A title turn's usage row naming no thread stays for later”. On the next usage schema pass, measure a month of generated titles on a scratch database before deciding how to group their costs by thread or project. ^tsrt8k2p
+
+- [x] Generated titles shows two models and an open fallback at 1280 and 390 px, including what each model receives. Fleet run `7cf10733789eb7cc`, compared with the single-model pictures and Agents in `.tmp/titles-fallback/2026-12-27/`. ^tshp8k3m
+
+- [x] Resolved the five conflicts with main, keeping optimistic renames and guarded title writes. Fleet preflight passed as `ad6e8b89d7a0a249`. ^tsrb8k4n
+
+- [x] Compared the single-model screen with the expanded fallback on desktop and phone. Captures for `93817df484f0` are in `.tmp/titles-fallback/2026-12-27/`. ^pw9c3rzn
+
+- [ ] The picker message now writes the selected fallback (red `4ba9db63c45cbf7f`, green `ccc10c3d20f5e732`). Exercise the picker gesture itself when a browser pass covers selection. ^m7rq2xvt
+
+## Left by the queue menu's flash (2026-12-27)
+
+The "…" menu of a queued message was drawn at the page's corner for about 20 ms before the kit placed it (m1, run
+`77054efd1a3b68a4`). It is now see-through and takes no press until it is placed; `queue-send-all.system.test.ts`
+reads every frame of the opening and holds that.
+
+- [ ] The other menus lack the same rule: `headerChip.positioner` (`header-chip.ts`, shared by some twenty views), `hoverCard.positioner` (`hover-card.ts`) and the positioners in `id-picker-component.ts`, `agent-presets/src/ui/tools.ts`, `inbox/src/ui/bell.ts` and `policies/src/ui/policies.ts`. They probably flash the same way: read from the code, not measured. Starts with a line on the shared menu: put the rule in the shared positioners, and measure one of them red first. ^mnf7ash3
+## Skills in the composer (2026-12-27)
+
+- [x] Restore shipped skills in the bundled Skills panel (kgzm0pa3). The isolated bundle listed megacook in fleet run `8ef2d9529d937048` after returning an empty list in `386b8476fef15128`. ^sk27p4na
+- [x] Show project skills in the configured menus (vdtp2tgw). Fleet run `7eee389af648d731` checked the four settings, matching files and slash loading in another project. ^sk27m4na
+- [ ] Offer personal skills with their source in the composer (vdtp2tgw). The import list sees the server home, which can differ from the thread’s agent profile. Resume with scratch Claude Code and Codex profiles, check which names each CLI can load and verify that a slash invocation loads each skill once. ^sk27p4rs
+## Rich annotation field (xqt17kpa)
+
+- [x] Store uploaded references with each draft and deliver them alongside its quote. The model resolves the comment’s thread mention. Emi annotations.test.ts red 9f266503b0073237, green 3d1287ac22a23e7e. ^a7n3f2kw
+- [x] xqt17kpa — The annotation field uses PluginComposer, completion and the shared file tray. Escape keeps the passage’s draft. CachyOS unit 3ae1e0fa2b603d25 and field.system.test.ts efe1c8137431272c passed. Before and after at 1280 and 390 in thread 189f962d under .tmp/annotations/2026-12-27/review/. ^a7n3f3kw
+- [x] xqt17kpa — M1 handover 12a3ce17b5976c02 passed on e0b06a2a3f0c against 8837f48d4297. ^a7n3f4kw
+- [x] pb4m2r4f Ocean dark message tint on desktop and phone. Fleet browser test 08db9d8eca8e2429 passed. ^tntdrk27

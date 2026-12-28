@@ -41,7 +41,16 @@ export const threadRowKind = {
   attribute: 'data-thread',
   labelPart: 'row-title',
   fields: ['threadId', 'thread'],
-  rowActions: ['threads.archive', 'threads.fork', 'threads.rename', 'threads.unarchive', 'threads.export', 'threads.setProject', 'threads.diff'],
+  rowActions: [
+    'threads.archive',
+    'threads.fork',
+    'threads.rename',
+    'threads.generateTitle',
+    'threads.unarchive',
+    'threads.export',
+    'threads.setProject',
+    'threads.diff',
+  ],
 } satisfies UiContribution
 
 /**
@@ -74,6 +83,23 @@ export const projectThreads = {
   title: 'Threads',
   after: ['projects.overview'],
   source: { _tag: 'Island', module: '@notrecode/threads/ui/project-threads' },
+} satisfies UiContribution
+
+/**
+ * Over a folded sidebar's rail (`shell.rail-threads`): the threads that run or need the person — a question or an approval
+ * waiting, a last turn that failed — as one tile each, so folding the sidebar no longer hides both. The layout draws it
+ * over the rail's views while the area draws no list; the tiles come from one `threads.atWork` read and a press opens the
+ * thread. Settings › Page regions hides it like any other item a person arranges.
+ */
+export const railThreadsItem = {
+  _tag: 'SlotItem',
+  plugin: 'threads',
+  slot: 'shell.rail-threads',
+  id: 'threads:rail',
+  title: 'Threads that run or need you',
+  rank: 100,
+  requires: ['threads.atWork'],
+  source: { _tag: 'Island', module: '@notrecode/threads/ui/rail-threads' },
 } satisfies UiContribution
 
 /** A phone's new-thread page opens on the threads to resume, above its composer (plans/09-decisions.md, Phone landing). */

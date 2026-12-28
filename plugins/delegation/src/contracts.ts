@@ -5,6 +5,9 @@ import { Hash, Schema } from 'effect'
 const WorkspaceMode = Schema.Literals(['shared', 'isolated'])
 const WakeMode = Schema.Literals(['all', 'each'])
 
+/** Whole minutes, at most 30 days. */
+const TimeLimitMinutes = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 43_200 }))
+
 export const DelegateTask = Schema.Struct({
   task: Schema.NonEmptyString.annotate({ description: 'What the subagent should do; posted as the first message of its thread.' }),
   title: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(120))),
@@ -14,6 +17,10 @@ export const DelegateTask = Schema.Struct({
   model: Schema.optionalKey(Schema.String),
   account: Schema.optionalKey(Schema.NonEmptyString).annotate({
     description: 'Account id (accounts.list) this subagent runs as, and no other. Default: the account its agent is set to use, else any usable one.',
+  }),
+  timeLimitMinutes: Schema.optionalKey(TimeLimitMinutes).annotate({
+    description:
+      'Stops this subagent, and the ones it started, that many minutes after it was handed out; waiting counts. Its work is kept and you are told. Leave it out for work that may take long: there is no limit then. Set or change it later with agent.timeLimit.',
   }),
 })
 export type DelegateTask = typeof DelegateTask.Type
@@ -52,6 +59,8 @@ export const ChildStatus = Schema.Struct({
   lastStepAt: Schema.NullOr(Schema.Number),
   /** Messages sent to the child that no turn of it has read; absent when agent mail is off. */
   unreadMail: Schema.optionalKey(Schema.Int),
+  /** When its time limit stops it (agent.timeLimit); absent without one. */
+  timeLimitAt: Schema.optionalKey(Schema.Number),
 })
 export type ChildStatus = typeof ChildStatus.Type
 
@@ -76,7 +85,7 @@ const delegationFingerprint = (input: {
     input.threadId ?? '',
     input.workspace ?? '',
     input.wake ?? '',
-    input.tasks.map(task => [task.task, task.title ?? '', task.agent ?? '', task.model ?? '', task.account ?? '']),
+    input.tasks.map(task => [task.task, task.title ?? '', task.agent ?? '', task.model ?? '', task.account ?? '', task.timeLimitMinutes ?? 0]),
   ])
 
   return `tasks-${(Hash.string(material) >>> 0).toString(16)}${(Hash.string(`delegate:${material}`) >>> 0).toString(16)}-${material.length.toString(16)}`
@@ -86,14 +95,15 @@ export const agentDelegate = defineOperation({
   id: 'agent.delegate',
   kind: 'mutation',
   description:
-    'Starts subagents: one child thread and agent turn per task, in the background. A task carries the whole brief and may name its `agent`, `model` and `account`, so a start needs no trial turn, no accounts.useForThread and no mail after it. Returns at once; END YOUR TURN after calling it. You are woken with a message holding every child’s result (`wake: "all"`, default) or one message per child (`wake: "each"`). Check progress with agent.children. Runs only when the user or agent asked.',
+    'Starts subagents: one child thread and agent turn per task, in the background. A task carries the whole brief and may name its `agent`, `model` and `account`, so a start needs no trial turn, no accounts.useForThread and no mail after it. Returns at once; END YOUR TURN after calling it. You are woken with a message holding every child’s result (`wake: "all"`, default) or one message per child (`wake: "each"`). A batch reports when its last child ends: one you must react to sooner goes in a call of its own. `timeLimitMinutes` stops a child after that long; leave it out unless the work must not take longer. Check progress with agent.children. Runs only when the user or agent asked.',
   input: Schema.Struct({
     threadId: Schema.optionalKey(Schema.String).annotate({ description: 'The coordinator thread; defaults to the calling thread.' }),
     tasks: Schema.NonEmptyArray(DelegateTask)
       .check(Schema.isMaxLength(64))
       .annotate({ description: "One child per task; at most the delegation plugin's maxTasksPerCall setting (default 8)." }),
     workspace: Schema.optionalKey(WorkspaceMode).annotate({
-      description: 'shared (default): children work in the same workspace; isolated: a JJ workspace per child (workspaces.create).',
+      description:
+        'shared (default): children work in the coordinator’s folder and get none of their own; isolated: a JJ workspace per child (workspaces.create).',
     }),
     wake: Schema.optionalKey(WakeMode),
     idempotencyKey: idempotencyKeyField,
@@ -284,6 +294,8 @@ export const TurnChild = Schema.Struct({
   /** When a live notrecode child took its newest step. Absent when its newest messages name none; mail it received is no step. */
   lastStepAt: Schema.optionalKey(Schema.Number),
   finishedAt: Schema.NullOr(Schema.Number),
+  /** When its time limit stops a running notrecode child; absent without one. */
+  timeLimitAt: Schema.optionalKey(Schema.Number),
   /** The child's own thread (notrecode); null for a CLI subagent. */
   threadId: Schema.NullOr(Schema.String),
   /** The `Agent` call (cli), so a reader can reveal its row in the thread; null for notrecode. */
@@ -527,6 +539,19 @@ export const delegationResolve = defineOperation({
   error: DelegationError,
 })
 
+export const agentTimeLimit = defineOperation({
+  id: 'agent.timeLimit',
+  kind: 'mutation',
+  description:
+    'Sets, changes or takes away (`minutes: null`) the time limit of one running subagent. The minutes count from now, waiting included; at the end its turn stops, with the subagents it started, its work is kept and its coordinator is told. Only a person or a coordinator above it may, never the subagent itself. Runs only when the user asked or the coordinator needs it.',
+  input: Schema.Struct({
+    childThreadId: Schema.String.annotate({ description: 'The thread of the subagent (agent.children).' }),
+    minutes: Schema.NullOr(TimeLimitMinutes).annotate({ description: 'Minutes from now; null takes the limit away.' }),
+  }),
+  output: Schema.Struct({ childThreadId: Schema.String, endsAt: Schema.NullOr(Schema.Number) }),
+  error: DelegationError,
+})
+
 /**
  * The `delegation.results` part of the message `delegation.report` posts to the coordinator: each child that reported
  * (its closing message, cut to 2 000 characters) and each one resumed because it handed its task back. The timeline
@@ -588,5 +613,6 @@ export const operations = [
   delegationReport,
   delegationUnresolved,
   delegationResolve,
+  agentTimeLimit,
   delegationSettled,
 ]

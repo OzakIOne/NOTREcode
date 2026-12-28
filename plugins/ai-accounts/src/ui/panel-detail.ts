@@ -135,6 +135,25 @@ const section = (h: H, title: string, ...body: View.Children<PanelMessage>) =>
     .attr('data-settings-section', title)
     .children(h.h4.class(styles.sectionTitle).children(title), ...body)
 
+/** One of several switches in a box: its words on the left, its track on the box's right edge, its help line under both. */
+const switchRow = (
+  h: H,
+  input: {
+    readonly id: string
+    readonly label: string
+    readonly help: string
+    readonly checked: boolean
+    readonly disabled: boolean
+    readonly onToggle: PanelMessage
+  },
+) =>
+  h.div
+    .attr('data-setting-row', input.id)
+    .children(
+      h.div.class(styles.row).children(h.label.attr('for', input.id).children(input.label), AccountParts.switchControl(h, { ...input, showLabel: false })),
+      h.p.class(styles.note).children(input.help),
+    )
+
 const fact = (h: H, name: string, value: View.Children<PanelMessage>[number]) => [
   h.dt.class(styles.factName).children(name),
   h.dd.class(styles.factValue).children(value),
@@ -199,6 +218,9 @@ const guardSection = (h: H, model: PanelModel, account: string) => {
 
 const settingsTab = PanelDef.fragment((h, model: PanelModel, view: AccountView) => {
   const account = view.account
+  const limits = (['session', 'weekly', 'monthly'] as const).filter(
+    kind => account.maximums?.[kind] !== undefined || view.quota?.windows.some(window => window.kind === kind),
+  )
   const peers = model.accounts.filter(each => each.account.kind === account.kind)
   const at = peers.findIndex(each => each.account.id === account.id)
   const settings = model.settings?.account === account.id ? model.settings : null
@@ -288,22 +310,78 @@ const settingsTab = PanelDef.fragment((h, model: PanelModel, view: AccountView) 
       MistralCredit.bills(account) &&
         section(
           h,
-          'API credit',
-          AccountParts.switchControl(h, {
+          'Mistral quotas',
+          switchRow(h, {
             id: `credit-${account.id}`,
             label: 'Spend API credit',
+            help: 'When on, a Vibe turn spends it only once the Vibe CLI subscription is used up.',
             checked: !MistralCredit.isOff(account),
-            showLabel: true,
             disabled: model.busy,
             onToggle: PanelMessage.ToggledSpendCredit({ account: account.id, enabled: MistralCredit.isOff(account) }),
           }),
-          h.p
-            .class(styles.note)
-            .children(
-              MistralCredit.isOff(account)
-                ? 'Nothing is billed to this key. Its budgets are still read.'
-                : 'Mistral models spend it. Vibe turns spend it only once the Vibe CLI subscription is used up.',
-            ),
+          switchRow(h, {
+            id: `vibe-${account.id}`,
+            label: 'Run Vibe in threads',
+            help: 'Off stops every Vibe sign-in.',
+            checked: !MistralCredit.vibeIsOff(account),
+            disabled: model.busy,
+            onToggle: PanelMessage.ToggledRunVibe({ account: account.id, enabled: MistralCredit.vibeIsOff(account) }),
+          }),
+          switchRow(h, {
+            id: `cards-${account.id}`,
+            label: 'Show as two cards',
+            help: 'It stays one account with one key.',
+            checked: account.cards === 'two',
+            disabled: model.busy,
+            onToggle: PanelMessage.ToggledCards({ account: account.id, cards: account.cards === 'two' ? 'one' : 'two' }),
+          }),
+        ),
+      account.kind === 'codex' &&
+        AccountParts.switchControl(h, {
+          id: 'reset-' + account.id,
+          label: 'Use fully before an announced reset',
+          checked: account.useFullyBeforeAnnouncedReset === true,
+          showLabel: true,
+          disabled: model.busy,
+          onToggle: PanelMessage.ToggledReset({ account: account.id, enabled: !account.useFullyBeforeAnnouncedReset }),
+        }),
+      limits.length > 0 &&
+        section(
+          h,
+          'Maximum',
+          h.dl.class(styles.facts).children(
+            ...limits.flatMap(kind => {
+              const draft = model.maximumDraft?.window === kind ? model.maximumDraft.value : undefined
+              const label = kind === 'weekly' ? 'Weekly' : kind === 'monthly' ? 'Monthly' : 'Session'
+              return fact(
+                h,
+                label + ' (%)',
+                h.div.class(styles.maximumEdit).children(
+                  h.input
+                    .class(styles.nameInput)
+                    .attr('type', 'number')
+                    .attr('min', '0')
+                    .attr('max', '100')
+                    .attr('step', 'any')
+                    .attr('placeholder', 'No maximum')
+                    .attr('aria-label', label + ' maximum (%)')
+                    .attr('data-maximum', kind)
+                    .attr('disabled', model.busy ? '' : undefined)
+                    .value(draft ?? String(account.maximums?.[kind] ?? ''))
+                    .on('input', ({ value }) => PanelMessage.TypedMaximum({ window: kind, value })),
+                  draft !== undefined &&
+                    h.button
+                      .attr('type', 'button')
+                      .class(buttonClasses.secondarySm)
+                      .attr('data-save-maximum', kind)
+                      .attr('disabled', model.busy ? '' : undefined)
+                      .on('click', PanelMessage.ChangedMaximum({ account: account.id, window: kind, value: draft }))
+                      .children(draft === '' ? 'Clear' : 'Save'),
+                ),
+              )
+            }),
+          ),
+          h.p.class(styles.note).children('Leave blank to clear. Work already running can go slightly past the maximum.'),
         ),
       section(
         h,
@@ -359,7 +437,98 @@ const extraWords = (extra: ExtraUsage) =>
     ? `${extra.enabled ? 'On' : 'Off'}`
     : `${extra.used.toFixed(2)} of ${extra.monthlyLimit.toFixed(2)}${extra.currency === null ? '' : ` ${extra.currency}`}`
 
-const usageTab = (h: H, model: PanelModel, view: AccountView) => {
+const savedCard = PanelDef.fragment((h, model: PanelModel, account: string, maximum: number) => {
+  const card = model.saved
+  const disabled = model.resetPending ? '' : undefined
+  const button = (name: string, label: string, message: PanelMessage, primary = false) =>
+    h.button
+      .attr('type', 'button')
+      .attr('data-reset', name)
+      .attr('disabled', disabled)
+      .class(primary ? buttonClasses.primarySm : buttonClasses.secondarySm)
+      .on('click', message)
+      .children(label)
+  if (!card)
+    return model.resetPending
+      ? h.p.class(styles.note).children('Checking saved resets…')
+      : model.resetResult
+        ? section(h, 'Saved resets', model.resetResult, button('read', 'Check again', PanelMessage.PressedReset({ action: 'read' })))
+        : null
+  const { next, availableCount: count, automatic, requested } = card
+  const line = (...children: View.Children<PanelMessage>) => h.div.class(styles.resetLine).children(...children)
+  const note = (...children: View.Children<PanelMessage>) => h.p.class(styles.note).children(...children)
+  const date =
+    next?.expiresAt == null
+      ? 'no expiry date known'
+      : (count === 1 ? 'expires ' : 'the first expires ') + new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(next.expiresAt)
+  const asking = next !== null && (requested || model.resetAsked)
+  const toggle = 'Use saved resets automatically'
+  const reached = maximum < 100 ? `When your ${maximum}\u00a0% maximum is reached` : 'When the week is used up'
+  return section(
+    h,
+    'Saved resets',
+    card.email ? note(card.email) : null,
+    asking
+      ? h.div
+          .class(styles.resetAsk)
+          .children(
+            h.p.class(styles.resetQuestion).children(requested ? 'An agent asks to use one saved reset.' : (card.caution ?? 'Use one saved reset now?')),
+            requested && card.caution && note(card.caution),
+            note('Once used, it cannot be given back.'),
+            h.div
+              .class(styles.resetActions)
+              .children(
+                button('cancel', 'Cancel', requested ? PanelMessage.PressedReset({ action: 'cancel' }) : PanelMessage.AskedReset({ open: false })),
+                button('use', 'Use once now', PanelMessage.PressedReset({ action: 'use' }), true),
+              ),
+          )
+      : null,
+    model.resetResult && model.resetResult !== card.unconfirmed ? note(model.resetResult) : null,
+    card.unconfirmed ? note(card.unconfirmed) : null,
+    line(
+      h.span.children(
+        count === 0
+          ? 'No saved resets available.'
+          : next
+            ? `${count} saved ${count === 1 ? 'reset' : 'resets'}, ${date}`
+            : 'Check /usage in Codex for reset details.',
+      ),
+      next && !asking && !card.unconfirmed ? button('ask', 'Use one now', PanelMessage.AskedReset({ open: true })) : null,
+    ),
+    h.div.children(
+      line(
+        h.strong.children(toggle),
+        AccountParts.switchControl(h, {
+          id: 'saved-automatic-' + account,
+          label: toggle,
+          showLabel: false,
+          checked: automatic,
+          disabled: model.resetPending,
+          onToggle: PanelMessage.PressedReset({ action: automatic ? 'disable' : 'enable' }),
+        }),
+      ),
+      next && next.expiresAt === null
+        ? note(`${reached}.`)
+        : h.div.class(styles.resetWhen).children(
+            `${reached}, or `,
+            SelectField(h, {
+              key: 'reset-minutes',
+              props: {
+                id: 'reset-minutes',
+                label: 'Minutes before a reset expires',
+                value: String(model.resetMinutes),
+                options: ['5', '10', '15'].map(value => ({ value, label: value })),
+                disabled: model.resetPending,
+              },
+              onEmit: ({ value }) => PanelMessage.PickedResetMinutes({ value }),
+            }),
+            ' minutes before a reset expires.',
+          ),
+    ),
+  )
+})
+
+const usageTab = PanelDef.fragment((h, model: PanelModel, view: AccountView) => {
   const quota = view.quota
   const extra = quota?.extraUsage ?? null
   const lanes = AccountParts.laneNote({ quota, now: model.now })
@@ -367,6 +536,7 @@ const usageTab = (h: H, model: PanelModel, view: AccountView) => {
     section(
       h,
       'Subscription quota',
+      ...QuotaWindowView.announcement(h, view.account.announcement, model.now),
       quota === null
         ? h.p.class(styles.note).children('Not read yet: Check again reads it.')
         : quota.windows.length === 0
@@ -375,7 +545,7 @@ const usageTab = (h: H, model: PanelModel, view: AccountView) => {
               .class(styles.windows)
               .attr('data-part', 'usage-windows')
               .children(
-                ...quota.windows.map(window => QuotaWindowView.row(h, { window, now: model.now, pane: true })),
+                ...quota.windows.map(window => QuotaWindowView.row(h, { window, maximums: view.account.maximums, now: model.now, pane: true })),
                 ...(extra === null || !extra.enabled
                   ? []
                   : [QuotaWindowView.amountRow(h, { label: 'Extra usage', amount: extraWords(extra), used: extra.usedPercent, part: 'usage-extra' })]),
@@ -400,9 +570,10 @@ const usageTab = (h: H, model: PanelModel, view: AccountView) => {
       extra === null || extra.enabled ? null : h.p.class(styles.note).attr('data-extra-usage', 'false').children('Extra usage off'),
       quota === null || quota.windows.length === 0 ? h.div.children(checkButton(h, model, view.account.id, 'data-usage-check')) : null,
     ),
+    view.account.kind === 'codex' && savedCard(h, model, view.account.id, view.account.maximums?.weekly ?? 100),
     rulesSection(h, model, view.account.id),
   )
-}
+})
 
 export class AccountDetail {
   static readonly accountHeader = accountHeader

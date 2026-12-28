@@ -115,6 +115,7 @@ const WriteError = Schema.Union([DiscoveryRefused, DiscoveryFailure, DiscoveryEn
 export const discoveryPublish = defineOperation({
   id: 'discovery.publish',
   kind: 'mutation',
+  asksAs: 'publishes what this installation offers',
   exposure: ['default'],
   description:
     'Publish one signed entry about what this installation offers (kind agent, skill, pack or compute) with a TTL. Nothing is published by default: the kind must be listed in federation-discovery.publish first, and every entry is signed with this installation’s Ed25519 key so peers can verify it and this installation can revoke it. Runs only when the user asked.',

@@ -1,5 +1,6 @@
+import { LaunchPriority } from '@notrecode/host'
 import { Duration, Effect, Exit, Option, Stream, type PlatformError } from 'effect'
-import { ChildProcess, ChildProcessSpawner } from 'effect/process'
+import type { ChildProcessSpawner } from 'effect/process'
 import { WorkspaceSetupFailed } from './contracts.ts'
 
 /** The tail of a setup command's output is what the error carries: the end says why it failed. */
@@ -44,6 +45,8 @@ export interface SetupOptions {
   readonly environment: Readonly<Record<string, string>>
   /** A command still running after this long is killed with its group. */
   readonly timeoutMs: number
+  /** Nobody waits for it: the commands yield to every app and agent that wants the machine. */
+  readonly background?: boolean | undefined
 }
 
 /**
@@ -65,13 +68,10 @@ export const runSetupCommands = (options: SetupOptions): Effect.Effect<void, Wor
         const outcome = yield* Effect.scoped(
           Effect.gen(function* () {
             const handle = yield* spawner.spawn(
-              ChildProcess.make(command, {
-                cwd: options.cwd,
-                env: options.environment,
-                extendEnv: true,
-                shell: true,
-                stdin: 'ignore',
-                forceKillAfter: '2 seconds',
+              yield* LaunchPriority.launchScript({
+                priority: options.background === true ? LaunchPriority.default : null,
+                script: command,
+                options: { cwd: options.cwd, env: options.environment, extendEnv: true, stdin: 'ignore', forceKillAfter: '2 seconds' },
               }),
             )
             const [exitCode] = yield* Effect.all([handle.exitCode, drain(handle.all)], { concurrency: 'unbounded' })

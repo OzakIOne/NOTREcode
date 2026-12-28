@@ -1,5 +1,5 @@
 import { contribute } from '@notrecode/kernel/contribution'
-import { withInvocation } from '@notrecode/kernel/invocation'
+import { Participants, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { Clock, Context, Effect, Option, Schema } from 'effect'
@@ -246,13 +246,13 @@ export const federatedProvisionTransport = (options: FederatedProvisionTransport
         )
       const kernel = yield* options.kernel
       const self = yield* installationDid(kernel)
-      const answer = yield* kernel
-        .invokeEncoded('peers.call', { resource: mapped.value, operation: peersAccountsProvisionCopyId, input: { target: mapped.value, delivery } })
-        .pipe(
-          // The grant names the installation, so the installation signs: no person's key travels with the envelope.
-          withInvocation({ participant: { id: self, kind: 'human' }, scope: {}, correlationId: `provision-copy-${delivery.receipt}` }),
-          Effect.catch(error => Effect.fail(ofPeerFailure(error, mapped.value))),
-        )
+      const answer = yield* Participants.asPartOf('ai-accounts')(
+        kernel.invokeEncoded('peers.call', { resource: mapped.value, operation: peersAccountsProvisionCopyId, input: { target: mapped.value, delivery } }),
+      ).pipe(
+        // The grant names the installation, so the installation signs: no person's key travels with the envelope.
+        withInvocation({ participant: { id: self, kind: 'human' }, scope: {}, correlationId: `provision-copy-${delivery.receipt}` }),
+        Effect.catch(error => Effect.fail(ofPeerFailure(error, mapped.value))),
+      )
       const decoded = Option.getOrUndefined(Schema.decodeUnknownOption(ProvisionCopyReceipt)(answer))
       if (decoded === undefined)
         return yield* failure(

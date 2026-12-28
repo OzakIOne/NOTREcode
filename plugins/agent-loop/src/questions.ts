@@ -1,3 +1,4 @@
+import { AskedAddress } from '@notrecode/runtime-contracts/asked-address'
 import { contribute } from '@notrecode/kernel/contribution'
 import { minIdPrefix, resolveIdPrefix } from '@notrecode/kernel/id-prefix'
 import type { WireError } from '@notrecode/kernel/errors'
@@ -14,6 +15,7 @@ import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { runsGet, RunStates } from '@notrecode/runs/contracts'
 import { CurrentRunScope } from '@notrecode/runs/scope'
+import { actingForTurn } from '@notrecode/runs/turn-user'
 import { type Migration, migrate, transaction } from '@notrecode/storage'
 import { type MessagePart, messagesList, messagesSend, threadsArchiveHolds, threadsGet, threadsTree } from '@notrecode/threads/contracts'
 import { threadsReadable } from '@notrecode/threads/facts'
@@ -30,15 +32,21 @@ import {
   answersRecordItem,
   subagentQuestionItem,
   questionBand,
+  reviewBand,
   questionDockItem,
   questionStatusItem,
   questionsPanel,
+  reviewsPanel,
   questionTimelineCard,
 } from './ui-metadata.ts'
 import { answerTitles } from './answer-titles.ts'
+import { imageSizeOf } from '@notrecode/artifacts/image-size'
+import { Base64 } from 'effect/encoding'
 import { SqlClient } from 'effect/sql'
+import { Refusal } from './refusal.ts'
 import {
   type AskAnswer,
+  type AskedPicture,
   type AskOutcome,
   Question,
   QuestionIdInvalid,
@@ -70,10 +78,12 @@ import {
   questionsWithdraw,
   QuestionsOptions,
   QuestionStorageFailure,
+  PictureSizes,
   linkValueProblem,
   recommendedLabels,
   type WorkLink,
 } from './question-contracts.ts'
+import { QuestionPictures } from './question-pictures.ts'
 import { partKinds } from './history.ts'
 import { QuestionAnswers } from './question-answers.ts'
 import { SubagentQuestions } from './subagent-question.ts'
@@ -278,6 +288,17 @@ type AskedReview = (typeof questionsAsk.input.Type)['questions'][number]['review
 /** What tells one ask from another: its words, and for a visual review the pictures it shows. */
 type AskedText = typeof AskedQuestionText.Type
 const decodeHeld = Schema.decodeUnknownEffect(Schema.Struct({ ids: Schema.Array(Schema.String) }))
+const decodePictureBytes = Schema.decodeUnknownEffect(Schema.Struct({ base64: Schema.String }))
+/** A picture says its size in its first bytes; a JPEG may put a camera's notes before it. */
+const pictureHead = 262_144
+
+const askedPicture = (title: string, base64: string): Option.Option<AskedPicture> => {
+  const head = base64.length <= pictureHead ? base64 : base64.slice(0, pictureHead)
+  const size = Result.getOrUndefined(Result.map(Base64.decode(head), imageSizeOf))
+  return size === undefined || size.width < 1 || size.height < 1
+    ? Option.none()
+    : Option.some({ title, width: size.width, height: size.height, small: PictureSizes.small(size) })
+}
 const decodePicture = Schema.decodeUnknownEffect(Schema.Struct({ artifact: Schema.Struct({ id: Schema.String, mediaType: Schema.String }) }))
 
 /**
@@ -414,7 +435,15 @@ const exposures = exposeTools({
       _tag: 'Tool',
       operation: questionsGet.id,
       cli: { positional: ['id'], flags: { threadId: 'thread' } },
-      render: { _tag: 'Text', lines: ['{status} · asked by {askedBy}', '{question}', { each: 'options', lines: ['  - {label}[[: {description}]]'] }] },
+      render: {
+        _tag: 'Text',
+        lines: [
+          '{status} · asked by {askedBy}',
+          '{question}',
+          { each: 'options', lines: ['  - {label}[[: {description}]]'] },
+          '[[→ {answer.selected|join:, }]][[ “{answer.custom}”]]',
+        ],
+      },
     },
     {
       _tag: 'Tool',
@@ -483,9 +512,10 @@ export const questionContributions = Effect.fn('question contributions')(functio
   yield* migrate({ plugin: 'agent-loop-questions', migrations })
   const defaultTimeout = settings.defaultTimeoutSeconds ?? 1_800
   const parentWindow = settings.parentWindowSeconds ?? 300
+  const deadline = (question: Pick<Question, 'expiresAt'>) => question.expiresAt ?? Number.POSITIVE_INFINITY
   /** Agents hold a question for half its timeout at most, so the person still sees it before a timeout answers it. */
-  const climbEnds = (question: { readonly createdAt: number; readonly expiresAt: number }) =>
-    question.createdAt + Math.floor((question.expiresAt - question.createdAt) / 2)
+  const climbEnds = (question: { readonly createdAt: number; readonly expiresAt: number | null }) =>
+    question.createdAt + Math.floor((deadline(question) - question.createdAt) / 2)
   const changes = yield* PubSub.unbounded<{ readonly questionId: string; readonly threads: ReadonlyArray<string>; readonly recipient: string }>()
   /** Which threads show a question now: the asking one, where it is relayed, who holds it. */
   const changeOf = (question: Question) => ({
@@ -694,6 +724,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
     if (questions.length === 1) {
       const selected = head.selected
       const custom = head.custom
+      const refusal = Refusal.said(head)
       const chosen = `${selected.length === 0 ? '' : `: ${selected.join(', ')}`}${custom === null ? '' : ` (“${custom}”)`}`
       const answeredNotes = {
         person: `The user answered${chosen}.`,
@@ -701,7 +732,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
         recommended: `No answer before the timeout, so your recommended choice was applied${chosen}.`,
       }
       const notes = {
-        answered: answeredNotes[head.via ?? 'person'],
+        answered: refusal === undefined ? answeredNotes[head.via ?? 'person'] : `The user refused the whole review. ${refusal}`,
         skipped: 'The user skipped the question: continue without it and do not ask it again.',
         withdrawn: 'The question was withdrawn: its answer is no longer needed, so continue without it.',
         expired: 'No answer before the question expired: continue with what the answer does not block, and say what still needs the user’s decision.',
@@ -767,7 +798,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
       now >= due ? Effect.void : Effect.andThen(Effect.sleep(Duration.millis(Math.min(due - now, 60_000))), restUntil(due)),
     )
 
-  const wait = (questions: ReadonlyArray<Question>): Effect.Effect<AskOutcome, QuestionStorageFailure, Kernel> =>
+  const wait = (questions: ReadonlyArray<Question>, observeUntil?: number): Effect.Effect<AskOutcome, QuestionStorageFailure, Kernel> =>
     Effect.gen(function* () {
       const ids = questions.map(question => question.id)
       let current = questions
@@ -776,12 +807,14 @@ export const questionContributions = Effect.fn('question contributions')(functio
         const open = current.filter(question => question.status === 'open')
         if (open.length === 0) break
         const now = yield* Clock.currentTimeMillis
+        // A later caller observing a detached ask shares its wake, but the sweep still owns the stored deadlines.
+        const owned = observeUntil === undefined ? open : []
         yield* Effect.forEach(
-          open.filter(question => now >= question.expiresAt),
+          owned.filter(question => now >= deadline(question)),
           question => expire(question, now),
           { discard: true },
         )
-        const unanswered = open.filter(question => now < question.expiresAt && question.heldBy !== undefined && now >= question.heldBy.until)
+        const unanswered = owned.filter(question => now < deadline(question) && question.heldBy !== undefined && now >= question.heldBy.until)
         if (unanswered.length > 0) yield* passUp(unanswered, { by: 'agent-loop', reason: 'the agent holding it did not answer in time' })
         // A call that registered itself before asking (`ask`) keeps its own wake, so a sweep tick can never read it as
         // a question nobody waits on.
@@ -792,7 +825,12 @@ export const questionContributions = Effect.fn('question contributions')(functio
         current = yield* Effect.forEach(current, question => Effect.map(byId(question.id), found => Option.getOrElse(found, () => question)))
         const waiting = current.filter(question => question.status === 'open')
         if (waiting.length === 0) break
-        const due = Math.min(...waiting.map(question => Math.min(question.expiresAt, question.heldBy?.until ?? Number.POSITIVE_INFINITY)))
+        if (observeUntil !== undefined && now >= observeUntil) {
+          const outcome = outcomeOf(current.map(question => (question.status === 'open' ? { ...question, status: 'expired' } : question)))
+
+          return { ...outcome, note: 'This wait timed out. Unanswered questions are still open for the person.' }
+        }
+        const due = observeUntil ?? Math.min(...waiting.map(question => Math.min(deadline(question), question.heldBy?.until ?? Number.POSITIVE_INFINITY)))
         // Already due when this pass began and still open: its row is gone or could not be settled. It rests between tries.
         yield* Effect.raceFirst(Deferred.await(wake), due <= now ? Effect.sleep(lookEvery) : restUntil(due))
       }
@@ -1085,11 +1123,8 @@ export const questionContributions = Effect.fn('question contributions')(functio
         })),
         questionIds: questions.map(question => question.id),
       }
-      const sent = yield* kernel.invoke(messagesSend, {
-        thread: threadId,
-        parts: [havingRead(yield* AskedHavingRead), { _tag: 'ToolCall', callId, tool: questionsAsk.id, input }],
-        once: callId,
-      })
+      const parts: ReadonlyArray<MessagePart> = [havingRead(yield* AskedHavingRead), { _tag: 'ToolCall', callId, tool: questionsAsk.id, input }]
+      const sent = yield* kernel.invoke(messagesSend, { thread: threadId, parts, once: callId }).pipe(AskedAddress.ownRow(messagesSend.id, threadId))
       yield* Effect.forEach(questions, question => saveAnchor(question.id, threadId, callId, sent.id), { discard: true })
       // Answered before it had a row: whoever answered found nothing to close.
       yield* closeAskRow(first)
@@ -1124,7 +1159,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
           parts: [havingRead(0), { _tag: 'ToolResult', callId, output: { ...outcomeOf(asked) }, isError: false }],
           once: `${callId}:result`,
         })
-        .pipe(withInvocation({ ...invocation, participant: asker }))
+        .pipe(AskedAddress.ownRow(messagesSend.id, thread), withInvocation({ ...invocation, participant: asker }))
     }).pipe(Effect.catchCause(cause => Effect.logDebug(`question ${question.id}: its timeline row did not close`, cause)))
 
   /** Waits for the ask to settle and closes what shows it. */
@@ -1162,19 +1197,21 @@ export const questionContributions = Effect.fn('question contributions')(functio
       const asked = SubagentQuestions.of([first, ...questions.slice(1)])
       const text = SubagentQuestions.text(asked, Math.max(0, Math.round((held.until - (yield* Clock.currentTimeMillis)) / 1_000)))
       const last = yield* LastTurn.of(held.threadId)
-      const invocation = yield* CurrentInvocation
-      const sender: Participant = { id: `question:${invocation.participant.id}`, kind: 'automation', onBehalfOf: invocation.participant }
-      yield* kernel
-        .invoke(agentRun, {
-          ...nextTurnOf(held.threadId, Option.getOrUndefined(last)),
-          message: {
-            parts: [
-              { _tag: 'Extension', kind: SubagentQuestions.partKind, data: asked },
-              { _tag: 'Text', text },
-            ],
-          },
-        })
-        .pipe(withInvocation({ ...invocation, participant: sender }))
+      yield* Effect.gen(function* () {
+        const invocation = yield* CurrentInvocation
+        const sender: Participant = { id: `question:${invocation.participant.id}`, kind: 'automation', onBehalfOf: invocation.participant }
+        yield* kernel
+          .invoke(agentRun, {
+            ...nextTurnOf(held.threadId, Option.getOrUndefined(last)),
+            message: {
+              parts: [
+                { _tag: 'Extension', kind: SubagentQuestions.partKind, data: asked },
+                { _tag: 'Text', text },
+              ],
+            },
+          })
+          .pipe(withInvocation({ ...invocation, participant: sender }))
+      }).pipe(actingForTurn(questions.map(question => question.runId)))
 
       return true
     }).pipe(
@@ -1234,8 +1271,47 @@ export const questionContributions = Effect.fn('question contributions')(functio
     return Effect.map(settle(next, 'open', undefined, next.status === 'answered' ? send : undefined), settled => (settled ? next : null))
   }
 
-  /** What a `wait: false` ask answers at once: every question still open, and where its answer will arrive. */
-  const detachedOutcome = (questions: ReadonlyArray<Question>): AskOutcome => ({
+  /** The pictures inside a question's own HTML, named after the question or the choice they stand under. */
+  const inlinePictures = (question: Question): ReadonlyArray<AskedPicture> =>
+    QuestionPictures.of(question).flatMap(({ name, base64 }) => Option.toArray(askedPicture(name, base64)))
+
+  /** Every picture the questions show, with its size. One that cannot be read is left out: its size is a help, never a reason to refuse. */
+  const picturesOf = (questions: ReadonlyArray<Question>) =>
+    Effect.gen(function* () {
+      const kernel = yield* Kernel
+      const stored = questions.flatMap(question =>
+        (question.review?.changes ?? []).flatMap(change => [
+          ...(change.before === null ? [] : [{ title: `${change.title}, before`, id: change.before }]),
+          { title: change.before === null ? change.title : `${change.title}, after`, id: change.after },
+        ]),
+      )
+      const read = yield* Effect.forEach(
+        stored,
+        ({ title, id }) =>
+          kernel.invokeEncoded('artifacts.get', { id, include: 'base64' }).pipe(
+            Effect.flatMap(decodePictureBytes),
+            Effect.map(({ base64 }) => askedPicture(title, base64)),
+            Effect.orElseSucceed(() => Option.none<AskedPicture>()),
+          ),
+        { concurrency: 4 },
+      )
+
+      return [...read.flatMap(Option.toArray), ...questions.flatMap(inlinePictures)]
+    })
+
+  /** What a `wait: false` ask answers at once: every question still open, where its answer will arrive, and the size of its pictures. */
+  const detachedOutcome = (questions: ReadonlyArray<Question>) =>
+    Effect.map(picturesOf(questions), (pictures): AskOutcome => {
+      const small = PictureSizes.warning(pictures)
+      return {
+        ...storedOutcome(questions),
+        ...(pictures.length === 0 ? {} : { pictures }),
+        ...(small === '' ? {} : { note: `${storedNote} ${small}` }),
+      }
+    })
+
+  const storedNote = 'Stored for the user: their answer arrives in this thread as a message. Continue with what it does not block.'
+  const storedOutcome = (questions: ReadonlyArray<Question>): AskOutcome => ({
     questionId: questions[0]?.id ?? '',
     status: 'open',
     selected: [],
@@ -1249,7 +1325,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
       custom: question.answer?.custom ?? null,
       ...(question.answer?.attachments === undefined ? {} : { attachments: question.answer.attachments }),
     })),
-    note: 'Stored for the user: their answer arrives in this thread as a message. Continue with what it does not block.',
+    note: storedNote,
   })
 
   const isFileGone = (error: WireError) => error._tag === 'OperationFailed' && JSON.stringify(error.error).includes('"ArtifactNotFound"')
@@ -1447,8 +1523,14 @@ export const questionContributions = Effect.fn('question contributions')(functio
           : yield* questionsForKey({ runId: invocation.correlationId, threadId, questions: input.questions })
       if (known.length > 0) {
         for (const question of known) yield* (yield* QuestionStored)(question)
-        if (detached) return detachedOutcome(known)
+        if (detached) return yield* detachedOutcome(known)
         const first = known[0]!
+        // A detached ask already reached the person. Do not post another row or acknowledge its delivery.
+        if (first.detached === true) {
+          const now = yield* Clock.currentTimeMillis
+
+          return yield* wait(known, now + (input.timeoutSeconds ?? defaultTimeout) * 1_000)
+        }
         // A server that died right after it stored the questions never showed them in the thread.
         if (threadId !== null && first.relayThreadId === undefined && (yield* anchorCount(first.id)) === 0)
           yield* askedAt === null
@@ -1464,12 +1546,12 @@ export const questionContributions = Effect.fn('question contributions')(functio
       const now = yield* Clock.currentTimeMillis
       const batchId = WallClock.randomId()
       // A subagent asks the agent that delegated its thread first: the person is asked only when that agent cannot answer.
-      const timeout = (input.timeoutSeconds ?? defaultTimeout) * 1_000
+      const expiresAt = detached && input.timeoutSeconds === undefined ? null : now + (input.timeoutSeconds ?? defaultTimeout) * 1_000
       const onRunCard = yield* AskedOnRunCard
       const heldBy =
         parent === null || shown !== undefined
           ? undefined
-          : { threadId: parent, until: Math.min(now + parentWindow * 1_000, climbEnds({ createdAt: now, expiresAt: now + timeout })) }
+          : { threadId: parent, until: Math.min(now + parentWindow * 1_000, climbEnds({ createdAt: now, expiresAt })) }
       const review = shown === undefined ? undefined : yield* holdReview({ id: batchId, changes: shown.changes })
       const questions: ReadonlyArray<Question> = input.questions.map((asked, index) => ({
         id: index === 0 ? batchId : WallClock.randomId(),
@@ -1491,10 +1573,10 @@ export const questionContributions = Effect.fn('question contributions')(functio
         answer: null,
         links: [],
         ...(detached ? { detached: true } : {}),
-        ...(review === undefined ? {} : { review, waitsForPerson: true }),
+        ...(review === undefined ? {} : { review }),
         ...(onRunCard ? { onRunCard: true } : {}),
         createdAt: now,
-        expiresAt: now + timeout,
+        expiresAt,
       }))
       // A call that waits registers before its questions are visible: a sweep tick that found one open in a thread that
       // was archived, or in a thread id that does not exist, would withdraw it, and the ask would answer 'withdrawn'
@@ -1530,7 +1612,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
         for (const question of questions) yield* (yield* QuestionStored)(question)
         if (heldBy === undefined) yield* reachPerson(questions)
         else if (!(yield* tellParent(questions))) yield* passUp(questions, { by: 'agent-loop', reason: 'the agent above could not be reached' })
-        if (detached) return detachedOutcome(questions)
+        if (detached) return yield* detachedOutcome(questions)
         if (relay === null && askedAt === null && threadId !== null) yield* postAskRow(questions, threadId)
 
         return yield* waitAndClose(questions)
@@ -1605,6 +1687,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
       if (!starts) return yield* told(ids)
       // The person's press is answered once the answer is posted; starting the turn resolves routes and accounts, seconds on a busy host.
       yield* kernel.invoke(agentRun, nextTurnOf(threadId, last)).pipe(
+        actingForTurn(questions.map(question => question.runId)),
         Effect.as(true),
         Effect.catchCause(cause =>
           Effect.logDebug(`thread ${threadId}: the answers are posted; no agent turn started`, cause).pipe(Effect.as(!leftToNextServer(cause))),
@@ -1666,6 +1749,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
       if (judged.size > 512) judged.clear()
       judged.set(question.id, last.id)
       const answer = yield* DecisionAdvice.ask(kernel, {
+        caller: 'agent-loop/stale-question',
         question: staleQuestion,
         criteria:
           'A pass needs a message after the question that decides it (picks one of its options, or an equivalent) or makes it irrelevant (the work it was about finished, was dropped, or went another way). When the thread still waits on the answer, or it is unclear, it fails.',
@@ -1709,7 +1793,11 @@ export const questionContributions = Effect.fn('question contributions')(functio
 
   /** Asked before questions climbed: no relay, no holder, never passed up, not yet kept for the person. */
   const isEarlier = (question: Question) =>
-    question.relayThreadId === undefined && question.heldBy === undefined && question.escalation === undefined && question.waitsForPerson !== true
+    question.review === undefined &&
+    question.relayThreadId === undefined &&
+    question.heldBy === undefined &&
+    question.escalation === undefined &&
+    question.waitsForPerson !== true
 
   /**
    * One batch asked before questions climbed and timed out. In an archived or gone thread it is withdrawn. Past its
@@ -1732,7 +1820,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
       const parent = chain?.ancestors[0]
       const placed = (question: Question): Question =>
         relay === undefined ? question : { ...question, relayThreadId: relay, ...(chain?.title == null ? {} : { threadTitle: chain.title }) }
-      if (now >= first.expiresAt) {
+      if (now >= deadline(first)) {
         const settles = (question: Question) => question.detached !== true && recommendedLabels(question).length > 0
         const send = yield* newSend
         const settled = yield* Effect.forEach(batch.filter(settles), question => expire(question, now, send))
@@ -1821,19 +1909,17 @@ export const questionContributions = Effect.fn('question contributions')(functio
     })
 
   /**
-   * The open questions no call in this process waits on (a `wait: false` ask, or one whose call is gone): one whose
+   * The sweep owns detached questions even when another call observes them, and waiting questions whose call is gone. One whose
    * asking thread was archived or is gone is withdrawn, since nobody reads its answer there, and so is one the judge
-   * reads as moot (`staleAdvice`). One past its
-   * timeout takes its recommended option, posted to the asking thread when no call will return it; a `wait: false` one
-   * without a recommended option stays with the person. A hold whose window passed goes one level up. A waiting call
-   * keeps its own timers.
+   * reads as moot (`staleAdvice`). At a deadline the asking thread gets the recommended option. Without one the
+   * question expires unanswered. A hold whose window passed goes one level up. A waiting call keeps its own timers.
    */
   const sweep = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis
     yield* tellAgain(now)
     const open = (yield* rows(
       sql<{ readonly question: string }>`SELECT question FROM inbox_questions WHERE status = 'open' ORDER BY created_at ASC, rowid ASC`,
-    )).filter(question => !pending.has(question.id))
+    )).filter(question => question.detached === true || !pending.has(question.id))
     const presence = new Map(
       yield* Effect.forEach(new Set(open.flatMap(question => (question.threadId === null ? [] : [question.threadId]))), thread =>
         Effect.map(threadPresence(thread), state => [thread, state] as const),
@@ -1849,7 +1935,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
       { discard: true },
     )
     const moot = yield* Effect.forEach(
-      open.filter(question => question.review === undefined && !abandoned.includes(question) && now < question.expiresAt),
+      open.filter(question => question.review === undefined && !abandoned.includes(question) && now < deadline(question)),
       question => Effect.map(mootReason(question, now), reason => Option.map(reason, why => ({ question, why }))),
     )
     yield* Effect.forEach(
@@ -1859,9 +1945,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
     )
     const settledMoot = new Set(moot.flatMap(found => Option.toArray(Option.map(found, each => each.question.id))))
     const live = open.filter(question => !abandoned.includes(question) && !settledMoot.has(question.id))
-    const timedOut = live.filter(
-      question => question.waitsForPerson !== true && now >= question.expiresAt && (question.detached !== true || recommendedLabels(question).length > 0),
-    )
+    const timedOut = live.filter(question => question.waitsForPerson !== true && now >= deadline(question))
     const send = yield* newSend
     const expired = yield* Effect.forEach(timedOut, question =>
       Effect.gen(function* () {
@@ -2190,7 +2274,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
             ? proposal.custom
             : null
           : input.custom
-      yield* checkChoice(question, picked, custom)
+      if (!sentReview) yield* checkChoice(question, picked, custom)
       // "Later" is not an answer: the review stays open and its pictures stay safe.
       if (question.review !== undefined && picked.includes(VisualReviews.answers.later)) return { question, tell: false }
       if (question.review !== undefined && !sentReview)
@@ -2321,18 +2405,30 @@ export const questionContributions = Effect.fn('question contributions')(functio
         Effect.gen(function* () {
           yield* reviewerCalling
           const { question, review } = yield* openReview(input.id)
+          const comment = (input.comment ?? '').trim()
+          const refused = input.refuse === true
+          if (refused && comment === '')
+            return yield* new QuestionRefused({
+              message: 'a review is refused with words, so the agent learns why',
+              hint: 'Write why in the comment, then refuse it.',
+            })
           const missing = review.changes.filter(change => change.mark === null).length
-          if (missing > 0)
+          if (!refused && missing > 0)
             return yield* new QuestionRefused({
               message: `${missing} of ${review.changes.length} changes have no answer yet`,
               hint: 'Answer each with "Good" or "Change this", then send the review.',
             })
-          if (review.changes.length !== input.seen.length || review.changes.some((change, index) => change.mark?.at !== input.seen[index]))
+          if (!refused && (review.changes.length !== input.seen.length || review.changes.some((change, index) => change.mark?.at !== input.seen[index])))
             return yield* new QuestionRefused({
               message: 'another window changed an answer meanwhile, so nothing was sent',
               hint: 'It shows the saved answers now; look at them, then send again.',
             })
-          const said = VisualReviews.summary(review.changes)
+          // Kept with the review before the answer is: a send that failed half way is written again by the next one.
+          if (comment !== (review.comment ?? '') || refused !== (review.refused ?? false)) {
+            const { comment: _, refused: __, ...rest } = review
+            yield* saveReview(question, { ...rest, ...(comment === '' ? {} : { comment }), ...(refused ? { refused } : {}) })
+          }
+          const said = refused ? VisualReviews.refusal(review.changes, comment) : VisualReviews.summary(review.changes, comment)
           const send = yield* newSend
           const recorded = yield* recordAnswer(
             { id: question.id, selected: [said.selected], ...(said.custom === null ? {} : { custom: said.custom }) },
@@ -2346,7 +2442,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
       .pipe(
         Effect.tap(({ question, tell, send }) => (tell ? deliver(send.id, [question]) : Effect.void)),
         Effect.map(({ question }) => question),
-        Effect.withSpan('visual review send', { attributes: { changes: input.seen.length } }),
+        Effect.withSpan('visual review send', { attributes: { changes: input.seen.length, refused: input.refuse === true } }),
       )
 
   const replacePicture = (input: typeof questionsReplacePicture.input.Type) =>
@@ -2828,6 +2924,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
       part: 'questions',
       entries: [
         questionsPanel,
+        reviewsPanel,
         questionsCard,
         askToolView,
         askUserQuestionView,
@@ -2836,6 +2933,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
         questionDockItem,
         questionStatusItem,
         questionBand,
+        reviewBand,
         answersRecordItem,
         subagentQuestionItem,
       ],

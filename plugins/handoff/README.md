@@ -45,7 +45,7 @@ Behavior compared against pi (`/tree`, `/fork`, `/clone`, branch summaries: `~/.
 
 ## Tests
 
-`pnpm exec vitest run plugins/handoff`: the pure brief (budget, omitted count, sections, determinism, empty thread); summarize with the scripted model (brief as the reviewer's prompt, link and tree, source untouched, no summarizer call by default); continue (history reaches the new agent and model, a later `agent.run` without an agent goes to the owner, handing back reverses it); the opt-in model summary and every refusal; and the system test across the fake Claude Code and Codex CLIs.
+`pnpm exec vitest run plugins/handoff`
 
 ## Open
 

@@ -7,6 +7,7 @@ import { providerIcon } from '@notrecode/web-plugin/provider-icon'
 import { stackIcons } from '@notrecode/web-plugin/stack-card'
 import type { ThreadSubagent } from '../contracts.ts'
 import { SubagentLabels } from './subagent-labels.ts'
+import { shownState } from './subagent-state.ts'
 
 /**
  * One subagent row, shared by every compact list of a thread's subagents: the composer's expanded list and the context
@@ -145,14 +146,16 @@ const styles = {
     whiteSpace: 'nowrap',
     '&[data-state="failed"]': { color: 'danger-ink' },
   }),
+  // What is left of its time limit: never cut, the step before it gives way.
+  left: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
   // The maker's mark before the model, as the conversation's subagent rows draw it; the name gives way first.
   stackedModel: css.class({ flex: '0 1000 auto', display: 'inline-flex', alignItems: 'center', alignSelf: 'center', gap: 0.5, minWidth: 0 }),
   stackedModelName: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   sep: css.class({ flex: 'none', paddingInline: 0.5 }),
 }
 
-/** A live one parked on something waits: its row never reads as running (owner 2026-12-24: "seemingly stuck subagents"). */
-const stateOf = (row: ThreadSubagent) => (row.mark === 'running' && row.waitingOn !== undefined ? ('waiting' as const) : row.mark)
+/** A live one parked on something waits: `shownState`, the rule the card's tabs and the thread's header count with too. */
+const stateOf = (row: ThreadSubagent) => shownState(row.mark, row)
 
 /** A running row says what it does now, a waiting one what it waits for; a settled one its result, a failed one how it failed. */
 const outcomeOf = (row: ThreadSubagent): string => {
@@ -203,6 +206,14 @@ const SubagentRow = <Msg>(
           .on('click', press)
           .children(h.span.class(classes(stackIcons.external, styles.goIcon)).attr('aria-hidden', 'true'))
   const step = stepOf(row)
+  const left = SubagentLabels.left(row, options.now)
+  const limit =
+    left !== '' &&
+    h.span
+      .class(styles.left)
+      .attr('data-part', 'subagent-limit')
+      .attr('data-tip', 'Stops at its time limit, waiting included. Its work is kept.')
+      .children(left)
   if (options.stacked)
     return h.li
       .key(row.id)
@@ -229,7 +240,9 @@ const SubagentRow = <Msg>(
                 .attr('data-tip', step)
                 .attr('data-tip-when', 'cut')
                 .children(step),
-            step !== '' && model !== '' && h.span.class(styles.sep).attr('aria-hidden', 'true').children('·'),
+            step !== '' && left !== '' && h.span.class(styles.sep).attr('aria-hidden', 'true').children('·'),
+            limit,
+            (step !== '' || left !== '') && model !== '' && h.span.class(styles.sep).attr('aria-hidden', 'true').children('·'),
             model !== '' &&
               h.span
                 .class(styles.stackedModel)
@@ -256,6 +269,7 @@ const SubagentRow = <Msg>(
           .children(
             h.span.class(classes(styles.name, truncate)).attr('data-part', 'subagent-name').children(row.name),
             h.span.class(styles.outcome).attr('data-part', 'subagent-outcome').attr('data-state', state).children(outcomeOf(row)),
+            limit,
           ),
         h.span
           .class(styles.model)

@@ -178,7 +178,7 @@ instead:
 9. **At most 3 rounds under 8.** Then stop and hand the decision to the owner — an exception (land it with the gaps
    written down) or a rethink. As soon as the asks reverse an earlier round's, stop and send the scores too. Record
    each round's scores and the top findings in the tip's revision description and a
-   [plans/17](../../../plans/17-verification-debt.md) row.
+   [plans/17](../../../../plans/17-verification-debt.md) row.
 10. Record each round's scores in the research doc; the captures stay in the round folder.
 
 ## 6. Report

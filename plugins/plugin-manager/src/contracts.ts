@@ -103,6 +103,48 @@ export const Lockfile = Schema.Struct({
 })
 export type Lockfile = typeof Lockfile.Type
 
+/**
+ * How `onboarding.run` reaches the terminal plugin, by id, without this package holding its contract: `terminal.open`
+ * runs the command as a terminal's own process.
+ */
+export const terminalOpenId = 'terminal.open'
+
+/** Its subscription, whose `Ended` event says the command is over and with which exit code. */
+export const terminalFollowId = 'terminal.follow'
+
+/** The toolchain plugin's query for the package managers a setup step can install with, called by id (its contract is its own). */
+export const packageManagersQuery = 'toolchain.packageManagers'
+
+/** The managers whose command a step with a package can be installed with, in the order its card offers them. */
+export const SetupManager = Schema.Literals(['npm', 'pnpm', 'bun'])
+export type SetupManager = typeof SetupManager.Type
+
+/**
+ * What a step's card needs to offer Run: the command, the managers this computer has, and which one it shows. Absent:
+ * the step has no command at all (a person does it by hand).
+ */
+export const OnboardingRun = Schema.Struct({
+  /**
+   * The managers this computer has and whose programs this server can find, each with the command it builds, in tab
+   * order; empty for a step that names no package (it prints its own command, and Run presses that one).
+   */
+  managers: Schema.Array(
+    Schema.Struct({
+      id: SetupManager,
+      command: Schema.String,
+      /** This server's `PATH` reaches the folder this manager installs into: Run is offered for it, and not otherwise. */
+      usable: Schema.Boolean,
+      /** Where its global programs land, as it printed it; null when it printed none. */
+      binDir: Schema.NullOr(Schema.String),
+    }),
+  ),
+  /** The manager whose command the card shows; null for a step that names no package, or when none here can install it. */
+  manager: Schema.NullOr(SetupManager),
+  /** Why Run is not offered here, in one sentence; absent when pressing Run runs the command. */
+  blocked: Schema.optionalKey(Schema.String),
+})
+export type OnboardingRun = typeof OnboardingRun.Type
+
 export const OnboardingStepStatus = Schema.Struct({
   plugin: Schema.String,
   id: Schema.String,
@@ -114,6 +156,8 @@ export const OnboardingStepStatus = Schema.Struct({
   unattended: Schema.Literals(['run', 'leave']),
   hint: Schema.String,
   command: Schema.NullOr(Schema.String),
+  /** What Run offers for that command: its managers, the one shown and why it cannot run here. Absent: no command. */
+  run: Schema.optionalKey(OnboardingRun),
   /** What to know about the command, said after it while the step is left to do. */
   note: Schema.optionalKey(Schema.String),
   /**
@@ -236,6 +280,7 @@ export type InstallResult = typeof InstallResult.Type
 export const pluginsInstall = defineOperation({
   id: 'plugins.install',
   kind: 'mutation',
+  asksAs: 'installs a plugin',
   exposure: ['admin'],
   description:
     'Install a plugin from a local directory, a git URL or an npm package into the installation plugin directory, record it in plugins.lock.json, enable it and load it live. Runs only when the user asked.',
@@ -247,6 +292,7 @@ export const pluginsInstall = defineOperation({
 export const pluginsUpdate = defineOperation({
   id: 'plugins.update',
   kind: 'mutation',
+  asksAs: 'updates plugins',
   exposure: ['admin'],
   description:
     'Fetch installed plugins again from their source (a branch moves, an npm range resolves anew) and load the new content. A new version that requests more permissions fails with PluginPermissionsMissing until `grant` lists them. A git tag that now points at another commit is refused (PluginOperationFailed naming both commits) until `acceptMovedTag: true`; a moved branch updates. Runs only when the user asked.',
@@ -257,18 +303,23 @@ export const pluginsUpdate = defineOperation({
       description: 'Take the new commit of a git tag that moved since it was installed. No default: without it such an update is refused.',
     }),
   }),
-  output: Schema.Array(Schema.Struct({ id: Schema.String, from: Schema.String, to: Schema.String, changed: Schema.Boolean })),
+  output: Schema.Array(
+    Schema.Struct({ id: Schema.String, from: Schema.String, to: Schema.String, changed: Schema.Boolean, kept: Schema.optionalKey(Schema.Array(FileChange)) }),
+  ),
   error: PluginManagerError,
 })
 
 export const pluginsSync = defineOperation({
   id: 'plugins.sync',
   kind: 'mutation',
+  asksAs: 'installs the locked plugins',
   exposure: ['admin'],
   description:
     'Make the installed plugins match plugins.lock.json: fetch each at its locked commit or version and verify its content hash. Use after copying a lockfile to another machine. Runs only when the user asked.',
   input: Schema.Struct({}),
-  output: Schema.Array(Schema.Struct({ id: Schema.String, integrity: Schema.String, fetched: Schema.Boolean })),
+  output: Schema.Array(
+    Schema.Struct({ id: Schema.String, integrity: Schema.String, fetched: Schema.Boolean, kept: Schema.optionalKey(Schema.Array(FileChange)) }),
+  ),
   error: PluginManagerError,
 })
 
@@ -286,6 +337,7 @@ export const pluginsFollowRevert = defineOperation({
 export const pluginsRemove = defineOperation({
   id: 'plugins.remove',
   kind: 'mutation',
+  asksAs: 'removes a plugin',
   exposure: ['admin'],
   description: 'Remove an installed plugin: its files, lock entry and settings. Destructive: requires confirm: true. Runs only when the user asked.',
   input: Schema.Struct({ id: Schema.String, confirm: Schema.Literal(true) }),
@@ -395,6 +447,7 @@ export const pluginsAsset = defineOperation({
 export const pluginsConfigure = defineOperation({
   id: 'plugins.configure',
   kind: 'mutation',
+  asksAs: 'changes the settings of a plugin',
   exposure: ['admin'],
   description:
     "Validate a plugin's config against its Schema, write it to the installation (default) or project config and reload. Invalid config fails with each issue's path. `config: null` restores the defaults. Runs only when the user asked.",
@@ -568,6 +621,7 @@ export const sharingStatus = defineOperation({
 export const sharingStart = defineOperation({
   id: 'sharing.start',
   kind: 'mutation',
+  asksAs: 'switches sharing on',
   exposure: ['admin'],
   description:
     'The first Share: write `sharing: true` to the installation and load members, invitations and comments live. `team` also makes the `team` profile the installation default, which adds presence and multiplayer. Writes nothing that is already set. Runs only when the user asked.',
@@ -833,6 +887,7 @@ export type UpdateApplied = typeof UpdateApplied.Type
 export const installationUpdate = defineOperation({
   id: 'installation.update',
   kind: 'mutation',
+  asksAs: 'updates this installation',
   exposure: ['admin'],
   description:
     'Fetch the remote branch the NOTREcode checkout this installation runs from follows, then move the checkout onto it (a git fast-forward, or `jj new <branch>@<remote>` for a jj checkout), then install when the lockfile changed and rebuild the CLI bundle (later, with `plugin-manager.updates.buildCommandLater`, unless the change alters what the command and the server say to each other). Refuses a diverged history or local changes, naming them, with the commands to update by hand. Pushes nothing. Once the build passes, the server restarts onto it as `plugin-manager.updates.autoRestart` says (default: once no run is driving); `next` names the restart when that is off or a step failed. Requires confirm: true. Runs only when the user asked.',
@@ -855,6 +910,7 @@ export type LocalChangesKept = typeof LocalChangesKept.Type
 export const installationKeepLocalChanges = defineOperation({
   id: 'installation.keepLocalChanges',
   kind: 'mutation',
+  asksAs: 'sets the local changes of this installation aside',
   exposure: ['admin'],
   description:
     'Set the local changes of the NOTREcode checkout this installation runs from aside, so `installation.update` can move it: a jj checkout keeps them in a revision beside the working copy, a git one in a stash entry. Nothing is dropped; `reapply` names the command that brings them back. Runs only when the user asked.',
@@ -874,6 +930,7 @@ export type LocalChangesDropped = typeof LocalChangesDropped.Type
 export const installationDropLocalChanges = defineOperation({
   id: 'installation.dropLocalChanges',
   kind: 'mutation',
+  asksAs: { does: 'drops the local changes of this installation', onlyWith: ['confirm'] },
   exposure: ['admin'],
   description:
     'Drop the local changes of the NOTREcode checkout this installation runs from (`jj restore`, or `git restore` of the changed files), so `installation.update` can move it. Without confirm: true it only names the files it would drop. A jj checkout can bring them back with `jj undo`; a git one cannot. Runs only when the user asked.',
@@ -1128,6 +1185,7 @@ export type PackApplyResult = typeof PackApplyResult.Type
 export const packsInstall = defineOperation({
   id: 'packs.install',
   kind: 'mutation',
+  asksAs: 'installs a pack',
   exposure: ['admin'],
   description:
     'Install a pack by name, document or source (a pack directory, a Claude Code plugin folder or marketplace entry, a git URL): plugins and config presets in one reload, then agents, skills, MCP servers, triggers and prompts through their own operations, recording each item so packs.remove can undo it. packs.preview shows the same items first. Overwrites what it lists: requires confirm: true. Runs only when the user asked.',
@@ -1176,6 +1234,7 @@ export type PresetChoice = typeof PresetChoice.Type
 export const packsRemove = defineOperation({
   id: 'packs.remove',
   kind: 'mutation',
+  asksAs: 'removes a pack',
   exposure: ['admin'],
   description:
     "Undo an installed pack: remove each item it added and restore each item it changed (plugins, config, agents, skills, MCP servers, triggers, prompts), newest first, then delete its installation record. `restore` says what puts an option back: `restored` writes the value from the installation record as it was before the pack (default, the whole option is the pack's); `patched` puts back only the option the pack changed and keeps what changed since, and a switch the pack turned on that the record shows was off is left as it is (`kept`: a preset never disables a plugin) unless `choices` names it as `restored`. Destructive: requires confirm: true. Runs only when the user asked.",
@@ -1203,6 +1262,7 @@ export const packsRemove = defineOperation({
 export const packsUpdate = defineOperation({
   id: 'packs.update',
   kind: 'mutation',
+  asksAs: 'updates a pack',
   exposure: ['admin'],
   description:
     'Bring an installed pack to a new version: read it again from where it was installed (or from `pack`/`source`), then add, change and remove items so the installation matches it; the result lists the diff (packs.preview shows it first). Requires confirm: true. Runs only when the user asked.',
@@ -1297,6 +1357,7 @@ export const presetsPreview = defineOperation({
 export const presetsApply = defineOperation({
   id: 'presets.apply',
   kind: 'mutation',
+  asksAs: 'applies a preset',
   exposure: ['admin'],
   description:
     'Apply a named preset (a pack: plugins, switches and config in one reload) after previewing it with presets.preview. A preset sets only the config keys it names: every other key a plugin has stays, and presets.leave puts back those keys alone. Refuses when what it previewed changed since (`token`): preview again. Idempotent: an unchanged preset applies nothing. Requires confirm: true. Runs only when the user asked.',
@@ -1337,6 +1398,7 @@ export const presetsActive = defineOperation({
 export const presetsLeave = defineOperation({
   id: 'presets.leave',
   kind: 'mutation',
+  asksAs: { does: 'leaves a preset', onlyWith: ['confirm'] },
   exposure: ['admin'],
   description:
     "Leave a preset by putting back what it changed: without `confirm` it answers the preview (every item, with what leaving does to it and any keys changed since in `edited`) and writes nothing; with `confirm: true` it removes the preset's installation record and undoes it as `packs.remove` does. `restore` defaults to `unedited`: each config key the preset set goes back to what was there before only while it still holds the value the preset applied, and a switch the preset set goes back only while it still holds that switch, so changes made since stay; `restored` puts every value and switch the preset changed back, edited ones too; `patched` keeps later edits to other keys and leaves a plugin the preset switched on. Runs only when the user asked.",
@@ -1382,6 +1444,7 @@ export const presetsInstallPreview = defineOperation({
 export const presetsInstall = defineOperation({
   id: 'presets.install',
   kind: 'mutation',
+  asksAs: 'installs a preset',
   description:
     'Install a preset as a pack named after it: every plugin it switches, with its lock entry and config, applied in one reload. The installation record makes `packs.remove <preset>` undo it from live state rather than restoring a stale snapshot, so other changes made since stay. Refuses when what it previewed changed since (`token`); an installation of the preset is replaced. Requires confirm: true. Runs only when the user asked.',
   input: Schema.Struct({ name: Schema.String, ...Scope, token: Schema.optionalKey(Schema.String), confirm: Schema.Literal(true) }),
@@ -1405,6 +1468,65 @@ export const onboardingStatus = defineOperation({
     ),
   }),
   output: OnboardingReport,
+  error: PluginManagerError,
+})
+
+/**
+ * Runs one setup step's command where the person can watch it: in a terminal that belongs to no thread, opened by the
+ * terminal plugin (`terminal.open`) as its own process, so the page shows it and the person can type in it (Browse's own install asks
+ * for a key press). The command is looked up here, in the loaded manifest, never sent by the page.
+ */
+export const onboardingRun = defineOperation({
+  id: 'onboarding.run',
+  kind: 'mutation',
+  exposure: ['admin'],
+  description:
+    'Runs one setup step’s command in a terminal the person can see and type in, once they press Run on its card: `plugin` and `step` name the step, `manager` the package manager whose command (its own when the step names no package), and the command is read from the loaded manifest at that step, never from the caller. Refuses a step that is done, unknown, still to be filled in, or whose command this computer cannot install. Answers the terminal it started, which the page opens. A person at this installation runs it: agents, guests and remote callers are refused. Runs only when the user asked.',
+  input: Schema.Struct({
+    plugin: Schema.NonEmptyString.annotate({ description: 'The plugin whose step runs, as `onboarding.status` names it.' }),
+    step: Schema.NonEmptyString.annotate({ description: 'The step id within that plugin.' }),
+    manager: Schema.optionalKey(
+      SetupManager.annotate({
+        description:
+          'The package manager whose command to run, as the step’s card offers it; default the one the card shows, which is the person’s last choice.',
+      }),
+    ),
+  }),
+  output: Schema.Struct({
+    /** The terminal’s process name (`terminal:<thread or here>:<key>`), as `terminal.follow` and the panel take it. */
+    name: Schema.String,
+    /** What the panel opened on it pins: a terminal outside any thread opens with `thread: ''`. */
+    key: Schema.String,
+    /** The command that runs, so the caller can say which one ran. */
+    command: Schema.String,
+  }),
+  error: PluginManagerError,
+})
+
+/**
+ * What happens after Run: the command is its terminal's own process, so when that ends the command is over, and its exit
+ * code says how. This answers once: 0 looks at the step's own check, anything else is a failure. Nothing here counts time.
+ */
+export const OnboardingRunEnd = Schema.Struct({
+  /** It exited with 0 and the step's own check passes now. */
+  done: Schema.Boolean,
+  /** The command's exit code; null when it was stopped (a signal, or its terminal was closed). */
+  exitCode: Schema.NullOr(Schema.Int),
+})
+
+export const onboardingRunEnd = defineOperation({
+  id: 'onboarding.runEnd',
+  onGenerationChange: 'restart',
+  kind: 'subscription',
+  exposure: ['admin'],
+  description:
+    'Follows the terminal `onboarding.run` started for one setup step and answers once when its command ends: its exit code (null: it was stopped), and whether it succeeded and that step’s check passes now. The command is the terminal’s own process, so its end is the terminal’s; nothing is guessed from a clock or from what it printed. Owner only. Reads only.',
+  input: Schema.Struct({
+    plugin: Schema.NonEmptyString,
+    step: Schema.NonEmptyString,
+    name: Schema.NonEmptyString.annotate({ description: 'The terminal `onboarding.run` answered.' }),
+  }),
+  output: OnboardingRunEnd,
   error: PluginManagerError,
 })
 
@@ -1488,6 +1610,7 @@ export const pluginsIsolation = defineOperation({
 export const pluginsAllowNetwork = defineOperation({
   id: 'plugins.allowNetwork',
   kind: 'mutation',
+  asksAs: 'lets a plugin use the network',
   exposure: ['admin'],
   description:
     'Lets a refused isolated plugin start without a network sandbox: `target` is a plugin id (grant it `net`, recorded in plugins.lock.json; plugins.enable with a narrower grant reverses it) or `allowUnenforced` (set plugins.isolationNetwork.allowUnenforced in the installation config, for every such plugin, until it is unset). Runs only when the user asked.',
@@ -1573,6 +1696,7 @@ export type CreateResult = typeof CreateResult.Type
 export const pluginsCreate = defineOperation({
   id: 'plugins.create',
   kind: 'mutation',
+  asksAs: 'writes a plugin and runs its tests',
   exposure: ['admin'],
   description:
     'Scaffold a new plugin (manifest, contract, implementation, plugin, a test through a real kernel, README) into the project plugin directory, run its tests, and with `activate: true` install and load it live once they pass (isolated with the permissions its manifest declares; `grant: ["trusted"]` runs it in-process). The way an agent extends notrecode: create, edit the files, `plugins.update`. Runs only when the user asked.',
@@ -1755,6 +1879,7 @@ export const pluginsCatalogSources = defineOperation({
 export const pluginsCatalogAddSource = defineOperation({
   id: 'plugins.catalog.addSource',
   kind: 'mutation',
+  asksAs: 'adds a plugin catalog',
   exposure: ['admin'],
   description:
     'Adds a plugin catalog source after the ones Discover reads (an https URL of a notrecode.catalog.json, or github:owner/repo[#ref][:path]) and reloads the plugin manager. Runs only when the user asked.',
@@ -1769,6 +1894,7 @@ export const pluginsCatalogAddSource = defineOperation({
 export const pluginsCatalogRemoveSource = defineOperation({
   id: 'plugins.catalog.removeSource',
   kind: 'mutation',
+  asksAs: 'removes a plugin catalog',
   exposure: ['admin'],
   description:
     'Removes one plugin catalog source, by its name or URL as plugins.catalog.sources lists it, and reloads the plugin manager; its plugins leave Discover, installed ones stay. plugins.catalog.addSource puts it back. Runs only when the user asked.',
@@ -1801,6 +1927,7 @@ export const pluginsRecommended = defineOperation({
 export const pluginsApplyRecommended = defineOperation({
   id: 'plugins.applyRecommended',
   kind: 'mutation',
+  asksAs: 'installs the picked plugins',
   exposure: ['admin'],
   description:
     'Answers the Recommended plugins setup step: turns on each picked built-in and installs each picked index plugin from its source, then records the step as answered, also when nothing was picked. A plugin that asks for permissions is not installed: the answer names the command that installs it with them. Runs only when the user asked.',
@@ -1867,6 +1994,7 @@ export type PublishPlan = typeof PublishPlan.Type
 export const pluginsPublish = defineOperation({
   id: 'plugins.publish',
   kind: 'mutation',
+  asksAs: { does: 'publishes a plugin', onlyWith: ['push', 'write'] },
   description:
     "Publish a plugin on GitHub, the source that needs no registry: checks its manifest, its GitHub remote, a clean tree and a `v<version>` tag, and answers the line others install it with (`notre plugins add github:owner/repo#v1.2.0`). Without `push: true` it changes nothing; with it, it tags the version and pushes the tag. With `index` it formats the release's registry entry (id, source, version and the content hash) and with `write: true` adds or updates it in that `notrecode.catalog.json`. Runs only when the user asked.",
   input: Schema.Struct({
@@ -1924,6 +2052,8 @@ export const operations = [
   presetsInstallPreview,
   presetsInstall,
   onboardingStatus,
+  onboardingRun,
+  onboardingRunEnd,
   onboardingSkip,
   onboardingPlace,
   onboardingExplainRepo,

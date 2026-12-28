@@ -21,9 +21,11 @@ export const workspaceEntryPlugin = (config: WorkspaceConfig) =>
       const userHome = yield* Config.option(Config.String('HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>()))
       return yield* workspacePlugin({
         pullRequests: config.pullRequests,
+        minFreeGb: config.minFreeGb,
         trailerDirectory: `${home}/shell-trailers`,
         landedVerdictsFile: `${home}/cache/landed-copies.json`,
         home,
+        pool: config.pool,
         liveStores: Option.getOrUndefined(Option.map(userHome, found => ({ home, userHome: found }))),
         autoWorkspace: {
           when: scope =>

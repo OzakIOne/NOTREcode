@@ -128,16 +128,4 @@ change notification can never leave a stale snapshot deciding to stay silent.
 
 ## Tests
 
-```sh
-pnpm exec vitest run plugins/notification-routing/test
-```
-
-`quiet-hours.test.ts` drives the window math directly: overnight attribution, the weekdays a window does not name, the
-spring-forward hour that never happens and both passes of the fall-back hour, and an unknown zone (never quiet, never a
-guess). `urgency-advice.test.ts` proves the opt-in: off asks no judge and records nothing, an urgent advice is recorded while
-the push stays suppressed and delivers with reason `advice` only once the person set `breakthroughByAdvice`, a mute and
-a device permission still win, three channels cost one judge call, an abstain records no advice, and a recipient with no
-quiet window is never asked about. `routing.test.ts` boots the adapter on a real SQLite file: an explicit participant and the caller without an
-inbox, the precedence tuple, mute versus the in-app record, quiet hours over midnight with `TestClock`, opt-out and
-breakthrough, a device permission, an installation's other participant id, the transport-caller refusal, a re-read
-snapshot, the fan-out bound, and the settings surface with its refusals.
+`pnpm exec vitest run plugins/notification-routing/test`

@@ -1,4 +1,4 @@
-import { CurrentInvocation, type Invocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
+import { Participants, CurrentInvocation, type Invocation, localParticipant, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { runsKinds, runsSignal, runsStart } from '@notrecode/runs'
 import { messagesSend, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
@@ -41,11 +41,15 @@ type Acting = Pick<Trigger, 'id' | 'creator' | 'createdBy'>
 
 /** Whom a trigger acts as when it fires. */
 export class TriggerIdentity {
+  /** Who created it. A record that holds only an id is a person's for `local` alone: any other follows the approval mode. */
+  static readonly creator = ({ creator, createdBy }: Pick<Trigger, 'creator' | 'createdBy'>): Participant =>
+    creator ?? { id: createdBy, kind: createdBy === localParticipant.id ? localParticipant.kind : 'agent' }
+
   /** Its own automation identity, on behalf of whoever created it. */
   static readonly participant = (trigger: Acting): Participant => ({
     id: `trigger:${trigger.id}`,
     kind: 'automation',
-    onBehalfOf: trigger.creator ?? { id: trigger.createdBy, kind: trigger.createdBy.startsWith('agent:') ? 'agent' : 'human' },
+    onBehalfOf: TriggerIdentity.creator(trigger),
   })
 
   /** The invocation one fire's action runs with: that identity, in the thread its action wakes. */
@@ -106,7 +110,9 @@ const openFreshThread = Effect.fn('trigger fresh thread')(function* (name: strin
     )
     const agent = Option.getOrUndefined(carried)
     if (agent !== undefined)
-      yield* kernel.invokeEncoded('config.set', { key: 'agent-loop.agent', value: agent, scope: 'thread', thread: opened.id }).pipe(Effect.ignore)
+      yield* Participants.asPartOf('triggers')(
+        kernel.invokeEncoded('config.set', { key: 'agent-loop.agent', value: agent, scope: 'thread', thread: opened.id }),
+      ).pipe(Effect.ignore)
   }
   if (wake.model === undefined) {
     const carried = yield* kernel.invokeEncoded('agent.threadRoute', { threadId: wake.threadId }).pipe(Effect.flatMap(decodeThreadRoute), Effect.option)

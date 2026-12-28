@@ -167,7 +167,6 @@ describe('purge from an archived row', () => {
           assert.strictEqual(yield* count(page, '#threads [data-thread]'), 1, 'only the chosen row was purged')
           yield* seeText(page, '#toast', 'Purged “Archived thread”')
           assert.strictEqual(yield* count(page, '#toast-undo'), 0, 'no Undo for a purge')
-          assert.strictEqual(yield* count(page, '#batch-undo'), 0, 'and no batch Undo either')
           yield* paths.shoot(page, 'g2-thread-purge-phone-03-purged.png')
 
           // The archived row was restored from another client between the two answers: confirming skips it, so a live

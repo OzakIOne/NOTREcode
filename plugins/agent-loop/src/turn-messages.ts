@@ -1,7 +1,11 @@
+import { Kernel } from '@notrecode/kernel/kernel-service'
+import { runsList } from '@notrecode/runs/contracts'
+import { LastTurn } from './last-turn.ts'
 import type { Participant } from '@notrecode/kernel/invocation'
 import type { Message, ParticipantRef } from '@notrecode/threads/follow-contracts'
 import { Context, Effect, Equal, Option } from 'effect'
 import { contextInjectionRecipient } from './context-injection-delta.ts'
+import { turnRunKind } from './contracts.ts'
 import { Conversation } from './history.ts'
 import { answersAs, joinsTurn } from './own-turn.ts'
 
@@ -41,6 +45,19 @@ const unanswered = (messages: ReadonlyArray<Message>, input: { readonly after: n
 
 /** Which of a thread's messages a turn reads, and which wait for a turn of their writer's own. */
 export class TurnMessages {
+  /** One journal claim per thread across native and external turns, even on different servers. */
+  static readonly turnKeyOf = (threadId: string) => `${turnRunKind}:${threadId}`
+
+  /** A server upgraded mid-turn may still have a runtime holding its provider-specific journal key. */
+  static readonly activeRuntime = Effect.fn('active runtime turn')(function* (threadId: string) {
+    const kernel = yield* Kernel
+    const kinds = (yield* LastTurn.kinds).filter(kind => kind.startsWith('agent.external.'))
+    if (kinds.length === 0) return undefined
+    const runs = yield* kernel.invoke(runsList, { threadId, kinds, states: ['queued', 'running'], limit: 1000 })
+
+    return runs.find(run => !run.runId.startsWith('wake-'))
+  })
+
   /** Whoever wrote a message, with everyone they acted for. */
   static readonly writerOf = (message: Pick<Message, 'author' | 'onBehalfOf' | 'chain'>): Participant =>
     participantOf(
@@ -68,7 +85,8 @@ export class TurnMessages {
 
   /** Whether someone else wrote a message for the agent `selfId`: not its own, and not what the loop itself put there. */
   static readonly isInput = (message: Message, selfId: string) =>
-    contextInjectionRecipient(message) === undefined && !(message.author.kind === 'agent' && message.author.id === selfId)
+    contextInjectionRecipient(message) === undefined &&
+    (message.author.kind !== 'agent' || (message.author.id !== selfId && Conversation.stepOf(message) === undefined))
 
   /** The messages of `candidates` whose writers may not join the turn `reader` reads for. */
   static readonly closedTo = Effect.fn('turn messages closed to')(function* (

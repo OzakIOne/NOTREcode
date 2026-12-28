@@ -117,6 +117,7 @@ type InstallRequirementsInput = typeof InstallRequirementsInput.Type
 export const installRequirements = defineOperation({
   id: 'plugins.installRequirements',
   kind: 'mutation',
+  asksAs: { does: 'installs programs on this machine', onlyWith: ['approve'] },
   description:
     'Install the machine requirements a plugin declares and this machine is missing: the package manager for its npm packages, the CLI vendor\u2019s own installer for a harness binary. Answers the plan first and runs it only when the user asked, by approving that exact plan (approve: true plus the planId they were shown).',
   input: InstallRequirementsInput,

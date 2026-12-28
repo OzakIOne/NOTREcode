@@ -149,7 +149,10 @@ describe('a setting that holds a model, a secret or an account declares it (x-ki
           if (isWide(field.schema)) continue
           // The same field reached twice names one finding, and an allowed one names none.
           const reported = `${entry.id}: ${field.path.replaceAll('[]', '')} reads like a ${named}, declares ${declared ?? 'nothing'}`
-          if (declared === named || allowed.has(`${entry.id}: ${field.path}`) || problems.includes(reported)) continue
+          // A declaration narrower than the name is what the rule wants: `title-model` holds a route where a `model` id
+          // would sit, and its control picks all three (the model, the account, the effort).
+          const refines = declared !== undefined && declared.endsWith(`-${named}`)
+          if (declared === named || refines || allowed.has(`${entry.id}: ${field.path}`) || problems.includes(reported)) continue
           problems.push(reported)
         }
       }

@@ -14,13 +14,13 @@ import { digest, type Tree } from './inputs.ts'
  * tooling files that changed.
  */
 
-/** What one unit's verdict depends on: the directories tsrs has to check for it, and the files whose content decides it. */
+/** What one unit's verdict depends on: the directories and files tsrs has to check for it, and the files whose content decides it. */
 export interface TypecheckUnit {
   /** Its identity in the cache, stable across checkouts: `package:<name>` or `outside`. */
   readonly id: string
   /** The report names it this way: the package name, or `outside every package`. */
   readonly label: string
-  /** Repo-relative directories this unit contributes to a tsrs run. */
+  /** Repo-relative directories and files this unit contributes to a tsrs run. */
   readonly include: ReadonlyArray<string>
   /** Repo-relative files whose content decides the unit's verdict, sorted. */
   readonly inputs: ReadonlyArray<string>
@@ -94,9 +94,8 @@ const specifiersOf = (text: string) => [
 
 /**
  * The units of this checkout: the workspace packages whose directory holds a root-tsconfig `include` entry, plus one
- * `outside` unit for every include directory no package owns. A package with no include entry is checked through its
- * files' imports and has no unit of its own, so the set of files a run covers is the set of include directories, which is
- * what the whole-repository run covers too.
+ * `outside` unit for every included directory and file no package owns. A package with no include entry is checked through
+ * its files' imports and has no unit of its own, so a run covers what `include` selects, as the whole-repository run does.
  */
 export const unitsOf = Effect.fn('cache typecheck units')(function* (input: { readonly root: string; readonly tree: Tree }) {
   const fs = yield* FileSystem.FileSystem
@@ -143,31 +142,20 @@ export const unitsOf = Effect.fn('cache typecheck units')(function* (input: { re
     units.push({ id: `package:${name}`, label: name, include: include.sort(), inputs })
   }
   if (outsideInclude.length > 0) {
-    // Entries that select files (`deploy/*.ts`, `vitest.config.ts`) are no directory: a whole-repository run reads them,
-    // so the outside unit hashes them too, and a change to one rechecks the outside unit.
-    const literal: Array<string> = []
-    for (const entry of config.include) {
-      if (entry.includes('*')) {
-        // `deploy/*.ts`, `poc/*/*.ts`: `*` stays inside one path segment, and only files are collected.
-        const pattern = new RegExp(
-          `^${entry
-            .split('*')
-            .map(part => part.replace(/[.+?^${}()|[\]\\]/gu, '\\$&'))
-            .join('[^/]*')}$`,
-          'u',
-        )
-        for (const file of input.tree.keys()) if (pattern.test(file) && typed.test(file)) literal.push(file)
-        continue
-      }
-      const info = yield* fs.stat(path.join(root, entry)).pipe(Effect.orElseSucceed((): { readonly type: string } | undefined => undefined))
-      if (info?.type === 'File' && input.tree.has(entry) && typed.test(entry)) literal.push(entry)
-    }
-    const own = [...outsideInclude.flatMap(typedUnder), ...literal]
-    // The packages the outside sources import: a change to one of their types reaches the tooling that uses it.
+    const own = outsideInclude.flatMap(typedUnder)
+    // The packages the outside sources import: a change to one of their types reaches the tooling that uses it. A file they
+    // import by a path is an input itself. What that file imports in turn is not: its whole package here would recheck this
+    // unit for most changes, so a type that only passes through it is left to the whole-repository run.
     const imported = new Set<string>()
+    const byPath = new Set<string>()
     for (const file of own) {
       const source = yield* fs.readFileString(path.join(root, file)).pipe(Effect.orElseSucceed(() => ''))
       for (const specifier of specifiersOf(source)) {
+        if (specifier.startsWith('.')) {
+          const target = path.join(path.dirname(file), specifier).split(path.sep).join('/')
+          if (input.tree.has(target) && typed.test(target)) byPath.add(target)
+          continue
+        }
         const scope = packageOf(specifier, scopes)
         if (scope !== undefined) imported.add(scope.name)
       }
@@ -178,7 +166,7 @@ export const unitsOf = Effect.fn('cache typecheck units')(function* (input: { re
       id: 'outside',
       label: 'outside every package',
       include: outsideInclude.sort(),
-      inputs: [...new Set(own)].sort(),
+      inputs: [...new Set([...own, ...byPath])].sort(),
     })
   }
 

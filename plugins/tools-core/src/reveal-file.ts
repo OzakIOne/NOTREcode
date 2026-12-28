@@ -6,7 +6,7 @@ import { Effect, FileSystem, Path } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
 import { FileNotFound, fsReveal, RevealRefused } from './contracts.ts'
 import { toFsFailure } from './fs-errors.ts'
-import type { Resolver } from './workspace.ts'
+import { Workspace, type Resolver } from './workspace.ts'
 
 /**
  * `fs.reveal`: a file reference's Show in Finder. A window opens on the server's screen, so only the installation's own
@@ -35,7 +35,7 @@ export const revealFile = Effect.fn('fs reveal setup')(function* (options: {
             message: `${caller.kind} caller ${caller.id} is not this machine's own user, so no file manager opens for it`,
             hint: 'Show in Finder works from the web page or the CLI of the machine notrecode runs on.',
           })
-        const target = yield* options.resolve(input.path)
+        const target = yield* Workspace.clientResolver(options.resolve)(input.path, input.thread)
         if (!(yield* fs.exists(target.absolute).pipe(Effect.mapError(toFsFailure(target.relative)))))
           return yield* new FileNotFound({
             path: target.relative,

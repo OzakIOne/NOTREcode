@@ -182,3 +182,27 @@ owner's installation.
    `plans/09-decisions.md:187` implies delete; the lead should confirm before S7.)
 2. Where do QA reports whose findings never get fixed go — `plans/17` only, or a per-surface file?
 3. Answered: `deploy-lander` reads the `host` lines of `landq.conf`, and the queue runs it before each landing (2026-12-24).
+
+## December 23 documentation hold
+
+- [ ] Finish request 3hmsy7xw when the changes under `1e0f62c51510` leave review. Remove the December 7 pointer and its index row together, point plans 09 and 17 at the new homes, and trim Tests in checkpoints, docklayout, leftovers, plugin-manager, pr-steward, reviews, webmcp, workspace and workstream-github. ^7kw4yn3r
+- [x] Checked the sample worklist for request 3hmsy7xw on CachyOS. The panel and menu tests passed in `96ad87d51e3b1858` and the board tests passed in `dbe80c0ea1dbd215`. ^q4td6s2p
+
+## Verification still open
+
+- [ ] Prove the browser search of the `search-swarm` skill (ask `9kcfkt24`; the owner, 2026-12-27: "using browser use that is just fine"): one searcher in Browser use answers with links, closes its tab, also after an error, and stops at a robot check; then two or three at once. Waits because Browser use is not live on the owner's server yet; starts when `chrome.status` there answers `ready`. The ask is not built before this ^s7wmb4rc
+- [ ] The search-swarm skill searches with web.search and its about field instead of a list of addresses; waits until that field is on main; starts when thread ae0854df mails that it landed. ^swrm9x2k
+
+## Browser use setup
+
+- [x] **DONE** The set-up card's Run button is proven on the real app at `cce0596f8047` (line `l-eac6-setup-run`): run `2ce1e264b51c9732` presses Run, watches the command in the terminal it opened, and sees the step tick itself with no second press (then by the shell going quiet; since row `f7k2nq8s` by the command's exit code) — brief `.tmp/briefs/2026-12-27/setup-run-button.md` ^q2nt7bxs
+  - The card's own markup (one tab per manager, none when one, Copy and no Run for a command with a hole) is drawn in run `010973379d5f230a` (6 tests), the manager's answers in `869c5c1854a77838`, and the whole-repository typecheck is green in `dba79bfa7d566870`.
+  - Pictures: `.tmp/browser-use/2026-12-27/run/{card-tabs-1280,after-1280,card-390,after-run-1280}.webp` (no picture of the shell: its prompt shows this machine's real name, which a kept picture may not).
+  - Three traps the first attempts hit: a shell is the owner's, so the page boots with `--token web-test-owner` and `NOTRECODE_WEB_OWNER=1` or Run answers "open the page as the owner"; the end of a command is `terminal.follow`'s `Running` change, never a stream of `terminal.run` (a mutation has none); and a plugin's own check may not open the run's temp root — the server process is restricted to the checkout — so the marker the test command writes lives under `plugins/plugin-manager/.runtime`.
+- [x] **DONE** A setup command that fails at once no longer leaves its card on "Running…": it runs as the terminal's own process (`terminal.open` with a `command`), and its exit code answers. Proven in a browser by run `c1b5e37702b53491` (fails at once, stopped with Ctrl+C, two seconds then ticked) and with a real `npm install -g @opencode/browse@0.5.2` in a scratch folder ^f7k2nq8s
+- [x] **DONE** The approved Browser use and setup stack through 1ab97ecc is based on PR 151 at 1e0f62c51510. The owner answered Good. On emi own-chrome.system.test.ts passed in 6c34af82157694d2, setup-run.system.test.ts in f967fd58e2af52d3 and 72 unit tests in 7c724644adc2c576. This covers the requested stack only, through the Run card. ^b3m9wq2t
+- [ ] **NOT STARTED** The tab of an installed manager whose folder this server's PATH misses is proven by markup and by the manager's own answers (stub managers through the real `toolchain.packageManagers`), never in a browser: no host here has pnpm or bun installed off PATH. Prove it on such a machine, with a picture — the reviewer asked for that sentence in words instead of a hidden tab; starts there ^h8n2p5rk
+- [x] **DONE** On emi, installed `@opencode/browse@0.5.2` with each manager's `add -g` in a fresh home, added the reported global bin to PATH, checked `command -v browse`, then ran `browse install --agent none`. Read the version and entry in `$XDG_CONFIG_HOME/browse/settings.json` and checked that each entry resolved to a file inside that home. ^r7wq2mz8
+  - pnpm 12.31.0 (`7a9a25b06b1a3c21`) reported `$PNPM_HOME/bin` and recorded `$PNPM_HOME/bin/browse`. The first probe without the pnpm bin on PATH stopped at `pnpm bin -g`.
+  - Bun 1.5.0 (passing Bun case of `a6d0138e8b279e6b`) reported `$BUN_INSTALL/bin`. Its browse link resolved to `$BUN_INSTALL/global/node_modules/@opencode/browse/dist/cli.mjs`, while Browse recorded `$HOME/.local/bin/browse`.
+  - These are Browse's launch paths. Neither test paired Chrome or used a signed-in profile.

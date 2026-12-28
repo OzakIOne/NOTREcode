@@ -1,0 +1,160 @@
+{
+  "plugin": "approved-command",
+  "features": [
+    {
+      "id": "restart",
+      "title": "One service restart, approved with a fingerprint",
+      "summary": "An agent asks to restart one listed service on a machine you set up; you see the machine, the exact arguments and the agent's reason in the window on your Mac, touch the fingerprint sensor, and it runs once. You never type the administrator password, and the plugin only carries the lines between the agent, the helper on the machine and the window: it never decides, never signs and never holds a key.",
+      "surfaces": ["agent", "server"],
+      "operations": ["approved-command.restart"],
+      "settings": ["approved-command.machines"],
+      "vision": ["16.114"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "carries one approved restart through ssh and the window, and hands every line through unchanged"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "a refusal by the person runs nothing and says so"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "a refusal the helper sends before it signs anything never reaches the window"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "names the setup command for a machine it does not know"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "says the window is missing, and names what builds it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "refuses on a server that is not a Mac, because only a fingerprint there can approve"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "a connection lost after the fingerprint answers unknown, and never asks twice"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "a connection lost before the helper signs anything runs nothing and says so"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "a line over 64 KiB ends the exchange instead of being read"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "a message with a field this plugin does not know ends the exchange"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "keeps the last 64 KiB of the output and says that some was dropped"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "refuses a second request to the same machine at once"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "an interrupted request leaves no program running"
+        }
+      ]
+    },
+    {
+      "id": "pending-and-refuse",
+      "title": "See a waiting request from a phone, and refuse it there",
+      "summary": "While a request waits for a fingerprint, any device of yours lists it with the machine, the arguments the helper signed and the reason the agent wrote. A phone can refuse it; only the Mac can approve. A refusal runs nothing and the helper is told no.",
+      "surfaces": ["agent", "server"],
+      "operations": ["approved-command.pending", "approved-command.refuse"],
+      "vision": ["16.114"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "lists the request waiting for a fingerprint, with the arguments from the signed bytes"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "refusing an id that is not waiting names where the waiting ones are"
+        }
+      ]
+    },
+    {
+      "id": "setup",
+      "title": "Set a machine up from the Mac",
+      "summary": "`prepare` builds the window from its sources when they changed, makes the approver key when there is none, builds the Linux helper for that machine's processor, copies the helper, the two systemd units, the public key and the installer into a new private folder in your home there, and answers the one command you run as root — with every file's SHA-256 sum inside it. `status` says which part of the setup is still missing and the one step that fixes it.",
+      "surfaces": ["agent", "server"],
+      "operations": ["approved-command.status", "approved-command.prepare", "approved-command.add-machine"],
+      "settings": ["approved-command.machines"],
+      "vision": ["16.114"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "refuses an ssh name that starts with a dash before it starts anything"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "refuses on a server that is not a Mac, before it builds anything"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "says what is missing without connecting anywhere"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "asks each machine only when told to, and reports a helper that is not there"
+        },
+        { "kind": "cli", "recording": "plugins/approved-command/artifacts/status.txt" }
+      ]
+    },
+    {
+      "id": "removal",
+      "title": "Take a machine, or the whole setup, away",
+      "summary": "Without `confirm` the removal only lists what it would take away and changes nothing. With it, the machine leaves the settings and the answer carries the one command that removes the helper on that machine; with `everything` the window, its key and the plugin's own folder go too.",
+      "surfaces": ["agent", "server"],
+      "operations": ["approved-command.remove"],
+      "settings": ["approved-command.machines"],
+      "vision": ["16.114"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "without confirm lists what it would remove and changes nothing"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "with confirm forgets the machine and answers the one command that removes its helper"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/approved-command/test/approved-command.test.ts",
+          "test": "asks for a machine or for everything, and changes nothing without one"
+        },
+        { "kind": "cli", "recording": "plugins/approved-command/artifacts/remove.txt" }
+      ]
+    }
+  ]
+}

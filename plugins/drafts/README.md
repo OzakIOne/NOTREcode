@@ -226,54 +226,7 @@ reload resumes from the last `seq` and re-sends the snapshot, so the client's vi
 
 ## Tests
 
-`pnpm exec vitest run plugins/drafts` (in-process, a temp SQLite file per test, real Yjs clients — no mocks, no sleeps):
-
-1. a draft is created with a derived title, its references and its state, which opens as a real Yjs document;
-2. listing is newest-first, filters by thread and searches title/id; an empty draft gets `Shared draft`;
-3. removal needs `confirm: true` (the contract refuses anything else) and the draft is then not found;
-4. a draft of any size is created, edited, joined and read back whole, and a watcher receives the change alone;
-5. a rename travels as a CRDT update and the mirrored title column follows it;
-6. **two clients editing at the same time converge to the same text**, both edits present, and the stored draft is that
-   text (not one editor winning);
-7. **an offline client merges on reconnect**: it pushes a stale-based delta, both edits survive and both editors agree;
-8. `watch` sends a snapshot then the deltas (the delta applies to a peer), and a reconnect at a cursor gets a snapshot
-   holding what was missed;
-9. **two processes on one database see each other's edits through the events-bus** (two connections, two buses, one file);
-10. a payload that is not base64 is refused, changing nothing;
-11. **the update log stays bounded after compaction**: 50 edits with `maxLogUpdates: 8` keep ≤ 8 rows, the text is intact,
-    snapshot + retained rows rebuild it, and a fresh process reads it from the store alone;
-12. `drafts.snapshot` folds now and returns a state usable as a fresh base;
-13. a watcher whose cursor fell into the folded range gets a fresh snapshot (driven on `makeFollower`, deterministic);
-14. two editors sharing one bounded log converge, with every edit present;
-15. removing a draft ends its watcher with `Removed`;
-16. **`drafts.open` returns one draft per thread**, creating it on the first call and the same row on every later one, while
-    a named draft of that thread stays listed and the composer stays out of every list (also the thread filter);
-17. **two concurrent opens over one SQLite file create exactly one row** (two kernels, two connections, the unique index);
-18. `composer: 'off'` fails `drafts.open` with reason `composer-off` and a hint naming the setting;
-19. **a caret reaches the other participant with the caller's identity**: the session's own announcement is not echoed,
-    another draft's caret is not delivered, the latest repeat inside 100 ms leaves when they end (a caret right after a blur included), nothing is
-    written (no log row, no position, no table), and a departed participant's caret is cleared with a null anchor and head;
-20. **an owned draft stays out of `drafts.list` and out of `maxDrafts`** (one named draft still fits a cap of one, a second
-    is refused), its `project` round-trips through `drafts.get`, and two owned drafts of the same thread coexist;
-21. `textDiff('abc', 'aXc')` is `{ index: 1, remove: 1, insert: 'X' }`, the delta both the editor and a server-side write
-    send;
-22. the kept draft: another device reads it and another person cannot, a stale write changes nothing, a repeated write id is
-    one write, a stored message empties it only with its own words (`kept-draft.test.ts`), the joins (`kept-merge.test.ts`)
-    and the field's side on a test clock (`kept-draft-field.test.ts`); an agent acting for the owner is refused and the words
-    are in no span, log line or error (`kept-draft-private.test.ts`), a guest gets only their own and a deleted thread takes
-    everyone's with it (`plugins/members/test/guests.test.ts`); on a real server, a desktop and a phone of one person
-    share it and a send empties both (`kept-draft.system.test.ts`), and `notre drafts kept` and `keep` are recorded in
-    `artifacts/kept-draft.txt` (`kept-draft-cli.system.test.ts`).
-
-The CLI channel has recorded evidence next to it: [drafts-session.txt](../../plugins/drafts/artifacts/drafts-session.txt) is one
-session that enables the built-in, creates a draft linked to a thread message, applies an editor's CRDT delta through
-`notre drafts update`, then shows a second process's `notre drafts watch` printing that snapshot and the delta line, then
-compacts and removes it. That is the two-OS-processes case the tests cover with two connections in one process.
-
-**Proven to fail without the fix** (recorded 2026-11-25, this machine): with the compaction trigger in
-`store.ts#applyUpdate` disabled, tests 11, 13 and 14 fail — `the log keeps at most 8 rows after compaction, saw 50`,
-`the automatic compaction folded rows the cursor still needs`, `the log stayed bounded with two writers`. Restored, all
-pass.
+`pnpm exec vitest run plugins/drafts`
 
 ## Not built
 

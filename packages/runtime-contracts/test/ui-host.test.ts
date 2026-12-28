@@ -89,16 +89,31 @@ describe('ui host', () => {
         input: Schema.Struct({}),
         output: Schema.Struct({ ok: Schema.Boolean }),
       })
+      const graphWrite = defineOperation({
+        id: 'graph.write',
+        kind: 'mutation',
+        description: 'Test-only mutation: proves the served list keeps writes out of the queries.',
+        input: Schema.Struct({}),
+        output: Schema.Struct({ ok: Schema.Boolean }),
+      })
       const graph = definePlugin({
         id: 'graph',
         version: '1.0.0',
-        operations: [graphPing],
-        setup: Effect.succeed([contribute(graphPing).impl({ name: 'ping', run: () => Effect.succeed({ ok: true }) })]),
+        operations: [graphPing, graphWrite],
+        setup: Effect.succeed([
+          contribute(graphPing).impl({ name: 'ping', run: () => Effect.succeed({ ok: true }) }),
+          contribute(graphWrite).impl({ name: 'write', run: () => Effect.succeed({ ok: true }) }),
+        ]),
       })
       const kernel = yield* makeKernel([uiHostPlugin(), graph])
       const listed = yield* kernel.invoke(uiOperations, {})
-      assert.include(listed.operations, 'graph.ping')
-      assert.include(listed.operations, 'ui.operations')
+      assert.include(listed.queries, 'graph.ping')
+      assert.include(listed.queries, 'ui.operations')
+      assert.include(listed.others, 'graph.write')
+      assert.notInclude(listed.queries, 'graph.write')
+      assert.notInclude(listed.others, 'graph.ping')
+      const ids = [...listed.queries, ...listed.others]
+      assert.strictEqual(new Set(ids).size, ids.length, 'no id is listed twice')
     }).pipe(Effect.provide(NodeServices.layer)),
   )
 

@@ -9,13 +9,13 @@ Adapted from [dshfiles' traces-first](https://github.com/astahmer/dshfiles/blob/
 
 With the tracing plugin loaded, every operation call records one `op <id>` span and its work units add named spans
 (`agent thread settings`, `model call`, `run activity`, `LanguageModel.streamText`, or the `<subject> <verb>` span of
-[AGENTS.md](../../../AGENTS.md) "Writing plugins"). The store answers `traces.list`, `traces.get` and `runs.inspect`;
+[AGENTS.md](../../../../AGENTS.md) "Writing plugins"). The store answers `traces.list`, `traces.get` and `runs.inspect`;
 a span name is a string in the code that owns it. Read the trace before guessing from source.
 
 ## 0. Is tracing on?
 
 Tracing ships off (`plugins.builtin.tracing.enabled`). An empty list means nothing was recorded, not that nothing was
-slow. The settings and retention are in [the tracing doc](../../../docs/catalog/tracing.md); do not enable tracing or
+slow. The settings and retention are in [the tracing doc](../../../../docs/catalog/tracing.md); do not enable tracing or
 restart the app behind the user's back. To reproduce a slow path, use the scripted scratch instance of
 [verify-notrecode](../verify-notrecode/SKILL.md) instead of the live home.
 
@@ -33,12 +33,12 @@ root was not stored.
 
 `notre runs inspect <run>` is the one-shot join: the run journal timeline, every trace that touched the run as span
 trees, the guard verdicts recorded under those traces' correlation ids, and the run thread's usage. Start there when
-the slow or failed unit is a run. Recorded output: [runs-inspect.txt](../../../plugins/tracing/artifacts/runs-inspect.txt).
+the slow or failed unit is a run. Recorded output: [runs-inspect.txt](../../../../plugins/tracing/artifacts/runs-inspect.txt).
 
 ## 2. Read the span tree
 
 `notre traces get <trace>` prints the tree depth-first with offset and duration per span and `✗` on a failed one; the
-recorded shape is in [traces-get.txt](../../../plugins/tracing/artifacts/traces-get.txt). Read it top-down:
+recorded shape is in [traces-get.txt](../../../../plugins/tracing/artifacts/traces-get.txt). Read it top-down:
 
 1. The **deepest long span** owns the time. `op runs.body` → `run activity` → `op models.invoke` → `model call` →
    `LanguageModel.streamText` means the provider call, not the run driver; fix the layer the span names.
@@ -65,7 +65,7 @@ Search the exact string; a span name is a literal in the plugin that owns it.
 ## When the trace is not enough
 
 1. No span covers the slow part: that work is missing a span. Add one at the work-unit boundary the next time that
-   code changes (identities and counts only, per [AGENTS.md](../../../AGENTS.md) "Writing plugins"), with a test that
+   code changes (identities and counts only, per [AGENTS.md](../../../../AGENTS.md) "Writing plugins"), with a test that
    would fail without it — never add a span to every call "just in case".
 2. Browser time (render, long tasks, a slow chunk) has no spans: prove it with [verify-notrecode](../verify-notrecode/SKILL.md)
    and the shared `performance-optimization` measurement loop.

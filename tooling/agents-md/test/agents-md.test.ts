@@ -149,6 +149,32 @@ describe('AGENTS.md checks', () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   )
 
+  it.effect('a file reached through a linked folder resolves its links from its real folder, as a file system opens them', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const root = yield* fs.makeTempDirectoryScoped()
+      const write = (file: string, text: string) =>
+        Effect.flatMap(fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true }), () => fs.writeFileString(path.join(root, file), text))
+      yield* write('plans/a.md', '# Plan A\n')
+      yield* write('packs/own/skills/good/notes.md', '# Notes\n')
+      yield* write(
+        'packs/own/skills/good/SKILL.md',
+        '# Good\n\nSee [plan](../../../../plans/a.md#plan-a), [notes](notes.md), [too short](../../../plans/a.md), [self](#good).\n',
+      )
+      yield* fs.makeDirectory(path.join(root, '.agents'))
+      yield* fs.symlink('../packs/own/skills', path.join(root, '.agents/skills'))
+
+      // The same file under both names gives the same answer: three levels up from the link's own path is not the root.
+      for (const file of ['.agents/skills/good/SKILL.md', 'packs/own/skills/good/SKILL.md'])
+        assert.deepStrictEqual(yield* checkLinks({ root, files: [file] }), {
+          files: 1,
+          links: 4,
+          dead: [{ file, target: '../../../plans/a.md', reason: 'missing-file' }],
+        })
+    }).pipe(Effect.provide(NodeServices.layer)),
+  )
+
   it.effect('a dead link under docs/ fails, while a site route and a page docs:build generates are skipped, not baselined', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

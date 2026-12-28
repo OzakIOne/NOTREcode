@@ -19,6 +19,7 @@ import {
   sceneReady,
 } from './scene-captures.ts'
 import { writeScreenshot } from '@notrecode/web-testing/screenshot-write'
+import { assertHeader, headerOf } from './workspace-header.ts'
 
 /**
  * One capture per scene, named after its stable id (`plans/sandbox.md` §5B; §5, "a capture per plugin, by scene id"): the
@@ -366,6 +367,33 @@ describe('the scene captures', () => {
           rows.filter(each => each.buttonsStart < each.reasonEnds),
           [],
         )
+      }),
+    )
+
+    // The owner's phone header (2026-12-27: "the chevron sits lower than the project name, the name is indented away from
+    // it, and there are large gaps"). It opens the page itself, so the case above still counts `openScene` once per scene.
+    it.effect('keeps a project header on a phone on one centre line, and no taller than the reviewed one', () =>
+      Effect.gen(function* () {
+        const { drawn, url } = yield* Viewer
+        const wanted = [
+          { id: 'workspace-spare-phone', project: '/home/dev/notrecode', cut: false },
+          {
+            id: 'workspace-spare-phone-long',
+            project: '/home/dev/a-quite-long-project-directory-name-for-a-phone-that-definitely-exceeds-the-width-of-the-phone',
+            cut: true,
+          },
+        ]
+        const page = yield* scenePage('390')
+        for (const each of wanted) {
+          const scene = drawn.find(found => found.id === each.id)
+          // A capture run narrowed to other plugins does not open the board.
+          if (scene === undefined) return assert.isFalse(capturedPlugin('workspace'), 'the workspace plugin declares its phone board')
+          yield* Effect.promise(() => page.goto(`${url}${captureLink(each.id, '390')}`))
+          yield* sceneReady(page, scene)
+          const measured = yield* Effect.promise(() => headerOf(page, each.project))
+          assertHeader(each.id, measured)
+          assert.strictEqual(measured.nameCut, each.cut, `${each.id}: a name too long for the line is cut, so a press has it whole`)
+        }
       }),
     )
   })

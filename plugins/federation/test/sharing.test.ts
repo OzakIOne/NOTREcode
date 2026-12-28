@@ -1,6 +1,9 @@
 import { assert, describe, it } from '@effect/vitest'
 import { joinWorker, workerPlatformLayer } from '@notrecode/fleet'
-import { runsGet, runsPlugin } from '@notrecode/runs'
+import { contribute, Verdict } from '@notrecode/kernel/contribution'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { runsGet, runsPlugin, runsStart } from '@notrecode/runs'
+import { StartedKind } from '@notrecode/runtime-contracts/started-kind'
 import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Clock, ConfigProvider, Deferred, Effect, FileSystem, Path, Schema } from 'effect'
@@ -58,6 +61,18 @@ const start = (
 
     return { ...installation, directory }
   })
+
+/** Refuses a run that does not say `federation.spread` starts it: an agent would be asked a second time for the same thing. */
+const startsAsPart = definePlugin({
+  id: 'starts-as-part',
+  version: '1.0.0',
+  setup: Effect.succeed([
+    contribute(runsStart).admit({
+      name: 'says-so',
+      guard: () => Effect.map(StartedKind.current, by => (by === 'federation.spread' ? Verdict.allow : Verdict.deny('no operation starts this run'))),
+    }),
+  ]),
+})
 
 /** An installation whose fleet coordinator has one in-process worker connected (real WebSocket, real child processes). */
 const startWithWorker = (name: string, workerId: string) =>
@@ -180,7 +195,7 @@ describe('federation sharing: agents and workers across installations, discovery
     'workers.share: B and C each share a fleet worker with alice on A; A dispatches to both, then edits on A and tests on B and C as one durable run; revoke cuts A off and the audit shows it',
     () =>
       Effect.gen(function* () {
-        const a = yield* start('a', { plugins: [runsPlugin()] })
+        const a = yield* start('a', { plugins: [runsPlugin(), startsAsPart] })
         const b = yield* startWithWorker('b', 'b-worker')
         const c = yield* startWithWorker('c', 'c-worker')
         const alice = yield* a.participant('alice')

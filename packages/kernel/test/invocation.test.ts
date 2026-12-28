@@ -1,4 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
+import { Effect } from 'effect'
+import { CurrentInvocation, type Participant, Participants, withInvocation } from '../src/invocation.ts'
 import { agent, human } from './invocation.ts'
 
 describe('the shared invocation fixtures', () => {
@@ -39,4 +41,23 @@ describe('the shared invocation fixtures', () => {
       onBehalfOf: { id: 'mine', kind: 'human', installation: 'did:key:zPair' },
     })
   })
+})
+
+describe('a call a plugin makes as part of what it was asked', () => {
+  const callerOf = (participant: Participant) =>
+    Effect.service(CurrentInvocation).pipe(
+      Effect.map(invocation => invocation.participant),
+      Participants.asPartOf('landing'),
+      withInvocation({ participant, scope: { thread: 't1' }, correlationId: 'part' }),
+    )
+
+  it.effect('an agent’s runs as the plugin, for the agent; a person’s and a service’s stay theirs', () =>
+    Effect.gen(function* () {
+      const alice = human('alice').participant
+      const builder = agent('builder', { onBehalfOf: alice }).participant
+      assert.deepStrictEqual(yield* callerOf(builder), { id: 'landing', kind: 'service', onBehalfOf: builder })
+      for (const own of [alice, { id: 'queue', kind: 'service' }, { id: 'mail', kind: 'service', onBehalfOf: builder }] satisfies ReadonlyArray<Participant>)
+        assert.deepStrictEqual(yield* callerOf(own), own, own.id)
+    }),
+  )
 })

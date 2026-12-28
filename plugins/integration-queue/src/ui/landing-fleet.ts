@@ -415,6 +415,7 @@ const styles = {
     cursor: 'pointer',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
   }),
+  stoppedHint: css.class({ paddingBlock: 0.75, paddingInlineStart: '40px', paddingInlineEnd: '8px', phone: { paddingInlineStart: '36px' } }),
   groupChevron: css.class({
     transitionProperty: 'transform',
     transitionDuration: 'fast',
@@ -626,7 +627,7 @@ const sectionOf = (line: Line): Section => {
   return 'recent'
 }
 
-const sectionTitles = { now: 'Landing now', next: 'Next', stopped: 'Stopped, not on main', attention: 'Needs attention', recent: 'Recent' } satisfies Record<
+const sectionTitles = { now: 'Landing now', next: 'Next', stopped: 'Stopped', attention: 'Needs attention', recent: 'Recent' } satisfies Record<
   Section | 'stopped',
   string
 >
@@ -999,7 +1000,7 @@ const sectionsOf = (model: Model): ReadonlyArray<readonly [Section, ReadonlyArra
   const threads = (model.threads ?? []).map(entry => threadLine(entry, model.owners, entry.status === 'queued' ? waiting.indexOf(entry) + 1 : null))
   // Only a fleet line carries the queue's answer: a thread entry is its own queue's line, which the ledger never numbers.
   const stopped = new Set(model.open.map(line => line.bookmark))
-  // A line that stopped with work main lacks stands under "Stopped, not on main" alone, until it is queued again or lands.
+  // A line that stopped with work main lacks stands under "Stopped" alone, until it is queued again or lands.
   const fleet = fleetLines({ entries: model.entries ?? [], history: model.history ?? [] }).filter(
     line => openStates.has(line.state) || line.state === 'pushed' || !stopped.has(line.name),
   )
@@ -1676,7 +1677,7 @@ export class AskStopFleetLine extends Command.Service<AskStopFleetLine>()('landi
           askPerson<Msg>(dialogs, {
             plugin: 'integration-queue',
             title: `Stop ${bookmark}?`,
-            body: 'It leaves the queue. Its work stays under “Stopped, not on main” until you requeue it or drop it with a reason.',
+            body: 'It leaves the queue. Its work stays under “Stopped” until you requeue it or drop it with a reason.',
             confirmLabel: 'Stop the line',
             tone: 'danger',
             yes: LandingFleetMessage.ConfirmedStop({ bookmark }),
@@ -1792,7 +1793,7 @@ export const LandingFleetNoDeps = Def.make({
       saving: false,
       expanded: [],
       openChecks: [],
-      collapsed: [],
+      collapsed: ['stopped'],
       now: 0,
       copied: '',
       copiedCommand: '',
@@ -2086,14 +2087,6 @@ export const LandingFleetNoDeps = Def.make({
                     text: 'Nothing is queued to land yet.',
                   })
                 : h.ul.class(panelClasses.list).children(
-                    ...(model.open.length === 0
-                      ? []
-                      : [
-                          groupRow(h, { id: 'stopped', count: model.open.length, open: !model.collapsed.includes('stopped') }),
-                          ...(model.collapsed.includes('stopped')
-                            ? []
-                            : model.open.map(line => stoppedRow(h, { line, verdicts: settled.get(line.bookmark) ?? null, model, now }))),
-                        ]),
                     ...sections.flatMap(([name, lines]) => {
                       const open = !model.collapsed.includes(name)
 
@@ -2102,6 +2095,15 @@ export const LandingFleetNoDeps = Def.make({
                         ...(open ? lines.map((line, index) => rowView(h, { line, place: index + 1, model, now })) : []),
                       ]
                     }),
+                    ...(model.open.length === 0
+                      ? []
+                      : [
+                          groupRow(h, { id: 'stopped', count: model.open.length, open: !model.collapsed.includes('stopped') }),
+                          h.li.class(panelClasses.note, styles.stoppedHint).children('The landing lead follows up. You don’t need to do anything.'),
+                          ...(model.collapsed.includes('stopped')
+                            ? []
+                            : model.open.map(line => stoppedRow(h, { line, verdicts: settled.get(line.bookmark) ?? null, model, now }))),
+                        ]),
                   )
             : h.div.attr('data-fleet-error', '').children(
                 PanelParts.error(h, {

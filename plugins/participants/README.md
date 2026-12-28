@@ -61,7 +61,7 @@ On by default (`notre plugins disable participants` turns it off). The entry cos
 
 ## Tests
 
-`pnpm exec vitest run plugins/participants` (15): `defaults.test.ts` pins every kind's default name, the `$USER` fallback, the stored device name, initials, the stable color and magic-byte sniffing; `participants.test.ts` drives the real plugin over a real SQLite file for the default profile, `set`/`get`/`null`, a nickname that only its viewer sees, peer refusals (`set` and `setFor`), content-addressed avatars (round-trip, a text file declared `image/png`, 70 KiB, collection after `set {avatar: null}`), `resolve` order and the 200-id refusal, a storage failure reported as `ParticipantsStorageFailure`, the paired device's name through the relay operations, and one exposure entry per operation.
+`pnpm exec vitest run plugins/participants`
 
 ## Open items
 

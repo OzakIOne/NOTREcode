@@ -379,19 +379,12 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   },
   // A phone's turn arrows sit over the composer (owner, 2026-12-16): the composer's top moves with the draft and the dock,
   // and they live in another box, so CSS anchor positioning is the one way to follow it; the preset has no anchor tokens.
-  // The filter row runs to both edges of the phone and its thumb targets reach up to the search: negative margins.
+  // The filter row runs to both edges of the phone: a negative margin no token spells.
   {
     file: '../../plugins/threads/src/ui/thread-list.ts',
     recipe: 'styles.filterRow.phone',
     property: 'marginInline',
     value: '-16px',
-    count: 1,
-  },
-  {
-    file: '../../plugins/threads/src/ui/thread-list.ts',
-    recipe: 'styles.filterRow.phone',
-    property: 'marginTop',
-    value: '-6px',
     count: 1,
   },
   {
@@ -539,13 +532,6 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     value: 'max(16px, env(safe-area-inset-bottom))',
     count: 1,
   },
-  {
-    file: '../../plugins/threads/src/ui/thread-panel-part.ts',
-    recipe: 'styles.composerColumn.[data-thread-empty="true"] &',
-    property: 'paddingBottom',
-    value: '12dvh',
-    count: 1,
-  },
   // The phone's context sheet is a docked tray: while it is open the timeline reserves the tray's stop (a `dvh`, which no
   // token spells) less what already sits under the timeline, so the newest turn stays above the tray.
   {
@@ -609,6 +595,9 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   { file: '../../plugins/memory/src/ui/memory.ts', recipe: 'styles.folding', property: 'WebkitLineClamp', value: '3', count: 1 },
   { file: '../../plugins/memory/src/ui/memory.ts', recipe: 'styles.folding', property: 'WebkitBoxOrient', value: 'vertical', count: 1 },
   { file: '../../plugins/memory/src/ui/memory.ts', recipe: 'styles.fate', property: 'lineHeight', value: '20px', count: 1 },
+  // The draft names drawer: its question and its close mark share one fixed 20 px line box.
+  { file: '../../plugins/threads/src/ui/draft-drawer.ts', recipe: 'styles.top', property: 'lineHeight', value: '20px', count: 1 },
+  { file: '../../plugins/threads/src/ui/draft-drawer.ts', recipe: 'styles.button.&[data-draft-name="close"]', property: 'lineHeight', value: '20px', count: 1 },
   {
     file: '../../plugins/memory/src/ui/memory.ts',
     recipe: 'styles.word.[data-line="removed"] &',
@@ -856,6 +845,93 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     value: '2',
     count: 1,
   },
+  // A phone's bottom sheet ends above the home indicator, or 12 px from the edge where there is none.
+  {
+    file: '../../packages/web-plugin/src/design.ts',
+    recipe: 'menuSheet.phone',
+    property: 'paddingBottom',
+    value: 'max(12px, env(safe-area-inset-bottom))',
+    count: 1,
+  },
+  // With the keyboard up a phone's sheet fills what is left of the screen: `--app-top` and `--app-height` are measured live.
+  {
+    file: '../../plugins/models/src/ui/picker.ts',
+    recipe: 'styles.panel.phone.:root[data-keyboard] &',
+    property: 'top',
+    value: 'var(--app-top, 0px)',
+    count: 1,
+  },
+  {
+    file: '../../plugins/models/src/ui/picker.ts',
+    recipe: 'styles.panel.phone.:root[data-keyboard] &',
+    property: 'height',
+    value: 'var(--app-height, 85dvh)',
+    count: 1,
+  },
+  {
+    file: '../../plugins/threads/src/ui/project-picker.ts',
+    recipe: 'styles.popup.phone.:root[data-keyboard] &',
+    property: 'top',
+    value: 'var(--app-top, 0px)',
+    count: 1,
+  },
+  {
+    file: '../../plugins/threads/src/ui/project-picker.ts',
+    recipe: 'styles.popup.phone.:root[data-keyboard] &',
+    property: 'maxHeight',
+    value: 'var(--app-height, 80dvh)',
+    count: 1,
+  },
+  // A phone's list bar and rows run to both screen edges through whichever inset the list was drawn with (`--notre-list-pad`), and
+  // one-hand order counts down from the row's own place: values only known where the list is drawn.
+  {
+    file: '../../plugins/threads/src/ui/thread-list.ts',
+    recipe: 'styles.bar.phone',
+    property: 'marginInline',
+    value: 'calc(-1 * var(--notre-list-pad, 16px))',
+    count: 1,
+  },
+  {
+    file: '../../plugins/threads/src/ui/thread-list.ts',
+    recipe: 'styles.bar.phone',
+    property: 'paddingInline',
+    value: 'var(--notre-list-pad, 16px)',
+    count: 1,
+  },
+  {
+    file: '../../plugins/threads/src/ui/thread-list.ts',
+    recipe: 'styles.rows.phone',
+    property: 'marginInline',
+    value: 'calc(-1 * var(--notre-list-pad, 16px))',
+    count: 1,
+  },
+  {
+    file: '../../plugins/threads/src/ui/thread-list.ts',
+    recipe: 'styles.rows.phone',
+    property: 'paddingInline',
+    value: 'var(--notre-list-pad, 16px)',
+    count: 1,
+  },
+  { file: '../../plugins/threads/src/ui/thread-list.ts', recipe: 'styles.risen.phone.& > li', property: 'order', value: 'calc(-1 * var(--at, 0))', count: 1 },
+  // The floating New thread button's 56 px and its gap, kept free beside the search field.
+  {
+    file: '../../plugins/threads/src/ui/thread-list.ts',
+    recipe:
+      'styles.searchBox.body:has(#phone-nav:is([data-phone-bar-set], [data-phone-bar-hides]) #phone-nav-new:not([data-phone-nav-item])) [data-list-bar] &.phone',
+    property: 'marginInlineEnd',
+    value: '64px',
+    count: 1,
+  },
+  // The phone's bottom bar stands on the home indicator's inset.
+  {
+    file: 'src/web/shell/phone-nav.ts',
+    recipe: 'styles.dockBar.phone',
+    property: 'paddingBottom',
+    value: 'calc(env(safe-area-inset-bottom, 0px) + 6px)',
+    count: 1,
+  },
+  // The Search screen's loading strip lies over the results' last 2 px: a negative offset no token spells.
+  { file: 'src/web/views/palette-component.ts', recipe: 'styles.screenLoadingStrip', property: 'marginTop', value: '-2px', count: 1 },
 ]
 
 describe('raw css escapes', () => {

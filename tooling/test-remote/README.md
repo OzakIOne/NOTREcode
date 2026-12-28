@@ -135,7 +135,8 @@ Two reads answer what an agent otherwise opens an ssh session for:
   elsewhere either, unless you say `--fresh`.
 - **A run goes where it starts first.** Each host says how many seconds a short run and any run would wait there, by the times it
   recorded. Under `workers N` the waiting runs count as sharing those N workers, whatever each asks for. While a run waits, `run` and the older verbs look again after 3, 5, 10, 20 and then every 30 s, and send it to a host that would start it at
-  least 5 s sooner. The first host gives it back with the same rename that starts a run, so it never runs twice. A run sent with
+  least 5 s sooner and save at least 5% of the current estimated wait.
+  The first host gives it back with the same rename that starts a run, so it never runs twice. A run sent with
   `submit` stays where it was sent: nobody is there to look.
 - **The output arrives while the run runs**, each line with its host's name when several are configured. A typecheck, a handover check and a preflight still
   print theirs at the end.

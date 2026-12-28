@@ -8,7 +8,7 @@ import { Deferred, Effect, Option, Schedule, type Scope, Stream } from 'effect'
 import { threadsShare } from '../../members/src/contracts.ts'
 import { makeMembersPlugin } from '../../members/src/plugin.ts'
 import { agentRun } from '../src/index.ts'
-import { agentQueueAdd, agentQueueList, agentQueuePause, agentQueueResume, agentQueueSend } from '../src/queue-contracts.ts'
+import { agentQueueAdd, agentQueueList, agentQueuePause, agentQueueResume, agentQueueSend, agentQueueSendAll } from '../src/queue-contracts.ts'
 import { fixtureTools, scratch, session } from './harness.ts'
 
 /**
@@ -49,6 +49,75 @@ const live = <A, E>(name: string, test: () => Effect.Effect<A, E, NodeServices.N
   it.live(name, () => Effect.scoped(Effect.provide(test(), NodeServices.layer)), 10_000)
 
 describe('pausing a thread’s queue', () => {
+  live('Merge all keeps separate attachments and order across restart, excludes later arrivals and can be split', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const picture = { _tag: 'AttachmentRef' as const, uri: 'fixture://queue-test/shot.png', mediaType: 'image/png', name: 'shot.png', size: 70 }
+      const gates = { reached: yield* Deferred.make<void>(), release: yield* Deferred.make<void>() }
+      yield* session(
+        {
+          ...dirs,
+          agentLoop: { agents: [{ id: 'default', model, tools: ['fixture.wait'] }] },
+          plugins: [fixtureTools(gates)],
+          turns: [{ toolCalls: [{ name: 'fixture_wait', params: {} }] }, { text: ['first done'] }, { text: ['group done'] }, { text: ['last done'] }],
+        },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const { id } = yield* kernel.invoke(threadsCreate, { title: 'Merge all' })
+          yield* kernel.invoke(messagesSend, { thread: id, parts: [{ _tag: 'Text', text: 'first' }] })
+          const run = yield* kernel.invoke(agentRun, { threadId: id })
+          yield* Deferred.await(gates.reached)
+          yield* kernel.invoke(agentQueueAdd, { threadId: id, text: 'second', attachments: [picture] })
+          yield* kernel.invoke(agentQueueAdd, { threadId: id, text: 'third' })
+          const change = (mode: 'next' | 'split') => kernel.invoke(agentQueueSendAll, { threadId: id, mode })
+          const rows = Effect.map(kernel.invoke(agentQueueList, { threadId: id }), result => result.messages.map(row => [row.text, row.grouped === true]))
+          yield* change('next')
+          assert.deepStrictEqual(yield* rows, [
+            ['second', true],
+            ['third', true],
+          ])
+          yield* change('split')
+          assert.deepStrictEqual(yield* rows, [
+            ['second', false],
+            ['third', false],
+          ])
+          // The server handling the button restarts while the server driving the turn stays at its gate.
+          const peer = { home: dirs.home, workspace: dirs.workspace, agentLoop: { agents: [{ id: 'default', model }] }, turns: [] }
+          yield* session(
+            peer,
+            Effect.flatMap(Effect.service(Kernel), other => other.invoke(agentQueueSendAll, { threadId: id, mode: 'next' })),
+          )
+          const restarted = yield* session(
+            peer,
+            Effect.flatMap(Effect.service(Kernel), other => other.invoke(agentQueueList, { threadId: id })),
+          )
+          assert.deepStrictEqual(
+            restarted.messages.map(message => message.grouped),
+            [true, true],
+          )
+          yield* kernel.invoke(agentQueueAdd, { threadId: id, text: 'fourth' })
+          assert.deepStrictEqual(yield* rows, [
+            ['second', true],
+            ['third', true],
+            ['fourth', false],
+          ])
+          yield* Deferred.succeed(gates.release, undefined)
+          yield* completed(run.runId)
+          const found = yield* messagesOf(id).pipe(
+            Effect.repeat({ schedule: Schedule.spaced('20 millis'), until: words => words.includes('agent:last done') }),
+            Effect.timeout('5 seconds'),
+          )
+          assert.deepStrictEqual(
+            found.filter(word => !word.startsWith('service:')),
+            ['human:first', 'agent:first done', 'human:second', 'human:third', 'agent:group done', 'human:fourth', 'agent:last done'],
+          )
+          const page = yield* kernel.invoke(messagesList, { thread: id, limit: 100 })
+          assert.deepStrictEqual(page.messages.find(message => texts([message]).includes('human:second'))?.parts, [{ _tag: 'Text', text: 'second' }, picture])
+        }),
+      )
+    }),
+  )
+
   live('a completed turn leaves a paused queue alone, and resume sends the next message once the thread is idle', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch

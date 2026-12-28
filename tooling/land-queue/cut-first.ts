@@ -37,6 +37,12 @@ interface Landing {
 
 export class CutFirst {
   static readonly mark = mark
+  /** The recorded seconds of every unit file in Vitest's results cache. */
+  static unitSeconds(results: string): ReadonlyMap<string, number> {
+    const files = Option.getOrUndefined(decodeResults(results))?.projects.unit.files ?? {}
+
+    return new Map(Object.entries(files).map(([file, entry]) => [file, entry.duration / 1000]))
+  }
   /** The arguments of `git` that `landings` reads, newest first. */
   static readonly logArgs = ['log', '--first-parent', '-m', '--no-renames', '--name-only', '--format=%x00%H%x09%s']
 

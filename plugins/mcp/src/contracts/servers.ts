@@ -192,6 +192,7 @@ export const mcpServersLogout = defineOperation({
 export const mcpServersAdd = defineOperation({
   id: 'mcp.servers.add',
   kind: 'mutation',
+  asksAs: 'adds an MCP server and its tools',
   exposure: ['admin'],
   description:
     'Register an MCP server (stdio command or HTTP URL) and expose its tools as `mcp.<name>.<tool>` operations. Header and environment values may be `secret:ALIAS`. Runs only when the user asked; `mcp.servers.remove` reverses it.',
@@ -213,6 +214,7 @@ export const mcpServersList = defineOperation({
 export const mcpServersRemove = defineOperation({
   id: 'mcp.servers.remove',
   kind: 'mutation',
+  asksAs: 'removes an MCP server',
   exposure: ['admin'],
   description:
     "Remove an MCP server: disconnects it and unregisters its tools' operations. Runs only when the user asked: needs an explicit `confirm: true`; add it again to undo.",
@@ -226,6 +228,7 @@ const SwitchInput = Schema.Struct({ name: Schema.String.annotate({ description: 
 export const mcpServersDisable = defineOperation({
   id: 'mcp.servers.disable',
   kind: 'mutation',
+  asksAs: 'switches an MCP server off',
   exposure: ['admin'],
   description:
     'Switch an MCP server off: it disconnects and its tools leave every agent, but its configuration stays, and saving it again keeps it off. Runs only when the user asked; `mcp.servers.enable` switches it back on.',
@@ -237,6 +240,7 @@ export const mcpServersDisable = defineOperation({
 export const mcpServersEnable = defineOperation({
   id: 'mcp.servers.enable',
   kind: 'mutation',
+  asksAs: 'switches an MCP server on',
   exposure: ['admin'],
   description: 'Switch an MCP server back on: it connects and registers its tools again. Runs only when the user asked; `mcp.servers.disable` reverses it.',
   input: SwitchInput,
@@ -266,6 +270,7 @@ export const mcpServersConfig = defineOperation({
 export const mcpServersRefresh = defineOperation({
   id: 'mcp.servers.refresh',
   kind: 'mutation',
+  asksAs: 'connects MCP servers again',
   exposure: ['admin'],
   description: "Reconnect failed MCP servers and list every server's tools again, re-registering their operations. Runs only when the user asked.",
   input: Schema.Struct({ name: Schema.optionalKey(Schema.String) }),

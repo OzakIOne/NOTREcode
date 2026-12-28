@@ -1,3 +1,11 @@
+---
+work: plan
+id: pm8g4d6z
+workstream: rcjhw814
+short: Models
+audience: user
+---
+
 # Allowed models per provider, set once, followed by every account
 
 Owner asks f00qy1gy, gs5pcb4p, nbwzy80k (thread provider-models, 2026-12-26), about "every enabled Claude profile now
@@ -283,3 +291,23 @@ and says which of its own lines it retracts.
       Starts again: one kind at a time, its docs and a scratch profile. ^pm2w8nqf
 - [ ] API-key providers get a provider-level list, in the models plugin (step 7, OpenRouter/LiteLLM shape). Waits: it is a
       second system for one concern until step 6 lands. Starts again: after step 6, with `plans/31-deferred.md`. ^pm5c1jyd
+
+## Can one model have defaults across providers and harnesses? (6e1e5tze)
+
+**DECIDED and built.** In Settings › Models › Shared defaults, choose New group and name it. Use Add model
+to pick each member, then set effort and context cap. For example, choose Medium and 64k, then pick OpenAI
+under Add provider override and lower its cap to 32k. Focus a cap to edit the exact token count. Clear a
+group cap to use the model limit or clear an override to inherit from the group. Each route can belong to
+only one group. Matching names never join a group automatically.
+
+The flat settings control writes `models.defaults` through the existing form. The picker, native invocation and CLI dispatch share `models.defaults.resolve`. For each value, explicit
+turn and thread choices precede named account and exact route settings, then a group’s provider override,
+then its shared value and finally the provider default. A cap cannot raise a known model window.
+
+The cap is a local context budget. Native compaction reads it through `models.limits`. CLI reports respect it.
+Claude Code also gets a smaller compaction window when the cap exceeds its 33,000-token reserve. Other CLIs
+retain their own compaction behavior. No CLI profile is edited.
+
+**Not wanted unless asked.** A second fallback list. `models.fallbacks` already crosses providers.
+
+- [x] 6e1e5tze — Shared effort and context caps with a source per value. Red f1bfc6833c4d8bf2, green 6b61e313bc4a8fcb. The scratch form saved a new group and provider cap through reload.

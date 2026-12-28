@@ -94,3 +94,8 @@ Effect's HTTP client adds `b3` and `traceparent` to every request. `web.fetch` a
 - workspace: GitHub and GitLab
 
 Our own servers and the trace exporter keep them. One default for outside addresses is better than a line in each plugin.
+
+## Open work from the December 7 list
+
+- [ ] **NOT STARTED** The other direction of a portal has no bound: a viewer's upload (`Body` records) and its WebSocket frames queue on the owner when the local app reads slowly ⚠ found by reading, no test shows it yet — `plugins/portals/src/mux.ts`, 2026-12-24 ^hy4ge29h
+- [ ] **NOT STARTED** Over `notre portals attach`, one WebSocket frame above 16 KiB from the dev server closes the socket with code 1011 (measured 2026-12-24 with a 20,000-byte frame); the local gateway is not affected. First step: split a frame over several records in `plugins/portals/src/wire.ts` and `mux.ts` ^kzkgdrns

@@ -122,25 +122,7 @@ the log's folder, coalesced over 150 ms, reading only the appended bytes, with n
 
 ## Tests
 
-`pnpm exec vitest run plugins/sessions` (fixtures for every format under a temporary fake home, `test/fixtures.ts`):
-
-1. Each parser on its fixture: ids, titles, cwd, roles, ignored lines (thinking, environment context, unknown types),
-   opencode ordered by time, a file with no conversation is no session.
-2. Ranking: more distinct words first, then relevance, then newest.
-3. Off by default: only the NOTREcode thread is indexed and found until a source is enabled.
-4. Every format indexed (one compressed rollout reported unsupported), ranked search, redacted snippet and shown text,
-   paging and `SessionNotFound`.
-5. Incremental: a second pass reads nothing; an appended file is re-read, a deleted one dropped; `rebuild` reads all;
-   disabling forgets. Claude Code subagent side chains are skipped, so a tree that holds them indexes once.
-6. Import through `threads.import`: order, authors, times, `importedFrom`; tool calls and results arrive as typed
-   parts with their call ids; imported text is redacted; importing again returns the same thread and `again: true` makes
-   a copy; the imported thread is searchable as a notrecode thread; importing a notrecode thread is refused.
-7. Lanes: a bulk batch waits for the running query.
-8. Schedule: with `indexMinutes`, a run at boot and one per interval as `automation:sessions-index`, seen by an
-   observer on `sessions.index` (`scheduled-index.test.ts`, `TestClock`); nothing runs without it, and a source enabled
-   in config stays enabled across the runs.
-
-`apps/cli/test/sessions.test.ts` drives the same flow through `notre sessions …` and records the samples.
+`pnpm exec vitest run plugins/sessions`
 
 ## Open
 

@@ -757,7 +757,9 @@ export const makeDiskPlugin = (options: DiskPluginOptions = {}) =>
           const withLabel = input.label === undefined ? base : { ...base, label: input.label }
           const rootSetting = input.kind === undefined ? withLabel : { ...withLabel, kind: input.kind }
           const next = [...current.filter(root => root.path !== absolute), rootSetting]
-          const answer = yield* kernel.invokeEncoded('config.set', { key: 'disk.roots', value: next, scope: 'installation' }).pipe(Effect.option)
+          const answer = yield* Participants.asPartOf('disk')(
+            kernel.invokeEncoded('config.set', { key: 'disk.roots', value: next, scope: 'installation' }),
+          ).pipe(Effect.option)
           if (Option.isNone(answer))
             return yield* new DiskFailure({
               message: 'the new root could not be saved',

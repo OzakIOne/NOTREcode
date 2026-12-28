@@ -1,4 +1,4 @@
-import { deliveryUncertain } from '@notrecode/agent-loop/contracts'
+import { deliveryUncertain } from '@notrecode/agent-loop/delivery-uncertain'
 import { ExternalAgentFailure, ExternalProcessResult } from '@notrecode/agent-runtime-contracts/turn'
 import { Effect, Option, Schema } from 'effect'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
@@ -39,6 +39,12 @@ export const warmStep = 'external-warm'
  * that says anything but that the turn finished, is not proof and leaves the uncertainty standing.
  */
 export const reportStep = 'external-report'
+
+/**
+ * Why the turn runs as its account (`AccountPick`), beside the account its thread's session ran as before (`from`). A
+ * `ranked` pick that left `from` without listing it as skipped is a thread whose cache had expired: nothing held it there.
+ */
+export const accountPickStep = 'account-pick'
 
 /** The account a dispatch leased, as an id: what its CLI spent belongs to it, whatever the resuming drive would lease. */
 const DispatchAccount = Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null)))

@@ -83,13 +83,19 @@ export class SkillsStorageFailure extends Schema.TaggedError<SkillsStorageFailur
 
 const SkillsError = Schema.Union([SkillNotFound, SkillConflict, SkillsStorageFailure])
 
+const thread = Schema.optionalKey(Schema.String).annotate({ description: 'Use the project of this thread for skill discovery.' })
+
 export const skillsList = defineOperation({
   id: 'skills.list',
   kind: 'query',
   exposure: ['default'],
   description:
     'Skills this installation and project offer (reusable instructions in SKILL.md folders): name, description, origin and files. `query` keeps the skills whose name or description contains it. Read one with skills.get before following it.',
-  input: Schema.Struct({ query: Schema.optionalKey(Schema.String) }),
+  input: Schema.Struct({
+    thread,
+    project: Schema.optionalKey(Schema.String).annotate({ description: 'Project folder selected before the thread is created.' }),
+    query: Schema.optionalKey(Schema.String),
+  }),
   output: Schema.Array(SkillSummary),
   error: SkillsError,
 })
@@ -100,7 +106,7 @@ export const skillsGet = defineOperation({
   exposure: ['default'],
   description:
     "One skill's instructions (the SKILL.md body) and its file list; `files: true` adds every file's text. Load a skill this way when its description matches the task, then follow it.",
-  input: Schema.Struct({ name: Schema.String, files: Schema.optionalKey(Schema.Boolean) }),
+  input: Schema.Struct({ thread, name: Schema.String, files: Schema.optionalKey(Schema.Boolean) }),
   output: SkillDetail,
   error: SkillsError,
 })
@@ -124,6 +130,7 @@ export type SkillSource = typeof SkillSource.Type
 export const skillsAdd = defineOperation({
   id: 'skills.add',
   kind: 'mutation',
+  asksAs: 'adds a skill',
   description:
     'Install a skill folder under <home>/skills/<name>. Refuses an existing name unless `replace: true`. Runs only when the user asked; skills.remove reverses it.',
   input: Schema.Struct({
@@ -144,6 +151,7 @@ export const skillsAdd = defineOperation({
 export const skillsRemove = defineOperation({
   id: 'skills.remove',
   kind: 'mutation',
+  asksAs: 'removes a skill',
   exposure: ['admin'],
   description:
     'Delete an installed skill folder (<home>/skills/<name>); project skills are files in the project and stay. Destructive: requires confirm: true. Runs only when the user asked.',
@@ -187,6 +195,7 @@ export const skillsImportable = defineOperation({
 export const skillsImport = defineOperation({
   id: 'skills.import',
   kind: 'mutation',
+  asksAs: 'imports skills',
   exposure: ['admin'],
   description:
     'Copies (or links) skills of another harness into <home>/skills, where skills.list and skills.get find them. Copy writes the files (pack `import:<source>`); link makes a symbolic link to the original folder, so edits there show here and skills.remove deletes only the link. Runs only when the user asked; skills.remove reverses it.',

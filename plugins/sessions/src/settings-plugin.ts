@@ -1,5 +1,5 @@
 import { contribute } from '@notrecode/kernel/contribution'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import type { WireError } from '@notrecode/kernel/errors'
@@ -215,7 +215,9 @@ export const settingsImportPlugin = (options: SettingsImportOptions = {}) =>
               skipped.push({ id: item.id, reason: item.reason ?? 'no operation to run' })
               continue
             }
-            const outcome = yield* Effect.result(kernel.invokeEncoded(item.operation, item.input))
+            const call = kernel.invokeEncoded(item.operation, item.input)
+            // This action asked for the servers it adds; rules and settings stay the caller's own to change.
+            const outcome = yield* Effect.result(item.operation === 'mcp.servers.add' ? Participants.asPartOf('sessions')(call) : call)
             applied.push({ id: item.id, ok: outcome._tag === 'Success', error: outcome._tag === 'Success' ? null : reasonOf(outcome.failure) })
           }
           yield* Effect.annotateCurrentSpan({

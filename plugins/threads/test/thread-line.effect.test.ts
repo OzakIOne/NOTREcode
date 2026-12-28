@@ -40,6 +40,9 @@ const views = [
   band('agent-loop.queue', 'quiet', '3 queued'),
 ]
 
+/** A band whose own row says its number once the bands are open. */
+const reviews: ThreadBandView = { ...band('agent-loop.reviews', 'needs', '4 visual reviews to answer'), foldedOnly: true }
+
 /** Each case is its own thread: the page remembers a thread's last answer. */
 const scene = (threadId: string, open = false) => HtmlScene.make(Line, { threadId, version: '0', open, id: 'line', controls: 'status' })
 
@@ -83,6 +86,19 @@ describe("the thread's one line", () => {
 
       open.expect(line).toHaveAttribute('aria-expanded', 'true')
       open.keydown(line, 'Escape').emitted(ThreadLineEvents.Left())
+    }),
+  )
+
+  it.effect('says once what an open band counts on its own row, and still folds the bands', () =>
+    Effect.gen(function* () {
+      const folded = yield* answered('t-own-row', [reviews])
+      folded.expect(wide).toHaveText('4 visual reviews to answer')
+      const open = yield* answered('t-own-row', [reviews], true)
+      open.expect(line).toHaveText('Hide status')
+      open.click(line).emitted(ThreadLineEvents.Pressed())
+      const beside = yield* answered('t-own-row-2', [reviews, band('agent-loop.questions', 'needs', '1 question to answer')], true)
+      beside.expect(wide).toHaveText('1 question to answer')
+      beside.expect(Locator.attr('data-part', 'line-fold')).toBeAbsent()
     }),
   )
 

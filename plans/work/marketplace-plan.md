@@ -1,3 +1,11 @@
+---
+work: plan
+id: v4cwa4ra
+workstream: rcjhw814
+short: Market
+audience: internal
+---
+
 # Marketplace, onboarding and publishing
 
 Owner round 28 item 5. Research: [research/marketplace-2026-12-05.md](../../research/marketplace-2026-12-05.md).
@@ -38,3 +46,14 @@ Status tags as in [plans/README.md](../README.md). Rows marked `OPEN` wait for t
 | M9    | Several catalog sources (D14): `catalog.sources`, per-source fetch and cache, first-wins merge with shadowed ids, `plugins.catalog.sources` / `addSource` / `removeSource`, Discover's card catalog name and Catalogs group | `plugins/plugin-manager/test/catalog-sources.test.ts`, `apps/web/test/discover.test.ts`, `plugins/plugin-manager/artifacts/plugins-catalog-sources.txt`, `apps/web/artifacts/discover-sources-*` | landed |
 
 Resume here: M1–M5 and M7–M9 landed; next the rest of M6 (theme and ⌘K steps). D7, D8, D11 and D12 are decided (2026-12-05).
+
+## Open work from the December 7 list
+
+- [ ] **PARTIAL** Discover: Core filter and every badge as a filter, URL filters rehydrate on return, the whole card is the link (r34.3, r34.6, r34.7) — research decided them (`research/discover-store-2026-12-06.md:38-46`); counted filters, grid/list/grouped and the Undo toast landed (`xomuvumm`, `trktvruo`, `lqnwlwwn`); these three ⚠ unverified — filters as a column `5c3012ded0`, URL state `7ef2952c2d`; the Core filter and badge filters are still open ^ppnm3fwh
+- [ ] **NOT STARTED** Enabling a plugin flickers "Turning on…" → "Turn on" before settling (r36.3) — ⚠ no revision found ^80t018fk
+- [ ] **PARTIAL** Registry sources and the private repositories row — queue C; the sources landed (`4bb6441573`, `a455ecc6e3`), ⚠ nobody checked the private repositories half ^zad1qawz
+- [ ] **PARTIAL** Marketplace M5, M7, M8, M6 — public index with signature badge landed (`sswxmnyy`); `notre plugins discover` on the catalog, recommended plugins as M8, theme and ⌘K steps open — public index and signature badge `7ef2952c2d`, Discover reads `plugins.catalog` (`plugins/plugin-manager/src/cli/discover.ts`), recommended rows (`plugins.recommended`); the theme and ⌘K steps are open ^c6mg82d4
+
+### Earlier decisions
+
+- OW7. Discover Core filter, URL rehydrate, whole-card link — r34.3/6/7 (2026-12-06), decided in research/discover-store, `DECIDED`

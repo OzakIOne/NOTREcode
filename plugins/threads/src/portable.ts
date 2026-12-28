@@ -6,6 +6,7 @@ import {
   projectImage,
   projectThreads,
   projectsMentionSource,
+  railThreadsItem,
   searchMessagesFallback,
   setupProjectPicker,
   threadBreadcrumb,
@@ -39,6 +40,7 @@ import {
   ForkSource,
   Message,
   MessageAttachmentFailed,
+  messagesFind,
   type MessagesEvent,
   messagesList,
   messagesSend,
@@ -52,6 +54,7 @@ import {
   threadsArchive,
   threadsArchiveHolds,
   threadsCreate,
+  threadsCreateTemporary,
   threadsDiff,
   threadsLink,
   threadsTree,
@@ -119,10 +122,11 @@ import { ThreadModels } from './thread-model.ts'
 import { ReplayIndex } from './replay-index.ts'
 import { Housekeeping, type ThreadsHousekeepingOptions } from './housekeeping.ts'
 import { makePresence } from './presence.ts'
+import { MessageFind } from './message-find.ts'
 import { MessageSearch } from './message-search.ts'
 import { ThreadSearch, ThreadSearchIndex } from './search.ts'
 import { readThreads } from './read-threads.ts'
-import { makeStore, migrations, type ThreadsStore } from './store.ts'
+import { factsPage, makeStore, migrations, type ThreadsStore } from './store.ts'
 import type { makeMessageArchive, MessageArchive } from './message-archive.ts'
 import { checkRemoteProject, projectContributions, projectsMigrations } from './projects.ts'
 import { projectOperations } from './projects-contracts.ts'
@@ -559,6 +563,13 @@ export const makePortableThreadsPlugin = (
             Effect.catchCause(cause => Effect.logWarning('threads: a thread is still half deleted; the next server start goes on with it', cause)),
           ),
         )
+      if (serves) {
+        const freshProcess = Option.isNone(yield* Effect.option(handle.current))
+        if (freshProcess) {
+          const temporary = yield* store.temporaryThreads()
+          for (const thread of temporary) yield* store.removeTemporary(thread)
+        }
+      }
       const live = yield* liveFor(sql)
       const provided = yield* Effect.serviceOption(Digest.Digest)
       const digest = Option.isSome(provided) ? provided.value : Context.get(yield* Layer.build(Digest.layerWebCrypto), Digest.Digest)
@@ -660,21 +671,25 @@ export const makePortableThreadsPlugin = (
       }
       const searchFor = (input: typeof threadsSearch.input.Type) =>
         Effect.gen(function* () {
-          if (input.thread !== undefined)
+          if (input.thread !== undefined) {
+            const named = yield* store.resolveThread(input.thread)
+            if (named.temporary === true) return { hits: [] }
             return yield* MessageSearch.run({
               store,
               indexed: yield* Ref.get(wordsReady),
-              thread: yield* store.resolveThread(input.thread),
+              thread: named,
               query: input.query,
               limit: input.limit,
               toolOutput: input.toolOutput === true,
               toolOutputBytes: options.toolOutputBytes,
             })
+          }
           const limit = input.limit ?? defaultSearchLimit
           // A pasted id or link names one thread, archived or not: it leads, ahead of the text matches.
           const candidate = ThreadSearch.namedThread(input.query)
-          const named =
+          const resolved =
             candidate === undefined ? null : yield* store.resolveThread(candidate).pipe(Effect.catchTag('ThreadNotFound', () => Effect.succeed(null)))
+          const named = resolved === null || resolved.temporary === true ? null : resolved
           const idHits =
             named === null || (input.project !== undefined && (named.project ?? '') !== input.project) || !StartedBy.keeps(named.createdBy, input.startedBy)
               ? []
@@ -707,6 +722,80 @@ export const makePortableThreadsPlugin = (
           return notSearched.length === 0 ? answer : { ...answer, notSearched }
         })
 
+      const createThreadRecord = (
+        input: {
+          readonly title: string
+          readonly project?: string | undefined
+          readonly folder?: 'none' | undefined
+          readonly parent?: string | undefined
+          readonly idempotencyKey?: string | undefined
+        },
+        temporary: boolean,
+      ) =>
+        Effect.gen(function* () {
+          const invocation = yield* CurrentInvocation
+          // Read through `threads.get`, so its guards decide whether the caller may read the parent; checked before the
+          // create, so a refused parent leaves no thread behind.
+          const named = input.parent === undefined ? undefined : yield* readableParent(input.parent)
+          if (named !== undefined) yield* ThreadLineage.refuseParentElsewhere(store, { caller: invocation, parent: named.id })
+          // A child takes its parent's recorded project, and stays without one when the parent has none or cannot be read.
+          // Any other thread records the server's own project, the default this operation documents: no tool guesses it later.
+          const caller = invocation.scope.thread
+          const defaultProject = Effect.gen(function* () {
+            if (named !== undefined) return named.project ?? undefined
+            if (caller === undefined || !ThreadLineage.byProgram(invocation)) return options.serverProject
+            const own = yield* readableParent(caller).pipe(Effect.catchTag('ThreadNotFound', () => Effect.succeed(undefined)))
+
+            return own?.project ?? undefined
+          })
+          const requested = input.project ?? (input.folder === 'none' ? undefined : yield* defaultProject)
+          const project = options.checkProject === undefined ? requested : yield* options.checkProject(requested)
+          yield* checkRemoteProject(projects, project)
+          const once =
+            input.idempotencyKey !== undefined && (yield* callerIsPerson)
+              ? yield* threadIdOnce(digest, invocation.participant, input.idempotencyKey)
+              : undefined
+          const before = once === undefined ? undefined : yield* store.linkedThread(once)
+          if (before !== undefined) return before.thread
+          const created = yield* changeThread(at => {
+            const thread: Types.Mutable<Thread> = {
+              id: once ?? WallClock.randomId(),
+              title: input.title,
+              project: project ?? null,
+              archivedAt: null,
+              forkedFrom: null,
+              importedFrom: null,
+              createdBy: toRef(invocation.participant),
+              createdAt: at,
+              updatedAt: at,
+            }
+            if (project === undefined && input.folder === 'none') thread.folder = 'none'
+            if (temporary) thread.temporary = true
+            return store.createThread(thread)
+          })
+          if (named !== undefined) {
+            yield* store.link({ thread: created.id, parent: named.id, kind: 'subagent', seq: null, at: created.createdAt })
+            return created
+          }
+          // A thread an agent or MCP caller creates from another thread is that thread's sub-thread, linked like a CLI
+          // subagent's: the caller's scope thread (`fromThread`) is its parent, and a person's new thread stays a root.
+          const parent = invocation.scope.thread
+          if (parent !== undefined && parent !== created.id && ThreadLineage.byProgram(invocation))
+            yield* Effect.gen(function* () {
+              const found = yield* store.linkedThread(parent)
+              if (found === undefined) return
+              yield* ThreadLineage.refuseCycle(store, { thread: created.id, parent })
+              yield* store.link({ thread: created.id, parent, kind: 'subagent', seq: null, at: created.createdAt })
+            }).pipe(
+              Effect.catchTag('ThreadLinkCycle', () => Effect.logDebug(`thread ${created.id}: caller thread ${parent} would cycle, so no parent was recorded`)),
+              Effect.catchTag('ThreadNotFound', () =>
+                Effect.logDebug(`thread ${created.id}: caller thread ${parent} is not readable, so no parent was recorded`),
+              ),
+            )
+
+          return created
+        })
+
       return [
         ...projectContributions(projects),
         ...(yield* onlyReadsFork),
@@ -719,6 +808,7 @@ export const makePortableThreadsPlugin = (
             projectThreads,
             // A phone's new page is its composer alone unless the installation asks for the list (`threads.phoneLanding`).
             ...(options.phoneLanding === true ? [phoneLandingThreads] : []),
+            railThreadsItem,
             setupProjectPicker,
             projectImage,
             threadBreadcrumb,
@@ -801,71 +891,12 @@ export const makePortableThreadsPlugin = (
         contribute(threadsCreate).impl({
           name: 'sqlite',
           strength: 'default',
-          run: input =>
-            Effect.gen(function* () {
-              const invocation = yield* CurrentInvocation
-              // Read through `threads.get`, so its guards decide whether the caller may read the parent; checked before the
-              // create, so a refused parent leaves no thread behind.
-              const named = input.parent === undefined ? undefined : yield* readableParent(input.parent)
-              if (named !== undefined) yield* ThreadLineage.refuseParentElsewhere(store, { caller: invocation, parent: named.id })
-              // A child takes its parent's recorded project, and stays without one when the parent has none or cannot be read.
-              // Any other thread records the server's own project, the default this operation documents: no tool guesses it later.
-              const caller = invocation.scope.thread
-              const defaultProject = Effect.gen(function* () {
-                if (named !== undefined) return named.project ?? undefined
-                if (caller === undefined || !ThreadLineage.byProgram(invocation)) return options.serverProject
-                const own = yield* readableParent(caller).pipe(Effect.catchTag('ThreadNotFound', () => Effect.succeed(undefined)))
-
-                return own?.project ?? undefined
-              })
-              const requested = input.project ?? (input.folder === 'none' ? undefined : yield* defaultProject)
-              const project = options.checkProject === undefined ? requested : yield* options.checkProject(requested)
-              yield* checkRemoteProject(projects, project)
-              const once =
-                input.idempotencyKey !== undefined && (yield* callerIsPerson)
-                  ? yield* threadIdOnce(digest, invocation.participant, input.idempotencyKey)
-                  : undefined
-              const before = once === undefined ? undefined : yield* store.linkedThread(once)
-              if (before !== undefined) return before.thread
-              const created = yield* changeThread(at => {
-                const thread: Types.Mutable<Thread> = {
-                  id: once ?? WallClock.randomId(),
-                  title: input.title,
-                  project: project ?? null,
-                  archivedAt: null,
-                  forkedFrom: null,
-                  importedFrom: null,
-                  createdBy: toRef(invocation.participant),
-                  createdAt: at,
-                  updatedAt: at,
-                }
-                if (project === undefined && input.folder === 'none') thread.folder = 'none'
-                return store.createThread(thread)
-              })
-              if (named !== undefined) {
-                yield* store.link({ thread: created.id, parent: named.id, kind: 'subagent', seq: null, at: created.createdAt })
-                return created
-              }
-              // A thread an agent or MCP caller creates from another thread is that thread's sub-thread, linked like a CLI
-              // subagent's: the caller's scope thread (`fromThread`) is its parent, and a person's new thread stays a root.
-              const parent = invocation.scope.thread
-              if (parent !== undefined && parent !== created.id && ThreadLineage.byProgram(invocation))
-                yield* Effect.gen(function* () {
-                  const found = yield* store.linkedThread(parent)
-                  if (found === undefined) return
-                  yield* ThreadLineage.refuseCycle(store, { thread: created.id, parent })
-                  yield* store.link({ thread: created.id, parent, kind: 'subagent', seq: null, at: created.createdAt })
-                }).pipe(
-                  Effect.catchTag('ThreadLinkCycle', () =>
-                    Effect.logDebug(`thread ${created.id}: caller thread ${parent} would cycle, so no parent was recorded`),
-                  ),
-                  Effect.catchTag('ThreadNotFound', () =>
-                    Effect.logDebug(`thread ${created.id}: caller thread ${parent} is not readable, so no parent was recorded`),
-                  ),
-                )
-
-              return created
-            }),
+          run: input => createThreadRecord(input, false),
+        }),
+        contribute(threadsCreateTemporary).impl({
+          name: 'sqlite',
+          strength: 'default',
+          run: input => createThreadRecord(input, true),
         }),
         // A first message travels with the create (QA 2026-12-11 codex-b E): a page closed between two calls left a titled
         // thread with no message. It is sent through `messages.send`, so its guards and observers run as for any send.
@@ -970,30 +1001,83 @@ export const makePortableThreadsPlugin = (
               const me = invocation.participant.id
               const now = yield* Clock.currentTimeMillis
               const unlisted = yield* unlistedKinds
-              const children = yield* store.childrenOf({ threads: input.threads, unlisted })
+              const threads = input.threads
+              const children = yield* store.childrenOf({ threads, unlisted })
               const counted = new Set(yield* readable(children.map(({ thread }) => thread)))
-              const facts = yield* Effect.forEach(input.threads, thread =>
+              // Gone for every row at once when a set read fails, as a read that failed for every thread was before: each
+              // thread's own read failed with it, and answered `emptyFacts` for that thread.
+              const gone = { facts: threads.map(thread => emptyFacts(thread)) }
+              const sets = yield* Effect.all({
+                places: store.seenOfMany({ threads, participant: me }),
+                marks: store.marksOfMany({ threads, participant: me }),
+                updatedAt: store.updatedAtOfMany(threads),
+                placements: store.parentPlacementOfMany(threads),
+              }).pipe(Effect.option)
+              if (Option.isNone(sets)) return gone
+              const { places, marks, updatedAt, placements } = sets.value
+              // A fork holds part of its messages in another thread, so its newest ones are not rows of its own: those
+              // threads read their messages one at a time, as every thread did before. A page of rows holds few forks.
+              const shared = yield* store.sharedOfMany(threads).pipe(Effect.option)
+              if (Option.isNone(shared)) return gone
+              const held = threads.filter(thread => !shared.value.has(thread))
+              // A row asks whether someone else wrote one of the newest messages after its reader's place, after its done
+              // mark, and whether the thread holds any message at all: three bounded lookups per row, one read of the page.
+              const answered = yield* store
+                .factsMessages({
+                  participant: me,
+                  places: [
+                    ...held.map(thread => ({ thread, role: 'newest' as const, after: 0 })),
+                    ...held.flatMap(thread => {
+                      const place = places.get(thread)?.seq ?? 0
+
+                      return place > 0 ? [{ thread, role: 'unseen' as const, after: place }] : []
+                    }),
+                    ...held.flatMap(thread => {
+                      const doneSeq = marks.get(thread)?.doneSeq ?? null
+
+                      return doneSeq === null ? [] : [{ thread, role: 'done' as const, after: doneSeq }]
+                    }),
+                  ],
+                })
+                .pipe(Effect.option)
+              if (Option.isNone(answered)) return gone
+              const yes = new Set(answered.value.filter(row => row.answered === 1).map(row => `${row.thread} ${row.role}`))
+              const facts = yield* Effect.forEach(threads, thread =>
                 Effect.gen(function* () {
-                  const seen = yield* store.seenOf({ thread, participant: me })
-                  const marks = yield* store.marksOf({ thread, participant: me })
-                  const unseen = yield* store.latestMessages({ thread, after: seen.seq, limit: 20 })
-                  // Done holds until someone else posts after it was marked.
-                  const sinceDone = marks.doneSeq === null ? [] : yield* store.latestMessages({ thread, after: marks.doneSeq, limit: 20 })
-                  const [newest] = yield* store.latestMessages({ thread, after: 0, limit: 1 })
-                  const updatedAt = yield* store.updatedAtOf(thread)
-                  const placement = yield* store.parentPlacementOf(thread)
+                  const seen = places.get(thread) ?? { seq: 0 }
+                  const mark = marks.get(thread) ?? { pinned: false, doneSeq: null, snoozedUntil: null }
+                  // A fork's own rows say nothing of its newest message: it reads the pages it shares, three reads deep.
+                  const messages = shared.value.has(thread)
+                    ? yield* Effect.gen(function* () {
+                        const unseen = yield* store.latestMessages({ thread, after: seen.seq, limit: factsPage })
+                        const sinceDone = mark.doneSeq === null ? [] : yield* store.latestMessages({ thread, after: mark.doneSeq, limit: factsPage })
+                        const [newest] = yield* store.latestMessages({ thread, after: 0, limit: 1 })
+
+                        return {
+                          unseenByOther: unseen.some(message => message.author.id !== me),
+                          sinceDoneByOther: sinceDone.some(message => message.author.id !== me),
+                          empty: newest === undefined,
+                        }
+                      })
+                    : {
+                        unseenByOther: yes.has(`${thread} unseen`),
+                        sinceDoneByOther: yes.has(`${thread} done`),
+                        empty: !yes.has(`${thread} newest`),
+                      }
+                  const placement = placements.get(thread) ?? { parent: null, parentElsewhere: false }
+                  const settledAt = updatedAt.get(thread) ?? null
 
                   return {
                     ...emptyFacts(thread),
                     parent: placement.parent,
                     ...(placement.parentElsewhere ? { parentElsewhere: true as const } : {}),
                     subagents: children.filter(child => child.parent === thread && counted.has(child.thread)).length,
-                    empty: newest === undefined,
-                    unread: seen.seq > 0 && unseen.some(message => message.author.id !== me),
-                    pinned: marks.pinned,
-                    done: marks.doneSeq !== null && !sinceDone.some(message => message.author.id !== me),
-                    snoozedUntil: marks.snoozedUntil !== null && marks.snoozedUntil > now ? marks.snoozedUntil : null,
-                    settled: !marks.pinned && updatedAt !== null && updatedAt <= now - settleMillis,
+                    empty: messages.empty,
+                    unread: seen.seq > 0 && messages.unseenByOther,
+                    pinned: mark.pinned,
+                    done: mark.doneSeq !== null && !messages.sinceDoneByOther,
+                    snoozedUntil: mark.snoozedUntil !== null && mark.snoozedUntil > now ? mark.snoozedUntil : null,
+                    settled: !mark.pinned && settledAt !== null && settledAt <= now - settleMillis,
                   }
                 }).pipe(Effect.orElseSucceed(() => emptyFacts(thread))),
               )
@@ -1151,7 +1235,7 @@ export const makePortableThreadsPlugin = (
         contribute(threadsAtWork).impl({
           name: 'facts',
           strength: 'default',
-          run: () => AtWork.read,
+          run: input => AtWork.read({ includeFailed: input.includeFailed === true }),
         }),
         contribute(threadsMark).impl({
           name: 'sqlite',
@@ -1302,7 +1386,7 @@ export const makePortableThreadsPlugin = (
             Stream.unwrap(
               Effect.gen(function* () {
                 // `''` is the threads without a folder, as `threads.list` reads it.
-                const watched = (thread: Thread) => input.project === undefined || (thread.project ?? '') === input.project
+                const watched = (thread: Thread) => thread.temporary !== true && (input.project === undefined || (thread.project ?? '') === input.project)
                 const eventOf = (change: ThreadChange): ThreadsEvent | undefined => {
                   const cursor = changes.cursorOf(change.revision)
                   if (!watched(change.thread))
@@ -1564,7 +1648,7 @@ export const makePortableThreadsPlugin = (
         contribute(threadsRename).impl({
           name: 'sqlite',
           strength: 'default',
-          run: input => changeThread(at => store.renameThread({ thread: input.thread, title: input.title, at })),
+          run: input => changeThread(at => store.renameThread({ thread: input.thread, title: input.title, at, expectedTitle: input.expectedTitle })),
         }),
         // A plain chat has no folder: its file and shell tools ask the person for one instead of working in the server's
         // own folder. Selected by id, so the threads plugin needs no tools package; every other caller is untouched.
@@ -1791,7 +1875,10 @@ export const makePortableThreadsPlugin = (
               if (input.around !== undefined && start === undefined) return { messages: [], next: null }
               // One extra row says whether another page exists without a COUNT.
               let goesOn: number | undefined
+              // The tracing plugin already measures output.bytes. Accumulate across shared thread stretches.
+              const timing = { messagesSteps: 0, messagesSqlMs: 0, messagesWaitMs: 0 }
               const rows = yield* store.listMessages({
+                timing,
                 thread: input.thread,
                 cursor: start === undefined ? input.cursor : start - 1,
                 order: start === undefined ? (input.order ?? 'asc') : 'asc',
@@ -1810,6 +1897,7 @@ export const makePortableThreadsPlugin = (
               })
 
               const messages = rows.slice(0, limit)
+              yield* Effect.annotateCurrentSpan({ ...timing, messagesRows: messages.length })
               ;(yield* StoredPages)?.(messages)
               const last = messages.at(-1)
               const next = rows.length > limit && last ? last.seq : (goesOn ?? null)
@@ -1861,6 +1949,23 @@ export const makePortableThreadsPlugin = (
               yield* store.requireThread(input.thread)
 
               return { thread: input.thread, ...(yield* store.listTurns(input)) }
+            }),
+        }),
+        // Any part of a word, counted per message and tool call, newest first: one slice at a time, never the whole thread.
+        contribute(messagesFind).impl({
+          name: 'sqlite',
+          strength: 'default',
+          run: input =>
+            Effect.gen(function* () {
+              yield* store.requireThread(input.thread)
+              // An agent reads text redacted: a count over the stored text would confirm a secret piece by piece.
+              if ((yield* CurrentInvocation).participant.kind === 'agent')
+                return yield* new ThreadsStorageFailure({
+                  message: 'messages.find counts over the stored text, which an agent reads redacted',
+                  hint: 'Run messages.find as a person, or use threads.search, whose snippets are redacted for agents.',
+                })
+
+              return yield* MessageFind.run({ store, input })
             }),
         }),
         contribute(messagesWatch).impl({

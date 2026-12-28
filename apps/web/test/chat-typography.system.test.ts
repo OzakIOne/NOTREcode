@@ -48,7 +48,8 @@ describe('web: chat reply typography', () => {
               const top = (node: Element | null | undefined) => node?.getBoundingClientRect().top ?? 0
               const bottom = (node: Element | null | undefined) => node?.getBoundingClientRect().bottom ?? 0
               const code = style('p code')
-              const link = style('a')
+              // An inline path is drawn as an `<a data-path-open>` too, so measure the written link by its address.
+              const link = style('a[href="https://example.com/retry"]')
               return {
                 strong: style('strong')?.fontWeight,
                 aboveHeading: Math.round(top(heading) - bottom(heading?.previousElementSibling)),

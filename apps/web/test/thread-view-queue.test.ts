@@ -13,6 +13,11 @@ import { openThread, SteerAnswer, ThreadViewMessage, type ThreadViewModel, Threa
 
 const argsOf = (command: Command.Command<unknown, unknown> | undefined) => (command === undefined || command._tag === 'Interrupt' ? undefined : command.args)
 
+const nameOf = (command: Command.Command<unknown, unknown>) => (command._tag === 'Interrupt' ? '' : command.name)
+/** The commands a press sends, without the scroll that lands the reader on its message. */
+const sent = (commands: ReadonlyArray<Command.Command<unknown, unknown>>) => commands.map(nameOf).filter(name => name !== 'LandOnNewest')
+const names = (step: { readonly commands: ReadonlyArray<Command.Command<unknown, unknown>> }) => step.commands.map(nameOf)
+
 const argOf = (command: Command.Command<unknown, unknown>, name: string) => {
   const args = argsOf(command)
   return Predicate.hasProperty(args, name) ? args[name] : undefined
@@ -55,7 +60,6 @@ describe('a message queued before its new thread exists', () => {
   }
 
   const createdThread = ThreadViewMessage.CreatedThread({ threadId: 't1', title: 'first', text: 'first', correlationId: '', posted: true })
-  const names = (step: ReturnType<typeof send>) => step.commands.map(command => (command._tag === 'Interrupt' ? '' : command.name))
 
   it('shows at the press, and goes under the same id once the first one has its turn', () => {
     const pressed = starting()
@@ -78,14 +82,26 @@ describe('a message queued before its new thread exists', () => {
     const created = send(third.model, createdThread).model
     const fourth = send({ ...created, draft: 'fourth' }, ThreadViewMessage.Submitted({}))
     const fifth = send({ ...fourth.model, draft: 'fifth' }, ThreadViewMessage.SubmittedNow())
-    assert.deepStrictEqual([...names(third), ...names(fourth), ...names(fifth)], [])
+    // Nothing goes to the server before the thread has its turn. The press that holds a steer for that turn lands on the
+    // message it will carry; a queued message, and one pressed behind a held steer, show above the message box and move nobody.
+    assert.deepStrictEqual(names(third), [], 'a queued message moves nobody')
+    assert.deepStrictEqual(names(fourth), [], 'nor one pressed for the queue behind the first message')
+    assert.deepStrictEqual(names(fifth), ['LandOnNewest'], 'a steer pressed at once lands on the message it will carry')
 
     const running = send(fifth.model, ThreadViewMessage.StartedRun({ runId: 'run-1' }))
+    // The steer goes out with the turn it steers, `now`; the three presses held for the queue go one at a time, in the
+    // order they were made.
     assert.deepStrictEqual(
-      running.commands.map(command => argOf(command, 'text')),
-      ['second @Image1', 'third', 'fourth', 'fifth'],
+      running.commands.map(command => [nameOf(command), argOf(command, 'text')]),
+      [
+        ['SteerTurn', 'fifth'],
+        ['QueueTurn', 'second @Image1'],
+        ['QueueTurn', 'third'],
+        ['QueueTurn', 'fourth'],
+      ],
     )
-    for (const command of running.commands) assert.include(command, { mode: 'queue' }, 'one at a time')
+    for (const command of running.commands.slice(1)) assert.include(command, { mode: 'queue' }, 'one at a time')
+    assert.include(argsOf(running.commands[0]), { mode: 'now' }, 'the steer goes to the turn it waited for')
     assert.strictEqual(new Set(running.commands.map(command => argOf(command, 'id'))).size, 4)
     assert.deepStrictEqual(names(send(running.model, ThreadViewMessage.StartedRun({ runId: 'run-1' }))), [], 'a second answer sends nothing again')
   })
@@ -201,7 +217,13 @@ describe('a message with pictures sent while a turn runs', () => {
     for (const press of [ThreadViewMessage.SubmittedQueue(), ThreadViewMessage.Submitted({}), ThreadViewMessage.SubmittedNow()]) {
       const first = send(typedOnly, press)
       assert.strictEqual(first.model.draft, '', `${press._tag} empties the field before the server answers`)
-      assert.lengthOf(first.commands, 1, `${press._tag} sends once`)
+      assert.lengthOf(sent(first.commands), 1, `${press._tag} sends once`)
+      const landing = first.commands.filter(command => nameOf(command) === 'LandOnNewest')
+      assert.lengthOf(
+        landing,
+        press._tag === 'SubmittedQueue' ? 0 : 1,
+        press._tag === 'SubmittedQueue' ? `${press._tag} is queued, so nothing lands` : `${press._tag} steers, and lands on its message`,
+      )
       const again = send(send(first.model, press).model, press)
       assert.lengthOf(again.commands, 0, `a repeated ${press._tag} sends nothing more`)
       const answered = send(
@@ -310,7 +332,9 @@ describe('a message with pictures sent while a turn runs', () => {
     assert.strictEqual(refused.model.draft, 'what is wrong in @Image1 ')
     assert.deepStrictEqual(refused.model.pending, [picture])
     assert.include(refused.model.error, 'the turn ended')
-    assert.lengthOf(send(refused.model, ThreadViewMessage.Submitted({})).commands, 1, 'and the next press sends again')
+    const again = send(refused.model, ThreadViewMessage.Submitted({}))
+    assert.deepStrictEqual(sent(again.commands), ['SteerTurn'], 'and the next press steers again')
+    assert.deepStrictEqual(again.commands.map(nameOf), ['SteerTurn', 'LandOnNewest'], 'and lands on its message')
   })
 
   // Owner 2026-12-12: editing a queued message brought back "@Image1" as plain words, its picture gone.
@@ -406,7 +430,7 @@ describe('a message with pictures sent while a turn runs', () => {
     assert.deepInclude(argsOf(step.commands[0]), { threadId: 't1' })
     assert.strictEqual(step.model.sendingAll, 'sending', 'every row says it goes in the same update')
     assert.lengthOf(send(step.model, ThreadViewMessage.SubmittedNow()).commands, 0, 'a second press sends nothing twice')
-    assert.lengthOf(send(step.model, ThreadViewMessage.SentAllQueued()).commands, 0, 'nor does the button after the shortcut')
+    assert.lengthOf(send(step.model, ThreadViewMessage.SentAllQueued({})).commands, 0, 'nor does the button after the shortcut')
     assert.lengthOf(send({ ...empty, busy: false, runId: '' }, ThreadViewMessage.SubmittedNow()).commands, 0, 'nothing runs: nothing to steer into')
   })
 
@@ -415,7 +439,7 @@ describe('a message with pictures sent while a turn runs', () => {
     viewer.participant = Option.some('guest:inv:1')
     try {
       const empty: ThreadViewModel = { ...running(), draft: '', pending: [], queueIds: ['q1', 'q2'] }
-      for (const press of [ThreadViewMessage.SubmittedNow(), ThreadViewMessage.SentAllQueued()]) {
+      for (const press of [ThreadViewMessage.SubmittedNow(), ThreadViewMessage.SentAllQueued({})]) {
         const step = send(empty, press)
         assert.include(
           step.commands.map(command => (command._tag === 'Interrupt' ? '' : command.name)),
@@ -440,7 +464,7 @@ describe('a message with pictures sent while a turn runs', () => {
   })
 
   it('the answer to Send all makes the turn read the first message, and says on its row why one stayed', () => {
-    const pressed = send({ ...running(), draft: '', pending: [], queueIds: ['q1', 'q2', 'q3'] }, ThreadViewMessage.SentAllQueued()).model
+    const pressed = send({ ...running(), draft: '', pending: [], queueIds: ['q1', 'q2', 'q3'] }, ThreadViewMessage.SentAllQueued({})).model
     const answered = send(
       pressed,
       ThreadViewMessage.AllQueuedSent({

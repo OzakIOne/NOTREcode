@@ -13,11 +13,13 @@ import {
   ThreadParentRefused,
   ThreadProjectUnavailable,
   ThreadsStorageFailure,
+  ThreadTitleChanged,
   Title,
   messagesList,
   messagesSend,
   messagesWatch,
   threadsCreate,
+  threadsCreateTemporary,
   threadsReplay,
   threadsTurns,
   threadsWatch,
@@ -48,6 +50,7 @@ export {
   ThreadReplay,
   ThreadsEvent,
   ThreadsStorageFailure,
+  ThreadTitleChanged,
   TurnState,
   TurnSummary,
   TurnWork,
@@ -59,6 +62,7 @@ export {
   cutOffPartKind,
   participantKinds,
   threadsCreate,
+  threadsCreateTemporary,
   threadsReplay,
   threadsTurns,
   threadsWatch,
@@ -102,7 +106,7 @@ export class ThreadLinkCycle extends Schema.TaggedError<ThreadLinkCycle>()('Thre
   hint: Schema.String,
 }) {}
 
-const WriteError = Schema.Union([ThreadNotFound, ThreadArchived, ThreadsStorageFailure])
+const WriteError = Schema.Union([ThreadNotFound, ThreadArchived, ThreadsStorageFailure, ThreadTitleChanged])
 
 const ThreadId = Schema.Struct({
   thread: Schema.String.annotate({ description: 'Thread id, as `notre threads list` prints it; omitted reads $NOTRE_THREAD_ID.' }),
@@ -167,8 +171,7 @@ export const threadsList = defineOperation({
   id: 'threads.list',
   kind: 'query',
   exposure: ['default', 'guest'],
-  description:
-    'One page of threads, most recently updated first (ties by id). `next` is the `cursor` of the next page, null on the last. `empty` names the threads on the page nothing was ever sent in.',
+  description: 'Thread page, newest update first, ties by id. Use next as cursor (null at end). empty lists threads on this page with no messages ever sent.',
   input: Schema.Struct({
     project: Schema.optionalKey(Schema.String).annotate({
       description: "Only this project’s threads; `''` for the threads with no project; omit for every project.",
@@ -278,6 +281,48 @@ export const threadsSearch = defineOperation({
     note: Schema.optionalKey(Schema.String),
   }),
   error: Schema.Union([ThreadNotFound, ThreadsStorageFailure]),
+})
+
+/** What `messages.find` searches: the people's messages, the agent's answers, or tool calls and their results. */
+export const MessageFindKind = Schema.Literals(['user', 'agent', 'tools'])
+export type MessageFindKind = typeof MessageFindKind.Type
+
+/** One message or tool call holding matches: `callId` is `''` for the message's own text. */
+export const MessageFindHit = Schema.Struct({
+  id: Schema.String,
+  seq: Seq,
+  callId: Schema.String,
+  count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+})
+export type MessageFindHit = typeof MessageFindHit.Type
+
+export const messagesFind = defineOperation({
+  id: 'messages.find',
+  kind: 'query',
+  exposure: ['ui', 'guest'],
+  description:
+    'Finds any part of a word in one thread’s messages, newest first, with a count per message. One call reads one slice: pass `searchedTo` as `before` to go on; null means all was searched. `toolsHidden`: tool calls were left out, the caller may not approve them. To search words over threads use threads.search.',
+  input: Schema.Struct({
+    thread: Schema.String.annotate({ description: 'Thread id, as `notre threads list` prints it.' }),
+    query: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)).annotate({
+      description: 'Text to find, in any case.',
+    }),
+    kinds: Schema.Array(MessageFindKind).check(Schema.isMinLength(1)).annotate({ description: 'What to search; `tools` is tool calls and results.' }),
+    asRedacted: Schema.optionalKey(Schema.Boolean).annotate({ description: 'Search the words a reader who may not approve tool calls sees.' }),
+    before: Schema.optionalKey(Seq).annotate({ description: 'Only messages older than this seq.' }),
+    after: Schema.optionalKey(Seq).annotate({ description: 'Only messages newer than this seq.' }),
+  }),
+  output: Schema.Struct({
+    /** Newest first; one row per message text (`callId` `''`) and per tool call or result. */
+    found: Schema.Array(MessageFindHit),
+    /** The newest seq of the thread when it was searched; 0 for an empty thread. */
+    newest: Seq,
+    /** The seq from which `before` goes on; null when everything asked was searched. */
+    searchedTo: Schema.NullOr(Seq),
+    /** True when the caller asked for `tools` and may not read them. */
+    toolsHidden: Schema.Boolean,
+  }),
+  error: ReadError,
 })
 
 /** The versioned document `threads.export` writes and `threads.import` accepts. Additive fields never change version 1. */
@@ -514,8 +559,15 @@ export const threadsRename = defineOperation({
   id: 'threads.rename',
   kind: 'mutation',
   exposure: ['default'],
-  description: 'Rename a thread. Runs only when the user asked; renaming again restores the old title.',
-  input: Schema.Struct({ thread: Schema.String, title: Title }),
+  description:
+    'Rename a thread. Runs only when the user asked; renaming again restores the old title. With `expectedTitle`, writes only while the title is still that one, and the thread keeps its place in the list.',
+  input: Schema.Struct({
+    thread: Schema.String,
+    title: Title,
+    expectedTitle: Schema.optionalKey(Title).annotate({
+      description: 'Write only while the thread still carries exactly this title, and keep `updated_at`; else ThreadTitleChanged, nothing written.',
+    }),
+  }),
   output: Thread,
   error: WriteError,
 })
@@ -660,6 +712,7 @@ export const threadsPurged = defineOperation({
 export const threadsPurge = defineOperation({
   id: 'threads.purge',
   kind: 'mutation',
+  asksAs: { does: 'deletes threads for good', onlyWith: ['confirm'] },
   callsOthersById: ['threads.archiveHolds', 'threads.keepForForks'],
   exposure: ['admin'],
   description:
@@ -756,12 +809,14 @@ export const presenceGet = defineOperation({
 
 export const operations = [
   threadsCreate,
+  threadsCreateTemporary,
   threadsGet,
   threadsTitles,
   threadsMany,
   threadsList,
   threadsSearch,
   threadsWatch,
+  messagesFind,
   threadsExport,
   threadsImport,
   threadsAdopt,

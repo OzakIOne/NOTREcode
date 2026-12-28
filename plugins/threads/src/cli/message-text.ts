@@ -13,6 +13,7 @@ import {
   remoteStallPartKind,
 } from '@notrecode/threads/contracts'
 import { DraftCoauthorParts, draftCoauthorsKind } from '@notrecode/drafts/contracts'
+import { compactedSummaryPartKind } from '../compacted-summary-contracts.ts'
 import { type CallerShape, type CliFailure, failure, isoTime } from '@notrecode/cli-plugin'
 import { Effect, Match, Result, Schema } from 'effect'
 
@@ -49,6 +50,8 @@ const partText = (part: MessagePart): string =>
         return people.length === 0 ? '' : `[with ${people.join(', ')}]`
       }
       if (extension.kind === cutOffPartKind) return `[${cutOffLine}]`
+      // A summary of the messages before it, as the timeline's row names it. `--json` carries its sections.
+      if (extension.kind === compactedSummaryPartKind) return '[context compacted]'
       const stall = extension.kind === remoteStallPartKind ? RemoteStalls.decode(extension.data) : undefined
       if (stall !== undefined) return `[${RemoteStalls.describe(stall)}]`
       const change = extension.kind === modelChangePartKind ? ModelChanges.decode(extension.data) : undefined

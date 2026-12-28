@@ -73,11 +73,17 @@ export const commentField = styles.field
 
 /** Focuses the field it is mounted on: the comment being edited takes the keys at once. */
 export const FocusField = Mount.make('AnnotationsFocusField', { args: {} }, (element: Element) =>
-  Effect.sync(() => {
+  Effect.gen(function* () {
     if (element instanceof HTMLTextAreaElement) {
       element.focus()
       element.setSelectionRange(element.value.length, element.value.length)
+    } else if (element instanceof HTMLElement) {
+      yield* Effect.gen(function* () {
+        yield* Effect.promise(() => customElements.whenDefined(element.localName))
+        if (element.isConnected) element.focus()
+      }).pipe(Effect.forkScoped)
     }
+
     return Component.noop
   }),
 )

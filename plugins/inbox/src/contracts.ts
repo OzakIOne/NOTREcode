@@ -396,7 +396,7 @@ export const inboxList = defineOperation({
   kind: 'query',
   exposure: ['default'],
   description:
-    'The calling participant’s inbox, "needs you" items first (approvals, questions and decide asks) then newest: unread rows by default, or every row with `status: "all"`. `view` picks one list instead: a tab (`for-you`: mentions, replies in your discussions and mail addressed to you, `needs-action`: approvals, questions and decide asks waiting on your decision, `agents`: finished and failed runs plus agent and system notices), `needs-you`, `unread`, `snoozed`, `archived`, or `answered` (requests someone already answered, each saying who). Narrow to one thread with `thread`.',
+    'Your inbox, needs-you first (approvals, questions, decide asks), then newest. Unread unless status="all". Instead choose a view: for-you (mentions, replies in your discussions, direct mail), needs-action (approvals, questions and decide asks awaiting you), agents (finished/failed runs, agent/system notices), needs-you, unread, snoozed, archived or answered (requests with who answered). Filter by thread.',
   input: Schema.Struct({ ...filters, limit: Limit, cursor: Schema.optionalKey(Schema.String), group: Schema.optionalKey(Schema.Boolean) }),
   output: Schema.Struct({
     items: Schema.Array(InboxItem),

@@ -1,3 +1,11 @@
+---
+work: plan
+id: prrw7s4f
+workstream: rcjhw814
+short: Bots
+audience: internal
+---
+
 # Chat bots plan
 
 Status: `MUST` (owner round 17, 2026-12-04; was `CANDIDATE` 2026-11-29). Owner bot and server provided 2026-12-05 (`secret:DISCORD_BOT_TOKEN`, #maobot); deployment target notre-live on cachyos. **Resume here:** the mirror slice (below) is built and proven live; next is guest turns from chat (CB2 policy, CB3 budgets) on the same `ChatAdapter`, then Slack. This is the versioned refinement of the teams draft §2c and T27–T30 (CB1–CB4 respectively); do not dispatch both sets of orders. T21–T26 and T31–T33 are not replaced. The [reference decision ledger](../15-inspiration.md#chat-platform-bots-2026-11-29) is the source for adopt/adapt/reject verdicts.
@@ -207,3 +215,7 @@ Candidate for slice 3 (not built): read `GET /guilds/{id}/threads/active` once p
 429s/replayed alarms, an offline owner server reconnects without duplicate turns, revoked credentials cannot route, and
 measured idle spend and delivery latency meet the owner's target. The personal Starboard list was not accessible from
 its public shell without authentication and was not used as evidence.
+
+## Open work from the December 7 list
+
+- [ ] **NOT STARTED** Chat bridge guest turns (CB1–CB4 policy and budgets), links mode slice 2, Slack — chat-bots resume line ^vp8fzy9d

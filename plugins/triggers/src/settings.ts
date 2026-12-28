@@ -5,6 +5,12 @@ const Millis = (maximum: number) => Schema.optionalKey(Schema.Int.check(Schema.i
 export const ThreadAutomationsPlacement = Schema.Literals(['none', 'banner', 'card', 'both'])
 export type ThreadAutomationsPlacement = typeof ThreadAutomationsPlacement.Type
 
+export const PullRequestEvents = Schema.Literals(['auto', 'off'])
+export type PullRequestEvents = typeof PullRequestEvents.Type
+
+/** A pull request is looked at every minute unless event listening is switched on. */
+export const defaultPullRequestEvents: PullRequestEvents = 'off'
+
 /** `plugins.builtin.triggers.config`. Schema-only, so the built-in entry and the webhook mount read it without the plugin. */
 export const TriggersConfig = Schema.Struct({
   /** Trigger hops one outside event may cause (a trigger whose action feeds another trigger) before a fire is refused as a loop. */
@@ -38,6 +44,12 @@ export const TriggersConfig = Schema.Struct({
     description:
       'Where a thread shows its armed automations: `banner` (the folded line above the composer), `card` (the context column), `both` or `none`. Default both.',
     default: 'both',
+  }),
+  /** How a `github.pr` trigger learns of changes: only polling (`off`), or also event listening where possible (`auto`). Default off. */
+  pullRequestEvents: Schema.optionalKey(PullRequestEvents).annotate({
+    description:
+      'How a github.pr trigger learns of changes: off looks on the interval (every minute unless `every` is set); auto also hears GitHub’s events through `gh event listen` where gh 2.105.0 or later and the account allow it, and keeps looking besides (every minute while a wait includes comments, otherwise every 5 minutes). Default off.',
+    default: defaultPullRequestEvents,
   }),
   /** `POST <path><trigger id>` on the server profile delivers to webhook triggers. Default enabled at `/hooks/`. */
   webhooks: Schema.optionalKey(

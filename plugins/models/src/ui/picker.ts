@@ -1,3 +1,5 @@
+import { DefaultLabels } from './default-labels.ts'
+import { EffectiveModelDefaults, resolveModelDefaults } from '@notrecode/runtime-contracts/model-defaults'
 import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html, HtmlCommand } from '@effect/ui/html'
 import { Popover } from '@effect/ui-kit'
@@ -10,6 +12,7 @@ import { classes, inlineError, truncate } from '@notrecode/web-plugin/design'
 import { closeGlyph } from '@notrecode/web-plugin/dialog-chrome'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { HoverIntent, hoverIntent, LeftAt } from '@notrecode/web-plugin/hover-intent'
+import { fleetHostOf } from '@notrecode/web-plugin/fleet-link'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { RevealActiveListRow } from '@notrecode/web-plugin/keyboard-list'
 import { providerIcon } from '@notrecode/web-plugin/provider-icon'
@@ -18,7 +21,15 @@ import { css } from '@notrecode/design/css'
 import { Clock, Effect, Option, Schema, Stream } from 'effect'
 import { ModelInfo, modelsList } from '../contracts.ts'
 import { Efforts, ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
-import { FallbackChains, modelsFallbacksGet, modelsFallbacksSet, modelsRouteGet, modelsRouteSet, PickedRoute } from '../picker-contracts.ts'
+import {
+  FallbackChains,
+  modelsFallbacksGet,
+  modelsFallbacksSet,
+  modelsRouteGet,
+  modelsRouteSet,
+  PickedRoute,
+  PickerPick as Applied,
+} from '../picker-contracts.ts'
 import { loadCatalog, readCatalogCache } from './catalog-cache.ts'
 import { modelShortName } from './model-short-name.ts'
 import { AccountView, emptyCatalog, Picker, type PickerAccount, PickerAgent, PickerCatalog, type PickerRow } from './picker-rows.ts'
@@ -29,6 +40,7 @@ import { AccountView, emptyCatalog, Picker, type PickerAccount, PickerAgent, Pic
  * shows them (`composerSeat.shown`, `''` when unknown).
  */
 const PickerFacts = Schema.Struct({
+  running: Schema.optionalKey(Schema.Struct({ model: Schema.String, provider: Schema.String, effort: Schema.NullOr(Schema.String) })),
   threadId: Schema.String,
   anchor: Schema.String,
   agent: Schema.String,
@@ -62,6 +74,9 @@ export type PickerTarget = typeof PickerTarget.Type
 const shownOn = (anchor: string): ComposerRoute => composerSeat.shown.current()[anchor] ?? noRoute
 
 const sameRoute = (left: ComposerRoute, right: ComposerRoute) =>
+  left.running?.model === right.running?.model &&
+  left.running?.provider === right.running?.provider &&
+  left.running?.effort === right.running?.effort &&
   left.agent === right.agent &&
   left.model === right.model &&
   left.effort === right.effort &&
@@ -72,17 +87,8 @@ const sameRoute = (left: ComposerRoute, right: ComposerRoute) =>
 const SettingsFixTarget = Schema.Struct({ section: Schema.String, title: Schema.String })
 type SettingsFixTarget = typeof SettingsFixTarget.Type
 
-/** What a pick asks the page to show: the thread's agent, model, payer and effort (`picker.applied`). */
-const Applied = Schema.Struct({
-  agent: Schema.String,
-  model: Schema.String,
-  account: Schema.String,
-  accountName: Schema.String,
-  effort: Schema.String,
-})
-type Applied = typeof Applied.Type
-
 export const PickerMessage = UiSchema.TaggedEnum({
+  Defaults: { key: Schema.String, value: EffectiveModelDefaults },
   GotFacts: { facts: PickerFacts },
   /** The chip: the picker opens above the card, or closes. */
   Toggled: {},
@@ -121,6 +127,7 @@ export const PickerMessage = UiSchema.TaggedEnum({
 })
 
 const PickerModel = Schema.Struct({
+  defaults: Schema.optionalKey(Schema.Struct({ key: Schema.String, value: EffectiveModelDefaults })),
   facts: PickerFacts,
   /** Whether the picker is open above the card. */
   open: Schema.Boolean,
@@ -157,13 +164,6 @@ const decodeAccounts = Schema.decodeUnknownEffect(Schema.Array(AccountView))
 const decodeModels = Schema.decodeUnknownEffect(Schema.Array(ModelInfo))
 const decodeEffort = Schema.decodeUnknownOption(ReasoningEffort)
 const decodeRoute = Schema.decodeUnknownOption(PickedRoute)
-
-/** The paired server a `server:<name>/<id>` thread lives on (web-app's fleet threads); `''` for a thread of this server. */
-const hostOf = (threadId: string): string => {
-  if (!threadId.startsWith('server:')) return ''
-  const slash = threadId.indexOf('/')
-  return slash === -1 ? '' : threadId.slice('server:'.length, slash)
-}
 
 /** The thread the slot names, its card, and what the page shows it runs with now; a test mounting it bare gets no thread. */
 export class ReadFacts extends Command.Service<ReadFacts>()('models-picker/ReadFacts', { args: {}, success: PickerMessage }) {
@@ -423,6 +423,79 @@ const styles = {
     composerPaneSends: { minWidth: '32px', width: '32px', flex: 'none', justifyContent: 'center', paddingInline: 0 },
     composerPaneBare: { minWidth: '32px', width: '32px', flex: 'none', justifyContent: 'center', paddingInline: 0 },
   }),
+  // Keep the active model readable beside Send. Keep both the provider mark and the picker arrow.
+  runningChip: css.class({
+    paneCompact: {
+      '&:not([data-part="composer-bar"][data-every-send] *):not([data-part="composer-bar"]:has([data-mode="plan"]) *)': { minWidth: '104px !important' },
+      paddingInline: 0,
+      justifyContent: 'center',
+      '& [data-maker]': { width: '14px', height: '14px' },
+      '& > i:last-child': { width: '12px', height: '12px' },
+    },
+  }),
+  fullSeatChip: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 0.75,
+    minWidth: 0,
+    maxWidth: '100%',
+    height: '32px',
+    paddingInline: 1,
+    borderWidth: 0,
+    borderRadius: 'md',
+    backgroundColor: 'transparent',
+    color: 'fg-muted',
+    font: 'inherit',
+    fontSize: 'sm',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-hover', color: 'fg', '&[aria-expanded="true"]': { backgroundColor: 'bg-active' } },
+    '&[aria-expanded="true"]': { backgroundColor: 'bg-active', color: 'fg' },
+    phone: { height: '44px' },
+  }),
+  fullLabel: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'fg' }),
+  fullAccount: css.class({
+    flex: '0 10 auto',
+    minWidth: 0,
+    maxWidth: '16ch',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    color: 'fg-muted',
+  }),
+  fullEffort: css.class({ flex: 'none', whiteSpace: 'nowrap' }),
+  emptySeatChip: css.class({
+    display: 'inline-flex',
+    alignItems: 'flex-start',
+    gap: 0.75,
+    minWidth: 0,
+    maxWidth: '100%',
+    overflow: 'hidden',
+    minHeight: '32px',
+    paddingInline: 1,
+    paddingBlock: 0.5,
+    borderWidth: 0,
+    borderRadius: 'md',
+    backgroundColor: 'transparent',
+    color: 'fg-muted',
+    font: 'inherit',
+    fontSize: 'sm',
+    textAlign: 'start',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-hover', color: 'fg', '&[aria-expanded="true"]': { backgroundColor: 'bg-active' } },
+    '&[aria-expanded="true"]': { backgroundColor: 'bg-active', color: 'fg' },
+    phone: { minHeight: '44px', maxWidth: '100%', minWidth: '96px !important' },
+    touch: { minWidth: '96px !important' },
+    paneNarrow: { maxWidth: '100%' },
+    paneCompact: { maxWidth: '100%' },
+  }),
+  emptyLabel: css.class({
+    minWidth: 0,
+    color: 'fg',
+    fontSize: 'sm',
+    lineHeight: 'snug',
+    whiteSpace: 'normal',
+    overflowWrap: 'anywhere',
+  }),
   // A phone's row has room for the chip and the controls beside it (about 110 px on a 390-wide page): the name keeps 40
   // of them, so the chip reads a model instead of collapsing to one letter. The chip keeps a 96 px floor (its mark, cut
   // name and chevron) so the row's 44 px touch rule cannot shrink it below what it draws.
@@ -520,7 +593,8 @@ const styles = {
       ':root[data-keyboard] &': {
         bottom: 'auto',
         borderRadius: 0,
-        $raw: { top: 'var(--app-top, 0px)', height: 'var(--app-height, 85dvh)', paddingBottom: '8px' },
+        paddingBottom: 1,
+        $raw: { top: 'var(--app-top, 0px)', height: 'var(--app-height, 85dvh)' },
       },
     },
   }),
@@ -640,6 +714,9 @@ const styles = {
   }),
   name: css.class({ flex: 1, minWidth: 0, fontWeight: 'medium' }),
   // The model's name gives way last: the account tag shrinks first.
+  rowContent: css.class({ display: 'flex', flexDirection: 'column', minWidth: 0, width: '100%', paddingBlock: 0.5 }),
+  rowLine: css.class({ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }),
+  rowDescription: css.class({ fontSize: 'xs', color: 'fg-muted', lineHeight: 'tight' }),
   rowName: css.class({ flex: '1 0 auto', minWidth: 0, maxWidth: '60%', fontWeight: 'medium' }),
   // DSH's row tag: the account it would run on, then what is left. It takes the room the name leaves, so a short model
   // name shows the whole account ("Claude Pro · Personal", council r3) and a long one cuts the tag, never the name.
@@ -949,6 +1026,36 @@ const listed = (model: PickerModel) => {
   return { rows, active: active?.key ?? '', groups }
 }
 
+const watchDefaults = (model: PickerModel) => {
+  const { rows, active } = listed(model)
+  const row = rows.find(item => item.key === active)
+  if (!row || row.listModels) return false
+  const account = payerOf(row, model.facts, model.query)?.id
+  const effort = selectedRow(row, model.facts) ? Option.getOrUndefined(decodeEffort(model.facts.effort)) : undefined
+  const host = fleetHostOf(model.facts.threadId)
+  const input = {
+    model: Picker.runnableId(row),
+    ...(row.agentId ? { provider: row.agentId } : {}),
+    ...(account ? { account } : {}),
+    ...(effort ? { effort } : {}),
+  }
+  return Subscription.make('model-defaults', [host, active, account ?? '', effort ?? ''], () =>
+    Stream.fromEffect(
+      Effect.gen(function* () {
+        const client = yield* KernelClient
+        const value =
+          host === ''
+            ? yield* client.invoke(resolveModelDefaults, input)
+            : yield* client
+                .invokeById('web.serverInvoke', { server: host, operation: resolveModelDefaults.id, input })
+                .pipe(Effect.flatMap(Schema.decodeUnknownEffect(EffectiveModelDefaults)))
+
+        return PickerMessage.Defaults({ key: active, value })
+      }),
+    ).pipe(Stream.catch(() => Stream.empty)),
+  )
+}
+
 /**
  * What an empty list says: still loading, nothing matching the search, or no account that can run a model yet. With
  * nothing to run, the button opens the section a plugin declares fixes it; with no such plugin on, the host command.
@@ -1055,7 +1162,14 @@ export const RanPick = Command.make(
 
 const PickerDef = Html.component({
   name: 'ModelPicker',
-  props: Schema.Struct({ target: Schema.optionalKey(PickerTarget) }),
+  props: Schema.Struct({
+    target: Schema.optionalKey(PickerTarget),
+    emptyLabel: Schema.optionalKey(Schema.NonEmptyString),
+    /** A target editor's chip keeps the whole route in view: model, account and effort, with no shortened seat label. */
+    fullRoute: Schema.optionalKey(Schema.Boolean),
+    /** The picker chooses one setting's value: it hides Use for new threads and fallbacks, which belong to no single field. */
+    setting: Schema.optionalKey(Schema.Boolean),
+  }),
   model: PickerModel,
   message: PickerMessage,
   events: IslandEvents,
@@ -1068,7 +1182,7 @@ type PickerStep<R, L> = Component.Step<PickerModel, typeof PickerMessage.Type, t
  * caret in the search (a touch screen keeps its keyboard down).
  */
 const opened = <R, L>($: PickerStep<R, L>) => {
-  const cached = readCatalogCache(hostOf($.model.facts.threadId))
+  const cached = readCatalogCache(fleetHostOf($.model.facts.threadId))
   const next = $.evolve({
     open: true,
     catalog: cached ?? $.model.catalog,
@@ -1081,7 +1195,7 @@ const opened = <R, L>($: PickerStep<R, L>) => {
     addingFallbackTo: '',
     error: '',
     confirmSpent: '',
-  }).run(LoadCatalog.make({ host: hostOf($.model.facts.threadId), read: false, readModels: $.model.readModels }), LoadDetails.make())
+  }).run(LoadCatalog.make({ host: fleetHostOf($.model.facts.threadId), read: false, readModels: $.model.readModels }), LoadDetails.make())
   return touchScreen() ? next : next.run(HtmlCommand.focus(PickerSearch, () => PickerMessage.Focused()))
 }
 
@@ -1100,7 +1214,7 @@ export const PickerNoDeps = PickerDef.make({
   init: $ => {
     const target = $.props.target
     const facts = target === undefined ? noFacts : { threadId: '', ...target }
-    const cached = readCatalogCache(hostOf(facts.threadId))
+    const cached = readCatalogCache(fleetHostOf(facts.threadId))
     const next = $.set({
       facts,
       open: false,
@@ -1125,6 +1239,7 @@ export const PickerNoDeps = PickerDef.make({
   },
   // A target's picker follows no composer: what the page shows on a card and its requests to a thread's seat are not its own.
   subscriptions: $ => [
+    $.model.open ? watchDefaults($.model) : false,
     $.model.facts.anchor === '' || $.props.target !== undefined
       ? false
       : Subscription.make('shown', [$.model.facts.threadId, $.model.facts.anchor], ([threadId, anchor]) => watchShown({ threadId, anchor })),
@@ -1143,10 +1258,13 @@ export const PickerNoDeps = PickerDef.make({
       : []),
   ],
   update: {
+    Defaults: ($, { key, value }) => $.evolve({ defaults: { key, value } }),
     GotFacts: ($, { facts }) => {
-      const cached = readCatalogCache(hostOf(facts.threadId))
+      const cached = readCatalogCache(fleetHostOf(facts.threadId))
       if (cached !== undefined) return $.evolve({ facts, catalog: cached, loading: false })
-      return hostOf(facts.threadId) === hostOf($.model.facts.threadId) ? $.evolve({ facts }) : $.evolve({ facts, catalog: emptyCatalog, loading: true })
+      return fleetHostOf(facts.threadId) === fleetHostOf($.model.facts.threadId)
+        ? $.evolve({ facts })
+        : $.evolve({ facts, catalog: emptyCatalog, loading: true })
     },
     Toggled: $ => ($.model.open ? closedPicker($) : opened($)),
     Asked: ($, { open }) => {
@@ -1159,7 +1277,7 @@ export const PickerNoDeps = PickerDef.make({
       const active = listed({ ...$.model, catalog }).active
       const revealed = $.model.loading || ($.model.reveal === '' && active !== '') ? next.evolve({ reveal: active }) : next
       // The providers' own lists come second: the picker shows what is known at once, then what the providers answered.
-      return read ? revealed : revealed.run(LoadCatalog.make({ host: hostOf($.model.facts.threadId), read: true, readModels: false }))
+      return read ? revealed : revealed.run(LoadCatalog.make({ host: fleetHostOf($.model.facts.threadId), read: true, readModels: false }))
     },
     // A read that fails leaves the first answer on screen: the providers' kept lists are still a full catalog.
     CatalogFailed: ($, { message, read }) => (read ? $ : $.evolve({ loading: false, catalogError: message })),
@@ -1224,7 +1342,7 @@ export const PickerNoDeps = PickerDef.make({
       if (outcome._tag === 'Nothing') return $
       const thread = $.model.facts.threadId
       if (outcome._tag === 'ReadModels')
-        return $.evolve({ readModels: true, loading: true }).run(LoadCatalog.make({ host: hostOf(thread), read: false, readModels: true }))
+        return $.evolve({ readModels: true, loading: true }).run(LoadCatalog.make({ host: fleetHostOf(thread), read: false, readModels: true }))
       if (thread === '') {
         const shown = $.evolve({ facts: shownFacts($.model.facts, outcome.applied) }).emit(appliedEvent(outcome.applied))
         return outcome.close ? closedPicker(shown) : shown
@@ -1275,17 +1393,33 @@ export const PickerNoDeps = PickerDef.make({
   },
   view: (h, model) => {
     const scope = scopeOf(model.facts.anchor)
-    const label = chipModelLabel(model.facts)
+    const emptyLabel = h.props.emptyLabel
+    const fullRoute = h.props.fullRoute === true
+    const setting = h.props.setting === true
+    const running = model.facts.running
+    const otherModel = running !== undefined && running.model !== model.facts.model && `${running.provider}/${running.model}` !== model.facts.model
+    // The effort is the run's own too: one picked meanwhile is the next turn's, and an unknown one stays unsaid.
+    const runningEffort = running?.effort ?? ''
+    const different = running !== undefined && (otherModel || runningEffort !== model.facts.effort)
+    const chipFacts = {
+      ...model.facts,
+      ...(different ? { effort: runningEffort } : {}),
+      ...(otherModel ? { agent: running.provider, model: running.model, accountName: '' } : {}),
+    }
+    // Auto is named only where the effort is all that changes: beside another model it says nothing.
+    const nextEffort = effortName(model.facts.effort) || (otherModel ? '' : 'Auto')
+    const customEmpty = chipFacts.model === '' && emptyLabel !== undefined
+    const label = customEmpty ? emptyLabel : chipModelLabel(chipFacts)
     // A phone's row leaves the chip about 110 px beside the controls it keeps (`thread-panel-part.ts`: the usage ⓘ folds
     // into ⋯, the start group gives way first), so the name drops to the words that tell two models apart.
-    const drawn = phoneScreen() ? modelShortName(label) : label
-    const effort = model.facts.effort
+    const drawn = !fullRoute && phoneScreen() ? modelShortName(label) : label
+    const effort = chipFacts.effort
     // DSH's model seat beside Send: "model · effort ⌄"; the picker opens above the card, right-aligned, from this chip.
     const chip = h.button
       .attr('id', `model-chip${scope}`)
       .attr('type', 'button')
-      .class(styles.seatChip)
-      .attr('data-tip', [model.facts.accountName, label, effortName(effort)].filter(Boolean).join(' · '))
+      .class(classes(customEmpty ? styles.emptySeatChip : fullRoute ? styles.fullSeatChip : styles.seatChip, otherModel && styles.runningChip))
+      .attr('data-tip', customEmpty ? label : [chipFacts.accountName, label, effortName(effort)].filter(Boolean).join(' · '))
       .attr('aria-expanded', String(model.open))
       .attr('aria-haspopup', 'dialog')
       .attr('aria-controls', 'model-picker')
@@ -1293,12 +1427,29 @@ export const PickerNoDeps = PickerDef.make({
       .ref(SeatChip)
       .children(
         // DSH's chip: the maker's mark before the model's name.
-        providerIcon(h, { agent: model.facts.agent, provider: '', model: model.facts.model }),
-        ...(model.facts.accountName === '' ? [] : [h.span.class(styles.chipAccount).children(model.facts.accountName)]),
-        h.span.class(styles.chipLabel).attr('data-part', 'chip-label').children(drawn),
+        ...(customEmpty ? [] : [providerIcon(h, { agent: chipFacts.agent, provider: '', model: chipFacts.model })]),
+        ...(chipFacts.accountName === ''
+          ? []
+          : [
+              h.span
+                .class(fullRoute ? styles.fullAccount : styles.chipAccount)
+                .attr('data-part', 'chip-account')
+                .children(chipFacts.accountName),
+            ]),
+        h.span
+          .class(customEmpty ? styles.emptyLabel : fullRoute ? styles.fullLabel : styles.chipLabel)
+          .attr('data-part', 'chip-label')
+          .children(drawn),
         // A tight pane swaps in the short name, whole (`paneTight`): the mark and a name, never one letter.
-        h.span.class(styles.chipShort).attr('data-part', 'chip-short').children(modelShortName(label)),
-        ...(effort === '' ? [] : [h.span.class(styles.chipEffort).children(`· ${effortName(effort)}`)]),
+        ...(customEmpty || fullRoute ? [] : [h.span.class(styles.chipShort).attr('data-part', 'chip-short').children(modelShortName(label))]),
+        ...(effort === ''
+          ? []
+          : [
+              h.span
+                .class(fullRoute ? styles.fullEffort : styles.chipEffort)
+                .attr('data-part', 'chip-effort')
+                .children(`· ${effortName(effort)}`),
+            ]),
         h.i.class(classes(iconMasks.chevronDown, styles.chipChevron)).attr('aria-hidden', 'true'),
       )
     if (!model.open) return h.span.class(styles.seat).children(chip)
@@ -1308,6 +1459,19 @@ export const PickerNoDeps = PickerDef.make({
     const rowView = (row: PickerRow) => {
       const isSelected = selectedRow(row, model.facts)
       const payer = payerOf(row, model.facts, model.query)
+      const line = [
+        h.span.class(styles.mark).children(providerIcon(h, { agent: row.agentId, provider: row.provider, model: row.model })),
+        h.span.class(classes(styles.rowName, truncate)).attr('data-part', 'model-name').children(row.label),
+        ...(payer === undefined || row.listModels
+          ? []
+          : [h.span.class(classes(styles.rowAccount, truncate)).attr('data-part', 'row-account').children(payer.name)]),
+        ...(row.listModels ? [] : [h.span.class(styles.quota).attr('data-part', 'row-left').children(rowQuota(row, payer))]),
+        h.span
+          .class(classes(iconMasks.check, styles.mark))
+          .style({ visibility: isSelected ? 'visible' : 'hidden' })
+          .attr('aria-hidden', 'true'),
+      ]
+      const label = payer === undefined ? row.label : `${row.label}, ${payer.name}`
       return h.button
         .key(row.key)
         .attr('id', rowId(row.key))
@@ -1315,27 +1479,32 @@ export const PickerNoDeps = PickerDef.make({
         .attr('role', 'option')
         .attr('tabindex', '-1')
         .attr('aria-selected', String(isSelected))
-        .attr('aria-label', payer === undefined ? row.label : `${row.label}, ${payer.name}`)
+        .attr('aria-label', row.description === undefined ? label : `${label}, ${row.description}`)
         .class(styles.row)
         .attr('data-value', row.key)
         .attr('data-active', String(row.key === active))
         .attr('data-selected', String(isSelected))
-        .attr('data-tip', row.model)
+        .attr('data-tip', row.description === undefined ? row.model : `${row.model} · ${row.description}`)
         .disabled(!row.available)
         .on('click', PickerMessage.Picked({ key: row.key }))
         .on('mouseenter', PickerMessage.Hovered({ key: row.key }))
         .on('mouseleave', payload => PickerMessage.LeftRow({ key: row.key, at: hoverIntent.at(payload) }))
         .children(
-          h.span.class(styles.mark).children(providerIcon(h, { agent: row.agentId, provider: row.provider, model: row.model })),
-          h.span.class(classes(styles.rowName, truncate)).children(row.label),
-          ...(payer === undefined || row.listModels
-            ? []
-            : [h.span.class(classes(styles.rowAccount, truncate)).attr('data-part', 'row-account').children(payer.name)]),
-          ...(row.listModels ? [] : [h.span.class(styles.quota).attr('data-part', 'row-left').children(rowQuota(row, payer))]),
-          h.span
-            .class(classes(iconMasks.check, styles.mark))
-            .style({ visibility: isSelected ? 'visible' : 'hidden' })
-            .attr('aria-hidden', 'true'),
+          ...(row.description === undefined
+            ? line
+            : [
+                h.span
+                  .class(styles.rowContent)
+                  .children(
+                    h.span.class(styles.rowLine).children(line),
+                    h.span
+                      .class(styles.rowLine)
+                      .children(
+                        h.span.class(styles.mark).attr('aria-hidden', 'true'),
+                        h.span.class(classes(styles.rowDescription, truncate)).attr('data-part', 'model-description').children(row.description),
+                      ),
+                  ),
+              ]),
         )
     }
     const shown = rows.find(row => row.key === active)
@@ -1398,20 +1567,24 @@ export const PickerNoDeps = PickerDef.make({
                   ? [h.p.class(styles.inUse).children(h.span.class(iconMasks.check).attr('aria-hidden', 'true'), 'In use')]
                   : []),
               ),
-            usedForNew(shown, model.startRoute)
-              ? h.p
-                  .attr('id', 'picker-start')
-                  .class(classes(styles.startDone, styles.start))
-                  .attr('data-tip', 'Threads with no pick of their own start on it')
-                  .children(h.span.class(iconMasks.check).attr('aria-hidden', 'true'), 'Used for new threads')
-              : h.button
-                  .attr('type', 'button')
-                  .attr('id', 'picker-start')
-                  .class(classes(styles.startButton, styles.start))
-                  .attr('data-tip', 'Threads with no pick of their own start on it')
-                  .disabled(model.savingStart || !shown.available)
-                  .on('click', PickerMessage.PressedUseForNew())
-                  .children(model.savingStart ? 'Saving…' : 'Use for new threads'),
+            ...(setting
+              ? []
+              : [
+                  usedForNew(shown, model.startRoute)
+                    ? h.p
+                        .attr('id', 'picker-start')
+                        .class(classes(styles.startDone, styles.start))
+                        .attr('data-tip', 'Threads with no pick of their own start on it')
+                        .children(h.span.class(iconMasks.check).attr('aria-hidden', 'true'), 'Used for new threads')
+                    : h.button
+                        .attr('type', 'button')
+                        .attr('id', 'picker-start')
+                        .class(classes(styles.startButton, styles.start))
+                        .attr('data-tip', 'Threads with no pick of their own start on it')
+                        .disabled(model.savingStart || !shown.available)
+                        .on('click', PickerMessage.PressedUseForNew())
+                        .children(model.savingStart ? 'Saving…' : 'Use for new threads'),
+                ]),
           ),
         ...(shown.accounts.length === 0
           ? []
@@ -1482,7 +1655,20 @@ export const PickerNoDeps = PickerDef.make({
                   ),
               ),
             ]),
-        ...(native
+        ...(model.defaults?.key === shown.key && (model.defaults.value.effort || model.defaults.value.contextCap)
+          ? [
+              h.div
+                .class(styles.section)
+                .children(
+                  ...DefaultLabels.sourceLines(
+                    model.defaults.value,
+                    shown.provider || shown.agentId,
+                    native ? DefaultLabels.providerName(shown.provider) : shown.group,
+                  ).map(line => h.p.class(styles.headLine).attr('data-part', 'model-defaults').children(line)),
+                ),
+            ]
+          : []),
+        ...(native && !setting
           ? [
               h.div
                 .class(styles.section)
@@ -1522,6 +1708,14 @@ export const PickerNoDeps = PickerDef.make({
     }
     const panes = () => [
       h.div.class(styles.left).children(
+        ...(different && model.facts.model !== ''
+          ? [
+              h.div
+                .class(styles.searchRow)
+                .attr('data-next-model', '')
+                .children(['Next turn', chipModelLabel(model.facts), nextEffort].filter(Boolean).join(' · ')),
+            ]
+          : []),
         h.div.class(styles.searchRow).children(
           h.span.class(styles.searchBox).children(
             h.span.class(classes(iconMasks.search, styles.searchIcon)).attr('aria-hidden', 'true'),

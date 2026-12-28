@@ -6,6 +6,7 @@ import { makePageChannel } from './shell-channel.ts'
  * (a pick kept for this browser's next new thread, the model a thread last answered on).
  */
 export interface ComposerRoute {
+  readonly running?: { readonly model: string; readonly provider: string; readonly effort: string | null }
   readonly agent: string
   readonly model: string
   readonly effort: string
@@ -24,6 +25,9 @@ export interface ComposerSeatRequest {
 }
 
 const sameRoute = (left: ComposerRoute | undefined, right: ComposerRoute | undefined) =>
+  left?.running?.model === right?.running?.model &&
+  left?.running?.provider === right?.running?.provider &&
+  left?.running?.effort === right?.running?.effort &&
   left?.agent === right?.agent &&
   left?.model === right?.model &&
   left?.effort === right?.effort &&

@@ -260,6 +260,7 @@ export const makeMessageArchive = Effect.fn('thread message archive make')(funct
     searchMessages: input => Effect.andThen(thaw(input.thread), store.searchMessages(input)),
     searchEntries: input => Effect.andThen(thaw(input.thread), store.searchEntries(input)),
     messageSizes: input => Effect.andThen(thaw(input.thread), store.messageSizes(input)),
+    findMessages: input => Effect.andThen(thaw(input.thread), store.findMessages(input)),
     // A fork refers only to messages the database holds, and from then on they stay there (`freezable`).
     createFork: input => Effect.andThen(thaw(input.source), store.createFork(input)),
     listTurns: input => Effect.andThen(thaw(input.thread), store.listTurns(input)),

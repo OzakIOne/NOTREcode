@@ -397,7 +397,9 @@ describe('lifecycle', () => {
             // The second attempt's turn waits on this file, so it is still working when the question arrives.
             () => {
               Deferred.doneUnsafe(working, Effect.void)
-              return { toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e "${gate}" ]; do sleep 0.05; done` } }] }
+              return {
+                toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e "${gate}" ] && [ -d "${path.dirname(gate)}" ]; do sleep 0.05; done` } }],
+              }
             },
             { text: ['still working'] },
             { text: ['just a question'] },

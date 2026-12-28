@@ -276,29 +276,9 @@ in the URL. Chrome's all-or-nothing reset is what this avoids.
 
 ## Tests
 
-`pnpm exec vitest run plugins/config` (unit):
+`pnpm exec vitest run plugins/config`
 
-1. Registry: runtime keys with defaults, scopes and JSON Schemas; built-in switches and fields with their file paths; secret settings; annotation defaults and a `live` setting.
-2. Provenance: default, installation (with its file), project, an untrusted project (listed, not loaded, with the `notre trust` note), `NOTRECODE_TRUST_ALL` as the env layer; merge rules: stricter approval with the overruled layer named, concatenated directories, a project's empty plugin config shadowing the installation's, a thread layer.
-3. Writes: validated before writing (range, type: file unchanged), project scope refused for installation keys, unknown key with a suggestion, unset prunes empty objects; the same service over the in-memory store.
-4. Diff grouped by plugin, `diff { plugins }`, search by words and `@modified`.
-5. Export/import round trip: secrets as references (`secrets: ["CLI_TOKEN"]`), the share string decoded, the preview writes nothing and names the missing secret, `apply` without `confirm` refused, apply then re-export equal; per-plugin export, `replace` unsetting only the selected plugin's keys, an unknown plugin with its install hint, a newer `version` and a garbled share string refused; credential redaction; `config.write` dry run, unknown and project-only keys refused.
-6. In a runtime (`local` with `builtins: withConfigBuiltin`): the operations through the kernel, the env layer read from the runtime's provider, a `config.set` that swaps a generation (`live.generation`) and shows the built-in in `runtime.info` without a restart, a `config.changes` subscriber seeing a write, `invokeEncoded('config.diff')`.
-7. Thread scope: a looser thread value wins for that thread only (with its `note`); an agent is refused when it changes `approvals.mode`.
-
-`pnpm exec vitest run plugins/config/test/profiles.test.ts` (user profiles): selection order; the five layers at boot and
-in `config.get` provenance; approvals (a chosen profile loosens, a suggested one only tightens, a project tightens
-either); `NOTRECODE_PROFILE` over the default, a typo failing with the names, a stale default as `missing`; an untrusted
-project's profiles never read; a collaborator's profile not leaking into another's and a same-named home profile layering
-over the project one (accounts only in the home copy); a project profile with accounts refused; `extends` chains and
-cycles; create/use/diff/remove (an agent refused a profile carrying an approval mode); export → import round trip (a
-project import with accounts refused); a `local` boot switching built-ins and skipping an id it does not ship; a safe boot
-ignoring the profile and the project document; `config.resolve` naming `profile` as the source; a profile file edited on
-disk applying through the watcher. Breaking the suggested-approvals rule or the unknown-id tolerance fails the matching
-test. `plugins/config/test/profiles.test.ts` records
-the CLI session and validates a committed profile against the CLI's built-in Schemas.
-
-Also: `plugins/config/test/config.test.ts` (recorded session), `apps/cli/test/config-thread.test.ts` (thread values reach the approvals guard, the agent loop's model and code mode's tool mode, other threads unchanged; code mode enabled live), `plugins/config/test/config-live.system.test.ts` (a real `notre serve` applies `notre config set` from another process; records `config-live.txt`), `plugins/config/test/config.system.test.ts` (desktop and phone, screenshots above).
+`pnpm exec vitest run plugins/config/test/profiles.test.ts`
 
 ## Open
 

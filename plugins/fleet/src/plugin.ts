@@ -14,6 +14,7 @@ import { type Exposure, exposeTools } from '@notrecode/runtime-contracts/exposur
 import { activity, type RunScope, runKind } from '@notrecode/runs/authoring'
 import { runsGet, runsStart } from '@notrecode/runs/contracts'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
+import { StartedKind } from '@notrecode/runtime-contracts/started-kind'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { RuntimeServerAddress } from '@notrecode/runtime-contracts/services'
 import * as NodeCrypto from '@effect/platform-node/NodeCrypto'
@@ -35,6 +36,7 @@ import {
   fleetCandidates,
   fleetHostForget,
   fleetHosts,
+  fleetHostConnect,
   fleetHostSet,
   fleetWatch,
   type FleetExecInput,
@@ -73,6 +75,7 @@ import {
 import { type AppliedEdits, applyEdits } from './apply-edits.ts'
 import { hostAbsence } from './host-absence.ts'
 import { HostAway } from './host-away.ts'
+import { hostConnect } from './host-connect.ts'
 import { HostHours } from './allowed-hours.ts'
 import { type HostRecord, HostRoster } from './host-roster.ts'
 import { workerRunLeftovers } from './leftovers.ts'
@@ -82,7 +85,7 @@ import { reachableUrl } from './reachable-url.ts'
 import { SshUses } from './ssh-use.ts'
 import { commandOutputLimit, runProcess, runTestFile } from './run-process.ts'
 import { runSharded, type ShardStep } from './run-sharded.ts'
-import { emptySnapshot, type Snapshot, SnapshotFailed, SnapshotMemo, takeSnapshot } from './snapshot.ts'
+import { emptySnapshot, type Snapshot, SnapshotFailed, SnapshotMemo, type SnapshotOptions, takeSnapshot } from './snapshot.ts'
 import { workspaceMounts, WorkspacePlacements } from './workspace-operations.ts'
 import { fleetWorkerSource } from './worker-source.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
@@ -247,8 +250,9 @@ const hostOf = (record: HostRecord, worker: WorkerInfo | undefined, join: { read
     weight: record.weight,
     paused,
     pausedUntil: paused ? pausedUntil : null,
-    hours: record.hours === null ? null : { allowed: record.hours, ...HostHours.at(record.hours, now) },
+    hours: record.hours === null ? null : { allowed: record.hours, words: HostHours.words(record.hours), ...HostHours.at(record.hours, now) },
     note: record.note,
+    takesThreads: record.takesThreads,
     absence: worker === undefined ? hostAbsence({ id: record.id, lastSeenAt: record.lastSeenAt, refused: record.refused, ...join }) : null,
     landing: [],
     usedOverSsh: null,
@@ -485,7 +489,12 @@ const fleetExposures: ReadonlyArray<Exposure> = [
     _tag: 'Tool',
     operation: fleetHostSet.id,
     cli: { path: ['fleet', 'host-set'], positional: ['host'] },
-    render: { _tag: 'Text', lines: ['{id}[[ ({name})]] · {status} · ×{weight}[[ · {note}]]'] },
+    render: { _tag: 'Text', lines: ['{id}[[ ({name})]] · {status} · ×{weight}{takesThreads|map:true=,false= · not for threads}[[ · {note}]]'] },
+  },
+  {
+    _tag: 'View',
+    operation: fleetHostConnect.id,
+    reason: 'a person choosing a machine under Runs on is the only way to start NOTREcode on it; no agent tool or command offers it',
   },
   {
     _tag: 'Tool',
@@ -559,6 +568,7 @@ export const fleetOperations = [
   fleetReadHost,
   fleetTunnel,
   fleetHostSet,
+  fleetHostConnect,
   fleetHostForget,
   fleetCandidates,
   testsPlan,
@@ -578,6 +588,7 @@ export const fleetOperationIds: ReadonlyArray<string> = [
   fleetHosts,
   fleetWatch,
   fleetHostSet,
+  fleetHostConnect,
   fleetHostForget,
   fleetCandidates,
   testsPlan,
@@ -638,8 +649,8 @@ export const fleetPlugin = (options: FleetOptions) =>
         if (memos.size > rememberedWorkspaces && oldest !== undefined) memos.delete(oldest)
         return memo
       }
-      const snapshotOf = (root: string) =>
-        takeSnapshot(root, { maxBytes: snapshotCapBytes, maxFileBytes: fileCapBytes, memo: memoOf(root) }).pipe(
+      const snapshotOf = (root: string, transfer?: SnapshotOptions['transfer']) =>
+        takeSnapshot(root, { transfer, maxBytes: snapshotCapBytes, maxFileBytes: fileCapBytes, memo: memoOf(root) }).pipe(
           Effect.provide(services),
           Effect.mapError(error => new PlacementFailed({ message: `${error.path}: ${error.message}`, hint: error.hint })),
           Effect.map(snapshot => {
@@ -648,8 +659,8 @@ export const fleetPlugin = (options: FleetOptions) =>
           }),
         )
       /** A command ships a snapshot only when it names a workspace: the coordinator's cwd may hold the installation. */
-      const commandSnapshot = (input: { readonly workspace?: string | undefined }) =>
-        input.workspace === undefined ? Effect.succeed(emptySnapshot) : snapshotOf(input.workspace)
+      const commandSnapshot = (input: { readonly workspace?: string | undefined }, transfer?: SnapshotOptions['transfer']) =>
+        input.workspace === undefined ? Effect.succeed(emptySnapshot) : snapshotOf(input.workspace, transfer)
       /**
        * The live workers that could take test work: the required tool, a free slot, room on the disk, and the architecture
        * the call requires. A host whose allowed hours end sooner than one command may take is left out: a shard cut there
@@ -850,9 +861,10 @@ export const fleetPlugin = (options: FleetOptions) =>
         const encoded = yield* Effect.orDie(encodeTestsInput(input))
         // A run a thread's agent started belongs to that thread, so its Working row can show the remote test run.
         const thread = (yield* CurrentInvocation).scope.thread
-        const summary = yield* kernel
-          .invoke(runsStart, { kind: testsRunKind, input: encoded, ...(thread === undefined ? {} : { threadId: thread }) })
-          .pipe(Effect.mapError(error => failed(`the durable tests.run could not start: ${error.message}`)))
+        const summary = yield* kernel.invoke(runsStart, { kind: testsRunKind, input: encoded, ...(thread === undefined ? {} : { threadId: thread }) }).pipe(
+          StartedKind.startedBy(testsRun.id),
+          Effect.mapError(error => failed(`the durable tests.run could not start: ${error.message}`)),
+        )
         if (summary.state !== 'completed') return yield* failed(`run ${summary.runId} is ${summary.state}: ${summary.reason ?? 'not finished'}`, summary.runId)
         const detail = yield* kernel.invoke(runsGet, { runId: summary.runId }).pipe(Effect.mapError(error => failed(error.message, summary.runId)))
         return yield* decodeTestsRunOutput(detail.output).pipe(
@@ -955,8 +967,9 @@ export const fleetPlugin = (options: FleetOptions) =>
         const { admission } = decided
         const workerId = admission.workerId
         const placement: CommandPlacement = { chosen: 'remote', reason: decided.reason, summary: decided.summary, workerId }
+        const transfer: NonNullable<SnapshotOptions['transfer']> = new Map()
         return yield* Effect.gen(function* () {
-          const snapshot = yield* commandSnapshot(input)
+          const snapshot = yield* commandSnapshot(input, transfer)
           const request = { workerId, command: input.command, cwd, timeoutMs, admission, arch }
           if (keepFolders && input.fresh !== true && snapshot.root !== '') {
             // The same root on this machine is the same folder there; its path itself stays here.
@@ -969,6 +982,7 @@ export const fleetPlugin = (options: FleetOptions) =>
 
           return { placement, result }
         }).pipe(
+          Effect.ensuring(Effect.sync(() => transfer.clear())),
           // Every terminal path gives the slot back: a settled command, a failed sync, an interrupted call. The ticket the
           // command itself used is already covered by this one, so it is never counted twice.
           Effect.ensuring(coordinator.releaseAdmission(admission.ticket)),
@@ -1176,8 +1190,23 @@ export const fleetPlugin = (options: FleetOptions) =>
           concurrency: 'unbounded',
         },
       ).pipe(
-        Stream.mapEffect(() => hostList),
-        Stream.map(hosts => ({ hosts: hosts.map(({ id, name, connected, status, paused, hours }) => ({ id, name, connected, status, paused, hours })) })),
+        // The step a click is on, read beside the hosts: a start moving to its next step is a change a row draws.
+        Stream.mapEffect(() => Effect.all([hostList, coordinator.startingSteps], { concurrency: 2 })),
+        Stream.map(([hosts, starting]) => ({
+          hosts: hosts.map(({ id, name, connected, status, paused, hours, note, takesThreads, lastSeenAt }) => ({
+            id,
+            name,
+            connected,
+            status,
+            paused,
+            hours,
+            note,
+            takesThreads,
+            // A connected host is seen at every read: only the time it left stays the same between two of them.
+            offlineSince: connected || lastSeenAt === 0 ? null : lastSeenAt,
+            connecting: starting.get(id) ?? null,
+          })),
+        })),
         Stream.changesWith((before, after) => JSON.stringify(before) === JSON.stringify(after)),
       )
 
@@ -1207,6 +1236,8 @@ export const fleetPlugin = (options: FleetOptions) =>
         listWaitMs: options.processListWaitMs ?? 250,
         readTimeoutMs: options.processReadTimeoutMs ?? 30_000,
       })
+
+      const connect = hostConnect(coordinator, hostList)
 
       return [
         whenLoaded(exposeTools({ name: 'fleet-catalog', defaults: true, entries: catalogRows })),
@@ -1301,6 +1332,7 @@ export const fleetPlugin = (options: FleetOptions) =>
                     pauseMinutes: input.pauseMinutes,
                     resume: input.resume,
                     hours: input.hours,
+                    takesThreads: input.takesThreads,
                   },
                   now,
                 ),
@@ -1315,6 +1347,8 @@ export const fleetPlugin = (options: FleetOptions) =>
               )
             }),
         }),
+        contribute(fleetHostConnect).impl({ name: 'coordinator', strength: 'default', run: connect.run }),
+        connect.guard,
         contribute(fleetHostForget).impl({
           name: 'coordinator',
           strength: 'default',
@@ -1337,7 +1371,8 @@ export const fleetPlugin = (options: FleetOptions) =>
                 host.note === '' ? '' : `note “${host.note}”`,
                 host.weight === 1 ? '' : `weight ×${host.weight}`,
                 host.paused ? 'its pause' : '',
-                host.hours === null ? '' : `its hours (${HostHours.words(host.hours.allowed)})`,
+                host.hours === null ? '' : `its hours (${host.hours.words})`,
+                host.takesThreads ? '' : 'its mark “Not for threads”',
                 tokens === 0 ? '' : `${tokens} join token${tokens === 1 ? '' : 's'}`,
               ].filter(Boolean)
               const what = `${label}${kept.length === 0 ? '' : ` with its ${kept.join(', ')}`}`
@@ -1520,6 +1555,7 @@ const buildHosted = Effect.fn('hosted build')(function* (shape: HostedShape) {
         rejoinFile: shape.stateDirectory === undefined ? undefined : path.join(shape.stateDirectory, 'fleet', 'rejoin-tokens.json'),
         hostsFile: shape.stateDirectory === undefined ? undefined : path.join(shape.stateDirectory, 'fleet', 'hosts.json'),
         placedFile: shape.stateDirectory === undefined ? undefined : path.join(shape.stateDirectory, 'fleet', 'placed-processes.json'),
+        notrecodePortsFile: shape.stateDirectory === undefined ? undefined : path.join(shape.stateDirectory, 'fleet', 'notrecode-ports.json'),
         portClaim:
           shape.stateDirectory === undefined || shape.portClaimDirectory === undefined
             ? undefined

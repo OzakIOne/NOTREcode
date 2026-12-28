@@ -26,7 +26,7 @@ describe('web: the sidebar count of running threads', () => {
             names.flatMap(name => [
               {
                 match: `Hold the ${name}`,
-                toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e ${gate(name)} ]; do sleep 0.05; done; echo released` } }],
+                toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e ${gate(name)} ] && [ -d ${gates} ]; do sleep 0.05; done; echo released` } }],
               },
               { match: `Hold the ${name}`, text: [`The ${name} is done.`] },
             ]),

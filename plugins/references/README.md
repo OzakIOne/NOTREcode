@@ -36,7 +36,7 @@ Off by default (`notre plugins enable references`): it migrates a table and adds
 
 ## Tests
 
-`pnpm exec vitest run --project unit plugins/references` (6): kind detection and prompt text (ported upstream tests); directory save → attach (thread from the invocation scope) → only that thread's `instructions.resolve` carries it, across a restart; detach, remove detaches everywhere and leaves the directory; bad source, ref on a directory, missing directory, unknown name, no thread — each with a hint; a real `file://` shallow clone at a branch with `/usr/bin/git`, a failing clone, remove deleting the clone (15 s timeout: it spawns git three times); tool-schema shape. Mutation check: with `instructions: false` (the finalize not contributed) the first test fails.
+`pnpm exec vitest run --project unit plugins/references`
 
 ## Provenance
 

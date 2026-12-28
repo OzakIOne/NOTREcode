@@ -1001,6 +1001,13 @@ export class ClaudeCliPolicy {
     }
   }
 
+  /** Apply a smaller supported budget without raising an existing CLI or session limit. */
+  static capped(protocol: ExternalProtocol, cap: number | undefined): ExternalProtocol {
+    if (protocol.id !== claudeCodeProtocolId || cap === undefined || cap <= claudeAutoCompactBuffer) return protocol
+    const existing = Number(protocol.environment?.['CLAUDE_CODE_AUTO_COMPACT_WINDOW'])
+    return Number.isFinite(existing) && existing <= cap ? protocol : ClaudeCliPolicy.compactingAt(protocol, cap)
+  }
+
   /** `protocol` with its CLI compacting against `window`, and its context reports saying so. */
   static compactingAt(protocol: ExternalProtocol, window: number | 'auto'): ExternalProtocol {
     const bounds = window === 'auto' ? {} : { window, compactAt: window - claudeAutoCompactBuffer }

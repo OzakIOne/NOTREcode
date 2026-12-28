@@ -1,4 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
+import type { Participant } from '@notrecode/kernel/invocation'
 import { runsGet, runsStart, runsWatch } from '@notrecode/runs'
 import { threadsCreate } from '@notrecode/threads/contracts'
 import { Clock, Effect, Option, Queue, Ref, Schedule, Schema, Stream } from 'effect'
@@ -16,6 +17,7 @@ import {
   type SourceEvent,
 } from '../src/index.ts'
 import { triggerExposures } from '../src/exposures.ts'
+import { TriggerIdentity } from '../src/pipeline.ts'
 import { as, boot, type Recorded, scratch, secretValue, status, supervise } from './harness.ts'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 
@@ -445,4 +447,19 @@ describe('triggers', () => {
       assert.deepStrictEqual(yield* Ref.get(calls), [], 'the action never ran on a missing path')
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
+})
+
+const person: Participant = { id: 'alice', kind: 'human' }
+const agent: Participant = { id: 'agent:build', kind: 'agent', onBehalfOf: person }
+
+describe('whom a trigger acts for', () => {
+  it('is who created it, and a record that only holds an id counts as a person’s for the person of this computer alone', () => {
+    const behind = (createdBy: string, creator?: Participant) =>
+      TriggerIdentity.participant({ id: 't', createdBy, ...(creator === undefined ? {} : { creator }) }).onBehalfOf
+
+    assert.deepStrictEqual(behind('alice', person), person)
+    assert.deepStrictEqual(behind('agent:build', agent), agent)
+    assert.deepStrictEqual(behind('local'), { id: 'local', kind: 'human' })
+    for (const id of ['agent:build', 'mcp:cli', 'alice']) assert.deepStrictEqual(behind(id), { id, kind: 'agent' })
+  })
 })

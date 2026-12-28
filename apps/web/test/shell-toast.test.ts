@@ -98,10 +98,10 @@ describe('the page’s toast', () => {
         plain,
         ShellMessage.Toasted({
           message: 'Archived “a”',
-          action: { label: 'Undo', command: 'thread.unarchive', input: { threadId: 'a' } },
+          action: { label: 'Undo', command: 'thread.unarchive', input: { threadIds: ['a'] } },
         }),
       )
-      assert.deepStrictEqual(undoable.toast?.action, { label: 'Undo', command: 'thread.unarchive', input: { threadId: 'a' } })
+      assert.deepStrictEqual(undoable.toast?.action, { label: 'Undo', command: 'thread.unarchive', input: { threadIds: ['a'] } })
       assert.strictEqual(undoable.toast?.id, 2, 'the next raise takes the corner, with its own number')
 
       // An older timer never takes a newer toast away, and a held one keeps its place.
@@ -127,11 +127,11 @@ describe('the page’s toast', () => {
         page.booted,
         ShellMessage.Toasted({
           message: 'Archived “a”',
-          action: { label: 'Undo', command: 'thread.unarchive', input: { threadId: 'a' } },
+          action: { label: 'Undo', command: 'thread.unarchive', input: { threadIds: ['a'] } },
         }),
       )
       const ran = yield* page.step(undoable, ShellMessage.RanToastAction())
-      assert.deepStrictEqual(ran.pageRun, { id: 'page.thread.unarchive', input: { threadId: 'a' } }, 'the declared command, as a palette row runs it')
+      assert.deepStrictEqual(ran.pageRun, { id: 'page.thread.unarchive', input: { threadIds: ['a'] } }, 'the declared command, as a palette row runs it')
       assert.strictEqual(ran.toast, null, 'pressing it takes the toast away')
       // A toast that declared nothing runs nothing: Dismiss is all it offers.
       const plain = yield* page.step(yield* page.step(ran, ShellMessage.Toasted({ message: 'Link copied', action: null })), ShellMessage.RanToastAction())
@@ -151,7 +151,7 @@ describe('a focus move between the toast’s controls', () => {
       const page = yield* harness
       const shown = yield* page.step(
         page.booted,
-        ShellMessage.Toasted({ message: 'Archived “a”', action: { label: 'Undo', command: 'thread.unarchive', input: { threadId: 'a' } } }),
+        ShellMessage.Toasted({ message: 'Archived “a”', action: { label: 'Undo', command: 'thread.unarchive', input: { threadIds: ['a'] } } }),
       )
       // What the two events of one move mean, in the order the browser fires them.
       assert.isUndefined(ShellToast.released({ within: true }), 'the focus stayed inside: nothing was released')

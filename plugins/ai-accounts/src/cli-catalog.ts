@@ -27,6 +27,7 @@ export type CliKind = Exclude<AccountKind, 'api'>
 
 /** What one profile's CLI offers: the exact ids, and how they were learned. */
 export interface CatalogReading {
+  readonly descriptions?: Readonly<Record<string, string>> | undefined
   readonly ids: ReadonlyArray<string>
   /** Each alias among `ids` (`opus`) and the exact id it resolves to today (`claude-opus-5-5`), when the CLI says. */
   readonly aliases?: Readonly<Record<string, string>> | undefined
@@ -71,6 +72,16 @@ interface EffortsExchange {
 /** How many ids one page asks for: bounded so the read stays one short exchange with a large plan. */
 const catalogPageLimit = 50
 
+const descriptionsOf = <A extends { readonly description?: string | null }>(models: ReadonlyArray<A>, id: (model: A) => string) => {
+  const descriptions = Object.fromEntries(
+    models.flatMap(model => {
+      const text = model.description?.trim()
+      return text ? [[id(model), text] as const] : []
+    }),
+  )
+  return Object.keys(descriptions).length === 0 ? {} : { descriptions }
+}
+
 const catalogRequestId = 'notrecode-models'
 
 /**
@@ -84,6 +95,7 @@ const CodexModelList = Schema.Struct({
     data: Schema.Array(
       Schema.Struct({
         id: Schema.String,
+        description: Schema.optionalKey(Schema.NullOr(Schema.String)),
         hidden: Schema.optionalKey(Schema.Boolean),
         supportedReasoningEfforts: Schema.optionalKey(Schema.Array(Schema.Struct({ reasoningEffort: Schema.String }))),
       }),
@@ -103,6 +115,7 @@ const ClaudeInitialize = Schema.Struct({
       models: Schema.Array(
         Schema.Struct({
           value: Schema.String,
+          description: Schema.optionalKey(Schema.NullOr(Schema.String)),
           resolvedModel: Schema.optionalKey(Schema.String),
           supportsEffort: Schema.optionalKey(Schema.Boolean),
           supportedEffortLevels: Schema.optionalKey(Schema.Array(Schema.String)),
@@ -138,6 +151,7 @@ const claudeCatalog: CatalogSource = {
     return Option.some({
       ids,
       aliases,
+      ...descriptionsOf(models, m => m.value),
       efforts: effortsByModel(
         models.flatMap(model => {
           const names = model.supportedEffortLevels ?? (model.supportsEffort === false ? [] : undefined)
@@ -169,6 +183,7 @@ const codexCatalog: CatalogSource = {
       const ids = dedupe(offered.map(model => model.id))
       return Option.some({
         ids,
+        ...descriptionsOf(offered, m => m.id),
         efforts: effortsByModel(offered.map(model => ({ id: model.id, names: model.supportedReasoningEfforts?.map(level => level.reasoningEffort) }))),
         state: ids.length === 0 ? 'unavailable' : 'discovered',
         detail:
@@ -192,6 +207,7 @@ const CodexModelsCache = Schema.Struct({
   fetched_at: Schema.String,
   models: Schema.Array(
     Schema.Struct({
+      description: Schema.optionalKey(Schema.NullOr(Schema.String)),
       slug: Schema.String,
       visibility: Schema.optionalKey(Schema.String),
       supported_reasoning_levels: Schema.optionalKey(Schema.Array(Schema.Struct({ effort: Schema.String }))),
@@ -214,7 +230,16 @@ const codexCachedReading = (text: string): Option.Option<CachedReading> =>
     const ids = dedupe(offered.map(model => model.slug))
     if (Number.isNaN(at) || Array.isReadonlyArrayEmpty(ids)) return Option.none()
     const efforts = effortsByModel(offered.map(model => ({ id: model.slug, names: model.supported_reasoning_levels?.map(level => level.effort) })))
-    return Option.some({ at, reading: { ids, efforts, state: 'discovered', detail: `${ids.length} model(s) Codex last fetched for this login` } })
+    return Option.some({
+      at,
+      reading: {
+        ids,
+        ...descriptionsOf(offered, m => m.slug),
+        efforts,
+        state: 'discovered',
+        detail: `${ids.length} model(s) Codex last fetched for this login`,
+      },
+    })
   })
 
 /**
@@ -230,6 +255,7 @@ const VibeModelCatalogCache = Schema.Record(
       models: Schema.Array(
         Schema.Struct({
           id: Schema.String,
+          description: Schema.optionalKey(Schema.NullOr(Schema.String)),
           capabilities: Schema.optionalKey(Schema.Struct({ completion_chat: Schema.optionalKey(Schema.Boolean) })),
           /** The thinking levels it takes, `none` for off. */
           parameters: Schema.optionalKey(Schema.Struct({ reasoning: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))) })),
@@ -255,6 +281,7 @@ const vibeCachedReading = (text: string): Option.Option<CachedReading> =>
       at: newest.stored_at_timestamp * 1000,
       reading: {
         ids,
+        ...descriptionsOf(offered, m => m.id),
         efforts: effortsByModel(offered.map(model => ({ id: model.id, names: model.parameters?.reasoning ?? undefined }))),
         state: 'discovered',
         detail: `${ids.length} model(s) Vibe last fetched for this login`,
@@ -396,6 +423,7 @@ const CopilotSessionNew = Schema.Struct({
     models: Schema.Struct({
       availableModels: Schema.Array(
         Schema.Struct({
+          description: Schema.optionalKey(Schema.NullOr(Schema.String)),
           modelId: Schema.String,
           _meta: Schema.optionalKey(Schema.Struct({ copilotEnablement: Schema.optionalKey(Schema.String) })),
         }),
@@ -431,6 +459,10 @@ const copilotCatalog: CatalogSource = {
     )
     return Option.some({
       ids,
+      ...descriptionsOf(
+        decoded.value.result.models.availableModels.filter(m => ids.includes(m.modelId)),
+        m => m.modelId,
+      ),
       state: Array.isReadonlyArrayEmpty(ids) ? 'unavailable' : 'discovered',
       detail: Array.isReadonlyArrayEmpty(ids) ? 'the CLI listed no model for this profile' : `${ids.length} model(s) from the CLI's own catalog`,
     })

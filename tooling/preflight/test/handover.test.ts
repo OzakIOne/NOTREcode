@@ -75,9 +75,29 @@ describe('what counts against a line', () => {
   })
 
   it('has no verdict from a step whose output names nothing: never a pass', () => {
-    for (const line of [outcome('tree', 137, ''), outcome('tree', 0, ''), outcome('tree', 0, JSON.stringify({ rulesRun: 0, reds: [] }))])
+    for (const line of [outcome('tree', 2, ''), outcome('tree', 0, ''), outcome('tree', 0, JSON.stringify({ rulesRun: 0, reds: [] }))])
       assert.strictEqual(Handover.report([Handover.judge({ step: 'tree', line, root })]).code, 2)
-    assert.strictEqual(Handover.report([Handover.judge({ step: 'typecheck', line: outcome('typecheck', 137, 'Killed'), root })]).code, 2)
+    assert.strictEqual(Handover.report([Handover.judge({ step: 'typecheck', line: outcome('typecheck', 124, 'late'), root })]).code, 2)
+  })
+
+  it('is red for a step that crashed, never compared by the half it printed', () => {
+    const half = typeError('plugins/a/src/old.ts', 40)
+    for (const code of [134, 137, 139]) {
+      const judged = Handover.judge({ step: 'typecheck', line: outcome('typecheck', code, half), main: outcome('typecheck', 2, half), root })
+      const said = Handover.report([judged], 'fleet-a')
+      assert.strictEqual(said.code, 1)
+      assert.deepStrictEqual(said.lines, [
+        `red: typecheck crashed on fleet-a (exit ${String(code)}), not checked: run it again on another host`,
+        'handover: 1 step crashed, not checked: run it again on another host',
+      ])
+    }
+  })
+
+  it('does not compare with a main whose step crashed', () => {
+    const line = outcome('typecheck', 2, typeError('a.ts', 1))
+    const judged = Handover.judge({ step: 'typecheck', line, main: outcome('typecheck', 139, typeError('a.ts', 1)), root })
+    assert.lengthOf(judged.own, 1)
+    assert.isDefined(judged.uncompared)
   })
 })
 

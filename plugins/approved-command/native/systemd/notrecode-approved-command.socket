@@ -1,0 +1,11 @@
+[Unit]
+Description=NOTREcode approved-command helper socket
+
+[Socket]
+ListenStream=/run/notrecode-approved-command.sock
+SocketMode=0600
+SocketUser=@USER@
+Accept=no
+
+[Install]
+WantedBy=sockets.target

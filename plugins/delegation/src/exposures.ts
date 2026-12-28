@@ -4,6 +4,12 @@ import type { Exposure } from '@notrecode/runtime-contracts/exposure'
 export const entries: ReadonlyArray<Exposure> = [
   {
     _tag: 'Tool',
+    operation: 'agent.timeLimit',
+    render: { _tag: 'Text', lines: ['{childThreadId}\ttime limit: {endsAt|time|default:none}'] },
+  },
+
+  {
+    _tag: 'Tool',
     operation: 'delegation.activity',
     render: {
       _tag: 'Table',

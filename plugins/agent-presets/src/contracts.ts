@@ -177,6 +177,7 @@ export const agentPresetsShow = defineOperation({
 export const agentPresetsCreate = defineOperation({
   id: 'agentPresets.create',
   kind: 'mutation',
+  asksAs: 'adds an agent preset',
   description:
     'Writes a new agent preset file (home by default, or the project). Run only when the user asked. Fails when the id already exists in that place, or when the preset names no model.',
   input: Schema.Struct({ preset: AgentPreset, where: Schema.optionalKey(WriteTarget) }),
@@ -187,6 +188,7 @@ export const agentPresetsCreate = defineOperation({
 export const agentPresetsUpdate = defineOperation({
   id: 'agentPresets.update',
   kind: 'mutation',
+  asksAs: 'changes an agent preset',
   description:
     'Changes fields of an agent preset. A home or project preset is rewritten in place; a config or built-in one is copied to the home with the change, shadowing it. Refused when the preset would end with no model. Run only when the user asked.',
   input: Schema.Struct({
@@ -209,6 +211,7 @@ export const agentPresetsUpdate = defineOperation({
 export const agentPresetsRemove = defineOperation({
   id: 'agentPresets.remove',
   kind: 'mutation',
+  asksAs: { does: 'removes an agent preset', onlyWith: ['confirm'] },
   description:
     'Deletes the home or project copy of an agent preset, so a lower layer with the same id shows again (the built-in it shadowed, or nothing). It never deletes a config or built-in preset. Run only when the user asked; without `confirm: true` it returns the preview of what it would delete and changes nothing.',
   input: Schema.Struct({ id: PresetId, confirm: Schema.optionalKey(Schema.Literal(true)) }),
@@ -219,6 +222,7 @@ export const agentPresetsRemove = defineOperation({
 export const agentPresetsDisable = defineOperation({
   id: 'agentPresets.disable',
   kind: 'mutation',
+  asksAs: { does: 'hides an agent preset', onlyWith: ['confirm'] },
   description:
     'Hides an agent preset from every choice (the pickers, `set`, and `resolve`) without deleting it; it stays listed as disabled so it can be enabled again. Built-in presets can only be hidden this way. The ids live in the `agentPresets.disabled` setting, so they export with the config. Run only when the user asked; without `confirm: true` it returns the preview and changes nothing.',
   input: Schema.Struct({ id: PresetId, confirm: Schema.optionalKey(Schema.Literal(true)) }),
@@ -229,6 +233,7 @@ export const agentPresetsDisable = defineOperation({
 export const agentPresetsEnable = defineOperation({
   id: 'agentPresets.enable',
   kind: 'mutation',
+  asksAs: 'shows an agent preset again',
   description: 'Shows an agent preset a previous `agentPresets.disable` hid, so it is a choice again. Run only when the user asked.',
   input: Schema.Struct({ id: PresetId }),
   output: AgentPresetVisibility,

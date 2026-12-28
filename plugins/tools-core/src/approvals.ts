@@ -1,5 +1,5 @@
 import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
-import { CurrentInvocation, type Invocation, type ParticipantKind } from '@notrecode/kernel/invocation'
+import { CurrentInvocation, type Invocation, type Participant, type ParticipantKind } from '@notrecode/kernel/invocation'
 import { invoke, Kernel } from '@notrecode/kernel/kernel-service'
 import type { AnyOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -16,11 +16,14 @@ import {
   approvalsGetMode,
   approvalsSetMode,
   fileMutations,
+  GuardedCall,
   shellRun,
   isFullAccess,
+  LoadsCode,
   processCommandIds,
   shellMutations,
 } from './contracts.ts'
+import { OwnAddress, StandingCall, StartedRun, ThreadOfRun, UndeclaredTools } from './unasked.ts'
 
 /** Where a thread's own mode is kept. `null` clears it, so the thread inherits again. */
 export interface ThreadModes {
@@ -64,12 +67,12 @@ export interface ApprovalsOptions {
   readonly exempt?: ReadonlyArray<ParticipantKind>
   /**
    * Operation ids `auto-edit` lets run. Defaults to the tools-core file mutations. A tool that declares `changesFiles` is
-   * always one of them; name here another plugin's edit tool that does not.
+   * always one of them, and one that declares `asksAs` never is; name here another plugin's edit tool that declares neither.
    */
   readonly edits?: ReadonlyArray<string>
   /**
    * Operation ids only `full-access` (alias `full-auto`) lets run. Defaults to shell.run, shell.kill and the processes
-   * plugin's start, stop and restart (ids that are not loaded guard nothing).
+   * plugin's start, stop, restart and input (ids that are not loaded guard nothing). A tool that declares `asksAs` is always one.
    */
   readonly commands?: ReadonlyArray<string>
   /**
@@ -140,18 +143,37 @@ interface SaidCall {
 
 const decodeCall = Schema.decodeUnknownOption(CallDescription)
 const CallFields = Schema.Record(Schema.String, Schema.Unknown)
-const decodeFields = Schema.decodeUnknownOption(CallFields)
 
 /** A call of a tool that declares `changesFiles`: the place it writes, as `path`, and the plain values it was given. */
 const declaredCall = (operationId: string, placeField: string, fields: typeof CallFields.Type): SaidCall => {
   const { [placeField]: place, ...others } = fields
-  const said = Object.entries(others).flatMap(([name, value]) =>
-    typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? [`${name}: ${preview(String(value))}`] : [],
-  )
-  const given = said.length > 0 ? ` (${said.join(', ')})` : ''
+  const given = givenValues(others)
   if (typeof place !== 'string') return { call: {}, described: `${operationId} writes files in the workspace${given}` }
 
   return { call: { path: place }, described: `${operationId} writes files in ${preview(place)}${given}` }
+}
+
+const ownWork: ReadonlySet<ParticipantKind> = new Set(['human', 'service', 'webhook', 'worker'])
+/**
+ * Whether an agent makes a call, itself or through a trigger it set up. A server's own job (a service) is not one, and
+ * neither is a trigger a person made: nobody is there to answer for them. An automation that does not say whom it acts
+ * for counts as an agent's. A plugin's inner call runs as its service, because the
+ * action the agent called is what asked.
+ */
+const isAgentMade = ({ kind, onBehalfOf }: Participant): boolean =>
+  kind === 'automation' ? onBehalfOf === undefined || isAgentMade(onBehalfOf) : !ownWork.has(kind)
+
+const decodeCommand = Schema.decodeUnknownOption(Schema.Struct({ command: Schema.String }))
+/** A command a call carries inside one of its fields: whoever is asked reads what would run. */
+const commandIn = (name: string, value: (typeof CallFields.Type)[string]): ReadonlyArray<string> =>
+  Option.toArray(Option.map(decodeCommand(value), ({ command }) => `${name}: ${preview(command)}`))
+
+/** The plain values a call was given, as the end of its sentence. */
+const givenValues = (fields: typeof CallFields.Type): string => {
+  const said = Object.entries(fields).flatMap(([name, value]) =>
+    typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? [`${name}: ${preview(String(value))}`] : commandIn(name, value),
+  )
+  return said.length > 0 ? ` (${said.join(', ')})` : ''
 }
 
 /** A patch line that names a file: one it adds, updates, deletes or moves to. */
@@ -191,7 +213,12 @@ const riskCriteria =
 const riskAdvice = (described: string) =>
   Effect.gen(function* () {
     const kernel = yield* Kernel
-    const answer = yield* DecisionAdvice.ask(kernel, { question: riskQuestion, criteria: riskCriteria, evidence: riskEvidence(described) }).pipe(
+    const answer = yield* DecisionAdvice.ask(kernel, {
+      caller: 'approvals/risk',
+      question: riskQuestion,
+      criteria: riskCriteria,
+      evidence: riskEvidence(described),
+    }).pipe(
       // A judge that never answers must not hold an approval shut: the timer releases the park with no advice.
       Effect.timeoutOption('20 seconds'),
       Effect.catchCause(cause => Effect.logDebug('the approval risk advice abstained', cause).pipe(Effect.as(Option.none<unknown>()))),
@@ -220,7 +247,22 @@ export const approvalsPlugin = (options: ApprovalsOptions = {}) =>
       const edits = new Set(options.edits ?? fileMutations.map(operation => operation.id))
       const commands = new Set(options.commands ?? [...shellMutations.map(operation => operation.id), ...processCommandIds])
 
+      const isChangingTool = UndeclaredTools.reader()
+      const startedRun = StartedRun.reader()
+
       const changesFiles = (operation: AnyOperation) => edits.has(operation.id) || operation.changesFiles !== undefined
+
+      /** What a guarded call says to the person; none for one that writes no file this time. */
+      const saidCall = (operation: AnyOperation, call: CallDescription, fields: typeof CallFields.Type): SaidCall | undefined => {
+        const place = GuardedCall.placeField(operation, fields)
+        const does = GuardedCall.asksAs(operation, fields)
+        if (does !== undefined && !operation.id.startsWith('processes.')) return { call, described: `${operation.id} ${does}${givenValues(fields)}` }
+        if (place !== undefined) return declaredCall(operation.id, place, fields)
+        const listed = does !== undefined || edits.has(operation.id) || commands.has(operation.id)
+        if (!listed && UndeclaredTools.possible(operation)) return { call, described: `${operation.id} changes something${givenValues(fields)}` }
+
+        return listed ? { call, described: describeCall(operation.id, call) } : undefined
+      }
 
       const installation = { mode: options.defaultMode ?? 'ask', source: 'default' } as const
 
@@ -286,10 +328,13 @@ export const approvalsPlugin = (options: ApprovalsOptions = {}) =>
           return ApprovalModes.stricter(base.mode, above) === base.mode ? base : ({ mode: above, source: 'parent' } as const)
         })
 
-      const verdictFor = (operation: AnyOperation, { call, described }: SaidCall, invocation: Invocation) =>
+      const verdictFor = (operation: AnyOperation, { call, described, loads }: SaidCall & { readonly loads: boolean }, invocation: Invocation) =>
         Effect.gen(function* () {
           if (exempt.has(invocation.participant.kind)) return Verdict.allow
           const operationId = operation.id
+          const asksAnyone = changesFiles(operation) || commands.has(operationId)
+          if (!asksAnyone && !isAgentMade(invocation.participant)) return Verdict.allow
+          if (!asksAnyone && UndeclaredTools.possible(operation) && !(yield* isChangingTool(operationId))) return Verdict.allow
           const onlyReads = yield* OnlyReads.refusal({
             threadId: invocation.scope.thread,
             operationId,
@@ -299,9 +344,11 @@ export const approvalsPlugin = (options: ApprovalsOptions = {}) =>
           })
           if (onlyReads !== undefined) return Verdict.deny(onlyReads)
           const mode = (yield* modeOf(invocation.scope)).mode
-          const allowed = isFullAccess(mode) || (mode === 'auto-edit' && changesFiles(operation) && !editsSettings(call))
+          const allowed = isFullAccess(mode) || (mode === 'auto-edit' && operation.asksAs === undefined && changesFiles(operation) && !editsSettings(call))
           const reason = `${described} (approval mode ${mode})`
           if (allowed) {
+            // The review never judges what could take its own place.
+            if (options.riskAdvice === 'gate' && loads) return Verdict.ask(`${reason} · it changes which code runs while the call review is on`)
             // The gate can only add a park: `pass`, an abstain, a missing judge or a timeout leave the mode's allow.
             if (options.riskAdvice !== 'gate') return Verdict.allow
             const advice = yield* riskAdvice(described)
@@ -314,25 +361,40 @@ export const approvalsPlugin = (options: ApprovalsOptions = {}) =>
         })
 
       const guard = contributeEach({
-        select: operation => changesFiles(operation) || commands.has(operation.id),
+        select: operation =>
+          operation.asksAs !== undefined ||
+          changesFiles(operation) ||
+          commands.has(operation.id) ||
+          StartedRun.names(operation) ||
+          UndeclaredTools.possible(operation),
         build: operation => ({
           phase: 'admit',
           name: `mode:${operation.id}`,
           guard: input =>
             Effect.gen(function* () {
               const invocation = yield* Effect.service(CurrentInvocation)
-              // Each guarded operation's input is decoded once here, so the sentence reads typed fields.
-              const known = Option.getOrElse(decodeCall(input), () => ({}))
-              const said =
-                operation.changesFiles === undefined
-                  ? { call: known, described: describeCall(operation.id, known) }
-                  : declaredCall(
-                      operation.id,
-                      operation.changesFiles,
-                      Option.getOrElse(decodeFields(input), () => ({})),
-                    )
+              const fields = yield* StandingCall.filled(
+                operation,
+                yield* ThreadOfRun.added(
+                  operation,
+                  Option.getOrElse(GuardedCall.fields(input), () => ({})),
+                ),
+              )
+              if (StartedRun.names(operation)) {
+                const does = isAgentMade(invocation.participant) ? yield* startedRun(operation, fields) : undefined
+                if (does === undefined) return Verdict.allow
 
-              return yield* verdictFor(operation, said, invocation)
+                return yield* verdictFor(operation, { call: {}, described: `${operation.id} ${does}${givenValues(fields)}`, loads: false }, invocation)
+              }
+              const said = saidCall(
+                operation,
+                Option.getOrElse(decodeCall(input), () => ({})),
+                fields,
+              )
+
+              if (said === undefined || (yield* OwnAddress.namedBy(operation, fields))) return Verdict.allow
+
+              return yield* verdictFor(operation, { ...said, loads: LoadsCode.does(operation.id, fields) }, invocation)
             }),
         }),
       })

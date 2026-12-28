@@ -65,6 +65,7 @@
       "./account-names",
       "./default-agents",
       "./maintained-models",
+      "./panel-contracts",
       "./plan-guard",
       "./version-contract"
     ],

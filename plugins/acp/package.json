@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./builtin": "./src/builtin.ts",
     ".": "./src/index.ts",
     "./schema": "./src/schema.ts",
     "./cli/acp": "./src/cli/acp.ts"

@@ -132,28 +132,7 @@ who gets an alert for an installation or project budget; a scoped budget always 
 
 ## Tests
 
-`pnpm exec vitest run plugins/budgets` (scripted models at a fake price of 1 µ$ per token):
-
-1. A model call whose estimate would exceed is refused before the provider runs (no usage recorded, the script's next
-   answer is still there); one alert at 81 % even though spend stayed in the alert range for another call; an override
-   lets exactly one call through.
-2. A run pauses at its next step once its thread budget is spent (notification with the paused run and the recovery
-   commands); `budgets.set` with a higher limit resumes it and the turn completes.
-3. A refused call fails its run with the budget reason; an override retries it and the turn completes.
-4. A delegated child's calls count against the coordinator's run tree; the trigger-started wake counts against its trigger.
-5. A trigger over its budget is `skipped` with the reason; its action never runs.
-6. A `quotaPercent` budget reads windows ai-accounts observed and refuses once the plan window passes its limit.
-   A `quotaShare` budget counts the share spent since `from` across a reset and keeps it over a restart; a `windows: 2`
-   rule stops holding at its 2nd reset.
-7. Definitions: incoherent combinations refused with the fix; UTC calendar windows; only a person changes budgets; a
-   stored budget shadows a config one; config budgets are not removable.
-8. Alert recipients: an installation budget crossed by a token participant (`me`) files the row in both `me`'s and the
-   installation owner's (`local`) inbox, one row when they are the same person, only the caller with `alertRecipients:
-   'caller'`, and only its own participant for a participant-scoped budget. The pilot for the neutral notification contract (`test/notification.test.ts`) proves the events reach a capture
-   receiver with no inbox loaded, one per recipient, and that a second crossing in the same window publishes nothing new.
-
-Also `plugins/budgets/test/budgets-cli.test.ts` (recorded session) and `apps/web/test/budgets.system.test.ts` (desktop and phone
-screenshots: `budgets-{desktop,phone}-{01-header,02-settings}.png`).
+`pnpm exec vitest run plugins/budgets`
 
 ## Open
 

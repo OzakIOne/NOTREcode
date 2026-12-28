@@ -120,7 +120,7 @@ describe('a palette result’s actions', () => {
           yield* press(page, 'ControlOrMeta+Period')
           yield* wait(page, '#palette-object')
           // The kind's curated actions, each read as its verb, the one that takes the thread away last.
-          assert.deepStrictEqual(yield* optionLabels(page), ['Fork', 'Rename', 'Export', 'Set project', 'Diff', 'Pin to the top', 'Archive'])
+          assert.deepStrictEqual(yield* optionLabels(page), ['Fork', 'Rename', 'Generate title', 'Export', 'Set project', 'Diff', 'Pin to the top', 'Archive'])
           assert.isTrue((yield* optionKeys(page)).every(key => key.startsWith('object:threads.') || key === 'row-action:palette.pin'))
           // Its footer says what its two keys do: Enter runs the action under the highlight, Escape goes back.
           const pageFooter = yield* footerText(page)
@@ -173,7 +173,7 @@ describe('a palette result’s actions', () => {
           yield* wait(dark, `[data-value="scope:threads.threads:${threadId}"]`)
           yield* press(dark, 'ControlOrMeta+Period')
           yield* wait(dark, '#palette-object')
-          assert.deepStrictEqual(yield* optionLabels(dark), ['Fork', 'Rename', 'Export', 'Set project', 'Diff', 'Pin to the top', 'Archive'])
+          assert.deepStrictEqual(yield* optionLabels(dark), ['Fork', 'Rename', 'Generate title', 'Export', 'Set project', 'Diff', 'Pin to the top', 'Archive'])
           yield* paths.shoot(dark, 'palette-actions/desktop-dark-01-actions.png')
           yield* Effect.promise(() => dark.close())
 

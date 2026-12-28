@@ -1,5 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
-import { withInvocation } from '@notrecode/kernel/invocation'
+import { contribute } from '@notrecode/kernel/contribution'
+import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { WorkspaceRootMissing, workspaceRoot } from '@notrecode/tools-core/contracts'
 import { Cause, Effect, Exit, Fiber, FileSystem, Path, Schema } from 'effect'
 import {
@@ -37,12 +38,12 @@ import { runsCancel, runsStart } from '@notrecode/runs/contracts'
 
 const heldTurnKind = 'fixture.held-turn'
 
-/** A turn parked on an approval: live, so its thread's workspace is still in use. */
+/** A turn parked on an approval: live, so its thread's workspace is still in use. Thread `guest` works in the folder of `t1`. */
 const heldTurn = definePlugin({
   id: 'fixture-held-turn',
   version: '1.0.0',
-  setup: Effect.succeed(
-    runKind({
+  setup: Effect.succeed([
+    ...runKind({
       kind: heldTurnKind,
       description: 'Parks on an approval until cancelled.',
       input: Schema.Struct({}),
@@ -50,7 +51,14 @@ const heldTurn = definePlugin({
       startOperation: null,
       run: () => Effect.as(awaitApproval('hold the workspace'), {}),
     }),
-  ),
+    contribute(workspaceRoot).around({
+      name: 'fixture-guest-folder',
+      wrap: next => input =>
+        Effect.flatMap(CurrentInvocation, invocation =>
+          invocation.scope.thread === 'guest' ? next(input).pipe(withInvocation({ ...invocation, scope: { ...invocation.scope, thread: 't1' } })) : next(input),
+        ),
+    }),
+  ]),
 })
 
 /** `main` ignores `.tmp/`, where an agent keeps its notes. */
@@ -98,6 +106,27 @@ describe.concurrent('jj thread workspaces', () => {
         const workspace = yield* kernel.invoke(workspacesCreate, { thread: 'cut', project: root })
         assert.strictEqual(workspace.path, target)
         assert.lengthOf(yield* kernel.invoke(workspacesList, { project: root }), 1)
+      }).pipe(Effect.provide(services)),
+    30_000,
+  )
+
+  it.live(
+    'a workspace that starts on another revision than its base shows what lies between as its change',
+    () =>
+      Effect.gen(function* () {
+        const { root, jj } = yield* initRepo
+        const fs = yield* FileSystem.FileSystem
+        const base = (yield* jj.text(['log', '--no-graph', '-r', 'main', '-T', 'commit_id'], { cwd: root })).trim()
+        yield* jj.text(['new', 'main', '-m', 'feat: landed'], { cwd: root })
+        yield* fs.writeFileString(`${root}/landed.txt`, 'landed\n')
+        yield* jj.text(['status'], { cwd: root })
+        const head = (yield* jj.text(['log', '--no-graph', '-r', '@', '-T', 'commit_id'], { cwd: root })).trim()
+        const kernel = yield* workspaceKernel()
+
+        const workspace = yield* kernel.invoke(workspacesCreate, { thread: 'on-head', project: root, base, head })
+        assert.isTrue(yield* fs.exists(`${workspace.path}/landed.txt`))
+        const { patch } = yield* kernel.invoke(workspacesDiff, { thread: 'on-head' })
+        assert.include(patch, 'landed.txt')
       }).pipe(Effect.provide(services)),
     30_000,
   )
@@ -854,7 +883,7 @@ describe.concurrent('jj thread workspaces', () => {
   )
 
   it.live(
-    "remove refuses while the thread's run is live or another jj workspace's @ builds on it; force removes anyway",
+    "remove refuses while the thread's run is live, another thread's run works in its folder or another jj workspace's @ builds on it; force removes anyway",
     () =>
       Effect.gen(function* () {
         const { root, jj } = yield* initRepo
@@ -867,6 +896,13 @@ describe.concurrent('jj thread workspaces', () => {
         if (live._tag === 'WorkspaceInUse') assert.deepStrictEqual(live.holders, [`run ${turn.runId} (waitingApproval)`])
         assert.isTrue(yield* FileSystem.FileSystem.pipe(Effect.flatMap(fs => fs.exists(workspace.path))))
         yield* kernel.invoke(runsCancel, { runId: turn.runId })
+
+        const visit = yield* kernel.invoke(runsStart, { kind: heldTurnKind, input: {}, threadId: 'guest' })
+        const visited = yield* Effect.flip(kernel.invoke(workspacesRemove, { thread: 't1', confirm: true }))
+        assert.strictEqual(visited._tag, 'WorkspaceInUse')
+        if (visited._tag === 'WorkspaceInUse')
+          assert.deepStrictEqual(visited.holders, [`run ${visit.runId} (waitingApproval) of thread guest, which works in this folder`])
+        yield* kernel.invoke(runsCancel, { runId: visit.runId })
 
         const other = `${workspace.path}-other`
         yield* jj.text(['workspace', 'add', other, '--name', 'other', '-r', '@'], { cwd: workspace.path })

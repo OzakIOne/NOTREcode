@@ -1,14 +1,20 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
+import { contribute } from '@notrecode/kernel/contribution'
 import { withInvocation } from '@notrecode/kernel/invocation'
+import { makeKernel } from '@notrecode/kernel/kernel'
 import { Kernel } from '@notrecode/kernel/kernel-service'
+import { definePlugin } from '@notrecode/kernel/plugin'
 import type { ModelRequest } from '@notrecode/models/contracts'
 import { runsGet, runsWatch } from '@notrecode/runs'
+import { runsKinds, runsList, type RunSummary } from '@notrecode/runs/contracts'
+import { agentTurnPerson } from '@notrecode/runtime-contracts/turn-admission'
 import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { Deferred, Effect, Option, Schema, type Scope, Stream } from 'effect'
 import { threadsShare } from '../../members/src/contracts.ts'
 import { agentRun, agentSteer, questionsAnswer, questionsAsk, questionsList } from '../src/index.ts'
 import { agentQueueAdd, agentQueueList, agentQueueSend, agentQueueSendAll } from '../src/queue-contracts.ts'
+import { turnPerson } from '../src/own-turn.ts'
 import { TurnMessages } from '../src/turn-messages.ts'
 import { fixtureTools, scratch, session } from './harness.ts'
 
@@ -178,6 +184,109 @@ describe("a guest's message during a turn of someone with more rights", () => {
       assert.strictEqual(steered.delivered, 'next-step')
       yield* startsItsOwn(turn, false)
       assert.include(turn.prompts[0] ?? '', 'from the owner')
+    }),
+  )
+})
+
+describe('the person a thread’s turn runs for', () => {
+  const personOf = (threadId: string) =>
+    Effect.gen(function* () {
+      const kernel = yield* Kernel
+      const answer = yield* kernel.invoke(agentTurnPerson, { threadId }).pipe(guest)
+
+      return answer._tag === 'Person' ? answer.person.id : answer._tag
+    })
+
+  live('is the one who started it, while it runs and after it', 'guest', turn =>
+    Effect.gen(function* () {
+      assert.strictEqual(yield* personOf(turn.threadId), 'guest:inv_t:1')
+      yield* turn.finish(1)
+      assert.strictEqual(yield* personOf(turn.threadId), 'guest:inv_t:1')
+    }),
+  )
+
+  live('changes with the turn that answers the next person', 'owner', turn =>
+    Effect.gen(function* () {
+      const kernel = yield* Kernel
+      const before = yield* personOf(turn.threadId)
+      yield* kernel.invoke(agentQueueAdd, { threadId: turn.threadId, text: words }).pipe(guest)
+      assert.strictEqual(yield* personOf(turn.threadId), before, 'a message that waits changes nothing')
+      assert.notStrictEqual(before, 'guest:inv_t:1')
+      yield* turn.finish(2)
+      assert.strictEqual(yield* personOf(turn.threadId), 'guest:inv_t:1')
+    }),
+  )
+
+  live('is nobody on a thread that never had a turn', 'owner', turn =>
+    Effect.gen(function* () {
+      const kernel = yield* Kernel
+      const fresh = yield* kernel.invoke(threadsCreate, { title: 'fresh' })
+      assert.strictEqual(yield* personOf(fresh.id), 'NoTurn')
+      yield* turn.finish(1)
+    }),
+  )
+
+  /** Whom a thread with these runs, newest first, serves; each run names its person. */
+  const servedBy = (runs: ReadonlyArray<readonly [runId: string, state: RunSummary['state'], person: string]>) =>
+    Effect.gen(function* () {
+      const summary = (runId: string, state: RunSummary['state']): RunSummary => ({
+        runId,
+        kind: 'agent',
+        threadId: 'thr_a',
+        state,
+        reason: null,
+        pendingApproval: null,
+        pendingWait: null,
+        createdAt: 1,
+        updatedAt: 1,
+      })
+      const kernel = yield* makeKernel([
+        definePlugin({
+          id: 'fixture-runs',
+          version: '1.0.0',
+          operations: [runsKinds, runsList, runsGet],
+          setup: Effect.succeed([
+            contribute(runsKinds).impl({
+              name: 'fixture',
+              run: () => Effect.succeed([{ kind: 'agent', description: 'A turn.', startOperation: agentRun.id }]),
+            }),
+            contribute(runsList).impl({
+              name: 'fixture',
+              run: ({ limit }) => Effect.succeed(runs.slice(0, limit).map(([runId, state]) => summary(runId, state))),
+            }),
+            contribute(runsGet).impl({
+              name: 'fixture',
+              run: ({ runId }) =>
+                Effect.succeed({
+                  ...summary(runId, 'completed'),
+                  input: { user: { id: runs.find(([id]) => id === runId)?.[2] ?? '', kind: 'human' } },
+                  output: null,
+                  pin: { identity: 'fixture', plugins: [] },
+                  redrives: 0,
+                  activities: [],
+                }),
+            }),
+          ]),
+        }),
+      ])
+      const answer = yield* turnPerson({ threadId: 'thr_a' }).pipe(Effect.provideService(Kernel, kernel))
+
+      return answer._tag === 'Person' ? answer.person.id : answer._tag
+    }).pipe(Effect.scoped)
+
+  it.effect('is read from the wakes of a session when no turn is among the thread’s last runs', () =>
+    Effect.gen(function* () {
+      const wakes = Array.from({ length: 25 }, (_, at) => [`wake-session-${at}`, 'completed', 'lee'] as const)
+      assert.strictEqual(yield* servedBy([...wakes, ['turn', 'completed', 'lee']]), 'lee')
+      assert.strictEqual(yield* servedBy([wakes[0]!, ['turn', 'completed', 'kim']]), 'kim', 'a turn among them comes first')
+      assert.strictEqual(
+        yield* servedBy([
+          ['next', 'queued', 'kim'],
+          ['turn', 'running', 'lee'],
+        ]),
+        'lee',
+        'a turn that waits makes no call',
+      )
     }),
   )
 })

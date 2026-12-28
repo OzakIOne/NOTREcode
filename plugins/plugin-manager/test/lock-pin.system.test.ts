@@ -93,7 +93,7 @@ describe('plugin lock pins the commit and the bytes (T19)', () => {
   )
 
   it.live(
-    'does not load a plugin whose content differs from its lock integrity, and sync repairs it',
+    'does not load a plugin whose content differs from its lock integrity, and sync offers the locked copy without replacing it',
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
@@ -123,10 +123,13 @@ describe('plugin lock pins the commit and the bytes (T19)', () => {
           home,
           use: Effect.gen(function* () {
             const synced = yield* invoke(kernel => kernel.invoke(pluginsSync, {}))
-            assert.deepStrictEqual(synced, [{ id: 'greeter', integrity: lock.integrity, fetched: true }])
+            const offer = synced[0]?.kept?.[0]
+            assert.isDefined(offer)
+            assert.include(yield* fs.readFileString(entryFile), '// tampered')
+            assert.strictEqual(yield* fs.readFileString(path.join(offer.file, lock.entry)), yield* fs.readFileString(path.join(source, lock.entry)))
           }),
         })
-        yield* session({ home, use: Effect.map(greet, answer => assert.strictEqual(answer, 'hello ada')) })
+        yield* session({ home, use: Effect.map(Effect.flip(greet), error => assert.include(String(error), 'greet.say')) })
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     60_000,
   )

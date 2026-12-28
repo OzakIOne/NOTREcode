@@ -33,7 +33,12 @@ export const registryVersions = Stream.callback<number>(queue =>
 const decodeEvent = Schema.decodeUnknownOption(IslandEvents)
 
 /** One lazy child per item and input: the component loads once, and its input is its own. */
-const children = new Map<string, ReturnType<typeof childOf>>()
+type Child = ReturnType<typeof childOf>
+// A mounted slot owns its lazy component. The registry must not retain every message excerpt ever drawn.
+const children = new Map<string, WeakRef<Child>>()
+const released = new FinalizationRegistry<string>(key => {
+  if (children.get(key)?.deref() === undefined) children.delete(key)
+})
 
 const childOf = (slot: string, id: string, params: Readonly<Record<string, string>>) =>
   pagePart(
@@ -49,10 +54,11 @@ const childOf = (slot: string, id: string, params: Readonly<Record<string, strin
 /** The child `slotItems` draws for `id` in `slot` with `params`: the same one every draw, so a scene can name it (`childEmit`). */
 export const slotItemChild = (slot: string, id: string, params: Readonly<Record<string, string>>) => {
   const key = `${slot}\u0000${id}\u0000${JSON.stringify(params)}`
-  const known = children.get(key)
+  const known = children.get(key)?.deref()
   if (known !== undefined) return known
   const made = childOf(slot, id, params)
-  children.set(key, made)
+  children.set(key, new WeakRef(made))
+  released.register(made, key)
   return made
 }
 

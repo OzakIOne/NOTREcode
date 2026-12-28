@@ -38,7 +38,7 @@ const calledSkills = (call: ToolCall): ReadonlyArray<string> => {
   return [...JSON.stringify(call.input).matchAll(skillFile)].flatMap(match => (match[1] === undefined ? [] : [match[1]]))
 }
 
-const loadsOf = (message: Message, get: (input: { readonly name: string }) => Effect.Effect<SkillDetail, unknown>) => {
+const loadsOf = (message: Message, get: (input: { readonly name: string; readonly thread: string }) => Effect.Effect<SkillDetail, unknown>) => {
   if (message.author.kind !== 'human') {
     const names = message.parts.flatMap(part => (part._tag === 'ToolCall' ? calledSkills(part) : []))
     return Effect.succeed([...new Set(names)].map((name): SkillLoad => ({ name, by: 'agent' })))
@@ -46,12 +46,12 @@ const loadsOf = (message: Message, get: (input: { readonly name: string }) => Ef
   const named = [...new Set(message.parts.flatMap(part => (part._tag === 'Text' ? invokedSkills(part.text) : [])))]
   // A person's `/word` is a skill only when one by that name is installed.
   return Effect.map(
-    Effect.forEach(named, name => Effect.option(get({ name }))),
+    Effect.forEach(named, name => Effect.option(get({ name, thread: message.thread }))),
     found => found.flatMap((skill): ReadonlyArray<SkillLoad> => (Option.isNone(skill) ? [] : [{ name: skill.value.name, by: 'human' }])),
   )
 }
 
-export const recordSkillLoads = (get: (input: { readonly name: string }) => Effect.Effect<SkillDetail, unknown>) => [
+export const recordSkillLoads = (get: (input: { readonly name: string; readonly thread: string }) => Effect.Effect<SkillDetail, unknown>) => [
   contribute(skillsLoaded).impl({
     name: 'span',
     run: input => Effect.annotateCurrentSpan({ 'usage.subject': input.name, 'usage.caller': input.by }),

@@ -204,7 +204,7 @@ export const processesStart = defineOperation({
       description: 'Shell command line, run with `/bin/sh -c` in `cwd`.',
     }),
     cwd: Schema.optionalKey(Schema.String).annotate({
-      description: "Working directory. Defaults to the calling thread's workspace root.",
+      description: 'Working directory. Defaults to the workspace root of `thread`, else of the calling thread.',
     }),
     env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)).annotate({
       description: "Extra environment. The supervisor's environment is inherited underneath.",
@@ -236,6 +236,7 @@ export const processesStart = defineOperation({
 export const processesInput = defineOperation({
   id: 'processes.input',
   kind: 'mutation',
+  asksAs: 'types into a process',
   exposure: ['admin'],
   description: `Types into a process started with \`terminal\`: \`data\` is what the keyboard sends, escape sequences and control characters included (\`\\r\` is Enter, \`\\u0003\` is Ctrl+C). ${mutates}`,
   input: Schema.Struct({
@@ -415,6 +416,7 @@ export const processesRestart = defineOperation({
 export const processesShutdown = defineOperation({
   id: 'processes.shutdown',
   kind: 'mutation',
+  asksAs: 'stops every process',
   exposure: ['admin'],
   description: `Stops every process and the supervisor itself, and answers once that supervisor is gone. Requires \`confirm: true\`: running dev servers and watchers stop. The next \`processes.start\` starts a fresh supervisor. ${mutates}`,
   input: Schema.Struct({

@@ -132,7 +132,22 @@ const download = {
   },
 }
 
-const opened = [list(root), mentions, readText('retry.ts', text), threadDiff, download]
+const editors = {
+  operation: 'host.editors',
+  reply: {
+    ok: true as const,
+    output: {
+      preferred: 'zed',
+      editors: [
+        { id: 'vscode', label: 'VS Code' },
+        { id: 'zed', label: 'Zed' },
+        { id: 'file-manager', label: 'Finder' },
+      ],
+    },
+  },
+}
+
+const opened = [editors, list(root), mentions, readText('retry.ts', text), threadDiff, download]
 
 /** The workspace's README: headings, a list, a table, a fenced block and links, as a person's project writes one. */
 const readme = [

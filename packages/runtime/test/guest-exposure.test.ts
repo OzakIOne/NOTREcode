@@ -19,6 +19,8 @@ const guest = [
   'threads.watch',
   'threads.access',
   'messages.list',
+  // The find bar of the invited thread: it answers only places and counts in a thread the guest may already read.
+  'messages.find',
   'messages.watch',
   'messages.send',
   'presence.list',

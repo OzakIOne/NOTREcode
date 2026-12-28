@@ -475,6 +475,14 @@ if (mode === 'codex' && argv.includes('app-server')) {
   const passParked = () => {
     const fs = process.getBuiltinModule('fs')
     write({ type: 'system', subtype: 'init', session_id: session, model: 'claude-sonnet-4-5' })
+    // The calls the program wrote in one go, when the test names some: `[{ id, name, input }]` in `rows`.
+    const rows = `${parkedDirectory}/rows`
+    if (fs.existsSync(rows))
+      write({
+        type: 'assistant',
+        session_id: session,
+        message: { content: JSON.parse(fs.readFileSync(rows, 'utf8')).map(row => ({ type: 'tool_use', ...row })) },
+      })
     let asked = 0
     let told
     const look = () => {

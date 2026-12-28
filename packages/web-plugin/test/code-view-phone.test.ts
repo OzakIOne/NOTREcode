@@ -138,6 +138,11 @@ describe('the code view’s phone density', () => {
         /\.cm-phoneDensity \.cm-deletedChunk \.cm-deletedText[^}]*background:\s*color-mix\(in srgb,\s*var\(--notre-color-danger\) 40%,\s*transparent\)/u,
         'the deleted words are stronger than their line',
       )
+      assert.match(
+        sheet,
+        /\.cm-phoneDiff \.cm-changedLine::before[^{]*\{[^}]*text-indent:\s*0/u,
+        'the line’s hanging indent does not push its + or − out of view',
+      )
     } finally {
       diff.handle.destroy()
       diff.parent.remove()

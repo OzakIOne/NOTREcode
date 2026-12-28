@@ -1,5 +1,5 @@
 import { contribute } from '@notrecode/kernel/contribution'
-import { CallerGrant, callerRootedAtOwner, CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
+import { Participants, CallerGrant, callerRootedAtOwner, CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { invoke, Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -514,7 +514,9 @@ export const emailPlugin = (options: EmailOptions) =>
               const kernel = yield* Kernel
               const key = `${addressKeyOf(who)}.${parts.join('.')}`
               const write =
-                input.address === null ? kernel.invokeEncoded('config.unset', { key }) : kernel.invokeEncoded('config.set', { key, value: input.address })
+                input.address === null
+                  ? Participants.asPartOf('inbox')(kernel.invokeEncoded('config.unset', { key }))
+                  : Participants.asPartOf('inbox')(kernel.invokeEncoded('config.set', { key, value: input.address }))
               yield* write.pipe(
                 Effect.provideService(CallerGrant, undefined),
                 Effect.catchCause(cause =>

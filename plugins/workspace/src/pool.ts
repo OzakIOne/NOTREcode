@@ -17,8 +17,13 @@ interface Failure {
   readonly message: string
 }
 
-/** What the pool asks of its host. Each answer that fails stops the pool, never the thread that waits for a workspace. */
-export interface PoolDeps {
+type Prepare<R> = (folder: Pick<PooledFolder, 'name' | 'project' | 'path'>) => Effect.Effect<void, Failure, R>
+
+/**
+ * What the pool asks of its host; `R` is what making a folder ahead needs on top. Each answer that fails stops the pool,
+ * never the thread that waits for a workspace.
+ */
+export interface PoolDeps<R = never> {
   readonly jj: Jj
   readonly fs: FileSystem.FileSystem
   readonly path: Path.Path
@@ -30,17 +35,17 @@ export interface PoolDeps {
   readonly base: (project: string) => Effect.Effect<string, Failure>
   /** The folder that holds the project's workspaces. */
   readonly directory: (project: string) => string
-  /** The project's own setup, in a folder made ahead (`thread` null) and again when a thread gets it. */
-  readonly prepare: (folder: Pick<PooledFolder, 'name' | 'project' | 'path' | 'thread'>) => Effect.Effect<void, Failure>
+  /** The project's own setup in a folder made ahead. The thread that gets the folder brings its own to `take`. */
+  readonly prepare: Prepare<R>
   readonly freeBytes: (path: string) => Effect.Effect<number, Failure>
   /** Whether a landing check runs on this machine. */
-  readonly isLanding: Effect.Effect<boolean, Failure>
+  readonly isLanding: Effect.Effect<boolean, Failure, R>
   /** Whether a thread's workspace record names this folder. */
   readonly isThreadFolder: (path: string) => Effect.Effect<boolean, Failure>
 }
 
 /** What a refill did, and why it stopped short of the size: too little free space, or a landing check. */
-interface Refilled {
+export interface Refilled {
   readonly made: number
   readonly removed: number
   readonly held: 'space' | 'landing' | null
@@ -51,9 +56,9 @@ interface Refilled {
  * `ready` there, and only the folders it names are ever removed. What cannot be judged stays on disk and leaves the
  * record, so `leftovers.list` shows it to a person.
  */
-export const makePool = Effect.fn('workspace pool make')(function* (deps: PoolDeps) {
+export const makePool = <R = never>(deps: PoolDeps<R>) => {
   const { jj, fs, path, spawner, store } = deps
-  const oneRefill = yield* Semaphore.make(1)
+  const oneRefill = Semaphore.makeUnsafe(1)
 
   /** Untouched: an empty change right on `commit`. This read records the folder's files first. */
   const isClean = (folder: string, commit: string) =>
@@ -126,10 +131,10 @@ export const makePool = Effect.fn('workspace pool make')(function* (deps: PoolDe
           Effect.gen(function* () {
             yield* fs.makeDirectory(directory, { recursive: true })
             yield* checkout({ jj, spawner, project, directory: folder.path, name, revision: input.base })
-            yield* deps.prepare({ ...folder, thread: null })
+            yield* deps.prepare(folder)
             if (!(yield* isClean(folder.path, input.base)))
               return yield* Effect.fail({
-                message: `The new workspace is not clean after its setup, so it cannot wait for a thread. Make the setup commands of ${project} write only ignored files.`,
+                message: `The new workspace is not clean after its setup, so it cannot wait for a thread. Make the setup commands and copied files of ${project} touch only ignored files.`,
               })
           }),
         ).pipe(Effect.onExit(exit => (Exit.isSuccess(exit) ? Effect.void : erase(folder).pipe(Effect.ignore))))
@@ -173,7 +178,7 @@ export const makePool = Effect.fn('workspace pool make')(function* (deps: PoolDe
      * a workspace as if there were no pool. The caller forgets the record (`settled`) once the thread's own one exists.
      */
     take: Effect.fn('workspace pool take')(
-      function* (input: { readonly project: string; readonly thread: string; readonly revision: string }) {
+      function* (input: { readonly project: string; readonly thread: string; readonly revision: string; readonly prepare: Prepare<never> }) {
         if ((yield* deps.size(input.project)) === 0) return Option.none<PooledFolder>()
         const taken = yield* store.take({ project: input.project, thread: input.thread, at: yield* Clock.currentTimeMillis })
         if (Option.isNone(taken)) return taken
@@ -181,7 +186,7 @@ export const makePool = Effect.fn('workspace pool make')(function* (deps: PoolDe
         const handOver = Effect.gen(function* () {
           if (!(yield* isClean(folder.path, folder.commit))) return false
           yield* jj.text(['new', input.revision], { cwd: folder.path })
-          yield* deps.prepare(folder)
+          yield* input.prepare(folder)
           return yield* isClean(folder.path, input.revision)
         })
         const usable = yield* handOver.pipe(
@@ -212,4 +217,4 @@ export const makePool = Effect.fn('workspace pool make')(function* (deps: PoolDe
     /** The thread's own record names the folder now. */
     settled: (name: string) => store.forget(name),
   }
-})
+}

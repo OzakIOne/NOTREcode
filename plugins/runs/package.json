@@ -16,6 +16,7 @@
     "./run-control": "./src/run-control.ts",
     "./scope": "./src/run-scope.ts",
     "./slot-place": "./src/slot-place.ts",
+    "./turn-user": "./src/turn-user.ts",
     "./cli/runs": "./src/cli/runs.ts",
     "./ui-metadata": "./src/ui-metadata.ts",
     "./ui/elsewhere": "./src/ui/elsewhere.ts",
@@ -62,6 +63,7 @@
       "./run-states",
       "./scope",
       "./slot-place",
+      "./turn-user",
       "./web/run-control-part",
       "./web/slot-wait-component"
     ],

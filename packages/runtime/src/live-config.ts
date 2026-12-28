@@ -129,14 +129,18 @@ const holdReads = (options: { readonly store: ConfigStoreShape; readonly threadI
   )
 }
 
-/** `root` with `value` at `path`, everything else kept; `null` takes the key out. */
+/**
+ * `root` with `value` at `path`, everything else kept; `null` takes the key out, and a parent it leaves empty with it: an
+ * empty `approvals` is no setting, and `config.set` would refuse every later write to that thread because of it.
+ */
 const setAt = (root: JsonObject, path: ReadonlyArray<string>, value: Schema.Json): JsonObject => {
   const [head, ...rest] = path
   if (head === undefined) return root
   const { [head]: current, ...others } = root
-  if (rest.length > 0) return { ...others, [head]: setAt(isRecord(current) ? current : {}, rest, value) }
+  if (rest.length === 0) return value === null ? others : { ...others, [head]: value }
+  const next = setAt(isRecord(current) ? current : {}, rest, value)
 
-  return value === null ? others : { ...others, [head]: value }
+  return Object.keys(next).length === 0 ? others : { ...others, [head]: next }
 }
 
 /**

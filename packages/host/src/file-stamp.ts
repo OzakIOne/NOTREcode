@@ -11,6 +11,7 @@ import { Context, Effect, Layer, Option } from 'effect'
 export interface FileChangeStamp {
   /** What the entry itself is: a link is never followed. */
   readonly kind: 'File' | 'Directory' | 'SymbolicLink' | 'Other'
+  readonly executable?: boolean
   readonly dev: bigint
   readonly ino: bigint
   readonly size: bigint
@@ -42,6 +43,7 @@ const kindOf = (info: { isFile: () => boolean; isDirectory: () => boolean; isSym
 
 const stampOf = (info: BigIntStats): FileChangeStamp => ({
   kind: kindOf(info),
+  executable: (info.mode & 0o111n) !== 0n,
   dev: info.dev,
   ino: info.ino,
   size: info.size,

@@ -43,6 +43,10 @@ describe('an approval binds to the request it was asked for', () => {
     assert.notStrictEqual(approvalDigest({ ...shown, tool: 'fs.delete' }), base)
     assert.notStrictEqual(approvalDigest({ ...shown, input: { command: 'rm -rf /' } }), base)
     assert.notStrictEqual(approvalDigest({ ...shown, cwd: '/' }), base)
+    const alike = [{ input: { command: 'rm -rf dist' } }]
+    assert.notStrictEqual(approvalDigest({ ...shown, alike }), base, 'the other calls the answer decides are part of the request')
+    assert.notStrictEqual(approvalDigest({ ...shown, alike }), approvalDigest({ ...shown, alike: [{ input: { command: 'rm -rf /' } }] }))
+    assert.strictEqual(approvalDigest({ ...shown, alike: [] }), base)
     assert.strictEqual(approvalDigest({ tool: 't', input: { a: 1, b: 2 }, cwd: null }), approvalDigest({ tool: 't', input: { b: 2, a: 1 }, cwd: null }))
   })
 

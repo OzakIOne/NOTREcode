@@ -11,7 +11,7 @@ import { type Message, MessagePart, messagesList, messagesSend, messagesWatch, t
 import { Deferred, Effect, Fiber, Option, Ref, Result, Schedule, Schema, type Scope, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { agentInterrupt, agentRun, agentSteer } from '../src/index.ts'
-import { deliveryUncertain } from '../src/contracts.ts'
+import { deliveryUncertain } from '../src/delivery-uncertain.ts'
 import { DraftDocuments } from '@notrecode/drafts/document'
 import { draftsOpen } from '@notrecode/drafts/contracts'
 import { agentQueueAdd, agentQueueFind, agentQueueList, agentQueueMove, agentQueueRemove, agentQueueSend, agentQueueTransfer } from '../src/queue-contracts.ts'

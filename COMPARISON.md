@@ -773,3 +773,58 @@ Extractors disagree with the curated baseline here; re-check and update `catalog
 
 - **Checkpoint and rewind files + conversation** / jj-musubi: extractors now see jj-musubi for this feature: Snapshot limits and cleanup (docs/guides/snapshots.md); Undo across machines (docs/guides/working-across-machines.md); After musubi create --fresh or musubi join --fresh, jj undo (CHANGELOG.md)
 - **Several humans and agents in one thread** / Codex: extractors now see Codex for this feature: collaboration-mode-templates (codex-rs)
+
+## Release review of 2026-12-27
+
+This supplement uses public GitHub releases dated October 29 through December 27 UTC, including prereleases through collection time. Each link gives one example per source. Local paths identify the closest implementation to inspect. A path alone does not establish parity. “Not found” records a search result, not a claim of absence. The [ranked experiments](plans/15-inspiration.md#2026-12-27--release-review-for-one-person-running-many-agents) focus on failures that multiply across concurrent runs.
+
+### Diri
+
+**Reload.** [Diri 2.0.19](https://github.com/cristicretu/diri/releases/tag/odin-v2.0.19) describes plugin isolation and consent. [2.0.11](https://github.com/cristicretu/diri/releases/tag/odin-v2.0.11) describes resuming interrupted agents after updates and pausing repeated failures. Whether a plugin can be replaced during a live turn without restarting remains unknown. Our plugin host supports probation and rollback (packages/plugin-host/test/revert.test.ts). Keep that mechanism and test the repeated-interruption case separately.
+
+**Claude.** [Diri 2.0.18](https://github.com/cristicretu/diri/releases/tag/odin-v2.0.18) lets Claude answer a separate question using active context without adding it to the parent history. Its CLI transport is unspecified. Our optional warm session pool (plugins/agent-runtimes/src/claude-session.ts) keeps a stream-json process per thread and launch generation. That gives process reuse, with side-question isolation still unverified.
+
+### Source coverage
+
+| Source | Releases | Change | Related local code (parity unverified) | Decision |
+|---|---:|---|---|---|
+| [paperclip](https://github.com/paperclipai/paperclip/releases/tag/v2026.1221.0) | 6 | Attempt caps and verified emergency stop | plugins/budgets/src/windows.ts | Adapt to prevent retry storms. Count rejected and started attempts separately in a crash-loop fixture. |
+| [diri](https://github.com/cristicretu/diri/releases/tag/odin-v2.0.11) | 58 | Interrupted chats resume after updates and pause after repeated failures | plugins/agent-runtimes/src/claude-session.ts | Adapt to avoid replaying work. Interrupt a tool after its receipt and prove one delivery across two restarts. |
+| [claude-code](https://github.com/anthropics/claude-code/releases/tag/v2.1.354) | 38 | Concurrent resume warning and resumed subagent checkout fix | plugins/runs/src/children.ts | Adopt the isolation check. Resume an idle child and assert its first write stays inside its workspace. |
+| [dsh](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.1) | 21 | Live config changes preserve SDK connections and sessions | packages/plugin-host/src/plugin-host.ts | Adapt for uninterrupted runs. Change one persona during a turn and assert the unrelated plugin generation stays fixed. |
+| [paseo](https://github.com/getpaseo/paseo/releases/tag/v0.22.5-nightly.20261226.1) | 48 | Settings and terminal content survive disconnect | apps/web/src/web/shell/root.ts | Adapt for intermittent connections. Disconnect one host and check its last usage remains visible with an age. |
+| [paradev](https://github.com/ParadevAI/Paradev/releases/tag/desktop-v2.0.25) | 47 | Mobile chat recovery after usage limits | plugins/budgets/src/engine.ts | Adapt to save manual retries. Exhaust one account and check the pending message survives a switch exactly once. |
+| [t3code](https://github.com/pingdotgg/t3code/releases/tag/v0.1.19-nightly.20261227.6885) | 265 | Moved forks retain visible history | plugins/agent-runtimes/src/history.ts | Adopt the continuity test. Compare ancestor message IDs before and after a fork moves hosts. |
+| [tern](https://github.com/stencil-hq/tern/releases/tag/v1.0.5) | 4 | Fixes stopped sessions restarting and reconnecting every host | plugins/agent-runtimes/src/keeper/client.ts | Adapt to avoid unwanted work. Restart with one stopped and one active session and assert only the latter reconnects. |
+| [goose](https://github.com/aaif-goose/goose/releases/tag/v1.64.0) | 13 | PostToolUse receives results and errors | plugins/external-hooks/src/plugin.ts | Adapt for failure triage. Check a failed tool produces one redacted outcome with a run ID. |
+| [multica](https://github.com/multica-ai/multica/releases/tag/v0.17.4) | 24 | Failed agent list retries preserve draft selection | apps/web/src/web/shell/root.ts | Adopt for draft safety. Fail the list read during composition and assert text and selection survive retry. |
+| [clove](https://github.com/pierre-borckmans/clove/releases/tag/v0.1.69) | 67 | Single scrollbar for agent sessions | not found | Adapt to avoid nested scroll traps. |
+| [cmux](https://github.com/manaflow-ai/cmux/releases/tag/cmux-app-ffi-dc9f24f987a9117129ff89f9d7f3cfeafecc53a2) | 997 | Partial from Nov 14, GitHub capped results at 1000. Remote desktop and sidebar bindings | not found | Reject native bindings for a portable shell. |
+| [codex](https://github.com/openai/codex/releases/tag/rust-v0.180.0) | 242 | Automatic review for eligible workspace writes | plugins/runs/src/approval.ts | Reject implicit escalation because a person owns approval. |
+| [devlanes](https://github.com/devlanes-run/devlanes/releases/tag/v0.12.0) | 21 | Agent access over MCP | not found | Adapt by checking exposed operations for parity before adding tools. |
+| [emdash](https://github.com/generalaction/emdash/releases/tag/v1.2.28) | 37 | tmux session cleanup improvements | not found | Adapt teardown tests to catch orphan processes. |
+| [gascity](https://github.com/gastownhall/gascity/releases/tag/v1.5.2) | 2 | Coordinated client upgrades for shared stores | not found | Adapt a mixed-version fixture to catch incompatible writers. |
+| [happier](https://github.com/happier-dev/happier/releases/tag/ui-web-v0.2.29) | 376 | Lost device sign-out | not found | Adapt per-device revocation to limit interruption. |
+| [herdr](https://github.com/herdrdev/herdr/releases/tag/preview-2026-12-05-47171967debc) | 1 | Preview with compare link only | not found | Reject inference from a build number. |
+| [kody](https://github.com/kody-hq/kody/releases/tag/v2026.12.27) | 61 | Permissions visible before connection | plugins/runs/src/approval.ts | Adapt permission previews to prevent surprises. |
+| [musubi](https://github.com/bos/jj-musubi/releases/tag/v0.47.1) | 2 | Initial release without detailed changes | not found | Reject feature claims without notes. |
+| [opencode](https://github.com/anomalyco/opencode/releases/tag/cli-rs-v0.1.0-preview.10) | 43 | Native client shares sessions with existing client | plugins/agent-runtimes/src/history.ts | Adapt continuity tests across surfaces to avoid split histories. |
+| [orca](https://github.com/stablyai/orca/releases/tag/v1.4.324) | 105 | Launch bots from GitHub tasks | not found | Adapt with explicit launch to avoid duplicate runs. |
+| [pi](https://github.com/earendil-works/pi/releases/tag/v1.11.0) | 12 | Default model and billing visibility | plugins/budgets/src/engine.ts | Adapt to clarify account selection. |
+| [temporal-agent-kit](https://github.com/temporalio-labs/temporal-agent-kit/releases/tag/0.16.0) | 20 | Experiments over task and agent combinations | not found | Adapt a bounded matrix for reproducible comparisons. |
+| [vibe-kanban](https://github.com/BloopAI/vibe-kanban/releases/tag/v0.1.48.1796459290) | 3 | macOS notification fixes | not found | Adopt literal text fixtures to protect notification boundaries. |
+| [joelclaw](https://github.com/joelhooks/joelclaw/releases) | 0 | No dated release found | ? | Reject drawing conclusions from silence. |
+| [mischief](https://github.com/joelhooks/mischief/releases) | 0 | No dated release found | ? | Reject drawing conclusions from silence. |
+| [rat-stack](https://github.com/joelhooks/rat-stack/releases) | 0 | No dated release found | ? | Reject drawing conclusions from silence. |
+| [rat-king](https://github.com/joelhooks/rat-king/releases) | 0 | No dated release found | ? | Reject drawing conclusions from silence. |
+| [symphony](https://github.com/openai/symphony/releases) | 0 | No dated release found | ? | Reject drawing conclusions from silence. |
+| [peons](https://github.com/joelhooks/peons/releases) | 0 | No dated release found | ? | Reject drawing conclusions from silence. |
+| dshfiles | ? | Owner namespace excluded for privacy | ? | Reject guessing upstream identity. |
+| conductor | ? | No GitHub release repository in source | ? | Reject guessing upstream identity. |
+| cursor | ? | No GitHub release repository in source | ? | Reject guessing upstream identity. |
+| zed | ? | No GitHub release repository in source | ? | Reject guessing upstream identity. |
+| amp | ? | No GitHub release repository in source | ? | Reject guessing upstream identity. |
+| delta | ? | No GitHub release repository in source | ? | Reject guessing upstream identity. |
+| factory | ? | No GitHub release repository in source | ? | Reject guessing upstream identity. |
+| boatdev | ? | No GitHub release repository in source | ? | Reject guessing upstream identity. |
+| fabric | ? | No GitHub release repository in source | ? | Reject guessing upstream identity. |

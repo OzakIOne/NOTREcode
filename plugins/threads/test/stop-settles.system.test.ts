@@ -43,7 +43,7 @@ describe('web: a cancelled turn settles its tool row and running chip', () => {
                 {
                   id: `${name}-hang`,
                   name: 'shell_run',
-                  params: { command: `while [ ! -e ${gate(name)} ]; do sleep 0.05; done` },
+                  params: { command: `while [ ! -e ${gate(name)} ] && [ -d ${gates} ]; do sleep 0.05; done` },
                 },
               ],
             })),

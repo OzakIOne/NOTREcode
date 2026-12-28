@@ -11,13 +11,15 @@ import {
 import { contribute } from '@notrecode/kernel/contribution'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
-import { runsGet, runsWatch } from '@notrecode/runs'
+import { runsGet, runsList, runsWatch } from '@notrecode/runs'
 import { RunStates } from '@notrecode/runs/contracts'
 import { configResolve, type ResolvedSource } from '@notrecode/runtime-contracts/config-resolve'
 import type { ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 import type { RuntimeServices } from '@notrecode/runtime'
-import { messagesWatch } from '@notrecode/threads/contracts'
-import { Clock, Effect, Fiber, FileSystem, Option, Ref, Schedule, Schema, Stream } from 'effect'
+import { ExternalTurnInput } from '@notrecode/agent-runtime-contracts/turn'
+import { usageThreadRoutes } from '@notrecode/usage/contracts'
+import { ModelChanges, messagesSend, messagesWatch, threadsModel } from '@notrecode/threads/contracts'
+import { Clock, Effect, Fiber, FileSystem, Option, Queue, Ref, Schedule, Schema, Stream } from 'effect'
 import { claudeCodeProtocol, codexProtocol, opencodeProtocol } from '../src/index.ts'
 import { detailOf, leasedAs, listing, live, messagesOf, scratch, session, spawns, textOf, threadWith } from './harness.ts'
 
@@ -243,6 +245,87 @@ const settled = (runId: string) =>
   )
 
 describe.concurrent('the effort of a saved agent on an external CLI', () => {
+  live(
+    'the running model and effort follow the CLI and the queued turn in the journal and route history',
+    () =>
+      Effect.gen(function* () {
+        const layers: Layers = new Map()
+        const posted = yield* Queue.unbounded<void>()
+        const release = yield* Queue.unbounded<void>()
+        const pause = definePlugin({
+          id: 'fixture-hold-answer',
+          version: '1.0.0',
+          setup: Effect.succeed([
+            contribute(messagesSend).around({
+              name: 'hold-echo',
+              wrap: next => input =>
+                Effect.gen(function* () {
+                  const result = yield* next(input)
+                  if (input.parts.some(part => part._tag === 'Text' && part.text.includes('argv:['))) {
+                    yield* Queue.offer(posted, undefined)
+                    yield* Queue.take(release)
+                  }
+
+                  return result
+                }),
+            }),
+          ]),
+        })
+        yield* withAgents(
+          layers,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const threadId = yield* threadWith('first')
+            const route = { model: 'codex/gpt-5-codex', account: null }
+            const first = yield* kernel.invoke(agentRun, { threadId, agent: 'codex', route: { ...route, effort: 'high' } })
+            for (const effort of ['high', 'low'] as const) {
+              yield* Queue.take(posted)
+              const turns = yield* kernel.invoke(runsList, { threadId, kind: 'agent.external.codex', limit: 2 })
+              const runId = turns.find(turn => !RunStates.isTerminal(turn.state))?.runId
+              assert.isDefined(runId)
+              if (effort === 'high') assert.strictEqual(runId, first.runId)
+              else assert.notStrictEqual(runId, first.runId)
+              const row = yield* detailOf(runId)
+              assert.isFalse(RunStates.isTerminal(row.state))
+              const input = yield* Schema.decodeUnknownEffect(ExternalTurnInput)(row.input)
+              assert.strictEqual(input.reasoningEffort, effort)
+              assert.strictEqual(input.model ?? input.selectedModel, route.model)
+              const argv = yield* echoedIn(threadId)
+              assert.include(argv, '--model gpt-5-codex')
+              assert.include(argv, `model_reasoning_effort="${effort}"`)
+              const messages = yield* messagesOf(threadId)
+              const shown = ModelChanges.currentOf(messages, runId)
+              assert.deepStrictEqual(shown, { provider: 'codex', model: 'gpt-5-codex', effort })
+              assert.deepStrictEqual((yield* kernel.invoke(threadsModel, { thread: threadId })).current, shown)
+              if (effort === 'high') {
+                layers.set(`agent-loop.modelRoute@${threadId}`, { value: { ...route, effort: 'low' }, source: 'thread' })
+                yield* kernel.invoke(agentQueueAdd, { threadId, text: 'second' })
+                assert.deepStrictEqual(ModelChanges.currentOf(yield* messagesOf(threadId), runId), shown)
+                assert.deepStrictEqual((yield* kernel.invoke(threadsModel, { thread: threadId })).current, shown)
+              }
+              yield* Queue.offer(release, undefined)
+              assert.strictEqual((yield* settled(runId)).state, 'completed')
+            }
+            const history = ModelChanges.changesOf(yield* messagesOf(threadId))
+            assert.deepStrictEqual(
+              history.map(change => change.to.effort),
+              ['high', 'low'],
+            )
+            const { routes } = yield* kernel.invoke(usageThreadRoutes, { threadId })
+            assert.deepStrictEqual(
+              routes.map(entry => [entry.model, entry.effort]),
+              [
+                [route.model, 'low'],
+                [route.model, 'high'],
+              ],
+            )
+          }),
+          [pause],
+        )
+      }),
+    spawns(2),
+  )
+
   live(
     'reaches the CLI when a turn starts on the agent, for Claude Code and for Codex',
     () =>

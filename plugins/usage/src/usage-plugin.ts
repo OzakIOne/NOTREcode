@@ -62,18 +62,27 @@ const decodeTurns = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ crea
 /** `threads.model`'s history, only what a route needs: the model and effort each change moved to, and when. */
 const decodeChanges = Schema.decodeUnknownEffect(
   Schema.Struct({
-    changes: Schema.Array(Schema.Struct({ to: Schema.Struct({ model: Schema.String, effort: Schema.NullOr(Schema.String) }), at: Schema.Number })),
+    changes: Schema.Array(
+      Schema.Struct({
+        runId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+        to: Schema.Struct({ provider: Schema.optionalKey(Schema.String), model: Schema.String, effort: Schema.NullOr(Schema.String) }),
+        at: Schema.Number,
+      }),
+    ),
   }),
 )
 
-type ModelChangeAt = { readonly model: string; readonly effort: string | null; readonly at: number }
+type ModelChangeAt = { readonly run: string | null; readonly model: string; readonly effort: string | null; readonly at: number }
 
 /** `small` from the `scripted` provider is `scripted/small`; a recorder that already wrote the full id keeps it. */
 const fullModel = (call: UsageCall) => (call.model.includes('/') ? call.model : `${call.provider}/${call.model}`)
 
-/** The effort the thread asked for at the call: the last change to the call's model at or before it. */
-const effortAt = (changes: ReadonlyArray<ModelChangeAt>, model: string, at: number) =>
-  changes.findLast(change => change.at <= at && change.model === model)?.effort ?? null
+// A CLI can meter a call before its answer posts the change. Match that turn first, then the history at call time.
+const effortAt = (changes: ReadonlyArray<ModelChangeAt>, call: UsageCall, model: string) => {
+  const turn = call.run === null ? undefined : changes.find(change => change.run === call.run && change.model === model && change.at >= call.at)
+  const previous = changes.findLast(change => change.at <= call.at && change.model === model)
+  return (previous?.run === call.run && call.run !== null ? previous : (turn ?? previous))?.effort ?? null
+}
 
 /**
  * A thread's calls folded into its routes (account, model, effort), each with its span, calls and turns, the route of
@@ -88,7 +97,7 @@ const routesOf = (options: {
   const keyAt: Array<{ readonly at: number; readonly key: string }> = []
   for (const call of options.calls) {
     const model = fullModel(call)
-    const effort = effortAt(options.changes, model, call.at)
+    const effort = effortAt(options.changes, call, model)
     const key = JSON.stringify([call.account, model, effort])
     keyAt.push({ at: call.at, key })
     const route = routes.get(key)
@@ -476,7 +485,14 @@ export const makeUsagePlugin = (options: UsagePluginOptions = {}) =>
                 store.calls({ thread: input.threadId, limit: routeCallsRead }),
                 kernel.invokeEncoded('threads.model', { thread: input.threadId }).pipe(
                   Effect.flatMap(decodeChanges),
-                  Effect.map(model => model.changes.map(change => ({ model: change.to.model, effort: change.to.effort, at: change.at }))),
+                  Effect.map(model =>
+                    model.changes.map(change => ({
+                      run: change.runId ?? null,
+                      model: change.to.provider === undefined || change.to.model.includes('/') ? change.to.model : `${change.to.provider}/${change.to.model}`,
+                      effort: change.to.effort,
+                      at: change.at,
+                    })),
+                  ),
                   Effect.orElseSucceed(() => []),
                 ),
                 kernel.invokeEncoded('runs.list', { threadId: input.threadId, kind: 'agent.turn', limit: turnsRead }).pipe(

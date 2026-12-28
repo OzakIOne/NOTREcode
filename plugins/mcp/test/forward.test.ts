@@ -8,13 +8,15 @@ import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { TurnAgent } from '@notrecode/runtime-contracts/calling-agent'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
+import { agentTurnPerson } from '@notrecode/runtime-contracts/turn-admission'
 import { layerStaticTokens } from '@notrecode/transport'
 import { Deferred, Effect, Fiber, Option, Queue, Redacted, Schema, Sink, Stream } from 'effect'
+import { McpProtocol, McpTest } from 'effect/ai'
 import { FetchHttpClient, HttpClientRequest, HttpClientResponse, HttpEffect } from 'effect/http'
 import { TestClock } from 'effect/testing'
 import { serve } from '../src/cli/mcp.ts'
 import { type ForwardedCaller, forwardedCallerHeader, type ForwardPost, forwardStdio } from '../src/forward.ts'
-import { makeHttpApp, mcpPlugin } from '../src/index.ts'
+import { makeHttpApp, mcpPlugin, mcpRegistrations } from '../src/index.ts'
 import { extraPlugin, notesPlugin } from './fixtures/notes.ts'
 import { services } from './harness.ts'
 
@@ -54,6 +56,25 @@ const probePlugin = (seen: Array<Invocation>, agents: Array<string | undefined> 
       exposeTools({ name: 'probe', entries: [{ _tag: 'Tool', operation: 'probe.touch' }] }),
     ]),
   })
+
+const lee = { id: 'guest:inv_m:1', kind: 'human' as const }
+
+/** Whose turn each thread is in, as the agent loop answers it. */
+const turnsPlugin = definePlugin({
+  id: 'fixture-turns',
+  version: '1.0.0',
+  operations: [agentTurnPerson],
+  setup: Effect.succeed([
+    contribute(agentTurnPerson).impl({
+      name: 'fixture',
+      run: ({ threadId }) =>
+        Effect.succeed(threadId === 'lee' ? { _tag: 'Person', person: lee } : threadId === 'unreadable' ? { _tag: 'Unknown' } : { _tag: 'NoTurn' }),
+    }),
+  ]),
+})
+
+/** Who a call acts for, as the kernel saw it. */
+const actedFor = (seen: ReadonlyArray<Invocation>) => seen.map(invocation => invocation.participant.onBehalfOf?.id)
 
 /** The serve's `/mcp` endpoint in process, as a `ForwardPost`: the child's own POSTs, with no socket between them. */
 const endpoint = (kernel: KernelShape) =>
@@ -487,7 +508,7 @@ describe('the forwarded caller claim on the serve endpoint', () => {
   const setup = Effect.gen(function* () {
     const seen: Array<Invocation> = []
     const agents: Array<string | undefined> = []
-    const kernel = yield* makeKernel([mcpPlugin({ defaultExposures: false }), probePlugin(seen, agents)])
+    const kernel = yield* makeKernel([mcpPlugin({ defaultExposures: false }), probePlugin(seen, agents), turnsPlugin])
     const app = yield* makeHttpApp({ kernel, onBehalfOf: owner, path: '/mcp' }).pipe(Effect.provide(tokens))
 
     return { seen, agents, handler: HttpEffect.toWebHandler(app) }
@@ -503,6 +524,63 @@ describe('the forwarded caller claim on the serve endpoint', () => {
         yield* touch({ handler, token: projectOwnerToken })
         assert.deepStrictEqual(agents, ['agent:claude-code', undefined, undefined])
         assert.strictEqual(seen[0]?.participant.id, 'mcp:claude-code', 'the caller stays the client')
+      }),
+    ).pipe(Effect.provide(services())),
+  )
+
+  it.live('a call acts for the person whose turn its thread is in', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { seen, handler } = yield* setup
+        const agent = 'agent:claude-code'
+        yield* touch({ handler, token: ownerToken, claim: claimed({ thread: 'lee' }, agent) })
+        yield* touch({ handler, token: ownerToken, claim: claimed({ thread: 'lee' }) })
+        assert.deepStrictEqual(actedFor(seen), [lee.id, lee.id])
+        assert.deepStrictEqual(
+          seen.map(invocation => [invocation.participant.id, invocation.scope.thread]),
+          [
+            ['mcp:claude-code', 'lee'],
+            ['mcp:claude-code', 'lee'],
+          ],
+          'the caller stays the client, in its thread',
+        )
+      }),
+    ).pipe(Effect.provide(services())),
+  )
+
+  it.live('an agent whose person is not known acts for nobody known, and a client outside any turn for the owner', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { seen, handler } = yield* setup
+        const agent = 'agent:claude-code'
+        yield* touch({ handler, token: ownerToken, claim: claimed({ thread: 'unreadable' }, agent) })
+        yield* touch({ handler, token: ownerToken, claim: claimed({ thread: 'unreadable' }) })
+        yield* touch({ handler, token: ownerToken, claim: claimed({ thread: 'new' }, agent) })
+        yield* touch({ handler, token: ownerToken, claim: claimed({}, agent) })
+        yield* touch({ handler, token: ownerToken, claim: claimed({ thread: 'new' }) })
+        yield* touch({ handler, token: ownerToken, claim: claimed({}) })
+        const unknown = 'unknown:turn-person'
+        assert.deepStrictEqual(actedFor(seen), [unknown, unknown, unknown, unknown, owner.id, owner.id])
+      }),
+    ).pipe(Effect.provide(services())),
+  )
+
+  it.live('a server the agent’s CLI started itself follows the same rule', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const seen: Array<Invocation> = []
+        const kernel = yield* makeKernel([mcpPlugin({ defaultExposures: false }), probePlugin(seen), turnsPlugin])
+        const from = (thread: string, agent?: string) =>
+          Effect.gen(function* () {
+            const options = { kernel, onBehalfOf: owner, scope: { thread }, ...(agent === undefined ? {} : { agent }) }
+            const client = yield* McpTest.makeClient(mcpRegistrations(options), { protocols: [McpProtocol.v2025_11_25] })
+            yield* client.callTool({ name: 'probe.touch', arguments: {} })
+          })
+        yield* from('lee', 'agent:codex')
+        yield* from('unreadable', 'agent:codex')
+        yield* from('new', 'agent:codex')
+        yield* from('new')
+        assert.deepStrictEqual(actedFor(seen), [lee.id, 'unknown:turn-person', 'unknown:turn-person', owner.id])
       }),
     ).pipe(Effect.provide(services())),
   )

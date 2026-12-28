@@ -44,7 +44,7 @@ describe('web: the plugin contributions, with the drafts plugin on', () => {
             scene: 'one-panel',
             fixtures: [
               { operation: 'ui.contributions', reply: { ok: true, output: [panel] } },
-              { operation: 'ui.operations', reply: { ok: true, output: { operations: [] } } },
+              { operation: 'ui.operations', reply: { ok: true, output: { queries: [], others: [] } } },
             ],
           })
           const contributed = yield* makePluginContributions(shellRegistry())({ plugins: [{ id: 'status', version: '0.0.0' }] }).pipe(

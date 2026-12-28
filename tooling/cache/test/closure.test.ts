@@ -450,6 +450,59 @@ describe('per-unit typecheck keys', () => {
   )
 })
 
+describe('typecheck units', () => {
+  it.effect('hand the checker the files `include` selects at the root of a package and outside every package', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const repo = yield* repository
+        yield* repo.write('tsconfig.json', JSON.stringify({ include: ['packages/*/src', 'packages/*/*.ts', 'tooling', 'vitest.config.ts'] }))
+        yield* repo.write('packages/a/build.ts', 'export const built = 1\n')
+        yield* repo.write('vitest.config.ts', 'export default {}\n')
+        assert.strictEqual(yield* sh(repo.root, ['add', '-A']), 0)
+        const units = yield* unitsOf({ root: repo.root, tree: yield* readTree(repo.root) })
+        assert.deepStrictEqual(
+          units.map(unit => [unit.id, unit.include]),
+          [
+            ['package:a', ['packages/a/build.ts', 'packages/a/src']],
+            ['package:b', ['packages/b/src']],
+            ['outside', ['tooling', 'vitest.config.ts']],
+          ],
+        )
+        assert.include(units.at(-1)?.inputs ?? [], 'vitest.config.ts')
+        // A pass from before the file was read describes less than this unit: the entry alone moves the key.
+        const [owner] = units
+        assert.isDefined(owner)
+        if (owner === undefined) return
+        const tree = yield* readTree(repo.root)
+        const keyOf = (include: ReadonlyArray<string>) => unitKey({ unit: { ...owner, include }, tree, toolchain: ['node test'] })
+        assert.notStrictEqual(yield* keyOf(['packages/a/build.ts', 'packages/a/src']), yield* keyOf(['packages/a/src']))
+        // Its content moves the key of its package and of the package that depends on it.
+        const [a, b] = [yield* unitKeyOf(repo.root, 'a'), yield* unitKeyOf(repo.root, 'b')]
+        yield* repo.write('packages/a/build.ts', 'export const built = 2\n')
+        assert.notStrictEqual(yield* unitKeyOf(repo.root, 'a'), a)
+        assert.notStrictEqual(yield* unitKeyOf(repo.root, 'b'), b, 'a dependent reads the file too')
+      }),
+    ).pipe(Effect.provide(layer)),
+  )
+
+  it.effect('recheck the outside unit when a package file it imports by a path changes', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const repo = yield* repository
+        yield* repo.write('tsconfig.json', JSON.stringify({ include: ['packages/*/src', 'packages/*/*.ts', 'tooling'] }))
+        yield* repo.write('packages/b/build.ts', 'export const built = 1\n')
+        yield* repo.write('tooling/check/built.ts', "import { built } from '../../packages/b/build.ts'\nexport const again = built\n")
+        assert.strictEqual(yield* sh(repo.root, ['add', '-A']), 0)
+        const outside = yield* unitKeyOf(repo.root, 'outside every package')
+        yield* repo.write('packages/b/src/b.ts', 'export const b = 3\n')
+        assert.strictEqual(yield* unitKeyOf(repo.root, 'outside every package'), outside, 'the rest of that package moves nothing')
+        yield* repo.write('packages/b/build.ts', "export const built = 'one'\n")
+        assert.notStrictEqual(yield* unitKeyOf(repo.root, 'outside every package'), outside)
+      }),
+    ).pipe(Effect.provide(layer)),
+  )
+})
+
 describe('a path git does not track', () => {
   it.effect('is in the key as it is on disk, and in no key while nothing is there', () =>
     Effect.scoped(

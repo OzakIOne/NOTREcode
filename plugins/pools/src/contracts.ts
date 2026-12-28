@@ -310,6 +310,7 @@ export const poolsLeave = defineOperation({
 export const poolsInvite = defineOperation({
   id: 'pools.invite',
   kind: 'mutation',
+  asksAs: 'invites someone to a pool',
   description:
     "Invites a peer's participant (a did:key) into a pool this installation coordinates: signs a federation capability over the pool's resource for the pool operations. Hand the invitation over; the peer runs capabilities.accept then pools.join. Runs only when the user asked.",
   input: Schema.Struct({
@@ -333,6 +334,7 @@ export const poolsList = defineOperation({
 export const poolsOffer = defineOperation({
   id: 'pools.offer',
   kind: 'mutation',
+  asksAs: 'offers this machine or an account to a pool',
   description:
     "Contributes capacity to a pool: compute (worker labels, slots) or a model on the caller's own account, which stays on this installation. Runs only when the user asked.",
   input: Schema.Struct({ pool: PoolRef, offer: OfferInput, delegate: Schema.optionalKey(OfferDelegate) }),
@@ -403,6 +405,7 @@ export const poolsRelease = defineOperation({
 export const poolsUse = defineOperation({
   id: 'pools.use',
   kind: 'mutation',
+  asksAs: 'uses a model or runs a command on another installation',
   description:
     "Uses a lease: a model call or a command runs on the offer owner's installation (only the result comes back), is bounded by the lease, and returns a signed receipt. Spends the owner's capacity: runs only when the user or an agent turn asked.",
   input: Schema.Struct({ pool: PoolRef, lease: Schema.NonEmptyString, use: Use }),

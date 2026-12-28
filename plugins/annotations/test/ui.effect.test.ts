@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { PluginComposer } from '@notrecode/web-plugin/composer'
+import { fileInput } from '@notrecode/threads/web/answer-files'
 import { Subscription } from '@effect/ui'
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
@@ -225,11 +227,19 @@ describe('the timeline layer', () => {
       s.mounted(Surface, { _tag: 'Selected', passage })
       s.expect(Locator.attr('data-annotations', 'annotate')).toHaveText('Annotate')
       s.click(Locator.attr('data-annotations', 'annotate'))
+      s.expectMount(fileInput({ id: 'annotation-t1' })).expectMount(PluginComposer.Completion({}))
       s.mounted(FocusField)
       s.expect(Locator.attr('data-annotations', 'comment-field')).toHaveAttribute('placeholder', 'Add a comment, Enter to save')
+      s.expect(HtmlLocator.role('button', { name: 'Attach files' })).toHaveAttribute('data-tip', 'Attach files')
       // The text field takes focus, which moves the browser's selection: the box keeps its passage.
       s.mounted(Surface, { _tag: 'Unselected' })
-      s.type(Locator.attr('data-annotations', 'comment-field'), 'why three?')
+      s.fireElement(PluginComposer.Editor, Locator.attr('data-annotations', 'comment-field'), 'draft-input', { value: 'why three?' })
+      s.keydown(Locator.attr('data-annotations', 'comment-field'), 'Escape')
+      s.expect(Locator.attr('data-annotations', 'comment')).toBeAbsent()
+      s.mounted(Surface, { _tag: 'Selected', passage })
+      s.click(Locator.attr('data-annotations', 'annotate'))
+      s.expectMount(fileInput({ id: 'annotation-t1' })).expectMount(PluginComposer.Completion({}))
+      s.mounted(FocusField)
       s.keydown(Locator.attr('data-annotations', 'comment-field'), 'Enter')
       s.expectHas(WriteDraft.make({ threadId: 't1', write: { _tag: 'Add', text: 'the retry loop', comment: 'why three?', messageId: 'm1' } }))
       s.resolve(WriteDraft, LayerMessage.Answered())
@@ -246,8 +256,9 @@ describe('the timeline layer', () => {
       const s = yield* layer()
       s.mounted(Surface, { _tag: 'Selected', passage })
       s.click(Locator.attr('data-annotations', 'annotate'))
+      s.expectMount(fileInput({ id: 'annotation-t1' })).expectMount(PluginComposer.Completion({}))
       s.mounted(FocusField)
-      s.type(Locator.attr('data-annotations', 'comment-field'), 'why three?')
+      s.fireElement(PluginComposer.Editor, Locator.attr('data-annotations', 'comment-field'), 'draft-input', { value: 'why three?' })
       s.click(Locator.attr('data-annotations', 'save'))
       s.expectHas(WriteDraft.make({ threadId: 't1', write: { _tag: 'Add', text: 'the retry loop', comment: 'why three?', messageId: 'm1' } }))
       s.keepPending(WriteDraft)
@@ -315,8 +326,9 @@ describe('the timeline layer', () => {
       s.subscription('drafts', LayerMessage.Bound({ threadId: 't1' }))
       s.mounted(Surface, { _tag: 'Selected', passage })
       s.click(Locator.attr('data-annotations', 'annotate'))
+      s.expectMount(fileInput({ id: 'annotation-t1' })).expectMount(PluginComposer.Completion({}))
       s.mounted(FocusField)
-      s.type(Locator.attr('data-annotations', 'comment-field'), 'why three?')
+      s.fireElement(PluginComposer.Editor, Locator.attr('data-annotations', 'comment-field'), 'draft-input', { value: 'why three?' })
       s.click(Locator.attr('data-annotations', 'save'))
       s.expectHas(WriteDraft.make({ threadId: 't1', write: { _tag: 'Add', text: 'the retry loop', comment: 'why three?', messageId: 'm1' } }))
       s.resolve(WriteDraft, LayerMessage.Answered())
@@ -345,6 +357,7 @@ describe('the timeline layer', () => {
       s.mounted(Surface, { _tag: 'Selected', passage: { ...passage, rect, end: rect } })
       s.expect(Locator.attr('data-annotations', 'annotate')).toHaveAttribute('style', /top:\s?min\(2408px, calc\(100vh - 40px\)\)/)
       s.click(Locator.attr('data-annotations', 'annotate'))
+      s.expectMount(fileInput({ id: 'annotation-t1' })).expectMount(PluginComposer.Completion({}))
       s.mounted(FocusField)
       s.expect(Locator.attr('data-annotations', 'comment')).toHaveAttribute('style', /top:\s?min\(2408px, calc\(100vh - 220px\)\)/)
     }),
@@ -356,6 +369,7 @@ describe('the timeline layer', () => {
       s.mounted(Surface, { _tag: 'Selected', passage: { ...passage, touch: true } })
       s.expect(Locator.attr('data-annotations', 'annotate')).toExist()
       s.click(Locator.attr('data-annotations', 'annotate'))
+      s.expectMount(fileInput({ id: 'annotation-t1' })).expectMount(PluginComposer.Completion({}))
       s.mounted(FocusField)
       s.click(HtmlLocator.role('button', { name: 'Cancel' }))
       s.expect(Locator.attr('data-annotations', 'comment')).toBeAbsent()

@@ -121,6 +121,7 @@ const notComponents = new Map<string, string>(
     '@notrecode/web-plugin/open-link': 'opens a link from code',
     '@notrecode/web-plugin/settings-form/labels': 'label wording',
     '@notrecode/web-plugin/settings-form/shape': "reads a setting's Schema",
+    '@notrecode/web-plugin/settings-form/styles': 'the styles the form controls share',
     '@notrecode/web-plugin/page-route': 'address parsing',
     '@notrecode/web-plugin/page-theme': 'theme choices, as data',
     '@notrecode/web-plugin/page/gallery': 'the `?gallery` page itself, drawn in place of the app',

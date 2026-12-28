@@ -142,6 +142,8 @@ export const ExternalTurnInput = Schema.Struct({
   sessionCompactWindow: Schema.optionalKey(Count),
   /** The compaction window drawn for a session this turn opens; a turn that only resumes `sessionId` never uses it. */
   newCompactWindow: Schema.optionalKey(Count),
+  /** Local context budget. It never raises a provider limit. */
+  contextCap: Schema.optionalKey(Count),
   /**
    * The model alias the stored session was opened with, when the marker recorded one: a CLI that refuses `--model` on a
    * resume (Vibe) keeps running that alias, so a turn that selects none reports and stores this one instead of claiming

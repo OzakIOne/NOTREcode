@@ -522,8 +522,8 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     flex: 'none',
-    width: '24px',
-    height: '24px',
+    width: '28px',
+    height: '28px',
     padding: 0,
     border: 'none',
     borderRadius: 'sm',
@@ -576,7 +576,8 @@ const styles = {
     '[aria-expanded="false"] > &': { transform: 'rotate(-90deg)' },
   }),
   icon: css.class(iconBox),
-  // A labelled verb's icon is in its button's own ink, as the kit's buttons draw theirs: the page on a primary's fill.
+  // A labelled verb's icon, and the main verb's always, is in its button's own ink, as the kit's buttons draw theirs: the
+  // page on a primary's fill.
   actionIcon: css.class(iconBox, { color: 'inherit' }),
   cardTitle: css.class({ flex: 'none', color: 'fg' }),
   cardSummary: css.class({ flex: 1, minWidth: 0, color: 'fg-muted', fontSize: 'xs', fontWeight: 'normal' }),
@@ -623,12 +624,14 @@ const styles = {
     display: 'grid',
     gridTemplateColumns: '72px minmax(0, 1fr) auto',
     alignItems: 'center',
+    // The words sit in the middle of the line whatever its height, so a card's facts are evenly spaced.
+    alignContent: 'center',
     gap: 1,
     minHeight: '28px',
     paddingInline: 1,
     fontSize: 'sm',
-    // Only a fact with something to press is a touch target; words alone keep the line's height.
-    phone: { '&:has(button)': { minHeight: '44px' } },
+    // A card with a fact to press gives each of its facts a touch target's height; words alone keep the line's height.
+    phone: { '[data-part]:has(> [data-context-fact] button) > &': { minHeight: '44px' } },
     // Above rows led by a verb, the labels take the verbs' column, so every value starts on one edge.
     '&[data-lead]': { gridTemplateColumns: '60px minmax(0, 1fr) auto' },
   }),
@@ -644,7 +647,8 @@ const styles = {
     gap: 0.75,
     minWidth: 0,
     minHeight: '24px',
-    // Its words fill the press's 24px height (sm type), so they stay centred on its icon while they set the row's baseline.
+    // Its words fill the press's height (24px in sm type, 44px on a phone), so they stay centred on its icon while they set
+    // the row's baseline.
     lineHeight: 1.715,
     // Its hover pad sits outside the value column, so its icon and words line up with the facts that do not open.
     paddingInline: 0.5,
@@ -657,7 +661,7 @@ const styles = {
     font: 'inherit',
     textAlign: 'left',
     cursor: 'pointer',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: '44px', lineHeight: 3.143 },
     _hover: { backgroundColor: 'bg-hover' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
   }),
@@ -966,8 +970,10 @@ const styles = {
   action: css.class({
     display: 'inline-flex',
     alignItems: 'center',
+    // A phone's 44 px target is wider than an icon alone.
+    justifyContent: 'center',
     gap: 0.75,
-    minHeight: '26px',
+    minHeight: '28px',
     paddingInline: 1,
     borderWidth: '1px',
     borderStyle: 'solid',
@@ -1322,21 +1328,19 @@ const rowView = (
         .class(classes(styles.rowAction, icon !== undefined && styles.rowActionIcon, phoneTargets))
         .attr('data-context-row-action', action.id)
         .attr('data-quiet', action.quiet ? '' : undefined)
-      if (action.busy !== undefined) {
-        // At work it keeps its place and the focus, and says so: disabled for a press, never taken away under a finger.
-        if (place.working.some(each => each.key === actionKey(action))) return named.attr('aria-disabled', 'true').attr('data-busy', '').children(action.busy)
-        return named
-          .attr('aria-label', `${action.title} ${row.label}`)
-          .on('click', ContextColumnMessage.PressedBusyAction({ card: place.card, command: action.command, input: action.input }))
-          .children(action.title)
-      }
-      const button = named.on('click', ContextColumnMessage.PressedRow({ command: action.command, input: action.input }))
+      const busy = action.busy !== undefined && place.working.some(each => each.key === actionKey(action))
+      const title = busy ? (action.busy ?? action.title) : action.title
+      const button = busy
+        ? named.attr('aria-disabled', 'true').attr('data-busy', '')
+        : action.busy === undefined
+          ? named.on('click', ContextColumnMessage.PressedRow({ command: action.command, input: action.input }))
+          : named.on('click', ContextColumnMessage.PressedBusyAction({ card: place.card, command: action.command, input: action.input }))
       return icon === undefined
-        ? button.children(action.title)
+        ? button.attr('aria-label', action.busy === undefined ? undefined : `${title} ${row.label}`).children(title)
         : button
-            .attr('aria-label', action.title)
-            .attr('data-tip', action.title)
-            .children(h.span.class(classes(styles.icon, icon)).attr('aria-hidden', 'true'))
+            .attr('aria-label', action.busy === undefined ? title : `${title} ${row.label}`)
+            .attr('data-tip', title)
+            .children(h.span.class(classes(styles.icon, icon)).attr('aria-hidden', 'true'), busy && h.span.class(srOnly).children(title))
     })
   // A row that opens nothing: its words are their own press, which unfolds them whole.
   const words =
@@ -1693,7 +1697,7 @@ const actionView = (
       .attr('data-tip-side', iconOnly ? 'left' : undefined),
     { as: 'button', activate: intent => ContextColumnMessage.PressedRow({ command: action.command, input: action.input, intent }) },
   ).children(
-    icon !== undefined && h.span.class(classes(iconOnly ? styles.icon : styles.actionIcon, icon)).attr('aria-hidden', 'true'),
+    icon !== undefined && h.span.class(classes(iconOnly && !action.primary ? styles.icon : styles.actionIcon, icon)).attr('aria-hidden', 'true'),
     iconOnly ? h.span.class(styles.actionLabelHidden).children(action.title) : action.title,
   )
   if (!opensPanel(action.command) || !action.places) return button

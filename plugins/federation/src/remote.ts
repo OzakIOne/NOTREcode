@@ -7,6 +7,7 @@ import {
   ThreadArchived,
   ThreadNotFound,
   ThreadsStorageFailure,
+  messagesFind,
   messagesList,
   messagesSend,
   messagesWatch,
@@ -61,12 +62,14 @@ const decodeStreamLine = Schema.decodeUnknownEffect(Schema.fromJsonString(Stream
 const decodeDomainError = Schema.decodeUnknownOption(Schema.toCodecJson(Schema.Union([ThreadNotFound, ThreadArchived, ThreadsStorageFailure])))
 const encodeSendInput = Schema.encodeSync(Schema.toCodecJson(messagesSend.input))
 const encodeListInput = Schema.encodeSync(Schema.toCodecJson(messagesList.input))
+const encodeFindInput = Schema.encodeSync(Schema.toCodecJson(messagesFind.input))
 
 /** A host's answer body as JSON: the one place the wire's body becomes the `Json` every decoder here reads. */
 const asAnswer = (body: unknown): Json => Option.getOrElse(Schema.decodeUnknownOption(Schema.Json)(body), () => null)
 const encodeWatchInput = Schema.encodeSync(Schema.toCodecJson(messagesWatch.input))
 const decodeMessage = Schema.decodeUnknownEffect(Schema.toCodecJson(messagesSend.output))
 const decodePage = Schema.decodeUnknownEffect(Schema.toCodecJson(messagesList.output))
+const decodeFind = Schema.decodeUnknownEffect(Schema.toCodecJson(messagesFind.output))
 const decodeWatchEvent = Schema.decodeUnknownEffect(Schema.toCodecJson(messagesWatch.output))
 
 /**
@@ -133,6 +136,24 @@ const protocolFailure = (operationId: string, detail: string) =>
     hint: 'both installations must run the same @notrecode/threads contract; update the lagging installation and retry',
   })
 
+/** An owner that predates `messages.find` refuses it as an operation it does not federate: say to update that server. */
+const findFailure =
+  (resource: string) =>
+  (error: ThreadNotFound | ThreadsStorageFailure | InvokeError): ThreadNotFound | ThreadsStorageFailure | InvokeError => {
+    if (error._tag === 'OperationDenied' && (error.reason.includes('is not federated') || error.reason.includes('messages.find')))
+      return new ThreadsStorageFailure({
+        message: `the server hosting ${resource} refused messages.find: ${error.reason}`,
+        hint: 'that server runs an older version; update the server hosting the thread to one that has messages.find, then retry',
+      })
+    if (error._tag === 'ResolutionError' && (error.kind === 'UnknownOperation' || error.kind === 'MissingImpl'))
+      return new ThreadsStorageFailure({
+        message: `the server hosting ${resource} has no messages.find: ${error.message}`,
+        hint: 'that server runs an older version; update the server hosting the thread to one that has messages.find, then retry',
+      })
+
+    return error
+  }
+
 const unreachable = (target: string) => (cause: { readonly message: string }) =>
   new FederationStorageFailure({
     message: `request to ${target} failed: ${cause.message}`,
@@ -188,7 +209,7 @@ const request = (deps: FederationDeps, options: { readonly host: HostRecord; rea
 const signedRequest = Effect.fn('signed request')(function* (
   deps: FederationDeps,
   options: {
-    readonly operation: FederatedOperationId
+    readonly operation: FederatedOperationId | 'messages.find'
     readonly encodedInput: Json
     readonly resource: string
     readonly host: HostRecord
@@ -240,7 +261,7 @@ const followRedirect = Effect.fn('follow redirect')(function* (json: Json): Effe
 })
 
 interface UnaryOptions<O> {
-  readonly operation: FederatedOperationId
+  readonly operation: FederatedOperationId | 'messages.find'
   readonly resource: string
   readonly encodedInput: Json
   readonly decodeOutput: (json: Json) => Effect.Effect<O, ThreadsStorageFailure>
@@ -330,6 +351,23 @@ export class RemoteThreads {
       participant: options.participant,
       correlationId: options.correlationId,
     }).pipe(Effect.mapError(toReadError))
+
+  /**
+   * `messages.find` on the thread's host. An owner that predates the read refuses it as an operation it does not federate;
+   * the caller gets a typed failure saying to update that server instead of a bare denial.
+   */
+  static readonly find = (
+    deps: FederationDeps,
+    options: { readonly input: Schema.Schema.Type<typeof messagesFind.input>; readonly participant: Participant; readonly correlationId: string },
+  ): Effect.Effect<Schema.Schema.Type<typeof messagesFind.output>, ThreadNotFound | ThreadsStorageFailure | InvokeError, Kernel> =>
+    forwardUnary(deps, {
+      operation: 'messages.find',
+      resource: options.input.thread,
+      encodedInput: encodeFindInput(options.input),
+      decodeOutput: json => decodeFind(json).pipe(Effect.mapError(error => protocolFailure('messages.find', error.message))),
+      participant: options.participant,
+      correlationId: options.correlationId,
+    }).pipe(Effect.mapError(toReadError), Effect.mapError(findFailure(options.input.thread)))
 
   /**
    * A live remote watch that survives a move: the consumer reads NDJSON from the current host, and on a `Moved` line

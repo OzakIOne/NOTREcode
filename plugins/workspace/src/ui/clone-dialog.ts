@@ -7,11 +7,12 @@ import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { classes, inlineError, phoneTargets, truncate } from '@notrecode/web-plugin/design'
-import { describeError } from '@notrecode/web-plugin/errors'
+import { describeError, explainError } from '@notrecode/web-plugin/errors'
+import { projectsBrowse } from '@notrecode/threads/projects'
 import { HostCall } from '@notrecode/web-plugin/host-call'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { Effect, Schema, Stream } from 'effect'
-import { CloneProgress, type CloneStage, CloneVcs, cloneSourceOf, projectsClone, projectsCloneProgress } from '../clone-contracts.ts'
+import { CloneProgress, type CloneStage, CloneVcs, cloneSourceOf, invalidCloneSource, projectsClone, projectsCloneProgress } from '../clone-contracts.ts'
 
 /**
  * Clone a repository… (owner round 21, r21-img2), from the new-thread page's folder picker or `page.composer.clone`:
@@ -57,9 +58,11 @@ export const CloneDialogMessage = UiSchema.TaggedEnum({
   PressedClone: {},
   Progressed: { progress: Schema.NullOr(CloneProgress) },
   Cloned: { path: Schema.String },
-  Failed: { message: Schema.String },
+  Failed: { message: Schema.String, lost: Schema.optionalKey(Schema.Boolean) },
   PressedClose: {},
   PressedBack: {},
+  LookInFolder: {},
+  Looked: { destination: Schema.String, words: Schema.String },
 })
 
 const CloneDialogModel = Schema.Struct({
@@ -70,10 +73,22 @@ const CloneDialogModel = Schema.Struct({
   vcs: CloneVcs,
   /** The destination of the clone that runs, `''` while the form is open. */
   cloning: Schema.String,
+  uncertain: Schema.String,
   progress: Schema.NullOr(CloneProgress),
   error: Schema.String,
 })
 type CloneDialogModel = typeof CloneDialogModel.Type
+
+// A paired server wraps transport failures in its own refusal, while a local disconnect keeps its tag.
+export const cloneFailure = (error: unknown) => {
+  const { tag, text } = explainError(error)
+  const lost =
+    tag === 'Disconnected' ||
+    tag === 'ProtocolError' ||
+    tag === 'TransportError' ||
+    /could not reach|answered projects\.clone with something this server cannot read|answered HTTP 50[234] for projects\.clone|connection dropped/iu.test(text)
+  return CloneDialogMessage.Failed({ message: text, lost })
+}
 
 /** The clone on the chosen machine, answering the folder it added. */
 export class Clone extends Command.Service<Clone>()('clone-dialog/Clone', {
@@ -87,7 +102,34 @@ export class Clone extends Command.Service<Clone>()('clone-dialog/Clone', {
       return ({ host, source, destination, vcs }) =>
         HostCall.typed(client, host, projectsClone, { source, destination, vcs }).pipe(
           Effect.map(cloned => CloneDialogMessage.Cloned({ path: cloned.project.path })),
-          Effect.catch(error => Effect.succeed(CloneDialogMessage.Failed({ message: describeError(error) }))),
+          Effect.catch(error => Effect.succeed(cloneFailure(error))),
+        )
+    }),
+  )
+}
+
+const unknownResult = 'The reply was lost. We don’t know whether the clone finished.'
+
+export class LookInFolder extends Command.Service<LookInFolder>()('clone-dialog/LookInFolder', {
+  args: { host: Schema.String, destination: Schema.String },
+  success: CloneDialogMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ host, destination }) =>
+        HostCall.typed(client, host, projectsBrowse, { path: `${destination.replace(/\/+$/u, '')}/.` }).pipe(
+          Effect.map(result =>
+            CloneDialogMessage.Looked({
+              destination,
+              words: result.folders.some(folder => folder.name === '.git' || folder.name === '.jj')
+                ? 'Repository files are present. Check the folder before trying again.'
+                : 'The folder exists. No repository was visible.',
+            }),
+          ),
+          Effect.catch(error => Effect.succeed(CloneDialogMessage.Looked({ destination, words: describeError(error) }))),
         )
     }),
   )
@@ -207,6 +249,7 @@ export const CloneDialogNoDeps = CloneDialogDef.make({
       destinationEdited: $.props.destination !== '',
       vcs: 'jj',
       cloning: '',
+      uncertain: '',
       progress: null,
       error: '',
     }),
@@ -217,16 +260,18 @@ export const CloneDialogNoDeps = CloneDialogDef.make({
     TypedSource: ($, { value }) =>
       $.evolve({
         source: value,
+        uncertain: '',
         error: '',
         destination: destination => ($.model.destinationEdited ? destination : join($.props.parent, cloneSourceOf(value).name)),
       }),
-    TypedDestination: ($, { value }) => $.evolve({ destination: value, destinationEdited: true, error: '' }),
-    PickedVcs: ($, { vcs }) => ($.model.cloning === '' ? $.evolve({ vcs }) : $),
+    TypedDestination: ($, { value }) => $.evolve({ destination: value, uncertain: '', destinationEdited: true, error: '' }),
+    PickedVcs: ($, { vcs }) => ($.model.cloning === '' && !$.model.uncertain ? $.evolve({ vcs, error: '' }) : $),
     PressedClone: $ => {
       const model: CloneDialogModel = $.model
-      if (model.cloning !== '') return $
+      if (model.cloning !== '' || model.uncertain !== '') return $
       const source = model.source.trim()
       const destination = model.destination.trim()
+      if (source.startsWith('-')) return $.evolve({ error: invalidCloneSource })
       if (source === '') return $.evolve({ error: 'Paste a repository URL or a GitHub owner/repo first.' })
       if (destination === '') return $.evolve({ error: 'Name the folder to clone into.' })
       return $.evolve({ cloning: destination, progress: { stage: 'connecting', percent: null }, error: '' }).run(
@@ -236,7 +281,11 @@ export const CloneDialogNoDeps = CloneDialogDef.make({
     // A read that lands after the clone answered is dropped: the dialog is already closing or showing the error.
     Progressed: ($, { progress }) => ($.model.cloning === '' || progress === null ? $ : $.evolve({ progress })),
     Cloned: ($, { path }) => $.evolve({ cloning: '', progress: null }).emit(CloneDialogEvents.Closed({ path, source: '', destination: '' })),
-    Failed: ($, { message }) => $.evolve({ cloning: '', progress: null, error: message }),
+    Failed: ($, { message, lost }) => {
+      return $.evolve({ cloning: '', progress: null, uncertain: lost ? $.model.cloning : '', error: lost ? unknownResult : message })
+    },
+    LookInFolder: $ => ($.model.uncertain === '' ? $ : $.run(LookInFolder.make({ host: $.props.host, destination: $.model.uncertain }))),
+    Looked: ($, { destination, words }) => ($.model.uncertain === destination ? $.evolve({ error: `${unknownResult} ${words}` }) : $),
     // A running clone finishes on the server either way; closing only stops following it here.
     PressedClose: $ => {
       const draft = draftOf($.model)
@@ -247,6 +296,7 @@ export const CloneDialogNoDeps = CloneDialogDef.make({
   view: (h, model) => {
     const id = (name: string) => `${h.props.id}-${name}`
     const busy = model.cloning !== ''
+    const cloneLabel = model.error.includes('Git is missing.') ? 'Check again' : 'Clone'
     const percent = model.progress?.percent ?? null
     const vcsButton = (vcs: typeof CloneVcs.Type) =>
       h.button
@@ -255,7 +305,7 @@ export const CloneDialogNoDeps = CloneDialogDef.make({
         .attr('role', 'radio')
         .attr('aria-checked', String(model.vcs === vcs))
         .attr('data-clone-vcs', vcs)
-        .attr('disabled', busy ? '' : undefined)
+        .attr('disabled', busy || model.uncertain ? '' : undefined)
         .class(styles.segment)
         .on('click', CloneDialogMessage.PickedVcs({ vcs }))
         .children(vcs === 'jj' ? 'jj' : 'git')
@@ -379,8 +429,8 @@ export const CloneDialogNoDeps = CloneDialogDef.make({
                       .attr('data-clone-submit', '')
                       .attr('disabled', busy ? '' : undefined)
                       .class(buttonClasses.primary)
-                      .on('click', CloneDialogMessage.PressedClone())
-                      .children(busy ? 'Cloning…' : 'Clone'),
+                      .on('click', model.uncertain ? CloneDialogMessage.LookInFolder() : CloneDialogMessage.PressedClone())
+                      .children(model.uncertain ? 'Look in folder' : busy ? 'Cloning…' : cloneLabel),
                   ),
                 ),
             ),
@@ -391,4 +441,4 @@ export const CloneDialogNoDeps = CloneDialogDef.make({
 })
 
 /** The popover on Effect UI: its clone and its progress reads go through the page's connection. */
-export const CloneDialog = CloneDialogNoDeps.pipe(Component.provide([Clone.layer], { local: true }))
+export const CloneDialog = CloneDialogNoDeps.pipe(Component.provide([Clone.layer, LookInFolder.layer], { local: true }))

@@ -1,7 +1,7 @@
 import { assert, describe, it, vi } from '@effect/vitest'
 import type { Page, WebSocketRoute } from '@playwright/test'
-import { Config, Console, Deferred, Effect, Fiber, Schema } from 'effect'
-import { onCalls, openSession, platform, seeAttached, seeVisible, type Viewport } from '@notrecode/web-plugin/testing'
+import { Config, Console, Deferred, Effect, Fiber, Schedule, Schema } from 'effect'
+import { fill, onCalls, openSession, platform, press, seeAttached, seeVisible, type Viewport } from '@notrecode/web-plugin/testing'
 
 /**
  * Text on screen is never replaced by the grey rows that stand for messages not read yet, whatever happens to the
@@ -222,8 +222,11 @@ const aside = (page: Page) =>
   })
 
 /** The thread open on its newest message, its socket proxied. */
-const openedOn = Effect.fn('thread opened')(function* (viewport: Viewport, layout = evenRows(0)) {
-  const session = yield* openSession('[]', { artifacts: new URL('../artifacts', import.meta.url).pathname })
+const openedOn = Effect.fn('thread opened')(function* (viewport: Viewport, layout = evenRows(0), stay = false, anchoring = true) {
+  const session = yield* openSession(stay ? '[{"text":["Restart answer"]}]' : '[]', {
+    artifacts: new URL('../artifacts', import.meta.url).pathname,
+  })
+  if (stay) yield* session.invoke('config.set', { key: 'web.afterSend', value: 'stay' })
   const { id } = Schema.decodeUnknownSync(WithId)(
     yield* session.invoke('threads.import', { document: exported(Date.UTC(2026, 11, 24, 6), layout), asNew: true }),
   )
@@ -244,6 +247,15 @@ const openedOn = Effect.fn('thread opened')(function* (viewport: Viewport, layou
     onSnapshot: () => undefined,
   }
   yield* proxied(page, link)
+  if (!anchoring)
+    // The page mounts as it does in Safari before 27: no scroll anchoring from the browser.
+    yield* Effect.promise(() =>
+      page.addInitScript(() => {
+        const sheet = new CSSStyleSheet()
+        sheet.replaceSync('* { overflow-anchor: none !important }')
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+      }),
+    )
   yield* Effect.promise(() => page.reload())
   yield* seeVisible(page, `#messages [data-message-id]:has-text("Row ${messages}.")`, 60_000)
   // The space of the older messages has its measured height: a scroll before that is moved when it gets one.
@@ -293,6 +305,7 @@ const watched = (page: Page, rows: ReadonlyArray<string>) =>
   )
 
 const Watch = Schema.Struct({ frames: Schema.Number, bare: Schema.Number })
+const ReadingGrowth = Schema.Struct({ grown: Schema.Boolean })
 
 /** How many frames were drawn since `watched`, and how many of them lacked a row the reader was reading. */
 const looked = (page: Page) => Effect.promise(() => page.evaluate('globalThis.readingWatch')).pipe(Effect.map(Schema.decodeUnknownSync(Watch)))
@@ -505,10 +518,10 @@ describe('web: reading older messages', () => {
     )
 
     it.effect(
-      'keeps the text on screen when the server restarted',
+      'keeps the text on screen when the server restarted and Stay is selected for a send',
       () =>
         Effect.gen(function* () {
-          const { page, link, pageErrors } = yield* opened
+          const { page, link, pageErrors, invoke, id } = yield* openedOn(desktop, evenRows(0), true)
           const before = yield* readingFarUp(page)
           yield* watched(page, before.rows)
           link.restarted = true
@@ -521,6 +534,15 @@ describe('web: reading older messages', () => {
           assert.isAbove(watch.frames, 20)
           assert.strictEqual(watch.bare, 0, 'every row the reader saw was there in every frame')
           assert.isFalse(after.grey, 'no grey row')
+          yield* fill(page, '#message-draft', 'Continue after restart')
+          yield* press(page, '#message-draft', 'Enter')
+          yield* invoke('messages.list', { thread: id, order: 'desc', limit: 10 }).pipe(
+            Effect.repeat({ schedule: Schedule.spaced('100 millis'), until: found => JSON.stringify(found).includes('Restart answer') }),
+            Effect.timeout('30 seconds'),
+          )
+          yield* frames(page, 2)
+          assert.deepStrictEqual((yield* seen(page)).rows, before.rows)
+          assert.strictEqual((yield* looked(page)).bare, 0)
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
         }).pipe(Effect.scoped),
       240_000,
@@ -1045,11 +1067,127 @@ describe('web: reading older messages', () => {
               yield* frames(page, 6)
               yield* check(`the scroll after ${happening}`)
             }
+            const rowNumbers = () =>
+              Effect.promise(() =>
+                page.evaluate(() =>
+                  [...document.querySelectorAll('#messages [data-message-id]')].map(row => Number(/Row (\d+)\./u.exec(row.textContent ?? '')?.[1] ?? 0)),
+                ),
+              )
+            let earlierDrawn = false
+            for (let count = 0; count < 600 && !earlierDrawn; count += 1) {
+              yield* frames(page, 1)
+              earlierDrawn = (yield* rowNumbers()).some(row => row > 0 && row < 998)
+            }
+            if (!earlierDrawn) wrong.push(`${order.join(', ')}: the page before never landed`)
+            let laterDrawn = false
+            for (let count = 0; count < 600 && !laterDrawn; count += 1) {
+              yield* frames(page, 1)
+              laterDrawn = (yield* rowNumbers()).some(row => row > 1003)
+            }
+            if (!laterDrawn) wrong.push(`${order.join(', ')}: the page after never landed`)
             // One row under the reader grew with the older page, and one above and one under when the late heights came:
             // fewer means a change landed outside its step, and the order was not the one named.
             const grown = yield* Effect.promise(() => page.evaluate('globalThis.reading.grown'))
             if (grown !== 3) wrong.push(`${order.join(', ')}: ${String(grown)} rows grew instead of 3`)
             yield* Console.log(`PROMISE ${on}, ${order.join(', ')}: ${JSON.stringify(wrong)}`)
+            assert.deepStrictEqual(wrong, [], 'the text moves by what the reader scrolls, and by nothing else')
+            assert.deepStrictEqual(pageErrors, [], 'no page errors')
+          }).pipe(Effect.scoped),
+        120_000,
+      )
+
+    /**
+     * A height that comes while the reader scrolls must move their text by nothing: what they scrolled is the whole
+     * move, wherever in the column the row that grew stands once the scroll has passed it.
+     */
+    for (const { grows, under } of [
+      { grows: 'a row the reader scrolled past', under: false },
+      { grows: 'a row under the reader', under: true },
+    ])
+      it.effect(
+        `keeps the text at the scrolled place when ${grows} grows during the scroll, on a phone without scroll anchoring`,
+        () =>
+          Effect.gen(function* () {
+            const { page, pageErrors } = yield* openedOn(phone, evenRows(0), false, false)
+            const anchoring = yield* Effect.promise(() =>
+              page.evaluate(() => {
+                const scroller = document.querySelector('[id^="thread-scroll"]')
+                return scroller === null ? '' : getComputedStyle(scroller).overflowAnchor
+              }),
+            )
+            assert.strictEqual(anchoring, 'none')
+            yield* scrollTo(page, -4000)
+            yield* frames(page, 20)
+            const plan = yield* Effect.promise(() =>
+              page.evaluate(below => {
+                const scroller = document.querySelector<HTMLElement>('[id^="thread-scroll"]')
+                if (scroller === null) throw new Error('the timeline drew no scroll box')
+                const pane = scroller.getBoundingClientRect()
+                const rows = [...document.querySelectorAll<HTMLElement>('#messages [data-message-id]')]
+                const middle = rows.find(row => {
+                  const box = row.getBoundingClientRect()
+                  return box.height > 0 && box.top <= pane.top + pane.height / 2 && box.bottom >= pane.top + pane.height / 2
+                })
+                if (middle === undefined) throw new Error('no row at the middle of the pane')
+                const step = Math.ceil((middle.getBoundingClientRect().bottom - pane.top) / 4)
+                const scrolled = step * 4
+                const after = rows
+                  .map(row => {
+                    const box = row.getBoundingClientRect()
+                    return { row, top: box.top - scrolled, bottom: box.bottom - scrolled }
+                  })
+                  .filter(each => each.bottom > pane.top + 40 && each.top < pane.bottom - 40)
+                const seen = after.find(each => each.top >= pane.top + 40)?.row ?? after[0]?.row
+                if (seen === undefined)
+                  throw new Error(
+                    `no row in the pane after the scroll: pane ${String(Math.round(pane.height))} px, scrolled ${String(scrolled)} px, ${String(rows.length)} rows`,
+                  )
+                // The row that grows: one the whole scroll leaves under the pane, or the one it leaves above it.
+                const target = below
+                  ? rows.find(row => {
+                      const box = row.getBoundingClientRect()
+                      return box.height > 0 && box.top - scrolled >= pane.bottom
+                    })
+                  : middle
+                if (target === undefined)
+                  throw new Error(`no row wholly under the pane: bottom ${String(Math.round(pane.bottom))} px, scrolled ${String(scrolled)} px`)
+                const from = scroller.scrollTop
+                const growth = { grown: false }
+                const grow = () => {
+                  if (growth.grown) return
+                  // The scroll has to have moved, and a row the reader passed has to be out of sight before it grows.
+                  if (scroller.scrollTop === from) return
+                  if (!below && target.getBoundingClientRect().bottom > scroller.getBoundingClientRect().top + 0.5) return
+                  target.style.paddingBottom = '240px'
+                  growth.grown = true
+                }
+                Object.assign(globalThis, { readingGrowth: growth })
+                scroller.addEventListener('scroll', grow, { passive: true })
+                return {
+                  step,
+                  readId: seen.getAttribute('data-message-id') ?? '',
+                  readTop: Math.round(seen.getBoundingClientRect().top),
+                }
+              }, under),
+            )
+            yield* Effect.promise(() => page.mouse.move(phone.width / 2, phone.height / 2))
+            const wrong: Array<string> = []
+            yield* Effect.all(
+              Array.from({ length: 4 }, () => Effect.promise(() => page.mouse.wheel(0, plan.step))),
+              { concurrency: 'unbounded' },
+            )
+            yield* frames(page, 60)
+            const growth = yield* Effect.promise(() => page.evaluate('globalThis.readingGrowth')).pipe(Effect.map(Schema.decodeUnknownSync(ReadingGrowth)))
+            const landed = yield* Effect.promise(() =>
+              page.evaluate(id => {
+                const row = document.querySelector(`#messages [data-message-id="${CSS.escape(id)}"]`)
+                return row === null ? null : Math.round(row.getBoundingClientRect().top)
+              }, plan.readId),
+            )
+            const scrolled = plan.step * 4
+            if (!growth.grown) wrong.push(`${grows} never grew while the scroll moved`)
+            if (!(Math.abs((landed ?? Number.POSITIVE_INFINITY) - (plan.readTop - scrolled)) <= 2))
+              wrong.push(`the row the reader sees moved ${String((landed ?? 0) - plan.readTop)} px instead of ${String(-scrolled)} px`)
             assert.deepStrictEqual(wrong, [], 'the text moves by what the reader scrolls, and by nothing else')
             assert.deepStrictEqual(pageErrors, [], 'no page errors')
           }).pipe(Effect.scoped),

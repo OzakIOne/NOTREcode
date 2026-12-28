@@ -68,6 +68,7 @@ describe('ToolViews.approval with no declared reading', () => {
       noun: '',
       target: '',
       risk: null,
+      special: false,
       lines: [],
     })
   })

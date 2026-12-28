@@ -2,6 +2,7 @@ import type { Exposure } from '@notrecode/runtime-contracts/exposure'
 
 /** Every accounts operation on every channel, moved next to the plugin that owns them (composition wave 6c). */
 export const entries: ReadonlyArray<Exposure> = [
+  { _tag: 'Internal', operation: 'accounts.announcement', reason: 'Quota guard input. codex-resets.status exposes the tracker reading.' },
   {
     _tag: 'Tool',
     operation: 'accounts.list',
@@ -153,7 +154,9 @@ export const entries: ReadonlyArray<Exposure> = [
     cli: { positional: ['account'] },
     render: {
       _tag: 'Text',
-      lines: ['updated {id}\t{displayName}\textra usage {allowExtraUsage|yes:on}{allowExtraUsage|no:off}{spendCredit|map:false=\tAPI credit off,*=}'],
+      lines: [
+        'updated {id}\t{displayName}\textra usage {allowExtraUsage|yes:on}{allowExtraUsage|no:off}{spendCredit|map:false=\tAPI credit off,*=}{runVibe|map:false=\tVibe off,*=}',
+      ],
     },
   },
 
@@ -235,7 +238,13 @@ export const entries: ReadonlyArray<Exposure> = [
     operation: 'accounts.thread',
     render: {
       _tag: 'Text',
-      lines: [{ each: 'accounts', lines: ['{kind}\t{account}{pinned|yes:\t(pinned)}'], empty: 'no account has routed this thread yet.' }],
+      lines: [
+        {
+          each: 'accounts',
+          lines: ['{kind}\t{account}{pinned|yes:\t(pinned)}[[\tlast turn ran as {standIn}]]'],
+          empty: 'no account has routed this thread yet.',
+        },
+      ],
     },
   },
 

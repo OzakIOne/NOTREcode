@@ -96,6 +96,44 @@
       ]
     },
     {
+      "id": "time-limit",
+      "title": "Limit how long one subagent may take",
+      "summary": "Off by default. A task may name timeLimitMinutes, and agent.timeLimit sets, changes or takes away the limit later. Waiting counts. At the limit the subagent and the ones it started stop, its work is kept, its coordinator is told once, and a message lets it go on. Its row says how much time is left.",
+      "surfaces": ["web", "tui", "agent", "cli"],
+      "operations": ["agent.delegate", "agent.timeLimit", "agent.children"],
+      "evidence": {
+        "web": {
+          "scenes": ["delegation-time-limit"],
+          "screenshots": ["plugins/delegation/artifacts/time-limit/desktop-after.webp", "plugins/delegation/artifacts/time-limit/phone-after.webp"],
+          "recordings": []
+        },
+        "tui": {
+          "scenes": ["delegation-time-limit"],
+          "screenshots": ["apps/tui/test/__screens__/flow-subagents-80x24.txt", "apps/tui/test/__screens__/flow-subagents-wide-120x40.txt"],
+          "recordings": []
+        },
+        "cli": { "scenes": [], "screenshots": [], "recordings": ["plugins/delegation/artifacts/subagent-time-limit.txt"] }
+      },
+      "proof": [
+        { "kind": "cli", "recording": "plugins/delegation/artifacts/subagent-time-limit.txt" },
+        {
+          "kind": "unit",
+          "file": "plugins/delegation/test/time-limit.effect.test.ts",
+          "test": "stops it at its limit, keeps its work and tells its coordinator once"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/delegation/test/time-limit.effect.test.ts",
+          "test": "counts a new limit from the moment it is set, and starts no turn to say so"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/delegation/artifacts/time-limit/desktop-after.webp",
+          "phone": "plugins/delegation/artifacts/time-limit/phone-after.webp"
+        }
+      ]
+    },
+    {
       "id": "stack-rows",
       "title": "Keep a running turn's subagents in sight above the composer",
       "summary": "While a turn's subagents run, that turn's list of them stays pinned above the composer, so what the thread waits on is in sight without scrolling; it scrolls with the conversation again once they settle. delegation.activity is the read a row draws, and an agent can call it too.",

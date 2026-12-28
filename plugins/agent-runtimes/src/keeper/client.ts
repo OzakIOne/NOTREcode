@@ -96,6 +96,12 @@ export interface SpooledLine {
 
 /** What a keeper's spool holds: its CLI's lines, the highest one a server acknowledged, and how the CLI ended if it did. */
 export interface Spooled {
+  /** The earliest line each run started reading after. A run that is not named here is unknown, never done. */
+  readonly readers?: ReadonlyArray<{ readonly id: string; readonly after: number }>
+  /** A reader went on before its start was on disk: `readers` misses one, so no line of the open session may be cut. */
+  readonly unrecorded?: boolean
+  /** The CLI session the lines belong to, as its newest `init` line names it. */
+  readonly identity?: string
   /** The token of the keeper that printed the lines, also once its record is gone. Null from one that does not write it. */
   readonly token: string | null
   readonly lines: ReadonlyArray<SpooledLine>
@@ -306,6 +312,8 @@ const attach = Effect.fn('keeper attach')(function* <E, F>(options: {
   readonly authorize: Effect.Effect<void, F>
   /** The CLI's first stdin, sent with `Launch`, and whether it is all of it (`end`): a CLI that asks keeps it open. */
   readonly launch: { readonly input: string | null; readonly end: boolean }
+  /** The run that reads a warm session: its keeper notes where it started. */
+  readonly reader?: string | undefined
   /** The last line this server has: 0 reads every line, null only the ones printed from now on (a warm session's turn). */
   readonly after?: number | null | undefined
   /** The lines before `after` that no server stored come first: for a turn that does not know the keeper's mark. */
@@ -392,6 +400,7 @@ const attach = Effect.fn('keeper attach')(function* <E, F>(options: {
             _tag: 'Hello',
             token: options.record.token,
             after: cursor,
+            ...(options.reader === undefined ? {} : { reader: options.reader }),
             ...(options.unstored === true && !started ? { unstored: true } : {}),
             ...(options.control === false ? { control: false } : {}),
             ...(options.watch === 'quiet' ? { reap: true } : {}),
@@ -576,6 +585,9 @@ const spoolPieces = processState({ key: '@notrecode/agent-runtimes/keeper/client
 const scanSpoolFile = Effect.fn('keeper spool file read')(function* (file: string, onLine: (line: SpooledLine) => void) {
   const fs = yield* FileSystem.FileSystem
   let count = 0
+  const readers = new Map<string, number>()
+  let unrecorded = false
+  let identity: string | undefined
   let acked = 0
   let token: Spooled['token'] = null
   let exit: Spooled['exit'] = null
@@ -589,6 +601,9 @@ const scanSpoolFile = Effect.fn('keeper spool file read')(function* (file: strin
       count = entry.seq
       onLine({ seq: entry.seq, text: entry.text })
     }
+    if (entry?._tag === 'Reader') readers.set(entry.id, Math.min(entry.after, readers.get(entry.id) ?? entry.after))
+    if (entry?._tag === 'Unrecorded') unrecorded = true
+    if (entry?._tag === 'Identity' && entry.seq === count) identity = entry.sessionId
     if (entry?._tag === 'Opened') token = entry.token
     if (entry?._tag === 'Ack') acked = Math.max(acked, entry.seq)
     if (entry?._tag === 'Exit') exit = { exitCode: entry.exitCode, signal: entry.signal, stderr: entry.stderr.join('\n') }
@@ -614,7 +629,14 @@ const scanSpoolFile = Effect.fn('keeper spool file read')(function* (file: strin
     while (Option.isSome(yield* spoolPieces.withPermits(1)(takePiece))) continue
     take(begun + decoder.decode())
 
-    return { token, acked, exit }
+    return {
+      token,
+      acked,
+      exit,
+      ...(identity === undefined ? {} : { identity }),
+      ...(unrecorded ? { unrecorded } : {}),
+      ...(readers.size ? { readers: Array.from(readers, ([id, after]) => ({ id, after })) } : {}),
+    }
   }).pipe(Effect.scoped, Effect.option)
 })
 

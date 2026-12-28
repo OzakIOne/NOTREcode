@@ -1,6 +1,8 @@
+import { resolveModelDefaults } from '@notrecode/runtime-contracts/model-defaults'
+import { defaultsContribution } from './defaults.ts'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { readinessImpl } from './readiness.ts'
-import { modelPicker, modelsEffortCommand, modelsSettingsSection, modelsStatusItems } from './ui-metadata.ts'
+import { modelPicker, modelsEffortCommand, modelsSettingsSection, modelsStatusItems, sharedDefaultsControl } from './ui-metadata.ts'
 import { contribute } from '@notrecode/kernel/contribution'
 import { type InvokeError } from '@notrecode/kernel/errors'
 import { invoke, Kernel } from '@notrecode/kernel/kernel-service'
@@ -17,6 +19,7 @@ import {
   type Finish,
   ModelError,
   ModelInfo,
+  ModelOneAttempt,
   type ModelPart,
   type ModelRecommendation,
   type ModelRequest,
@@ -261,6 +264,7 @@ export const modelsPlugin = (options: { readonly usage?: boolean } = {}) =>
     id: 'models',
     version: '1.0.0',
     operations: [
+      resolveModelDefaults,
       modelsList,
       modelsListRender,
       modelsInvoke,
@@ -282,7 +286,6 @@ export const modelsPlugin = (options: { readonly usage?: boolean } = {}) =>
       const settings = yield* currentSettings
       const chains = new Map((settings.fallbacks ?? []).map(chain => [routeOf(chain[0]).model, chain.map(routeOf)]))
       const attempts = settings.attemptsPerModel ?? 1
-      const efforts = settings.reasoningEfforts ?? {}
       const retry = retrySettings(settings)
       /**
        * A rate limit or overload whose retry-after is longer than this route would ever wait: the account cannot pay in
@@ -309,7 +312,7 @@ export const modelsPlugin = (options: { readonly usage?: boolean } = {}) =>
           if (!chain) return next(asked)
           return Stream.unwrap(
             Effect.gen(function* () {
-              if (yield* InsideFallback) return next(asked)
+              if ((yield* InsideFallback) || (yield* ModelOneAttempt)) return next(asked)
               const kernel = yield* Kernel
               const planned = yield* kernel.invoke(modelsRoutes, { routes: chain })
 
@@ -424,6 +427,7 @@ export const modelsPlugin = (options: { readonly usage?: boolean } = {}) =>
         wrap: next => request =>
           Stream.unwrap(
             Effect.gen(function* () {
+              if (yield* ModelOneAttempt) return next(request)
               const audit = yield* ModelRouteAudit
               const rung = yield* CurrentRung
 
@@ -505,8 +509,17 @@ export const modelsPlugin = (options: { readonly usage?: boolean } = {}) =>
         band: 'innermost',
         wrap: next => request => {
           if (request.reasoningEffort !== undefined) return next(request)
-          const effort = efforts[request.model] ?? efforts[providerOf(request.model)]
-          return next(effort === undefined ? request : { ...request, reasoningEffort: effort })
+          return Stream.unwrap(
+            Effect.gen(function* () {
+              const kernel = yield* Kernel
+              const { effort } = yield* kernel.invoke(resolveModelDefaults, {
+                model: request.model,
+                ...(request.account === undefined ? {} : { account: request.account }),
+              })
+
+              return next(effort === null ? request : { ...request, reasoningEffort: effort })
+            }),
+          )
         },
       })
 
@@ -560,7 +573,7 @@ export const modelsPlugin = (options: { readonly usage?: boolean } = {}) =>
       })
 
       return [
-        contributeUi({ plugin: 'models', entries: [modelsSettingsSection, modelPicker, modelsEffortCommand, ...modelsStatusItems] }),
+        contributeUi({ plugin: 'models', entries: [modelsSettingsSection, sharedDefaultsControl, modelPicker, modelsEffortCommand, ...modelsStatusItems] }),
         ...pickerSettingsContributions(),
         readinessImpl,
         contribute(modelsList).impl({ name: 'catalog', strength: 'default', run: () => Effect.succeed([]) }),
@@ -670,10 +683,18 @@ export const modelsPlugin = (options: { readonly usage?: boolean } = {}) =>
               return planRoutes({ routes: input.routes, payersOf: provider => payers.get(provider) ?? [] })
             }),
         }),
+        defaultsContribution(settings, id => Effect.map(catalogRows, rows => rows.get(id)?.limits ?? null)),
         contribute(modelsLimits).impl({
           name: 'catalog',
           strength: 'default',
-          run: input => Effect.map(catalogRows, rows => rows.get(input.model)?.limits ?? null),
+          run: input =>
+            Effect.gen(function* () {
+              const row = (yield* catalogRows).get(input.model)?.limits ?? null
+              if (!settings.defaults) return row
+              const { contextCap } = yield* invoke(resolveModelDefaults, { model: input.model }).pipe(Effect.orDie)
+
+              return contextCap === null ? row : { contextWindow: contextCap, maxOutputTokens: row?.maxOutputTokens ?? null }
+            }),
         }),
         contribute(modelsCatalogRefresh).impl({
           name: 'refresh',
@@ -687,7 +708,7 @@ export const modelsPlugin = (options: { readonly usage?: boolean } = {}) =>
         ...(options.usage === false ? [] : [usage]),
         ...(retry.retries > 0 ? [retryAround] : []),
         fallback,
-        ...(Object.keys(efforts).length > 0 ? [reasoningDefault] : []),
+        ...(settings.defaults || settings.reasoningEfforts ? [reasoningDefault] : []),
       ]
     }),
   })

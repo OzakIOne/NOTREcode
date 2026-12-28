@@ -2,6 +2,17 @@
 
 Threads, messages, search, fork and export/import as a plugin over SQLite. Replaces the retired `poc/multiplayer` (provenance, snapshot + delta watch, presence actor, agent redaction), `poc/deploy-cloudflare` (threads on `SqlClient`) and `poc/startup` (threads operations) spikes for its part; [`packages/transport`](../../packages/transport/README.md) carries the socket, [`deploy/`](../../deploy/README.md) the deployment profiles and [`apps/cli`](../../apps/cli/README.md) the CLI operations.
 
+## Names in drafts
+
+The web composer can ask which file or recent thread you mean. Yes turns the words into an editable
+`@file:` or `@thread:` reference. No shows the next match if there is one. Escape dismisses the suggestion.
+Enter sends immediately, leaving unconfirmed words alone.
+
+**Names in drafts** (`web.draftNames`) asks automatically by default. Choose **Only when I press** to use
+**Check names**, or **Off** to skip indexing. On first use the composer reads up to 20,000 paths from
+`fs.mentions` once for that editor and uses the shell's recent titles. Typing searches those names locally.
+No draft goes to a model for matching.
+
 ## What it provides
 
 | Entry                          | Exports                                                                                                                                                            |
@@ -172,9 +183,11 @@ Threads are listed by how many of their messages match when the query is one wor
 
 ## Tests
 
-`pnpm exec vitest run plugins/threads`: 39 in-process tests (`lineage.test.ts`: the tree from any node with forks, an import and a delegation link, archived branches and the limit, link replacement and its refusals, the branch diff with its relation, limit and errors) (including `lag.test.ts`: a watcher lagging past a bus of capacity 3 resumes without loss), each on a fresh temp SQLite file: CRUD, invalid input, archive reversibility, `threads.watch`, durability across kernels, spoofed provenance ignored, parts round-trip, message cursor pagination both ways, watch snapshot + delta, resume without duplicates under concurrency, gap fill from a second connection, presence, a restart after a kernel reload that resumes from the last seq without replaying, agent redaction and its `explain`; `threads.list` keyset pages with an id tie-break, the 50 default and `next` at the boundary, archive filtering per page, invalid limits and cursors; search over titles and message text with snippets and counts, the LIKE fallback returning the same hits, rename reindexing, non-text parts excluded, long-text clipping; fork at a seq, omitted and clamped, empty and unknown-source cases, export shape, the `asNew` opt-in, the export/import round trip with provenance and new ids, fork lineage and archived state surviving a move; the 001 → 003 upgrade backfilling search entries and the second generation not duplicating them.
+`pnpm exec vitest run plugins/threads`
 
-`pnpm exec vitest run --project system plugins/threads/test/offline.system.test.ts` is the offline proof (VISION §5.11): every `notre` call runs in its own Linux network namespace (`unshare --user --map-root-user --net`) on one scratch home with the scripted model, so the scripted turn, `threads.list`, `threads.show`, `threads.search` and a second turn on the same thread all have to work with no route out — the file first proves the namespace really is offline (`fetch('http://1.1.1.1')` in it exits 3), and a command that reaches for DNS or HTTP either fails with its own stderr or hits the per-call 20 s ceiling that names it. It runs only on Linux: macOS takes the network away per process with `sandbox-exec` (the `@notrecode/host` isolation tests) and a Linux host that forbids unprivileged user namespaces skips the block with its reason in the test name.
+`pnpm exec vitest run --project system plugins/threads/test/offline.system.test.ts`
+
+The offline check needs Linux with unprivileged user and network namespaces.
 
 ## Open
 

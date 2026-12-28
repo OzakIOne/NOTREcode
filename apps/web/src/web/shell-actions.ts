@@ -28,7 +28,7 @@ import { FollowsFocus } from '@notrecode/web-plugin/thread-launchers'
 import { ThreadPanelMessage, type ThreadPanelModel } from '@notrecode/threads/web/thread-panel-part'
 import { ThreadViewMessage, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 import { TurnScope, turnScopeLabels } from '@notrecode/threads/web/turn-scope'
-import { FindKind } from '@notrecode/threads/find-in-thread'
+import { FindKind } from '@notrecode/threads/find-kinds'
 import { ScrubberEvents } from '@notrecode/threads/web/scrub'
 import { ThreadReplayEvent } from '@notrecode/threads/web/thread-replay'
 import { FrameRate, themeModes, WebTheme } from '@notrecode/web-plugin/theme'
@@ -1567,7 +1567,7 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     webmcpLocal: true,
     title: 'Choose the machine the new thread runs on',
     description:
-      "Sets the machine the new thread on the focused new-thread page runs on, as its start bar does: `''` is this server, else a paired server's name (web.servers, `notre servers add`). The folder starts again from that machine's own folder. A thread that exists never moves.",
+      "Sets the machine the new thread on the focused new-thread page runs on, as its start bar does: `''` is this server, else a paired server's name (web.servers, `notre servers add`); starting NOTREcode on a fleet machine stays a person's pick in that menu. The chosen folder goes along when that machine has it, else the page asks for one there. A thread that exists never moves.",
     input: Schema.Struct({ host: Schema.String }),
     run: call => {
       const thread = currentThread(call.model)
@@ -2447,16 +2447,27 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     // Every row says it goes, then the queue card reads the queue again without them.
     affects: ['thread.queue', WebPaths.composer],
     when: WebWhen.focused,
-    title: 'Send all queued messages',
+    title: 'Merge all or send now',
     description:
-      "Sends the focused thread's whole queue now, in order, each message whole with its pictures and annotations, as ⌘/Ctrl+Enter in an empty message box does. A turn that reads nothing until it ends keeps them queued, and the row says so. Run only when the user asked.",
-    input: noInput,
-    paletteless: 'it needs queued messages, which the palette’s query does not know: ⌘/Ctrl+Enter in the empty message box runs it',
+      "Merge all (mode next) sends the waiting messages together in the next turn. Split restores separate turns. Without a mode, sends the focused thread's whole queue now, in order, each message whole with its pictures and annotations, as ⌘/Ctrl+Enter in an empty message box does. A turn that reads nothing until it ends keeps them queued, and the row says so. Run only when the user asked.",
+    input: Schema.Struct({ mode: Schema.optionalKey(Schema.Literals(['next', 'split'])) }),
+    palette: query =>
+      query.queueAction === undefined
+        ? []
+        : [
+            {
+              label: query.queueAction === 'next' ? 'Merge all' : 'Split',
+              icon: 'send',
+              keywords: 'queue messages next turn',
+              input: { mode: query.queueAction },
+              contextual: true,
+            },
+          ],
     run: call => {
       const thread = currentThread(call.model)
       if (typeof thread === 'string') return thread
       if (thread.threadView.threadId === '') return 'The new-thread page has no queue yet: send a message first.'
-      return toThreadView(call, [ThreadViewMessage.SentAllQueued()])
+      return toThreadView(call, [ThreadViewMessage.SentAllQueued(call.input)])
     },
   }),
   action({
@@ -3380,20 +3391,43 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     webmcpLocal: true,
     title: 'Rename a thread',
     description: "Renames a thread (`threads.rename`), as a thread tab's Edit title does; every tab and list showing it follows. Run only when the user asked.",
-    input: Schema.Struct({ threadId: ThreadId, title: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(200)) }),
-    run: call => [call.m.ActedOnThread({ threadId: call.input.threadId, act: { _tag: 'Rename', title: call.input.title.trim() } })],
+    input: Schema.Struct({
+      threadId: ThreadId,
+      title: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(200)),
+      expectedTitle: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(200))),
+    }),
+    run: call => [
+      call.m.ActedOnThread({
+        threadId: call.input.threadId,
+        act: {
+          _tag: 'Rename',
+          title: call.input.title.trim(),
+          ...(call.input.expectedTitle === undefined ? {} : { expectedTitle: call.input.expectedTitle }),
+        },
+      }),
+    ],
+  }),
+  action({
+    name: 'thread.generatetitle',
+    affects: ['items.threads', WebPaths.tabs],
+    paletteless: 'a thread tab’s Generate title, next to its Edit title, runs it; the row’s palette lists the threads.generateTitle operation itself',
+    title: 'Generate a new title for a thread',
+    description:
+      "Asks the chosen title model for a new title for a thread from its messages as they are now (`threads.generateTitle`), as a thread tab's Generate title does; every tab and list showing it follows, and Undo in the notice puts the old title back. Run only when the user asked.",
+    input: Schema.Struct({ threadId: ThreadId }),
+    run: call => [call.m.ActedOnThread({ threadId: call.input.threadId, act: { _tag: 'GenerateTitle' } })],
   }),
   action({
     name: 'thread.unarchive',
     affects: ['items.threads'],
-    // A person's, like archiving itself, which is no page tool either: the archive notice's Undo and a row's Restore run
+    // A person's, like archiving itself, which is no page tool either: the archive toast's Undo and a row's Restore run
     // it, and neither is a name an agent may reach.
-    paletteless: 'it comes from a toast: the archive notice’s Undo names the thread it restores',
-    title: 'Restore an archived thread',
+    paletteless: 'it comes from a toast: the archive notice’s Undo names the threads it restores',
+    title: 'Restore archived threads',
     description:
-      "Restores an archived thread (`threads.unarchive`), as the archive notice's Undo does and as a row's Restore does; every list and tab showing it follows. Run only when the user asked.",
-    input: Schema.Struct({ threadId: ThreadId }),
-    run: call => [call.m.ActedOnThread({ threadId: call.input.threadId, act: { _tag: 'Unarchive' } })],
+      "Restores the archived threads a notice names (`threads.unarchive`, one call per id), as the archive toast's Undo does and as a row's Restore does; every list and tab showing them follows. Run only when the user asked.",
+    input: Schema.Struct({ threadIds: Schema.Array(ThreadId) }),
+    run: call => call.input.threadIds.map(threadId => call.m.ActedOnThread({ threadId, act: { _tag: 'Unarchive' } })),
   }),
   action({
     name: 'thread.viewundo',

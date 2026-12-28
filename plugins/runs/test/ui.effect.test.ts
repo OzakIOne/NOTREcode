@@ -13,7 +13,7 @@ import runsIsland, { LoadRunTrace, LoadRuns, Runs, RunsEvents, RunsMessage, Runs
 
 /**
  * The Runs panel (`plans/work/plugin-ui.md` chunk G): the runs `runs.list` holds, newest first, each with its state,
- * its thread and how long it took, and Enter opening that run's stored trace in Settings › Traces through the island's
+ * its thread and how long it took, and the trace icon opening that run's stored trace in Settings › Traces through the island's
  * one upward event — the run is inspected in the view that owns spans, instead of by typing an id again.
  */
 
@@ -60,6 +60,26 @@ const opened = (url: Partial<typeof runsUrl.defaults> = {}) =>
   Effect.map(HtmlScene.make(RunsNoDeps, {}), s => s.resolve(runsUrl.reading, { ...runsUrl.defaults, ...url }))
 
 describe('Runs on Effect UI', () => {
+  it.effect('a running row opens its thread at the turn and omits the last update duration', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.resolve(LoadRuns, loaded([run('live', { state: 'running' })]))
+      s.click(Locator.attr('data-run-open', 'live')).emitted(
+        IslandEvents.OpenPanel({ kind: 'thread', params: { threadId: 'thread-abc' } }),
+        IslandEvents.RunCommand({ command: 'timeline.turn.reveal', input: { runId: 'live' } }),
+      )
+      s.expect(Locator.attr('data-run-duration', 'live')).toBeAbsent()
+    }),
+  )
+  it.effect('a run without a thread still opens its trace', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.resolve(LoadRuns, loaded([run('job', { threadId: null })]))
+      s.click(Locator.attr('data-run-open', 'job'))
+        .resolve(LoadRunTrace, RunsMessage.OpenedTrace({ traceId: 'job-trace' }))
+        .emitted(IslandEvents.OpenPanel({ kind: 'traces', params: { trace: 'job-trace' } }))
+    }),
+  )
   it.effect('the entry it contributes is a PanelKind whose code is its own island module', () =>
     Effect.sync(() =>
       assert.deepStrictEqual(runsPanel, {
@@ -167,11 +187,11 @@ describe('Runs on Effect UI', () => {
     }),
   )
 
-  it.effect('scene: Enter on a row opens that run’s trace in Settings › Traces', () =>
+  it.effect('scene: the trace icon opens that run’s trace in Settings › Traces', () =>
     Effect.gen(function* () {
       const s = yield* opened()
       s.resolve(LoadRuns, loaded([run('run_aaaaaaaa'), run('run_bbbbbbbb')]))
-        .keydown(Locator.attr('data-run-open', 'run_bbbbbbbb'), 'Enter')
+        .click(Locator.attr('data-run-trace', 'run_bbbbbbbb'))
         .expectExact(traceOf('run_bbbbbbbb'))
         .resolve(LoadRunTrace, RunsMessage.OpenedTrace({ traceId: 'trace_1' }))
         .emitted(IslandEvents.OpenPanel({ kind: 'traces', params: { trace: 'trace_1' } }))
@@ -182,7 +202,7 @@ describe('Runs on Effect UI', () => {
     Effect.gen(function* () {
       const s = yield* opened()
       s.resolve(LoadRuns, loaded([run('run_aaaaaaaa')]))
-        .keydown(Locator.attr('data-run-open', 'run_aaaaaaaa'), 'Enter')
+        .click(Locator.attr('data-run-trace', 'run_aaaaaaaa'))
         .expectExact(traceOf('run_aaaaaaaa'))
         .resolve(LoadRunTrace, RunsMessage.TraceMissing({ runId: 'run_aaaaaaaa' }))
         .expect(Locator.attr('data-runs-notice'))
@@ -194,7 +214,7 @@ describe('Runs on Effect UI', () => {
     Effect.gen(function* () {
       const s = yield* opened()
       s.resolve(LoadRuns, loaded([run('run_aaaaaaaa')]))
-        .keydown(Locator.attr('data-run-open', 'run_aaaaaaaa'), 'Enter')
+        .click(Locator.attr('data-run-trace', 'run_aaaaaaaa'))
         .resolve(
           LoadRunTrace,
           RunsMessage.TraceFailed({ message: explainError({ _tag: 'OperationDenied', reason: 'traces.list' }).text, tag: 'OperationDenied' }),
@@ -228,7 +248,7 @@ describe('Runs on Effect UI', () => {
     Effect.gen(function* () {
       const s = yield* opened()
       s.resolve(LoadRuns, loaded([run('run_aaaaaaaa')]))
-        .keydown(Locator.attr('data-run-open', 'run_aaaaaaaa'), 'Enter')
+        .click(Locator.attr('data-run-trace', 'run_aaaaaaaa'))
         .expectExact(traceOf('run_aaaaaaaa'))
         .resolve(LoadRunTrace, RunsMessage.TraceFailed({ message: 'TraceStoreError: x', tag: 'TraceStoreError' }))
         .expect(Locator.attr('data-runs-error'))

@@ -114,3 +114,37 @@ Live hour 22:00 to 23:00 on 2026-12-24, with a page open, against 17:00 to 18:00
 What it shows: `fleet.hosts` left the top 200, `messages.list` and `landing.queue` fell, `processes.list` did not fall, and `runs.list` and `threads.counts` rose. The page was used differently (four times the subagent reads), so neither the falls nor the rises are the slices' alone. The same steps on both builds on a scratch server would tell. The hour's dearest repeated read was ^r3frg8bd.
 
 Resume here: ^r3knd6hq once its input is on main. Also turn `tracing.repeats` on for an hour on the live server (the orchestrator's call), then the rows by cost, each with its own before and after.
+
+## Sharing board reads (w5brdr7d, ask haar1et6)
+
+1. The Work panel and unfiltered CLI and TUI need every row and the changelog.
+2. Questions needs asks only, without the changelog.
+3. The thread card and banner need only that thread's linked rows.
+4. Members checks placement across rows and applies each caller's rights separately.
+5. Share the project files, revision evidence and written times before projecting rows.
+6. Use the kernel's makeSharedReads inside each workstream plugin instance.
+7. Match the canonical root, jj mode and changelog cutoff, ignoring the cutoff when omitted from the read.
+8. Keep the first read independent and give overlapping callers one fresh follow-up.
+9. Keep no completed result because files can change outside the server.
+10. Count reads of a scratch work file during a burst and check the next edit appears.
+
+On cachyos, one scratch file, one reader held across an edit and twenty arriving together.
+The same 21 source requests made 21 file reads in 4.862 ms before (973834b543fd6ab2)
+and 2 in 4.855 ms after (76813c95cb577f9b). The first reader got the original and the
+others got the edit. Elapsed time was effectively unchanged. This measures the sharing
+step alone. Board calls, bytes sent and live waiting time were not measured again.
+
+## Open work from the December 7 list
+
+- [ ] Measure `vcs.log` alone for ngt4fn2d when a top-level trace or span timing is available. All 12 filtered traces on 2026-12-27 were enclosing `ui.contextCards` calls (1,520–4,543 ms, median 2,612 ms). The live revision and time spent in the nested operation are unknown ^vcs7tm2d
+- [ ] **PARTIAL** Reads whose cost still grows with history. Left: `runs.statusLines` (goes with the sidebar counts of thread b544419f) and the session index, which rereads a changed thread whole (off by default, else on a search that finds nothing) — owner 2026-12-23 18:06 "search for them all properly and fix them all" ^a405ardp
+  - `threads.search` is fixed by others on main (4555da09a0f6): it ranks on row numbers and reads only the text of the threads it shows
+  - Done: the background jobs of a thread (b7d62d578935). Fixed by others, judged from the code on main 3a8d767d, not measured: `runs.storage`, the run queries at boot, the message count of `threads.tree`, the subagent rows
+  - No fix needed, judged the same way: `turns.summary` reads only the turns it was asked for (a4a04a935de3); artifacts and members read only what is new; export, rewind, reviews and handoff run when a person starts them
+- [ ] **PARTIAL** Judge the timers and polls nobody has judged yet. All are judged; left is the finding below, in the area of plan database-speed — owner 2026-12-23 18:06 "search for them all properly and fix them all" ^p8g0x02m
+  - Judged from the code on 2026-12-26, no change: the 15 s sweep of `questions.ts` reads every question to find the open ones, but there are about 80 (0.5 ms, measured by its owner); an index on the open ones is due when there are thousands
+  - Same day, no change: the shared server's 5 s tick reads memory unless a project is idle; its 200 ms wait runs only during a reload a person asked for; the landing queue's waits end with their gate or deploy
+  - Finding: the landing consumer reads and parses the whole ledger (2.5 MB, 16,454 lines, it only grows) for each question and again for each line it writes; about 1,900 lines a day, so little today. The copy in memory of aae5ef0d5f9b covers the pages, not the consumer
+  - Judged from the code, no fix needed: federation, relay host, team revoke, the message follow of the CLI, the fleet link of the page, the poll of the terminal app, the gate output of the landing queue (under 12 KB)
+- [x] **DONE** First slice of shared project reads for `workstream.board` (repeated-work.md, 21 reads to 2 in 76813c95cb577f9b). Baseline: 1,358 calls and 731 s of waiting from 11:00 to 12:00 on 2026-12-27, 0.54 s each. Asked by the web 457, the asks of the questions list 376, context cards 335, the thread band 188 times. Overlapping readers share fresh evidence for ask haar1et6 — owner 2026-12-23 18:06 "search for them all properly and fix them all" ^w5brdr7d
+- [x] **DONE** Repeated misses (ngt4fn2d, 2026-12-27). Failed `triggers.get` samples were watchtower-weekly; failed `runs.get` samples were HTTP on one thread, caller unknown. The run chip and a disabled weekly schedule each read twice, now once, and still find a new run or an enabled schedule (9fcbf1ef1c875aa9 red, a925593892fbaa32 green). Before: 201 run and 82 trigger failures per hour. Owner 2026-12-23 18:06 "search for them all properly and fix them all" ^ngt4fn2d

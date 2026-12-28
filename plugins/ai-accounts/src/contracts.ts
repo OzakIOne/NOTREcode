@@ -24,6 +24,26 @@ const AccountHost = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9
 const SecretReference = Schema.String.check(Schema.isPattern(/^secret:[A-Za-z_][A-Za-z0-9_]*$/)).annotate({ format: secretReferenceFormat })
 export const Label = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/))
 
+const Announcement = Schema.Struct({
+  kind: Schema.Literals(['regular', 'banked', 'forecast']),
+  at: Millis,
+  startsAt: Schema.Number,
+  validUntil: Millis,
+  missed: Count,
+})
+
+export const accountAnnouncement = defineOperation({
+  id: 'accounts.announcement',
+  kind: 'query',
+  description: 'Current Codex announcement for the account guard. Returns null without a tracker.',
+  input: Schema.Struct({}),
+  output: Schema.NullOr(Announcement),
+  error: Schema.Never,
+})
+
+export const AccountCards = Schema.Literals(['one', 'two'])
+export type AccountCards = typeof AccountCards.Type
+
 export const Account = Schema.Struct({
   id: AccountId,
   kind: AccountKind,
@@ -46,12 +66,21 @@ export const Account = Schema.Struct({
    * notrecode's own routing policy, not a provider toggle: when false (the default) an account whose plan window is spent
    * counts as exhausted even if the provider would bill extra usage.
    */
+  announcement: Schema.optionalKey(Announcement),
+  useFullyBeforeAnnouncedReset: Schema.optionalKey(Schema.Boolean),
+  maximums: Schema.optionalKey(
+    Schema.Struct({ session: Schema.optionalKey(Percent), weekly: Schema.optionalKey(Percent), monthly: Schema.optionalKey(Percent) }),
+  ),
   allowExtraUsage: Schema.Boolean,
   /**
    * A Mistral API-key account's switch: `false` sends nothing to its API credit, neither a `mistral/*` model nor a Vibe turn
    * whose subscription is spent, and its budgets are still read. Only explicit consent allows spending.
    */
   spendCredit: Schema.optionalKey(Schema.Boolean),
+  /** A Mistral API-key account's other lane, its Vibe & Studio allowance: `false` lets no thread start a Vibe turn. */
+  runVibe: Schema.optionalKey(Schema.Boolean),
+  /** A Mistral API-key account in the accounts list: both lanes on one card, or a card for each. Still one account. */
+  cards: Schema.optionalKey(AccountCards),
   /** The identity this account must be signed in as (an email, an organization or a provider login); a login reporting another identity fails. */
   expectedIdentity: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(320))),
   createdAt: Millis,
@@ -177,6 +206,9 @@ export const QuotaLeft = Schema.Struct({ session: Schema.NullOr(WindowLeft), wee
 export type QuotaLeft = typeof QuotaLeft.Type
 
 export const AccountView = Schema.Struct({
+  maximumReason: Schema.optionalKey(Schema.String),
+  /** Paste on the account's host to open its official CLI. Only a profile that selects the login by itself has a command. */
+  launchCommand: Schema.optionalKey(Schema.String),
   account: Account,
   /** The last status check, or null before the first one. */
   auth: Schema.NullOr(AuthStatus),
@@ -202,7 +234,14 @@ export class AccountExists extends Schema.TaggedError<AccountExists>()('AccountE
   hint: Schema.String,
 }) {}
 
+export const ModelUse = Schema.Struct({
+  kind: Schema.Literals(['agent', 'thread', 'default']),
+  id: Schema.String,
+  setting: Schema.String,
+})
+
 export class InvalidAccount extends Schema.TaggedError<InvalidAccount>()('InvalidAccount', {
+  modelUses: Schema.optionalKey(Schema.Array(ModelUse)),
   message: Schema.String,
   hint: Schema.String,
 }) {}
@@ -303,6 +342,7 @@ export const AddedAccount = Schema.Struct({
 export const accountsAdd = defineOperation({
   id: 'accounts.add',
   kind: 'mutation',
+  asksAs: 'adds an account',
   exposure: ['admin'],
   description:
     "Adds an AI account. Subscription kinds get an isolated CLI profile directory (mode 0700), or adopt an existing one (`profileDir`); API keys store only a secret:ALIAS reference. Turns the agent-runtimes plugin on when the account's agent is not loaded (`runtimesEnabled`). Does not sign in: `next` names accounts.login while the profile is signed out. Runs only when the user asked.",
@@ -426,6 +466,7 @@ export const accountsDisable = defineOperation({
 export const accountsRemove = defineOperation({
   id: 'accounts.remove',
   kind: 'mutation',
+  asksAs: 'removes an account',
   description:
     'Forgets an account. Destructive: requires confirm: true. `deleteProfile: true` also deletes a profile directory notrecode created (never an adopted one), which signs that CLI profile out for good. Runs only when the user asked.',
   input: Schema.Struct({ account: AccountId, confirm: Schema.Literal(true), deleteProfile: Schema.optionalKey(Schema.Boolean) }),
@@ -558,6 +599,8 @@ export type SelectInput = typeof SelectInput.Type
 export const Selection = Schema.Struct({
   account: Account,
   strategy: Schema.String,
+  /** Why it is first: a person chose it for the thread, its cache holds the conversation, or the strategy ranked it so. */
+  by: Schema.Literals(['pinned', 'warm', 'ranked']),
   /** The other usable accounts, in order: what a quota fallback tries next. */
   alternatives: Schema.Array(AccountId),
   skipped: Schema.Array(Skipped),
@@ -649,6 +692,7 @@ export const accountsDetect = defineOperation({
 export const accountsAdopt = defineOperation({
   id: 'accounts.adopt',
   kind: 'mutation',
+  asksAs: 'adds accounts',
   exposure: ['admin'],
   description:
     "Adds an account for each detected CLI login no account uses yet (all, or `kinds`), on the CLI's own default profile: notrecode runs the official CLI as it already is, never copies or reads its tokens, and never deletes that profile. Turns the agent-runtimes plugin on when an adopted login's agent is not loaded (`runtimesEnabled`). Remove one with accounts.remove. Runs only when the user asked.",
@@ -673,6 +717,7 @@ export const SharedHome = Schema.Struct({
 export const accountsMergeHomes = defineOperation({
   id: 'accounts.mergeHomes',
   kind: 'mutation',
+  asksAs: { does: 'merges accounts', onlyWith: ['apply'] },
   exposure: ['admin'],
   description:
     "Folds the account ids that share one CLI home into one account, since a CLI home is one login. Lists the ids sharing a home (from before accounts.add refused a second id on a home). Without `apply: true` it changes nothing. With it, each group keeps its oldest id, which takes the others' thread pins, usage and every stored reference (runs, threads, config files); a folded id stays an alias of the kept one. Runs only when the user asked.",
@@ -724,6 +769,7 @@ export type DeclareResult = typeof DeclareResult.Type
 export const accountsDeclare = defineOperation({
   id: 'accounts.declare',
   kind: 'mutation',
+  asksAs: 'adds the accounts of a profile',
   exposure: ['admin'],
   description:
     "Creates the accounts the active user profile declares, with the ids it names: a declaration matching an unused official CLI login adopts it on the CLI's own profile, and one with none gets its own profile directory (0700) to sign in to. An account a person removed stays removed. Never reads a token. `declarations` defaults to the active profile's `accounts` block. Runs only when the user asked.",
@@ -748,14 +794,21 @@ export const accountsWorking = defineOperation({
   error: AccountsError,
 })
 
-/** The accounts a thread's turns were last routed to, one per kind (DSH's \"In use by this thread\"). */
+/**
+ * The accounts a thread's turns were last routed to, one per kind (DSH's \"In use by this thread\"). `standIn` is the
+ * account the thread's last turn ran as in place of `account`, the one a person chose: that one was spent, or a session
+ * still open answered on another. Choosing again clears it until the next turn.
+ */
 export const accountsThread = defineOperation({
   id: 'accounts.thread',
   kind: 'query',
   exposure: ['ui'],
-  description: 'The account each kind of turn on `thread` was last routed to (accounts.select with that thread). Read-only; spends nothing.',
+  description:
+    'The account each kind of turn on `thread` was last routed to (accounts.select with that thread), and the one that stood in for a chosen account on its last turn. Read-only; spends nothing.',
   input: Schema.Struct({ thread: Schema.String.annotate({ description: 'Thread id whose last routed account is read.' }) }),
-  output: Schema.Struct({ accounts: Schema.Array(Schema.Struct({ kind: AccountKind, account: AccountId, pinned: Schema.Boolean })) }),
+  output: Schema.Struct({
+    accounts: Schema.Array(Schema.Struct({ kind: AccountKind, account: AccountId, pinned: Schema.Boolean, standIn: Schema.optionalKey(AccountId) })),
+  }),
   error: AccountsError,
 })
 
@@ -810,6 +863,7 @@ export const accountsWatch = defineOperation({
 })
 
 export const accountsOperations = [
+  accountAnnouncement,
   accountsList,
   accountsWatch,
   accountsQuotaHistory,

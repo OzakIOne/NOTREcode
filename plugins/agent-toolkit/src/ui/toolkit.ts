@@ -262,7 +262,10 @@ const styles = {
   files: css.class({ margin: 0, paddingLeft: 2.5, display: 'flex', flexDirection: 'column', gap: 0.5 }),
   /** A press that leads elsewhere: the text it labels, in the accent ink, a 44 px target on a phone. */
   link: css.class({
-    display: 'inline',
+    display: 'inline-flex',
+    alignItems: 'center',
+    minHeight: '28px',
+    maxWidth: '100%',
     padding: 0,
     border: 0,
     backgroundColor: 'transparent',
@@ -276,13 +279,13 @@ const styles = {
     '& + &': { marginInlineStart: '6px' },
     phone: { minHeight: '44px' },
   }),
-  /** The gear beside an owner: its Settings section, an icon button the size of the owner's line. */
+  /** The gear beside an owner: its Settings section, a 28 px icon button. */
   gear: css.class({
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: '20px',
-    height: '20px',
+    width: '28px',
+    height: '28px',
     marginInlineStart: '4px',
     padding: 0,
     border: 0,
@@ -300,7 +303,7 @@ const styles = {
     display: 'inline-flex',
     alignItems: 'center',
     gap: 1,
-    minHeight: '24px',
+    minHeight: '28px',
     padding: 0,
     border: 0,
     backgroundColor: 'transparent',

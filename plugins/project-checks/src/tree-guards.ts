@@ -134,6 +134,7 @@ export const treeGuards: ReadonlyArray<string> = [
   // A ui-kit or ui-devtools user declares @effect/ui: its npm peer 404s and breaks lockfile regeneration (2026-12-19).
   'tooling/workspace-cycles/test/ui-peer-declared.test.ts',
   // Builds: the bundler reads the modules, the test process never imports them.
+  'apps/cli/test/bundle-ascii.test.ts', // REPL build and check, 167 ms on emi (2026-12-27). Chunk modules omit resolution inputs.
   'apps/cli/test/entry-chunk.test.ts',
   'apps/cli/test/thin-import-graph.test.ts',
   'apps/web/test/boot-preload.test.ts',

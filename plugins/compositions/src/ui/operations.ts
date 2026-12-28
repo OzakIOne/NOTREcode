@@ -147,6 +147,19 @@ const badgeBase = {
 } as const
 
 const styles = {
+  /** In a narrow pane each filter has its own line, which scrolls sideways by itself. */
+  kinds: css.class({
+    display: 'contents',
+    paneNarrow: {
+      display: 'grid',
+      gridTemplateColumns: 'minmax(0, 1fr)',
+      gap: 1,
+      minWidth: 0,
+      maxWidth: '100%',
+      '& > [role="group"]': { flexWrap: 'nowrap', maxWidth: '100%', overflowX: 'auto' },
+      '& > [role="group"] > button': { flex: 'none' },
+    },
+  }),
   groups: css.class({ display: 'flex', flexDirection: 'column', minWidth: 0 }),
   group: css.class({ '& + &': { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' } }),
   groupHead: css.class({
@@ -555,32 +568,34 @@ const toolbarView = OperationsDef.fragment((h, model: OperationsModel, operation
       .class(panelClasses.search)
       .value(model.query)
       .on('input', ({ value }) => OperationsMessage.TypedQuery({ value })),
-    PanelParts.segmented(h, {
-      label: 'Kind',
-      value: model.kind,
-      options: [
-        { value: '', label: `All ${String(total.all)}` },
-        ...[
-          { value: 'query', word: 'Queries', count: total.query },
-          { value: 'mutation', word: 'Mutations', count: total.mutation },
-          { value: 'stream', word: 'Streams', count: total.stream },
-          { value: 'subscription', word: 'Subscriptions', count: total.subscription },
-        ].flatMap(option => (option.count > 0 ? [{ value: option.value, label: `${option.word} ${String(option.count)}` }] : [])),
-      ],
-      onPick: value => OperationsMessage.PickedKind({ value }),
-      marker: 'data-operations-kind',
-    }),
-    PanelParts.segmented(h, {
-      label: 'Extended or unresolved',
-      value: model.only,
-      options: [
-        { value: '', label: 'Any' },
-        { value: 'extended', label: `Extended ${String(total.extended)}` },
-        ...(total.unresolved > 0 ? [{ value: 'unresolved', label: `Unresolved ${String(total.unresolved)}` }] : []),
-      ],
-      onPick: value => OperationsMessage.PickedOnly({ value }),
-      marker: 'data-operations-only',
-    }),
+    h.div.class(styles.kinds).children(
+      PanelParts.segmented(h, {
+        label: 'Kind',
+        value: model.kind,
+        options: [
+          { value: '', label: `All ${String(total.all)}` },
+          ...[
+            { value: 'query', word: 'Queries', count: total.query },
+            { value: 'mutation', word: 'Mutations', count: total.mutation },
+            { value: 'stream', word: 'Streams', count: total.stream },
+            { value: 'subscription', word: 'Subscriptions', count: total.subscription },
+          ].flatMap(option => (option.count > 0 ? [{ value: option.value, label: `${option.word} ${String(option.count)}` }] : [])),
+        ],
+        onPick: value => OperationsMessage.PickedKind({ value }),
+        marker: 'data-operations-kind',
+      }),
+      PanelParts.segmented(h, {
+        label: 'Extended or unresolved',
+        value: model.only,
+        options: [
+          { value: '', label: 'Any' },
+          { value: 'extended', label: `Extended ${String(total.extended)}` },
+          ...(total.unresolved > 0 ? [{ value: 'unresolved', label: `Unresolved ${String(total.unresolved)}` }] : []),
+        ],
+        onPick: value => OperationsMessage.PickedOnly({ value }),
+        marker: 'data-operations-only',
+      }),
+    ),
   )
 })
 

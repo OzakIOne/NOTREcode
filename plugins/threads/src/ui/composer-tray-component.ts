@@ -43,6 +43,10 @@ const styles = {
   // The rail takes the row's full width so it sits under the plugin chips that lead it (DSH's stack). DSH pulls the
   // thumbnails back toward the draft text by 6 px; notrecode's editor inset is 12, so -8 lands at DSH's 4 px rhythm.
   // Its top leaves room for the 9 px an image's × rises above the image, so the × never reaches the chips above.
+  rows: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none' }),
+  row: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }),
+  rowBody: css.class({ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }),
+  rowSize: css.class({ flexShrink: 0 }),
   tray: css.class({ flexBasis: '100%', minWidth: 0, paddingTop: 1.5, marginBottom: '-1' }),
   // DSH's rail: 64 px items, 10 px apart, wrapping instead of scrolling, so every image stays visible and Tab reaches it.
   list: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1.25, margin: 0, padding: 0, paddingBottom: 0.5, listStyle: 'none' }),
@@ -251,7 +255,13 @@ export const ComposerTray = TrayDef.make({
   },
 })
 
-const AnswerTrayProps = Schema.Struct({ scope: Schema.String, pending: Schema.Array(Pending), arriving: Schema.Array(Arriving), draft: Schema.String })
+const AnswerTrayProps = Schema.Struct({
+  compact: Schema.optionalKey(Schema.Boolean),
+  scope: Schema.String,
+  pending: Schema.Array(Pending),
+  arriving: Schema.Array(Arriving),
+  draft: Schema.String,
+})
 
 const AnswerTrayDef = Html.component({
   name: 'AnswerTray',
@@ -325,16 +335,18 @@ const attachmentTray = <M>(h: Html.H<M>, facts: typeof AnswerTrayProps.Type, sen
     }
     return h.li
       .key(`${index}:${file.name}`)
-      .class(styles.card)
+      .class(facts.compact ? styles.row : styles.card)
       .attr('data-part', 'pending-file')
       .attr('aria-busy', arriving === undefined ? undefined : 'true')
       .attr('data-tip', `${file.name} · ${size}`)
       .children(
-        h.span.class(styles.preview).attr('aria-hidden', 'true').children(h.span.class(iconMasks.file)),
-        h.span.class(styles.body).children(
+        facts.compact
+          ? h.span.class(iconMasks.file).attr('aria-hidden', 'true')
+          : h.span.class(styles.preview).attr('aria-hidden', 'true').children(h.span.class(iconMasks.file)),
+        h.span.class(facts.compact ? styles.rowBody : styles.body).children(
           h.span.class(styles.name).attr('data-part', 'file-name').children(Attachments.fileLabel(file.name)),
           h.span
-            .class(styles.meta)
+            .class(facts.compact ? classes(styles.meta, styles.rowSize) : styles.meta)
             .attr('data-part', 'file-meta')
             .children(arriving === undefined ? Attachments.fileMeta(file.name, size) : [preparing('Preparing…'), ` · ${size}`]),
         ),
@@ -345,10 +357,10 @@ const attachmentTray = <M>(h: Html.H<M>, facts: typeof AnswerTrayProps.Type, sen
   if (facts.pending.length + arriving.length === 0) return h.div.attr('id', id('attachment-tray')).attr('hidden', '')
   return h.div
     .attr('id', id('attachment-tray'))
-    .class(styles.tray)
+    .class(facts.compact ? '' : styles.tray)
     .children(
       h.ul
-        .class(styles.list)
+        .class(facts.compact ? styles.rows : styles.list)
         .attr('aria-label', 'Attachments')
         .children(
           ...facts.pending.map((file, index) => card(file, index)),

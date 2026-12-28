@@ -1,6 +1,7 @@
-import { type ScreenRow, type ScreenSpec, ScreenSpecs } from '@notrecode/cli-plugin/tui'
+import { type ScreenRow, type ScreenRowsContext, type ScreenSpec, ScreenSpecs } from '@notrecode/cli-plugin/tui'
 import { Schema } from 'effect'
 import { agentChildren, ChildStatus } from '../contracts.ts'
+import { SubagentLabels } from '../ui/subagent-labels.ts'
 
 /**
  * The open thread's subagents (`agent.children`) in the TUI: one row per child the coordinator delegated to, with the
@@ -49,25 +50,26 @@ const oneLine = (text: string, max: number): string => {
 }
 
 /** What the row says under its title: its run state, its agent, whether it reported, and the answer it reported. */
-const facts = (child: ChildStatus): string =>
+const facts = (child: ChildStatus, now: number | undefined): string =>
   [
     child.state,
     child.agent ?? 'no agent named',
     child.reported ? 'reported' : 'not reported',
     child.depth > 1 ? `depth ${child.depth}` : '',
+    now === undefined ? '' : SubagentLabels.left(child, now),
     child.reported && child.result !== null ? `↩ ${oneLine(child.result, lineLimit)}` : oneLine(child.task, lineLimit),
   ]
     .filter(entry => entry !== '')
     .join(' · ')
 
 /** One row per child, oldest first, or the one row that says how a child is started. */
-const rows = (output: Schema.Json): ReadonlyArray<ScreenRow> => {
+const rows = (output: Schema.Json, _also?: Schema.Json, context?: ScreenRowsContext): ReadonlyArray<ScreenRow> => {
   const children = ScreenSpecs.decode(Schema.Array(ChildStatus), output)
   if (children.length === 0) return [{ key: 'nothing-delegated', label: '○ no subagent yet', detail: NOTHING_DELEGATED, section: 'children', data: {} }]
   return children.map(child => ({
     key: `child:${child.runId}`,
     label: `${markOf(child.state)} ${child.title}`,
-    detail: facts(child),
+    detail: facts(child, context?.now),
     section: 'children',
     data: { threadId: child.threadId, parentThreadId: child.parentThreadId },
   }))

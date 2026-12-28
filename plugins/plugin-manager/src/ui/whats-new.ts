@@ -66,7 +66,7 @@ export class LoadUpdate extends Command.Service<LoadUpdate>()('whats-new-island/
       const client = yield* KernelClient
 
       return () =>
-        client.invoke(installationUpdates, {}).pipe(
+        client.invoke(installationUpdates, {}, { maxAge: 5_000 }).pipe(
           Effect.match({
             onSuccess: status => WhatsNewMessage.UpdateReported({ behind: status.behind, incoming: status.incoming }),
             onFailure: () => WhatsNewMessage.UpdateReported({ behind: 0, incoming: [] }),
@@ -137,6 +137,7 @@ const WhatsNewModel = Schema.Struct({
   marking: Schema.String,
   notice: Schema.String,
   error: Schema.String,
+  received: Schema.Boolean,
   busy: Schema.Boolean,
   /** Revisions the checkout is behind its remote branch, as last fetched (what the Update chip counts). */
   behind: Schema.Int,
@@ -227,9 +228,11 @@ const notesView = WhatsNewDef.fragment((h, model: WhatsNewModel) =>
 
 export const WhatsNewNoDeps = WhatsNewDef.make({
   init: $ =>
-    $.set({ notes: [], read: [], marking: '', notice: '', error: '', busy: false, behind: 0, incoming: [] }).run(LoadUnread.make()).run(LoadUpdate.make()),
+    $.set({ received: false, notes: [], read: [], marking: '', notice: '', error: '', busy: false, behind: 0, incoming: [] })
+      .run(LoadUnread.make())
+      .run(LoadUpdate.make()),
   update: {
-    Reported: ($, { notes, read }) => $.evolve({ notes, read, marking: '', busy: false, error: '' }),
+    Reported: ($, { notes, read }) => $.evolve({ received: true, notes, read, marking: '', busy: false, error: '' }),
     ClickedMarkRead: ($, { version }) => $.evolve({ busy: true, marking: version, notice: '', error: '' }).run(Ack.make({ through: version })),
     // Newest first, so the first note's release is what "mark all" reads through.
     ClickedMarkAll: $ =>
@@ -259,14 +262,18 @@ export const WhatsNewNoDeps = WhatsNewDef.make({
         model.behind === 0 ? [] : updateView(h, model),
         model.error === '' ? h.p.attr('id', 'whats-new-error') : PanelParts.error(h, { message: model.error, id: 'whats-new-error' }),
         model.notice === '' ? [] : h.p.attr('id', 'whats-new-notice').attr('role', 'status').class(panelClasses.notice).children(model.notice),
-        model.notes.length === 0
-          ? // A failed read knows nothing: the alert says why, and no empty state claims the notes are read.
-            model.error === '' && model.behind === 0
-            ? h.div
-                .attr('id', 'whats-new-empty')
-                .children(PanelParts.empty(h, { icon: panelIcons.check, title: 'Nothing new', text: 'Every change note of the plugins here is read.' }))
+        !model.received
+          ? model.error === ''
+            ? PanelParts.loading(h, { label: "Reading what's new", marker: 'data-whats-new-loading' })
             : []
-          : notesView(h, model),
+          : model.notes.length === 0
+            ? // A failed read knows nothing: the alert says why, and no empty state claims the notes are read.
+              model.error === '' && model.behind === 0
+              ? h.div
+                  .attr('id', 'whats-new-empty')
+                  .children(PanelParts.empty(h, { icon: panelIcons.check, title: 'Nothing new', text: 'Every change note of the plugins here is read.' }))
+              : []
+            : notesView(h, model),
         model.read.length === 0
           ? []
           : h.ul

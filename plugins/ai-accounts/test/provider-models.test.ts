@@ -118,7 +118,13 @@ const configKernel = (input: { readonly only?: ReadonlyArray<string> | undefined
       // The one document this installation writes, shared by the config plugin and the read that holds a yes to it,
       // and guarded as the runtime guards it: `ai-accounts.cli` is a person's setting.
       const document = yield* ConfigStores.file({ home: config.home, dataDir: config.dataDir })
-      const store = PersonSettings.guarded({ store: document, catalog: [aiAccountsBuiltin], project: null, requested: undefined })
+      const store = PersonSettings.guarded({
+        store: document,
+        catalog: [aiAccountsBuiltin],
+        running: Effect.succeed({ plugins: { builtin: {} } }),
+        project: null,
+        requested: undefined,
+      })
       const kernel = yield* makeKernelWithBus(
         [
           aiAccountsPlugin({
@@ -437,7 +443,7 @@ describe('one list per provider, drawn as rows', () => {
         yield* kernel.invoke(configSet, { key: 'ai-accounts.cli', value: list(['claude-opus-5-6']), scope: 'installation' }).pipe(asPerson)
         assert.deepStrictEqual(yield* held, ['claude-opus-5-6'], 'a person’s set is stored')
 
-        // An agent may ask for a change, never write one: each way of writing the setting answers with the card instead.
+        // An agent may ask for a change, never write one: each way of writing the setting is refused before anyone is asked.
         const refusedSet = yield* kernel
           .invoke(configSet, { key: 'ai-accounts.cli', value: list(['claude-haiku-5-5']), scope: 'installation' })
           .pipe(asAgent, Effect.flip)
@@ -449,13 +455,21 @@ describe('one list per provider, drawn as rows', () => {
         for (const [name, refused] of [
           ['config.set', refusedSet],
           ['config.unset', refusedUnset],
-          ['config.import', refusedImport],
         ] as const) {
-          assert.strictEqual(refused._tag, 'ConfigScopeRefused', name)
-          assert.include(refused.message, 'agent "thread-1" cannot change ai-accounts.cli', name)
-          assert.include(refused.hint, 'Ask for it with accounts.models.allow', `${name}: the refusal says how to ask`)
+          assert.strictEqual(refused._tag, 'OperationDenied', name)
+          const reason = 'reason' in refused ? refused.reason : ''
+          assert.include(reason, 'agent "thread-1" cannot change ai-accounts.cli', name)
+          assert.include(reason, 'Ask for it with accounts.models.allow', `${name}: the refusal says how to ask`)
           assert.deepStrictEqual(afterRefusals, ['claude-opus-5-6'], `${name}: nothing was written`)
         }
+        // An import is refused by a guard before anyone is asked, so its refusal is the guard’s and carries the same words.
+        assert.strictEqual(refusedImport._tag, 'OperationDenied')
+        if (refusedImport._tag !== 'OperationDenied') return assert.fail('the guard refused the import')
+        assert.strictEqual(refusedImport.operationId, 'config.import')
+        assert.strictEqual(refusedImport.by, 'config/person-settings')
+        assert.include(refusedImport.reason, 'agent "thread-1" cannot change ai-accounts.cli')
+        assert.include(refusedImport.reason, 'Ask for it with accounts.models.allow')
+        assert.deepStrictEqual(afterRefusals, ['claude-opus-5-6'], 'config.import: nothing was written')
 
         // And the same two the refusal left alone: a person’s unset and a person’s import both land.
         yield* kernel.invoke(configUnset, { key: 'ai-accounts.cli', scope: 'installation' }).pipe(asPerson)

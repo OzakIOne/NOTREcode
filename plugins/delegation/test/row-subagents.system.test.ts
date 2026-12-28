@@ -36,7 +36,7 @@ describe('web: a working thread lists its subagents under its row', () => {
           const project = path.resolve(import.meta.dirname, '..')
           const gates = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-row-subagents-' })
           const gate = (viewport: Viewport) => path.join(gates, `${viewport.name}.open`)
-          const held = (viewport: Viewport) => `while [ ! -e ${gate(viewport)} ]; do sleep 0.05; done; echo released`
+          const held = (viewport: Viewport) => `while [ ! -e ${gate(viewport)} ] && [ -d ${gates} ]; do sleep 0.05; done; echo released`
           const script = JSON.stringify(
             viewports.flatMap(viewport => [
               {
@@ -168,7 +168,7 @@ describe('web: a working thread lists its subagents under its row', () => {
             ...['Woken again', 'Parked on a wake', 'Counted apples'].flatMap(title => [
               {
                 match: `Quick: ${title}`,
-                toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e ${gate} ]; do sleep 0.05; done; echo released` } }],
+                toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e ${gate} ] && [ -d ${gates} ]; do sleep 0.05; done; echo released` } }],
               },
               { match: `Quick: ${title}`, text: ['Done again.'] },
             ]),

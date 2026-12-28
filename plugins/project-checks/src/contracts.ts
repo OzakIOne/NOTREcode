@@ -419,6 +419,7 @@ export const checksList = defineOperation({
 export const checksRun = defineOperation({
   id: 'checks.run',
   kind: 'mutation',
+  asksAs: 'runs the checks of the project',
   exposure: ['admin'],
   description:
     "Runs the project's declared checks (all, or the ids in `checks`) in the thread's workspace, one after the other, and records a receipt: each check's status, exit code, duration, output tail and parsed test results. Use it before saying work is done. It changes no file itself, but the commands are the project's own. Runs only when the user asked or the task needs its checks verified.",

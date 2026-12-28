@@ -8,6 +8,8 @@
     ".": "./src/index.ts",
     "./builtin": "./src/builtin.ts",
     "./contracts": "./src/contracts.ts",
+    "./delivery-uncertain": "./src/delivery-uncertain.ts",
+    "./account-turn": "./src/account-turn.ts",
     "./context": "./src/context-contracts.ts",
     "./modes": "./src/mode-contracts.ts",
     "./only-reads": "./src/only-reads-contracts.ts",
@@ -43,6 +45,7 @@
     "./ui/turn-footer": "./src/ui/turn-footer.ts",
     "./question-board": "./src/question-board.ts",
     "./ui/questions": "./src/ui/questions.ts",
+    "./ui/reviews": "./src/ui/reviews.ts",
     "./ui-metadata": "./src/ui-metadata.ts",
     "./tui/questions": "./src/tui/questions.ts",
     "./tui/context": "./src/tui/context.ts"
@@ -50,6 +53,7 @@
   "dependencies": {
     "@effect/ui": "catalog:",
     "@effect/ui-kit": "catalog:",
+    "@notrecode/artifacts": "workspace:*",
     "@notrecode/cli-plugin": "workspace:*",
     "@notrecode/design": "workspace:*",
     "@notrecode/drafts": "workspace:*",
@@ -75,10 +79,12 @@
   "notrecode": {
     "id": "agent-loop",
     "extends": [
+      "./account-turn",
       "./background-commands",
       "./cli/turn",
       "./cli/turn-render",
       "./context",
+      "./delivery-uncertain",
       "./modes",
       "./only-reads",
       "./prompt",

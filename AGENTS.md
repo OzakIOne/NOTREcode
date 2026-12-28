@@ -164,9 +164,10 @@ Load the matching project skill (the `notrecode-skills` pack, `packs/notrecode-s
 15. `ask-rephrased` — validating or improving anything of ours that is weak: describe the need neutrally (never our version), ask agents and the other lead which software solved it best, fold the answers in.
 16. `ask-council` — a multi-model council (Opus, Astra, DeepSeek Flash) as read-only subagents to review or debate code, a design or a decision over rounds.
 17. `blind-council` — an outside read of notrecode: a "Harness X" snapshot with agent files and plans removed, one seat set per question through the official CLIs, answers verbatim, every claim verified on main before acting.
-18. `build-plugin` — adding a built-in plugin, panel, operation or island under `plugins/`: package, server side, island, registration, features, guards, checks and real-app proof, past [docs/guide/plugin-author.md](docs/guide/plugin-author.md).
-19. `megacook` — an open product, UX, design or default-value decision nobody made, or the owner says "megacook" / "cook it": `ask-rephrased`, then `replicate-best`, then a council, in one chain.
-20. `upstream-issue` — a bug, patch or workaround that traces back to a dependency or tool we do not own: duplicate search, minimal standalone repro, the Claude Opus disclosure line, then file and record the URL.
+18. `search-swarm` — a hard technical problem that needs ideas nobody here has, or the owner says "search swarm": about 50 Flash researchers across the web, one strong model to synthesize, then experiments with numbers.
+19. `build-plugin` — adding a built-in plugin, panel, operation or island under `plugins/`: package, server side, island, registration, features, guards, checks and real-app proof, past [docs/guide/plugin-author.md](docs/guide/plugin-author.md).
+20. `megacook` — an open product, UX, design or default-value decision nobody made, or the owner says "megacook" / "cook it": `ask-rephrased`, then `replicate-best`, then a council, in one chain.
+21. `upstream-issue` — a bug, patch or workaround that traces back to a dependency or tool we do not own: duplicate search, minimal standalone repro, the Claude Opus disclosure line, then file and record the URL.
 
 ## Delegation and recovery
 
@@ -177,4 +178,5 @@ Load the matching project skill (the `notrecode-skills` pack, `packs/notrecode-s
 5. A script or tool reads paths (a checkout, the fleet folder, a home directory) from config or a named environment variable, never a hard-coded home path; a missing one fails with an error that names the setup command.
 6. A cleanup deletes only from an explicit allow-list of paths, never "everything except a keep list". Before removing a workspace, check that no process has its working directory there (`lsof`) and no live thread owns it.
 7. Run a test batch with your own workspace's `node_modules` binaries, from that workspace, and check the root the runner prints: another checkout's binaries test another tree.
-8. Never interrupt a running landing (its lander, gate or staging process). Stop the queue with the `integration-queue.paused` setting or cancel that one run.
+8. Make a workspace with `notre workspaces create <thread id>`, never plain `jj workspace add`: the command shares unchanged files with an existing checkout (6 MB instead of 460 MB on a Mac) and refuses when the disk is nearly full.
+9. Never interrupt a running landing (its lander, gate or staging process). Stop the queue with the `integration-queue.paused` setting or cancel that one run.

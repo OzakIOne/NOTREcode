@@ -30,6 +30,9 @@ const markerOf = (tag: string, key: string): string | undefined => {
   }
 }
 
+/** The words a `Text` part shows a reader who may not approve tool calls: its `redacted` words when it has them, else its `text`. */
+export const shownText = (part: { readonly text: string; readonly redacted?: string | undefined }): string => part.redacted ?? part.text
+
 /**
  * One redaction for every read and stream path that hands thread content to a caller who may not approve its tool
  * calls: walks an output in its JSON form (a message page, a watch event, an export, an agent delivery, a prompt
@@ -45,8 +48,11 @@ export const redactToolContent = (value: Schema.Json): Schema.Json => {
   const entries = Object.entries(value)
   const tag = entries.find(([key]) => key === '_tag')?.[1]
   const words = tag === 'Text' ? entries.find(([key]) => key === 'redacted')?.[1] : undefined
-  if (typeof words === 'string')
-    return Object.fromEntries(entries.flatMap(([key, entry]) => (key === 'redacted' ? [] : [[key, key === 'text' ? words : entry]])))
+  if (typeof words === 'string') {
+    const text = entries.find(([key]) => key === 'text')?.[1]
+    const shown = shownText({ text: typeof text === 'string' ? text : '', redacted: words })
+    return Object.fromEntries(entries.flatMap(([key, entry]) => (key === 'redacted' ? [] : [[key, key === 'text' ? shown : entry]])))
+  }
   const redacted = entries.map(([key, entry]): readonly [string, Schema.Json] => [
     key,
     (typeof tag === 'string' ? markerOf(tag, key) : undefined) ?? redactToolContent(entry),

@@ -220,6 +220,7 @@ describe('the Projects panel', () => {
       yield* Effect.addFinalizer(() => Effect.sync(() => pageSlots.provide(before)))
       const s = yield* opened({ project: '' })
       s.subscription(projectsListKey(0), ProjectsMessage.LoadedProjects({ projects: [project('/projects/potager')], now }))
+      s.click(Locator.attr('id', 'projects-add-trigger')).emitted(IslandEvents.OpenPanel({ kind: 'thread', params: { threadId: '', add: 'project' } }))
       s.click(Locator.attr('data-project-row', '/projects/potager')).emitted(IslandEvents.PanelMoved({ params: { project: '/projects/potager', tab: '' } }))
       s.resolve(projectsUrl.writing, undefined)
       s.expect(Locator.attr('data-project-name', 'potager')).toExist()

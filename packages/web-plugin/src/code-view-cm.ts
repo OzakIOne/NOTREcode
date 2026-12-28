@@ -199,7 +199,8 @@ const theme = EditorView.theme({
     paddingInlineStart: 'calc(18px + 2ch + var(--code-view-indent, 0ch))',
     textIndent: 'calc(-2ch - var(--code-view-indent, 0ch))',
   },
-  '&.cm-phoneDiff .cm-changedLine::before, &.cm-phoneDiff .cm-deletedChunk .cm-deletedLine::before': { top: '0' },
+  // The sign inherits the line's negative indent, which would draw it past the pane's left edge.
+  '&.cm-phoneDiff .cm-changedLine::before, &.cm-phoneDiff .cm-deletedChunk .cm-deletedLine::before': { top: '0', textIndent: '0' },
   '.cm-panels': { backgroundColor: 'var(--notre-color-bg-raised)', color: 'var(--notre-color-fg)', borderColor: 'var(--notre-color-border)' },
   '.cm-searchMatch': { backgroundColor: 'var(--notre-color-warning-subtle)' },
   '.cm-searchMatch-selected': { backgroundColor: 'var(--notre-color-accent-subtle)' },

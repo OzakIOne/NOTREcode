@@ -49,7 +49,7 @@ describe('web: the Working card names the tool call it holds', () => {
                 {
                   id: 'think-1',
                   name: 'shell_run',
-                  params: { command: `while [ ! -e ${gate} ]; do sleep 0.05; done` },
+                  params: { command: `while [ ! -e ${gate} ] && [ -d ${gates} ]; do sleep 0.05; done` },
                 },
               ],
             },

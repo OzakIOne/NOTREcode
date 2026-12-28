@@ -1,6 +1,7 @@
 import { AnswerFiles } from '@notrecode/threads/contracts/answer-files'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { Context, Effect, Schema } from 'effect'
+import { Refusal } from './refusal.ts'
 
 /**
  * Questions an agent asks the user, with choices and an optional HTML preview; the asking call waits for the answer.
@@ -28,6 +29,10 @@ export const recommendedLabels = (question: { readonly options: ReadonlyArray<Qu
   question.options.flatMap(option => (option.recommended === true ? [option.label] : []))
 
 const maxReviewChanges = 24
+/** The person's own words about a whole review, apart from its answers; absent when they wrote none. */
+const ReviewComment = Schema.optionalKey(Schema.String)
+/** The person refused the review as a whole; `comment` then says why. */
+const ReviewRefused = Schema.optionalKey(Schema.Boolean)
 const StoredPicture = Schema.NonEmptyString.annotate({ description: 'A stored picture (`artifacts.put`): its id or uri.' })
 
 /**
@@ -77,17 +82,64 @@ export type ReviewChange = typeof ReviewChange.Type
 export class VisualReviews {
   /** The answers of every visual review. "Later" keeps it open; the other two are a person having looked. */
   static readonly answers = { good: 'Good', change: 'Change this', later: 'Later' } as const
+  /** What a review refused as a whole says, before the person's words: no answer a caller can pick (`questions.sendReview`). */
+  static readonly refused = Refusal.word
 
-  /** What a review's marks say together once it is sent: "Good" when all are, else every wanted change by its number. */
+  /**
+   * What a review says once it is sent: "Good" when every mark is, else every wanted change by its number. The comment on
+   * the whole of it is a last line of its own, so it never turns a Good into something to change.
+   */
   static readonly summary = (
     changes: ReadonlyArray<{ readonly title: string; readonly mark: Pick<ReviewMark, 'verdict' | 'words'> | null }>,
-  ): { readonly selected: string; readonly custom: string | null } => {
+    comment: string,
+  ) => {
     const wanted = changes.flatMap((change, index) =>
       change.mark?.verdict === 'change'
         ? [`${index + 1}. ${change.title}: ${change.mark.words === '' ? 'change this (no words given)' : change.mark.words}`]
         : [],
     )
-    return wanted.length === 0 ? { selected: VisualReviews.answers.good, custom: null } : { selected: VisualReviews.answers.change, custom: wanted.join('\n') }
+    const lines = [...wanted, ...(comment.trim() === '' ? [] : [`Comment on the whole review: ${comment.trim()}`])]
+    return {
+      selected: wanted.length === 0 ? VisualReviews.answers.good : VisualReviews.answers.change,
+      custom: lines.length === 0 ? null : lines.join('\n'),
+    }
+  }
+
+  /** What a review refused as a whole says: the person's words, then the answers they had already given. */
+  static readonly refusal = (changes: Parameters<typeof VisualReviews.summary>[0], words: string) => {
+    const given = changes.flatMap((change, index) =>
+      change.mark === null
+        ? []
+        : [`${index + 1}. ${change.title}: ${change.mark.verdict === 'good' ? 'good' : change.mark.words === '' ? 'change this' : change.mark.words}`],
+    )
+    return { selected: VisualReviews.refused, custom: [words.trim(), ...(given.length === 0 ? [] : ['Answered before that:', ...given])].join('\n') }
+  }
+}
+
+/** A picture asked about, with its real size: the page never draws it larger, so a small one is hard to judge. */
+export const AskedPicture = Schema.Struct({
+  /** Which picture it is: the change's title and side, or the option's label. */
+  title: Schema.String,
+  width: Schema.Int,
+  height: Schema.Int,
+  small: Schema.Boolean,
+})
+export type AskedPicture = typeof AskedPicture.Type
+
+export class PictureSizes {
+  /** Under a phone's width nothing reads; a picture wider than tall is a desktop screen, or a cut of one. */
+  private static readonly narrow = 360
+  private static readonly narrowWide = 1_000
+
+  static readonly small = (size: { readonly width: number; readonly height: number }): boolean =>
+    size.width < PictureSizes.narrow || (size.width > size.height && size.width < PictureSizes.narrowWide)
+
+  /** What the asking agent is told of its small pictures; '' when every one is large enough. */
+  static readonly warning = (pictures: ReadonlyArray<AskedPicture>): string => {
+    const small = pictures.filter(picture => picture.small)
+    if (small.length === 0) return ''
+    const named = small.map(picture => `${picture.title} (${picture.width} × ${picture.height} px)`).join(', ')
+    return `Small pictures, shown at their real size, so the user may not be able to judge them: ${named}. If one should show a whole screen, store a full-size capture (a desktop at 1280 px wide, a phone at 390) and replace it with questions.replacePicture, or withdraw the question and ask again.`
   }
 }
 
@@ -267,6 +319,8 @@ export const Question = Schema.Struct({
   review: Schema.optionalKey(
     Schema.Struct({
       changes: Schema.Array(ReviewChange),
+      comment: ReviewComment,
+      refused: ReviewRefused,
       pictures: Schema.Array(Schema.String),
       released: Schema.optionalKey(Schema.Boolean),
     }),
@@ -274,7 +328,7 @@ export const Question = Schema.Struct({
   /** Asked by a CLI turn that parks its run on it: the run's approval card answers it, so the timeline card only says it waits. */
   onRunCard: Schema.optionalKey(Schema.Boolean),
   createdAt: Schema.Int,
-  expiresAt: Schema.Int,
+  expiresAt: Schema.NullOr(Schema.Int),
 })
 export type Question = typeof Question.Type
 
@@ -327,6 +381,8 @@ export const AskOutcome = Schema.Struct({
   custom: Schema.NullOr(Schema.String),
   /** Every question of the call, in the order it asked them. */
   answers: Schema.Array(AskAnswer),
+  /** Every picture a `wait: false` question or a visual review shows, with its size in pixels; left out when there is none. */
+  pictures: Schema.optionalKey(Schema.Array(AskedPicture)),
   /** What to do next, in words the model can act on. */
   note: Schema.String,
 })
@@ -338,13 +394,12 @@ export const questionsAsk = defineOperation({
   // The stored question is found again by the asking run, thread and text (`callKey` in questions.ts).
   reattaches: true,
   description:
-    'Ask the user one or several questions in one form and wait for the answers. Each question is brief and self-contained, with `options` to pick from (`recommended: true` marks the one you recommend: the form shows it, and it is applied as the answer when the question times out), `multiSelect` for several, and `allowCustom` (default true) for a typed answer; `header` is an optional short label (e.g. `Database`). The question text and each option `description` are Markdown; a ```html preview fence in them, like `preview`, is self-contained HTML (a mockup, a chart, a table) shown in a sandboxed frame with no network, and an option can carry its own `preview` shown under its choice. Ask several in one call when they belong together: they render as one form the user submits once, and the call returns every answer; questions still waiting in the same thread join that form in the order they were asked. Asked from a subagent thread, the question goes to the agent that delegated it first, which answers from its own context or passes it one level up; only the top agent passes it to the user, in the top thread’s form. With `review` (`changes`, each with a `title`, an `after` picture and a `before` one unless the screen is new, all stored with artifacts.put; asked on its own) it is a visual review: one page shows each change before and after, and the user answers Good, Change this or Later, no timeout answers it, and nothing deletes its files while it is open; the call returns at once. Use it only for information or a decision inspection cannot settle; keep working on what the answer does not block. An empty answer means the user skipped that question: continue without it and do not ask it again. Runs only when the work needs the user’s decision.',
+    'Ask the user one or several questions in one form. Unless you pass `timeoutSeconds`, reviews and `wait: false` questions have no deadline and waiting calls use the configured timeout (30 minutes by default). Each question is brief and self-contained, with `options` to pick from (`recommended: true` marks the one you recommend: the form shows it, and it is applied as the answer when the question times out), `multiSelect` for several, and `allowCustom` (default true) for a typed answer; `header` is an optional short label (e.g. `Database`). The question text and each option `description` are Markdown; a ```html preview fence in them, like `preview`, is self-contained HTML (a mockup, a chart, a table) shown in a sandboxed frame with no network, and an option can carry its own `preview` shown under its choice. Ask several in one call when they belong together: they render as one form the user submits once, and the call returns every answer; questions still waiting in the same thread join that form in the order they were asked. Asked from a subagent thread, the question goes to the agent that delegated it first, which answers from its own context or passes it one level up; only the top agent passes it to the user, in the top thread’s form. With `review` (`changes`, each with a `title`, an `after` picture and a `before` one unless the screen is new, all stored with artifacts.put; asked on its own) it is a visual review: one page shows each change before and after, and the user answers Good, Change this or Later, no timeout answers it, and nothing deletes its files while it is open; the call returns at once, with the size of each picture in `pictures`. A picture is never drawn larger than it is, so store a screen at its full size. The user can also refuse the whole review with their words. Use it only for information or a decision inspection cannot settle; keep working on what the answer does not block. An empty answer means the user skipped that question: continue without it and do not ask it again. Runs only when the work needs the user’s decision.',
   input: Schema.Struct({
     questions: Schema.Array(AskQuestion).check(Schema.isMinLength(1), Schema.isMaxLength(maxQuestions)),
     threadId: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256))),
     timeoutSeconds: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 7 * 24 * 3_600 }))).annotate({
-      description:
-        'How long until the question times out; default from config (30 minutes). It then takes its recommended option; without one, a waiting call returns `expired` and a `wait: false` question stays with the user.',
+      description: 'Seconds until the recommended option applies or, without one, the question expires unanswered.',
     }),
     wait: Schema.optionalKey(
       Schema.Boolean.annotate({
@@ -641,8 +696,8 @@ export const QuestionRow = Schema.Struct({
   text: Schema.String,
   /** What the words are about when they only point at something ("is this fixed now?"): added, never the person's own words. */
   about: Schema.optionalKey(Schema.String),
-  /** A visual review's changes and their answers so far. */
-  review: Schema.optionalKey(Schema.Struct({ changes: Schema.Array(ReviewChange) })),
+  /** A visual review's changes and their answers so far, the comment it was sent with, and whether it was refused as a whole. */
+  review: Schema.optionalKey(Schema.Struct({ changes: Schema.Array(ReviewChange), comment: ReviewComment, refused: ReviewRefused })),
   /** One line for the card and the list row: the answer, or where it stands. */
   detail: Schema.String,
   /** The card's second line: the answer a settled row was given, or the state of the reader's own ask; '' for none. */
@@ -696,7 +751,12 @@ export type QuestionRow = typeof QuestionRow.Type
 
 export const QuestionBoardCounts = Schema.Struct({
   total: Schema.Int,
+  /** Every row that waits on the person, visual reviews too. */
   needsYou: Schema.Int,
+  /** The questions among them: what the thread card says waits. */
+  waiting: Schema.Int,
+  /** The rows the thread card lists. */
+  listed: Schema.Int,
   open: Schema.Int,
   answered: Schema.Int,
   history: Schema.Int,
@@ -716,7 +776,9 @@ export const QuestionBoard = Schema.Struct({
   viewer: Schema.String,
   rows: Schema.Array(QuestionRow),
   card: Schema.Array(QuestionRow),
-  /** The card's tabs: what nobody answered yet, and what is answered, each in the board's order. */
+  /** Every row but a visual review that still waits, which stands above the composer with its own number: the card's All tab. */
+  listed: Schema.Array(QuestionRow),
+  /** The card's other tabs: what nobody answered yet, and what is answered, each in the board's order. */
   unanswered: Schema.Array(QuestionRow),
   answered: Schema.Array(QuestionRow),
   counts: QuestionBoardCounts,
@@ -779,12 +841,16 @@ export const questionsSendReview = defineOperation({
   kind: 'mutation',
   exposure: ['ui'],
   description:
-    'Send a visual review whose every change has an answer: the agent that asked gets them together. `seen` is the time of each answer the person was looking at, in the order of the changes; it is refused when one is missing or changed meanwhile. Only a person sends it. Runs only when the user sends it.',
+    'Send a visual review whose every change has an answer: the agent that asked gets them together. `seen` is the time of each answer the person was looking at, in the order of the changes; it is refused when one is missing or changed meanwhile. `comment` is what the person says about the whole review: it reaches the agent as a line of its own and changes no answer. `refuse: true` refuses the whole review instead, whatever is answered: `comment` is then required and says why, and the answers already given go with it. Only a person sends or refuses it. Runs only when the user sends it.',
   input: Schema.Struct({
     id: reviewId,
     seen: Schema.Array(Schema.NullOr(Schema.Int))
       .check(Schema.isMaxLength(maxReviewChanges))
       .annotate({ description: 'Time of each answer the person was looking at, in the order of the changes; null where they saw none.' }),
+    comment: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4_000))).annotate({
+      description: 'A comment on the whole review; leave it out when there is none. With `refuse` it is the reason, and required.',
+    }),
+    refuse: Schema.optionalKey(Schema.Boolean).annotate({ description: 'Refuse the review as a whole, with `comment` as the reason. Default false.' }),
   }),
   output: Question,
   error: QuestionError,
@@ -847,7 +913,7 @@ export const questionOperations = [
 export const QuestionsOptions = Schema.Struct({
   /** Off: no question tools. Default on: asking is how an agent gets a decision instead of guessing. */
   enabled: Schema.optionalKey(Schema.Boolean),
-  /** How long a question waits when the call names no timeout. Default 1800 s. */
+  /** How long a waiting call waits when it names no timeout. Default 1800 s. */
   defaultTimeoutSeconds: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 7 * 24 * 3_600 }))),
   /** How often the server looks, once for all waiting calls, for answers given in another process. Default 1000 ms. */
   pollMillis: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 10, maximum: 60_000 }))),

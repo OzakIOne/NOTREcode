@@ -205,7 +205,7 @@ const shortSeconds = 60
 /** So long a run waits behind a landing gate before it takes any host without one, however long the queue there. */
 export const behindGateSeconds = 600
 /** A run that waits moves only when it would start at least this much sooner elsewhere. */
-const worthMoving = 5
+const worthMoving = (waitSeconds: number) => Math.max(5, waitSeconds * 0.05)
 
 /** The seconds a run of this many recorded seconds would wait on a host before it starts. */
 const waitOn = (host: HostStatus, seconds: number) => (seconds <= shortSeconds ? host.ahead.short : host.ahead.any)
@@ -245,7 +245,8 @@ export const freerHost = (input: {
 
   // A closed host can hold a long queue. Its runs fill the room elsewhere and never the line there: the rest waits until it is opened.
   if (here.closed !== undefined) return input.landing === true ? best : candidates.find(host => host.room >= 1 && waitOn(host, seconds) === 0)
-  if (best !== undefined && waitOn(best, seconds) + worthMoving <= waitOn(here, seconds)) return best
+  const wait = waitOn(here, seconds)
+  if (best !== undefined && waitOn(best, seconds) + worthMoving(wait) <= wait) return best
 
   return here.behindGate >= behindGateSeconds ? candidates.find(host => !host.gated) : undefined
 }

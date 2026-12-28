@@ -36,7 +36,9 @@ describe('web: Claude Code subagent calls read as dshfiles’ rows', () => {
             viewports.flatMap(viewport => [
               {
                 match: `Coordinate on ${viewport.name}`,
-                toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e ${gate(viewport)} ]; do sleep 0.05; done; echo released` } }],
+                toolCalls: [
+                  { name: 'shell_run', params: { command: `while [ ! -e ${gate(viewport)} ] && [ -d ${gates} ]; do sleep 0.05; done; echo released` } },
+                ],
               },
               { match: `Coordinate on ${viewport.name}`, text: ['All landed.'] },
             ]),

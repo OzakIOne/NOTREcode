@@ -4,6 +4,7 @@ import { IslandEvents, IslandParams } from '@notrecode/web-plugin'
 import { askPerson } from '@notrecode/web-plugin/ask-person'
 import { DragPreview, DropEdge } from '@notrecode/web-plugin/drag-preview'
 import { changeEvents, changeSignals } from '@notrecode/web-plugin/change-signals'
+import { copyText } from '@notrecode/web-plugin/clipboard'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { PageDialog } from '@notrecode/web-plugin/dialog'
 import { describeError } from '@notrecode/web-plugin/errors'
@@ -13,6 +14,7 @@ import { toasts } from '@notrecode/web-plugin/toast'
 import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import { Clock, Effect, Match, Option, Schema, Stream } from 'effect'
 import {
+  AccountCards,
   AccountKind,
   accountsAdopt,
   accountsDisable,
@@ -22,8 +24,11 @@ import {
   accountsRemove,
   accountsStatus,
   AccountView,
+  ModelUse,
 } from '../contracts.ts'
 import {
+  SavedResetCard,
+  AutomaticResets,
   AccountModelSettings,
   AccountModelSettingsChange,
   accountsClearRefusal,
@@ -67,6 +72,16 @@ const ConfiguredListOff = Schema.Struct({ settings: Schema.Array(Schema.Struct({
 /** The ⋯ menu open now: whose (`account:<id>`, `header`, `model:<id>`, `bulk`, `list`) and where it was pressed. */
 const OpenMenu = Schema.Struct({ target: Schema.String, x: Schema.Number, y: Schema.Number })
 
+const Removal = Schema.Struct({ account: Schema.String, model: Schema.String, uses: Schema.Array(ModelUse) })
+const ResetAnswer = Schema.NullOr(SavedResetCard)
+const ResetAction = Schema.Literals(['read', 'use', 'cancel', 'enable', 'disable'])
+const ResetArgs = Schema.Struct({
+  account: Schema.String,
+  identity: Schema.String,
+  credit: Schema.String,
+  action: ResetAction,
+  minutes: AutomaticResets.fields.minutes,
+})
 export const PanelModel = Schema.Struct({
   accounts: Schema.Array(AccountView),
   /** What routing skips, read while Quota recovery is open: null until it answered. */
@@ -111,6 +126,12 @@ export const PanelModel = Schema.Struct({
   ),
   providerSaving: Schema.Boolean,
   /** The selected Codex account's guard hook as Codex reports it, read when Settings shows. */
+  saved: ResetAnswer,
+  resetPending: Schema.Boolean,
+  resetResult: Schema.String,
+  /** The person pressed Use one now and has not confirmed it yet. */
+  resetAsked: Schema.Boolean,
+  resetMinutes: AutomaticResets.fields.minutes,
   guardHook: Schema.NullOr(GuardHookAnswer),
   /** The guard hook action running now (`status`, `trust`, `revoke`), or empty. */
   guardPending: Schema.String,
@@ -122,6 +143,7 @@ export const PanelModel = Schema.Struct({
   adding: Schema.Boolean,
   renaming: Schema.Boolean,
   nameDraft: Schema.String,
+  maximumDraft: Schema.NullOr(Schema.Struct({ window: Schema.String, value: Schema.String })),
   recoveryOpen: Schema.Boolean,
   menu: Schema.NullOr(OpenMenu),
   /** The account a row drag carries and where it would land. */
@@ -132,6 +154,7 @@ export const PanelModel = Schema.Struct({
   /** The account a Check again runs for, or empty: its status reads `Checking…` until the answer lands. */
   checking: Schema.String,
   notice: Schema.String,
+  removal: Schema.NullOr(Removal),
   error: Schema.String,
 })
 export type PanelModel = typeof PanelModel.Type
@@ -169,19 +192,29 @@ export const PanelMessage = UiSchema.TaggedEnum({
   SavedProviderModels: {},
   /** Retry, after a provider's allowed models could not be read. */
   RetriedProviderModels: { kind: AccountKind },
+  InUse: { removal: Removal },
+  CancelRemoval: {},
+  ConfirmRemoval: {},
+  OpenUse: { use: ModelUse },
   SettingsFailed: { account: Schema.String, message: Schema.String },
   /** Retry, after models that could not be read. */
   RetriedSettings: { account: Schema.String },
   LoadedRules: { rules: Schema.Array(AccountRule) },
+  LoadedResets: { account: Schema.String, card: ResetAnswer, result: Schema.String },
+  PressedReset: { action: ResetAction },
+  AskedReset: { open: Schema.Boolean },
+  PickedResetMinutes: { value: Schema.String },
   LoadedGuardHook: { answer: GuardHookAnswer },
   /** Settings' Shell guard: trust or revoke the Codex guard hook, or ask Codex again. */
   PressedGuardHook: { account: Schema.String, action: GuardAction },
   /** Usage's Budgets: Settings › Budgets, where the account's rules are configured. */
   PressedBudgets: {},
+  PressedSignIn: {},
   Changed: { notice: Schema.String },
   Failed: { message: Schema.String },
   Selected: { target: Schema.String },
   PressedBack: {},
+  ProfileCopied: { notice: Schema.String },
   /** This panel's URL state, as it opened or as Back and Forward left it. */
   ReadUrl: { q: Schema.String },
   TypedQuery: { value: Schema.String },
@@ -196,8 +229,13 @@ export const PanelMessage = UiSchema.TaggedEnum({
   ListOffChanged: {},
   ToggledRevealed: {},
   ToggledShown: { account: Schema.String, enabled: Schema.Boolean },
+  TypedMaximum: { window: Schema.String, value: Schema.String },
+  ChangedMaximum: { account: Schema.String, window: Schema.Literals(['weekly', 'monthly', 'session']), value: Schema.String },
+  ToggledReset: { account: Schema.String, enabled: Schema.Boolean },
   ToggledExtraUsage: { account: Schema.String, enabled: Schema.Boolean },
   ToggledSpendCredit: { account: Schema.String, enabled: Schema.Boolean },
+  ToggledRunVibe: { account: Schema.String, enabled: Schema.Boolean },
+  ToggledCards: { account: Schema.String, cards: AccountCards },
   PickedMode: { value: Schema.String },
   PickedDefaultEffort: { value: Schema.String },
   PickedEffort: { model: Schema.String, value: Schema.String },
@@ -334,6 +372,38 @@ export class LoadSettings extends Command.Service<LoadSettings>()('ai-accounts-p
   )
 }
 
+export class ResetCommand extends Command.Service<ResetCommand>()('ai-accounts-panel/ResetCommand', {
+  args: ResetArgs.fields,
+  success: PanelMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+      const read = (account: string) =>
+        client.invokeById('codex-resets.available', { account }, { readOnly: true }).pipe(
+          Effect.flatMap(Schema.decodeUnknownEffect(ResetAnswer)),
+          Effect.orElseSucceed(() => null),
+        )
+
+      return (args: typeof ResetArgs.Type) =>
+        Effect.gen(function* () {
+          const { account, identity, credit, action, minutes } = args
+          let result = ''
+          if (action === 'enable' || action === 'disable') {
+            const ok = yield* client.invokeById('codex-resets.automatic', { account, identity, enabled: action === 'enable', minutes })
+            if (ok !== true) result = 'Could not change the setting. Check saved resets again.'
+          } else if (action !== 'read') {
+            const answer = yield* client.invokeById('codex-resets.saved', { account, identity, credit, action })
+            if (typeof answer === 'string' && action === 'use') result = answer
+          }
+          const card = yield* read(account)
+
+          return PanelMessage.LoadedResets({ account, card, result })
+        }).pipe(Effect.catch(error => Effect.succeed(PanelMessage.LoadedResets({ account: args.account, card: null, result: describeError(error) }))))
+    }),
+  )
+}
+
 /** One Codex account's guard hook: read, trusted or revoked through `accounts.guardHook*`; the answer is Codex's own status after it. */
 export class GuardHook extends Command.Service<GuardHook>()('ai-accounts-panel/GuardHook', {
   args: { account: Schema.String, action: GuardAction },
@@ -454,7 +524,13 @@ export class ChangeSettings extends Command.Service<ChangeSettings>()('ai-accoun
       return ({ change }: { readonly change: AccountModelSettingsChange }) =>
         client.invoke(accountsModelSettingsUpdate, change).pipe(
           Effect.map(settings => PanelMessage.LoadedSettings({ settings })),
-          Effect.catch(failed),
+          Effect.catch(error =>
+            Effect.succeed(
+              error._tag === 'InvalidAccount' && error.modelUses !== undefined && change.removeModel !== undefined
+                ? PanelMessage.InUse({ removal: { account: change.account, model: change.removeModel, uses: error.modelUses } })
+                : PanelMessage.Failed({ message: describeError(error) }),
+            ),
+          ),
         )
     }),
   )
@@ -470,8 +546,12 @@ const toast = (notice: string) => (notice === '' ? Effect.void : Effect.sync(() 
 const AccountWrite = Schema.Union([
   Schema.TaggedStruct('Enable', { account: Schema.String, enabled: Schema.Boolean }),
   Schema.TaggedStruct('Rename', { account: Schema.String, displayName: Schema.String }),
+  Schema.TaggedStruct('Maximum', { account: Schema.String, window: Schema.Literals(['weekly', 'monthly', 'session']), value: Schema.String }),
+  Schema.TaggedStruct('Reset', { account: Schema.String, enabled: Schema.Boolean }),
   Schema.TaggedStruct('ExtraUsage', { account: Schema.String, enabled: Schema.Boolean }),
   Schema.TaggedStruct('SpendCredit', { account: Schema.String, enabled: Schema.Boolean }),
+  Schema.TaggedStruct('RunVibe', { account: Schema.String, enabled: Schema.Boolean }),
+  Schema.TaggedStruct('Cards', { account: Schema.String, cards: AccountCards }),
   Schema.TaggedStruct('Move', { account: Schema.String, direction: Schema.Literals(['earlier', 'later']) }),
   Schema.TaggedStruct('Place', { account: Schema.String, before: Schema.NullOr(Schema.String) }),
   Schema.TaggedStruct('Check', { account: Schema.String }),
@@ -498,6 +578,20 @@ export class WriteAccount extends Command.Service<WriteAccount>()('ai-accounts-p
           },
           Rename: write =>
             Effect.as(client.invoke(accountsUpdate, { account: write.account, displayName: write.displayName }), `Renamed to ${write.displayName}.`),
+          Maximum: write =>
+            Effect.as(
+              client.invoke(accountsUpdate, {
+                account: write.account,
+                maximumWindow: write.window,
+                ...(write.value === '' ? { clearMaximum: true } : { maximumPercent: Number(write.value) }),
+              }),
+              write.value === '' ? 'Maximum cleared.' : `Up to ${write.value}% of ${write.window} usage.`,
+            ),
+          Reset: write =>
+            Effect.as(
+              client.invoke(accountsUpdate, { account: write.account, useFullyBeforeAnnouncedReset: write.enabled }),
+              write.enabled ? 'Maximum pauses before announced regular resets when Codex resets is enabled.' : 'Maximum stays in effect.',
+            ),
           ExtraUsage: write => {
             return Effect.as(
               client.invoke(accountsUpdate, { account: write.account, allowExtraUsage: write.enabled }),
@@ -509,6 +603,12 @@ export class WriteAccount extends Command.Service<WriteAccount>()('ai-accounts-p
               client.invoke(accountsUpdate, { account: write.account, spendCredit: write.enabled }),
               write.enabled ? 'API credit is on.' : 'API credit is off: nothing is billed to this key.',
             ),
+          RunVibe: write =>
+            Effect.as(
+              client.invoke(accountsUpdate, { account: write.account, runVibe: write.enabled }),
+              write.enabled ? 'Vibe is on.' : 'Vibe is off: no thread starts a Vibe turn.',
+            ),
+          Cards: write => Effect.as(client.invoke(accountsUpdate, { account: write.account, cards: write.cards }), ''),
           Move: write => Effect.as(client.invoke(accountsMove, { account: write.account, direction: write.direction }), ''),
           Place: write => Effect.as(client.invoke(accountsMove, { account: write.account, before: write.before }), ''),
           Check: write => {
@@ -578,7 +678,22 @@ export class RemoveAccount extends Command.Service<RemoveAccount>()('ai-accounts
   )
 }
 
+export class CopyProfile extends Command.Service<CopyProfile>()('accounts-panel/CopyProfile', {
+  args: { text: Schema.String, notice: Schema.String },
+  success: PanelMessage,
+}) {
+  static readonly layer = this.toLayer(({ text, notice }) =>
+    Effect.gen(function* () {
+      if (!(yield* copyText(text))) return PanelMessage.Failed({ message: 'Could not copy. Allow clipboard access and try again.' })
+      yield* toast(notice)
+
+      return PanelMessage.ProfileCopied({ notice })
+    }),
+  )
+}
+
 export const panelLayers = [
+  CopyProfile.layer,
   DrawHeld.layer,
   LoadListOff.layer,
   SaveListOff.layer,
@@ -590,4 +705,5 @@ export const panelLayers = [
   ChangeSettings.layer,
   WriteAccount.layer,
   GuardHook.layer,
+  ResetCommand.layer,
 ] as const

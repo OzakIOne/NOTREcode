@@ -8,8 +8,8 @@ describe('the composer’s plus on a phone', () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
-      const source = yield* fs.readFileString(path.resolve(import.meta.dirname, '../src/ui/thread-context.ts'))
-      const start = source.indexOf('  plus: css.class({')
+      const source = yield* fs.readFileString(path.resolve(import.meta.dirname, '../../../packages/web-plugin/src/button-classes.ts'))
+      const start = source.indexOf('  composerPlus: css.class({')
       assert.isAtLeast(start, 0, 'the plus recipe exists')
       const plus = source.slice(start, source.indexOf('\n  }),', start))
       assert.include(plus, ':is([data-phone-header="project"], [data-new-page-choosers]) &')

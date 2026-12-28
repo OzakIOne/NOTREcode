@@ -27,13 +27,11 @@ local({ storageDrivers: [libsqlDriver] }) // and `{ "storage": { "driver": "libs
 4. A read-only open is refused with `LibsqlReadonlyUnsupported`, naming `storage.driver sqlite` as the fix: libSQL opens a
    local file read-write or not at all, so granting writes quietly would break the caller's promise.
 
-## Tests and numbers
+## Tests
 
-`test/libsql.test.ts`: the driver suite observes on libSQL what it observes on SQLite; the shared ledger both ways; the
-read-only refusal; the `storage.libsql` combinations (the local file, a remote URL with and without a token, a literal
-token refused, an unset alias failing the boot); and the local runtime booting every default built-in on libSQL, then the same home booting back on
-SQLite with its threads. `node plugins/storage-libsql/bench/drivers.ts` measures both drivers on one machine; the
-recorded result is in [tooling/composition](../../tooling/composition/README.md#measured-and-not-built).
+`pnpm exec vitest run plugins/storage-libsql/test`
+
+Compare both drivers with `node plugins/storage-libsql/bench/drivers.ts`.
 
 ## A remote database
 

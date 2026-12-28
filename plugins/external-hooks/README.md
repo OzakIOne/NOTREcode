@@ -74,7 +74,7 @@ The Claude Code import (`plugins/plugin-manager/src/claude-code.ts`) keeps `Stop
 
 ## Tests
 
-`pnpm exec vitest run plugins/external-hooks` (real `/bin/sh` hook scripts that read stdin with `/bin/cat`): a `PreToolUse` hook blocks with exit 2 and the `PostToolUse` hook receives `tool_name: "Bash"`, `tool_input`, `tool_response`, `session_id` and `cwd`; a person's own call is not a tool call; `explain` lists the hook steps; `updatedInput` rewrites a call and the hook runs once, `ask` needs an approval, `*` covers `fs.read`; a `PostToolUse` block reason and `additionalContext` land in the agent loop's `ToolFeedback`, a `Stop` hook keeps a turn going once and lets it stop when `stop_hook_active`; project `.claude/settings.json` hooks wait for trust and a person's approval (an agent's approval is denied), `Notification` is unsupported; a `SessionEnd` hook sees `reason: "other"` and the archived thread's id on `threads.archive`, a `PostCompact` hook runs only for a compaction that changed something (`trigger: "manual"` with `force`), and a `WebFetch` matcher selects `web.fetch`; a composition wires `external-hooks/command` and `operations.configure` disables it. `apps/cli/test/compositions.test.ts` records the CLI session.
+`pnpm exec vitest run plugins/external-hooks`
 
 ## Open
 

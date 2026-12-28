@@ -697,6 +697,10 @@
       "spawns": 0,
       "bytes": 0
     },
+    "toolchain package-managers": {
+      "spawns": 6,
+      "bytes": 1024
+    },
     "toolchain plan": {
       "spawns": 8,
       "bytes": 4227
@@ -1058,6 +1062,8 @@
     }
   },
   "skipped": {
+    "decide stats": "the fixture has no ordered pair of Unix millisecond timestamps for the required from and until flags",
+    "messages find": "not spent yet: its row comes from the next NOTRE_COMMAND_BUDGET=write run of command-budget.system.test.ts, which replaces this line",
     "ops": "local action (registry listing (contracts only, no runtime boot)): it names no operation, so the fixture counts nothing",
     "ops list": "local action (registry listing (contracts only, no runtime boot)): it names no operation, so the fixture counts nothing",
     "ops describe": "local action (registry + Schema.toJsonSchemaDocument): it names no operation, so the fixture counts nothing",
@@ -1288,6 +1294,10 @@
     "fork status": {
       "dimensions": ["bytes"],
       "why": "it reads the checkout the fixture points it at, so its bytes follow that repository and its jj version, not the command"
+    },
+    "toolchain package-managers": {
+      "dimensions": ["bytes"],
+      "why": "it asks the package managers installed on this machine, so its bytes are the host's"
     },
     "toolchain plan": {
       "dimensions": ["bytes"],

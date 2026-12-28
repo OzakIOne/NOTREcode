@@ -7,7 +7,7 @@ import { Effect, FileSystem, Path, Schema } from 'effect'
 /**
  * A landing line that stopped without reaching main, on the real dev app at 1280 and 390 px. Between 23 and 25 December
  * 2026, 28 finished commits were lost because a cancelled line read as settled everywhere: the Landing queue panel now
- * lists it on top with each commit main does not have, and its item on the Workstreams board says so.
+ * lists it last with each commit main does not have, and its item on the Workstreams board says so.
  *
  * The queue is three scratch files (the queue, the ledger and the consumer's `open-lines.json`) and a scratch jj project
  * whose item was built by the thread that queued the line. How a line gets into that file is
@@ -158,7 +158,10 @@ describe('web: a landing line that stopped without reaching main', () => {
             yield* seeVisible(page, section, 60_000)
             yield* click(page, section)
             yield* seeVisible(page, lost, 60_000)
-            assert.include(yield* textOf(page, lost), 'Stopped, not on main')
+            assert.include(yield* textOf(page, lost), 'Stopped')
+            assert.strictEqual(yield* Effect.promise(() => page.locator(line(41)).count()), 0)
+            yield* click(page, '[data-fleet-group-toggle="stopped"]')
+            yield* seeVisible(page, line(41))
             assert.strictEqual(yield* Effect.promise(() => page.locator(`${line(41)} [data-fleet-stopped-commit]`).count()), 2)
             assert.include(yield* textOf(page, line(42)), 'now in line 43')
             // The refused one stands here alone, with what Needs attention would offer it.
@@ -183,6 +186,9 @@ describe('web: a landing line that stopped without reaching main', () => {
 
           const page = yield* open(viewports[0]!)
           yield* paletteRow({ page, query: 'Open Landing queue', value: 'action:panel.open:integration-queue' })
+          yield* click(page, '[data-landing-panel] [data-landing-section="fleet"]')
+          yield* seeVisible(page, lost, 60_000)
+          yield* click(page, '[data-fleet-group-toggle="stopped"]')
           yield* seeVisible(page, line(41), 60_000)
           yield* click(page, `${line(41)} [data-fleet-action="drop"]`)
           yield* Effect.promise(() => page.locator('[data-fleet-reason]').fill('the smaller line has it'))

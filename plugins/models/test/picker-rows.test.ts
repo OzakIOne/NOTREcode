@@ -171,3 +171,17 @@ describe('model picker rows', () => {
     )
   })
 })
+
+it('keeps provider descriptions on their own rows and leaves blank descriptions out', () => {
+  const rows = Picker.rows({
+    ...catalog,
+    agents: [{ ...cli, modelChoices: cli.modelChoices.map(choice => ({ ...choice, description: '  A catalog description.  ' })) }],
+    models: [
+      { ...native, description: 'A native description.' },
+      { ...native, id: 'scripted/plain', description: '   ' },
+    ],
+  })
+  assert.strictEqual(rows.find(row => row.model === 'gpt-6')?.description, 'A catalog description.')
+  assert.strictEqual(rows.find(row => row.model === native.id)?.description, 'A native description.')
+  assert.isUndefined(rows.find(row => row.model === 'scripted/plain')?.description)
+})

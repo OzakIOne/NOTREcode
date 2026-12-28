@@ -2,6 +2,7 @@ import type { Exposure } from '@notrecode/runtime-contracts/exposure'
 
 /** The harness catalog’s models rows, moved next to the plugin that owns them (composition wave 6c). */
 export const entries: ReadonlyArray<Exposure> = [
+  { _tag: 'Internal', operation: 'models.defaults.resolve', reason: 'The picker and dispatch resolve the same route defaults.' },
   {
     _tag: 'Tool',
     operation: 'models.list',

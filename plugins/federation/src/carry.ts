@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { type WireError } from '@notrecode/kernel/errors'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import type { Message, MessagePart } from '@notrecode/threads/contracts'
@@ -178,16 +179,16 @@ const restore = Effect.fn('federation carry restore')(function* (options: {
     options.settings,
     setting =>
       Effect.flatMap(Kernel, kernel =>
-        kernel
-          .invokeEncoded(configSet, { key: setting.key, value: setting.value, scope: 'thread', thread: options.thread })
-          .pipe(
-            Effect.mapError(error =>
-              failed(
-                `config.set failed: ${wireMessage(error)}`,
-                `Check the setting ${setting.key} with \`notre config get ${setting.key}\` on this installation, then export the thread again.`,
-              ),
+        Participants.asPartOf('federation')(
+          kernel.invokeEncoded(configSet, { key: setting.key, value: setting.value, scope: 'thread', thread: options.thread }),
+        ).pipe(
+          Effect.mapError(error =>
+            failed(
+              `config.set failed: ${wireMessage(error)}`,
+              `Check the setting ${setting.key} with \`notre config get ${setting.key}\` on this installation, then export the thread again.`,
             ),
           ),
+        ),
       ),
     { discard: true },
   )

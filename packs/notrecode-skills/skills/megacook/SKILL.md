@@ -7,7 +7,8 @@ description: One-shot chain for an open product, UX, design or default-value dec
 
 Three skills, always in this order. Each step loads the real skill and follows it; this file only chains them and
 says what passes between steps. A project that ships its own copy of a step (for example `.agents/skills/` in the
-repository) wins over any shared one.
+repository) wins over any shared one. If a step is unavailable, name the missing skill and stop at that step.
+You can outline the remaining work, but give no verdict until all three steps have run.
 
 ## 1. `ask-rephrased`: the need, not our version
 

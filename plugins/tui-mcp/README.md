@@ -50,11 +50,7 @@ notre tui tools --remote --pairing <pairing-id>                 # a terminal on 
 
 ## Tests
 
-1. `test/pairing.test.ts` (unit): the policy refusing decisions, consent decisions and deciding names, and the channel's own control plane; pairing a person's own terminal, exact-id lookup, the same-connection rule, revocation, expiry (TestClock), a generation change, the eight-terminal bound, pairing switched off; an agent principal refused, a narrowed credential refused, a caller whose principal differs refused; `tui.tools` hiding what decides, and `tui.call` running an action, refusing a decision and refusing the control plane.
-2. `plugins/tui-mcp/test/actions.test.ts` (unit): the declared actions with one read; opening a screen the connection offers and refusing one it does not; selecting a listed thread and refusing an unlisted one; typing without sending; running a palette row and refusing the deciding ones; reading the frame and refusing an input that does not match its Schema, with text instead of a throw.
-3. `plugins/tui-mcp/test/pairing.test.ts` (system, scratch home): the chip appears with the lease, a generation replaces it and the palette revokes it; and an agent — another connection with the same grant — lists the actions, reads the frame, opens a screen for real in the terminal, and is refused for what a person decides.
-4. `plugins/replay/test/replay*.test.ts` and the regenerated fixtures: `maskLease`, the recorded session without `tui.pair`, and the archived chip.
-5. `packages/runtime/test/exposure-groups.test.ts`: `tui.pair`, `tui.tools` and `tui.call` need `@admin`.
+`pnpm exec vitest run plugins/tui-mcp/test`
 
 ## Open
 

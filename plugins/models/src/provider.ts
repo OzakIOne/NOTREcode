@@ -100,6 +100,8 @@ export const apiEfforts = ['low', 'medium', 'high'] as const satisfies ReadonlyA
 type ApiEffort = (typeof apiEfforts)[number]
 
 export interface CatalogEntry {
+  /** A short description published by the provider for this exact id. */
+  readonly description?: string | undefined
   /** The provider's own model name, without the provider prefix. */
   readonly name: string
   /** Default price; `models.prices` in the settings overrides it. */
@@ -560,6 +562,7 @@ export const defineProvider = <R = never>(spec: ProviderSpec<R>) =>
         const model = {
           id,
           provider: spec.id,
+          ...(entry.description ? { description: entry.description } : {}),
           ...(spec.efforts === undefined ? {} : { efforts: spec.efforts }),
           available: !spec.needsAccount || configured,
           price: priceOf(id) ?? null,
@@ -601,7 +604,15 @@ export const defineProvider = <R = never>(spec: ProviderSpec<R>) =>
           ? spec.catalog.map(entry => rowOf(entry, false))
           : last.entries.map(entry => {
               const keptEntry = kept.get(entry.name)
-              return rowOf({ name: entry.name, price: keptEntry?.price ?? entry.price, vision: entry.vision ?? keptEntry?.vision }, true)
+              return rowOf(
+                {
+                  name: entry.name,
+                  description: entry.description ?? keptEntry?.description,
+                  price: keptEntry?.price ?? entry.price,
+                  vision: entry.vision ?? keptEntry?.vision,
+                },
+                true,
+              )
             }),
       )
 

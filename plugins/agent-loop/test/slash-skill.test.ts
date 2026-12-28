@@ -20,7 +20,8 @@ describe('a /skill message', () => {
       const dirs = yield* scratch
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
-      const folder = path.join(dirs.home, 'skills', 'release-notes')
+      const project = path.join(dirs.home, 'other')
+      const folder = path.join(project, '.agents', 'skills', 'release-notes')
       yield* fs.makeDirectory(folder, { recursive: true })
       yield* fs.writeFileString(
         path.join(folder, 'SKILL.md'),
@@ -45,7 +46,8 @@ describe('a /skill message', () => {
         },
         Effect.gen(function* () {
           const kernel = yield* Kernel
-          const thread = yield* kernel.invoke(threadsCreate, { title: 'slash' })
+          assert.include(JSON.stringify(yield* kernel.invokeEncoded('skills.list', { project })), 'release-notes')
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'slash', project })
           const turn = (text: string) =>
             Effect.gen(function* () {
               yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text }] })
@@ -88,6 +90,7 @@ describe('a /skill message', () => {
         },
         Effect.gen(function* () {
           const kernel = yield* Kernel
+          assert.include(JSON.stringify(yield* kernel.invokeEncoded('skills.list', { thread: 'missing' })), 'release-notes')
           const thread = yield* kernel.invoke(threadsCreate, { title: 'mention' })
           yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'write this week up with @skill:release-notes please' }] })
           const run = yield* kernel.invoke(agentRun, { threadId: thread.id })

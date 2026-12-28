@@ -60,35 +60,22 @@ describe('summary chunks', () => {
     const chunk = chunks[0] ?? ''
     assert.include(chunk, 'characters cut')
     assert.isAtMost(chunk.length, 2_040, 'the head, the tail and the count of what was cut')
-    assert.isTrue(chunk.startsWith('User: yyy'), 'the entry still opens where it opened')
+    assert.isTrue(chunk.startsWith('[#1] User: yyy'), 'the entry still opens where it opened, after the seq a point cites')
     assert.isTrue(chunk.endsWith('yyy'), 'and ends where it ended')
     assert.isBelow(chunk.length, transcriptOf(entries, undefined).length)
   })
 
-  it('sends a head that fits as the one transcript today sends', () => {
+  it('sends a head that fits as one request: the summary it replaces, then one block per entry with its seq', () => {
     const entries = [said(1, 'first'), said(2, 'second')]
     const summary = { text: 'SUMMARY', throughSeq: 0, skills: [] }
     const chunks = summaryChunks({ entries, first: { summary }, pruned: new Map(), budgetChars: 4_000 })
+    const preface = Conversation.transcript(Conversation.toModelMessages({ entries: [], summary, pruned: new Map() }))
 
-    assert.deepStrictEqual(chunks, [transcriptOf(entries, summary)])
+    assert.deepStrictEqual(chunks, [`${preface}\n\n[#1] User: first\n\n[#2] User: second`])
     assert.include(chunks[0] ?? '', 'SUMMARY', 'the first chunk still carries the summary the head replaces')
   })
 
-  it('cuts where rendering the whole chunk again for every entry would cut', () => {
-    /** The rule spelled out: an entry joins the chunk while the transcript of all of it, rendered whole, still fits. */
-    const byRendering = (input: Parameters<typeof summaryChunks>[0]) => {
-      const cuts: Array<string> = []
-      const render = (entries: ReadonlyArray<Entry>) =>
-        Conversation.transcript(Conversation.toModelMessages({ entries, summary: cuts.length === 0 ? input.first.summary : undefined, pruned: input.pruned }))
-      let current: ReadonlyArray<Entry> = []
-      for (const entry of input.entries) {
-        if (current.length > 0 && render([...current, entry]).length > input.budgetChars) {
-          cuts.push(render(current))
-          current = [entry]
-        } else current = [...current, entry]
-      }
-      return current.length === 0 ? cuts : [...cuts, render(current)]
-    }
+  it('keeps every chunk inside the budget and the entries in seq order, whatever shape the head holds', () => {
     let state = 7
     const below = (limit: number) => {
       state = (state * 48_271) % 2_147_483_647
@@ -131,11 +118,23 @@ describe('summary chunks', () => {
       for (let seq = 1; seq <= 60; seq++) entries.push(shapes(seq, `c${seq - 1 - below(2)}`))
       const summary = thread % 2 === 0 ? undefined : { text: 'SUMMARY', throughSeq: 0, skills: [] }
       const pruned = new Map(thread % 3 === 0 ? [[`c${below(60)}`, { headChars: 20, tailChars: 20 }] as const] : [])
-      const input = { entries, first: { summary }, pruned, budgetChars: 2_000 }
-      const expected = byRendering(input).map(chunk =>
-        chunk.length <= 2_000 ? chunk : `${chunk.slice(0, 1_000)}\n[… ${chunk.length - 2_000} characters cut …]\n${chunk.slice(-1_000)}`,
+      const chunks = summaryChunks({ entries, first: { summary }, pruned, budgetChars: 2_000 })
+
+      // A chunk that had to be clipped keeps its start and end around the count of what was cut, so it passes 2 000 by that line.
+      for (const chunk of chunks) assert.isAtMost(chunk.length, 2_040, `thread ${thread}: a request stays inside the budget`)
+      // The seq labels a point may cite read in one order across the requests, and none names a message that is not there.
+      const cited = chunks.flatMap(chunk => [...chunk.matchAll(/\[#(\d+)\] /gu)].map(match => Number(match[1])))
+      assert.deepStrictEqual(
+        cited,
+        [...cited].sort((left, right) => left - right),
+        `thread ${thread}: the entries keep their order`,
       )
-      assert.deepStrictEqual(summaryChunks(input), expected, `thread ${thread}`)
+      assert.isTrue(
+        cited.every(seq => seq >= 1 && seq <= 60),
+        `thread ${thread}: every label names an entry of the head`,
+      )
+      if (thread % 2 === 0) assert.isFalse(chunks[0]?.startsWith('User: Summary of'), `thread ${thread}: no summary to carry`)
+      else assert.include(chunks[0] ?? '', 'SUMMARY', `thread ${thread}: the first request carries the summary the head replaces`)
     }
   })
 
@@ -196,7 +195,8 @@ describe('summary chunks', () => {
           assert.isAtLeast(summarizerRequests.length, 2, 'one request cannot carry a head of about 15 000 characters')
           for (const request of summarizerRequests) {
             const content = request.messages[0]?.role === 'user' ? request.messages[0].content : ''
-            assert.isAtMost(content.length, 2_300, 'a request stays inside the summarizer budget the fixture sets')
+            // The summarizer's own brief, its instruction, and one transcript that fits the 2 000-character budget.
+            assert.isAtMost(content.length, 3_200, 'a request stays inside the summarizer budget the fixture sets')
           }
           const first = summarizerRequests[0]?.messages[0]
           assert.include(first?.role === 'user' ? first.content : '', 'Summarize this conversation:')

@@ -71,9 +71,4 @@ panel's Promote button still copy the one selected answer, as `messageIds: [id]`
 
 ## Tests
 
-`plugins/side-chat/test/side-chat.test.ts` boots the local runtime with SQLite and a scripted model: opening makes one fork
-and posts nothing into the thread, a question's request starts with the thread's own request byte for byte, a side chat
-may write where its thread may, or only reads when set to, and stays off the list, and promotion copies exactly the chosen answers while refusing everything else.
-`plugins/side-chat/test/cut.test.ts` holds where a fork may end. `plugins/side-chat/test/side-chat-view.system.test.ts`
-uses the column in a browser: from the keyboard at 1280 px, in a narrow column, on a phone, and with a passage of the shared
-messages marked there.
+`pnpm exec vitest run plugins/side-chat/test`

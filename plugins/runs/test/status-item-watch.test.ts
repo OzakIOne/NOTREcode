@@ -6,7 +6,8 @@ import type { TransportClient } from '@notrecode/transport/client'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { queryAnswers } from '@notrecode/web-plugin/query-answers'
 import { Deferred, Effect, Fiber, Option, Queue, Schema, Stream } from 'effect'
-import { runsStart } from '../src/index.ts'
+import { readChipRun } from '../src/ui/run-chip.ts'
+import { runsGet, runsStart } from '../src/index.ts'
 import { runsStatusItem } from '../src/ui-metadata.ts'
 import { fixtureAppend, platform, restart, scratch } from './fixtures.ts'
 
@@ -60,6 +61,41 @@ const gate = (line: string) =>
 
     return { plugin, reached: Deferred.await(reached), release: Deferred.succeed(release, undefined) }
   })
+
+it.live('a remounted run chip skips a confirmed miss but reads a new id', () =>
+  Effect.gen(function* () {
+    const { db, file } = yield* scratch
+    const reads: Array<string> = []
+    const counter = definePlugin({
+      id: 'count-chip-reads',
+      version: '1.0.0',
+      setup: Effect.succeed([
+        contribute(runsGet).around({
+          name: 'count',
+          band: 'outermost',
+          wrap: next => input => {
+            reads.push(input.runId)
+            return next(input)
+          },
+        }),
+      ]),
+    })
+    yield* restart({
+      db,
+      plugins: [counter],
+      use: ({ kernel }) =>
+        Effect.gen(function* () {
+          const client = pageClient(kernel)
+          const missing = '0b6c6f9e-1111-4222-8333-444455556666'
+          assert.isTrue(Option.isNone(yield* readChipRun(client, missing)))
+          assert.isTrue(Option.isNone(yield* readChipRun(client, missing)))
+          assert.deepStrictEqual(reads, [missing])
+          const started = yield* kernel.invoke(runsStart, { kind: 'fixture.lines', input: { path: file, lines: ['A'] }, runId: 'run-1' })
+          assert.isTrue(Option.isSome(yield* readChipRun(client, started.runId)))
+        }),
+    })
+  }).pipe(Effect.scoped, Effect.provide(platform)),
+)
 
 describe('the runs status item', () => {
   it.live(

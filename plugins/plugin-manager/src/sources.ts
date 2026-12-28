@@ -81,7 +81,7 @@ const parseSource = Effect.fn('source parse')(function* (options: {
     )
   if (noSubpath && npmName.test(text)) return { _tag: 'Npm', spec: text } satisfies PluginSource
   return yield* Store.failed(
-    `${text} is neither a directory, a git URL nor an npm package`,
+    `Installed files are unchanged. ${text} is neither a directory, a git URL nor an npm package`,
     'Pass a local directory (./plugin), a git URL (github:owner/repo#tag, git+https://…, …/repo.git), a tarball URL (https://…/plugin.tgz) or an npm package (name, @scope/name).',
   )
 })

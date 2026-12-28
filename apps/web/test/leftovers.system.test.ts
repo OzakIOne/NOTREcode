@@ -81,7 +81,7 @@ const makeProject = Effect.gen(function* () {
   return project
 })
 
-/** An archived thread with a wake still armed, whose folder lost its `.jj` and holds the files above. */
+/** An archived thread with a wake armed since, whose folder lost its `.jj` and holds the files above. */
 const seedLostFolder = (options: { readonly project: string; readonly call: (operation: string, input: Schema.Json) => Effect.Effect<string, unknown> }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
@@ -89,16 +89,17 @@ const seedLostFolder = (options: { readonly project: string; readonly call: (ope
     const { call, project } = options
     const thread = (yield* Schema.decodeUnknownEffect(Created)(yield* call('threads.create', { title: 'Compare the share dialog', project }))).id
     const folder = (yield* Schema.decodeUnknownEffect(CreatedWorkspace)(yield* call('workspaces.create', { thread, project }))).path
-    yield* call('triggers.create', {
-      name: 'check the build',
-      source: { type: 'timer', config: { after: '5h' } },
-      action: { _tag: 'Wake', threadId: thread, message: 'Check the build' },
-    })
     yield* Effect.forEach(reading, file =>
       fs.makeDirectory(path.dirname(path.join(folder, file)), { recursive: true }).pipe(Effect.andThen(fs.writeFileString(path.join(folder, file), file))),
     )
     yield* fs.remove(path.join(folder, '.jj'), { recursive: true })
     yield* call('threads.archive', { thread })
+    // Made after the archive: archiving turns off the automations a thread has.
+    yield* call('triggers.create', {
+      name: 'check the build',
+      source: { type: 'timer', config: { after: '5h' } },
+      action: { _tag: 'Wake', threadId: thread, message: 'Check the build' },
+    })
 
     return { thread, folder }
   })

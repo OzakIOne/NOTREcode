@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem } from 'effect'
-import { fill, notreCli, openSession, openSettings, platform, press, seeAttached, seeText, settingsTab, type Viewport } from '@notrecode/web-testing'
+import { fill, openSession, openSettings, platform, press, seeAttached, seeText, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings › Traces on a phone: the span tree indents by 8 px per level, keeps every duration flush right, and never
@@ -40,9 +40,8 @@ describe('web: traces on a phone', () => {
       'a deep trace at 390 px indents 8 px per level, right-aligns its durations and never pans sideways',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors, home } = yield* openSession(script)
-          // Off by default: tracing's section exists, and a turn records spans, only once the plugin is on.
-          yield* notreCli(home, ['plugins', 'enable', 'tracing'])
+          // Off by default: the session starts with tracing on, so the first turn is recorded whatever the host's speed.
+          const { paths, open, pageErrors } = yield* openSession(script, { env: { NOTRECODE_WEB_ENABLE: 'tracing' } })
           const fs = yield* FileSystem.FileSystem
           // The captures this order owns, next to the feature: written only under `NOTRECODE_SCREENSHOTS=1`.
           yield* fs.makeDirectory(`${paths.artifacts}/traces`, { recursive: true })
@@ -122,8 +121,9 @@ describe('web: traces on a phone', () => {
           assert.isAtMost(compact.treeOverflow, 0, 'the folded tree does not pan sideways either')
           yield* shoot('tree-phone-02-folded.png')
 
-          // Opening a row put the trace in the address bar, which is how a link names it.
-          const traced = new URL(page.url()).searchParams.get('p.tracing.trace') ?? ''
+          // Opening a row put the trace in the address bar, which is how a link names it. A panel writes it under its own id.
+          const traced = [...new URL(page.url()).searchParams].find(([name]) => /^p\.tracing\.(?:p\d+\.)?trace$/u.test(name))?.[1] ?? ''
+          assert.notStrictEqual(traced, '', 'the address names the open trace')
           const origin = new URL(page.url()).origin
           yield* Effect.promise(() => page.close())
 

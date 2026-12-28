@@ -1,3 +1,11 @@
+---
+work: plan
+id: q9vgmv99
+workstream: rcjhw814
+short: Layout
+audience: internal
+---
+
 # Repository layout: one home for each kind of thing
 
 Status: `PREFERRED` 2026-12-13. The owner, after the repository went public (github.com/astahmer/NOTREcode): "its
@@ -371,3 +379,20 @@ the acceptance project and the bench scripts' runtime path arithmetic run in the
 judgment calls in §3.3 are the only open questions before the lead runs it. Slice 2 starts by filling `plans/layout.map.json` from
 §4.2 — the owner's yes on the six workstream names is the only thing blocking it. Slice 3 is recorded for after
 Slice 2, because Slice 2 rewrites the references it uses; Slice 4 runs with the composition plan's wave 0.
+
+## Open work from the December 7 list
+
+- [ ] **NOT STARTED** Installing the thread browser needs no checkout: a click or a `notre` command, after a person's yes, installs exactly our pinned version and never removes another project's — orchestrator's mail a45510cf, 2026-12-26; bigger than the hint above, so on its own; starts after m4kx7hq2 ^w8pd3rz6
+- [ ] **NOT STARTED** God-plugin splits: eleven `CANDIDATE` cuts, no owner order — tooling/composition/README.md §Split candidates ^fr8rkjqm
+- [ ] **NOT STARTED** `notre repl` becomes a command its plugin contributes: a `ReplHost` seam in `@notrecode/cli-plugin` replaces the CLI's three imports of `cli-repl` and `agent-loop` (`commands/repl.ts`, `shared-server/thin-repl.ts`, 315 lines) — accepted debt, tooling/composition/README.md §The guards; medium ^rephst01
+- [ ] **NOT STARTED** `runtime-contracts/src/ui.ts` (416 lines) splits per contribution kind, so the 1,334 unit test files that load it load only the kinds they use — accepted debt, tooling/composition/README.md §The guards; medium, measure the saving first ^kndsp1t1
+- [ ] **NOT STARTED** The trace store reaches back its full hour (20 to 25 minutes on :7340 on 2026-12-24). Drop or sample five very small spans, 39 % of what it keeps: `trigger fire`, `from row`, `annotations attach`, `annotations sent`, `artifacts attach`. Then measure again, and raise the limit only if the hour is still not reached, with the database size it costs — mails 08253a63, f30d23bc; after the test queue is shorter; small ^trchrs4k
+- [ ] **IN FLIGHT** The distribution decides which built-ins are on by default (D11); one owner per operation namespace in the manifest; toolchain its own built-in; six colliding namespaces renamed — `agent-web-ux-r43-platform` (lander chain `99d3bb0ee50d`) and `agent-web-ux-integ34` ^dpk88g84
+- [ ] **NOT STARTED** plans/13-cli `--dry-run`, `--timeout`, `--input-format stream-json` — plans/13 resume line ^nj710zmg
+- [ ] **NOT STARTED** A test loads only the part of runs it uses, and a plugin can move to another repository: 156 of the 282 files that import `@notrecode/runs` can switch to its existing `./contracts` and `./authoring` subpaths, with no `package.json` change. Not for gate time: the replay of the last gates gains under 1 s a gate — measured 2026-12-24, ask00016 ^v2cbjen8
+  - Loaded today → after, own files and Vitest import time on emi: runs operations 73 files, 142 ms → 9, 17 ms; `runKind` → 21, 22 ms; `runsPlugin` → 66, 129 ms (no subpath, 118 callers). `@notrecode/runtime` 176 files, 359 ms → `./builtins` 43, 49 ms; `./config` 21, 26 ms; no gain for the 146 of 257 callers of `local` and `server`. `@notrecode/events-bus` 7 files, 17 ms → `./bus` 1, 2 ms; 28 of 39 callers can switch today.
+  - The runtime index is public plugin API, so its exports stay. Bundle size is not measured. Scripts, not in the repository: `callers.py`, `entries.py` and `entry-cost.ts` in `.tmp/narrow-loads/2026-12-24/` of the workspace of thread 67daf87e-de08-4904-a656-980201805a88.
+
+### Earlier decisions
+
+- OQ3. `notre completions` hang in notre-update; `workspaces create --json` human line; `accounts.update` on the CLI; `notre serve` slow after reboot — `DECIDED` (bugs)

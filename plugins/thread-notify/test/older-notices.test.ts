@@ -11,7 +11,7 @@ it.effect('a notice recorded before notices could stay open is never sent again'
     const sql = yield* SqlClient.SqlClient
     yield* migrate({ plugin: 'thread-notify', migrations: migrations.slice(0, 3) })
     yield* sql`INSERT INTO thread_turn_notices (run_id, subscriber_thread, target_thread, claimed_at) VALUES ('run-1', 'lead', 'child', 1)`
-    assert.deepEqual(yield* migrate({ plugin: 'thread-notify', migrations }), ['004-thread-notify-unfinished'])
+    assert.deepEqual(yield* migrate({ plugin: 'thread-notify', migrations }), ['004-thread-notify-unfinished', '005-thread-notify-acts-for'])
 
     const store = makeWatchStore(sql)
     const notice = { key: 'run-1', target: 'child', subscriber: 'lead', text: 'done', kind: 'turn', wake: true, data: {} }

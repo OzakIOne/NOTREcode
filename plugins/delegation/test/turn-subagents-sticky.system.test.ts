@@ -93,7 +93,7 @@ describe('web: a long list of subagents', () => {
           const gate = (name: string) => path.join(gates, name)
           const held = (name: string) => ({
             name: 'shell_run',
-            params: { command: `while [ ! -e ${gate(name)} ]; do sleep 0.2; done; echo released` },
+            params: { command: `while [ ! -e ${gate(name)} ] && [ -d ${gates} ]; do sleep 0.2; done; echo released` },
           })
           const script = JSON.stringify([
             {

@@ -1,4 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
+import type { Page } from '@playwright/test'
 import { Console, Effect, Schema } from 'effect'
 import { openSession, platform, seeVisible, type Viewport } from '@notrecode/web-plugin/testing'
 import { windowLimit } from '../src/ui/message-window.ts'
@@ -78,7 +79,7 @@ interface Walk {
 }
 
 /** Scrolls to one end of the thread in steps a reader could make, following one row across every frame. */
-const walk = (page: import('@playwright/test').Page, direction: -1 | 1) =>
+const walk = (page: Page, direction: -1 | 1) =>
   Effect.promise(() =>
     page.evaluate(async (direction): Promise<Walk> => {
       const scroller = document.querySelector<HTMLElement>('[id^="thread-scroll"]')
@@ -130,7 +131,7 @@ const walk = (page: import('@playwright/test').Page, direction: -1 | 1) =>
   )
 
 /** Serves the pictures some frames after the page asked for them, as a slow server does. Answers how many it served. */
-const latePictures = (page: import('@playwright/test').Page) =>
+const latePictures = (page: Page) =>
   Effect.promise(async () => {
     const served = { count: 0 }
     await page.route('**/late-picture-*.png', async route => {
@@ -146,7 +147,7 @@ const latePictures = (page: import('@playwright/test').Page) =>
     return served
   })
 
-const drawn = (page: import('@playwright/test').Page) =>
+const drawn = (page: Page) =>
   Effect.promise(() =>
     page.evaluate(() => {
       const rows = [...document.querySelectorAll<HTMLElement>('#messages [data-message-id]')]
@@ -162,6 +163,55 @@ const drawn = (page: import('@playwright/test').Page) =>
       }
     }),
   )
+
+/** One answer kept back on its way to the page: `held` once the server gave it, let through after the page is told of `until`. */
+interface HeldAnswer {
+  readonly held: Promise<void>
+  readonly until: string
+}
+
+/**
+ * Keeps back the answers to the next pages of messages the page asks for, one for each text: the page is told of that
+ * message first, then gets the page that was read before it. The order a busy server gives now and then.
+ */
+const heldPages = (page: Page) =>
+  Effect.promise(async () => {
+    const waiting: Array<HeldAnswer & { readonly isHeld: () => void }> = []
+    await page.routeWebSocket(/.*/u, socket => {
+      const server = socket.connectToServer()
+      const asked = new Map<string, { readonly answer: HeldAnswer & { readonly isHeld: () => void }; readonly frames: Array<string | Buffer> }>()
+      socket.onMessage(said => {
+        for (const [, id = ''] of String(said).matchAll(/"id":"([^"]+)","operation":"messages\.list"/gu)) {
+          const answer = waiting.shift()
+          if (answer !== undefined) asked.set(id, { answer, frames: [] })
+        }
+        server.send(said)
+      })
+      server.onMessage(said => {
+        const text = String(said)
+        const own = [...asked].find(([id]) => text.includes(`"id":"${id}"`))
+        if (own !== undefined) {
+          own[1].frames.push(said)
+          own[1].answer.isHeld()
+          return
+        }
+        socket.send(said)
+        for (const [id, { answer, frames }] of asked) {
+          if (frames.length === 0 || !text.includes(answer.until)) continue
+          asked.delete(id)
+          for (const frame of frames) socket.send(frame)
+        }
+      })
+    })
+    await page.reload()
+    return (until: string): HeldAnswer => {
+      let isHeld = () => {}
+      const held = new Promise<void>(resolve => (isHeld = resolve))
+      const answer = { held, until, isHeld }
+      waiting.push(answer)
+      return answer
+    }
+  })
 
 describe('web: a long thread scrolled through and back', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
@@ -242,6 +292,54 @@ describe('web: a long thread scrolled through and back', () => {
         }).pipe(Effect.scoped),
       // Boots the dev server and Chromium once, then walks a 400-message thread frame by frame, three times per viewport (side by side).
       240_000,
+    )
+
+    it.effect(
+      '“Back to the newest message” reaches messages that arrive while the pages up to them are read',
+      () =>
+        Effect.gen(function* () {
+          const { openAt, pageErrors, invoke } = yield* openSession('[]')
+          const week = exported(Date.UTC(2026, 11, 23, 9), 'http://localhost')
+          for (const viewport of viewports) {
+            const { id } = Schema.decodeUnknownSync(Imported)(yield* invoke('threads.import', { document: week, asNew: true }))
+            const page = yield* openAt(viewport, `/?panel=p1&view=thread&thread=${encodeURIComponent(id)}`, { serviceWorkers: 'block' })
+            const hold = yield* heldPages(page)
+            yield* seeVisible(page, `#messages [data-message-id]:has-text("Row ${messages}.")`, 20_000)
+            yield* Effect.promise(() =>
+              page.waitForFunction(
+                newest => {
+                  const box = document.querySelector('[id^="thread-scroll"]')
+                  if (box === null) return false
+                  box.scrollTop = -1_000_000
+                  const text = Array.from(document.querySelectorAll('#messages [data-message-id]'), node => node.textContent ?? '')
+                  return text.some(said => said.includes('Row 1.')) && !text.some(said => said.includes(newest))
+                },
+                `Row ${messages}.`,
+                { timeout: 30_000 },
+              ),
+            )
+
+            // Taller than what the pane shows of the grey rows: as it is drawn, they leave the pane without a scroll of the reader.
+            const said = (name: string) => Array.from({ length: 30 }, (_, line) => `${name}, line ${line + 1}.`).join('\n\n')
+            const send = (name: string) => invoke('messages.send', { thread: id, parts: [{ _tag: 'Text', text: said(name) }] })
+            const newest = hold('First arrival')
+            const next = hold('Second arrival')
+            yield* Effect.promise(() => page.locator('[id^="to-bottom"]').click())
+            yield* Effect.promise(() => newest.held)
+            yield* send('First arrival')
+            yield* Effect.promise(() => next.held)
+            yield* send('Second arrival')
+
+            yield* seeVisible(page, '#messages [data-message-id]:has-text("Second arrival, line 30.")', 20_000)
+            yield* Effect.promise(() =>
+              page.waitForFunction(() => Math.abs(document.querySelector('[id^="thread-scroll"]')?.scrollTop ?? 99) <= 1, undefined, { timeout: 5_000 }),
+            )
+            yield* Effect.promise(() => page.close())
+          }
+          assert.deepStrictEqual(pageErrors, [], 'no page errors')
+        }).pipe(Effect.scoped),
+      // Boots the dev server and Chromium once, then opens a 400-message thread twice.
+      120_000,
     )
   })
 })

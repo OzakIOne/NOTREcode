@@ -61,6 +61,4 @@ panel kind (module `activity.js`, `multiple: true`). They live here, not in the 
 
 ## Tests
 
-`pnpm exec vitest run plugins/activity` covers the merge, the per-kind reports, `since`/`level`/`thread`/`project`, the
-truncation, the input boundary and the grant denial (a withheld kind contributes no rows and is never scanned). Each
-owner's own `test/activity.test.ts` covers its adapter against the real operation.
+`pnpm exec vitest run plugins/activity`

@@ -5,7 +5,7 @@ import { classes } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { InlineMarkdown } from '@notrecode/web-plugin/markdown'
 import type { Question } from '../question-contracts.ts'
-import { QuestionAnswer } from './question-answer.ts'
+import { type PictureOf, QuestionAnswer } from './question-answer.ts'
 
 /**
  * One question told, not asked: its words, its choices with the chosen ones marked, and where it stands. The card of a
@@ -80,7 +80,15 @@ const lineOf = (told: ToldQuestion): ToldState | null => {
 const settled = new Set(['answered', 'skipped', 'expired', 'withdrawn'])
 
 /** `part` names the card in `data-part` (`subagent-question`, `asked-question`). */
-export const toldQuestions = <M>(h: Html.H<M>, options: { readonly part: 'asked' | 'subagent'; readonly questions: ReadonlyArray<ToldQuestion> }) => {
+export const toldQuestions = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly part: 'asked' | 'subagent'
+    readonly questions: ReadonlyArray<ToldQuestion>
+    /** What a press on a picture of a question does, by the question's id. */
+    readonly pictureOf?: (id: string) => PictureOf<M> | undefined
+  },
+) => {
   const part = (name: string) => `${options.part}-${name}`
   const choices = (told: ToldQuestion) =>
     h.ul.class(styles.choices).children(
@@ -101,7 +109,14 @@ export const toldQuestions = <M>(h: Html.H<M>, options: { readonly part: 'asked'
               option.description !== undefined && h.span.class(styles.quiet).children(': ', ...InlineMarkdown(h, option.description)),
             ),
             option.preview != null &&
-              h.div.class(styles.preview).children(QuestionAnswer.preview(h, { html: option.preview, label: `Preview: ${option.label}`, choice: true })),
+              h.div.class(styles.preview).children(
+                QuestionAnswer.preview(h, {
+                  html: option.preview,
+                  label: `Preview: ${option.label}`,
+                  choice: true,
+                  picture: options.pictureOf?.(told.id)?.(option.preview),
+                }),
+              ),
           )
       }),
     )
@@ -118,8 +133,9 @@ export const toldQuestions = <M>(h: Html.H<M>, options: { readonly part: 'asked'
           h.div
             .class(styles.asks)
             .attr('data-part', part('asks'))
-            .children(...QuestionAnswer.rich(h, { text: told.question, label: 'Preview' })),
-          told.preview != null && QuestionAnswer.preview(h, { html: told.preview, label: 'Preview', choice: false }),
+            .children(...QuestionAnswer.rich(h, { text: told.question, label: 'Preview', pictureOf: options.pictureOf?.(told.id) })),
+          told.preview != null &&
+            QuestionAnswer.preview(h, { html: told.preview, label: 'Preview', choice: false, picture: options.pictureOf?.(told.id)?.(told.preview) }),
           told.options.length > 0 && choices(told),
           line !== null && toldState(h, { part: options.part, state: line }),
           ...(told.pictures === undefined ? [] : answerPictures(h, told.pictures)),

@@ -4,6 +4,7 @@ import type { TreeVerdict } from './verdict.ts'
 
 /** The files that ask, or write a settings file themselves, and need no mark: each with why. */
 const settled: ReadonlyMap<string, string> = new Map([
+  ['packages/runtime-contracts/src/settings-rehearsal.ts', 'passes on what the settings store asks, which no plugin switches off'],
   ['packages/runtime/src/plugin-switch.ts', 'compares the marked settings before it writes'],
   ['packages/runtime/src/sharing.ts', 'writes what it recognised about the database, no setting'],
   ['plugins/plugin-manager/src/manager.ts', 'compares the marked settings before it writes (`admitPerson`)'],

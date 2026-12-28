@@ -18,16 +18,22 @@ describe('resuming a run against a changed thread', () => {
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const thread = yield* kernel.invoke(threadsCreate, { title: 'journal check' })
-          yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'hello' }] })
-          const messages = (yield* kernel.invoke(messagesList, { thread: thread.id })).messages
-          const first = messages[0]
-          assert.isDefined(first)
-          assert.deepStrictEqual(missingJournalMessages({ messages, seqs: [first?.seq ?? 0, null, undefined, 0] }), [])
-          assert.deepStrictEqual(
-            missingJournalMessages({ messages, seqs: [first?.seq ?? 0, 42] }),
-            [42],
-            'a journal that references a message the thread lost is refused',
+          yield* Effect.forEach(
+            Array.from({ length: 512 }, (_, index) => index),
+            index => kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: String(index) }] }),
           )
+          let rows = 0
+          const missing = yield* missingJournalMessages([1, 512, null, undefined, 0, 900], query =>
+            kernel.invoke(messagesList, { thread: thread.id, ...query }).pipe(
+              Effect.tap(page =>
+                Effect.sync(() => {
+                  rows += page.messages.length
+                }),
+              ),
+            ),
+          )
+          assert.deepStrictEqual(missing, [900])
+          assert.strictEqual(rows, 2)
         }),
       )
     }),

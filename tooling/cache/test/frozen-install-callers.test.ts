@@ -7,7 +7,8 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
  * `--frozen-install` lets a run's passes serve other checkouts, and the cache takes the caller's word for it. So the
  * callers are listed: each one installs `node_modules` from the frozen lockfile in the same run, before it passes the flag.
  */
-const callers = ['tooling/cache/worker.ts', 'tooling/land-queue/land-git.sh', 'tooling/land-shard/shard-unit.ts']
+// deferred-system.sh runs right after main-check's prepareScript ran `pnpm install --frozen-lockfile` in the same remote run.
+const callers = ['tooling/cache/worker.ts', 'tooling/land-queue/deferred-system.sh', 'tooling/land-queue/land-git.sh', 'tooling/land-shard/shard-unit.ts']
 /** The flag's own definition, and what tests it. */
 const own = ['tooling/cache/main.ts', 'tooling/cache/test/', 'tooling/land-shard/test/']
 

@@ -10,6 +10,7 @@
     "./contracts": "./src/contracts.ts",
     "./http-mount": "./src/http-mount.ts",
     "./image": "./src/image.ts",
+    "./image-size": "./src/image-size.ts",
     "./local-source": "./src/local-source.ts",
     "./node": "./src/node.ts",
     "./options": "./src/options.ts",
@@ -47,6 +48,7 @@
   "notrecode": {
     "id": "artifacts",
     "extends": [
+      "./image-size",
       "./sniff"
     ],
     "mounts": [

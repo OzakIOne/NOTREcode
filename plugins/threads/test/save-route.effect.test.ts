@@ -1,7 +1,7 @@
 import { assert, it } from '@effect/vitest'
 import { Deferred, Effect, Fiber } from 'effect'
 import { TestClock } from 'effect/testing'
-import { ThreadRouteSave } from '../src/ui/thread-view-part.ts'
+import { ThreadRouteSave } from '../src/ui/thread-send.ts'
 
 const route = { model: 'claude-code/opus', account: 'second', effort: 'low' } as const
 

@@ -31,7 +31,9 @@ interface SkillLoaded {
 
 const injectionOperationId = 'agent.context.inject'
 
-export const slashSkills = Effect.fn('skills slash')(function* (get: (input: { readonly name: string }) => Effect.Effect<SkillDetail, unknown>) {
+export const slashSkills = Effect.fn('skills slash')(function* (
+  get: (input: { readonly name: string; readonly thread: string }) => Effect.Effect<SkillDetail, unknown>,
+) {
   const handle = yield* KernelHandle
 
   const loaded = (threadId: string) =>
@@ -45,7 +47,7 @@ export const slashSkills = Effect.fn('skills slash')(function* (get: (input: { r
           ),
         ),
       ].slice(0, maxLoaded)
-      const skills = yield* Effect.forEach(names, name => Effect.option(get({ name })))
+      const skills = yield* Effect.forEach(names, name => Effect.option(get({ name, thread: threadId })))
 
       return skills.flatMap((skill): ReadonlyArray<SkillLoaded> =>
         Option.isNone(skill)

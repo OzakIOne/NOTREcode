@@ -1,3 +1,8 @@
+import { Kernel } from '@notrecode/kernel/kernel-service'
+import { defineOperation } from '@notrecode/kernel/operation'
+import { contribute } from '@notrecode/kernel/contribution'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { configResolve } from '@notrecode/runtime-contracts/config-resolve'
 import { assert, describe, it } from '@effect/vitest'
 import { agentExternalModels } from '@notrecode/agent-runtime-contracts/cli'
 import { deepseekProvider, modelsPlugin } from '@notrecode/models'
@@ -12,7 +17,7 @@ import {
   accountsRecovery,
   accountsUpdate,
 } from '../src/panel-contracts.ts'
-import { accountsKernel } from './harness.ts'
+import { accountsKernel, scratch } from './harness.ts'
 
 /**
  * The operations behind DSH's AI accounts panel, against the real store: renaming and ordering accounts, one account's
@@ -28,6 +33,22 @@ const curated = () =>
   })
 
 describe('AI accounts panel operations', () => {
+  it.effect('the profile command starts the official CLI with a quoted path and no inherited credentials', () =>
+    Effect.gen(function* () {
+      const { profilesRoot } = yield* scratch
+      const root = `${profilesRoot}/Sam's work`
+      const { kernel } = yield* accountsKernel({ accounts: { profilesRoot: root } })
+      yield* kernel.invoke(accountsAdd, { id: 'work', kind: 'claude' })
+      const profileDir = `${root}/claude/work`
+      const [work] = yield* kernel.invoke(accountsList, {})
+      assert.strictEqual(work?.account.profileDir, profileDir)
+      assert.strictEqual(
+        work?.launchCommand,
+        `env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CONFIG_DIR='${profilesRoot}/Sam'\\''s work/claude/work' claude`,
+      )
+    }),
+  )
+
   it.effect('accounts.update renames and accounts.move reorders within the kind, which routing follows', () =>
     Effect.gen(function* () {
       const { kernel } = yield* accountsKernel()
@@ -333,6 +354,134 @@ describe('AI accounts panel operations', () => {
       }
       const unchanged = yield* kernel.invoke(accountsList, { kind: 'api' })
       assert.isUndefined(unchanged[0]?.account.models)
+    }),
+  )
+})
+
+describe('removing a custom model', () => {
+  /**
+   * A kernel whose agent loop answers `agents.list` with `agents`, whose settings resolve the value `pick` gives (none by
+   * default) and whose `threads.list` holds `threads` (none by default): the three reads a removal makes. `agents` may
+   * write to the store first, as another panel saving its own change while the scan runs would.
+   */
+  const routesKernel = (options: {
+    readonly agents: Effect.Effect<Schema.Json, never, Kernel>
+    readonly threads?: Schema.Json
+    readonly pick?: (key: string, threadId: string | undefined) => Schema.Json
+  }) => {
+    const threads = defineOperation({ id: 'threads.list', kind: 'query', description: 'Threads.', input: Schema.Json, output: Schema.Json })
+    const agents = defineOperation({ id: 'agents.list', kind: 'query', description: 'Agents.', input: Schema.Json, output: Schema.Json })
+
+    return accountsKernel({
+      accounts: { cli: { codex: { binary: '/nonexistent/codex', models: codexModels } } },
+      plugins: [
+        definePlugin({
+          id: 'model-users',
+          version: '1.0.0',
+          operations: [threads, agents, configResolve],
+          setup: Effect.succeed([
+            contribute(threads).impl({ name: 'local', run: () => Effect.succeed(options.threads ?? { threads: [], next: null }) }),
+            contribute(agents).impl({ name: 'routes', run: () => options.agents }),
+            contribute(configResolve).impl({
+              name: 'picks',
+              run: ({ key, threadId }) =>
+                Effect.succeed({
+                  key,
+                  source: threadId === undefined ? ('installation' as const) : ('thread' as const),
+                  apply: 'live' as const,
+                  threadScoped: true,
+                  value: options.pick?.(key, threadId) ?? null,
+                }),
+            }),
+          ]),
+        }),
+      ],
+    })
+  }
+
+  it.effect('reports every route and preserves the model until explicitly forced', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* routesKernel({
+        agents: Effect.succeed([{ id: 'planner', model: null, fallbacks: [{ model: 'codex/mine' }] }]),
+        threads: { threads: [{ id: 'thread-one' }], next: null },
+        pick: key => (key === 'agent-loop.modelRoute' ? { model: 'codex/mine', account: 'cx' } : null),
+      })
+      const account = 'cx'
+      yield* kernel.invoke(accountsAdd, { id: account, kind: 'codex' })
+      const before = yield* kernel.invoke(accountsModelSettingsUpdate, { account, addModel: 'mine' })
+      const change = { account, removeModel: 'mine' }
+      const error = yield* Effect.flip(kernel.invoke(accountsModelSettingsUpdate, change))
+      assert.strictEqual(error._tag, 'InvalidAccount')
+      if (error._tag === 'InvalidAccount') {
+        for (const user of ['thread-one', 'default', 'planner', 'fallback']) assert.include(error.message, user)
+        assert.include(error.hint, 'forceRemoveModel')
+      }
+      assert.deepStrictEqual(yield* kernel.invoke(accountsModelSettings, { account }), before)
+      const removed = yield* kernel.invoke(accountsModelSettingsUpdate, { ...change, forceRemoveModel: true })
+      assert.isFalse(removed.models.some(row => row.id === 'mine'))
+    }),
+  )
+
+  it.effect('keeps what another panel saved while it looked for users', () =>
+    Effect.gen(function* () {
+      const account = 'cx'
+      // `agents.list` is where the other panel writes: it stars a model of the same account while the removal scans.
+      const { kernel } = yield* routesKernel({
+        agents: Effect.gen(function* () {
+          const kernel = yield* Kernel
+          yield* kernel.invoke(accountsModelSettingsUpdate, { account, model: 'gpt-6-luna', favorite: true }).pipe(Effect.orDie)
+
+          return []
+        }),
+      })
+      yield* kernel.invoke(accountsAdd, { id: account, kind: 'codex' })
+      yield* kernel.invoke(accountsModelSettingsUpdate, { account, addModel: 'mine' })
+      const removed = yield* kernel.invoke(accountsModelSettingsUpdate, { account, removeModel: 'mine' })
+      assert.isFalse(
+        removed.models.some(row => row.id === 'mine'),
+        'the removal answers without mine',
+      )
+      assert.isTrue(removed.models.find(row => row.id === 'gpt-6-luna')?.favorite ?? false, 'the star saved during the scan is in the answer')
+      const stored = yield* kernel.invoke(accountsModelSettings, { account })
+      assert.isFalse(
+        stored.models.some(row => row.id === 'mine'),
+        'mine is gone from the stored settings too',
+      )
+      assert.isTrue(stored.models.find(row => row.id === 'gpt-6-luna')?.favorite ?? false, 'and the star saved during the scan is stored')
+    }),
+  )
+
+  it.effect('an agent on another harness does not hold the model', () =>
+    Effect.gen(function* () {
+      const account = 'cx'
+      const elsewhere = yield* routesKernel({
+        agents: Effect.succeed([
+          { id: 'other', harness: 'claude-code', model: 'mine' },
+          { id: 'other-route', harness: 'claude-code', model: null, fallbacks: [{ harness: 'claude-code', model: 'mine' }] },
+        ]),
+      })
+      yield* elsewhere.kernel.invoke(accountsAdd, { id: account, kind: 'codex' })
+      yield* elsewhere.kernel.invoke(accountsModelSettingsUpdate, { account, addModel: 'mine' })
+      const removed = yield* elsewhere.kernel.invoke(accountsModelSettingsUpdate, { account, removeModel: 'mine' })
+      assert.isFalse(
+        removed.models.some(row => row.id === 'mine'),
+        'another harness holds nothing here, so no force is needed',
+      )
+
+      // The same bare id on this account's own harness still holds the model, and so does an agent that names no harness.
+      const refusalOf = (agent: Schema.Json) =>
+        Effect.gen(function* () {
+          const held = yield* routesKernel({ agents: Effect.succeed([agent]) })
+          yield* held.kernel.invoke(accountsAdd, { id: account, kind: 'codex' })
+          yield* held.kernel.invoke(accountsModelSettingsUpdate, { account, addModel: 'mine' })
+          return yield* Effect.flip(held.kernel.invoke(accountsModelSettingsUpdate, { account, removeModel: 'mine' }))
+        })
+      const same = yield* refusalOf({ id: 'same', harness: 'codex', model: 'mine' })
+      assert.strictEqual(same._tag, 'InvalidAccount')
+      if (same._tag === 'InvalidAccount') assert.include(same.message, 'same')
+      const unsaid = yield* refusalOf({ id: 'unsaid', harness: null, model: 'mine' })
+      assert.strictEqual(unsaid._tag, 'InvalidAccount')
+      if (unsaid._tag === 'InvalidAccount') assert.include(unsaid.message, 'unsaid')
     }),
   )
 })

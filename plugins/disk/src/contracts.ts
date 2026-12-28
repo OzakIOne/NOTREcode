@@ -342,6 +342,7 @@ export const diskRoots = defineOperation({
 export const diskRootAssign = defineOperation({
   id: 'disk.rootAssign',
   kind: 'mutation',
+  asksAs: 'adds a folder to the disk figures',
   description:
     'Adds one folder to what `disk.usage` measures, with its label and kind, so the next walk attributes it. Configuration, not deletion. Runs only when the person asked.',
   input: Schema.Struct({

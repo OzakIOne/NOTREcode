@@ -105,6 +105,8 @@ export const session = <A, E>(input: {
   readonly checks?: ChecksFixture
   /** Answer `decide.ask` with this rule instead of a model turn. */
   readonly judge?: (input: typeof decideAsk.input.Type) => Effect.Effect<'pass' | 'fail'>
+  /** Built-ins a person switched off, by id. */
+  readonly off?: ReadonlyArray<string>
   /** More plugins beside the ones under test: the operations a scenario's guard reads. */
   readonly plugins?: ReadonlyArray<Plugin | Plugin<SqlClient.SqlClient>>
   readonly use: Effect.Effect<A, E, Kernel | Scope.Scope | SqlClient.SqlClient>
@@ -171,7 +173,9 @@ export const session = <A, E>(input: {
     // scenario brings its own `workspace.root` for the checks it declares.
     builtins: distribution =>
       withConfigBuiltin([
-        ...withoutToolingBuiltins(distribution).filter(entry => !['triggers', 'delegation', 'goals', 'config', 'project-checks'].includes(entry.id)),
+        ...withoutToolingBuiltins(distribution).filter(
+          entry => !['triggers', 'delegation', 'goals', 'config', 'project-checks', ...(input.off ?? [])].includes(entry.id),
+        ),
         ...extra,
       ]),
     plugins: [

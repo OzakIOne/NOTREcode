@@ -14,7 +14,13 @@ const slowProgram = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'ref-write-deadline-' })
   const command = `${directory}/slow`
-  const script = ['#!/bin/sh', 'printf "<" >> "$LOG"', 'while [ ! -e "$GO" ]; do sleep 0.02; done', 'printf ">" >> "$LOG"', 'printf answer']
+  const script = [
+    '#!/bin/sh',
+    'printf "<" >> "$LOG"',
+    'while [ ! -e "$GO" ] && [ -d "$(dirname "$GO")" ]; do sleep 0.02; done',
+    'printf ">" >> "$LOG"',
+    'printf answer',
+  ]
   yield* fs.writeFileString(command, `${script.join('\n')}\n`)
   yield* fs.chmod(command, 0o755)
   const environment = { LOG: `${directory}/log`, GO: `${directory}/go` }

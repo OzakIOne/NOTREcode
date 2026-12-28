@@ -16,7 +16,7 @@ import {
 } from '@notrecode/federation/contracts'
 import { contribute } from '@notrecode/kernel/contribution'
 import { type InvokeError } from '@notrecode/kernel/errors'
-import { CallerGrant, CurrentInvocation } from '@notrecode/kernel/invocation'
+import { Participants, CallerGrant, CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -1134,9 +1134,9 @@ export const teamPlugin = definePlugin({
         const target = yield* commentThreadOf(input.thread)
         if (target.remote) {
           const kernel = yield* Kernel
-          const answer = yield* kernel
-            .invoke(peersCall, { resource: target.resource, operation: teamComment.id, input: { thread: target.resource, text: input.text } })
-            .pipe(Effect.mapError(asTeamFailure(teamComment.id)))
+          const answer = yield* Participants.asPartOf('team')(
+            kernel.invoke(peersCall, { resource: target.resource, operation: teamComment.id, input: { thread: target.resource, text: input.text } }),
+          ).pipe(Effect.mapError(asTeamFailure(teamComment.id)))
           const written = yield* decodeAnswer(TeamComment, teamComment.id)(answer)
           return Comments.fromOwner(written, ownerOf(target.resource))
         }
@@ -1159,9 +1159,9 @@ export const teamPlugin = definePlugin({
         const target = yield* commentThreadOf(input.thread)
         if (!target.remote) return { comments: (yield* store.comments(target.resource)).map(row => Comments.toComment(row, local.identity.did)) }
         const kernel = yield* Kernel
-        const answer = yield* kernel
-          .invoke(peersCall, { resource: target.resource, operation: teamComments.id, input: { thread: target.resource } })
-          .pipe(Effect.mapError(asTeamFailure(teamComments.id)))
+        const answer = yield* Participants.asPartOf('team')(
+          kernel.invoke(peersCall, { resource: target.resource, operation: teamComments.id, input: { thread: target.resource } }),
+        ).pipe(Effect.mapError(asTeamFailure(teamComments.id)))
         const read = yield* decodeAnswer(Schema.Struct({ comments: Schema.Array(TeamComment) }), teamComments.id)(answer)
 
         const sides = ownerOf(target.resource)

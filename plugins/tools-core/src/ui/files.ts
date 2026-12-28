@@ -17,12 +17,15 @@ import { toneClasses } from '@notrecode/web-plugin/highlight-tones'
 import { RevealActiveListRow } from '@notrecode/web-plugin/keyboard-list'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
+import { Menu } from '@notrecode/web-plugin/menu'
+import { headerChip } from '@notrecode/web-plugin/header-chip'
+import { onServerMachine, viewer as pageViewer } from '@notrecode/web-plugin/viewer'
 import { PanelParts } from '@notrecode/web-plugin/panel'
 import { pagePathOpeners } from '@notrecode/web-plugin/path-openers'
 import { SelectField } from '@notrecode/web-plugin/select-field'
 import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import { Context, Effect, Match as EffectMatch, Option, Schema, Stream } from 'effect'
-import { AnyEntry, FsEntry, fsBrowseRoots, fsDownload, fsList, fsMentions, fsOpen, fsReadImage, fsReadText, fsWatch, fsWrite } from '../contracts.ts'
+import { AnyEntry, FsEntry, fsBrowseRoots, fsDownload, fsList, fsMentions, fsOpen, fsReveal, fsReadImage, fsReadText, fsWatch, fsWrite } from '../contracts.ts'
 import { FileIcons } from './file-icons.ts'
 import { FilesPackage } from './files-package.ts'
 import { type ChangeBlock, type ChangedFolder, type DeletedLine, FilesText, type Match } from './files-text.ts'
@@ -209,10 +212,18 @@ const PanelKey = Schema.Literals(['goToFile', 'find'])
 const FindKey = Schema.Literals(['Enter', 'Escape'])
 const isFindKey = Schema.is(FindKey)
 
+const Editors = Schema.Struct({ editors: Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })), preferred: Schema.NullOr(Schema.String) })
+const EditorTarget = Schema.Struct({ path: Schema.String, header: Schema.Boolean })
+
 export const FilesMessage = UiSchema.TaggedEnum({
+  EditorsListed: { listing: Editors },
+  EditorMenu: { target: Schema.NullOr(EditorTarget) },
+  PickEditor: { path: Schema.String, editor: Schema.String },
+  EditorResult: { error: Schema.String },
   /** The panel's thread, file and line as it opened: params first, then its URL state. */
   /** `goto`: opened by Go to file (⌘P anywhere on the page): the caret goes to the Go to file box. */
   Started: {
+    localPanel: Schema.optionalKey(Schema.String),
     thread: Schema.String,
     file: Schema.String,
     line: Schema.Int,
@@ -383,6 +394,10 @@ export const FilesMessage = UiSchema.TaggedEnum({
 type FilesMessage = typeof FilesMessage.Type
 
 const FilesModel = Schema.Struct({
+  localPanel: Schema.String,
+  listing: Editors,
+  editorMenu: Schema.NullOr(EditorTarget),
+  editorError: Schema.String,
   thread: Schema.String,
   refusal: Schema.String,
   /** Each listed folder by its root-relative path (`''` for the root). */
@@ -520,6 +535,9 @@ export class StartFiles extends Command.Service<StartFiles>()('files-island/Star
           const line = lineOf(url.line)
 
           return FilesMessage.Started({
+            ...(!pageViewer.remote && onServerMachine(globalThis.location?.hostname ?? '')
+              ? { localPanel: Option.isSome(instance) ? instance.value.id : thread }
+              : {}),
             thread,
             file,
             line,
@@ -538,6 +556,46 @@ export class StartFiles extends Command.Service<StartFiles>()('files-island/Star
 }
 
 type Client = Context.Service.Shape<typeof KernelClient>
+
+// The host plugin is optional and depends on tools-core. Discover it by operation id.
+export class ListEditors extends Command.Service<ListEditors>()('files-island/ListEditors', { args: {}, success: FilesMessage, mode: 'switch' }) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return () =>
+        client.invokeById('host.editors', {}, { readOnly: true }).pipe(
+          Effect.flatMap(Schema.decodeUnknownEffect(Editors)),
+          Effect.match({
+            onSuccess: listing => FilesMessage.EditorsListed({ listing }),
+            onFailure: () => FilesMessage.EditorsListed({ listing: { editors: [], preferred: null } }),
+          }),
+        )
+    }),
+  )
+}
+
+export class OpenEditor extends Command.Service<OpenEditor>()('files-island/OpenEditor', {
+  args: { thread: Schema.String, path: Schema.String, editor: Schema.String },
+  success: FilesMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ thread, path, editor }: { thread: string; path: string; editor: string }) =>
+        Effect.gen(function* () {
+          if (editor === 'file-manager') yield* client.invoke(fsReveal, { path, thread })
+          else yield* client.invokeById('host.open', { thread, path, editor })
+        }).pipe(
+          Effect.match({
+            onSuccess: () => FilesMessage.EditorResult({ error: '' }),
+            onFailure: error => FilesMessage.EditorResult({ error: describeError(error) + ' Try another app from Open in.' }),
+          }),
+        )
+    }),
+  )
+}
 
 const listedFolder = (client: Client, { thread, path }: { readonly thread: string; readonly path: string }) =>
   client.invoke(fsList, path === '' ? { thread } : { thread, path }).pipe(
@@ -1255,7 +1313,90 @@ const statusOf = (model: FilesModel) => {
   return ''
 }
 
+const editorId = (model: FilesModel, target: typeof EditorTarget.Type) =>
+  `files-open-${model.localPanel}-${target.header ? 'header' : 'row-' + encodeURIComponent(target.path)}`
+
+const editorLabel = (row: (typeof Editors.Type)['editors'][number]) =>
+  row.id === 'file-manager' ? (row.label === 'File manager' ? 'Show in file manager' : 'Show in ' + row.label) : 'Open in ' + row.label
+
+const editorButton = (h: H, model: FilesModel, target: typeof EditorTarget.Type) => {
+  const label = target.header ? 'Open in another editor' : 'Open ' + target.path + ' in…'
+  return h.button
+    .attr('type', 'button')
+    .attr('id', editorId(model, target))
+    .attr('aria-label', label)
+    .attr('data-tip', label)
+    .attr('aria-haspopup', 'menu')
+    .attr('aria-expanded', String(model.editorMenu?.path === target.path && model.editorMenu.header === target.header))
+    .class(buttonClasses.iconSm)
+    .on('click', FilesMessage.EditorMenu({ target }))
+    .children(
+      target.header && h.span.attr('aria-hidden', 'true').class(headerChip.icon, headerChip.openIcon, styles.narrowOpen),
+      h.span.attr('aria-hidden', 'true').class(target.header ? classes(headerChip.chevron, styles.wideOpen) : iconMasks.dots),
+    )
+}
+
+const editorRow = (h: H, model: FilesModel, path: string, button: View.Content<FilesMessage>, enabled = true) => {
+  if (!enabled || model.listing.editors.length === 0) return button
+  const target = { path, header: false }
+  const ask = FilesMessage.EditorMenu({ target })
+  return h.div
+    .class(styles.editorTreeRow)
+    .on('contextmenu', ask, { preventDefault: true })
+    .on('keydown', event => (event.key === 'ContextMenu' || (event.shift && event.key === 'F10') ? ask : undefined), { preventDefault: true })
+    .children(button, editorButton(h, model, target))
+}
+
+const preferredEditor = (model: FilesModel) =>
+  model.listing.editors.find(row => row.id === model.listing.preferred && row.id !== 'file-manager') ??
+  model.listing.editors.find(row => row.id !== 'file-manager') ??
+  model.listing.editors[0]
+
+const editorHeader = (h: H, model: FilesModel) => {
+  const row = preferredEditor(model)
+  if (row === undefined) return null
+  return h.span.class(styles.editorHeader).children(
+    h.button
+      .attr('type', 'button')
+      .attr('aria-label', editorLabel(row))
+      .attr('data-tip', editorLabel(row))
+      .attr('data-files-action', 'open-in')
+      .class(classes(buttonClasses.iconSm, model.listing.editors.length > 1 && styles.wideOpen))
+      .on('click', FilesMessage.PickEditor({ path: model.file, editor: row.id }))
+      .children(h.span.attr('aria-hidden', 'true').class(headerChip.icon, headerChip.openIcon)),
+    model.listing.editors.length > 1 && editorButton(h, model, { path: model.file, header: true }),
+  )
+}
+
+const editorPopup = (h: H, model: FilesModel) => {
+  const target = model.editorMenu
+  const first = preferredEditor(model)
+  if (target === null || first === undefined) return null
+  const anchor = editorId(model, target)
+  const items = [first, ...model.listing.editors.filter(row => row !== first)].map(row => ({ value: row.id, label: editorLabel(row) }))
+  return Menu(h, {
+    key: 'files-open',
+    props: { open: true, id: 'files-menu-' + model.localPanel, anchor, triggerId: anchor, items, side: 'bottom', align: 'end' },
+    onEmit: {
+      Picked: ({ value }) => FilesMessage.PickEditor({ path: target.path, editor: value }),
+      Highlighted: () => undefined,
+      RequestedQuery: () => undefined,
+      Settled: () => undefined,
+      RequestedOpen: () => undefined,
+      RequestedClose: () => FilesMessage.EditorMenu({ target: null }),
+    },
+    view: menu =>
+      menu.positioner(h.div.class(headerChip.positioner)).children(
+        menu
+          .popup(h.div.class(headerChip.popup))
+          .attr('aria-label', 'Open in')
+          .children(...items.map(item => menu.item({ element: h.div, value: item.value }).class(headerChip.entry).children(item.label))),
+      ),
+  })
+}
+
 const rowBase = {
+  minWidth: 0,
   display: 'flex',
   alignItems: 'center',
   gap: 0.75,
@@ -1347,7 +1488,16 @@ const bar = {
 } as const
 
 const styles = {
-  root: css.class({ containerType: 'inline-size', width: '100%', height: '100%', minHeight: 0, backgroundColor: 'bg', color: 'fg' }),
+  root: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    containerType: 'inline-size',
+    width: '100%',
+    height: '100%',
+    minHeight: 0,
+    backgroundColor: 'bg',
+    color: 'fg',
+  }),
   layout: css.class({ display: 'flex', width: '100%', height: '100%', minHeight: 0 }),
   /** Wide: shown beside the file; narrow: shown while the pane is on the tree. One class per case, so no rule fights another. */
   tree: {
@@ -1405,6 +1555,23 @@ const styles = {
   group: css.class({ listStyle: 'none', margin: 0, padding: 0 }),
   /** VS Code's indent guide: a hairline under an open folder's chevron, so a deep tree keeps its shape. */
   nested: css.class({ listStyle: 'none', margin: 0, padding: 0, position: 'relative' }),
+  editorHeader: css.class({ display: 'flex', alignItems: 'center', flex: 'none' }),
+  wideOpen: css.class({ paneNarrow: { display: 'none' } }),
+  narrowOpen: css.class({ 'button &': { display: 'none', paneNarrow: { display: 'inline-block' } } }),
+  editorTreeRow: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    minWidth: 0,
+    position: 'relative',
+    hoverable: {
+      '&:not(:hover, :focus-within) > button[aria-expanded="false"]': { display: 'none' },
+      // Pin the workspace marks at their original right inset, even while the menu button is visible.
+      '&:is(:hover, :focus-within, :has(> button[aria-expanded="true"])):has([data-files-status], [data-files-holds-changes])': {
+        paddingInlineEnd: '24px',
+        '& [data-files-status], & [data-files-holds-changes]': { position: 'absolute', insetInlineEnd: '8px' },
+      },
+    },
+  }),
   row: css.class(rowBase),
   rowActive: css.class(rowBase, {
     backgroundColor: 'bg-active',
@@ -1894,20 +2061,25 @@ const folderRows = (h: H, model: FilesModel, folder: string, depth: number, curs
           .attr('data-files-node', path)
           .attr('aria-expanded', String(open))
           .children(
-            (path === cursor ? button.ref(cursorRef) : button)
-              .attr('type', 'button')
-              .attr('data-files-folder', path)
-              .attr('data-tip', path)
-              .attr('tabindex', path === cursor ? '0' : '-1')
-              .class(classes(styles.row, entry.ignored && styles.rowIgnored))
-              .style({ paddingInlineStart: indent })
-              .on('click', FilesMessage.ClickedFolder({ path }))
-              .children(
-                h.span.attr('aria-hidden', 'true').class(classes(open ? iconMasks.chevronDown : iconMasks.chevron, styles.chevron)),
-                typedIcon(h, { className: FileIcons.folder({ path, open, ignored: entry.ignored }), kind: 'folder' }),
-                h.span.class(truncate).children(entry.name),
-                holdsChanges(model, path) && h.span.attr('data-files-holds-changes', '').attr('aria-label', 'holds changes').class(styles.folderDot),
-              ),
+            editorRow(
+              h,
+              model,
+              path,
+              (path === cursor ? button.ref(cursorRef) : button)
+                .attr('type', 'button')
+                .attr('data-files-folder', path)
+                .attr('data-tip', path)
+                .attr('tabindex', path === cursor ? '0' : '-1')
+                .class(classes(styles.row, entry.ignored && styles.rowIgnored))
+                .style({ paddingInlineStart: indent })
+                .on('click', FilesMessage.ClickedFolder({ path }))
+                .children(
+                  h.span.attr('aria-hidden', 'true').class(classes(open ? iconMasks.chevronDown : iconMasks.chevron, styles.chevron)),
+                  typedIcon(h, { className: FileIcons.folder({ path, open, ignored: entry.ignored }), kind: 'folder' }),
+                  h.span.class(truncate).children(entry.name),
+                  holdsChanges(model, path) && h.span.attr('data-files-holds-changes', '').attr('aria-label', 'holds changes').class(styles.folderDot),
+                ),
+            ),
             open &&
               h.ul
                 .attr('role', 'group')
@@ -1925,21 +2097,26 @@ const folderRows = (h: H, model: FilesModel, folder: string, depth: number, curs
         .attr('role', 'treeitem')
         .attr('aria-selected', String(active))
         .children(
-          (path === cursor ? button.ref(cursorRef) : button)
-            .attr('type', 'button')
-            .attr('data-files-file', path)
-            .attr('data-tip', path)
-            .attr('tabindex', path === cursor ? '0' : '-1')
-            .attr('aria-current', active ? 'true' : 'false')
-            .class(classes(active ? styles.rowActive : styles.row, entry.ignored && styles.rowIgnored))
-            .style({ paddingInlineStart: indent })
-            .on('click', FilesMessage.ClickedFile({ path }))
-            .children(
-              h.span.class(styles.spacer),
-              typedIcon(h, FileIcons.file({ path, ignored: entry.ignored })),
-              h.span.class(classes(truncate, nameTone(changeOf(model, path)?.status))).children(entry.name),
-              changeLetter(h, model, path),
-            ),
+          editorRow(
+            h,
+            model,
+            path,
+            (path === cursor ? button.ref(cursorRef) : button)
+              .attr('type', 'button')
+              .attr('data-files-file', path)
+              .attr('data-tip', path)
+              .attr('tabindex', path === cursor ? '0' : '-1')
+              .attr('aria-current', active ? 'true' : 'false')
+              .class(classes(active ? styles.rowActive : styles.row, entry.ignored && styles.rowIgnored))
+              .style({ paddingInlineStart: indent })
+              .on('click', FilesMessage.ClickedFile({ path }))
+              .children(
+                h.span.class(styles.spacer),
+                typedIcon(h, FileIcons.file({ path, ignored: entry.ignored })),
+                h.span.class(classes(truncate, nameTone(changeOf(model, path)?.status))).children(entry.name),
+                changeLetter(h, model, path),
+              ),
+          ),
         ),
     ]
   })
@@ -2875,26 +3052,32 @@ const changedFileRow = (
     .attr('role', 'treeitem')
     .attr('aria-selected', String(file.path === model.file))
     .children(
-      (file.path === options.cursor ? button.ref(cursorRef) : button)
-        .attr('type', 'button')
-        .attr('data-files-change', file.path)
-        .attr('data-tip', `${file.path} (${statusLabel[file.status]})`)
-        .attr('tabindex', file.path === options.cursor ? '0' : '-1')
-        .attr('aria-current', file.path === model.file ? 'true' : 'false')
-        .class(file.path === model.file ? styles.rowActive : styles.row)
-        .style({ paddingInlineStart: `${options.indent}px` })
-        .disabled(file.status === 'deleted')
-        .on('click', FilesMessage.PickedChange({ path: file.path }))
-        .children(
-          !options.folder && h.span.class(styles.spacer),
-          typedIcon(h, FileIcons.file({ path: file.path, ignored: false })),
-          h.span.class(classes(options.folder ? styles.resultName : styles.changeName, truncate, nameTone(file.status))).children(nameOf(file.path)),
-          options.folder && h.span.class(classes(styles.resultFolder, truncate)).children(folderOf(file.path)),
-          h.span
-            .class(styles.changeCounts)
-            .children(h.span.class(styles.additions).children(`+${file.additions}`), h.span.class(styles.deletions).children(`−${file.deletions}`)),
-          h.span.attr('aria-label', statusLabel[file.status]).class(letterClass(file.status)).children(statusLetter[file.status]),
-        ),
+      editorRow(
+        h,
+        model,
+        file.path,
+        (file.path === options.cursor ? button.ref(cursorRef) : button)
+          .attr('type', 'button')
+          .attr('data-files-change', file.path)
+          .attr('data-tip', `${file.path} (${statusLabel[file.status]})`)
+          .attr('tabindex', file.path === options.cursor ? '0' : '-1')
+          .attr('aria-current', file.path === model.file ? 'true' : 'false')
+          .class(file.path === model.file ? styles.rowActive : styles.row)
+          .style({ paddingInlineStart: `${options.indent}px` })
+          .disabled(file.status === 'deleted')
+          .on('click', FilesMessage.PickedChange({ path: file.path }))
+          .children(
+            !options.folder && h.span.class(styles.spacer),
+            typedIcon(h, FileIcons.file({ path: file.path, ignored: false })),
+            h.span.class(classes(options.folder ? styles.resultName : styles.changeName, truncate, nameTone(file.status))).children(nameOf(file.path)),
+            options.folder && h.span.class(classes(styles.resultFolder, truncate)).children(folderOf(file.path)),
+            h.span
+              .class(styles.changeCounts)
+              .children(h.span.class(styles.additions).children(`+${file.additions}`), h.span.class(styles.deletions).children(`−${file.deletions}`)),
+            h.span.attr('aria-label', statusLabel[file.status]).class(letterClass(file.status)).children(statusLetter[file.status]),
+          ),
+        file.status !== 'deleted',
+      ),
     )
 }
 
@@ -2909,19 +3092,24 @@ const changedFolderRows = (h: H, model: FilesModel, folder: ChangedFolder<Change
       .attr('data-files-change-node', child.path)
       .attr('aria-expanded', String(open))
       .children(
-        (child.path === cursor ? button.ref(cursorRef) : button)
-          .attr('type', 'button')
-          .attr('data-files-change-folder', child.path)
-          .attr('data-tip', child.path)
-          .attr('tabindex', child.path === cursor ? '0' : '-1')
-          .class(styles.row)
-          .style({ paddingInlineStart: `${indentOf(depth)}px` })
-          .on('click', FilesMessage.ClickedChangeFolder({ path: child.path }))
-          .children(
-            h.span.attr('aria-hidden', 'true').class(classes(open ? iconMasks.chevronDown : iconMasks.chevron, styles.chevron)),
-            typedIcon(h, { className: FileIcons.folder({ path: child.path, open, ignored: false }), kind: 'folder' }),
-            h.span.class(truncate).children(child.label),
-          ),
+        editorRow(
+          h,
+          model,
+          child.path,
+          (child.path === cursor ? button.ref(cursorRef) : button)
+            .attr('type', 'button')
+            .attr('data-files-change-folder', child.path)
+            .attr('data-tip', child.path)
+            .attr('tabindex', child.path === cursor ? '0' : '-1')
+            .class(styles.row)
+            .style({ paddingInlineStart: `${indentOf(depth)}px` })
+            .on('click', FilesMessage.ClickedChangeFolder({ path: child.path }))
+            .children(
+              h.span.attr('aria-hidden', 'true').class(classes(open ? iconMasks.chevronDown : iconMasks.chevron, styles.chevron)),
+              typedIcon(h, { className: FileIcons.folder({ path: child.path, open, ignored: false }), kind: 'folder' }),
+              h.span.class(truncate).children(child.label),
+            ),
+        ),
         open &&
           h.ul
             .attr('role', 'group')
@@ -3163,6 +3351,7 @@ const fileBar = (h: H, model: FilesModel) => {
     viewToggle(h, model),
     diffButton(h, model),
     downloadButton(h, model),
+    downloadable(model) && !isAnyPath(model.file) && editorHeader(h, model),
     ...actions(h, model),
   )
 }
@@ -3326,6 +3515,10 @@ export const FilesNoDeps = FilesDef.make({
   init: $ =>
     $.set({
       thread: '',
+      localPanel: '',
+      listing: { editors: [], preferred: null },
+      editorMenu: null,
+      editorError: '',
       refusal: '',
       dirs: {},
       expanded: [''],
@@ -3384,18 +3577,33 @@ export const FilesNoDeps = FilesDef.make({
       panelPath: '',
     }).run(StartFiles.make()),
   update: {
-    Started: ($, { thread, file, line, diff, view, changesAs, tree, goto, revision, panelPath }) => {
-      const started = $.evolve({
-        thread,
-        diff,
-        view,
-        changesAs,
-        treeWidth: tree ?? 0,
-        dirs: { '': loadingDir },
-        changes: { status: 'loading', files: [], note: '' },
-        recent: [...recentFolders()],
-        panelPath: panelPath ?? '',
-      }).run(ListFolder.make({ thread, path: '' }), LoadChanges.make({ thread }), LoadDrafts.make({ thread }))
+    EditorsListed: ($, { listing }) => $.evolve({ listing }),
+    EditorMenu: ($, { target }) => {
+      const next = $.evolve({ editorMenu: target, editorError: '' })
+      return target === null ? next : next.run(ListEditors.make())
+    },
+    PickEditor: ($, { editor, path }) => {
+      const next = $.evolve({ editorMenu: null, editorError: '' })
+      return $.model.localPanel !== '' && $.model.listing.editors.some(row => row.id === editor)
+        ? next.run(OpenEditor.make({ thread: $.model.thread, path, editor }))
+        : next
+    },
+    EditorResult: ($, { error }) => (error === '' ? $.evolve({ editorError: '' }).run(ListEditors.make()) : $.evolve({ editorError: error })),
+    Started: ($, { localPanel = '', thread, file, line, diff, view, changesAs, tree, goto, revision, panelPath }) => {
+      const started = (localPanel === '' ? $ : $.run(ListEditors.make()))
+        .evolve({
+          localPanel,
+          thread,
+          diff,
+          view,
+          changesAs,
+          treeWidth: tree ?? 0,
+          dirs: { '': loadingDir },
+          changes: { status: 'loading', files: [], note: '' },
+          recent: [...recentFolders()],
+          panelPath: panelPath ?? '',
+        })
+        .run(ListFolder.make({ thread, path: '' }), LoadChanges.make({ thread }), LoadDrafts.make({ thread }))
       // The link is answered: from here a body drawn again (a tab shown after a while) follows the panel's own URL state.
       const placed = panelPath !== undefined && panelPath === file ? started.emit(IslandEvents.PanelMoved({ params: { path: file } })) : movedTo(started, file)
       // Go to file (⌘P from anywhere): a reused panel keeps the file it shows, and the caret goes to the box, as the panel's
@@ -3782,7 +3990,22 @@ export const FilesNoDeps = FilesDef.make({
       .attr('aria-label', 'Files')
       .class(styles.root)
       .on('keydown', panelKey, { preventDefault: true })
-      .children(h.div.class(styles.layout).children(treeColumn(h, model), fileColumn(h, model)))
+      .children(
+        h.div.class(styles.layout).children(treeColumn(h, model), fileColumn(h, model)),
+        editorPopup(h, model),
+        model.editorError !== '' &&
+          h.div
+            .attr('role', 'alert')
+            .class(classes(styles.failed, phoneTargets))
+            .children(
+              model.editorError,
+              h.button
+                .attr('type', 'button')
+                .class(buttonClasses.ghostSm)
+                .on('click', FilesMessage.EditorResult({ error: '' }))
+                .children('Dismiss'),
+            ),
+      )
   },
 })
 
@@ -3790,6 +4013,8 @@ export const Files = FilesNoDeps.pipe(
   Component.provide(
     [
       StartFiles.layer,
+      ListEditors.layer,
+      OpenEditor.layer,
       ListFolder.layer,
       OpenFile.layer,
       OpenPath.layer,

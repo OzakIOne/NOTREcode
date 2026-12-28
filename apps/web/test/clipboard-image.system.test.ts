@@ -115,6 +115,8 @@ describe('web: an image pasted from the real clipboard', () => {
             // The handler's own read of the event: a real paste carries the image as a File, so the tray draws a thumb.
             yield* seeVisible(page, '#attachment-tray [data-part="pending-file"] img')
             assert.strictEqual(yield* count(page, '#attachment-tray [data-part="pending-file"]', ''), 1, 'one pasted image')
+            // The tile draws the file itself (`blob:`) while its bytes are read, then the read's own address takes over.
+            yield* seeVisible(page, '#attachment-tray [data-part="pending-file"] img[src^="data:"]')
             const pasted = yield* srcOf(page, '#attachment-tray [data-part="pending-file"] img')
             const name = (yield* Effect.promise(() => page.locator('#attachment-tray [data-part="pending-file"]').getAttribute('data-tip'))) ?? ''
             assert.isTrue((pasted ?? '').startsWith('data:image/png;base64,'), `the chip previews the pasted PNG, not text (${String(pasted?.slice(0, 40))})`)

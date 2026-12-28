@@ -150,6 +150,8 @@ const openTool = (page: Page, operation: string) =>
  */
 const landedRow = (page: Page, entry: string) =>
   Effect.gen(function* () {
+    // Landing queue opens on All. Threads holds the workspace entries and their Done disclosure.
+    yield* clickOn(page, '[data-landing-panel] [data-landing-section="threads"]')
     yield* seen(page, '#queue-panel [data-queue-done-toggle][aria-expanded="false"]', 120_000)
     yield* clickOn(page, '#queue-panel [data-queue-done-toggle]')
     yield* seen(page, `#queue-panel [data-queue-section="done"] [data-queue-entry="${entry}"][data-queue-state="landed"]`)
@@ -189,12 +191,12 @@ const fillForm = (page: Page, entries: ReadonlyArray<readonly [string, string]>)
         await page.locator('#tool-run').click()
         await expect(page.locator('#tool-step')).not.toHaveText(step)
       }
-      const control = page.locator(`#tool-field-${name}`)
-      if ((await control.evaluate(element => element.tagName)) !== 'BUTTON') {
-        await control.fill(value)
+      if (name !== 'thread') {
+        await page.locator(`#tool-field-${name}`).fill(value)
         continue
       }
-      await control.click()
+      // The form draws a text input until threads.list supplies the picker. Wait for the picker itself.
+      await page.locator('#tool-field-thread[role="combobox"]').click()
       // A press that lands while the list is still opening is dropped, so the option is pressed once the popup settled.
       const option = page.locator(`[data-open]:not([data-starting-style]) [data-select-option="tool-field-${name}"][data-value="${value}"]`)
       await option.click()

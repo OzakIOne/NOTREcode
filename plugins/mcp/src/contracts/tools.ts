@@ -29,8 +29,7 @@ export type ToolSchema = typeof ToolSchema.Type
 export const toolsDescribe = defineOperation({
   id: 'tools.describe',
   kind: 'query',
-  description:
-    'The full description and input JSON Schema of exposed tools by id (found with tools.search), so they can be called with tools.call. Ids that are not exposed are listed in `missing`. Read-only.',
+  description: 'Full descriptions and input JSON Schemas by exposed id for tools.call. Find ids with tools.search. Unexposed ids appear in missing. Read-only.',
   input: Schema.Struct({ operations: Schema.Array(Schema.NonEmptyString).check(Schema.isMinLength(1), Schema.isMaxLength(20)) }),
   output: Schema.Struct({ tools: Schema.Array(ToolSchema), missing: Schema.Array(Schema.String) }),
 })
@@ -55,7 +54,7 @@ export const toolsCall = defineOperation({
   id: 'tools.call',
   kind: 'mutation',
   description:
-    'Runs one exposed tool by id with its input: the way to reach a tool this channel does not list (find it with tools.search, read its input with tools.describe). The tool runs as the caller with its own guards and approvals; one that changes something runs only when the user asked.',
+    'Run an exposed tool, even if unlisted, by id and input (tools.search finds ids, tools.describe gives inputs). The tool runs as the caller with its own guards and approvals; one that changes something runs only when the user asked.',
   input: Schema.Struct({ operation: Schema.NonEmptyString, input: Schema.optionalKey(Schema.Json) }),
   output: Schema.Json,
   error: Schema.Union([ToolNotExposed, ToolCallFailed]),

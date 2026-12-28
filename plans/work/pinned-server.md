@@ -94,5 +94,5 @@ updates: 7 times by a restart and once by a reload in place. A start from source
 plugin reloaded for the first time keeps about 20 MB until the next restart. Reopen when most updates can be taken without a
 restart.
 
-What is left is on [the worklist](open-work-2026-12-07.md): `^b00tmrkr`, `^warmpage` (the live
-measurement), `^c0mpr3ss` and `^m3mshrt0`.
+[Runtime hardening](runtime-hardening.md) tracks the launcher (`^b00tmrkr`) and compression at build time (`^c0mpr3ss`).
+The restart measurement (`^warmpage`) and Linux memory check (`^m3mshrt0`) landed. See the December 7 ledger at `e4ba541b`.

@@ -1,4 +1,4 @@
-import { withInvocation } from '@notrecode/kernel/invocation'
+import { Participants, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, type KernelHandleShape } from '@notrecode/kernel/kernel-service'
 import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { Clock, Duration, Effect, Option } from 'effect'
@@ -216,9 +216,13 @@ const housekeepingLoop = (
 
 /** Goes on with the purges a stopped process left half done: their threads cannot come back, and still take room. */
 const finishPurges = (threads: ReadonlyArray<string>) =>
-  Effect.forEach(threads, thread => Effect.flatMap(Kernel, kernel => kernel.invoke(threadsPurge, { threads: [thread], confirm: true })), {
-    discard: true,
-  }).pipe(withInvocation({ participant: housekeeper, scope: {}, correlationId: 'threads:housekeeping' }))
+  Effect.forEach(
+    threads,
+    thread => Effect.flatMap(Kernel, kernel => Participants.asPartOf('threads')(kernel.invoke(threadsPurge, { threads: [thread], confirm: true }))),
+    {
+      discard: true,
+    },
+  ).pipe(withInvocation({ participant: housekeeper, scope: {}, correlationId: 'threads:housekeeping' }))
 
 /** What `threads.housekeeping` reads: whether the sweeper runs, its delays, and every settled thread with its verdict. */
 const housekeepingState = (input: {

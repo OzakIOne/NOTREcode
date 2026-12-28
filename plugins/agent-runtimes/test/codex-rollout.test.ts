@@ -1,6 +1,6 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { Deferred, Effect, Fiber, FileSystem, Option } from 'effect'
+import { Deferred, Effect, Fiber, FileSystem, Option, Stream } from 'effect'
 import { CodexRollout } from '../src/codex-rollout.ts'
 import { Spend } from '@notrecode/agent-runtime-contracts/spend'
 
@@ -51,6 +51,33 @@ describe('codex rollout', () => {
       const answer = JSON.stringify({ type: 'response_item', payload: { type: 'message', text: 'x'.repeat(300 * 1024) } })
       yield* fs.writeFileString(session.file, `${answer}\n`, { flag: 'a' })
       assert.include(Option.getOrNull(yield* CodexRollout.sessionSpent(session)), { inputTokens: 100, outputTokens: 10 })
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('stops reading at the newest total behind a long answer', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const session = yield* homeWith({ input_tokens: 100, cached_input_tokens: 40, output_tokens: 10 })
+      const last = yield* fs.readFileString(session.file)
+      yield* fs.truncate(session.file, 4 * 1024 * 1024)
+      yield* fs.writeFileString(session.file, `\n${last}${'x'.repeat(300 * 1024)}\n`, { flag: 'a' })
+      let bytes = 0
+      const spent = yield* CodexRollout.sessionSpent(session).pipe(
+        Effect.provideService(FileSystem.FileSystem, {
+          ...fs,
+          stream: (path, options) =>
+            fs.stream(path, options).pipe(
+              Stream.tap(chunk =>
+                Effect.sync(() => {
+                  bytes += chunk.byteLength
+                }),
+              ),
+            ),
+        }),
+      )
+      assert.include(Option.getOrNull(spent), { inputTokens: 100, outputTokens: 10 })
+      assert.isAbove(bytes, 256 * 1024)
+      assert.isAtMost(bytes, 512 * 1024)
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 

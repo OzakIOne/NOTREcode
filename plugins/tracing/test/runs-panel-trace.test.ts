@@ -101,7 +101,7 @@ describe('opening a run’s trace from the Runs panel', () => {
       const traceId = traces[0]?.traceId ?? ''
       const play = yield* open(kernel)
       yield* play.expect(Locator.attr('data-run', runId)).toExist()
-      yield* play.click(Locator.attr('data-run-open', runId))
+      yield* play.click(Locator.attr('data-run-trace', runId))
       assert.deepStrictEqual(play.root.emitted, [IslandEvents.OpenPanel({ kind: 'traces', params: { trace: traceId } })])
       yield* play.expect(Locator.attr('data-runs-notice')).toBeAbsent()
     }).pipe(Effect.provide(services)),
@@ -113,7 +113,7 @@ describe('opening a run’s trace from the Runs panel', () => {
       const kernel = yield* makeKernel([makeTracingPlugin({ store: {} }), runsPlugin(), noopTurn])
       const play = yield* open(kernel)
       yield* play.expect(Locator.attr('data-run', runId)).toExist()
-      yield* play.click(Locator.attr('data-run-open', runId))
+      yield* play.click(Locator.attr('data-run-trace', runId))
       yield* play.expect(Locator.attr('data-runs-notice')).toHaveText(/The store kept no span of this run, and tracing is on/)
     }).pipe(Effect.provide(services)),
   )
@@ -124,7 +124,7 @@ describe('opening a run’s trace from the Runs panel', () => {
       const kernel = yield* makeKernel([runsPlugin(), noopTurn])
       const play = yield* open(kernel)
       yield* play.expect(Locator.attr('data-run', runId)).toExist()
-      yield* play.click(Locator.attr('data-run-open', runId))
+      yield* play.click(Locator.attr('data-run-trace', runId))
       yield* play.expect(Locator.attr('data-runs-notice')).toHaveText(/Tracing was off while this run ran: Settings › Traces turns it on/)
     }).pipe(Effect.provide(services)),
   )

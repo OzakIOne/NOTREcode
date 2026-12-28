@@ -24,7 +24,7 @@ const shot = (page: Page, viewport: '1280' | '390', name: string) =>
 const open = (browser: Awaited<ReturnType<typeof chromium.launch>>, url: string, viewport: '1280' | '390') =>
   Effect.acquireRelease(
     Effect.promise(async () => {
-      const opened = await browser.newPage({ viewport: captureViewport(viewport), reducedMotion: 'reduce', colorScheme: 'dark' })
+      const opened = await browser.newPage({ viewport: captureViewport(viewport), hasTouch: viewport === '390', reducedMotion: 'reduce', colorScheme: 'dark' })
       await opened.clock.setFixedTime(sceneClock)
       await opened.goto(`${url}${captureLink(viewport === '390' ? 'tools-core-files-phone' : 'tools-core-files-populated', viewport)}`)
       await opened.locator('[data-files-line="5"]').waitFor()
@@ -41,10 +41,74 @@ describe('web: the Files panel', () => {
         Effect.gen(function* () {
           const pages = yield* serveSandbox()
           const browser = yield* Effect.acquireRelease(
-            Effect.promise(() => chromium.launch()),
+            Effect.promise(() => chromium.launch({ args: ['--host-resolver-rules=MAP paired.test 127.0.0.1'] })),
             closed => Effect.promise(() => closed.close()),
           )
           for (const viewport of ['1280', '390'] as const) {
+            const remote = yield* open(browser, pages.url.replace('127.0.0.1', 'paired.test'), viewport)
+            yield* Effect.promise(async () => {
+              assert.equal(new URL(remote.url()).hostname, 'paired.test')
+              await remote.locator('[data-files-file="retry.ts"]').waitFor({ state: 'attached' })
+              assert.equal(await remote.locator('[id^="files-open-"], [data-files-action="open-in"], [id^="files-menu-"]').count(), 0)
+              if (viewport === '390') await remote.locator('[data-files-action="back"]').click()
+              await remote.locator('[data-files-file="retry.ts"]').click({ button: 'right' })
+              assert.equal(await remote.getByRole('menu').count(), 0)
+            })
+            const panel = yield* open(browser, pages.url, viewport)
+            yield* Effect.promise(async () => {
+              const trigger = panel.getByRole('button', { name: 'Open in another editor' })
+              await trigger.waitFor({ timeout: 5000 })
+              if (viewport === '390') {
+                const name = panel.locator('[data-files-crumb-file]')
+                assert.equal(await name.textContent(), 'retry.ts')
+                assert.isTrue(await name.evaluate(el => el.scrollWidth <= el.clientWidth), 'the whole filename fits')
+                assert.isFalse(await panel.locator('[data-files-action="open-in"]').isVisible())
+              } else {
+                const more = panel.locator('[id^="files-open-"][id$="-row-src"]')
+                assert.isFalse(await more.isVisible(), 'idle tree has no visible menu buttons')
+                for (const selector of ['[data-files-folder="src"]', '[data-files-file="retry.ts"]']) {
+                  const row = panel.locator(selector)
+                  const mark = row.locator('[data-files-holds-changes], [data-files-status]')
+                  await mark.waitFor()
+                  const left = await mark.evaluate(el => el.getBoundingClientRect().left)
+                  await row.hover()
+                  assert.equal(await mark.evaluate(el => el.getBoundingClientRect().left), left)
+                  assert.equal(await more.isVisible(), selector.includes('folder'))
+                  await panel.mouse.move(0, 0)
+                }
+                await panel.locator('[data-files-folder="src"]').focus()
+                assert.isTrue(await more.isVisible())
+              }
+              await trigger.press('Enter')
+              await panel.getByText('Show in Finder', { exact: true }).waitFor({ timeout: 4000 })
+            })
+            yield* shot(panel, viewport, '06-editor')
+            yield* Effect.promise(async () => {
+              await panel.keyboard.press('Escape')
+              await panel.getByText('Show in Finder', { exact: true }).waitFor({ state: 'detached', timeout: 4000 })
+              if (viewport === '390') await panel.locator('[data-files-action="back"]').click()
+              await panel.mouse.move(0, 0)
+            })
+            yield* shot(panel, viewport, '08-tree')
+            yield* Effect.promise(async () => {
+              const row = panel.locator('[data-files-folder="src"]')
+              if (viewport === '390') await panel.getByRole('button', { name: 'Open src in…' }).click()
+              else await row.click({ button: 'right' })
+              await panel.getByText('Open in Zed', { exact: true }).waitFor({ timeout: 4000 })
+              assert.isTrue(await panel.getByText('Open in VS Code', { exact: true }).isVisible())
+            })
+            yield* shot(panel, viewport, '07-tree-menu')
+            // Start the keyboard gesture independently of the folder menu restoring focus to its trigger.
+            const keyboard = yield* open(browser, pages.url, viewport)
+            yield* Effect.promise(async () => {
+              if (viewport === '390') await keyboard.locator('[data-files-action="back"]').click()
+              const file = keyboard.locator('[data-files-file="retry.ts"]')
+              await keyboard.locator('[id^="files-open-"][id$="-row-retry.ts"]').waitFor({ state: 'attached' })
+              await file.press('Shift+F10')
+              await keyboard.getByText('Show in Finder', { exact: true }).waitFor({ timeout: 4000 })
+              assert.equal(await keyboard.locator('[id^="files-open-"][id$="-row-retry.ts"]').getAttribute('aria-expanded'), 'true')
+              assert.equal(await file.getAttribute('aria-current'), 'true')
+            })
             // Go to file: ⌘P from the code, the ranked paths replace the tree (a phone turns to the tree to show them).
             const goTo = yield* open(browser, pages.url, viewport)
             yield* Effect.promise(async () => {

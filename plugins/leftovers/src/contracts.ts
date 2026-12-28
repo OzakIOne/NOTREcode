@@ -643,6 +643,7 @@ export const leftoversLastCleanup = defineOperation({
 export const leftoversRemove = defineOperation({
   id: 'leftovers.remove',
   kind: 'mutation',
+  asksAs: 'removes leftovers',
   exposure: ['admin'],
   // A clean-up step runs any exposed tool, so what this calls depends on every plugin loaded.
   callsOthersById: true,

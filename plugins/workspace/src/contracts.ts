@@ -233,7 +233,17 @@ export class WorkspaceSetupFailed extends Schema.TaggedError<WorkspaceSetupFaile
   hint: Schema.String,
 }) {}
 
+/** The disk is nearly full: another copy of the project was refused, and nothing was made. */
+export class WorkspaceDiskLow extends Schema.TaggedError<WorkspaceDiskLow>()('WorkspaceDiskLow', {
+  path: Schema.String,
+  freeBytes: Schema.Number,
+  neededBytes: Schema.Number,
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+
 const CreateError = Schema.Union([
+  WorkspaceDiskLow,
   WorkspaceExists,
   WorkspaceProjectNotFound,
   WorkspaceStorageFailure,
@@ -297,7 +307,7 @@ export const workspacesCreate = defineOperation({
   id: 'workspaces.create',
   kind: 'mutation',
   exposure: ['admin'],
-  description: `Creates the thread workspace beside its project (\`<project>/../<project name>-threads/thread-<id>\` unless \`directory\` says otherwise), branched from \`base\`, and records it. One project, one workspace: a folder of repositories, a .code-workspace file or a git repository with submodules gets one worktree (a JJ workspace or a git worktree) per member repository under the thread workspace root, on the thread's branch. Two threads never share one workspace. ${mutates}`,
+  description: `Creates the thread workspace beside its project (\`<project>/../<project name>-threads/thread-<id>\` unless \`directory\` says otherwise), branched from \`base\` (its working copy on \`head\` when given), and records it. One project, one workspace: a folder of repositories, a .code-workspace file or a git repository with submodules gets one worktree (a JJ workspace or a git worktree) per member repository under the thread workspace root, on the thread's branch. Two threads never share one workspace. Refused while the disk has less than \`workspace.minFreeGb\` free. ${mutates}`,
   input: Schema.Struct({
     thread: ThreadId,
     project: Schema.optionalKey(
@@ -307,6 +317,10 @@ export const workspacesCreate = defineOperation({
       }),
     ),
     base: Schema.optionalKey(RevisionName).annotate({ description: "Revision the workspace starts from. Defaults to the plugin's configured base (`main`)." }),
+    head: Schema.optionalKey(RevisionName).annotate({
+      description:
+        'Revision the working copy starts on when it is not `base`: the workspace then shows everything from `base` to here as its change. Only for a project of one repository.',
+    }),
     directory: Schema.optionalKey(Schema.String).annotate({
       description: 'Explicit workspace directory. Defaults to `<project>/../<project name>-threads/thread-<id>`.',
     }),
@@ -441,7 +455,7 @@ export const workspacesChanges = defineOperation({
   kind: 'query',
   exposure: ['default'],
   description:
-    "What a thread workspace holds, in figures: its name, the base it branched from, its bookmark (null when none or several), the revisions it has to land (non-empty ones above its base that the base does not already hold under a new commit id), the files it changed against its base and whether any revision is conflicted. What the context column's Changes card shows. Read-only: it never changes the repository.",
+    "What a thread workspace holds, in figures: its name, the base it branched from, its bookmark (null when none or several), the revisions it has to land (non-empty ones above its base that the base does not already hold under a new commit id), the files it changed against its base and whether any revision is conflicted. What the context column's Changes card shows. While another command holds jj for over a second, the figures come from the last recording and `late` says how old they can be. Read-only: it never changes the repository.",
   input: Schema.Struct({ thread: ThreadId }),
   output: Schema.Struct({
     workspace: Schema.String,
@@ -452,6 +466,12 @@ export const workspacesChanges = defineOperation({
     /** Files changed against the base, working copy included. */
     files: Schema.Int,
     conflicted: Schema.Boolean,
+    /**
+     * Set when jj was too busy to record the folder in time, so the figures are from its last recording. `minutes`: how
+     * old they can be, at most; null when this server has not read the folder fresh yet. `age`: the same in two words,
+     * for a line that has room for no more.
+     */
+    late: Schema.optionalKey(Schema.Struct({ minutes: Schema.NullOr(Schema.Int), age: Schema.String })),
   }),
   error: CommandError,
 })
@@ -754,6 +774,7 @@ export const workspacesStackDrop = defineOperation({
 export const workspacesRemove = defineOperation({
   id: 'workspaces.remove',
   kind: 'mutation',
+  asksAs: 'removes a workspace',
   exposure: ['admin'],
   description: `Forgets a thread workspace in JJ and deletes its directory, then drops the record. Requires \`confirm: true\`; unless \`force: true\`, refuses while the thread has a live run or another jj workspace's \`@\` sits on its revisions, and while it still holds unintegrated changes or ignored files no commit carries. ${mutates}`,
   input: Schema.Struct({
@@ -944,6 +965,7 @@ export const workspacesStartThread = defineOperation({
     WorkspaceExists,
     WorkspaceProjectNotFound,
     WorkspaceStorageFailure,
+    WorkspaceDiskLow,
     WorkspaceIoFailure,
     WorkspaceRecipeInvalid,
     WorkspaceSetupFailed,
@@ -985,6 +1007,28 @@ export type LandingRow = typeof LandingRow.Type
 export const LandingCounts = Schema.Struct({ needsYou: Count, ready: Count, blocked: Count, stale: Count, clean: Count })
 export type LandingCounts = typeof LandingCounts.Type
 
+/**
+ * Why fewer spare workspaces wait than the setting asks: the board draws two words for it, and the whole sentence with
+ * the figure and the next step goes in its hover card and behind a press.
+ */
+export const SpareHeld = Schema.Struct({
+  reason: Schema.Literals(['disk', 'landing', 'setup']),
+  /** The whole sentence: what holds it back, with its figure, and what a person can do about it. */
+  text: Schema.String,
+})
+export type SpareHeld = typeof SpareHeld.Type
+
+/** The workspaces a project keeps made ahead (`workspace.pool`), so a new thread does not wait for one. */
+export const LandingSpare = Schema.Struct({
+  /** How many the setting asks for. */
+  size: Count,
+  /** How many wait now. */
+  ready: Count,
+  /** Why fewer wait than asked; null when all wait, or the next one is on its way. */
+  held: Schema.NullOr(SpareHeld),
+})
+export type LandingSpare = typeof LandingSpare.Type
+
 export const LandingProject = Schema.Struct({
   /** Absolute path of the project, as `workspaces.list` records it. */
   project: Schema.String,
@@ -993,6 +1037,8 @@ export const LandingProject = Schema.Struct({
   counts: LandingCounts,
   /** Each thread workspace of this project lands on its own once it is ready and its checks passed (`workspaces.autoLand`). */
   autoLand: Schema.Boolean,
+  /** Null when the project keeps no spare workspace. */
+  spare: Schema.NullOr(LandingSpare),
   rows: Schema.Array(LandingRow),
 })
 export type LandingProject = typeof LandingProject.Type
@@ -1002,7 +1048,7 @@ export const workspacesLanding = defineOperation({
   kind: 'query',
   exposure: ['default'],
   description:
-    'Every thread workspace, grouped by project, with what landing it needs: pending revisions (null when they could not be read), how far its base moved ahead, and one state (needs-you, ready, blocked, stale, clean) with the reason, plus each project’s counts. Projects that wait on the person come first. `activity` is `unknown` when no runs or questions plugin answered, so a working thread may read as ready. Read-only.',
+    'Every thread workspace, grouped by project, with what landing it needs: pending revisions (null when they could not be read), how far its base moved ahead, and one state (needs-you, ready, blocked, stale, clean) with the reason, plus each project’s counts and spare workspaces. Projects that wait on the person come first. `activity` is `unknown` when no runs or questions plugin answered, so a working thread may read as ready. Read-only.',
   input: Schema.Struct({
     project: Schema.optionalKey(Schema.String).annotate({ description: 'Only this project (its absolute path, as `notre workspaces list` prints it).' }),
     staleAfterDays: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 365 }))).annotate({
@@ -1029,6 +1075,7 @@ export type LandAllOutcome = typeof LandAllOutcome.Type
 export const workspacesLandAll = defineOperation({
   id: 'workspaces.landAll',
   kind: 'mutation',
+  asksAs: { does: 'queues workspaces for landing', onlyWith: ['confirm'] },
   exposure: ['admin'],
   description: `Queues every ready thread workspace of one project for landing, through \`landing.enqueue\` (a thread the queue refuses is reported in its \`note\`, and the next one still queues). Without \`confirm: true\` it changes nothing and returns the workspaces it would queue as \`planned\`. Each landing runs in the queue, never here. ${mutates}`,
   input: Schema.Struct({
@@ -1042,6 +1089,7 @@ export const workspacesLandAll = defineOperation({
 export const workspacesAutoLand = defineOperation({
   id: 'workspaces.autoLand',
   kind: 'mutation',
+  asksAs: 'switches automatic landing on or off',
   exposure: ['admin'],
   description: `Turns a project's Auto on or off: on, each of its thread workspaces is queued for landing through \`landing.enqueue\` when an agent's turn ends with the project checks passed on that revision and the workspace is ready (described, conflict-free, no question waiting). A workspace whose checks failed or did not run never enqueues, and each landing the queue completes leaves an inbox entry with how to take it back. Off by default. ${mutates}`,
   input: Schema.Struct({
@@ -1055,6 +1103,7 @@ export const workspacesAutoLand = defineOperation({
 export const workspacesLandReady = defineOperation({
   id: 'workspaces.landReady',
   kind: 'mutation',
+  asksAs: 'queues a workspace for landing',
   description: `Enqueues one thread workspace through \`landing.enqueue\` when its project's Auto is on, it is ready, and \`checkedCommit\` — the commit a passed project-checks run covered — is still its working copy's. Otherwise it changes nothing and says why. The project checks call it at the end of an agent's turn; the thread's own turn does not count as working. ${mutates}`,
   input: Schema.Struct({
     thread: ThreadId,

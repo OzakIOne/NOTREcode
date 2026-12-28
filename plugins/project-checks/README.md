@@ -53,7 +53,7 @@ Checks are declared per project: a trusted project's `.notrecode/config.json` re
 
 ## Tests
 
-`pnpm exec vitest run plugins/project-checks` (48): the Vitest report parser on a real failure block, the per-file lines, the expected/actual diff and the code excerpt (and the redaction and bounds on the dshfiles fixture); run, receipt, `done` through every reason (no receipt, failed, skipped required, stale revision, passed) with `/bin/sh` checks in a temp workspace; timeout, missing binary and a `cwd` leaving the workspace recorded as results, not thrown; `afterTurn: verify` keeps a failing turn going once and `requireFor` refuses an agent until the checks pass (mutation check: with the verify branch disabled the test fails); the card's declaration and its scenes (`test/ui.effect.test.ts`), and **Ask to fix** posts the failure with its diff and excerpt once and starts a turn on the thread; a receipt stored before the new fields decodes with their defaults; JSON-Schema tool inputs and the unique-id rule; the record-based selector and its rules, split per concern on 2026-12-08: `test/test-select.test.ts` (the selection cases) and `-traces`, `-record`, `-checks`, `-web-build` share one scratch `jj` repository and one real Vitest record through `test/test-select-fixture.ts`, so a change runs only the part it touches.
+`pnpm exec vitest run plugins/project-checks`
 
 ## Provenance
 

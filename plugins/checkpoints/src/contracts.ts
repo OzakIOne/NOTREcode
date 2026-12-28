@@ -302,6 +302,7 @@ export type RewindResult = typeof RewindResult.Type
 export const checkpointsRewind = defineOperation({
   id: 'checkpoints.rewind',
   kind: 'mutation',
+  asksAs: 'goes back to a checkpoint',
   exposure: ['admin'],
   description: `Returns a thread to a checkpoint. \`files\` restores the workspace (JJ: the working copy to the recorded commit; several repositories: every member in one call; fallback: writes the recorded blobs back and removes files added later); \`conversation\` forks the thread at the checkpoint's message seq (needs \`threads.fork\`), the source thread keeps its history. Requires \`confirm: true\`; nothing is deleted without it. ${mutates}`,
   input: Schema.Struct({

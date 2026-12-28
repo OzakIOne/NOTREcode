@@ -38,6 +38,7 @@ import {
   TimelineRead,
   type ToolRow,
 } from '@notrecode/threads/timeline'
+import { CompactedSummary } from '@notrecode/threads/contracts/compacted-summary'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { copyRich, copyText } from '@notrecode/web-plugin/clipboard'
 import { CommandLines } from '@notrecode/web-plugin/command-line'
@@ -97,6 +98,9 @@ const TimelineProps = Schema.Struct({
 
 const SinceRead = Schema.Struct({ threadId: Schema.String, text: Schema.String })
 
+/** The row a compaction's summary reads under: the words a summary without sections still says, and nothing new. */
+const summaryRow = 'Context compacted'
+
 export const TimelineMessage = UiSchema.TaggedEnum({
   Received: { facts: TimelineFacts },
   ToggledTool: { callId: Schema.String },
@@ -106,6 +110,8 @@ export const TimelineMessage = UiSchema.TaggedEnum({
   RevealedTool: { callId: Schema.String },
   /** A long message's "Show all N lines" or "Show less". */
   ToggledLines: { messageId: Schema.String },
+  /** A point of a compaction's summary was pressed: the message it came from, wherever in the thread it is. */
+  SoughtPlace: { seq: Schema.Number },
   /** The press beside a queued steering message: take it now, without waiting for the command the turn is in. */
   DeliverSteer: { messageId: Schema.String, all: Schema.optionalKey(Schema.Literal(true)) },
   /** On a message the server has not confirmed: Send again, Edit and Delete. */
@@ -281,6 +287,11 @@ export const TimelineEvents = UiSchema.TaggedEnum({
   OpenedPanel: { kind: Schema.String, params: Schema.Record(Schema.String, Schema.String) },
   /** The thread's one line was pressed: the panel shows the bands it stands for, or folds them; `close` only folds. */
   ToldLine: { told: Schema.Literals(['Pressed', 'Left', 'Emptied']) },
+  /**
+   * A summary point named its message: the thread view loads the page around that place if the window does not hold it,
+   * then puts the row there and washes it (`RevealedMessage`, by seq where the message is not loaded).
+   */
+  SoughtPlace: { seq: Schema.Number, root: Schema.String },
 })
 
 /** One mount value for every draw: a fresh one each render would observe again. */
@@ -633,6 +644,8 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
             let through = node.dataset.later
             let space = 0
             let anchors: ReadonlyArray<Anchor> = []
+            /** Each drawn row's distance from the column's end, as `settle` last measured it: `follow` holds a row by it. */
+            let remembered = new Map<Element, number>()
             /** The scroll offset the anchors were measured at. */
             let offset = box.scrollTop
             let asked = ''
@@ -676,6 +689,13 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
                   return [{ row, above: end - top, under: end - bottom }]
                 })
                 .toSorted((one, other) => Number(one.above > starting) - Number(other.above > starting))
+              if (!browserAnchors) {
+                remembered = new Map<Element, number>()
+                for (const row of column.querySelectorAll('[data-message-id]')) {
+                  const stable = stableRow(row)
+                  if (stable !== undefined) remembered.set(stable, end - stable.getBoundingClientRect().top)
+                }
+              }
             }
             const measuredBeforeChange = () => {
               if (!scrollMotion.isMoving()) settle()
@@ -711,10 +731,36 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
              */
             const follow = () => {
               if (scrollMotion.isMoving()) return
+              if (browserAnchors || box.scrollTop > -1) {
+                read()
+                return
+              }
+              if (box.scrollTop === offset) {
+                const anchor = anchors.find(({ row }) => column.contains(row))
+                if (anchor === undefined) read()
+                else keep(anchor.above - (column.getBoundingClientRect().bottom - anchor.row.getBoundingClientRect().top))
+                return
+              }
+              /**
+               * The reader stands elsewhere than where `anchors` were taken, so those are rows they have passed, and a
+               * height that came under them is not in the measure: keeping them would move the text by it. A row's distance
+               * from the column's end survives the scroll, and `settle` remembers it for every drawn row, so the first drawn
+               * row at or below the pane's top — the row the reader reads, since a row held by its top moves all that stands
+               * under it — keeps the place it had. Only when no drawn row starts in the pane does the one crossing that edge
+               * serve. `offset` takes the reader's place alone: `read` would drop what `grown` adds for a changed pane.
+               */
+              const shown = box.getBoundingClientRect()
+              const end = column.getBoundingClientRect().bottom
+              const drawn = [...remembered]
+                .filter(([row]) => column.contains(row))
+                .map(([row, distance]) => {
+                  const { top, bottom } = row.getBoundingClientRect()
+                  return { distance, top, bottom }
+                })
+              const held = drawn.find(({ top }) => top >= shown.top && top < shown.bottom) ?? drawn.find(({ bottom }) => bottom > shown.top)
               offset = box.scrollTop
-              const anchor = browserAnchors || offset > -1 ? undefined : anchors.find(({ row }) => column.contains(row))
-              if (anchor === undefined) read()
-              else keep(anchor.above - (column.getBoundingClientRect().bottom - anchor.row.getBoundingClientRect().top))
+              if (held !== undefined) keep(held.distance - (end - held.top))
+              settle()
             }
             const limit = () => (node.dataset.later === undefined ? 0 : Math.max(laterRoom(box, node.dataset.below), gap() + 1))
             /** The block takes `wanted`, or no more than its limit (`cut`); the scroll offset takes what the block does not. */
@@ -757,6 +803,8 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
               if (node.dataset.later === through) return
               if (scrollMotion.isMoving()) return
               through = node.dataset.later
+              // The rows drawn may push the block out of the pane: the reader did not leave it (`LeftLater`).
+              asked = ''
               measureGap()
               const anchor = anchors.find(({ row }) => column.contains(row))
               // The range must not be too short for the offset meanwhile: a block taller than any window, up to the layout
@@ -857,8 +905,8 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
               measureGap()
               // A fractional offset past the end is put back only now: during iOS rubber-banding a write stops the bounce.
               if (box.scrollTop > 0) box.scrollTop = 0
-              settle()
               follow()
+              settle()
               cut()
               settle()
             }
@@ -1128,6 +1176,8 @@ const styles = {
     paneTight: { maxWidth: '100%' },
     ...metaEdgeHost,
   }),
+  tintedBubble: css.class({ backgroundColor: 'accent-bubble', color: 'bubble-text' }),
+  greyBubble: css.class({ backgroundColor: 'bg-muted' }),
   bubble: css.class({
     display: 'flex',
     flexDirection: 'column',
@@ -1139,7 +1189,6 @@ const styles = {
     paddingBlock: 1,
     paddingInline: 1.75,
     borderRadius: 'xl',
-    backgroundColor: 'bg-muted',
     paneTight: { paddingInline: 1.25 },
   }),
   // A person's message a plugin draws (the answers they gave) takes their side and measure, and no bubble of its own.
@@ -2017,6 +2066,124 @@ const styles = {
     fontSize: 'sm',
     whiteSpace: 'pre-wrap',
   }),
+  /**
+   * A compaction's summary, laid out as meeting notes (`plans/work/thread-notes-layout.md`): one quiet column under the
+   * row that names it, a heading per section and one line per point. It takes the same left rule as a thought's body, so
+   * the notes read as a note about the thread rather than as a message in it.
+   */
+  summary: css.class({ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 'sm', phone: { gap: 0.5 } }),
+  /** The notes under the row: the rule on the left is theirs, so a folded summary leaves no stub of it behind. */
+  summaryBody: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 2,
+    marginLeft: 0.5,
+    paddingLeft: 2,
+    borderLeftWidth: '1px',
+    borderLeftStyle: 'solid',
+    borderLeftColor: 'border',
+    phone: { gap: 0.5, paddingLeft: 1.25 },
+  }),
+  summaryHead: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    gap: 1,
+    minWidth: 0,
+    alignSelf: 'flex-start',
+    marginLeft: '-1',
+    paddingInline: 1,
+    border: 0,
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    color: 'fg-muted',
+    font: 'inherit',
+    fontSize: 'sm',
+    lineHeight: 'none',
+    textAlign: 'left',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    '& [data-part="fold-chevron"]': { flex: 'none', width: '14px', height: '14px', color: 'fg-subtle', transform: 'rotate(90deg)' },
+    '&[aria-expanded="true"] > [data-part="fold-chevron"]': { transform: 'rotate(-90deg)' },
+    // A phone's row is a grid of two columns and two rows: chevron and title, then the counts under the title. The row
+    // stays one 44 px target.
+    phone: { display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', alignItems: 'center', rowGap: 0, lineHeight: 'normal' },
+  }),
+  /**
+   * The counts on the row. On a phone they take a second line of their own, in the title's column of the row's grid, at the
+   * normal line height: squeezing them beside the title split "3 follow-ups" across two lines that nearly touched (owner,
+   * on the folded phone row).
+   */
+  summaryCounts: css.class({
+    minWidth: 0,
+    color: 'fg-subtle',
+    fontSize: 'xs',
+    whiteSpace: 'nowrap',
+    phone: { gridColumn: '2', lineHeight: 'normal', whiteSpace: 'normal' },
+  }),
+  /** One count, number and word together, so a line never ends between them. */
+  summaryCount: css.class({ whiteSpace: 'nowrap' }),
+  /** On a phone the notes hold together: no gap between points, and less between the three groups (the owner's "so much
+   * of the screen space"). A point keeps its 44 px target, so two targets meet but never overlap. */
+  summarySection: css.class({ display: 'flex', flexDirection: 'column', gap: 1, phone: { gap: 0 } }),
+  summaryTitle: css.class({ margin: 0, color: 'fg', fontSize: 'xs', fontWeight: 'medium' }),
+  /**
+   * The points, with the kit's own list bullet (markdown's prose list: a native marker, quiet, in the margin) and a hanging
+   * indent, so a point's second line starts under its first word rather than under the bullet. The bullet is what says
+   * where a point ends, which the gaps alone did not (peer review, the phone's four-line paragraph).
+   */
+  summaryPoints: css.class({
+    margin: 0,
+    padding: 0,
+    listStyle: 'none',
+    '& li + li': { marginTop: 1, phone: { marginTop: 0 } },
+  }),
+  summaryPoint: css.class({ margin: 0, overflowWrap: 'anywhere', color: 'fg-muted' }),
+  /**
+   * What a point's words sit in, pressed or not. Its words start 12 px in, and the bullet pulls itself back by those 12 px,
+   * so the bullet's left edge is on the heading's left edge and a wrapped line starts under the first word (peer review:
+   * the bullets sat glued to the note's rule, and the dots were off the heading's edge).
+   */
+  summaryPointBox: css.class({
+    display: 'block',
+    width: '100%',
+    margin: 0,
+    border: 0,
+    padding: 0,
+    paddingLeft: 1.5,
+    font: 'inherit',
+    textAlign: 'left',
+    color: 'inherit',
+    overflowWrap: 'anywhere',
+    phone: { paddingBlock: 0.5 },
+  }),
+  /** The bullet: a 4 px dot pulled 12 px back onto the heading's edge, then 8 px of air, on the line's middle. */
+  summaryBullet: css.class({
+    display: 'inline-block',
+    width: '4px',
+    height: '4px',
+    marginLeft: -1.5,
+    marginRight: 1,
+    borderRadius: 'full',
+    backgroundColor: 'fg-subtle',
+    verticalAlign: 'middle',
+  }),
+  /**
+   * A point that names its message: the whole line is the press, and it reads as one until the pointer is on it. The layout
+   * and the phone's 4 px of air belong to `summaryPointBox`, so a point with a message and one without sit identically;
+   * the box is border-box, so a one-line point still measures 44 px with its padding taken out of the target.
+   */
+  summaryLink: css.class({
+    boxSizing: 'border-box',
+    backgroundColor: 'transparent',
+    textDecorationLine: 'underline',
+    textDecorationStyle: 'dotted',
+    textDecorationColor: 'fg-subtle',
+    textUnderlineOffset: '2px',
+    cursor: 'pointer',
+    _hover: { color: 'fg', textDecorationStyle: 'solid' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+  }),
 }
 
 /** `@Image2` as the composer writes it, what a sent picture's `imageRef` names: captured, so `split` keeps it. */
@@ -2432,6 +2599,7 @@ export const Timeline = TimelineDef.make({
     ToggledCalls: ($, { callId }) => $.emit(TimelineEvents.ToggledCalls({ callId })),
     RevealedTool: ($, { callId }) => $.emit(TimelineEvents.RevealedTool({ callId, root: scoped($.model.facts, 'thread-scroll') })),
     ToggledLines: ($, { messageId }) => $.emit(TimelineEvents.ToggledTool({ callId: MessageLines.key(messageId) })),
+    SoughtPlace: ($, { seq }) => $.emit(TimelineEvents.SoughtPlace({ seq, root: scoped($.model.facts, 'thread-scroll') })),
     DeliverSteer: ($, { messageId, all }) => $.emit(TimelineEvents.DeliverSteer(all === true ? { messageId, all } : { messageId })),
     SendAgain: ($, { id }) => $.emit(TimelineEvents.SendAgain({ id })),
     TakeBack: ($, { id }) => $.emit(TimelineEvents.TakeBack({ id })),
@@ -3649,7 +3817,11 @@ export const Timeline = TimelineDef.make({
               : [
                   h.div
                     .attr('id', foldable ? textId : undefined)
-                    .class(mail === null ? styles.bubble : styles.mailBody)
+                    .class(
+                      mail === null
+                        ? classes(styles.bubble, item.author === undefined && facts.tintOwnMessages !== false ? styles.tintedBubble : styles.greyBubble)
+                        : styles.mailBody,
+                    )
                     .attr('data-part', mail === null ? 'message-bubble' : 'mail-body')
                     .children(
                       ...(item.quotes.length === 0 ? [] : [quotesView(item.quotes)]),
@@ -3790,6 +3962,91 @@ export const Timeline = TimelineDef.make({
                   .class(styles.notice)
                   .children(...linkNodes(h, item.text)),
               ],
+        // A compaction's summary: the row names it and counts what is inside, and the notes read under it, one section per
+        // kind of point, a point that names its message opening it (the same jump a search hit and a quoted passage take).
+        Summary: item => [
+          h.div
+            .key(item.key)
+            .class(styles.summary)
+            .attr('data-part', 'summary')
+            .children(
+              h.button
+                .attr('type', 'button')
+                .class(classes(styles.summaryHead, phoneTargets))
+                .attr('data-part', 'summary-head')
+                .attr('aria-expanded', item.closed ? 'false' : 'true')
+                .on('click', TimelineMessage.ToggledTool({ callId: item.key }))
+                .children(
+                  h.span.class(iconMasks.chevron).attr('data-part', 'fold-chevron').attr('aria-hidden', 'true'),
+                  h.span.class(styles.toolName).children(summaryRow),
+                  // What is inside reads on the row too, so a folded summary still says what it holds.
+                  h.span
+                    .class(styles.summaryCounts)
+                    .attr('data-part', 'summary-counts')
+                    .children(
+                      // One count stays whole and a line may break only between them: "3 follow-ups" is never split.
+                      CompactedSummary.counts(item.sections).flatMap(({ title, points }, at) => [
+                        ...(at === 0 ? [] : [' · ']),
+                        h.span
+                          .key(title)
+                          .class(styles.summaryCount)
+                          .attr('data-part', 'summary-count')
+                          .attr('data-count', title)
+                          .children(TextKit.plural({ count: points, one: CompactedSummary.names[title] })),
+                      ]),
+                    ),
+                ),
+              ...(item.closed
+                ? []
+                : [
+                    h.div
+                      .class(styles.summaryBody)
+                      .attr('data-part', 'summary-body')
+                      .children(
+                        ...item.sections.map(section =>
+                          h.section
+                            .key(section.title)
+                            .class(styles.summarySection)
+                            .attr('data-part', 'summary-section')
+                            .attr('data-section', section.title)
+                            .children(
+                              h.h4.class(styles.summaryTitle).attr('data-part', 'summary-title').children(CompactedSummary.words[section.title]),
+                              h.ul.class(styles.summaryPoints).children(
+                                ...section.points.map((point, index) =>
+                                  h.li
+                                    .key(`${section.title}:${String(index)}`)
+                                    .class(styles.summaryPoint)
+                                    .attr('data-part', 'summary-point')
+                                    .children(
+                                      point.seq === null
+                                        ? [
+                                            h.span
+                                              .class(styles.summaryPointBox)
+                                              .children(
+                                                h.span.class(styles.summaryBullet).attr('data-part', 'summary-bullet').attr('aria-hidden', 'true'),
+                                                point.text,
+                                              ),
+                                          ]
+                                        : [
+                                            h.button
+                                              .attr('type', 'button')
+                                              .class(classes(styles.summaryPointBox, styles.summaryLink, phoneTargets))
+                                              .attr('data-seq', String(point.seq))
+                                              .on('click', TimelineMessage.SoughtPlace({ seq: point.seq }))
+                                              .children(
+                                                h.span.class(styles.summaryBullet).attr('data-part', 'summary-bullet').attr('aria-hidden', 'true'),
+                                                point.text,
+                                              ),
+                                          ],
+                                    ),
+                                ),
+                              ),
+                            ),
+                        ),
+                      ),
+                  ]),
+            ),
+        ],
         Divider: item => {
           const at = item.after === undefined ? item.at : model.now
           if (item.after !== undefined && !TimelineRead.divides(item.after, at)) return []

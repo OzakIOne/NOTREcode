@@ -119,6 +119,31 @@ it.live('a snapshot refuses a root that is, is inside, or contains the NOTREcode
   }).pipe(Effect.provide(platformLayer), Effect.scoped),
 )
 
+it.live('a cold transfer reads stable small files once and still refuses a changed file', () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const root = yield* fs.makeTempDirectoryScoped()
+    const file = path.join(root, 'one')
+    yield* fs.writeFileString(file, 'original')
+    const changed = path.join(root, 'two')
+    yield* fs.writeFileString(changed, 'second')
+    let reads = 0
+    const snapshot = yield* takeSnapshot(root, { memo: new SnapshotMemo(0), transfer: new Map() }).pipe(
+      Effect.provideService(FileSystem.FileSystem, {
+        ...fs,
+        readFile: name => Effect.suspend(() => ((reads += 1), fs.readFile(name))),
+      }),
+    )
+    const hash = snapshot.manifest[0]?.hash ?? ''
+    assert.strictEqual(reads, 2)
+    assert.strictEqual(new TextDecoder().decode(yield* snapshot.readBlob(hash)), 'original')
+    assert.strictEqual(reads, 2, 'sending the stable file needs no third read')
+    yield* fs.writeFileString(changed, 'different')
+    yield* Effect.flip(snapshot.readBlob(snapshot.manifest[1]?.hash ?? ''))
+  }).pipe(Effect.provide(platformLayer), Effect.scoped),
+)
+
 /** Two files, and a snapshot that says which of them it read. */
 const remembering = Effect.fn('snapshot test remembering')(function* (racyWindowMillis: number) {
   const fs = yield* FileSystem.FileSystem

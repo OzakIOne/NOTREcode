@@ -1,3 +1,4 @@
+import { AskedAddress } from '@notrecode/runtime-contracts/asked-address'
 import { agentRun, type ThreadModelRoute, turnRunKind } from '@notrecode/agent-loop/contracts'
 import { type InvokeError, type WireError } from '@notrecode/kernel/errors'
 import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
@@ -96,7 +97,9 @@ const postOnce = Effect.fn('plan post')(function* (input: {
     }
   if (read.value.messages.length > 0) return { error: null }
   const posted = yield* Effect.option(
-    kernel.invoke(messagesSend, { thread: input.plan.threadId, parts: input.parts }).pipe(withInvocation({ ...caller, correlationId: input.correlationId })),
+    kernel
+      .invoke(messagesSend, { thread: input.plan.threadId, parts: input.parts })
+      .pipe(AskedAddress.ownRow(messagesSend.id, input.plan.threadId), withInvocation({ ...caller, correlationId: input.correlationId })),
   )
 
   return Option.isSome(posted) ? { error: null } : { error: `the message could not be posted to thread ${input.plan.threadId}` }

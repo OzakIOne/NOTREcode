@@ -207,7 +207,7 @@ describe('what a page keeps once its reader loses access', () => {
         const fresh = yield* t.tab({ token: 'alice-token', rows: new Map() })
         assert.deepStrictEqual(yield* fresh.client.invoke(uiContributions, {}), before.contributions)
         assert.deepStrictEqual(yield* fresh.client.invoke(uiOperations, {}), before.operations)
-        assert.isAbove(before.operations.operations.length, 0)
+        assert.isAbove(before.operations.queries.length, 0)
       }).pipe(Effect.provide(database)),
     )
   })

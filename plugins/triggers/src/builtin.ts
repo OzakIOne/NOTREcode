@@ -50,6 +50,7 @@ export const triggersBuiltin = {
       ...(config.checkpointIntervalMillis === undefined ? {} : { checkpointInterval: config.checkpointIntervalMillis }),
       ...(config.quietLimitMillis === undefined ? {} : { quietLimit: config.quietLimitMillis }),
       ...(config.threadAutomations === undefined ? {} : { threadAutomations: config.threadAutomations }),
+      ...(config.pullRequestEvents === undefined ? {} : { pullRequestEvents: config.pullRequestEvents }),
       resolveSecret: ref =>
         services.secrets === undefined
           ? Effect.fail('no secrets service')

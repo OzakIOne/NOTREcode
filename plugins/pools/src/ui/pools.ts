@@ -240,6 +240,7 @@ const PoolsModel = Schema.Struct({
   confirmOffer: Schema.NullOr(Schema.String),
   notice: Schema.String,
   error: Schema.String,
+  received: Schema.Boolean,
   busy: Schema.Boolean,
 })
 
@@ -465,6 +466,7 @@ const emptyView = PoolsDef.fragment(h =>
 export const PoolsNoDeps = PoolsDef.make({
   init: $ =>
     $.set({
+      received: false,
       entries: [],
       selected: '',
       offers: [],
@@ -480,10 +482,10 @@ export const PoolsNoDeps = PoolsDef.make({
   update: {
     LoadedPools: ($, { entries }) => {
       const first = entries[0]
-      if (first === undefined) return $.evolve({ entries: [], ...cleared, busy: false, error: '' })
+      if (first === undefined) return $.evolve({ received: true, entries: [], ...cleared, busy: false, error: '' })
       // The panel opens on the first pool, and reads it: a pool list with no sections under it says nothing about it.
       const ref = refOf(first.pool)
-      return $.evolve({ entries: [...entries], ...cleared, selected: ref, busy: true, error: '' }).run(LoadPool.make({ pool: ref }))
+      return $.evolve({ received: true, entries: [...entries], ...cleared, selected: ref, busy: true, error: '' }).run(LoadPool.make({ pool: ref }))
     },
     ClickedPool: ($, { pool }) => $.evolve({ ...cleared, selected: pool, busy: true, notice: '', error: '' }).run(LoadPool.make({ pool })),
     LoadedPool: ($, { offers, leases, rows, reciprocity, receipts }) =>
@@ -534,7 +536,13 @@ export const PoolsNoDeps = PoolsDef.make({
         // A failed read knows nothing about the pool: the alert says why, and nothing claims there is none.
         model.error === '' ? h.p.attr('id', 'pools-error') : PanelParts.error(h, { message: model.error, id: 'pools-error' }),
         model.notice === '' ? [] : h.p.attr('id', 'pools-notice').attr('role', 'status').class(panelClasses.notice).children(model.notice),
-        model.entries.length === 0 && model.error === '' ? emptyView(h) : [],
+        !model.received
+          ? model.error === ''
+            ? PanelParts.loading(h, { label: 'Reading pools', marker: 'data-pools-loading' })
+            : []
+          : model.entries.length === 0 && model.error === ''
+            ? emptyView(h)
+            : [],
         model.selected === '' ? [] : [offersSection(h, model), leasesSection(h, model), ledgerSection(h, model)],
       ),
 })

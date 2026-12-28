@@ -176,6 +176,7 @@ export type TeamInviteCode = typeof TeamInviteCode.Type
 export const teamInvite = defineOperation({
   id: 'team.invite',
   kind: 'mutation',
+  asksAs: 'invites someone to a team',
   exposure: ['admin'],
   description:
     'Mints a single-use invite code for a team the caller’s installation owns, or forwards the request to the owner when the caller is an admin of a team this installation joined. The code is shown once, stored hashed, and expires (7 days by default). Whoever joins with it becomes a member; a code that was used or expired joins nothing. Runs only when the user asked.',
@@ -195,6 +196,7 @@ const joinTarget = Schema.makeFilter((input: { readonly link?: string | undefine
 export const teamJoin = defineOperation({
   id: 'team.join',
   kind: 'mutation',
+  asksAs: 'joins a team',
   exposure: ['admin'],
   description:
     'Joins the team a link names (`notre team link <team>` prints it), or the team owned by the installation at `url` with an invite code: the request is signed by this installation, the owner adds the member and answers with the signed roster, which this installation verifies and stores. A team whose policy is `open` takes the link alone; an invite-only team answers with the command that mints a code. `person` names the person this installation acts for (default: the participant joining), so one person’s second machine reads as one person. Pass a link, or a url with a code, never both. Runs only when the user asked.',
@@ -280,6 +282,7 @@ export const teamRemove = defineOperation({
 export const teamPromote = defineOperation({
   id: 'team.promote',
   kind: 'mutation',
+  asksAs: 'makes a member of a team an admin',
   exposure: ['admin'],
   description:
     'Makes one member of a team this installation owns an admin, or forwards the request to the owner when the caller is an admin of a team this installation joined; the owner bumps the roster version and re-signs it. Only the installation that created the team changes roles. Runs only when the user asked.',
@@ -320,6 +323,7 @@ const repoChange = Schema.makeFilter((input: { readonly add?: string | undefined
 export const teamRepos = defineOperation({
   id: 'team.repos',
   kind: 'mutation',
+  asksAs: 'changes the repositories of a team',
   exposure: ['admin'],
   description:
     'Adds or removes one shared repository on a team this installation owns, bumps the roster version and re-signs it. `add` takes a project path (its remote is normalised) or a repository key; `remove` takes either too, and the last repository cannot be removed. Once a repository is shared, a clone of it can be set visible with `team.visibility`. Name exactly one of `add` or `remove`. Runs only when the user asked.',
@@ -335,6 +339,7 @@ export const teamRepos = defineOperation({
 export const teamPolicy = defineOperation({
   id: 'team.policy',
   kind: 'mutation',
+  asksAs: 'changes who may join a team',
   exposure: ['admin'],
   description:
     'Sets who may join a team this installation owns: `invite` (only a minted code), `request` (a signed request an admin answers) or `open` (anyone holding the link). `team.join` takes a link alone on an `open` team and a minted code on any other. Bumps the roster version and re-signs it. Runs only when the user asked.',
@@ -359,6 +364,7 @@ const visibilityTarget = Schema.makeFilter((input: { readonly project?: string |
 export const teamVisibility = defineOperation({
   id: 'team.visibility',
   kind: 'mutation',
+  asksAs: 'changes what a team sees',
   exposure: ['admin'],
   description:
     'Sets how much a team sees of one of this installation’s projects or threads: `private` (the default: hidden), `team` (teammates see it, read it and comment on it) or `steerable` (they may also prompt in it, gated by the host’s member roles; approving runs stays the owner’s). Grants are reconciled at once — a raise issues the capability, a downgrade or a private revokes it. Name exactly one of `project` or `thread`. Runs only when the user asked.',

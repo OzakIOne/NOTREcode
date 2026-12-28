@@ -90,6 +90,8 @@ describe('threads migrations', () => {
           '032-thread-purging',
           '033-thread-purges-origin',
           '034-thread-parents-kept',
+          '035-thread-temporary',
+          '036-quote-marks',
         ],
       )
     }).pipe(Effect.provide(database)),

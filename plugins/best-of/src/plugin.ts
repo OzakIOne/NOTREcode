@@ -1,6 +1,6 @@
 import { contribute, contributeEach } from '@notrecode/kernel/contribution'
 import { resolveIdPrefix } from '@notrecode/kernel/id-prefix'
-import { CurrentInvocation } from '@notrecode/kernel/invocation'
+import { Participants, CurrentInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -524,9 +524,11 @@ export const bestOfPlugin = (options: BestOfOptions = {}) =>
                 // Without `force`: a workspace still holding an unkept change is refused by the workspace plugin, and
                 // that refusal is the answer here too.
                 const outcome = yield* Effect.match(
-                  kernel.invokeEncoded(
-                    'workspaces.remove',
-                    input.force === true ? { thread: candidate.threadId, confirm: true, force: true } : { thread: candidate.threadId, confirm: true },
+                  Participants.asPartOf('best-of')(
+                    kernel.invokeEncoded(
+                      'workspaces.remove',
+                      input.force === true ? { thread: candidate.threadId, confirm: true, force: true } : { thread: candidate.threadId, confirm: true },
+                    ),
                   ),
                   { onFailure: error => ({ removed: false as const, error }), onSuccess: () => ({ removed: true as const, error: undefined }) },
                 )

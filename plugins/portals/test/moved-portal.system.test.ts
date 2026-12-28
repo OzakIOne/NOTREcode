@@ -156,7 +156,7 @@ const share = (kernel: KernelShape, thread: string, who: string) =>
   kernel.invoke(threadsShare, { thread, with: who, rights: ['read'] }).pipe(withInvocation(alice))
 
 const startApp = (kernel: KernelShape, name: string, command: string, cwd: string, port: number) =>
-  kernel.invoke(processesStart, { name, command, cwd, ports: { http: port } })
+  kernel.invoke(processesStart, { name, command, cwd, ports: { http: port } }).pipe(withInvocation(alice))
 
 /** Whether the app answers on its port: the signal a test waits on, never a fixed sleep. */
 const portAnswers = (port: number) =>
@@ -179,7 +179,7 @@ const startServing = (kernel: KernelShape, name: string, command: string, cwd: s
   })
 
 const statusOf = (kernel: KernelShape, name: string) =>
-  Effect.map(kernel.invoke(processesList, {}), records => records.find(record => record.name === name)?.status)
+  Effect.map(kernel.invoke(processesList, {}).pipe(withInvocation(alice)), records => records.find(record => record.name === name)?.status)
 
 /** What a viewer's next request reaches: the route the plugin answers for this portal, as the owner reads it. */
 const routeNow = (kernel: KernelShape, id: string) => kernel.invoke(portalsConnect, { id }).pipe(withInvocation(alice))
@@ -230,7 +230,10 @@ const scenario = (
             }),
           ])
           yield* kernel.invoke(orgsCreate, { id: 'acme', name: 'Acme' }).pipe(withInvocation(alice))
-          yield* Effect.ensuring(body({ kernel, home, command: app.command }), kernel.invoke(processesShutdown, { confirm: true }).pipe(Effect.ignore))
+          yield* Effect.ensuring(
+            body({ kernel, home, command: app.command }),
+            kernel.invoke(processesShutdown, { confirm: true }).pipe(withInvocation(alice), Effect.ignore),
+          )
         }).pipe(Effect.provide(SqlitePlatform.node({ filename })))
       }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeHttpClient.layerUndici, Socket.layerWebSocketConstructorGlobal))),
     60_000, // a real supervisor, two real child servers, two real listeners and real fetch calls on a loaded machine

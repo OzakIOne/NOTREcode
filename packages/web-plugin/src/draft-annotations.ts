@@ -20,6 +20,14 @@ export interface LocalDraft {
   readonly text: string
   /** The words the person wrote last, whatever the server holds. */
   readonly comment: string
+  readonly attachments?: ReadonlyArray<{
+    readonly _tag: 'AttachmentRef'
+    readonly uri: string
+    readonly mediaType: string
+    readonly name?: string
+    readonly size?: number
+    readonly imageRef?: string
+  }>
   readonly messageId: string
   readonly state: 'saving' | 'kept' | 'failed' | 'removing' | 'gone'
   /** Why it was not saved; `''` otherwise. */
@@ -32,7 +40,7 @@ export interface LocalDraft {
   readonly edited: boolean
 }
 
-export type NewLocalDraft = Pick<LocalDraft, 'key' | 'threadId' | 'text' | 'comment' | 'messageId'>
+export type NewLocalDraft = Pick<LocalDraft, 'key' | 'threadId' | 'text' | 'comment' | 'messageId' | 'attachments'>
 
 export interface DraftAnnotationsState {
   readonly local: ReadonlyArray<LocalDraft>

@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { Clock, Duration, Effect, Option, Ref, Schema } from 'effect'
 import { elsewhereActiveStates, ElsewhereListedRuns, type ElsewhereCacheRow, type ElsewhereProbe, type ElsewhereProbeJob } from './contracts.ts'
@@ -43,13 +44,13 @@ const placeId = (row: ElsewhereCacheRow) => `shared:${row.owner}:${row.resource}
  */
 const checkShare = Effect.fn('share check')(function* (row: ElsewhereCacheRow): Effect.fn.Return<ElsewhereProbe, never, Kernel> {
   const kernel = yield* Kernel
-  const answer = yield* kernel
-    .invokeEncoded('peers.call', {
+  const answer = yield* Participants.asPartOf('runs')(
+    kernel.invokeEncoded('peers.call', {
       resource: row.resource,
       operation: 'peers.thread.read',
       input: { thread: row.resource, operation: 'runs.list', input: activeRunsInput },
-    })
-    .pipe(Effect.result)
+    }),
+  ).pipe(Effect.result)
   if (answer._tag === 'Failure') {
     const failure = answer.failure
     if (failure._tag === 'OperationDenied') return { state: 'refused', hint: refusedHint }

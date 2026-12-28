@@ -1,9 +1,11 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
+import { Host } from '@notrecode/host'
 import { Clock, Config, Console, Effect, FileSystem, Option, Path, Runtime, Schema, Stdio, Stream } from 'effect'
 import { ChildProcess } from 'effect/process'
 import { treeGuards } from '@notrecode/project-checks/tree-guards'
 import { GateSteps } from '../land-queue/gate-steps.ts'
+import { ChildEnd } from '../land/child-end.ts'
 import { LintAll, type LintStep, type StepOutcome } from '../lint-all/main.ts'
 import { Preflight } from './main.ts'
 import { NearbyTests } from './nearby.ts'
@@ -24,7 +26,7 @@ import { RecordedLists } from './recorded-lists.ts'
  * `--base <rev>` names the revision the change is read against (default: where HEAD left origin/main); `--json <file>`
  * writes the verdict for the enqueue; `--concurrency <n>` bounds the steps running at once (default 3); `--only <a,b>`
  * runs just those steps, whatever changed. Exit: 0 green, 1 red, 2 not checked (nothing is red, but a rule test
- * ran out of time or the tree rules judged nothing; or git could not answer): never a pass.
+ * ran out of time or the tree rules judged nothing; or git could not answer): never a pass. A step that crashed is red.
  */
 
 /** Builds, dev servers, process tests and tests that boot the CLI or the built-in plugins among the tree guards: seconds each, and not source rules. They stay at the gate. */
@@ -212,8 +214,15 @@ const Verdict = Schema.Struct({
   steps: Schema.Array(Schema.Struct({ name: Schema.String, code: Schema.Int, millis: Schema.Int })),
 })
 
-/** The verdict of a finished run: every red, with the rule tests' failures by name. */
-const verdictOf = (input: { readonly outcomes: ReadonlyArray<StepOutcome>; readonly millis: number }): typeof Verdict.Type => {
+/** The steps of a verdict that crashed. Their reds say nothing about the change, so they are not main's either. */
+const crashedIn = (verdict: Pick<typeof Verdict.Type, 'steps'>) => verdict.steps.filter(step => ChildEnd.crashed(step.code)).map(step => step.name)
+
+/** The verdict of a finished run: every red, with the rule tests' failures by name. `host` is this machine's name, for a step that crashed on it. */
+const verdictOf = (input: {
+  readonly outcomes: ReadonlyArray<StepOutcome>
+  readonly millis: number
+  readonly host?: string | undefined
+}): typeof Verdict.Type => {
   const rules = input.outcomes.find(outcome => outcome.name === 'rules')
   const ran = rules === undefined ? { files: 0, tests: 0, failed: [], timedOut: [] } : testsRun(rules)
   // The line's own unit files, the web guards and the recorded lists: what each ran, by step.
@@ -225,8 +234,11 @@ const verdictOf = (input: { readonly outcomes: ReadonlyArray<StepOutcome>; reado
   const count = (of: 'files' | 'tests') => [...named.values()].reduce((sum, run) => sum + run[of], ran[of])
   const tree = input.outcomes.find(outcome => outcome.name === 'tree-rules')
   const judged = tree === undefined ? { reds: [], judged: true } : treeRulesOf(tree)
+  // A step that crashed judged nothing, so nothing it printed is read and nothing excuses it.
+  const crashed = new Map(input.outcomes.filter(outcome => ChildEnd.crashed(outcome.code)).map(outcome => [outcome.name, outcome.code]))
   const onlyLate = ran.timedOut.length > 0 && ran.failed.length === 0 && ran.tests > 0
   const outcomes = input.outcomes.map(outcome => {
+    if (crashed.has(outcome.name)) return outcome
     if (outcome.name === 'related' || (outcome.name === 'tree-rules' && !judged.judged)) return { ...outcome, code: 0 }
     if (named.get(outcome.name)?.tests === 0) return { ...outcome, code: outcome.code || 1 }
     if (outcome.name !== 'rules') return outcome
@@ -235,6 +247,8 @@ const verdictOf = (input: { readonly outcomes: ReadonlyArray<StepOutcome>; reado
   })
   const { failing, repaired, features } = Preflight.judge(outcomes)
   const reds = failing.flatMap(name => {
+    const ended = crashed.get(name)
+    if (ended !== undefined) return [`${name}: ${ChildEnd.crashText({ code: ended, host: input.host })}`]
     // By rule and file, without the message: it can hold a line number, which moves and would hide that main has the red too.
     if (name === 'tree-rules' && judged.reds.length > 0) return [...new Set(judged.reds.map(red => `tree-rules: ${red.rule} ${red.file}`))]
     if (name === 'features' && features.length > 0) return features.map(finding => `features: ${finding}`)
@@ -250,7 +264,10 @@ const verdictOf = (input: { readonly outcomes: ReadonlyArray<StepOutcome>; reado
     if (ran.failed.length > 0) return ran.failed.map(test => `rules: ${test}`)
     return [ran.tests === 0 ? 'rules: no test ran' : 'rules']
   })
-  const unchecked = [...ran.timedOut.map(test => `${test} (out of time)`), ...(judged.judged ? [] : ['tree-rules (it judged nothing)'])]
+  const unchecked = [
+    ...(crashed.has('rules') ? [] : ran.timedOut.map(test => `${test} (out of time)`)),
+    ...(judged.judged || crashed.has('tree-rules') ? [] : ['tree-rules (it judged nothing)']),
+  ]
   return {
     green: failing.length === 0 && unchecked.length === 0,
     reds,
@@ -311,6 +328,7 @@ export const QuickPreflight = {
   relatedLines,
   outputOf,
   stepOf,
+  crashedIn,
   ownReds,
   schema: Verdict,
 }
@@ -382,7 +400,7 @@ const program = Effect.gen(function* () {
   if (lists.length > 0) yield* Console.error(`recorded lists this change can make outdated: ${lists.join(' ')}`)
   const second = [...generatorsFor(first), ...listSteps(lists)]
   const outcomes = second.length === 0 ? first : [...first, ...(yield* LintAll.runAll({ steps: second, concurrency }))]
-  const verdict = verdictOf({ outcomes, millis: (yield* Clock.currentTimeMillis) - started })
+  const verdict = verdictOf({ outcomes, millis: (yield* Clock.currentTimeMillis) - started, host: yield* (yield* Host).hostname })
   for (const outcome of outcomes) {
     if (outcome.code === 0) continue
     yield* Console.error(`== ${outcome.name} (exit ${outcome.code})\n${Preflight.excerpt(outputOf(outcome))}`)

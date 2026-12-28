@@ -1,0 +1,165 @@
+---
+work: plan
+id: xrv1n37s
+workstream: rcjhw814
+short: Worklist
+audience: internal
+---
+
+# Worklist, 2026-12-07
+
+- [ ] **PARTIAL** Images reach Claude Code and Codex turns (B2) — queue C; no workspace — vision.look is the workaround today (`fef0e5fe28`); a native image part to Claude Code/Codex is still open ^n3khr430
+- [x] **LANDED** The composer keeps a thread's model after a server restart (P1) — `fad2b5f8` per-thread route, kept after a restart (recap 2026-12-11, model picker 2; ⚠ read from the title and the recap) ^p5b6ng1z
+- [x] **LANDED** Adopting a login enables agent-runtimes and explains the default subscription (P3) — `be6797feb5` ^r9tdw42k
+- [ ] **NOT STARTED** The thread list is stale until a reload ⚠ still not reproduced on `16360c30` (2026-12-13) — queue C; no plan row ^15rx9zzg
+- [x] **LANDED** An orphan `codex exec` survives a server kill — queue C — a keeper owns each CLI turn (`62b8c33816`) and no warm session survives its owner (`ccd4ef19dd`) ^j3h95z40
+- [ ] Check the layout of row 1 ^rw000001
+- [ ] Check the layout of row 2 ^rw000002
+- [ ] Check the layout of row 3 ^rw000003
+- [ ] Check the layout of row 4 ^rw000004
+- [ ] Check the layout of row 5 ^rw000005
+- [ ] Check the layout of row 6 ^rw000006
+- [ ] Check the layout of row 7 ^rw000007
+- [ ] Check the layout of row 8 ^rw000008
+- [ ] Check the layout of row 9 ^rw000009
+- [ ] Check the layout of row 10 ^rw000010
+- [ ] Check the layout of row 11 ^rw000011
+- [ ] Check the layout of row 12 ^rw000012
+- [ ] Check the layout of row 13 ^rw000013
+- [ ] Check the layout of row 14 ^rw000014
+- [ ] Check the layout of row 15 ^rw000015
+- [ ] Check the layout of row 16 ^rw000016
+- [ ] Check the layout of row 17 ^rw000017
+- [ ] Check the layout of row 18 ^rw000018
+- [ ] Check the layout of row 19 ^rw000019
+- [ ] Check the layout of row 20 ^rw000020
+- [ ] Check the layout of row 21 ^rw000021
+- [ ] Check the layout of row 22 ^rw000022
+- [ ] Check the layout of row 23 ^rw000023
+- [ ] Check the layout of row 24 ^rw000024
+- [ ] Check the layout of row 25 ^rw000025
+- [ ] Check the layout of row 26 ^rw000026
+- [ ] Check the layout of row 27 ^rw000027
+- [ ] Check the layout of row 28 ^rw000028
+- [ ] Check the layout of row 29 ^rw000029
+- [ ] Check the layout of row 30 ^rw000030
+- [ ] Check the layout of row 31 ^rw000031
+- [ ] Check the layout of row 32 ^rw000032
+- [ ] Check the layout of row 33 ^rw000033
+- [ ] Check the layout of row 34 ^rw000034
+- [ ] Check the layout of row 35 ^rw000035
+- [ ] Check the layout of row 36 ^rw000036
+- [ ] Check the layout of row 37 ^rw000037
+- [ ] Check the layout of row 38 ^rw000038
+- [ ] Check the layout of row 39 ^rw000039
+- [ ] Check the layout of row 40 ^rw000040
+- [ ] Check the layout of row 41 ^rw000041
+- [ ] Check the layout of row 42 ^rw000042
+- [ ] Check the layout of row 43 ^rw000043
+- [ ] Check the layout of row 44 ^rw000044
+- [ ] Check the layout of row 45 ^rw000045
+- [ ] Check the layout of row 46 ^rw000046
+- [ ] Check the layout of row 47 ^rw000047
+- [ ] Check the layout of row 48 ^rw000048
+- [ ] Check the layout of row 49 ^rw000049
+- [ ] Check the layout of row 50 ^rw000050
+- [ ] Check the layout of row 51 ^rw000051
+- [ ] Check the layout of row 52 ^rw000052
+- [ ] Check the layout of row 53 ^rw000053
+- [ ] Check the layout of row 54 ^rw000054
+- [ ] Check the layout of row 55 ^rw000055
+- [ ] Check the layout of row 56 ^rw000056
+- [ ] Check the layout of row 57 ^rw000057
+- [ ] Check the layout of row 58 ^rw000058
+- [ ] Check the layout of row 59 ^rw000059
+- [ ] Check the layout of row 60 ^rw000060
+- [ ] Check the layout of row 61 ^rw000061
+- [ ] Check the layout of row 62 ^rw000062
+- [ ] Check the layout of row 63 ^rw000063
+- [ ] Check the layout of row 64 ^rw000064
+- [ ] Check the layout of row 65 ^rw000065
+- [ ] Check the layout of row 66 ^rw000066
+- [ ] Check the layout of row 67 ^rw000067
+- [ ] Check the layout of row 68 ^rw000068
+- [ ] Check the layout of row 69 ^rw000069
+- [ ] Check the layout of row 70 ^rw000070
+- [ ] Check the layout of row 71 ^rw000071
+- [ ] Check the layout of row 72 ^rw000072
+- [ ] Check the layout of row 73 ^rw000073
+- [ ] Check the layout of row 74 ^rw000074
+- [ ] Check the layout of row 75 ^rw000075
+- [ ] Check the layout of row 76 ^rw000076
+- [ ] Check the layout of row 77 ^rw000077
+- [ ] Check the layout of row 78 ^rw000078
+- [ ] Check the layout of row 79 ^rw000079
+- [ ] Check the layout of row 80 ^rw000080
+- [ ] Check the layout of row 81 ^rw000081
+- [ ] Check the layout of row 82 ^rw000082
+- [ ] Check the layout of row 83 ^rw000083
+- [ ] Check the layout of row 84 ^rw000084
+- [ ] Check the layout of row 85 ^rw000085
+- [ ] Check the layout of row 86 ^rw000086
+- [ ] Check the layout of row 87 ^rw000087
+- [ ] Check the layout of row 88 ^rw000088
+- [ ] Check the layout of row 89 ^rw000089
+- [ ] Check the layout of row 90 ^rw000090
+- [ ] Check the layout of row 91 ^rw000091
+- [ ] Check the layout of row 92 ^rw000092
+- [ ] Check the layout of row 93 ^rw000093
+- [ ] Check the layout of row 94 ^rw000094
+- [ ] Check the layout of row 95 ^rw000095
+- [ ] Check the layout of row 96 ^rw000096
+- [ ] Check the layout of row 97 ^rw000097
+- [ ] Check the layout of row 98 ^rw000098
+- [ ] Check the layout of row 99 ^rw000099
+- [ ] Check the layout of row 100 ^rw000100
+- [ ] Check the layout of row 101 ^rw000101
+- [ ] Check the layout of row 102 ^rw000102
+- [ ] Check the layout of row 103 ^rw000103
+- [ ] Check the layout of row 104 ^rw000104
+- [ ] Check the layout of row 105 ^rw000105
+- [ ] Check the layout of row 106 ^rw000106
+- [ ] Check the layout of row 107 ^rw000107
+- [ ] Check the layout of row 108 ^rw000108
+- [ ] Check the layout of row 109 ^rw000109
+- [ ] Check the layout of row 110 ^rw000110
+- [ ] Check the layout of row 111 ^rw000111
+- [ ] Check the layout of row 112 ^rw000112
+- [ ] Check the layout of row 113 ^rw000113
+- [ ] Check the layout of row 114 ^rw000114
+- [ ] Check the layout of row 115 ^rw000115
+- [ ] Check the layout of row 116 ^rw000116
+- [ ] Check the layout of row 117 ^rw000117
+- [ ] Check the layout of row 118 ^rw000118
+- [ ] Check the layout of row 119 ^rw000119
+- [ ] Check the layout of row 120 ^rw000120
+- [ ] Check the layout of row 121 ^rw000121
+- [ ] Check the layout of row 122 ^rw000122
+- [ ] Check the layout of row 123 ^rw000123
+- [ ] Check the layout of row 124 ^rw000124
+- [ ] Check the layout of row 125 ^rw000125
+- [ ] Check the layout of row 126 ^rw000126
+- [ ] Check the layout of row 127 ^rw000127
+- [ ] Check the layout of row 128 ^rw000128
+- [ ] Check the layout of row 129 ^rw000129
+- [ ] Check the layout of row 130 ^rw000130
+- [ ] Check the layout of row 131 ^rw000131
+- [ ] Check the layout of row 132 ^rw000132
+- [ ] Check the layout of row 133 ^rw000133
+- [ ] Check the layout of row 134 ^rw000134
+- [ ] Check the layout of row 135 ^rw000135
+- [ ] Check the layout of row 136 ^rw000136
+- [ ] Check the layout of row 137 ^rw000137
+- [ ] Check the layout of row 138 ^rw000138
+- [ ] Check the layout of row 139 ^rw000139
+- [ ] Check the layout of row 140 ^rw000140
+- [ ] Check the layout of row 141 ^rw000141
+- [ ] Check the layout of row 142 ^rw000142
+- [ ] Check the layout of row 143 ^rw000143
+- [ ] Check the layout of row 144 ^rw000144
+- [ ] Check the layout of row 145 ^rw000145
+- [ ] Check the layout of row 146 ^rw000146
+- [ ] Check the layout of row 147 ^rw000147
+- [ ] Check the layout of row 148 ^rw000148
+- [ ] Check the layout of row 149 ^rw000149
+- [ ] Check the layout of row 150 ^rw000150

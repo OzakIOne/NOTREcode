@@ -258,7 +258,8 @@ export const ImageGallery = GalleryDef.make({
     // The stored zoom is drawn only on the picture it was made on: any other one opens fitted.
     const zoom = ImageZoom.of(model.zoom, current?.uri ?? '')
     return Dialog(h, {
-      props: { open: current !== undefined, id: 'image-gallery' },
+      // Opened from a picture inside another window, it dims that window too: a nested dialog draws no backdrop of its own.
+      props: { open: current !== undefined, id: 'image-gallery', forceRenderBackdrop: true },
       // Escape with the menu open closes the menu, not the gallery under it.
       onEmit: {
         RequestedOpen: () => undefined,

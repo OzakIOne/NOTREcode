@@ -1,3 +1,4 @@
+import { makePageChannel } from './shell-channel.ts'
 import { Effect, Queue, Schema, Stream } from 'effect'
 
 /** The fields of a reader's own mark a press sets (`threads.mark`); an absent one keeps what the row shows. */
@@ -121,6 +122,9 @@ const settled = <Row extends { readonly id: string; readonly title: string; read
  * per keyed read) does not reach. A guess lives here only while its write is in flight.
  */
 export class ThreadGuesses {
+  /** The shell's last page, including optimistic renames. A composer can use it without a second watch. */
+  static readonly recent = makePageChannel<ReadonlyArray<{ readonly id: string; readonly title: string; readonly updatedAt: number }>>([], Object.is)
+
   static readonly changes = changes
   static readonly during = during
   static readonly pendingAfter = pendingAfter

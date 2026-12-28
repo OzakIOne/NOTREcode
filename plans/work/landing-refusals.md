@@ -149,3 +149,121 @@ delete the hold), and the rate over a week. After both, this file goes: its livi
       change. The retry in `write` (`tooling/land/jj.ts`) then fails with "Change ID is divergent" although the lock is gone:
       loud, but a person has to abandon a copy. Not checked: whether a landing meets it, since the land workspace may have no git
       folder of its own; and whether jj knows the fault. ^jjhdlk48
+
+## Generated files on main, 27 December 2026
+
+| Ask | Status | Recommendation |
+| --- | --- | --- |
+| 16hy5ctm · Should we keep generated files versioned? | RESEARCH COMPLETE · first change proposed | Keep the files that a checkout needs. Have landing regenerate deterministic tables from merged source. Start with the marketplace catalog. |
+
+**Why the revisions keep appearing.** Of 5,787 revisions reachable from main in the window, 142 touched only the 86 paths below, including 100 that changed exactly one path. Restricting the count to files owned by the regen registry gives 112 output-only revisions. The lander itself adds commits. Its exact stale-repair title occurs 135 times (also covers formatting and map fixes), and its stacked-regeneration title occurs 11 times. These counts overlap. A changed file doesn't prove an author resolved a conflict.
+
+**First step.** Let a contributor change feature declarations or catalog pages without committing marketplace JSON. On the staged tree, regenerate just the catalog before its readers run and include it in the same landing revision. Verify the resulting bytes with the existing check. If the branch already carries it, allow that exact registered path in trusted stack repair. Leave unrelated JSON alone. The field to review is the source description, with a generated catalog diff available at landing. The local marketplace can show the previous catalog until refreshed.
+
+This file alone accounts for 25 single-file revisions, the largest count, and appears in three of the eleven stack repairs, tied with the research index. Even those three are a proxy because the repair can refresh unrelated outputs. The CLI and SDK operation tables together touched 508 revisions, 235 together and 62 with only inventory paths. Tackle them second because they affect execution and types. **No code change yet.** Folding a repair into a landed revision changes history and evidence attribution. Broadening automatic repair also changes which conflicts park a stack. Both require a workflow decision. The first regression should stage two clean source edits with conflicting catalog bytes, require one current catalog and no extra revision, and still park unrelated JSON.
+
+**What already happens.** The [generator registry](../../tooling/regen/generated.ts) maps each writer name below to its command. The [landing script](../../tooling/land-queue/land-git.sh#L1467) repairs stale output and [commits stacked regeneration](../../tooling/land-queue/land-git.sh#L1635). Earlier, [workspace repair](../../plugins/workspace/src/conflict-repair.ts#L209) admits only generated TypeScript by suffix before verifying generator ownership. That excludes the SDK path and marketplace JSON. A conflict rule alone cannot regenerate a file. The [scene index](../../verification/src/features/check.ts#L439) has a print command but no registry entry.
+
+**What each choice costs**
+
+- **Land** means keep tracked and rebuild from source at landing. A fresh checkout with dependencies installed can run Node without a preliminary build. Generated imports still participate in typechecking. A changed TypeScript repair can force [another check](../../tooling/land-queue/land-git.sh#L1453). Review source plus the resulting public API or routing diff before publishing.
+- **Keep** means retain explicit review of lock changes, external imports, recorded test boots, evidence and thresholds. Those involve resolution, outside data, measurements or permissions. Recreating them blindly can bless a regression. The feature map mixes generated columns and human notes. Preserve the notes. The scene index stays reviewed until a registered writer and clean-checkout test exist.
+- **Install or build only** suits the already ignored reference pages (.gitignore lines 17–20). None of the tracked tables earns this change yet. An install hook misses later source edits and can be skipped. Build-only generation would leave static CLI, runtime, web and TUI imports unresolved. The [SDK generator](../../packages/sdk/src/generate.ts#L3) imports its own output. The [command boot guard](../../apps/cli/src/exposed/command-boot.ts#L24) trusts the narrow snapshot only in a bundle, but source commands still import the table. Generate before bundling or risk shipping obsolete commands. Missing test records widen boots, while a missing imported index breaks them. Moving files off disk until build adds a prerequisite and gives no demonstrated typecheck saving.
+
+<details>
+<summary>Per-file inventory, largest revision counts first</summary>
+
+Main e4ba541b6e96, Dec 14 through the Dec 27 tip (Paris calendar days, last day partial). Read each reachable commit once by committer date using jj log and diff.files(). Paths are exact, without rename following. Bytes are checkout sizes at that tip. Touch counts revisions changing that path, Solo counts only that path, Set counts changes confined to the table including Solo, Stack counts the exact stacked-regeneration title. Readers are representative. Writer names outside the registry refer to the owning script or test. The scope includes reviewed baselines alongside generated outputs.
+
+| Path | Bytes | Touch | Solo | Set | Stack | Writer | Reader | Policy |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
+| apps/cli/src/exposed/builtin-operations.gen.ts | 1386784 | 403 | 12 | 44 | 2 | cli-exposed | apps/cli/src/exposed/manifest-file.ts:141 | Land |
+| packages/sdk/src/generated/operations.ts | 382003 | 340 | 14 | 45 | 1 | packages/sdk | packages/sdk/src/registry.ts:1 + build-types.ts:21 | Land |
+| pnpm-lock.yaml | 860840 | 268 | 4 | 4 | 0 | pnpm-lock | install/CI | Keep |
+| plugins/plugin-manager/src/marketplace.gen.json | 584376 | 237 | 25 | 38 | 3 | marketplace | plugins/plugin-manager/src/marketplace.ts:29 | Land |
+| packages/runtime/src/test-boot-index.gen.json | 147287 | 106 | 3 | 11 | 0 | test-boot-index | packages/runtime/src/test-boot.ts:3 | Land |
+| packs/notrecode-skills/skills/verify-notrecode/references/feature-map.md | 312793 | 105 | 15 | 17 | 0 | map | verification | Keep |
+| apps/cli/test/exposure-audiences.snapshot.json | 21922 | 97 | 4 | 5 | 0 | reviewed permission baseline | exposure-audiences.test.ts:3 | Keep |
+| apps/cli/src/exposed/builtin-boot-sets.gen.ts | 46542 | 63 | 1 | 6 | 0 | cli-exposed | apps/cli/src/exposed/manifest-file.ts:147 | Land |
+| research/README.md | 25259 | 63 | 9 | 15 | 3 | research-index | research navigation | Land |
+| apps/web/src/web/plugin-islands.gen.ts | 19941 | 52 | 1 | 1 | 0 | plugin-islands | apps/web/src/web/view-tables.ts:35 | Land |
+| packages/ui-scenes/index.json | 2530426 | 35 | 0 | 0 | 0 | ui-scenes/src/main.ts --print | verification/src/features/check.ts:439 | Keep |
+| apps/cli/src/contributed-syntax.gen.ts | 73807 | 28 | 1 | 1 | 0 | plugin-surfaces | apps/cli/src/contributed.ts:199 | Land |
+| apps/cli/src/exposed/builtin-placements.gen.ts | 23258 | 22 | 0 | 0 | 0 | cli-exposed | apps/cli/src/exposed/plugin-state.ts:158 | Land |
+| apps/cli/src/contributed.gen.ts | 54980 | 18 | 1 | 2 | 2 | plugin-surfaces | apps/cli/src/contributed-index.ts:2 | Land |
+| verification/features/generated.json | 95529 | 17 | 0 | 0 | 0 | proofs:generate | features check | Keep |
+| apps/tui/src/app/screens.gen.ts | 15523 | 16 | 0 | 0 | 0 | plugin-surfaces | apps/tui/src/app/slash.ts:7 | Land |
+| apps/cli/src/contributed-loaders.gen.ts | 14091 | 12 | 0 | 0 | 0 | plugin-surfaces | apps/cli/build.ts:25 | Land |
+| apps/cli/src/contributed-help.gen.ts | 13772 | 11 | 0 | 0 | 0 | plugin-surfaces | apps/cli/src/commands/guide.ts:4 | Land |
+| apps/cli/src/command-aliases.gen.ts | 6938 | 10 | 3 | 4 | 1 | cli-alias-levels | apps/cli/src/command-aliases.ts:3 | Land |
+| apps/cli/src/contract-loaders.gen.ts | 10284 | 9 | 0 | 0 | 0 | plugin-contracts | apps/cli/src/contracts.ts:14 | Land |
+| COMPARISON.md | 125528 | 8 | 0 | 0 | 0 | watchtower.report | comparison readers | Keep |
+| packages/runtime/src/plugin-loaders.gen.ts | 1879 | 7 | 0 | 0 | 0 | distribution-loaders | packages/runtime/src/plugin-loader.ts:1 | Land |
+| tooling/knip/caps.json | 384 | 6 | 0 | 0 | 0 | knip/gate.ts | test/review | Keep |
+| packages/conformance/artifacts/builtins.md | 27717 | 5 | 0 | 0 | 0 | builtins.system.test.ts | test/review | Keep |
+| packages/conformance/test/builtins-baseline.json | 3 | 5 | 0 | 0 | 0 | builtins.system.test.ts | test/review | Keep |
+| plugins/side-chat/test/boot.gen.json | 994 | 5 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| apps/cli/src/contributed-entries.gen.ts | 840 | 4 | 0 | 0 | 0 | plugin-surfaces | apps/cli/src/main.ts:14 | Land |
+| apps/cli/src/replaces.gen.ts | 1935 | 4 | 0 | 0 | 0 | plugin-surfaces | apps/cli/src/replaced-operations.ts:1 | Land |
+| plugins/leftovers/test/boot.gen.json | 582 | 4 | 2 | 2 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| apps/web/src/web/page-routes.gen.ts | 467 | 3 | 0 | 0 | 0 | plugin-islands | apps/web/src/web/entry.ts:15 | Land |
+| plugins/agent-presets/test/boot.gen.json | 1408 | 3 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/cli-headless/test/boot.gen.json | 1794 | 3 | 1 | 1 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/fleet/test/boot.gen.json | 317 | 3 | 0 | 2 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/notification-routing/test/boot.gen.json | 418 | 3 | 1 | 2 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/web-auth/test/boot.gen.json | 798 | 3 | 1 | 1 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/workstream/test/boot.gen.json | 410 | 3 | 1 | 1 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| verification/features/caps.json | 1262 | 3 | 0 | 0 | 0 | features/check.ts | test/review | Keep |
+| apps/web/src/web/plugin-web-api.gen.ts | 3484 | 2 | 0 | 0 | 0 | plugin-islands | apps/web/src/web/shell/lend-modules.ts:2 | Land |
+| apps/web/src/web/web-clients.gen.ts | 345 | 2 | 0 | 0 | 0 | plugin-islands | apps/web/src/web/kernel-client.ts:12 | Land |
+| packages/runtime/src/http-mounts.gen.ts | 1286 | 2 | 0 | 0 | 0 | plugin-surfaces | packages/runtime/src/server.ts:20 | Land |
+| plugins/goals/test/boot.gen.json | 7048 | 2 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/handoff/test/boot.gen.json | 992 | 2 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/project-checks/test/boot.gen.json | 2256 | 2 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/starters/test/boot.gen.json | 83 | 2 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/storage-libsql/test/boot.gen.json | 141 | 2 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/thread-notify/test/boot.gen.json | 3563 | 2 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/tui-mcp/test/boot.gen.json | 317 | 2 | 1 | 2 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/workspace/test/boot.gen.json | 397 | 2 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| tooling/test-boot/whole-set.json | 2203 | 2 | 0 | 0 | 0 | test:boot + review | test/review | Keep |
+| .circleci/github-actions-ci.yml | 50000 | 1 | 0 | 0 | 0 | ci-circleci | CircleCI | Land |
+| apps/web/src/web/asked-operations.gen.ts | 221 | 1 | 0 | 0 | 0 | plugin-islands | apps/web/src/web/shell/shell-update.ts:60 | Land |
+| apps/web/src/web/lent-members.gen.ts | 3323 | 1 | 0 | 0 | 0 | plugin-islands | web/plugin-web-api.gen.ts:4 | Land |
+| apps/web/src/web/side-threads.gen.ts | 191 | 1 | 0 | 0 | 0 | plugin-islands | apps/web/src/web/shell/side-threads.ts:2 | Land |
+| packages/cli-plugin/test/boot.gen.json | 75 | 1 | 0 | 1 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/activity/test/boot.gen.json | 94 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/advisor/test/boot.gen.json | 48 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/agent-mail/test/boot.gen.json | 1922 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/agent-toolkit/test/boot.gen.json | 838 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/agents/test/boot.gen.json | 1942 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/annotations/test/boot.gen.json | 1405 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/best-of/test/boot.gen.json | 1375 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/browser-use/test/boot.gen.json | 275 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/budgets/test/boot.gen.json | 3960 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/checkpoints/test/boot.gen.json | 1212 | 1 | 0 | 1 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/comments/test/boot.gen.json | 977 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/doctor/test/boot.gen.json | 412 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/fabric/test/boot.gen.json | 159 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/invites/test/boot.gen.json | 95 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/models/src/catalog-snapshot.ts | 42903 | 1 | 0 | 0 | 0 | models:snapshot | model catalog | Keep |
+| plugins/portals/test/boot.gen.json | 1006 | 1 | 0 | 1 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/pr-steward/test/boot.gen.json | 753 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/replay/test/boot.gen.json | 1690 | 1 | 0 | 1 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/secret-stores/test/boot.gen.json | 401 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/skills/test/boot.gen.json | 593 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/task-collab/test/boot.gen.json | 883 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/tracing/test/boot.gen.json | 223 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/usage/test/boot.gen.json | 108 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| plugins/workflows/test/boot.gen.json | 1235 | 1 | 0 | 0 | 0 | test:boot | runtime/src/test-boot.ts:31 | Keep |
+| poc/interop/contracts.manifest.json | 7007 | 1 | 0 | 0 | 0 | interop/src/write-manifest.ts | interop checks | Keep |
+| tooling/nix/flake.lock | 593 | 1 | 0 | 0 | 0 | nix flake lock | Nix setup | Keep |
+| apps/web/src/web/theme-decorations.gen.ts | 546 | 0 | 0 | 0 | 0 | plugin-islands | apps/web/src/web/shell/page-registry.ts:118 | Land |
+| plugins/themes/src/catalog.gen.ts | 30275 | 0 | 0 | 0 | 0 | themes/scripts/port-dshfiles.ts | plugins/themes/src/plugin.ts:4 | Keep |
+| plugins/ui-kit/src/kit-sources.gen.ts | 186 | 0 | 0 | 0 | 0 | plugin-islands | plugins/ui-kit/src/catalog.ts:4 | Land |
+| poc/forge-bench/results/baseline.json | 29269 | 0 | 0 | 0 | 0 | forge-bench | test/review | Keep |
+| poc/forge-bench/results/spec-baseline.json | 1035 | 0 | 0 | 0 | 0 | forge-bench | test/review | Keep |
+| verification/features/surfaces-cap.json | 23 | 0 | 0 | 0 | 0 | features/check.ts (baseline) | test/review | Keep |
+
+</details>
+
+The separate evidence inventory in the audit workspace covers 6,544 paths including the table, generated proof directories, captures, transcripts and mixed budget files. Keep those additional paths as evidence. Their test or recording process supplies the expected result for human review. The inventory uses family labels where a specific recorder could not be established. The audit counted 224 revisions confined to this broader set. Raw paths, history, writer map, imports and inventory.csv are under .tmp/generated/2026-12-27/ in the audit workspace.

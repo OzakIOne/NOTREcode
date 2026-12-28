@@ -275,6 +275,7 @@ export const spacesGet = defineOperation({
 export const spacesRemove = defineOperation({
   id: 'spaces.remove',
   kind: 'mutation',
+  asksAs: 'deletes a space for good',
   exposure: ['admin'],
   description:
     'Delete a space, every page under it and their bodies. Runs only when the user asked. Irreversible: `confirm: true` is required. A failed read aborts the whole removal instead of deleting part of it.',
@@ -382,6 +383,7 @@ export const spacesPageRestore = defineOperation({
 export const spacesPageRemove = defineOperation({
   id: 'spaces.page.remove',
   kind: 'mutation',
+  asksAs: 'deletes a page for good',
   exposure: ['admin'],
   description:
     'Delete a page, every page under it and their bodies. Runs only when the user asked. Irreversible: `confirm: true` is required. A failed read aborts the whole removal instead of deleting part of it.',

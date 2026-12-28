@@ -45,6 +45,7 @@ export const TimelineFacts = Schema.Struct({
   /** The reader went back to the newest message, which the window does not hold: it is on its way. */
   newestAsked: Schema.Boolean,
   /** Tool rows the reader opened. */
+  tintOwnMessages: Schema.optionalKey(Schema.Boolean),
   expanded: Schema.Array(Schema.String),
   /**
    * Image thumbnails by uri: sent attachments (`artifact:`) and the images a message names once read (a workspace path);

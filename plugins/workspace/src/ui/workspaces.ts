@@ -16,13 +16,16 @@ import { Menu, type MenuParts } from '@notrecode/web-plugin/menu'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { PanelUrl } from '@notrecode/web-plugin/url-state'
+import { stackReadable, stackText } from '@notrecode/web-plugin/stack-card'
 import { switchControl } from '@notrecode/web-plugin/switch'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import {
   LandAllOutcome,
   LandingProject,
   type LandingRow,
+  type LandingSpare,
   LandingState,
+  type SpareHeld,
   workspacesDiff,
   workspacesAutoLand,
   workspacesLandAll,
@@ -54,6 +57,8 @@ export const WorkspacesMessage = UiSchema.TaggedEnum({
   ReadUrl: { state: Schema.String, folded: Schema.Array(Schema.String) },
   PickedFilter: { state: Schema.String },
   ToggledProject: { project: Schema.String },
+  /** A project's short spare reason was pressed: its whole sentence replaces it, until a second press. */
+  ToggledSpareWhy: { project: Schema.String },
   ClickedRefresh: {},
   ClickedLand: { thread: Schema.String, base: Schema.String, pending: Schema.NullOr(Schema.Int) },
   ClickedLandAll: { project: Schema.String },
@@ -291,6 +296,18 @@ export class Remove extends Command.Service<Remove>()('workspaces-island/Remove'
 /** The state glyph's dot: ink for ready, the one colour for what needs the person or is blocked, hollow for the rest. */
 const dotBase = { display: 'inline-block', flex: 'none', width: '8px', height: '8px', borderRadius: 'round', boxSizing: 'border-box' } as const
 
+/**
+ * A finger's 44 px around a control too small for it (owner, 27 Dec): an overlay that grows out of the control's own box
+ * by as much as it lacks, so the header keeps the height its words need and a press still lands where a finger aims.
+ */
+const fingerArea = { content: '""', position: 'absolute', inset: 'min(0px, calc((100% - 44px) / 2))' } as const
+
+/**
+ * The overlay on both things that make a phone a phone: a coarse pointer with no hover, and a narrow window (a wide phone in
+ * landscape has the first alone, a narrow desktop window the second).
+ */
+const fingerReach = { touch: { '&::after': fingerArea }, phone: { '&::after': fingerArea } } as const
+
 const styles = {
   /** The filters, then one section per project, 20 px apart as the page's groups are. */
   board: css.class({ display: 'flex', flexDirection: 'column', gap: 2.5, minWidth: 0 }),
@@ -298,27 +315,41 @@ const styles = {
   refresh: css.class({ marginInlineStart: 'auto' }),
   /** One project: its header row, then its table of workspaces. */
   project: css.class({ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }),
-  projectHead: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0, flexWrap: 'wrap' }),
-  projectActions: css.class({ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', minWidth: 0 }),
-  /** The disclosure: chevron, project name, its counts. The whole line is the target (Linear's group header). */
-  toggle: css.class({
-    display: 'inline-flex',
+  /** The header's lines: the name's line, the counts, then the project's controls; a phone stacks them 2 px apart. */
+  projectHead: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flexWrap: 'wrap', phone: { gap: 0.5 } }),
+  /** The project's own controls: pushed to the line's end, and under everything on a phone. */
+  projectActions: css.class({
+    display: 'flex',
     alignItems: 'center',
-    gap: 1,
+    gap: 1.5,
+    flexWrap: 'wrap',
     minWidth: 0,
-    minHeight: '32px',
-    marginInlineStart: '-6px',
-    paddingInline: 0.75,
+    marginInlineStart: 'auto',
+    phone: { marginInlineStart: 0 },
+  }),
+  /** The disclosure's line: the chevron and the project's name on one centre line, the name's own line on a phone. */
+  projectLine: css.class({ display: 'inline-flex', alignItems: 'center', gap: 1, minWidth: 0, flex: '0 1 auto', phone: { flexBasis: '100%' } }),
+  /** The disclosure's chevron: the one control that folds a project. */
+  toggle: css.class({
+    position: 'relative',
+    display: 'inline-flex',
+    flex: 'none',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '24px',
+    height: '24px',
+    margin: 0,
+    marginInlineStart: '-4px',
+    padding: 0,
     border: 0,
-    borderRadius: 'md',
+    borderRadius: 'sm',
     backgroundColor: 'transparent',
-    color: 'fg',
+    color: 'fg-subtle',
     font: 'inherit',
-    textAlign: 'left',
     cursor: 'pointer',
-    _hover: { backgroundColor: 'bg-hover' },
+    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    phone: { minHeight: '44px', flex: '1 1 auto' },
+    ...fingerReach,
   }),
   chevron: css.class({
     color: 'fg-subtle',
@@ -327,17 +358,48 @@ const styles = {
     transitionTimingFunction: 'out',
     '[aria-expanded="false"] > &': { transform: 'rotate(-90deg)' },
   }),
+  /** A cut name reads whole in place: a pointer's rest shows it, a finger's press unfolds it (the stack's row text). */
   projectName: css.class({
+    position: 'relative',
     margin: 0,
+    minWidth: 0,
     fontSize: 'md',
     fontWeight: 'semibold',
     color: 'fg',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
+    ...fingerReach,
   }),
-  counts: css.class({ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.25, minWidth: 0, color: 'fg-muted', fontSize: 'sm' }),
+  /** On a phone the counts sit below the project's name, so neither takes width from the other. */
+  counts: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 1.25,
+    minWidth: 0,
+    color: 'fg-muted',
+    fontSize: 'sm',
+    phone: { flexBasis: '100%', rowGap: 0.5 },
+  }),
   count: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
+  /**
+   * The spare workspaces' line: two words while all is as it should be, and the whole sentence once pressed. Unlike a
+   * count it holds a reason, so it wraps.
+   */
+  spare: css.class({
+    position: 'relative',
+    minWidth: 0,
+    margin: 0,
+    padding: 0,
+    border: 0,
+    backgroundColor: 'transparent',
+    color: 'inherit',
+    font: 'inherit',
+    textAlign: 'start',
+    overflowWrap: 'anywhere',
+    cursor: 'pointer',
+    _hover: { color: 'fg' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px', borderRadius: 'xs' },
+    ...fingerReach,
+  }),
   dot: css.class(dotBase, {
     backgroundColor: 'fg',
     '&[data-state="needs-you"]': { backgroundColor: 'warning' },
@@ -443,6 +505,8 @@ const WorkspacesModel = Schema.Struct({
   pending: Schema.NullOr(PendingWrite),
   /** The row whose `⋯` menu is open, `''` for none: one menu at a time. */
   menu: Schema.String,
+  /** The project whose whole spare reason is shown instead of its two words, `''` for none. */
+  why: Schema.String,
   notice: Schema.String,
   error: Schema.String,
   /** The first read has not answered yet. */
@@ -511,10 +575,21 @@ const baseName = (base: string): string => {
 
 const dot = WorkspacesDef.fragment((h, state: LandingState) => h.span.attr('aria-hidden', 'true').attr('data-state', state).class(styles.dot))
 
-/** A project's counts in its header: the states it holds, a zero never drawn (DSH's `drawnCount`). */
-const countsView = WorkspacesDef.fragment((h, project: LandingProject) =>
-  h.span
+/** Why a project keeps fewer spare workspaces than it asks for, in two words the page can afford. */
+const spareWords = { disk: 'low disk', landing: 'landing check running', setup: 'setup failed' } satisfies Record<SpareHeld['reason'], string>
+
+/** A project's spare workspaces, said short: how many of how many, then why not more; null when nothing holds it back. */
+const spareText = (spare: LandingSpare | null): string | null =>
+  spare === null || spare.held === null ? null : `${spare.ready} of ${spare.size} spare · ${spareWords[spare.held.reason]}`
+
+/** A project's counts in its header: the states it holds, a zero never drawn (DSH's `drawnCount`), then its spares. */
+const countsView = WorkspacesDef.fragment((h, model: WorkspacesModel, project: LandingProject) => {
+  const spare = spareText(project.spare)
+  const held = project.spare?.held ?? null
+  const open = model.why === project.project
+  return h.span
     .attr('data-project-counts', project.project)
+    .attr('data-tip', project.project)
     .class(styles.counts)
     .children(
       ...filterOrder.flatMap(filter => {
@@ -523,8 +598,24 @@ const countsView = WorkspacesDef.fragment((h, project: LandingProject) =>
         if (count === 0 || !isState(state)) return []
         return [h.span.key(state).attr('data-count', state).class(styles.count).children(dot(h, state), `${count} ${filter.label.toLowerCase()}`)]
       }),
-    ),
-)
+      // A project that keeps what it asked for says nothing: the setting's own row is where the number belongs.
+      ...(spare === null || held === null
+        ? []
+        : [
+            h.button
+              .key('spare')
+              .attr('type', 'button')
+              .attr('data-spare', '')
+              .attr('data-spare-open', open ? '' : undefined)
+              .attr('aria-expanded', String(open))
+              .attr('data-tip', open ? undefined : held.text)
+              .attr('aria-label', open ? spare : `${spare}. ${held.text}`)
+              .class(styles.spare)
+              .on('click', () => WorkspacesMessage.ToggledSpareWhy({ project: project.project }))
+              .children(open ? held.text : spare),
+          ]),
+    )
+})
 
 const rowActions = [
   { value: 'open-thread', label: 'Open thread' },
@@ -691,18 +782,19 @@ const projectView = WorkspacesDef.fragment((h, model: WorkspacesModel, project: 
     .class(styles.project)
     .children(
       h.div.class(styles.projectHead).children(
-        h.button
-          .attr('type', 'button')
-          .attr('data-action', 'toggle-project')
-          .attr('aria-expanded', open ? 'true' : 'false')
-          .attr('data-tip', project.project)
-          .class(styles.toggle)
-          .on('click', () => WorkspacesMessage.ToggledProject({ project: project.project }))
-          .children(
-            h.span.attr('aria-hidden', 'true').class(classes(iconMasks.chevronDown, styles.chevron)),
-            h.h2.class(styles.projectName).children(project.name),
-            countsView(h, project),
-          ),
+        h.div.class(styles.projectLine).children(
+          h.button
+            .attr('type', 'button')
+            .attr('data-action', 'toggle-project')
+            .attr('aria-expanded', open ? 'true' : 'false')
+            .attr('aria-label', `${open ? 'Fold' : 'Unfold'} ${project.name}`)
+            .class(styles.toggle)
+            .on('click', () => WorkspacesMessage.ToggledProject({ project: project.project }))
+            .children(h.span.attr('aria-hidden', 'true').class(classes(iconMasks.chevronDown, styles.chevron))),
+          // A name too long for the line reads whole in place: its tip on a pointer's rest, a press on a phone.
+          h.h2.class(classes(styles.projectName, stackText)).attrs(stackReadable(project.name)).children(project.name),
+        ),
+        countsView(h, model, project),
         h.div.class(styles.projectActions).children(
           switchControl(h, {
             id: `workspaces-auto-${project.name}`,
@@ -814,6 +906,7 @@ export const WorkspacesNoDeps = WorkspacesDef.make({
       truncated: false,
       pending: null,
       menu: '',
+      why: '',
       notice: '',
       error: '',
       reading: true,
@@ -830,6 +923,7 @@ export const WorkspacesNoDeps = WorkspacesDef.make({
       const folded = $.model.folded.includes(project) ? $.model.folded.filter(each => each !== project) : [...$.model.folded, project]
       return $.evolve({ folded }).run(workspacesUrl.save({ folded }))
     },
+    ToggledSpareWhy: ($, { project }) => $.evolve({ why: $.model.why === project ? '' : project }),
     ClickedRefresh: $ => $.evolve({ error: '' }).run(LoadBoard.make()),
     ClickedLand: ($, { thread, base, pending }) =>
       $.evolve({ pending: { action: 'land', target: thread }, menu: '', notice: '' }).run(confirmLand(findRow($.model, thread), base, pending)),

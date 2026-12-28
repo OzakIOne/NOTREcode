@@ -12,6 +12,7 @@ import {
   type ThreadSearchHit,
   ThreadsStorageFailure,
   type ThreadsEvent,
+  messagesFind,
   messagesList,
   messagesSend,
   messagesWatch,
@@ -929,6 +930,7 @@ export const makeFederationPlugin = (options: FederationOptions = {}) =>
           band: 'default',
           map: output =>
             Effect.gen(function* () {
+              if (output.temporary === true) return output
               const record: HostRecord = {
                 resource: ResourceIds.of({ owner: self.did, thread: output.id }),
                 installation: self.did,
@@ -1442,6 +1444,7 @@ export const makeFederationPlugin = (options: FederationOptions = {}) =>
 
         contribute(messagesSend).admit({ name: 'capability', guard: capabilityGuard('messages.send') }),
         contribute(messagesList).admit({ name: 'capability', guard: capabilityGuard('messages.list') }),
+        contribute(messagesFind).admit({ name: 'capability', guard: capabilityGuard('messages.list') }),
         contribute(messagesWatch).admit({ name: 'capability', guard: capabilityGuard('messages.watch') }),
 
         contribute(messagesSend).impl({
@@ -1507,6 +1510,30 @@ export const makeFederationPlugin = (options: FederationOptions = {}) =>
               }
               const invocation = yield* CurrentInvocation
               return yield* RemoteThreads.list(deps, { input, participant: invocation.participant, correlationId: invocation.correlationId })
+            }),
+        }),
+
+        contribute(messagesFind).impl({
+          name: 'route',
+          strength: 'normal',
+          run: (input, previous) =>
+            Effect.gen(function* () {
+              const parsed = ResourceIds.parse(input.thread)
+              const route = yield* routeOf(input.thread)
+              if (route === 'peer-only' && (yield* peerRoute(input.thread)) === 'refused') {
+                return yield* new ThreadNotFound({
+                  thread: input.thread,
+                  hint: 'the thread moved; retry so the peer follows the owner-signed redirect itself',
+                })
+              }
+              if (route !== 'remote') {
+                return yield* Option.match(previous, {
+                  onNone: () => Effect.fail(requiresThreads()),
+                  onSome: next => next(parsed === undefined ? input : { ...input, thread: localThread(input.thread) }),
+                })
+              }
+              const invocation = yield* CurrentInvocation
+              return yield* RemoteThreads.find(deps, { input, participant: invocation.participant, correlationId: invocation.correlationId })
             }),
         }),
 

@@ -35,6 +35,7 @@ const growthAllowed = new Map<string, { readonly units: ReadonlyArray<Unit>; rea
   ],
   ['agentPresets.reach', { units: answerGrows, why: 'counts the threads a preset reaches, once, when a person or an agent asks to change it' }],
   ['delegation.childCounts', { units: answerGrows, why: 'two ids for each child of the threads on a page, to leave out those the caller may not read' }],
+  ['threads.facts', { units: ['characters'], why: "its number of subagents is `delegation.childCounts`'" }],
   [
     'usage.threadRoutes',
     { units: answerGrows, why: 'folds the newest 5000 calls, four short cells each, and at most 1000 turns, when a person opens the list of models' },

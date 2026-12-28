@@ -1,6 +1,7 @@
 import { contributeEach } from '@notrecode/kernel/contribution'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
+import { HostLifetime } from '@notrecode/runtime-contracts/services'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { migrate } from '@notrecode/storage'
@@ -27,6 +28,8 @@ import { makeJj } from './jj.ts'
 import { gitLockLeftovers } from './git-lock-leftovers.ts'
 import { jjFetchGuard } from './jj-fetch-guard.ts'
 import { jjWorkspaceLeftovers } from './jj-leftovers.ts'
+import { freeDiskBytes } from '@notrecode/storage/free-disk'
+import { landingHere, makePoolKeeper } from './pool-keeper.ts'
 import { makePoolStore } from './pool-store.ts'
 import { WorkspaceLeftovers } from './leftover-actions.ts'
 import { entries as catalogRows } from './exposures.ts'
@@ -72,6 +75,14 @@ export interface WorkspaceOptions {
    * Off by default: an installation that wants per-thread isolation passes the project root here.
    */
   readonly autoWorkspace?: AutoWorkspace | undefined
+  /** A new workspace is refused while its disk has less than this many GB free; 0 never refuses. Default 6. */
+  readonly minFreeGb?: number | undefined
+  /** Reads the free bytes of the disk that holds a folder; a test answers its own. */
+  readonly freeBytes?: ((directory: string) => Effect.Effect<number, unknown>) | undefined
+  /** Spare workspaces kept made ahead, by project folder. Absent or 0 keeps none. */
+  readonly pool?: Readonly<Record<string, number>> | undefined
+  /** Free bytes on the disk that holds a folder; a test names them, because its host may be short of space. */
+  readonly freeDiskBytes?: ((folder: string) => Effect.Effect<number, unknown>) | undefined
   /** Parent directory for `thread-<id>` workspace folders. Default `<project>/../<project name>-threads`. */
   readonly workspacesDirectory?: string
   /**
@@ -255,27 +266,47 @@ export const workspacePlugin = (options: WorkspaceOptions = {}) =>
         }),
       )
 
+      const poolStore = makePoolStore(sql)
+      const keeper = yield* makePoolKeeper({ path, store: poolStore, sizes: options.pool ?? {} })
+      const { contributions, refillSpares } = workspaceContributions({
+        store,
+        recipes: makeRecipeStore(sql),
+        jj,
+        git,
+        spawner,
+        fs,
+        path,
+        home: options.home,
+        base: options.base ?? 'main',
+        workspacesDirectory: options.workspacesDirectory,
+        autoWorkspace: options.autoWorkspace,
+        setupTimeoutMs: options.setupTimeoutMs ?? 10 * 60_000,
+        minFreeGb: options.minFreeGb ?? 6,
+        freeBytes: options.freeBytes ?? freeDiskBytes,
+        spares: { freeBytes: options.freeDiskBytes ?? freeDiskBytes, store: poolStore, sizeOf: keeper.sizeOf, used: keeper.used, isLanding: landingHere },
+        landedVerdicts,
+        pullRequests,
+      })
+      // Only a server makes spare workspaces: a one-shot command would end halfway through one.
+      const lifetime = yield* HostLifetime
+      if (lifetime.takesRuns === true)
+        yield* Effect.forkScoped(
+          Effect.gen(function* () {
+            const handle = yield* KernelHandle
+            yield* Effect.flatMap(handle.ready, kernel =>
+              keeper.keep({ refill: refillSpares, stopped: lifetime.handedOver ?? Effect.succeed(false) }).pipe(Effect.provideService(Kernel, kernel)),
+            )
+          }).pipe(
+            Effect.catchCause(cause => Effect.logWarning('workspace pool: spare workspaces are no longer made until the next start', { cause: String(cause) })),
+          ),
+        )
+
       return [
         // The harness catalog's workspace, vcs and project rows, next to the plugin that owns them (composition wave 6c):
         // `defaults: true` keeps their `harnessDefault` mark, so `mcp.defaultExposures: false` still drops them.
         whenLoaded(exposeTools({ name: 'workspace-catalog', defaults: true, entries: catalogRows })),
         whenLoaded(exposeTools({ name: 'workspace-repository-pull-requests', defaults: true, entries: repositoryPullRequestExposures })),
-        ...workspaceContributions({
-          store,
-          recipes: makeRecipeStore(sql),
-          jj,
-          git,
-          spawner,
-          fs,
-          path,
-          home: options.home,
-          base: options.base ?? 'main',
-          workspacesDirectory: options.workspacesDirectory,
-          autoWorkspace: options.autoWorkspace,
-          setupTimeoutMs: options.setupTimeoutMs ?? 10 * 60_000,
-          landedVerdicts,
-          pullRequests,
-        }),
+        ...contributions,
         ...repositoryPullRequestContributions({
           jj,
           git,
@@ -285,7 +316,7 @@ export const workspacePlugin = (options: WorkspaceOptions = {}) =>
           http: pullRequests?.http,
         }),
         // The landing board: every project's workspaces, what each needs to land, and a project's Land all.
-        ...landingContributions({ store, jj, git, fs, announceAutoLanding }),
+        ...landingContributions({ store, jj, git, fs, announceAutoLanding, spare: keeper.spare }),
         // A project from a remote: the picker's Clone a repository….
         ...cloneContributions(cloneDependencies({ spawner, fs, path, options })),
         // Where a new thread works: the start bar's options, the remembered choice per project, a thread with its workspace.
@@ -305,7 +336,7 @@ export const workspacePlugin = (options: WorkspaceOptions = {}) =>
         // An agent's message carries the revision it was written against, so a file it names opens as it read then.
         ...messageAnchors.map(whenLoaded),
         // Its leftover kinds: contributed only when the leftovers plugin is in the generation too.
-        ...jjWorkspaceLeftovers({ jj, fs, path, spawner, home: options.home, pool: makePoolStore(sql) }),
+        ...jjWorkspaceLeftovers({ jj, fs, path, spawner, home: options.home, pool: poolStore }),
         ...gitLockLeftovers({ jj, fs, path, spawner }),
         // `notre doctor` warns when a fetch in a known repository would drop commits agents still hold.
         jjFetchGuard({ jj, fs }),

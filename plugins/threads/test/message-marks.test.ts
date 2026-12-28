@@ -28,8 +28,10 @@ describe("a CLI session's messages are found by their marks", () => {
       yield* sql`DROP TRIGGER message_marks_later_removed`
       yield* sql`DROP TRIGGER message_marks_added`
       yield* sql`DROP TRIGGER message_marks_removed`
+      yield* sql`DROP TRIGGER message_marks_quote_added`
+      yield* sql`DROP TRIGGER message_marks_quote_removed`
       yield* sql`DROP TABLE message_marks`
-      yield* sql`DELETE FROM _migrations WHERE id IN ('021-message-marks', '023-card-and-subagent-marks')`
+      yield* sql`DELETE FROM _migrations WHERE id IN ('021-message-marks', '023-card-and-subagent-marks', '036-quote-marks')`
       const marker = JSON.stringify([
         { _tag: 'Extension', kind: session, data: {} },
         { _tag: 'Extension', kind: spent, data: {} },
@@ -113,6 +115,55 @@ describe("a CLI session's messages are found by their marks", () => {
     }).pipe(Effect.provide(database)),
   )
 
+  it.live('the quotes a person sent are found without reading the thread', () =>
+    Effect.gen(function* () {
+      const first = yield* makeKernelWithBus([threadsPlugin])
+      const thread = yield* createThread(first, { title: 'Two quotes, long history' })
+      const sql = yield* SqlClient.SqlClient
+      const marks = Effect.flatMap(
+        sql`SELECT kind, seq FROM message_marks WHERE thread_id = ${thread.id} ORDER BY kind, seq`,
+        Schema.decodeUnknownEffect(Marks),
+      )
+      // The database as the version before left it.
+      yield* sql`DROP TRIGGER IF EXISTS message_marks_quote_added`
+      yield* sql`DROP TRIGGER IF EXISTS message_marks_quote_removed`
+      yield* sql`DELETE FROM _migrations WHERE id = '036-quote-marks'`
+      const quote = JSON.stringify([{ _tag: 'Extension', kind: 'quote', data: {} }])
+      const quoted = JSON.stringify([{ _tag: 'Text', text: 'quote' }])
+      yield* sql`WITH RECURSIVE n(seq) AS (SELECT 1 UNION ALL SELECT seq + 1 FROM n WHERE seq < 1200)
+        INSERT INTO messages (id, thread_id, seq, parts, author, on_behalf_of, chain, correlation_id, at)
+        SELECT 'old-' || seq, ${thread.id}, seq, CASE seq WHEN 3 THEN ${quote} WHEN 1100 THEN ${quote} ELSE ${quoted} END,
+          '{"id":"alice","kind":"human","installation":null}', NULL, NULL, 'old', seq FROM n`
+
+      const kernel = yield* makeKernelWithBus([threadsPlugin])
+      assert.deepStrictEqual(yield* marks, [
+        { kind: 'quote', seq: 3 },
+        { kind: 'quote', seq: 1100 },
+      ])
+
+      const sent = yield* kernel
+        .invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Extension', kind: 'quote', data: {} }] })
+        .pipe(withInvocation(alice))
+      const newest = yield* kernel.invoke(messagesList, { thread: thread.id, extension: 'quote', order: 'desc', limit: 2 })
+      assert.deepStrictEqual(
+        newest.messages.map(message => message.seq),
+        [sent.seq, 1100],
+      )
+
+      // Two unmarked messages get a quote behind the triggers' back: a read that still looked at the text would find them.
+      yield* sql`UPDATE messages SET parts = ${quote} WHERE thread_id = ${thread.id} AND seq IN (5, 6)`
+      const oldest = yield* kernel.invoke(messagesList, { thread: thread.id, extension: 'quote', limit: 2 })
+      assert.deepStrictEqual(
+        oldest.messages.map(message => message.seq),
+        [3, 1100],
+        'the marks answer, not the text',
+      )
+
+      yield* sql`DELETE FROM messages WHERE thread_id = ${thread.id} AND seq <= 1100`
+      assert.deepStrictEqual(yield* marks, [{ kind: 'quote', seq: sent.seq }], 'a message that goes takes its marks with it')
+    }).pipe(Effect.provide(database)),
+  )
+
   it.live('a page of marked messages is read from the marks in order and ends at its limit', () =>
     Effect.gen(function* () {
       const kernel = yield* makeKernelWithBus([threadsPlugin])
@@ -120,6 +171,7 @@ describe("a CLI session's messages are found by their marks", () => {
       const sql = yield* SqlClient.SqlClient
       const both = JSON.stringify([
         { _tag: 'Extension', kind: spent, data: {} },
+        { _tag: 'Extension', kind: 'quote', data: {} },
         { _tag: 'Text', text: '<!--notreui root = Button("Go") -->' },
       ])
       yield* sql`WITH RECURSIVE n(seq) AS (SELECT 1 UNION ALL SELECT seq + 1 FROM n WHERE seq < 40)
@@ -127,7 +179,7 @@ describe("a CLI session's messages are found by their marks", () => {
         SELECT 'm-' || seq, ${thread.id}, seq, CASE WHEN seq % 2 = 0 THEN ${both} ELSE '[]' END,
           json_object('id', 'alice', 'kind', CASE WHEN seq % 4 = 0 THEN 'human' ELSE 'agent' END, 'installation', NULL), NULL, NULL, 'c' || seq, seq FROM n`
 
-      for (const filter of [{ extension: spent }, { comment: 'notreui' }, { extension: spent, comment: 'notreui' }]) {
+      for (const filter of [{ extension: spent }, { comment: 'notreui' }, { extension: spent, comment: 'notreui' }, { extension: 'quote' }]) {
         const page = (input: { readonly order: 'asc' | 'desc'; readonly cursor?: number; readonly within?: number; readonly author?: 'human' }) =>
           Effect.map(kernel.invoke(messagesList, { thread: thread.id, limit: 3, ...filter, ...input }), read => read.messages.map(message => message.seq))
         assert.deepStrictEqual(yield* page({ order: 'desc', cursor: 21 }), [20, 18, 16])

@@ -664,6 +664,7 @@ const SpacesModel = Schema.Struct({
   conflict: Schema.String,
   notice: Schema.String,
   error: Schema.String,
+  received: Schema.Boolean,
   busy: Schema.Boolean,
 })
 
@@ -898,6 +899,7 @@ const pageView = SpacesDef.fragment((h, model: SpacesModel, page: PageSummary) =
 export const SpacesNoDeps = SpacesDef.make({
   init: $ =>
     $.set({
+      received: false,
       spaces: [],
       spaceId: '',
       pages: [],
@@ -924,8 +926,8 @@ export const SpacesNoDeps = SpacesDef.make({
       const first = spaces[0]
       const limit = mediaMaxBytes ?? maxMediaBytes
       return first === undefined
-        ? $.evolve({ spaces: [], mediaMaxBytes: limit, busy: false })
-        : $.evolve({ spaces: [...spaces], spaceId: first.id, mediaMaxBytes: limit, busy: true }).run(LoadTree.make({ space: first.id }))
+        ? $.evolve({ received: true, spaces: [], mediaMaxBytes: limit, busy: false })
+        : $.evolve({ received: true, spaces: [...spaces], spaceId: first.id, mediaMaxBytes: limit, busy: true }).run(LoadTree.make({ space: first.id }))
     },
     LoadedTree: ($, { space, pages }) => $.evolve({ spaceId: space.id, pages: [...pages], pageId: '', busy: false, error: '' }),
     OpenedPage: ($, { page, text, version, rev, media }) =>
@@ -1108,26 +1110,32 @@ export const SpacesNoDeps = SpacesDef.make({
         model.notice === ''
           ? []
           : h.p.attr('id', 'spaces-notice').attr('data-spaces-notice', '').attr('role', 'status').class(panelClasses.note).children(model.notice),
-        model.spaces.length === 0
-          ? h.div.attr('data-spaces-empty', '').children(
-              PanelParts.empty(h, {
-                icon: panelIcons.box,
-                title: 'No space yet',
-                text: 'Make one for a repository from a terminal with notre spaces create, and its pages appear here.',
-              }),
-            )
-          : h.div
-              .attr('data-spaces-list', '')
-              .class(styles.spaces)
-              .children(
-                ...model.spaces.map(entry =>
-                  Button(h, { props: { type: 'button', disabled: model.busy }, onPress: SpacesMessage.ClickedSpace({ space: entry.id }) })
-                    .attr('data-space', entry.id)
-                    .attr('aria-pressed', String(entry.id === model.spaceId))
-                    .class(entry.id === model.spaceId ? buttonClasses.primarySm : buttonClasses.secondarySm)
-                    .children(entry.title),
+        !model.received
+          ? model.error === ''
+            ? PanelParts.loading(h, { label: 'Reading spaces', marker: 'data-spaces-loading' })
+            : []
+          : model.spaces.length === 0
+            ? model.error !== ''
+              ? []
+              : h.div.attr('data-spaces-empty', '').children(
+                  PanelParts.empty(h, {
+                    icon: panelIcons.box,
+                    title: 'No space yet',
+                    text: 'Make one for a repository from a terminal with notre spaces create, and its pages appear here.',
+                  }),
+                )
+            : h.div
+                .attr('data-spaces-list', '')
+                .class(styles.spaces)
+                .children(
+                  ...model.spaces.map(entry =>
+                    Button(h, { props: { type: 'button', disabled: model.busy }, onPress: SpacesMessage.ClickedSpace({ space: entry.id }) })
+                      .attr('data-space', entry.id)
+                      .attr('aria-pressed', String(entry.id === model.spaceId))
+                      .class(entry.id === model.spaceId ? buttonClasses.primarySm : buttonClasses.secondarySm)
+                      .children(entry.title),
+                  ),
                 ),
-              ),
         space === undefined ? [] : h.p.class(panelClasses.note).children(`${space.slug} · ${model.pages.length} page(s) · ${space.scope.kind} scope`),
         model.pages.length === 0
           ? []

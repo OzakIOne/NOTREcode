@@ -3,7 +3,7 @@ import { allowPeerOperations, identitiesEnsure, ResourceIds } from '@notrecode/f
 import { KeyIdentities, loadInstallationIdentity } from '@notrecode/federation'
 import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
 import { type InvokeError, type WireError } from '@notrecode/kernel/errors'
-import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { Participants, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { isLoaded, Kernel } from '@notrecode/kernel/kernel-service'
 import { type OperationDef } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -323,7 +323,7 @@ const modelWork = Effect.fn('model work')(function* (request: ModelRequest): Eff
 const commandWork = Effect.fn('command work')(function* (use: Extract<Use, { readonly _tag: 'Command' }>): Effect.fn.Return<Ran, WireError, Kernel> {
   const kernel = yield* Kernel
   const input: FleetCommand = use.timeoutMs === undefined ? { command: use.command } : { command: use.command, timeoutMs: use.timeoutMs }
-  const raw = yield* kernel.invokeEncoded('fleet.run', input)
+  const raw = yield* Participants.asPartOf('pools')(kernel.invokeEncoded('fleet.run', input))
   const decoded = yield* Schema.decodeUnknownEffect(FleetRunOutput)(raw).pipe(Effect.orDie)
 
   const { exitCode, status, stdout, stderr } = decoded.result
@@ -336,6 +336,13 @@ const commandWork = Effect.fn('command work')(function* (use: Extract<Use, { rea
     slotMillis: durationMs,
   }
 })
+
+/** What stopped a leased call, in the words of the failure: a question or a refusal of the owner's rules says its reason. */
+const causeOf = (error: InvokeError | WireError | ModelError) => {
+  if ('message' in error && typeof error.message === 'string' && error.message !== '') return error.message
+
+  return 'reason' in error && typeof error.reason === 'string' ? error.reason : error._tag
+}
 
 const modelOf = (use: Use) => (use._tag === 'Model' ? use.request.model : undefined)
 
@@ -527,7 +534,7 @@ export const poolsPlugin = (options: PoolsOptions = {}) =>
               error instanceof PoolRefused || error instanceof PoolsFailure
                 ? error
                 : new PoolsFailure({
-                    message: `the leased call failed on ${self}: ${'message' in error && typeof error.message === 'string' ? error.message : error._tag}`,
+                    message: `the leased call failed on ${self}: ${causeOf(error)}`,
                     hint:
                       use._tag === 'Model'
                         ? "Check the owner's model setup (`notre models list` there); the lease is not charged for a failed call."
@@ -856,19 +863,19 @@ export const poolsPlugin = (options: PoolsOptions = {}) =>
                   hint: 'Enable federation (`notre plugins enable federation`) and retry.',
                 })
               const kernel = yield* Kernel
-              const invitation = yield* kernel
-                .invokeEncoded('capabilities.grant', {
+              const invitation = yield* Participants.asPartOf('pools')(
+                kernel.invokeEncoded('capabilities.grant', {
                   resource: pool.resource,
                   grantee: input.grantee,
                   operations: [...peerOperations],
                   ttlMs: input.ttlMs ?? grantTtlMs,
-                })
-                .pipe(
-                  Effect.mapError(
-                    error =>
-                      new PoolsFailure({ message: `could not sign the invitation: ${error._tag}`, hint: 'Check `notre federation id` works, then retry.' }),
-                  ),
-                )
+                }),
+              ).pipe(
+                Effect.mapError(
+                  error =>
+                    new PoolsFailure({ message: `could not sign the invitation: ${error._tag}`, hint: 'Check `notre federation id` works, then retry.' }),
+                ),
+              )
 
               return { resource: pool.resource, invitation: Schema.decodeUnknownSync(Schema.Json)(invitation) }
             }),
@@ -923,17 +930,17 @@ export const poolsPlugin = (options: PoolsOptions = {}) =>
               const participant = yield* caller
               const offerId = ResourceIds.of({ owner: self, kind: 'pool-offer', id: yield* random.uuidV4() })
               const kernel = yield* Kernel
-              const invitation = yield* kernel
-                .invokeEncoded('capabilities.grant', { resource: offerId, grantee: pool.agent, operations: [poolsExecute.id], ttlMs: grantTtlMs })
-                .pipe(
-                  Effect.mapError(
-                    error =>
-                      new PoolsFailure({
-                        message: `could not grant the coordinator the offer: ${error._tag}`,
-                        hint: 'Check federation is enabled here, then retry.',
-                      }),
-                  ),
-                )
+              const invitation = yield* Participants.asPartOf('pools')(
+                kernel.invokeEncoded('capabilities.grant', { resource: offerId, grantee: pool.agent, operations: [poolsExecute.id], ttlMs: grantTtlMs }),
+              ).pipe(
+                Effect.mapError(
+                  error =>
+                    new PoolsFailure({
+                      message: `could not grant the coordinator the offer: ${error._tag}`,
+                      hint: 'Check federation is enabled here, then retry.',
+                    }),
+                ),
+              )
               const offered = yield* Peers.call({
                 resource: located.resource,
                 operation: poolsOffer,

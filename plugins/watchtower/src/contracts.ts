@@ -289,6 +289,7 @@ export const watchtowerFeaturemap = defineOperation({
 export const watchtowerReport = defineOperation({
   id: 'watchtower.report',
   kind: 'mutation',
+  changesFiles: { field: 'writeTo', onlyWhenNamed: true },
   description:
     'Render the COMPARISON.md content from the current feature map: the capability matrix, “they have, we don’t” (prioritized), “we have, they don’t”, and recent notable changes per project. Records the report so watchtower.diff compares against it. With `writeTo` it also writes the Markdown to that path (overwriting it). Runs only when the user asked or the weekly run fires.',
   input: Schema.Struct({ writeTo: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty())) }),

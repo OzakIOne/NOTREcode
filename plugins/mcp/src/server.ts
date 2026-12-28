@@ -5,6 +5,7 @@ import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { lockedThreads } from '@notrecode/threads/ancestry'
 import { Authenticate, type Authenticated } from '@notrecode/transport'
 import { TurnAgent } from '@notrecode/runtime-contracts/calling-agent'
+import { agentTurnPerson } from '@notrecode/runtime-contracts/turn-admission'
 import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
 import { errorHint } from '@notrecode/runtime-contracts/error-hints'
 import { Cause, Context, Effect, Layer, Match, Option, Predicate, Result, Schedule, Schema, Scope, Semaphore, Sink, Stream } from 'effect'
@@ -43,10 +44,40 @@ export interface McpServeOptions {
 /** The HTTP request headers of the current MCP request (empty on stdio), placed by a global MCP middleware. */
 const CallerHeaders = Context.Reference<Headers.Headers | undefined>('notrecode/mcp/CallerHeaders', { defaultValue: () => undefined })
 
-const callerOf = (options: McpServeOptions, client: McpSchema.Implementation | undefined): Participant => ({
+const callerOf = (person: Participant, client: McpSchema.Implementation | undefined): Participant => ({
   id: `mcp:${client?.name ?? 'client'}`,
   kind: 'mcp',
-  onBehalfOf: options.onBehalfOf,
+  onBehalfOf: person,
+})
+
+/** The person of a turn nobody can name: no owner and no member, so a call made for them follows the rules for another person's turn. */
+const unknownPerson: Participant = { id: 'unknown:turn-person', kind: 'human' }
+
+/**
+ * Who a client's call acts for: the person whose turn its thread is in, asked at each call because one session serves
+ * turn after turn. The runtime names the thread and the agent, never the person. A client outside any turn acts for
+ * `self`, whose credential it carries.
+ */
+const actsFor = Effect.fn('mcp caller person')(function* (options: {
+  readonly kernel: KernelShape
+  readonly self: Participant
+  readonly thread: string | undefined
+  readonly agent: string | undefined
+}) {
+  const outside = options.agent === undefined ? options.self : unknownPerson
+  if (options.thread === undefined) return outside
+  const turn = yield* options.kernel.invoke(agentTurnPerson, { threadId: options.thread }).pipe(
+    // No agent loop here, so no turn either.
+    Effect.catchTag('ResolutionError', () => Effect.succeed({ _tag: 'NoTurn' as const })),
+    Effect.orElseSucceed(() => ({ _tag: 'Unknown' as const })),
+  )
+
+  return Match.value(turn).pipe(
+    Match.tag('Person', ({ person }): Participant => person),
+    Match.tag('NoTurn', () => outside),
+    Match.tag('Unknown', () => unknownPerson),
+    Match.exhaustive,
+  )
 })
 
 const bearer = (header: string | undefined) => (header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : undefined)
@@ -74,14 +105,18 @@ const invocationOf = Effect.fn('invocation of')(function* (options: McpServeOpti
   const headers = yield* CallerHeaders
   const token = bearer(headers?.['authorization'])
   const correlationId = `mcp:${WallClock.randomId()}`
-  if (token === undefined)
+  if (token === undefined) {
+    const scope = options.scope ?? {}
+    const person = yield* actsFor({ kernel: options.kernel, self: options.onBehalfOf, thread: scope.thread, agent: options.agent })
+
     return {
-      invocation: { participant: callerOf(options, context.clientInfo), scope: options.scope ?? {}, correlationId },
+      invocation: { participant: callerOf(person, context.clientInfo), scope, correlationId },
       granted: undefined,
       // A client that spawns the server is never the owner: no credential was authenticated, so nothing claims it.
       owner: false,
       agent: options.agent,
     } satisfies Caller
+  }
   const authenticate = options.authenticate
   if (authenticate === undefined) return yield* new McpSchema.InvalidParams({ message: 'this MCP endpoint does not accept bearer tokens' })
   const authenticated: Authenticated = yield* authenticate
@@ -89,21 +124,22 @@ const invocationOf = Effect.fn('invocation of')(function* (options: McpServeOpti
     .pipe(Effect.mapError(error => new McpSchema.InvalidParams({ message: `${error.reason}` })))
 
   // A `notre mcp serve` that forwards here says which client and thread it pipes for. Only the owner's own token may say
-  // it, and it only narrows: the call runs as that client on the owner's behalf, as the child's own kernel would have.
+  // it, and it only narrows: the call runs as that client, as the child's own kernel would have, for the person whose turn
+  // that thread is in.
   const forwarded = forwardedClaimFor({ owner: authenticated.owner === true, scope: authenticated.scope, header: headers?.[forwardedCallerHeader] })
   if (Result.isFailure(forwarded)) return yield* new McpSchema.InvalidParams({ message: refusedClaim(forwarded.failure) })
-  if (Option.isSome(forwarded.success))
+  if (Option.isSome(forwarded.success)) {
+    const { scope, agent } = forwarded.success.value
+    const person = yield* actsFor({ kernel: options.kernel, self: authenticated.participant, thread: scope.thread, agent })
+
     return {
-      invocation: {
-        participant: { id: `mcp:${context.clientInfo?.name ?? 'client'}`, kind: 'mcp', onBehalfOf: authenticated.participant },
-        scope: forwarded.success.value.scope,
-        correlationId,
-      },
+      invocation: { participant: callerOf(person, context.clientInfo), scope, correlationId },
       // The claim narrows who the call runs as, never what the key may use: its restriction list stays.
       granted: callerGrantOf(authenticated),
       owner: false,
-      agent: forwarded.success.value.agent,
+      agent,
     } satisfies Caller
+  }
 
   return {
     invocation: { participant: authenticated.participant, scope: authenticated.scope, correlationId },
@@ -438,7 +474,7 @@ export const registrations = (options: McpServeOptions) =>
       const resources = new Map<string, ResourceDescriptor>()
       const watching = new Set<string>()
       const serverInvocation: Invocation = {
-        participant: callerOf(options, { name: 'server', version: '0' }),
+        participant: callerOf(options.onBehalfOf, { name: 'server', version: '0' }),
         scope: options.scope ?? {},
         correlationId: 'mcp:sync',
       }
@@ -561,6 +597,7 @@ export const registrations = (options: McpServeOptions) =>
         )
       }).pipe(Effect.withSpan('mcp catalog sync'))
 
+      const listedAt = yield* options.kernel.generation
       // The endpoint is one route of a server that also serves the web app: without the plugin that defines `tools.list`
       // it lists nothing until a generation brings it. A client that spawned `notre mcp serve` gets the error and its hint.
       yield* options.authenticate === undefined
@@ -572,7 +609,8 @@ export const registrations = (options: McpServeOptions) =>
             ),
           )
       yield* options.kernel.generations.pipe(
-        Stream.drop(1),
+        // A plugin reload while the first list was read is a later generation than the one it was read from.
+        Stream.dropWhile(generation => generation.id === listedAt.id),
         Stream.runForEach(() =>
           sync.pipe(Effect.catchCause(cause => Effect.logWarning('the MCP tool list could not follow a plugin reload', Cause.pretty(cause)))),
         ),

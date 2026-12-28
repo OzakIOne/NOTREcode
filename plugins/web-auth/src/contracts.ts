@@ -293,6 +293,7 @@ export const webOrigins = defineOperation({
 export const webListenOnLan = defineOperation({
   id: 'web.listenOnLan',
   kind: 'mutation',
+  asksAs: 'makes the server reachable on the local network',
   exposure: ['admin'],
   description:
     'Listen on the local network so a phone on the same Wi-Fi opens this server: sets `server.lan.enabled` in the installation config, then restarts `notre serve` onto the LAN address without interrupting anything. Server tokens stay required on a LAN bind. Runs only when the user asked.',
@@ -307,6 +308,7 @@ export const webListenOnLan = defineOperation({
 export const webLogin = defineOperation({
   id: 'web.login',
   kind: 'mutation',
+  asksAs: 'creates a sign-in link',
   exposure: ['admin'],
   description:
     "Mint a single-use browser login link for this server's web UI: the code lives 10 minutes and is stored only as a hash. Runs only when the user asked.",

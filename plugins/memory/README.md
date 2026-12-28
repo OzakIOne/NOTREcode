@@ -232,20 +232,7 @@ logged and the turn continues. `agent.context.memory` reports the notes and byte
 
 ## Tests
 
-`plugins/memory/test/memory.test.ts` runs against a real temporary SQLite file (Node layer, migrations included):
-note + search ranking, the LIKE fallback including tag search, redaction of a fake API key and a password assignment,
-`memory.forget` requiring `confirm`, digest bounds (byte budget, truncation, project isolation, invocation-scope
-defaults), and per-role memory: a role note stays out of a digest that does not name it, comes first when it does, the
-role boost orders search without hiding the other role, and a malformed role scope or id fails to decode. `rerank.test.ts` loads a deterministic rules judge as `decide.ask` and proves both sides of the setting: off
-keeps the score order and asks nothing, `decide` moves the hit the judge passed above the one it failed, an abstaining
-judge (and a missing one) leaves the order untouched, and a search asks at most ten questions without losing a hit.
-`supersede-advice.test.ts` proves the supersede advice the same way, with the same kind of rules judge: off stores no
-suggestion and asks nothing, `decide` records the older note the judge named and `memory.list` reads it back, a failed or
-abstaining verdict suggests nothing, one save asks about three hits and never about itself, and a missing judge still
-saves the note. `supersede.test.ts` proves a note saved with `replaces` removes the note it corrects from the digest and the default
-search, leaves it listed with `supersededBy`, returns it again with `includeSuperseded: true`, fails `MemoryNoteNotFound`
-on an unknown id without storing anything, and does all of that on the LIKE path as well as the FTS5 one.
-`scoring.test.ts` covers the ported pure logic; `packages/runtime-contracts/test/redaction.test.ts` covers redaction.
+`pnpm exec vitest run plugins/memory/test`
 
 ## Open
 

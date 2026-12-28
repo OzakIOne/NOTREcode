@@ -64,6 +64,7 @@ export const decideAsk = defineOperation({
   description:
     'Asks a judge whether a question holds against written criteria and the evidence passed with it, and returns `verdict` (pass or fail) plus `reason`. The default judge is a separate model turn that reads only `question`, `criteria` and `evidence` — never the working thread — so whoever did the work cannot grade it; a plugin may replace it with another adapter (`decide.ask` is a seam, its implementations are contributions). It spends model tokens on the cheapest available model unless `model` names one. Runs only when the user asked or a plan step’s `Judge` condition calls for it.',
   input: Schema.Struct({
+    caller: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(256))),
     question: Statement(2_000).annotate({ description: 'What must be decided, in one question a yes or no answers.' }),
     criteria: Statement(4_000).annotate({ description: 'The conditions a pass requires, each concrete and checkable.' }),
     evidence: Schema.optionalKey(Statement(20_000)).annotate({ description: 'What to judge: commands and their output, a diff, a receipt id.' }),
@@ -81,4 +82,31 @@ export const decideAsk = defineOperation({
   error: DecideError,
 })
 
-export const operations = [decideAsk] as const
+export const decideStats = defineOperation({
+  id: 'decide.stats',
+  kind: 'query',
+  description:
+    'Owner only. Summarizes the last 4096 judge calls in this generation by caller, from inclusive to until exclusive (Unix milliseconds at request time). Elapsed time and reported cost are totals. Human overrides are unknown when no override event exists.',
+  input: Schema.Struct({
+    from: Schema.Int.annotate({ description: 'Include requests starting at this Unix timestamp in milliseconds.' }),
+    until: Schema.Int.annotate({ description: 'Exclude requests at or after this Unix timestamp in milliseconds.' }),
+  }).check(Schema.makeFilter(range => range.from < range.until || 'Choose a start before the end of the range.')),
+  output: Schema.Struct({
+    since: Schema.Int,
+    truncated: Schema.Boolean,
+    rows: Schema.Array(
+      Schema.Struct({
+        caller: Schema.String,
+        asked: Schema.Int,
+        answered: Schema.Int,
+        by: Schema.Array(Schema.Struct({ decidedBy: Schema.String, count: Schema.Int })),
+        elapsedMs: Schema.Number,
+        costMicros: Schema.Number,
+        reviewed: Schema.Int,
+        overruled: Schema.NullOr(Schema.Int),
+      }),
+    ),
+  }),
+})
+
+export const operations = [decideAsk, decideStats] as const

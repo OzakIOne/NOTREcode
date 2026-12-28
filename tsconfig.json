@@ -16,6 +16,7 @@
     "plugins/*/ui",
     "plugins/*/src",
     "plugins/*/test",
+    "plugins/*/install/test",
     "plugins/*/bench",
     "apps/*/src",
     "apps/*/test",

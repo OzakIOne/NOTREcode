@@ -291,7 +291,9 @@ export const makeHostMonitorPlugin = (options: HostMonitorOptions = {}) =>
               () => new HostMonitorFailure({ message: `could not encode ${operation.id}`, hint: 'Report this: the input passed its own Schema.' }),
             ),
           )
-          const raw = yield* kernel.invokeEncoded('peers.call', { resource: target, operation: operation.id, input: encoded }).pipe(
+          const raw = yield* Participants.asPartOf('host-monitor')(
+            kernel.invokeEncoded('peers.call', { resource: target, operation: operation.id, input: encoded }),
+          ).pipe(
             Effect.mapError(
               error =>
                 new HostMonitorFailure({

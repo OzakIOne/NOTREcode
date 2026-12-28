@@ -123,6 +123,7 @@ describe('the registrations of agent-loop, unchanged by the split of plugin.ts i
         '(when loaded) prepare preset-role',
         'agent.stopCheck impl stop strength=default',
         'agent.turn.admits impl everyone strength=default',
+        'agent.turn.person impl thread-turn strength=default',
         'agents.get impl configured strength=default',
         'agents.ofThread impl configured strength=default',
         'agent.context impl native strength=default',

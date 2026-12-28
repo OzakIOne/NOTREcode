@@ -32,7 +32,12 @@ describe('web: other threads while agents’ rights change', () => {
           const path = yield* Path.Path
           const gate = path.join(yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-rights-running-' }), 'open')
           const script = JSON.stringify([
-            { match: 'Hold the build', toolCalls: [{ name: 'shell_run', params: { command: `while [ ! -e ${gate} ]; do sleep 0.05; done; echo released` } }] },
+            {
+              match: 'Hold the build',
+              toolCalls: [
+                { name: 'shell_run', params: { command: `while [ ! -e ${gate} ] && [ -d ${path.dirname(gate)} ]; do sleep 0.05; done; echo released` } },
+              ],
+            },
             { match: 'Hold the build', text: ['The build is done.'] },
             { match: 'Make a preset', toolCalls: [{ name: 'agentPresets_create', params: { preset: mine } }] },
             { match: 'Make a preset', text: ['The preset is made.'] },

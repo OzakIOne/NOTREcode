@@ -374,7 +374,15 @@ const program = Effect.gen(function* () {
           if (abandons || (yield* Deferred.isDone(killed))) yield* stopCli(current.child)
           exit = yield* endOf(current)
         }
-        yield* log.ended({ exitCode: exit.exitCode, signal: exit.signal, stderr: [...stderr] })
+        const threadId = spec.session?.threadId
+        yield* log.ended({
+          exitCode: exit.exitCode,
+          signal: exit.signal,
+          stderr: [...stderr],
+          ...(threadId && !answering && !asks.waiting() && idleCause !== 'unanswered' && background.summary().tasks === 0
+            ? { settled: { pid: process.pid, threadId, keeperId: spec.runId } }
+            : {}),
+        })
         yield* Deferred.succeed(ended, exit)
       }),
     )
@@ -555,6 +563,9 @@ const program = Effect.gen(function* () {
         const send = (frame: KeeperFrame) => conn.write(encodeKeeperFrame(frame))
         const before = yield* Deferred.poll(spawned)
         const stored = yield* Ref.get(acked)
+        const from = helloFrame.after ?? log.count()
+        const position = helloFrame.unstored === true ? Math.min(from, stored) : from
+        if (spec.session !== null && helloFrame.reader !== undefined) yield* log.register(helloFrame.reader, position)
         yield* send({
           _tag: 'Welcome',
           acked: stored,
@@ -626,8 +637,7 @@ const program = Effect.gen(function* () {
           }
           // The server closed the connection: the session ends, so the keeper counts it gone.
         }).pipe(Effect.catchCause(() => Effect.void))
-        const from = helloFrame.after ?? log.count()
-        let sent = helloFrame.unstored === true ? Math.min(from, stored) : from
+        let sent = position
         const sendUpTo = (count: number) =>
           log.read(sent, count, line =>
             Effect.suspend(() => {

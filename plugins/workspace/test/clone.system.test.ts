@@ -1,4 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
+import { makeKernelWithBus } from '@notrecode/events-bus/testing'
+import { threadsPlugin } from '@notrecode/threads'
+import { vcsGraphPlugin } from '../src/index.ts'
 import { projectsList } from '@notrecode/threads/projects'
 import { Effect, FileSystem, Path } from 'effect'
 import { projectsClone, projectsCloneProgress } from '../src/clone-contracts.ts'
@@ -10,6 +13,23 @@ import { initGitRepo, services, vcsGraphKernel } from './harness.ts'
  * no project of its own still clones.
  */
 describe.concurrent('projects.clone', () => {
+  it.live('a missing Git gives a recovery step without creating a folder or running an install', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const parent = yield* fs.makeTempDirectoryScoped({ prefix: 'clone-without-git-' })
+      const kernel = yield* makeKernelWithBus([threadsPlugin, vcsGraphPlugin({ git: { command: path.join(parent, 'absent-git') } })])
+      const destination = path.join(parent, 'atlas')
+      const failed = yield* kernel.invoke(projectsClone, { source: path.join(parent, 'origin'), destination, vcs: 'git' }).pipe(Effect.flip)
+      assert.strictEqual(failed._tag, 'CloneFailed')
+      if (failed._tag === 'CloneFailed') {
+        assert.include(failed.message, 'Git is missing.')
+        assert.include(failed.hint, 'check again')
+      }
+      assert.isFalse(yield* fs.exists(destination))
+    }).pipe(Effect.provide(services)),
+  )
+
   const clonesWith = (vcs: 'git' | 'jj') =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

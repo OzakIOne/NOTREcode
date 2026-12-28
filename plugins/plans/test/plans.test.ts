@@ -1,3 +1,4 @@
+import { ConditionProbes } from '../src/condition-probes.ts'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { todosWrite } from '@notrecode/agent-plan/contracts'
@@ -346,3 +347,11 @@ describe('the approval rule', () => {
     assert.isNull(PlanRules.approvalRefusalOf(plan))
   })
 })
+
+scenario('a missing judge cannot approve a step and names the switch', () =>
+  Effect.gen(function* () {
+    const result = yield* ConditionProbes.judge({ question: 'Done?', criteria: 'Verified', evidence: '', model: undefined, timeout: null })
+    assert.strictEqual(result._tag, 'Unavailable')
+    assert.include(result.reason, 'notre plugins enable decide')
+  }),
+)

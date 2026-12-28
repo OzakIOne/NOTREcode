@@ -3,6 +3,8 @@
 // paths are tested without the real CLI (it spends the user's Mistral usage and needs a signed-in profile). Mode comes
 // from argv (`--fake-hang`, `--fake-exhausted`, `--fake-api-key-login`); the protocol's own flags are still passed
 // through, so `--model`, `--resume`, `--auto-approve` and `--output-dir` are observable.
+import * as NodeServices from '@effect/platform-node/NodeServices'
+import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem'
 import * as Effect from 'effect/Effect'
 import * as FileSystem from 'effect/FileSystem'
@@ -119,7 +121,17 @@ if (argv.includes('--fake-stop') || argv.includes('--fake-stop-silent')) {
   setInterval(() => {}, 1_000)
 } else if (argv.includes('--fake-hang')) {
   toolPair()
-  text('working')
+  if (prompt.includes('work forever')) {
+    // Vibe's Unix shell starts a new session. Bound its lifetime even if the test runner disappears.
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+        const tool = yield* spawner.spawn(ChildProcess.make('sleep', ['60'], { detached: true, stdout: 'ignore', stderr: 'ignore' }))
+        text(`working pid=${tool.pid}`)
+        yield* tool.exitCode
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    )
+  } else text('working')
   // Keep running until the runtime stops the process group, then write the report and exit, as Vibe does on SIGTERM.
   process.on('SIGTERM', async () => {
     await writeExport({ outcome: 'terminated', exit_code: 3 })

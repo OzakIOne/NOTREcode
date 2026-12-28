@@ -81,7 +81,7 @@ it, so `policies.save` refuses agents.
 
 ## Tests
 
-`pnpm exec vitest run --project unit plugins/policies` (4): a matching agent call is `OperationDenied` even under an approval `Ask`, a non-matching one still asks, a person is exempt, `policies.check` by operation id and by tool name, disabled rules ignored; fail-closed pattern; person-only save/remove, invalid pattern refused, a rule saved by a second kernel on the same file applies in the first; tool-schema shape. Mutation check: with the guard's `select` returning false, 3 of 4 tests fail (`expected 'ApprovalRequired' to equal 'OperationDenied'`). The compat coexistence test ([plugins/dsh-compat/test/native-ports.test.ts](../dsh-compat/test/native-ports.test.ts)) shows a native rule binding the imported `dsh-policies.*` tools.
+`pnpm exec vitest run --project unit plugins/policies`
 
 ## Provenance
 

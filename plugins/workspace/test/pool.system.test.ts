@@ -33,8 +33,8 @@ const setUp = ({ size = 1 }: { readonly size?: number } = {}) =>
         return yield* jj.text(['log', '--no-graph', '-r', 'main', '-T', 'commit_id'], { cwd: root })
       })
     const main = yield* commit('ignore what setup writes')
-    const make = (changes: Partial<PoolDeps>) =>
-      makePool({
+    const make = (changes: Partial<PoolDeps>) => {
+      const deps: PoolDeps = {
         jj,
         fs,
         path,
@@ -43,19 +43,26 @@ const setUp = ({ size = 1 }: { readonly size?: number } = {}) =>
         size: () => Effect.succeed(size),
         base: project => jj.text(['log', '--no-graph', '-r', 'main', '-T', 'commit_id'], { cwd: project, ignoreWorkingCopy: true }),
         directory: project => `${project}-threads`,
-        prepare: folder => fs.writeFileString(path.join(folder.path, 'installed'), folder.thread ?? 'pool'),
+        prepare: folder => fs.writeFileString(path.join(folder.path, 'installed'), 'pool'),
         freeBytes: () => Effect.succeed(100 * gigabyte),
         isLanding: Effect.succeed(false),
         isThreadFolder: () => Effect.succeed(false),
         ...changes,
-      })
+      }
+      const pool = makePool(deps)
+      type Taking = Parameters<typeof pool.take>[0]
+      /** A thread's own setup writes its name where the one made ahead wrote `pool`. */
+      const prepare = (thread: string): Taking['prepare'] => changes.prepare ?? (folder => fs.writeFileString(path.join(folder.path, 'installed'), thread))
+
+      return { ...pool, take: (input: Omit<Taking, 'prepare'>) => pool.take({ ...input, prepare: prepare(input.thread) }) }
+    }
     const workspaces = jj
       .text(['workspace', 'list', '-T', 'name ++ "\\n"'], { cwd: root, ignoreWorkingCopy: true })
       .pipe(Effect.map(names => names.split('\n').filter(name => name !== 'default')))
     const folders = fs.readDirectory(`${root}-threads`).pipe(Effect.orElseSucceed(() => []))
     const parentOf = (cwd: string) => jj.text(['log', '--no-graph', '-r', '@-', '-T', 'commit_id'], { cwd })
 
-    return { root, jj, fs, path, store, main, commit, make, pool: yield* make({}), workspaces, folders, parentOf }
+    return { root, jj, fs, path, store, main, commit, make, pool: make({}), workspaces, folders, parentOf }
   })
 
 const states = (store: ReturnType<typeof makePoolStore>) => store.list().pipe(Effect.map(all => all.map(({ state }) => state)))
@@ -106,9 +113,9 @@ describe('workspace folders made ahead', () => {
   it.live('a setup that fails, or leaves a change, never becomes a ready folder and leaves nothing behind', () =>
     Effect.gen(function* () {
       const { root, make, store, workspaces, folders, fs, path } = yield* setUp()
-      const failing = yield* make({ prepare: () => Effect.fail({ message: 'install failed' }) })
+      const failing = make({ prepare: () => Effect.fail({ message: 'install failed' }) })
       assert.include((yield* Effect.flip(failing.refill(root))).message, 'install failed')
-      const leaving = yield* make({ prepare: folder => fs.writeFileString(path.join(folder.path, 'generated.txt'), 'x') })
+      const leaving = make({ prepare: folder => fs.writeFileString(path.join(folder.path, 'generated.txt'), 'x') })
       assert.include((yield* Effect.flip(leaving.refill(root))).message, 'not clean')
       assert.deepStrictEqual([yield* states(store), yield* workspaces, yield* folders], [[], [], []])
     }).pipe(Effect.scoped, Effect.provide(services)),
@@ -118,7 +125,7 @@ describe('workspace folders made ahead', () => {
     Effect.gen(function* () {
       const { root, make, store, workspaces, folders } = yield* setUp()
       const reached = yield* Deferred.make<void>()
-      const pool = yield* make({ prepare: () => Deferred.succeed(reached, undefined).pipe(Effect.andThen(Effect.never)) })
+      const pool = make({ prepare: () => Deferred.succeed(reached, undefined).pipe(Effect.andThen(Effect.never)) })
       const refill = yield* Effect.forkChild(pool.refill(root))
       yield* Deferred.await(reached)
       assert.deepStrictEqual(yield* states(store), ['making'])
@@ -147,20 +154,20 @@ describe('workspace folders made ahead', () => {
   it.live('a hand-over that was killed gives the folder back to nobody: it goes, unless a thread has it by then', () =>
     Effect.gen(function* () {
       const { root, make, store, fs } = yield* setUp()
-      const pool = yield* make({})
+      const pool = make({})
       yield* pool.refill(root)
       const taken = Option.getOrThrow(yield* store.take({ project: root, thread: 'one', at: yield* ago(2 * hour) }))
-      const unknown = yield* make({ size: () => Effect.succeed(0), isThreadFolder: () => Effect.fail({ message: 'the record cannot be read' }) })
+      const unknown = make({ size: () => Effect.succeed(0), isThreadFolder: () => Effect.fail({ message: 'the record cannot be read' }) })
       yield* Effect.flip(unknown.refill(root))
       assert.isTrue(yield* fs.exists(taken.path))
-      const owned = yield* make({ size: () => Effect.succeed(0), isThreadFolder: () => Effect.succeed(true) })
+      const owned = make({ size: () => Effect.succeed(0), isThreadFolder: () => Effect.succeed(true) })
       assert.deepStrictEqual(yield* owned.refill(root), { made: 0, removed: 0, held: null })
       assert.isTrue(yield* fs.exists(taken.path))
       assert.deepStrictEqual(yield* states(store), [])
 
       yield* pool.refill(root)
       const lost = Option.getOrThrow(yield* store.take({ project: root, thread: 'two', at: yield* ago(2 * hour) }))
-      const off = yield* make({ size: () => Effect.succeed(0) })
+      const off = make({ size: () => Effect.succeed(0) })
       assert.deepStrictEqual(yield* off.refill(root), { made: 0, removed: 1, held: null })
       assert.isFalse(yield* fs.exists(lost.path))
     }).pipe(Effect.scoped, Effect.provide(services)),
@@ -187,7 +194,7 @@ describe('workspace folders made ahead', () => {
     Effect.gen(function* () {
       const { root, pool, make, store, main, folders } = yield* setUp()
       yield* pool.refill(root)
-      const failing = yield* make({ prepare: () => Effect.fail({ message: 'install failed' }) })
+      const failing = make({ prepare: () => Effect.fail({ message: 'install failed' }) })
       assert.isTrue(Option.isNone(yield* failing.take({ project: root, thread: 'one', revision: main })))
       assert.deepStrictEqual([yield* states(store), yield* folders], [[], []])
     }).pipe(Effect.scoped, Effect.provide(services)),
@@ -196,7 +203,7 @@ describe('workspace folders made ahead', () => {
   it.live('below 8 GB free, with free space unknown, or while a landing check runs, nothing is made', () =>
     Effect.gen(function* () {
       const { root, make, store } = yield* setUp()
-      const held = (changes: Partial<PoolDeps>) => make(changes).pipe(Effect.flatMap(pool => pool.refill(root)))
+      const held = (changes: Partial<PoolDeps>) => make(changes).refill(root)
       assert.deepStrictEqual(yield* held({ freeBytes: () => Effect.succeed(8 * gigabyte - 1) }), { made: 0, removed: 0, held: 'space' })
       assert.deepStrictEqual(yield* held({ freeBytes: () => Effect.fail({ message: 'no answer' }) }), { made: 0, removed: 0, held: 'space' })
       assert.deepStrictEqual(yield* held({ isLanding: Effect.succeed(true) }), { made: 0, removed: 0, held: 'landing' })
@@ -211,7 +218,7 @@ describe('workspace folders made ahead', () => {
       const [edited] = yield* store.list()
       assert.isDefined(edited)
       yield* fs.writeFileString(path.join(edited.path, 'note.txt'), 'mine\n')
-      const off = yield* make({ size: () => Effect.succeed(0) })
+      const off = make({ size: () => Effect.succeed(0) })
       assert.isTrue(Option.isNone(yield* off.take({ project: root, thread: 'one', revision: main })))
       assert.deepStrictEqual(yield* off.refill(root), { made: 0, removed: 1, held: null })
       assert.deepStrictEqual([yield* states(store), yield* folders], [[], [edited.name]])
@@ -243,7 +250,7 @@ describe('workspace folders made ahead', () => {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       // `cat` waits on its open stdin, in the folder, until the scope ends.
       yield* spawner.spawn(ChildProcess.make('cat', [], { cwd: folder.path, stdin: 'pipe' }))
-      const off = yield* make({ size: () => Effect.succeed(0) })
+      const off = make({ size: () => Effect.succeed(0) })
       assert.deepStrictEqual(yield* off.refill(root), { made: 0, removed: 0, held: null })
       assert.isTrue(yield* fs.exists(folder.path))
     }).pipe(Effect.scoped, Effect.provide(services)),

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Schema } from 'effect'
-import { Created, drawn, jjIdentity, makeProject, panelsOf, pluginsOffByDefault, stateOf } from './all-kinds-session.ts'
+import { Created, drawn, jjIdentity, makeProject, panelsOf, pluginsOffByDefault, stateOf, waitsFor } from './all-kinds-session.ts'
 import { behindCheckout } from '@notrecode/web-testing'
 import { notreCli, openSession, pairedTools, platform, seeAttached, seeText, type Viewport, webmcpBrowser } from '@notrecode/web-testing'
 
@@ -53,8 +53,17 @@ describe('web: every panel kind', () => {
           const { paths, open, pageErrors, home } = yield* openSession(JSON.stringify([{ text: ['Noted.'] }]), {
             browserArgs: webmcpBrowser,
             devArgs: ['--project', project],
-            // `federation` is installation config rather than a built-in: the Team view needs it.
-            env: { NOTRECODE_WEB_ENABLE: [...off, 'federation'].join(','), ...jjIdentity },
+            // `federation` is installation config rather than a built-in: the Team view needs it. The page is the
+            // owner's, as on `notre serve` at this machine, because some views (Approval mode) answer the owner only.
+            // The owner's Terminal view starts a real shell, and a person's own prompt would put this machine's name in the pictures.
+            env: {
+              NOTRECODE_WEB_OWNER: '1',
+              NOTRECODE_WEB_ENABLE: [...off, 'federation'].join(','),
+              ...jjIdentity,
+              SHELL: '/bin/bash',
+              PROMPT_COMMAND: "PS1='$ '",
+              BASH_SILENCE_DEPRECATION_WARNING: '1',
+            },
           })
           // Update NOTREcode and the fork card read a fixture three revisions behind, not this repository's own state.
           yield* notreCli(home, ['plugins', 'configure', 'plugin-manager', JSON.stringify({ updates: { checkout } })])
@@ -98,7 +107,10 @@ describe('web: every panel kind', () => {
               yield* call('page.layout.activate', { panel: panel.id })
               yield* seeAttached(page, `[data-wb-body="${panel.id}"]`)
               const how = yield* drawn(page, panel.id)
-              if (how === 'blank') failures.push(`${label}: blank or still loading: ${JSON.stringify((yield* textOf(page, panel.id)).slice(0, 120))}`)
+              if (how === 'blank')
+                failures.push(
+                  `${label}: blank or still loading: ${JSON.stringify((yield* textOf(page, panel.id)).slice(0, 120))}; it waits for ${yield* waitsFor(page, panel.id)}`,
+                )
               if (how.startsWith('refused: ')) failures.push(`${label}: ${how}`)
               if (how === 'frame' && !(yield* frameDrawn(page, panel.id))) failures.push(`${label}: its frame drew nothing`)
               if (kind.id === 'notrecode-update') yield* seeText(page, '#update-headline', '3 new revisions for notrecode: review them, then Update')

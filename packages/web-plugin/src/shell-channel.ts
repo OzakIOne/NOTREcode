@@ -113,6 +113,12 @@ const makePageEvents = <A>(): PageEvents<A> => {
 }
 
 /**
+ * The threads whose title is being generated right now, by the row's menu or the open thread's menu: the person sees
+ * the row's title at work until the answer lands, the thread is closed or gone, or the call fails.
+ */
+export const generatingTitles = makePageChannel<ReadonlyArray<string>>([], sameIds)
+
+/**
  * An island asking the page to ask a person a question and then run an operation (`IslandEvents.RunAsked`): the shell
  * owns the dialog and the run, because the control that asked may not outlive its own question (a chip in a ⋯ menu
  * unmounts as the menu closes). A host that only acts on the events it knows — the timeline draws a turn's offer and

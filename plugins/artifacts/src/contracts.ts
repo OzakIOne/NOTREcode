@@ -278,6 +278,7 @@ export class ArtifactUnderReview extends Schema.TaggedError<ArtifactUnderReview>
 export const artifactsRemove = defineOperation({
   id: 'artifacts.remove',
   kind: 'mutation',
+  asksAs: 'deletes a file for good',
   description:
     'Delete one artifact and its bytes; messages that point at it then show it as missing. Refused while a visual review waiting for an answer shows it. Cannot be undone: requires `confirm: true` and runs only when the user asked.',
   input: Schema.Struct({ id: ArtifactAddress, confirm: Schema.Literal(true) }),
@@ -288,6 +289,7 @@ export const artifactsRemove = defineOperation({
 export const artifactsPrune = defineOperation({
   id: 'artifacts.prune',
   kind: 'mutation',
+  asksAs: 'deletes files for good',
   description:
     'Delete every unpinned artifact past its expiry (message attachments are pinned and stay, and so does every picture, recording, page, report, patch and data file: delete one with artifacts.remove). Also runs when the plugin starts. Cannot be undone: requires `confirm: true` and runs only when the user asked.',
   input: Schema.Struct({ confirm: Schema.Literal(true) }),

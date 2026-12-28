@@ -1,5 +1,5 @@
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
-import { CallerGrant, CallerSession, CurrentInvocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
+import { Participants, CallerGrant, CallerSession, CurrentInvocation, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
@@ -686,7 +686,7 @@ export const webAuthPlugin = (options: WebAuthPluginOptions = {}) =>
         const kernel = yield* Kernel
         const unavailable = (step: string) => (cause: { readonly message: string }) =>
           failure(`could not ${step}: ${cause.message}`, 'Run `notre config set server.lan.enabled true`, then `notre serve --restart`.')
-        yield* kernel.invokeEncoded('config.set', { key: 'server.lan.enabled', value: true, scope: 'installation' }).pipe(
+        yield* Participants.asPartOf('web-auth')(kernel.invokeEncoded('config.set', { key: 'server.lan.enabled', value: true, scope: 'installation' })).pipe(
           Effect.mapError(error => {
             const body = error._tag === 'OperationFailed' ? error.error : error
             const message = Option.getOrUndefined(Schema.decodeUnknownOption(WithMessage)(body))?.message
@@ -695,9 +695,9 @@ export const webAuthPlugin = (options: WebAuthPluginOptions = {}) =>
             return failure(message ?? fallback.message, hint ?? fallback.hint)
           }),
         )
-        yield* kernel
-          .invoke(serveRestart, { reason: 'the server starts listening on the local network' })
-          .pipe(Effect.mapError(unavailable('restart the server onto the local network')))
+        yield* Participants.asPartOf('web-auth')(kernel.invoke(serveRestart, { reason: 'the server starts listening on the local network' })).pipe(
+          Effect.mapError(unavailable('restart the server onto the local network')),
+        )
 
         return { restarted: true }
       }).pipe(Effect.withSpan('web listen on lan'))

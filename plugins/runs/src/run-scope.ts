@@ -348,6 +348,8 @@ export interface ApprovalRequestInput {
   readonly account?: string | null | undefined
   /** The call's id in the thread, when it has one; no part of the digest. */
   readonly callId?: string | undefined
+  /** Later calls of the same step the same answer decides, in their order: a yes allows exactly these, and the digest covers them. */
+  readonly alike?: ReadonlyArray<{ readonly callId: string; readonly input: Schema.Json }> | undefined
   /** The body asks again for the next call whatever is answered, so the card offers this call only. */
   readonly once?: boolean | undefined
   /** What a yes would change, when the guard described it. Its yes is for this one call, and the wait ends by itself after a day. */

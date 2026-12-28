@@ -1,3 +1,4 @@
+import { Participants } from '@notrecode/kernel/invocation'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { Kernel } from '@notrecode/kernel/kernel-service'
@@ -16,7 +17,6 @@ import {
   downloadOperations,
   approvalOperations,
   shellGuardOperations,
-  shellMutations,
   shellThreadOperations,
   toolOperations,
 } from './contracts.ts'
@@ -40,9 +40,6 @@ const withCatalog = <R>(plugin: Plugin<R>): Plugin<R> => ({
     whenLoaded(exposeTools({ name: 'tools-core-catalog', defaults: true, entries: catalogRows })),
   ]),
 })
-
-/** Starting or stopping a long-running process is a command like `shell.run`: only `full-auto` lets an agent do it unasked. */
-const commandOperations = [...shellMutations.map(operation => operation.id), 'processes.start', 'processes.stop', 'processes.restart', 'processes.input']
 
 const modeSetting = 'approvals.mode'
 
@@ -70,7 +67,9 @@ const threadModes: ThreadModes = {
       const kernel = yield* Kernel
       if (Option.isNone(yield* Effect.option(kernel.operation('config.set')))) return yield* ModeNotSaved.withoutSettings
       const where = { key: modeSetting, scope: 'thread', thread } as const
-      yield* mode === null ? kernel.invokeEncoded('config.unset', where) : kernel.invokeEncoded('config.set', { ...where, value: mode })
+      yield* mode === null
+        ? Participants.asPartOf('tools-core')(kernel.invokeEncoded('config.unset', where))
+        : Participants.asPartOf('tools-core')(kernel.invokeEncoded('config.set', { ...where, value: mode }))
     }).pipe(Effect.mapError(error => (error instanceof ApprovalModeNotSaved ? error : ModeNotSaved.from(error)))),
 }
 
@@ -91,7 +90,7 @@ export const toolsPlugins = (config: ToolsConfig) => {
         readRoots: config.readRoots,
         localParticipant: participant,
         turnContext: { project: project ?? undefined },
-        shell: { timedOutToBackground: config.shellTimedOutToBackground, detachAfterMs: config.shellDetachAfterMs },
+        shell: { warningMs: config.shellWarningMs, timedOutToBackground: config.shellTimedOutToBackground, detachAfterMs: config.shellDetachAfterMs },
         ...(config.shellMaxBackgroundJobs === undefined ? {} : { limits: { shellMaxBackgroundJobs: config.shellMaxBackgroundJobs } }),
       }
       const plugin = toolsCorePlugin(config.sandbox === undefined ? settings : { ...settings, sandbox: config.sandbox })
@@ -111,7 +110,6 @@ export const toolsPlugins = (config: ToolsConfig) => {
     setup: Effect.gen(function* () {
       const defaultMode = Option.getOrNull(yield* Effect.serviceOption(RuntimeDefaults))?.approvalMode
       const options: Types.Mutable<ApprovalsOptions> = {
-        commands: commandOperations,
         riskAdvice: config.riskAdvice,
       }
       if (defaultMode !== undefined) options.defaultMode = defaultMode

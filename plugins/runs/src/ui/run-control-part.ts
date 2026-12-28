@@ -615,6 +615,8 @@ const subscriptions = <M>(
 interface RunControlInputs<M> {
   /** The call the run is parked on, read from the thread view; absent until its event arrives. */
   readonly call: RunControlCall | null
+  /** The other calls the same answer decides; `null` for one the thread view has not read. */
+  readonly alike: ReadonlyArray<RunControlCall | null>
   /** The layout's panel id: the card's facts travel on this tab's own channel. */
   readonly panel: string
   /** The person holds the thread's `approve` right; false draws the parked call without its answers. */
@@ -654,6 +656,7 @@ const view = <M>(h: Html.H<M>, model: RunControlModel, inputs: RunControlInputs<
       copied: model.copied,
       decided: model.decided,
       call: inputs.call,
+      alike: inputs.alike,
       answering: model.answering,
       error: model.error,
       mayDecide: inputs.mayDecide,

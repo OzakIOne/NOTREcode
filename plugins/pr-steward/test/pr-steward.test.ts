@@ -60,6 +60,9 @@ const session = <A, E>(home: string, use: Effect.Effect<A, E, Kernel | Scope.Sco
  */
 const fakeGh = `#!/bin/sh
 dir=\${0%/*}
+case "$1 $2" in
+  "event listen") exit 1 ;;
+esac
 printf '%s\\n' "$*" >> "$dir/gh.log"
 case "$1 $2" in
   "pr view") while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < "$dir/pr.json" ;;

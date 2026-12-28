@@ -224,11 +224,20 @@ describe('reads of a long thread', () => {
         MessagePages.whole(read, { ...input, after: 1_100 }),
         MessagePages.each(read, input).pipe(Stream.take(1), Stream.runDrain),
       ]).pipe(withInvocation(alice), Effect.withTracer(tracer))
-      const left = spans.filter(span => span.name === 'messages read whole').map(span => Object.fromEntries(span.attributes))
+      const left = spans
+        .filter(span => span.name === 'messages read whole')
+        .map(span => {
+          // Without a separate operation span, the last page annotates the enclosing read.
+          const { messagesSqlMs, messagesWaitMs, messagesSteps, ...counts } = Object.fromEntries(span.attributes)
+          assert.isNumber(messagesSqlMs)
+          assert.isNumber(messagesWaitMs)
+          assert.isAbove(Number(messagesSteps), 0)
+          return counts
+        })
       assert.deepStrictEqual(left, [
-        { thread, why: 'a test', startsPartway: false, pages: 3, rows: 1_200 },
-        { thread, why: 'a test', startsPartway: true, pages: 1, rows: 100 },
-        { thread, why: 'a test', startsPartway: false, pages: 1, rows: 500 },
+        { thread, why: 'a test', startsPartway: false, pages: 3, rows: 1_200, messagesRows: 200 },
+        { thread, why: 'a test', startsPartway: true, pages: 1, rows: 100, messagesRows: 100 },
+        { thread, why: 'a test', startsPartway: false, pages: 1, rows: 500, messagesRows: 500 },
       ])
     }).pipe(Effect.scoped, Effect.provide(database)),
   )

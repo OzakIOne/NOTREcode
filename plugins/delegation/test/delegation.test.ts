@@ -2,7 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { agentLoopPlugin, agentRun, agentsList } from '@notrecode/agent-loop'
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
-import { delegationChain } from '@notrecode/kernel/delegation'
+import { delegationChain, principalOf } from '@notrecode/kernel/delegation'
 import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
@@ -27,6 +27,7 @@ import {
 } from '@notrecode/threads/contracts'
 import { threadsCounts, threadsFacts } from '@notrecode/threads/facts'
 import { awaitEvent, runKind, runsCancel, runsGet, runsLease, runsList, runsSignal, runsStart, runsWatch, WaitOutcome } from '@notrecode/runs'
+import { turnUserOf } from '@notrecode/runs/turn-user'
 import { type Fire, triggersDisable, triggersHistory, triggersList, triggersPlugin, triggersRun, wakeMe } from '@notrecode/triggers'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { ConfigProvider, Context, Deferred, Effect, Fiber, FileSystem, Layer, Option, Path, Queue, Ref, Schema, type Scope, Stream, Tracer } from 'effect'
@@ -2130,6 +2131,17 @@ describe.concurrent('a child whose turn ends while its work still runs', () => {
   )
 })
 
+/** Whom the turns of a thread act for, one name each. */
+const turnPersons = (threadId: string) =>
+  Effect.gen(function* () {
+    const kernel = yield* Kernel
+    const turns = yield* kernel.invoke(runsList, { kind: 'agent.turn', threadId })
+
+    return yield* Effect.forEach(turns, turn =>
+      Effect.map(kernel.invoke(runsGet, { runId: turn.runId }), run => Option.getOrNull(Option.map(turnUserOf(run.input), user => principalOf(user).id))),
+    )
+  })
+
 describe.concurrent('a child nothing will wake', () => {
   it.live(
     'is reported once as stalled after the idle bound and wakes its coordinator; its later end still reports',
@@ -2166,6 +2178,7 @@ describe.concurrent('a child nothing will wake', () => {
               Effect.timeout('10 seconds'),
             )
             assert.lengthOf(yield* kernel.invoke(runsList, { kind: 'agent.turn', threadId: thread.id }), 2, 'the stall woke the coordinator once')
+            assert.deepStrictEqual(yield* turnPersons(thread.id), ['alice', 'alice'], 'the woken turn acts for the person who had it delegated')
             const stalls = (yield* kernel.invoke(messagesList, { thread: thread.id, limit: 50 })).messages.filter(message =>
               textOf(message).includes('— stalled'),
             )
@@ -2425,7 +2438,12 @@ describe.concurrent('a child that ends badly wakes the thread that delegated it'
     Effect.flatMap(Effect.service(Kernel), kernel =>
       kernel
         .invoke(agentDelegate, { threadId: thread, tasks, wake: 'each' })
-        .pipe(Effect.provideService(CurrentInvocation, agent('agent:coordinator', { scope: { thread }, correlationId: `delegate-${thread}` }))),
+        .pipe(
+          Effect.provideService(
+            CurrentInvocation,
+            agent('agent:coordinator', { onBehalfOf: alice.participant, scope: { thread }, correlationId: `delegate-${thread}` }),
+          ),
+        ),
     )
   const said = (thread: string, text: string, count: number) =>
     Effect.flatMap(Effect.service(Kernel), kernel =>
@@ -2469,7 +2487,7 @@ describe.concurrent('a child that ends badly wakes the thread that delegated it'
               { task: 'Task: hold the line', agent: 'holder', title: 'held' },
             ])
             assert.include(yield* reportOn(parent, '### crash — failed'), 'scripted invalid request')
-            assert.include(yield* reportOn(parent, '### quota — failed'), 'quota is exhausted')
+            assert.include(yield* reportOn(parent, '### quota — stopped on a limit, continues by itself'), 'continues by itself at ')
             const held = made.children.find(child => child.title === 'held')
             yield* kernel.invoke(runsCancel, { runId: held?.runId ?? '', reason: 'the owner stopped it' })
             // A tool call that already runs finishes first, so the stop shows once the held one is let go.
@@ -2554,6 +2572,7 @@ describe.concurrent('a child that ends badly wakes the thread that delegated it'
             assert.include(told, child)
             // The first noted is the watching turn, the second the completed report's wake, the third this failure's.
             yield* said(parent, 'noted', 3)
+            assert.deepStrictEqual(yield* turnPersons(parent), ['alice', 'alice', 'alice'], 'each wake acts for the person who had it delegated')
           }).pipe(Effect.provideService(CurrentInvocation, alice)),
         )
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

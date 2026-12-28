@@ -127,28 +127,9 @@ list | show | release` against `notre serve` ([recorded session](../../plugins/c
 
 ## Tests
 
-1. `test/compute.test.ts` (in-process worker, real WebSocket coordinator, sqlite): local provision → enroll → `fleet.run`
-   by label → release with the cost in `usage.report`; one-time bound token absent from the database; a crash mid-provision
-   resumes from the journal without a second create; a worker that cannot start fails with a hint and the machine is
-   destroyed (compensation); releasing a machine stranded by a crash cancels its run instead of resuming; idle-TTL
-   release under `TestClock`; `fleet.run --labels` provisioning on demand (and refusing when off); unknown provider.
-2. `test/adapters.system.test.ts` (real OS processes): compute-local's worker process gets the token from its
-   environment and is gone after release; compute-ssh through a fake `ssh` script that runs the remote script here,
-   the token on stdin and never on any command line.
-3. `test/microvm.system.test.ts` (fake hosts behind a fake ssh): the `microvm` provider's Firecracker branch (token
-   through MMDS, tap/NAT torn down), its gVisor fallback (released by the idle reaper) and smolvm with `compute.fork`
-   (two copies made by one batch branch, each its own worker and token) and its warm pool (refilled after the fork
-   returns, failures to health), Firecracker `compute.fork` by snapshot/restore; `test/microvm-real.system.test.ts` is
-   the read-only real-host probe, `test/microvm-lifecycle.system.test.ts` a real Firecracker VM and fork (CP6).
-4. `compute-microvm/test/docker-real.system.test.ts`: a real container worker (the microvm `docker` engine on a local
-   host); runs only from `pnpm run verify:periodic --only compute/docker-real` (`verification/src/checks/compute.ts`,
-   ledger CP1).
-   `test/ssh.system.test.ts`: a real host over ssh; runs only from `--only compute/ssh-real` (ledger CP2, passed on
-   a Raspberry Pi 2026-11-25).
-5. `test/render.test.ts`: every render spec over a real session; `NOTRECODE_SCREENSHOTS=1` rewrites
-   `plugins/compute/artifacts/compute-session.txt`.
-6. Adapter packages: `compute-ssh/test/ssh.test.ts` (script quoting), `compute-microvm/test/container.system.test.ts`
-   (docker removal answers, URL rewrite).
+`pnpm exec vitest run plugins/compute/test`
+
+Run `pnpm run verify:periodic --only compute/docker-real` for Docker or `pnpm run verify:periodic --only compute/ssh-real` for SSH.
 
 ## Open
 

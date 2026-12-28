@@ -41,6 +41,7 @@ const sources = new Map([
     'apps/cli/src/attach.ts',
     `/** The terminal half of the shared server (plans/03-harness.md). */\nimport { ChildProcess } from 'effect/process'\nexport const entry = new URL('../main.ts', import.meta.url)\nChildProcess.make('node', [entry.pathname])\n`,
   ],
+  ['apps/cli/test/bundle-ascii.test.ts', `import { rolldown } from 'rolldown'\n`],
   ['apps/cli/test/attach.test.ts', `import { entry } from '../src/attach.ts'\n`],
   // Names the page's entry for a bundler it starts only when asked to serve.
   [
@@ -125,6 +126,13 @@ const answerFor = (input: { readonly path: string; readonly status?: string; rea
 const filesOf = (selection: Effect.Success<ReturnType<typeof answerFor>>) => (selection._tag === 'Selected' ? selection.files : ['FULL'])
 
 describe('exact selection', () => {
+  it.effect('selects the REPL bundle when Rolldown hides a changed source from the trace', () =>
+    Effect.gen(function* () {
+      const files = filesOf(yield* answerFor({ path: 'plugins/agent-loop/src/question-answers.ts', traced: true }))
+      expect(files).toContain('apps/cli/test/bundle-ascii.test.ts')
+    }),
+  )
+
   it.effect('with a trace, a README mark selects the spawning reader, not every test that loads a module spelling README.md', () =>
     Effect.gen(function* () {
       const files = filesOf(yield* answerFor({ path: 'plugins/memory/README.md', traced: true }))

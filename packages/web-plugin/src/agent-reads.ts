@@ -174,7 +174,12 @@ interface SteerAnswer {
 
 /** The queued message a change took out, for an edit to put back: its words, its files and where it stood. */
 interface RemovedQueued {
-  readonly removed: QueuedRow | null
+  /** Number of consecutive quotes restored to drafts, starting at the first. */
+  readonly restoredQuotes?: number
+  readonly removed: {
+    readonly text: string
+    readonly attachments: ReadonlyArray<QueuedAttachment | { readonly _tag: 'Extension'; readonly kind: string; readonly data: unknown }>
+  } | null
   readonly place: number | null
 }
 
@@ -213,7 +218,7 @@ interface AgentQueueReads {
   move(client: TransportClient, input: { readonly threadId: string; readonly id: string; readonly index: number }): Effect.Effect<unknown, unknown>
   remove(client: TransportClient, input: { readonly threadId: string; readonly id: string }): Effect.Effect<RemovedQueued, unknown>
   send(client: TransportClient, input: { readonly threadId: string; readonly id: string }): Effect.Effect<SentQueued, unknown>
-  sendAll(client: TransportClient, input: { readonly threadId: string }): Effect.Effect<SentQueue, unknown>
+  sendAll(client: TransportClient, input: { readonly threadId: string; readonly mode?: 'next' | 'split' }): Effect.Effect<SentQueue, unknown>
   pause(client: TransportClient, input: { readonly threadId: string }): Effect.Effect<unknown, unknown>
   resume(client: TransportClient, input: { readonly threadId: string }): Effect.Effect<unknown, unknown>
   transfer(client: TransportClient, input: { readonly threadId: string; readonly id: string; readonly toThreadId: string }): Effect.Effect<unknown, unknown>

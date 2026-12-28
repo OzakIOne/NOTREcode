@@ -1,11 +1,11 @@
 import * as NodeSocket from '@effect/platform-node/NodeSocket'
 import { assert, describe, it } from '@effect/vitest'
-import { OperationDenied } from '@notrecode/kernel/errors'
+import { OperationDenied, WireError } from '@notrecode/kernel/errors'
 import { withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { human } from '@notrecode/kernel-test/invocation'
 import { threadsShare } from '@notrecode/members/contracts'
-import { messagesList, messagesSend, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
+import { type MessagePart, messagesFind, messagesList, messagesSend, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
 import { connect } from '@notrecode/transport/client'
 import { webGuestLogin, webLogin, webRedeem } from '@notrecode/web-auth/contracts'
 import { Effect, FileSystem, Layer, Option, Path, Result, Schema } from 'effect'
@@ -84,6 +84,40 @@ const redeem = (options: { readonly url: string; readonly code: string }) =>
 /** `approvals.getMode`'s answer: the mode in effect and where it was set. */
 const ModeRead = Schema.fromJsonString(Schema.Struct({ mode: Schema.String, source: Schema.String }))
 const modeOf = (answer: { readonly body: string }) => Schema.decodeUnknownSync(ModeRead)(answer.body)
+
+interface GuestFindStage {
+  readonly url: string
+  readonly token: string
+  readonly invited: { readonly id: string }
+  readonly other: { readonly id: string }
+}
+
+/** The guest's own served installation: one invited thread, one thread it was not invited to, and the guest's session token. */
+const withGuestFind = <A, E, R>(use: (stage: GuestFindStage) => Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const dirs = yield* scratch
+    yield* dirs.writeJson(dirs.installationFile, servedConfig)
+    return yield* Effect.gen(function* () {
+      const kernel = yield* Kernel
+      const running = Option.getOrThrow((yield* Runtime).server)
+      const { invited, minted } = yield* invitation({ origin: running.url })
+      const other = yield* kernel.invoke(threadsCreate, { title: 'Elsewhere' }).pipe(withInvocation(local))
+      const send = (thread: string, parts: ReadonlyArray<MessagePart>) => kernel.invoke(messagesSend, { thread, parts }).pipe(withInvocation(local))
+      yield* send(invited.id, [{ _tag: 'Text', text: 'findme visible' }])
+      yield* send(invited.id, [{ _tag: 'ToolCall', callId: 'c1', tool: 'shell.run', input: { command: 'toolcallword' } }])
+      yield* send(invited.id, [{ _tag: 'ToolResult', callId: 'c1', output: { stdout: 'toolresultword' }, isError: false }])
+      yield* send(invited.id, [{ _tag: 'Text', text: 'x' }])
+      yield* send(invited.id, [{ _tag: 'Text', text: 'x'.repeat(600) }])
+      yield* send(invited.id, [{ _tag: 'Text', text: 'originalword shown only elsewhere', redacted: 'shownword in the words shown' }])
+      yield* send(other.id, [{ _tag: 'Text', text: 'findme secret in the other thread' }])
+      const session = yield* redeem({ url: running.url, code: codeOf(minted.link) })
+
+      return yield* use({ url: running.url, token: session.token, invited, other })
+    }).pipe(Effect.provide(serverLayer(dirs.home)))
+  })
+
+const decodeWire = Schema.decodeUnknownSync(Schema.fromJsonString(WireError))
+const decodeFind = Schema.decodeUnknownSync(Schema.fromJsonString(messagesFind.output))
 
 /**
  * A thread shared with one invitation's guests, and the link it minted: the kernel is in process here because
@@ -191,6 +225,136 @@ describe('a browser guest on a real notre serve', () => {
             )
           }).pipe(Effect.provide(serverLayer(dirs.home)))
         }).pipe(Effect.scoped),
+      15_000,
+    )
+
+    it.effect(
+      'the invited guest calls messages.find over HTTP on its invited thread only, refused as messages.list is elsewhere',
+      () =>
+        withGuestFind(stage =>
+          Effect.gen(function* () {
+            const find = (body: Partial<typeof messagesFind.input.Type>) => postInvoke({ url: stage.url, operation: 'messages.find', token: stage.token, body })
+            const listed = yield* postInvoke({ url: stage.url, operation: 'messages.list', token: stage.token, body: { thread: stage.invited.id } })
+            assert.strictEqual(listed.status, 200, listed.body)
+            assert.include(listed.body, 'findme visible', 'the guest reads the invited thread through messages.list')
+
+            const answer = yield* find({ thread: stage.invited.id, query: 'findme', kinds: ['user', 'agent'] })
+            assert.strictEqual(answer.status, 200, answer.body)
+            const parsed = decodeFind(answer.body)
+            assert.deepStrictEqual(
+              parsed.found.map(hit => [hit.seq, hit.callId, hit.count]),
+              [[1, '', 1]],
+            )
+            assert.strictEqual(parsed.newest, 6)
+            assert.isNull(parsed.searchedTo)
+            assert.isFalse(parsed.toolsHidden)
+
+            const otherFind = yield* find({ thread: stage.other.id, query: 'findme', kinds: ['user', 'agent'] })
+            const otherList = yield* postInvoke({ url: stage.url, operation: 'messages.list', token: stage.token, body: { thread: stage.other.id } })
+            assert.strictEqual(otherFind.status, 403, otherFind.body)
+            assert.strictEqual(otherList.status, 403, otherList.body)
+            const denied = decodeWire(otherFind.body)
+            const listDenied = decodeWire(otherList.body)
+            assert.strictEqual(denied._tag, 'OperationDenied')
+            assert.strictEqual(listDenied._tag, 'OperationDenied')
+            if (denied._tag === 'OperationDenied' && listDenied._tag === 'OperationDenied') assert.strictEqual(denied.reason, listDenied.reason)
+
+            const missingFind = yield* find({ thread: 'no-such-thread', query: 'findme', kinds: ['user', 'agent'] })
+            assert.strictEqual(missingFind.status, 403, missingFind.body)
+            assert.deepStrictEqual(JSON.parse(missingFind.body), JSON.parse(otherFind.body), 'a missing thread answers as another thread does')
+
+            const resource = `notre://z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH/thread/${stage.other.id}`
+            const resourceFind = yield* find({ thread: resource, query: 'findme', kinds: ['user', 'agent'] })
+            assert.strictEqual(resourceFind.status, 403, resourceFind.body)
+            assert.deepStrictEqual(JSON.parse(resourceFind.body), JSON.parse(otherFind.body), 'a notre:// address of another thread is refused alike')
+
+            const undecoded = yield* find({ query: 'findme', kinds: ['user', 'agent'] })
+            assert.strictEqual(undecoded.status, 400, undecoded.body)
+            const invalid = decodeWire(undecoded.body)
+            assert.strictEqual(invalid._tag, 'InvalidInput')
+            assert.isFalse(undecoded.body.includes('"found"'), 'no thread means no answer and no search')
+          }),
+        ).pipe(Effect.scoped),
+      15_000,
+    )
+
+    it.effect(
+      'a guest without approve gets no tool-call word in messages.find, and the same answer as for a word nowhere in the thread',
+      () =>
+        withGuestFind(stage =>
+          Effect.gen(function* () {
+            const find = (query: string, kinds: ReadonlyArray<'user' | 'agent' | 'tools'>) =>
+              postInvoke({ url: stage.url, operation: 'messages.find', token: stage.token, body: { thread: stage.invited.id, query, kinds } })
+            const listed = yield* postInvoke({ url: stage.url, operation: 'messages.list', token: stage.token, body: { thread: stage.invited.id } })
+            assert.strictEqual(listed.status, 200, listed.body)
+            assert.include(listed.body, 'findme visible')
+            assert.notInclude(listed.body, 'toolcallword', 'messages.list redacts the tool call input')
+            assert.notInclude(listed.body, 'toolresultword', 'messages.list redacts the tool result')
+            assert.notInclude(listed.body, 'originalword', 'messages.list shows the redacted words instead of the original text')
+            assert.include(listed.body, 'shownword in the words shown')
+
+            const kindSets: ReadonlyArray<ReadonlyArray<'user' | 'agent' | 'tools'>> = [['tools'], ['user', 'agent', 'tools'], ['user', 'agent']]
+            for (const kinds of kindSets) {
+              const expected = decodeFind((yield* find('nowhereword', kinds)).body)
+              for (const word of ['toolcallword', 'toolresultword', 'originalword']) {
+                const answer = yield* find(word, kinds)
+                assert.strictEqual(answer.status, 200, answer.body)
+                const parsed = decodeFind(answer.body)
+                assert.deepStrictEqual(parsed, expected, `${word} answers as a word nowhere in the thread`)
+                assert.deepStrictEqual(parsed.found, [])
+                assert.strictEqual(parsed.toolsHidden, kinds.includes('tools'))
+              }
+            }
+            const shownKinds: ReadonlyArray<ReadonlyArray<'user' | 'agent' | 'tools'>> = [
+              ['user', 'agent'],
+              ['user', 'agent', 'tools'],
+            ]
+            for (const kinds of shownKinds) {
+              const answer = decodeFind((yield* find('shownword', kinds)).body)
+              assert.deepStrictEqual(
+                answer.found.map(hit => [hit.seq, hit.callId, hit.count]),
+                [[6, '', 1]],
+              )
+              assert.strictEqual(answer.toolsHidden, kinds.includes('tools'))
+            }
+            assert.deepStrictEqual(decodeFind((yield* find('shownword', ['tools'])).body).found, [])
+          }),
+        ).pipe(Effect.scoped),
+      15_000,
+    )
+
+    it.effect(
+      'one messages.find call from a guest is bounded: a query over 500 characters is refused and 500 occurrences end the slice',
+      () =>
+        withGuestFind(stage =>
+          Effect.gen(function* () {
+            const find = (body: Partial<typeof messagesFind.input.Type>) => postInvoke({ url: stage.url, operation: 'messages.find', token: stage.token, body })
+            const tooLong = yield* find({ thread: stage.invited.id, query: 'q'.repeat(501), kinds: ['user'] })
+            assert.strictEqual(tooLong.status, 400, tooLong.body)
+            assert.strictEqual(decodeWire(tooLong.body)._tag, 'InvalidInput')
+            assert.isFalse(tooLong.body.includes('"found"'))
+
+            const atLimit = yield* find({ thread: stage.invited.id, query: 'q'.repeat(500), kinds: ['user'] })
+            assert.strictEqual(atLimit.status, 200, atLimit.body)
+            assert.deepStrictEqual(decodeFind(atLimit.body).found, [])
+
+            const answer = yield* find({ thread: stage.invited.id, query: 'x', kinds: ['user', 'agent'] })
+            assert.strictEqual(answer.status, 200, answer.body)
+            const parsed = decodeFind(answer.body)
+            assert.deepStrictEqual(
+              parsed.found.map(hit => [hit.seq, hit.callId, hit.count]),
+              [[5, '', 600]],
+              'the message that passed 500 occurrences comes whole, never cut at 500',
+            )
+            assert.strictEqual(parsed.searchedTo, 5)
+            const older = yield* find({ thread: stage.invited.id, query: 'x', kinds: ['user', 'agent'], before: 5 })
+            assert.deepStrictEqual(
+              decodeFind(older.body).found.map(hit => [hit.seq, hit.callId, hit.count]),
+              [[4, '', 1]],
+            )
+            assert.isNull(decodeFind(older.body).searchedTo)
+          }),
+        ).pipe(Effect.scoped),
       15_000,
     )
 

@@ -20,5 +20,4 @@ permissions), with the reason, so a "why was this blocked?" has an answer.
 
 ## Tests
 
-`test/decisions.test.ts` covers the ring, SQL persistence and sampling; `test/activity.test.ts` covers the `decision`
-activity adapter; `test/traces-view-state.test.ts` covers the Decisions and Traces screens' per-view state.
+`pnpm exec vitest run plugins/decisions/test`

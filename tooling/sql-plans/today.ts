@@ -64,7 +64,7 @@ const byRow = {
     'plugins/team/src/store.ts': ['SELECT id, thread, author,'],
     'plugins/threads/src/message-archive.ts': ['SELECT t.id FROM threads'],
     'plugins/threads/src/store.ts': [
-      "SELECT id, title, project, created_by, created_at, updated_at, archived_at, forked_from, folder, CASE WHEN imported_from IS NOT NULL THEN json_object('threadId', json_extract(imported_from, '$.threadId'), 'exportedAt', json_extract(imported_from, '$.exportedAt')) END AS imported_from FROM threads WHERE archived_at IS NOT",
+      "SELECT id, title, project, created_by, created_at, updated_at, archived_at, forked_from, folder, temporary, CASE WHEN imported_from IS NOT NULL THEN json_object('threadId', json_extract(imported_from, '$.threadId'), 'exportedAt', json_extract(imported_from, '$.exportedAt')) END AS imported_from FROM threads WHERE archived_at IS NOT",
     ],
     'plugins/triggers/src/store.ts': ["UPDATE trigger_fires SET outcome = 'failed',"],
     'plugins/watchtower/src/store.ts': [
@@ -107,9 +107,9 @@ const byRow = {
     ],
     'plugins/skill-bench/src/store.ts': ['SELECT match FROM skillbench_matches WHERE (a_skill', 'SELECT match FROM skillbench_matches ORDER'],
     'plugins/threads/src/store.ts': [
-      "SELECT id, title, project, created_by, created_at, updated_at, archived_at, forked_from, folder, CASE WHEN imported_from IS NOT NULL THEN json_object('threadId', json_extract(imported_from, '$.threadId'), 'exportedAt', json_extract(imported_from, '$.exportedAt')) END AS imported_from FROM threads WHERE (threads.project IS NULL AND threads.project IN (?, ?) AND threads.id IN (SELECT thread_id FROM thread_links WHERE parent_thread = ?) AND EXISTS (SELECT 1 FROM thread_links kinds WHERE kinds.thread_id = threads.id AND kinds.kind = ?) AND NOT EXISTS (SELECT 1 FROM thread_links JOIN threads AS parents ON parents.id = thread_links.parent_thread WHERE thread_links.thread_id = threads.id AND parents.archived_at IS NULL AND parents.project IS threads.project) AND threads.archived_at IS NULL) ORDER BY threads.updated_at DESC, threads.id DESC",
-      "SELECT id, title, project, created_by, created_at, updated_at, archived_at, forked_from, folder, CASE WHEN imported_from IS NOT NULL THEN json_object('threadId', json_extract(imported_from, '$.threadId'), 'exportedAt', json_extract(imported_from, '$.exportedAt')) END AS imported_from FROM threads WHERE (threads.project IS NULL AND threads.project IN (?, ?) AND threads.id IN (SELECT thread_id FROM thread_links WHERE parent_thread = ?) AND EXISTS (SELECT 1 FROM thread_links kinds WHERE kinds.thread_id = threads.id AND kinds.kind = ?) AND NOT EXISTS (SELECT 1 FROM thread_links JOIN threads AS parents ON parents.id = thread_links.parent_thread WHERE thread_links.thread_id = threads.id AND parents.archived_at IS NULL AND parents.project IS threads.project) AND threads.archived_at IS NULL) ORDER BY threads.updated_at DESC, threads.id DESC LIMIT",
-      "SELECT id, title, project, created_by, created_at, updated_at, archived_at, forked_from, folder, CASE WHEN imported_from IS NOT NULL THEN json_object('threadId', json_extract(imported_from, '$.threadId'), 'exportedAt', json_extract(imported_from, '$.exportedAt')) END AS imported_from FROM threads WHERE ((threads",
+      "SELECT id, title, project, created_by, created_at, updated_at, archived_at, forked_from, folder, temporary, CASE WHEN imported_from IS NOT NULL THEN json_object('threadId', json_extract(imported_from, '$.threadId'), 'exportedAt', json_extract(imported_from, '$.exportedAt')) END AS imported_from FROM threads WHERE (threads.project IS NULL AND threads.project IN (?, ?) AND threads.id IN (SELECT thread_id FROM thread_links WHERE parent_thread = ?) AND EXISTS (SELECT 1 FROM thread_links kinds WHERE kinds.thread_id = threads.id AND kinds.kind = ?) AND NOT EXISTS (SELECT 1 FROM thread_links JOIN threads AS parents ON parents.id = thread_links.parent_thread WHERE thread_links.thread_id = threads.id AND parents.archived_at IS NULL AND parents.project IS threads.project) AND threads.temporary = 0 AND threads.archived_at IS NULL) ORDER BY threads.updated_at DESC, threads.id DESC",
+      "SELECT id, title, project, created_by, created_at, updated_at, archived_at, forked_from, folder, temporary, CASE WHEN imported_from IS NOT NULL THEN json_object('threadId', json_extract(imported_from, '$.threadId'), 'exportedAt', json_extract(imported_from, '$.exportedAt')) END AS imported_from FROM threads WHERE (threads.project IS NULL AND threads.project IN (?, ?) AND threads.id IN (SELECT thread_id FROM thread_links WHERE parent_thread = ?) AND EXISTS (SELECT 1 FROM thread_links kinds WHERE kinds.thread_id = threads.id AND kinds.kind = ?) AND NOT EXISTS (SELECT 1 FROM thread_links JOIN threads AS parents ON parents.id = thread_links.parent_thread WHERE thread_links.thread_id = threads.id AND parents.archived_at IS NULL AND parents.project IS threads.project) AND threads.temporary = 0 AND threads.archived_at IS NULL) ORDER BY threads.updated_at DESC, threads.id DESC LIMIT",
+      "SELECT id, title, project, created_by, created_at, updated_at, archived_at, forked_from, folder, temporary, CASE WHEN imported_from IS NOT NULL THEN json_object('threadId', json_extract(imported_from, '$.threadId'), 'exportedAt', json_extract(imported_from, '$.exportedAt')) END AS imported_from FROM threads WHERE ((threads",
     ],
     'plugins/tracing/src/analytics.ts': ['SELECT operation_id AS "operationId", participant AS caller, via, slowest_us'],
     'plugins/triggers/src/store.ts': ['SELECT * FROM trigger_fires'],
@@ -128,7 +128,9 @@ const byRow = {
       'SELECT run_id, subject, mode, reason, at FROM budget_holds WHERE budget_id = ? AND released_at',
       'SELECT run_id, subject, mode, reason, at FROM budget_holds WHERE budget_id = ? AND subject',
     ],
-    'plugins/integration-queue/src/landing-ledger-mirror.ts': ['SELECT ordinal, seq, time,'],
+    'plugins/integration-queue/src/landing-ledger-mirror.ts': [
+      'SELECT ordinal, seq, time, bookmark, state, detail FROM integration_fleet_events ORDER BY ordinal',
+    ],
     'plugins/secret-sharing/src/store.ts': ['UPDATE secret_leases SET', 'SELECT id FROM secret_leases'],
     'plugins/secret-stores/src/secret-activity.ts': ['SELECT alias, created_at'],
     'plugins/sessions/src/store.ts': [

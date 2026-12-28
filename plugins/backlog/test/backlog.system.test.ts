@@ -481,7 +481,14 @@ describe('web: backlog board', () => {
             }
             yield* shoot('10-composer-chip')
             yield* checkTarget(chip)
+            // The popup is visible a frame before its search field receives Escape.
+            if (!phone(viewport)) {
+              yield* Effect.promise(() => page.locator('#backlog-dump-project-search:focus').waitFor({ timeout: 5_000 }))
+            }
             yield* pressKey(page, 'Escape')
+            if (!phone(viewport)) {
+              yield* Effect.promise(() => page.locator('#backlog-dump-project-popup').waitFor({ state: 'hidden', timeout: 5_000 }))
+            }
             yield* pressKey(page, 'Escape')
             // The one thread for items of different projects (reviewer of ask00055): the sheet shows its project picker,
             // and the answer stays in it. One item captured in each of two projects on this machine.

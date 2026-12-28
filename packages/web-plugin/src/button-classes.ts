@@ -90,6 +90,34 @@ const accentPress = {
 const raisedEdge = { boxShadow: 'control' } as const
 
 export const buttonClasses = {
+  // DSH's round `+`: 32 px, quiet until hovered.
+  composerPlus: css.class({
+    // A narrow row takes the room from the chips beside it.
+    flexShrink: 0,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    // Round in every pane: a full row takes its room from the model's name.
+    flex: 'none',
+    width: '32px',
+    height: '32px',
+    padding: 0,
+    border: 0,
+    borderRadius: 'full',
+    backgroundColor: 'bg-hover',
+    color: 'fg',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-active' },
+    '&[data-popup-open]': { backgroundColor: 'bg-active' },
+    phone: { width: '44px', height: '44px' },
+    touch: { width: '44px', height: '44px' },
+    // Under either phone setting the plus is bare: no fill, no border, a 20 px glyph in its 44 px target.
+    ':is([data-phone-header="project"], [data-new-page-choosers]) &': {
+      backgroundColor: 'transparent',
+      color: 'fg-muted',
+      '& > span': { width: '20px', height: '20px' },
+    },
+  }),
   /** The main action: the page's ink as the fill, the page as the text. */
   primary: css.class(base, press, sizeMd, raisedEdge, {
     backgroundColor: 'fg',

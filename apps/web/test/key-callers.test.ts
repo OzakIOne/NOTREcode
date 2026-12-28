@@ -1,6 +1,6 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { startInstallation } from '@notrecode/federation/node'
+import { testInstallation } from '@notrecode/relay/testing'
 import { OperationDenied } from '@notrecode/kernel/errors'
 import { type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { definePlugin } from '@notrecode/kernel/plugin'
@@ -15,7 +15,7 @@ import { layerEnvSecrets } from '@notrecode/runtime-contracts/secrets'
 import { makeSecretSharingPlugin } from '@notrecode/secret-sharing'
 import { secretsAudit, secretsKeys, secretsRequest, secretsRun, secretsStop, sharingOperations } from '@notrecode/secret-sharing/contracts'
 import { connect } from '@notrecode/transport/client'
-import { ConfigProvider, Deferred, Effect, FileSystem, Layer, Option, Path, Stream } from 'effect'
+import { ConfigProvider, Deferred, Effect, Layer, Option, Stream } from 'effect'
 import { Socket } from 'effect/socket'
 
 /**
@@ -39,13 +39,10 @@ const environment = Layer.mergeAll(
 
 /** An installation of somebody else's, with the plugin on. */
 const elsewhere = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
   const sharing = makeSecretSharingPlugin()
   const services = yield* Effect.context<Layer.Success<typeof environment>>()
 
-  return yield* startInstallation({
-    databasePath: path.join(yield* fs.makeTempDirectoryScoped({ prefix: 'nkc-' }), 'elsewhere.sqlite'),
+  return yield* testInstallation({
     plugins: [
       definePlugin({ id: sharing.id, version: sharing.version, operations: sharing.operations ?? [], setup: Effect.provideContext(sharing.setup, services) }),
     ],
@@ -53,8 +50,6 @@ const elsewhere = Effect.gen(function* () {
 })
 
 const installation = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
   const relay = yield* serveRelay({})
   const sharing = makeSecretSharingPlugin()
   const devices = relayPlugin({
@@ -63,8 +58,7 @@ const installation = Effect.gen(function* () {
     expandExposure: ({ expose }) => exposureOf({ expose, operations: sharingOperations }),
   })
   const services = yield* Effect.context<Layer.Success<typeof environment>>()
-  const { kernel } = yield* startInstallation({
-    databasePath: path.join(yield* fs.makeTempDirectoryScoped({ prefix: 'nkc-' }), 'installation.sqlite'),
+  const { kernel } = yield* testInstallation({
     plugins: [
       definePlugin({ id: sharing.id, version: sharing.version, operations: sharing.operations ?? [], setup: Effect.provideContext(sharing.setup, services) }),
       definePlugin({ id: devices.id, version: devices.version, operations: devices.operations ?? [], setup: Effect.provideContext(devices.setup, services) }),

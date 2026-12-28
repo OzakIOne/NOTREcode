@@ -11,8 +11,8 @@ are evidence (`path:line`), never impressions. Fix only what is cheap and safe; 
 ## 1. Scope
 
 Name the part and its boundary: `packages/kernel`, `plugins/inbox`, "the approvals feature" (list its files). Read
-its README, `src/contracts.ts` (or equivalent) and `test/` before judging. Read [PRINCIPLES.md](../../../PRINCIPLES.md)
-and the golden rules in [AGENTS.md](../../../AGENTS.md) once per session.
+its README, `src/contracts.ts` (or equivalent) and `test/` before judging. Read [PRINCIPLES.md](../../../../PRINCIPLES.md)
+and the golden rules in [AGENTS.md](../../../../AGENTS.md) once per session.
 
 ## 2. Mechanical pass
 
@@ -56,7 +56,7 @@ weakening a rule. Contract changes (error fields on the wire, operation inputs) 
 
 ## 6. File the rest
 
-Append rows to [plans/14-gap-audit.md](../../../plans/14-gap-audit.md) under **Principle gaps** (`P-<n>`, principle,
+Append rows to [plans/14-gap-audit.md](../../../../plans/14-gap-audit.md) under **Principle gaps** (`P-<n>`, principle,
 gap with evidence, status `missing`/`partial`). Do not duplicate an existing row: extend it with the new evidence.
 Do not promote or weaken a plan status without the user.
 

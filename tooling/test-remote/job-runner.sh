@@ -27,6 +27,19 @@ proc=${FJ_PROC:-/proc}; queue=${FJ_QUEUE:-$HOME/.cache/notrecode/test-remote/det
 . "$here/disk.sh"
 room() { local free; free=$(free_disk_mb "$S"); [ "$free" -ge "$floor" ] || { disk_refusal "$free" "$floor"; return 1; }; }
 say() { echo "fj: $*" >&2; }
+# A PID can belong to somebody else after a restart. A completed result always wins.
+boot=$(boot_id "${FJ_BOOT:-}")
+previous_boot() {
+  local saved
+  [ ! -s "$1/rc" ] && [ -n "$boot" ] && [ -s "$1/boot" ] && read -r saved <"$1/boot" && [ -n "$saved" ] && [ "$saved" != "$boot" ]
+}
+ordinary_waits() {
+  local file
+  while read -r file; do
+    previous_boot "${file%/state}" || return 0
+  done < <(grep -lx waiting "$J"/*/state 2>/dev/null)
+  return 1
+}
 # Why a checkout must stay as it is; nothing when it is free.
 in_use() { local d; for d in "$J"/*/; do d=${d%/}; [ ! -f "$d/rc" ] || continue; case "$(cat "$d/cwd" 2>/dev/null)/" in "$1"/*) kill -0 "$(cat "$d/pid" 2>/dev/null)" 2>/dev/null && { echo "job $(basename "$d") uses $1; wait for it"; return; };; esac; done
   [ -z "$(git -C "$1" status --porcelain)" ] || echo "$1 has unsaved edits; save them"; }
@@ -98,7 +111,7 @@ run) shift; alone=0; max=600; said=; unset FJ_PG # a job that starts another one
   case "${1:--}" in -*) ;; *) [ "${2:-}" != -- ] || [ $# -lt 3 ];; esac && { say "usage: $0 run [--alone|--first] [--max SECONDS] [--workers N] NAME -- COMMAND..."; exit 2; }
   name=$1; shift 2
   room >&2 || exit 75
-  id=$(date +%H%M%S)-$name-$RANDOM; d=$J/$id; mkdir -p "$d"; pwd > "$d/cwd"; printf '%s\n' "$*" > "$d/cmd"; echo waiting > "$d/state"
+  id=$(date +%H%M%S)-$name-$RANDOM; d=$J/$id; mkdir -p "$d"; echo "$boot" > "$d/boot"; pwd > "$d/cwd"; printf '%s\n' "$*" > "$d/cmd"; echo waiting > "$d/state"
   perl -MPOSIX -e 'fork and exit; POSIX::setsid(); open STDIN,"</dev/null"; open STDOUT,">>",$ARGV[0]; open STDERR,">&STDOUT"; shift; exec @ARGV' "$d/log" "$0" _job "$d" "$alone" "$max" "$said" "$@"
   tell_closed
   # Before the id, which callers read as the last line.
@@ -111,7 +124,7 @@ _job) d=$2; alone=$3; max=$4; said=$5; shift 5; asked=${said:-$(asked_by "$@")};
     exec 9>"$J/lane-first"; flock 9; until free_to_start first && begin; do sleep 1; done; flock -s 8
   else
   # A job that runs alone blocks the whole host, so it lets every ordinary waiting job go first.
-  if [ "$alone" = 1 ]; then echo "waiting alone" > "$d/state"; while grep -lx waiting "$J"/*/state >/dev/null 2>&1; do sleep 5; done; fi
+  if [ "$alone" = 1 ]; then echo "waiting alone" > "$d/state"; while ordinary_waits; do sleep 5; done; fi
   exec 7>"$J/turn"; flock 7
   if [ "$alone" = 1 ]; then flock -x 8; until free_to_start 1 && begin; do sleep 1; done; else flock -s 8; got=
     until [ -n "$got" ]; do free_to_start 0 && for n in $(slots); do exec 9>"$J/slot-$n"; flock -n 9 && { begin && got=$n; break; }; done; [ -n "$got" ] || sleep 1; done; fi
@@ -129,6 +142,7 @@ _job) d=$2; alone=$3; max=$4; said=$5; shift 5; asked=${said:-$(asked_by "$@")};
   date +%s > "$d/end"; uptime >> "$d/load"; why=; [ "$rc" != 137 ] || why=" (killed from outside, most likely because memory was short; it is not repeated by itself)"
   echo "done rc=$rc $(( $(cat "$d/end") - $(cat "$d/start") ))s$why" > "$d/state"; echo "$rc" > "$d/rc";; # `rc` last: a wait reads the state once it is there
 wait) d=$J/${2:-}; [ -n "${2:-}" ] && [ -d "$d" ] || { say "no job ${2:-} here; $0 ls names them"; exit 2; }
+  if previous_boot "$d"; then say "$2 ended when the host restarted. Start it again"; exit 1; fi
   # One process that looks, not two new ones a second. A job whose process ended without an exit code will never have one.
   # It ends when nobody reads its output any more: ssh leaves a command without a terminal running after the caller is gone.
   # Linux reports that on a pipe as an error, macOS as something to read.
@@ -182,5 +196,10 @@ log) cat "$J/$2/log";;
 stop) d=$J/$2; [ -f "$d/rc" ] && exit 0; p=$(cat "$d/pid"); s=$(ps -o command= -p "$p"); case "$s" in *"$2"*) kill -TERM -- "-$p"
     # The runner gives the job 3 s to end; only then what left its group is ended.
     for _ in 1 2 3 4 5; do kill -0 -- "-$p" 2>/dev/null || break; sleep 1; done; unset FJ_PG; end_marked "FJ_PG=$d/pgid"; echo stopped > "$d/state"; echo 143 > "$d/rc"; [ ${#box[@]} -eq 0 ] || cpus 0-11;; esac;;
-ls) for d in $(ls -1t "$J" | grep -E '^[0-9]{6}-' | head -20); do echo "$d: $(cat "$J/$d/state")"; done;;
+ls) for d in $(ls -1t "$J" | grep -E '^[0-9]{6}-' | head -20); do
+    if previous_boot "$J/$d"; then echo "$d: ended when the host restarted. Start it again"
+    elif [ ! -s "$J/$d/rc" ] && [ -s "$J/$d/pid" ] && ! writer_lives "$J/$d/pid" "$(cat "$J/$d/pid")" && [ ! -s "$J/$d/rc" ]; then
+      echo "$d: ended, its process is gone without a result. Start it again"
+    else echo "$d: $(cat "$J/$d/state")"; fi
+  done;;
 esac

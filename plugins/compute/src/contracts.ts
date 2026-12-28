@@ -138,6 +138,7 @@ export const computeProviders = defineOperation({
 export const computeProvision = defineOperation({
   id: 'compute.provision',
   kind: 'mutation',
+  asksAs: 'starts a machine',
   exposure: ['admin'],
   description:
     'Provisions a machine with a provider, starts a fleet worker on it with a one-time enrollment token and waits until it joined. Durable: a crash mid-provision resumes or cleans up. The machine is released after its idle TTL. Spends money or machine time: runs only when the user asked.',
@@ -274,6 +275,7 @@ export const computeAdapterForkBatch = defineOperation({
 export const computeFork = defineOperation({
   id: 'compute.fork',
   kind: 'mutation',
+  asksAs: 'starts copies of a machine',
   exposure: ['admin'],
   description:
     'Forks a ready machine into count copies (its prepared state: installed tools, caches, checkouts), each a new machine with its own fleet worker, enrolled like compute.provision and released like any machine. Only providers with the fork capability (compute.providers). Spends money or machine time: runs only when the user asked.',

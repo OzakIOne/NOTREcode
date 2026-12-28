@@ -253,6 +253,7 @@ const PromptsModel = Schema.Struct({
   confirmId: Schema.String,
   notice: Schema.String,
   error: Schema.String,
+  received: Schema.Boolean,
   busy: Schema.Boolean,
 })
 
@@ -353,12 +354,12 @@ const saveForm = PromptsDef.fragment((h, model: PromptsModel) =>
 
 export const PromptsNoDeps = PromptsDef.make({
   init: $ =>
-    $.set({ prompts: [], query: '', openId: '', title: '', text: '', confirmId: '', notice: '', error: '', busy: false }).run(
+    $.set({ received: false, prompts: [], query: '', openId: '', title: '', text: '', confirmId: '', notice: '', error: '', busy: false }).run(
       promptsUrl.load(values => PromptsMessage.ReadUrl(values)),
       LoadPrompts.make({ search: '' }),
     ),
   update: {
-    Loaded: ($, { prompts }) => $.evolve({ prompts: [...prompts], busy: false, error: '' }),
+    Loaded: ($, { prompts }) => $.evolve({ received: true, prompts: [...prompts], busy: false, error: '' }),
     ReadUrl: ($, { q }) =>
       q === $.model.query ? $.evolve({}) : $.evolve({ query: q, openId: '', confirmId: '', busy: true, error: '' }).run(LoadPrompts.make({ search: q })),
     TypedQuery: ($, { value }) =>
@@ -448,28 +449,32 @@ export const PromptsNoDeps = PromptsDef.make({
             .value(model.query)
             .on('input', ({ value }) => PromptsMessage.TypedQuery({ value })),
         ),
-        model.prompts.length === 0
+        !model.received
           ? model.error === ''
-            ? // An empty library and an empty search read differently: the recovery is clearing the box or saving one.
-              h.div.attr('data-prompts-empty', '').children(
-                filtered
-                  ? PanelParts.empty(h, {
-                      icon: panelIcons.search,
-                      title: `No saved prompt matches “${model.query.trim()}”`,
-                      text: 'Clear the search to see the library again.',
-                    })
-                  : PanelParts.empty(h, {
-                      icon: panelIcons.list,
-                      title: 'No saved prompt yet',
-                      text: 'Write one below; a prompt saved from a terminal shows here too.',
-                    }),
-              )
+            ? PanelParts.loading(h, { label: 'Reading prompts', marker: 'data-prompts-loading' })
             : []
-          : h.ul
-              .attr('id', 'prompts-list')
-              .attr('data-prompts-list', '')
-              .class(panelClasses.list)
-              .children(...model.prompts.map(prompt => promptRow(h, model, prompt))),
+          : model.prompts.length === 0
+            ? model.error === ''
+              ? // An empty library and an empty search read differently: the recovery is clearing the box or saving one.
+                h.div.attr('data-prompts-empty', '').children(
+                  filtered
+                    ? PanelParts.empty(h, {
+                        icon: panelIcons.search,
+                        title: `No saved prompt matches “${model.query.trim()}”`,
+                        text: 'Clear the search to see the library again.',
+                      })
+                    : PanelParts.empty(h, {
+                        icon: panelIcons.list,
+                        title: 'No saved prompt yet',
+                        text: 'Write one below; a prompt saved from a terminal shows here too.',
+                      }),
+                )
+              : []
+            : h.ul
+                .attr('id', 'prompts-list')
+                .attr('data-prompts-list', '')
+                .class(panelClasses.list)
+                .children(...model.prompts.map(prompt => promptRow(h, model, prompt))),
         open === undefined ? [] : openView(h, model, open),
         saveForm(h, model),
       )

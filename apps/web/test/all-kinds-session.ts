@@ -87,3 +87,22 @@ export const drawn = (page: Page, panel: string) =>
         () => 'blank',
       ),
   )
+
+/** What a body that never drew still waits for: its busy elements, or its Loading/Reading line. */
+export const waitsFor = (page: Page, panel: string) =>
+  Effect.promise(() =>
+    page.evaluate((id: string) => {
+      const body = document.querySelector(`[data-wb-body="${id}"]`)
+      if (!(body instanceof HTMLElement)) return 'no body'
+      const busy = [...body.querySelectorAll('[aria-busy="true"]')].map(element => {
+        const attrs = [...element.attributes]
+          .filter(attribute => attribute.name === 'id' || attribute.name.startsWith('data-'))
+          .map(attribute => `${attribute.name}=${attribute.value}`)
+        const text = element instanceof HTMLElement ? element.innerText.trim().slice(0, 60) : ''
+        return `<${element.localName}${attrs.length > 0 ? ` ${attrs.join(' ')}` : ''}> "${text}"`
+      })
+      if (busy.length > 0) return busy.join(' | ')
+      const waiting = body.innerText.match(/^\s*(Loading|Reading)\b[^\n]*…\s*$/mu)
+      return waiting === null ? 'nothing marked busy' : waiting[0]
+    }, panel),
+  )

@@ -842,6 +842,14 @@ check "a paused host takes no run, and the stopped one it still holds does not s
 check "the host that took the run is noted beside the roster, and the paused one is not" 'grep -q "\"host\":\"b\"" "$T/none/data/fleet/ssh-use/b.json" && [ ! -e "$T/none/data/fleet/ssh-use/a.json" ]'
 fi
 
+if want renamed; then
+hosts old=a; echo 'export NOTRECODE_TEST_DETACHED_RESERVE_MB=99999999' >"$T/env-a"
+id=$(remote submit unit t/one.test.ts)
+hosts renamed=a,b=b
+out=$(remote wait "$id" 10); rc=$?
+check "a renamed host releases its waiting part once" '[ "$rc" = 0 ] && grep -q "renamed is still busy: this run goes to b" "$T/err" && [ "$(ran one.test)" = 1 ] && [ ! -e "$T/a/d/runs/$id" ]'
+fi
+
 if want moves; then
 # Host b is off when the run is sent, and host a has no memory to start it: it waits there until b answers again.
 hosts a=a,b=b; echo 'export NOTRECODE_TEST_DETACHED_RESERVE_MB=99999999' >"$T/env-a"; touch "$T/off-b"
