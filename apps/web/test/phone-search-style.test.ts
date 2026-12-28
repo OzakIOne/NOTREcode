@@ -60,18 +60,18 @@ const hasEntry = (styles: ReadonlyArray<Style>, key: string | ((key: string) => 
   })
 
 describe('the phone Search page measures', () => {
-  it('draws 48 px tiles with 22 px glyphs, a two-line label, four per row and 24 px between rows, on one 16 px edge', async () => {
+  it('draws 48 px tiles with 22 px glyphs, a two-line label, five per row and 24 px between rows, 8 px from the edge', async () => {
     const styles = await stylesOf('../../../plugins/docklayout/src/ui/rail-popovers.ts')
     const holds = (body: Style) =>
       objectsIn(styles).some(style => Object.entries(body).every(([property, expected]) => JSON.stringify(style[property]) === JSON.stringify(expected)))
     assert.isTrue(holds({ width: '48px', height: '48px', borderRadius: 'md' }), 'the tile mark is a 48 px square')
     assert.isTrue(hasEntry(styles, '& > span', { width: '22px', height: '22px' }), 'the glyph inside it is 22 px')
     assert.isTrue(holds({ WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' }), 'the label stops at two lines')
-    assert.isTrue(hasEntry(styles, 'phone', { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }), 'four tiles a row on a phone')
+    assert.isTrue(hasEntry(styles, 'phone', { gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }), 'five tiles a row on a phone')
     assert.isTrue(holds({ display: 'grid', rowGap: 3 }), 'the rows of tiles stand 24 px apart')
     assert.isTrue(
-      holds({ flexDirection: 'column', gap: 3, paddingTop: 3, paddingInline: 2 }),
-      'the tile column stands 16 px from the edge and every section title has the row gap above it',
+      holds({ flexDirection: 'column', gap: 3, paddingTop: 3, phone: { paddingInline: 1 } }),
+      "the tile column stands 8 px from a phone's edge and every section title has the row gap above it",
     )
     assert.isTrue(holds({ minHeight: '44px', justifyContent: 'space-between', paddingInline: 2 }), 'the folded Open row is 44 px on that edge')
     assert.isTrue(
