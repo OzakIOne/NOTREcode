@@ -5,8 +5,8 @@ import { Effect, FileSystem, Path, Schema } from 'effect'
 import { fill, openSession, openThreads, platform, press, seeAttached, seeText, seeVisible, type Viewport } from '@notrecode/web-plugin/testing'
 
 /**
- * A phone's one-tap filters over the thread list (idea from #136): a row of chips under the search that filters on a
- * tap, scrolls sideways, and pushes the first thread down by its own 44 px and nothing more. A wide page draws none.
+ * A phone's one-tap filters over the thread list (idea from #136): a row of chips by the search, over the phone's bar, that filters on a
+ * tap, scrolls sideways, and pushes the first thread up by its own 44 px and nothing more. A wide page draws none.
  * Its scope, its All and its switch are `thread-list.effect.test.ts`'s; this holds what only a browser's layout can say.
  * `NOTRECODE_SCREENSHOTS=1` writes `plugins/threads/artifacts/phone-filter-row/`; the `-off` pictures are the list with
  * the row hidden in Display, which is the list as it was before the row.
@@ -29,7 +29,7 @@ const firstRowTop = (page: Page) =>
   })
 
 /** The list with the row off or on, as Display keeps it on this device. */
-const withRow = (page: Page, viewport: Viewport, on: boolean) =>
+const withRow = (page: Page, viewport: Viewport, on: boolean, earlier = 6) =>
   Effect.gen(function* () {
     yield* Effect.promise(() =>
       page.evaluate(filterRow => {
@@ -40,11 +40,11 @@ const withRow = (page: Page, viewport: Viewport, on: boolean) =>
     yield* Effect.promise(() => page.reload())
     yield* openThreads(page, viewport)
     yield* seeText(page, '[data-section="needs-you"]', 'Fix the login redirect')
-    yield* seeText(page, '#thread-list', 'Draft the release notes')
+    if (earlier === 6) yield* seeText(page, '#thread-list', 'Draft the release notes')
     // The count cards come after the rows, once the server has answered, and push them down: measured before, the rows lie. A wide
     // page holds them too, and hides them.
     yield* seeAttached(page, '[data-summary="needs-you"][data-count="1"]')
-    yield* seeAttached(page, '[data-summary="earlier"][data-count="6"]')
+    yield* seeAttached(page, `[data-summary="earlier"][data-count="${earlier}"]`)
   })
 
 describe('web: a phone filters its threads in one tap', () => {
@@ -85,10 +85,53 @@ describe('web: a phone filters its threads in one tap', () => {
           yield* session.paths.shoot(page, 'phone-filter-row/list-phone-light-off.png')
           yield* withRow(page, light, true)
           yield* seeVisible(page, '#thread-filter-row')
-          const pushed = (yield* firstRowTop(page)) - before
-          assert.isAbove(pushed, 0, 'the row is drawn over the first thread')
-          assert.isAtMost(pushed, 44.5, `the chips push the first thread down by one row, not ${pushed} px`)
+          const pushed = before - (yield* firstRowTop(page))
+          assert.isAbove(pushed, 0, 'the row is drawn under the first thread')
+          assert.isAtMost(pushed, 44.5, `the chips push the first thread up by one row, not ${pushed} px`)
           yield* session.paths.shoot(page, 'phone-filter-row/list-phone-light.png')
+
+          // One hand: the newest thread is the lowest, each heading stands over its rows, and the filters, the search and
+          // Archived follow down to the phone's bar, clear of New.
+          const reach = (height: number) =>
+            Effect.promise(async () => {
+              await page.setViewportSize({ width: light.width, height })
+              return page.evaluate(() => {
+                const box = (selector: string) => {
+                  const found = document.querySelector(selector)?.getBoundingClientRect()
+                  return { top: found?.top ?? Number.NaN, bottom: found?.bottom ?? Number.NaN, right: found?.right ?? Number.NaN }
+                }
+                const rows = [...document.querySelectorAll('#thread-list [data-section="earlier"] [data-thread]')].map(each => each.getBoundingClientRect().top)
+                return {
+                  title: box('#thread-list-toolbar'),
+                  rows: box('[data-list-rows]'),
+                  needsYou: box('[data-section="needs-you"]'),
+                  needsYouHead: box('#section-needs-you'),
+                  needsYouRow: box('[data-section="needs-you"] [data-thread]'),
+                  earlier: box('[data-section="earlier"]'),
+                  rising: rows.every((top, at) => at === 0 || top < (rows[at - 1] ?? 0)),
+                  chips: box('#thread-filter-row'),
+                  search: box('#thread-search'),
+                  archived: box('#thread-archived'),
+                  nav: box('#phone-nav'),
+                  fab: { left: document.querySelector('#phone-nav-new')?.getBoundingClientRect().left ?? Number.NaN, top: box('#phone-nav-new').top },
+                }
+              })
+            })
+          const held = (height: number, afloat: boolean) =>
+            Effect.gen(function* () {
+              const at = yield* reach(height)
+              const said = `${height} px${afloat ? ', New afloat' : ''}: ${JSON.stringify(at)}`
+              assert.isAtMost(at.title.bottom, at.rows.top + 1, `the title stays over the rows at ${said}`)
+              assert.isAtMost(at.earlier.bottom, at.needsYou.top + 2, `what waits on the person is under what is done at ${said}`)
+              assert.isAtMost(at.needsYouHead.bottom, at.needsYouRow.top + 1, `a heading stands over its rows at ${said}`)
+              assert.isTrue(at.rising, `the newest row is the lowest at ${said}`)
+              assert.isAtMost(at.needsYouRow.bottom, at.chips.top + 1, `the first thread is in view over the filters at ${said}`)
+              assert.isAtMost(at.chips.bottom, at.search.top + 1, `the search is under the filters at ${said}`)
+              assert.isAtMost(at.search.bottom, at.archived.top + 1, `Archived is under the search at ${said}`)
+              assert.isAtMost(at.archived.bottom, at.nav.top + 1, `all of it is over the phone's bar at ${said}`)
+              if (afloat) assert.isTrue(at.search.right <= at.fab.left || at.search.bottom <= at.fab.top, `New covers no search at ${said}`)
+            })
+          for (const height of [480, 844]) yield* held(height, false)
 
           const row = page.locator('#thread-filter-row')
           const sizes = yield* Effect.promise(() =>
@@ -137,6 +180,56 @@ describe('web: a phone filters its threads in one tap', () => {
             yield* Effect.promise(() => wide.keyboard.press('Escape'))
             yield* session.paths.shoot(wide, `phone-filter-row/list-desktop-${scheme}.png`)
           }
+          // More threads than one page: the list opens on the newest, reads older ones as it is scrolled up, keeps the heading
+          // of the rows in view, and a card takes it back to the newest of its section.
+          yield* Effect.forEach(
+            Array.from({ length: 45 }, (_, index) => index),
+            index => invoke('threads.create', { title: `Older chore ${index}`, message: 'Tidy up.' }),
+            { concurrency: 5 },
+          )
+          yield* withRow(page, light, true, 51)
+          const place = () =>
+            Effect.promise(() =>
+              page.evaluate(() => {
+                const top = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().top ?? Number.NaN
+                const inView = document.querySelector('[data-list-rows]')?.getBoundingClientRect()
+                const newest = document.querySelector('[data-section="earlier"] [data-thread]')?.getBoundingClientRect()
+                return {
+                  rows: document.querySelectorAll('[data-section="earlier"] [data-thread]').length,
+                  head: top('#section-earlier') - top('[data-list-rows]'),
+                  newest: inView !== undefined && newest !== undefined && newest.top >= inView.top && newest.bottom <= inView.bottom + 1,
+                }
+              }),
+            )
+          const opened = yield* place()
+          assert.isTrue(opened.newest, `the list opens on its newest threads: ${JSON.stringify(opened)}`)
+          assert.closeTo(opened.head, 0, 1, 'the heading of the rows in view stays at the top')
+          yield* session.paths.shoot(page, 'phone-filter-row/list-phone-light-long.png')
+          yield* Effect.promise(() =>
+            page.waitForFunction(() => {
+              const list = document.querySelector('[data-list-rows]')
+              list?.scrollTo({ top: -list.scrollHeight })
+              return document.querySelectorAll('[data-section="earlier"] [data-thread]').length === 51
+            }),
+          )
+          const far = yield* place()
+          assert.isFalse(far.newest, `the oldest are at the top: ${JSON.stringify(far)}`)
+          yield* Effect.promise(() => page.locator('[data-list-rows]').evaluate(list => list.scrollTo({ top: 0 })))
+          yield* Effect.promise(() => page.locator('[data-summary="earlier"]').tap())
+          yield* Effect.promise(() =>
+            page.waitForFunction(() => {
+              const rows = document.querySelector('[data-list-rows]')?.getBoundingClientRect()
+              const newest = document.querySelector('[data-section="earlier"] [data-thread]')?.getBoundingClientRect()
+              return rows !== undefined && newest !== undefined && Math.abs(newest.bottom - rows.bottom) <= 2
+            }),
+          )
+          assert.closeTo((yield* place()).head, 0, 1)
+          yield* Effect.promise(() => page.locator('[data-list-rows]').evaluate(list => list.scrollTo({ top: 0 })))
+
+          yield* invoke('config.set', { key: 'web.phoneBar', value: { places: ['threads', 'inbox', 'search'] } })
+          yield* seeAttached(page, '#phone-nav[data-phone-bar-set]')
+          for (const height of [480, 844]) yield* held(height, true)
+          yield* session.paths.shoot(page, 'phone-filter-row/list-phone-light-new-afloat.png')
           assert.deepStrictEqual(session.pageErrors, [])
         }).pipe(Effect.scoped),
       { timeout: 180_000 },
