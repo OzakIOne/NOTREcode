@@ -39,7 +39,7 @@ import {
   UnarchiveThread,
   WaitSlowMore,
 } from '../src/ui/thread-list.ts'
-import { rememberLastSections } from '../src/ui/last-sections.ts'
+import { LastArchived, rememberLastSections } from '../src/ui/last-sections.ts'
 import { DragBand } from '../src/ui/drag-select.ts'
 import { RememberListFolds } from '../src/ui/list-folds.ts'
 import { RememberListDisplay } from '../src/ui/list-display.ts'
@@ -2810,6 +2810,22 @@ describe('the thread list empty drafts', () => {
       s.subscription(Subscription.keyOf('facts', ['asks,quiet', 0]), ThreadListMessage.LoadedFacts({ facts: [] }))
       s.expect(Locator.attr('data-state', 'unchecked')).toBeAbsent()
       s.expect(Locator.inside(Locator.attr('aria-busy', 'true'), Locator.attr('data-thread', 'asks'))).toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: after a reload the Archived line holds its last known count until the counts are read', () =>
+    Effect.gen(function* () {
+      globalThis.localStorage.clear()
+      yield* Stream.runDrain(LastArchived.remember(3))
+      yield* Stream.runDrain(LastArchived.remember(null))
+      const s = yield* loadedScene([thread('quiet', 1)], { facts: 'pending' })
+      s.expect(Locator.attr('id', 'thread-archived')).toHaveText('Archived · 3')
+      s.subscription(
+        Subscription.keyOf('counts', ['', '', '']),
+        ThreadListMessage.LoadedCounts({ counts: { ...counts({ all: 1, sections: {} }), archived: 5 } }),
+      )
+      s.expect(Locator.attr('id', 'thread-archived')).toHaveText('Archived · 5')
+      globalThis.localStorage.clear()
     }),
   )
 

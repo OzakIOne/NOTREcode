@@ -492,7 +492,8 @@ export const makeLayoutPart = <R>(options: LayoutPartOptions<R>) => {
       loaded: [],
       failed: {},
       gesture: idleGesture,
-      phone: false,
+      // Known before the first frame: a phone drew one frame of the wide layout until `ChangedViewport` answered.
+      phone: globalThis.matchMedia?.(phoneQuery).matches ?? false,
       menu: null,
       menuPoint: null,
       restored: false,

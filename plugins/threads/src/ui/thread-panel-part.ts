@@ -1737,7 +1737,7 @@ const styles = {
     transitionProperty: 'transform',
     transitionDuration: 'slow',
     transitionTimingFunction: 'drawer',
-    'body:has(#phone-nav[data-phone-bar-over]:not([data-hidden])):not(:has(#thread-view :is(textarea, input:not([type="checkbox"], [type="radio"]), [contenteditable]:not([contenteditable="false"]), form button):focus)):not(:has(#search-screen :is(textarea, input:not([type="checkbox"], [type="radio"]), [contenteditable]:not([contenteditable="false"])):focus)) [data-phone] &':
+    'body:has(#phone-nav[data-phone-bar-over]:not([data-hidden])):is([data-keyboard-down] *, :not(:has(#thread-view :is(textarea, input:not([type="checkbox"], [type="radio"]), [contenteditable]:not([contenteditable="false"]), form button):focus)):not(:has(#search-screen :is(textarea, input:not([type="checkbox"], [type="radio"]), [contenteditable]:not([contenteditable="false"])):focus))) [data-phone] &':
       { transform: 'translateY(-24px)', transitionDuration: 'fast' },
     '@media (prefers-reduced-motion: reduce)': { transitionProperty: 'none' },
     // The room under a new thread's composer is `startRoom`'s.
@@ -1874,9 +1874,10 @@ const styles = {
   attachments: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: 1, minWidth: 0, paddingInline: 1.5 }),
   /** t3code's toolbar under the composer: the folder, where it works, the machine; aligned with the card's controls. */
   // A narrow pane (a phone) wraps the chips instead of cutting them at the edge.
-  startBar: css.class(startBarBase),
+  // A phone's row has its chips' 44 px from the first frame: they load a moment later, and pushed the composer up.
+  startBar: css.class(startBarBase, { phoneLayout: { minHeight: '44px' } }),
   /** A phone's New page with the heading on: the two choosers centred on one line, 8 px apart. */
-  startBarNewPage: css.class(startBarNewPageBase),
+  startBarNewPage: css.class(startBarNewPageBase, { minHeight: '44px' }),
   bar: css.class({
     display: 'flex',
     alignItems: 'center',
@@ -2081,6 +2082,10 @@ const styles = {
     // A phone's busy row holds Stop, Steer and the seat at 44 px each: the model chip gives way, never the seat.
     // The gaps fold a step tighter there so the running-tool chip fits beside them.
     phone: { gap: 0.25, minHeight: '44px' },
+    // ⋯ sits left of the model chip, which comes with its plugin: until then a phone drew ⋯ beside Send and moved it.
+    phoneLayout: {
+      '&:is(:has([data-region-awaits]), :has([data-wb-body-loading])) [id^="composer-more"]': { visibility: 'hidden' },
+    },
     composerFull: { flexShrink: 0 },
     composerSends: { gap: 'px' },
     paneTight: { gap: 0.5 },

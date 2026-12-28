@@ -83,7 +83,12 @@ describe('web: the thread list while the server is slow to say what the threads 
             const settled = seeCount(page, '#thread-list [data-part="creator-face-room"]', 0).pipe(
               // A phone gives an empty archive no line.
               Effect.andThen(viewport.touch === true ? seeCount(page, '#thread-archived', 0) : seeText(page, '#thread-archived', 'Archived · 0')),
-              Effect.andThen(seeVisible(page, '#thread-list-island [data-part="list-checking"]')),
+              // A phone says it on each row alone: a line that comes and goes would move the list's search under it.
+              Effect.andThen(
+                viewport.touch === true
+                  ? seeCount(page, '#thread-list-island [data-part="list-checking"]', 0)
+                  : seeVisible(page, '#thread-list-island [data-part="list-checking"]'),
+              ),
             )
             const pinned = yield* seed('Release checklist')
             yield* call('threads.mark', { thread: pinned, pinned: true })

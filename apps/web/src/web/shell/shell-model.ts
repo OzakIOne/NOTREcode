@@ -1,6 +1,8 @@
 import { UiSchema } from '@effect/ui'
 import { BadgeCounts } from './badge-cache.ts'
 import { KnownKinds } from './kind-cache.ts'
+import { KnownPhoneBar } from './phone-bar-cache.ts'
+import { RegionPrefs } from './region-prefs.ts'
 import { PendingDialog } from '@notrecode/ui-control/dialog'
 import { ThreadModelRoute } from '@notrecode/web-plugin/agent-reads'
 import { HintActions } from '@notrecode/web-plugin/hint-actions'
@@ -94,17 +96,6 @@ export const askedOf = (asked: RunAskedEvent, id: number): RunAsked => ({
 
 /** The first-run card's state the shell gates on: open while it holds the starter tasks back, and once dismissed. */
 const FirstRunState = Schema.Struct({ open: Schema.Boolean, dismissed: Schema.Boolean })
-
-/**
- * One region's `web.regions` entry: the item ids it hides, the ids it draws first in that order, and the items offered
- * hidden (`SlotItem.hiddenByDefault`) that a person added.
- */
-export const RegionPrefs = Schema.Struct({
-  hidden: Schema.optionalKey(Schema.Array(Schema.String)),
-  order: Schema.optionalKey(Schema.Array(Schema.String)),
-  shown: Schema.optionalKey(Schema.Array(Schema.String)),
-})
-export type RegionPrefs = typeof RegionPrefs.Type
 
 /** `web.regions`: what a person set per region, by its slot name. */
 export const RegionLayout = Schema.Record(Schema.String, RegionPrefs)
@@ -313,6 +304,8 @@ export const ShellModel = Schema.Struct({
    * them until the plugins' UI registered, never its raw kind id.
    */
   knownKinds: KnownKinds,
+  /** The phone bar as this device last drew it (`phone-bar-cache.ts`): its plugin places until the plugins' UI loaded. */
+  knownPhoneBar: KnownPhoneBar,
   /**
    * Whether the plugins' UI has loaded: until it has, `enabledPlugins` is empty because nothing is known, not because
    * nothing is on. The launchers a menu draws from it arrive a moment after the page connects, so anything reading the

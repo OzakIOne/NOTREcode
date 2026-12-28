@@ -254,6 +254,11 @@ export interface RegionOptions {
    */
   readonly onItemEvent?: ((item: string, event: Schema.Json) => ShellMessage | undefined) | undefined
   /**
+   * The command items this region draws until the plugins' UI loaded, as this device last saw them (`phone-bar-cache.ts`):
+   * a first paint has the places the registry brings a moment later.
+   */
+  readonly remembered?: ReadonlyArray<CommandItem & SlotOrderable> | undefined
+  /**
    * Which of the slot's items this region draws (owner round 31: the rail's foot launchers a person lifted to its top):
    * `only` these ids in this order, or every item `except` these. Default every item.
    */
@@ -277,14 +282,15 @@ export const makeRegion = (options: { readonly registry: ShellRegistry }) => {
   const itemView = makeLayoutView<ShellBodyRequirements>({ ...registry, slotItems: name => registry.slotItems(name).map(settled) })
   const region = (h: H, model: ShellModel, input: RegionOptions) => {
     const params = { ...input.input, ...input.when }
-    const folded = (item: { readonly folds?: boolean }) => input.folds === undefined || (item.folds === true) === input.folds
+    const folded = (item: { readonly folds?: boolean | undefined; readonly id: string }) => input.folds === undefined || (item.folds === true) === input.folds
     // An item whose `when` does not hold for this region's input, core or plugin, takes no wrapper either.
     const core = [...coreRegionItems, ...threadCoreItems].filter(item => item.slot === input.name && slotWhenHolds({ when: item.when, params }))
     // A command item has no code of its own to stand aside: one whose operations nobody serves here takes no place.
     const items = registry
       .slotItems(input.name)
       .filter(item => slotWhenHolds({ when: item.when, params }) && (item.command === undefined || pageOperations.serves(item.requires)))
-    const settled = arranged(resolveSlot([...core, ...items]).ordered, model.regionLayout[input.name])
+    const awaited = model.pluginsLoaded ? [] : (input.remembered ?? []).filter(known => !items.some(item => item.id === known.id))
+    const settled = arranged(resolveSlot([...core, ...items, ...awaited]).ordered, model.regionLayout[input.name])
     const pick = input.pick
     const picked =
       pick === undefined
@@ -298,35 +304,38 @@ export const makeRegion = (options: { readonly registry: ShellRegistry }) => {
     const host = h.div.key(`region:${input.name}:${input.frame ?? input.key}`).class(styles.contents)
     // The part of a region that never folds is mostly empty: it names no region of nothing.
     if (input.folds === false && ordered.length === 0) return host
-    return host.attr('data-ui-region', input.name).children(
-      ordered.map(item => {
-        const content = input.core[item.id]
-        const command = 'command' in item ? item.command : undefined
-        const drawn = () => {
-          if (content !== undefined) return content()
-          if (command !== undefined) return input.command?.({ id: item.id, title: item.title, icon: item.icon, command }) ?? null
-          const wrap = (message: LayoutMessage) =>
-            (message._tag === 'BodyEmitted' ? input.onItemEvent?.(item.id, message.event) : undefined) ?? toPanels(message)
-          return itemView(h, model.panels, { wrap, slot: { name: input.name, input: input.input, when: input.when, key: input.key, item: item.id } })
-        }
-        const wrapper = h.div
-          .key(item.id)
-          .class(input.drag === undefined ? styles.contents : input.dragAxis === 'row' ? styles.draggedRow : styles.dragged)
-          .attr('data-ui-item', item.id)
-        const drag = input.drag
-        if (drag === undefined) return wrapper.children(drawn())
-        const dragged = wrapper.draggable({ [drag]: item.id }, { effectAllowed: 'move' })
-        const onDrop = input.onDrop
-        return (
-          onDrop === undefined
-            ? dragged
-            : dragged.dropTarget({ accepts: [drag], dropEffect: 'move' }).on('drop', drop => {
-                const moved = drop.data[drag]
-                return moved === undefined || moved === '' || moved === item.id ? undefined : onDrop(moved, item.id)
-              })
-        ).children(drawn())
-      }),
-    )
+    return host
+      .attr('data-ui-region', input.name)
+      .attr('data-region-awaits', model.pluginsLoaded ? undefined : '')
+      .children(
+        ordered.map(item => {
+          const content = input.core[item.id]
+          const command = 'command' in item ? item.command : undefined
+          const drawn = () => {
+            if (content !== undefined) return content()
+            if (command !== undefined) return input.command?.({ id: item.id, title: item.title, icon: item.icon, command }) ?? null
+            const wrap = (message: LayoutMessage) =>
+              (message._tag === 'BodyEmitted' ? input.onItemEvent?.(item.id, message.event) : undefined) ?? toPanels(message)
+            return itemView(h, model.panels, { wrap, slot: { name: input.name, input: input.input, when: input.when, key: input.key, item: item.id } })
+          }
+          const wrapper = h.div
+            .key(item.id)
+            .class(input.drag === undefined ? styles.contents : input.dragAxis === 'row' ? styles.draggedRow : styles.dragged)
+            .attr('data-ui-item', item.id)
+          const drag = input.drag
+          if (drag === undefined) return wrapper.children(drawn())
+          const dragged = wrapper.draggable({ [drag]: item.id }, { effectAllowed: 'move' })
+          const onDrop = input.onDrop
+          return (
+            onDrop === undefined
+              ? dragged
+              : dragged.dropTarget({ accepts: [drag], dropEffect: 'move' }).on('drop', drop => {
+                  const moved = drop.data[drag]
+                  return moved === undefined || moved === '' || moved === item.id ? undefined : onDrop(moved, item.id)
+                })
+          ).children(drawn())
+        }),
+      )
   }
   return { region }
 }

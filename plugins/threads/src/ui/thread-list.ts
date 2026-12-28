@@ -72,7 +72,7 @@ import {
 } from './list-url.ts'
 import { type BoardMove, StateGroup, ThreadBoard } from './thread-board.ts'
 import { readListFolds, RememberListFolds } from './list-folds.ts'
-import { LastSections, readLastSections, rememberLastSections } from './last-sections.ts'
+import { LastArchived, LastSections, readLastSections, rememberLastSections } from './last-sections.ts'
 import { DisplayChoice, DisplayOption, InstallationDisplay, readDisplayChoice, RememberListDisplay, resolveListDisplay } from './list-display.ts'
 import { ProjectMark } from './project-mark.ts'
 import { ThreadFeed, ThreadFeedState } from '@notrecode/runtime-contracts/thread-feed'
@@ -3534,14 +3534,13 @@ const styles = {
       '&[aria-pressed="true"]': { borderColor: 'fg', backgroundColor: 'fg', color: 'bg' },
     },
   }),
-  /** Beside Archived while the facts are out, unseen for the first 300 ms: a quick answer flashes nothing. A phone's New thread button floats at the end. */
+  /** Beside Archived while the facts are out, unseen for the first 300 ms: a quick answer flashes nothing. */
   footerChecking: css.class({
     flex: 'none',
     animation: 'fade 120ms ease-out 300ms both',
     paddingInline: 1.25,
     color: 'fg-subtle',
     fontSize: 'sm',
-    phone: { marginInlineEnd: '64px' },
   }),
   menuHead: css.class({
     display: 'flex',
@@ -4192,6 +4191,8 @@ const ThreadListDef = Html.component({
     painted: Schema.Boolean,
     /** Where this device last drew each thread, read once: what places a row until its facts are read (`standingOf`). */
     lastSections: LastSections,
+    /** The archived threads this device last counted, read once: the foot's line until the counts answer. */
+    lastArchived: Schema.NullOr(Schema.Int),
     hits: Schema.Array(ThreadSearchHit),
     /** What the last search left out, in words: said under its hits. */
     notSearched: Schema.Array(Schema.String),
@@ -4356,6 +4357,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         countsReading: false,
         painted: false,
         lastSections: readLastSections(),
+        lastArchived: LastArchived.read(),
         hits: [],
         notSearched: [],
         searchNote: '',
@@ -4460,6 +4462,8 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         ([wanted, version]) => readFacts([wanted, version], !$.model.painted),
       ),
       Subscription.make('last-sections', sectionsToKeep($.model), rememberLastSections),
+      // One project's count says nothing of the whole list's foot.
+      Subscription.make('last-archived', $.model.scoped === null ? ($.model.counts?.archived ?? null) : null, LastArchived.remember),
       Subscription.make('thread-guesses', ThreadGuesses.changes.pipe(Stream.map(event => ThreadListMessage.Guessed({ event })))),
       // A mark a composer command made (`/settle`): the counts push says nothing of a row's marks, and the list made no
       // pick of its own to apply at once, so every drawn row's facts are read again (the plan chip follows `/plan` so).
@@ -8941,9 +8945,10 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
       const footer = () => {
         if (model.compact || quietHead) return []
         const inArchive = ListScope.onlyArchived(model.filter)
-        const count = model.counts?.archived ?? null
+        const count = model.counts?.archived ?? ((model.countsReading || !model.painted) && model.scoped === null ? model.lastArchived : null)
         // Said once for the whole list, where nothing moves when it goes (Apple Mail's foot).
-        const checking = readGroup(model) === 'state' && !searchActive && !model.painted && !model.factsRead && listed.sections.length > 0
+        // A phone's search and filters sit at the foot, where this line pushed them up and let them drop again.
+        const checking = !phoneScreen() && readGroup(model) === 'state' && !searchActive && !model.painted && !model.factsRead && listed.sections.length > 0
         // A phone gives a line to the archive only when something is in it.
         const archive = !phoneScreen() || inArchive || (count !== null && count > 0)
         if (!archive && !checking) return []

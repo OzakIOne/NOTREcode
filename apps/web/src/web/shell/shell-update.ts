@@ -33,6 +33,7 @@ import { type OpenSideChat, RememberSideChatColumn, SideChatColumnStore, SideCha
 import { HistoryMenu } from './history-menu.ts'
 import { readBadges, RememberBadges } from './badge-cache.ts'
 import { KindCache } from './kind-cache.ts'
+import { PhoneBarCache } from './phone-bar-cache.ts'
 import { DrawnLayout } from './drawn-layout.ts'
 import { readLastThreadPanel, RememberLastThreadPanel } from './last-thread.ts'
 import {
@@ -54,6 +55,7 @@ import { SaveQuickActions } from './quick-actions-store.ts'
 import { SaveSearchPins } from './search-pins-store.ts'
 import { SearchPins } from '../views/search-pins.ts'
 import { railToOffer, readRailOffered, RememberRailOffered } from '@notrecode/web-plugin/rail-offers'
+import { pageOperations } from '@notrecode/web-plugin/page-sources'
 import { SettingsSectionsMessage, SettingsSectionsPart } from '@notrecode/web-plugin/settings-sections-part'
 import { ShareIntent } from '@notrecode/web-plugin/share-intent'
 import { type ShellBodyRequirements, ShellLayout, shellKinds } from './shell-layout.ts'
@@ -62,7 +64,7 @@ import { ShellToast } from './shell-toast.ts'
 import { ShellRead } from './shell-read.ts'
 import { pageRegistry as registry } from './page-registry.ts'
 import { WebKeys } from '../ui-control/key-bindings.ts'
-import { Regions } from './regions.ts'
+import { Regions, ShellRegions } from './regions.ts'
 import { StatusItems } from './status-items.ts'
 import { contextCardsRegion } from '../views/context-arrangement.ts'
 import { ClosedTabs } from './closed-tabs.ts'
@@ -889,6 +891,15 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
     return { model: { ...done.model, knownKinds: kinds }, commands: [...done.commands, KindCache.remember.make({ kinds })] }
   }
 
+  /** Keeps the phone bar's plugin places and arrangement, for the next reload's first paint (`phone-bar-cache.ts`). */
+  const rememberPhoneBar = (done: ShellStep): ShellStep => {
+    if (!done.model.pluginsLoaded) return done
+    const items = options.registry.slotItems(ShellRegions.phoneBar).filter(item => item.when === undefined && pageOperations.serves(item.requires))
+    const bar = PhoneBarCache.of(items, done.model.regionLayout[ShellRegions.phoneBar])
+    if (PhoneBarCache.same(bar, done.model.knownPhoneBar)) return done
+    return { model: { ...done.model, knownPhoneBar: bar }, commands: [...done.commands, PhoneBarCache.remember.make({ bar })] }
+  }
+
   /**
    * A plugin's panel kind that asked for a place in the left rail (`PanelKind.rail`) gets one tab per device: the offer
    * lands at the end of the rail's tabs, is written to storage and remembered in the Model, so the person closing it
@@ -1439,7 +1450,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       },
       LoadedPluginUi: (message): ShellStep => {
         const loaded = { ...model, enabledPlugins: message.enabled, pluginsLoaded: true }
-        const done = rememberKinds(pluginsLoaded(model, loaded))
+        const done = rememberPhoneBar(rememberKinds(pluginsLoaded(model, loaded)))
         const actions = options.shellActions.loaded()
         if (done.model.pageRun === null || actions === undefined) return done
         const ran = ranPage(done.model, actions)
@@ -1474,7 +1485,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         return model.settingsRestoring ? openSettings(placed) : step(placed)
       },
       ReceivedSettingsIndex: (message): ShellStep => step({ ...model, settingsIndex: message.index }),
-      ReceivedRegionLayout: (message): ShellStep => step({ ...model, regionLayout: message.layout }),
+      ReceivedRegionLayout: (message): ShellStep => rememberPhoneBar(step({ ...model, regionLayout: message.layout })),
       MovedStatusItem: (message): ShellStep => {
         const slot = StatusItems.slot
         const prefs = model.regionLayout[slot]
@@ -2023,6 +2034,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
     const panels =
       drawn === null ? listed : { ...layout.layoutUpdate(listed.model, LayoutMessage.Restored({ document: drawn, notice: '' })), commands: listed.commands }
     const theme = ThemePart.init()
+    const knownPhoneBar = PhoneBarCache.read()
     const model: ShellModel = {
       status: 'connecting',
       nextAttempt: null,
@@ -2082,9 +2094,10 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       railOfferSave: null,
       badges: readBadges(),
       knownKinds: KindCache.read(),
+      knownPhoneBar,
       pluginsLoaded: false,
       settingsExpanded: false,
-      regionLayout: {},
+      regionLayout: knownPhoneBar.prefs === undefined ? {} : { [ShellRegions.phoneBar]: knownPhoneBar.prefs },
       statusMenu: false,
       contextColumn: ContextColumnStore.read(),
       sideChats: SideChatColumnStore.read(),

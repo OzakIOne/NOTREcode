@@ -308,6 +308,7 @@ export const makeShellView = (options: ShellViewOptions) => {
       name: ShellRegions.phoneBar,
       input: {},
       key: 'phone-bar',
+      remembered: model.knownPhoneBar.places,
       core: PhoneNav.places(h, model, bar),
       command: item => PhoneNav.command(h, model, { ...bar, item, kind: openedKind(item) }),
     })
