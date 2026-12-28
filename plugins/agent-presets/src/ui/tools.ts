@@ -203,9 +203,9 @@ const styles = {
     // A phone draws the wrench alone, a 44 px square: the row's words were cut to "Al" (dogfood 2026-12-05 d-phone #11).
     phone: { height: '44px', minWidth: '44px', justifyContent: 'center' },
     touch: { height: '44px' },
-    // Under either phone setting the default profile's chip says nothing: folded out of the row, its menu stays reachable
-    // from the composer's ⋯ (`composer-more-component.ts`).
-    ':is([data-phone-header="project"], [data-new-page-choosers]) &': {
+    // On a phone the default profile's chip says nothing: folded out of the row, its menu stays reachable from the
+    // composer's ⋯ (`composer-more-component.ts`).
+    phoneLayout: {
       '&[data-agent-default]': {
         display: 'block',
         position: 'absolute',

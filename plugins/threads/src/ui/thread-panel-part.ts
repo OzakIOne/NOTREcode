@@ -2034,23 +2034,13 @@ const styles = {
   // out at the card's start, unseen and out of the tab order, so the picker ⋯ opens still has its anchor there.
   // A phone folds it too: beside the usage ⓘ it pushed Send past the card.
   folderSeat: css.class({ display: 'contents', paneTight: foldedSeat, paneCompact: foldedSeat, phoneLayout: foldedSeat }),
-  // The Status button's seat: on a phone a running turn needs its room for Stop, the tool's clock and the draft's sends, so
-  // it folds into ⋯ for the whole turn, never per tool. Plan mode's chip and Approve need that room too.
-  statusSeat: css.class({ display: 'contents', composerFull: foldedSeat, composerPane: foldedSeat }),
-  statusSeatBusy: css.class({ display: 'contents', phoneLayout: foldedSeat, composerPane: foldedSeat }),
-  // Until the page has read whether a turn runs, a phone keeps the seat's room but draws no button: one that folds a
-  // moment later takes a press with it.
-  statusSeatUnread: css.class({ display: 'contents', phoneLayout: { visibility: 'hidden' } }),
+  // The Status button's seat: a phone's row keeps its room for the model, Stop and Send, so Status is a named row of ⋯
+  // there; the icon alone did not say what it opens.
+  statusSeat: css.class({ display: 'contents', phoneLayout: foldedSeat, composerPane: foldedSeat }),
   // The new-thread page's seat is the start bar under the card, beside In the folder and This machine: that row wraps
   // instead of folding it, so the chip is always in sight (owner, 2026-12-16: the folded ⋯ entry was the worse way to a
   // folder, and a new thread's ⋯ with nothing else in it is not drawn).
   startFolderSeat: css.class({ display: 'contents' }),
-}
-
-/** Where the Status button sits: in the row, folded into ⋯ on a phone while a turn runs, or not drawn there yet. */
-const statusSeatOf = (view: ThreadPanelModel['threadView']) => {
-  if (view.busy) return styles.statusSeatBusy
-  return view.turnKnown || view.replay ? styles.statusSeat : styles.statusSeatUnread
 }
 
 /** What the shell draws into a panel: its own chrome (sidebar toggle, model picker chip, budgets) and plugin slots. */
@@ -2688,7 +2678,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                                 'core:status': () =>
                                                   model.threadView.threadId === ''
                                                     ? null
-                                                    : h.span.class(statusSeatOf(model.threadView)).children(
+                                                    : h.span.class(styles.statusSeat).children(
                                                         h.button
                                                           .attr('type', 'button')
                                                           .attr('id', scopedId('status-button'))
