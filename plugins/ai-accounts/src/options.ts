@@ -249,6 +249,14 @@ export const AiAccountsOptions = Schema.Struct({
   }),
   /** A profile's recorded catalog is read again after this. Default 10 minutes: a CLI's model list rarely changes. */
   catalogTtlMs: Schema.optionalKey(Millis).annotate({ description: "A profile's recorded model catalog is read again after this. Default 10 minutes." }),
+  /**
+   * How often an Antigravity account's model list is read again with nobody asking, so a model Google adds shows up by
+   * itself. Default 6 hours. `cli.antigravity.models` turns it off: that list replaces what agy offers.
+   */
+  catalogFollowMs: Schema.optionalKey(Millis).annotate({
+    description:
+      "How often an Antigravity account's model list is read again in the background (`agy models`: a few seconds, no tokens), so new models show up by themselves. Default 6 hours. Setting `cli.antigravity.models` turns it off.",
+  }),
   /** External agent id → account kind it runs as. Default `{ 'claude-code': 'claude', codex: 'codex', opencode: 'opencode', copilot: 'copilot', vibe: 'vibe', antigravity: 'antigravity' }`; `{}` turns the integration off. */
   agents: Schema.optionalKey(Schema.Record(Schema.String, Schema.Literals(['claude', 'codex', 'opencode', 'copilot', 'vibe', 'antigravity']))).annotate({
     description:

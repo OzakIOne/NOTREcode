@@ -2,7 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { agentExternalModels } from '@notrecode/agent-runtime-contracts/cli'
 import { agentExternalAccount, agentExternalModelAllowed } from '@notrecode/agent-runtime-contracts/accounts'
-import { Clock, Effect, Exit, FileSystem, Path, Schema, Tracer } from 'effect'
+import { Clock, Effect, Exit, FileSystem, Path, Schedule, Schema, Tracer } from 'effect'
 import { accountsAdd, accountsDisable } from '../src/contracts.ts'
 import { maintainedModelIds } from '../src/maintained-models.ts'
 import { AiAccountsOptions } from '../src/options.ts'
@@ -171,6 +171,21 @@ const idsOf = (catalog: { readonly choices: ReadonlyArray<{ readonly id: string;
 
 const effortsById = (catalog: { readonly choices: ReadonlyArray<{ readonly id: string; readonly efforts: ReadonlyArray<string> }> }) =>
   Object.fromEntries(catalog.choices.map(choice => [choice.id, choice.efforts]))
+
+/** What `agy models` prints: one id per model and level; the last one's name ends in a level's word without being one. */
+const agyModels = [
+  'gemini-5-neon-high\tGemini Neon (High)',
+  'gemini-5-neon-xhigh\tGemini Neon (XHigh)',
+  'gemini-5-neon-low\tGemini Neon (Low)',
+  'gemini-orchestrator\tOrchestrator (Carbon)',
+  'gemini-5-max\tGemini Max',
+  '',
+].join('\n')
+
+const antigravityKernel = (cli: { readonly binary: string; readonly args: ReadonlyArray<string> }, options: { readonly catalogFollowMs?: number } = {}) =>
+  accountsKernel({
+    accounts: { ...options, cli: { antigravity: cli }, catalogTimeoutMs: 10_000, probeOnSelect: false },
+  })
 
 describe('an account-backed CLI model catalog', () => {
   it.live(
@@ -719,6 +734,68 @@ describe('an account-backed CLI model catalog', () => {
         })
       }),
     20_000,
+  )
+
+  it.live(
+    'Antigravity groups what `agy models` lists by model, and a thread that names a level in the id keeps its account',
+    () =>
+      Effect.gen(function* () {
+        const { kernel } = yield* antigravityKernel({ binary: 'sh', args: ['-c', 'printf %s "$0"', agyModels] })
+        yield* kernel.invoke(accountsAdd, { id: 'agy-1', kind: 'antigravity' })
+        const catalog = yield* kernel.invoke(agentExternalModels, { agent: 'antigravity', read: true })
+        assert.deepStrictEqual(effortsById(catalog), {
+          'gemini-5-neon': ['low', 'high', 'xhigh'],
+          'gemini-orchestrator': [],
+          'gemini-5-max': [],
+        })
+        assert.isTrue(catalog.choices.every(choice => choice.source === 'discovered'))
+        const leased = (model: string) => Effect.exit(kernel.invoke(agentExternalAccount, { agent: 'antigravity', threadId: 't1', exclude: [], model }))
+        assert.isTrue(Exit.isSuccess(yield* leased('gemini-5-neon')))
+        assert.isTrue(Exit.isSuccess(yield* leased('gemini-5-neon-high')), 'an id from an older list still runs')
+        assert.isTrue(Exit.isFailure(yield* leased('gemini-5-neon-medium')), 'a level agy does not list is not offered')
+      }),
+    20_000,
+  )
+
+  it.live(
+    'a signed-out agy lists nothing, so the kept models stay',
+    () =>
+      Effect.gen(function* () {
+        const { kernel } = yield* antigravityKernel({ binary: 'sh', args: ['-c', 'echo "Error: not signed in" >&2'] })
+        yield* kernel.invoke(accountsAdd, { id: 'agy-1', kind: 'antigravity' })
+        const catalog = yield* kernel.invoke(agentExternalModels, { agent: 'antigravity', read: true })
+        assert.strictEqual(catalog.state, 'configured')
+        assert.deepStrictEqual(
+          catalog.choices.map(choice => choice.id),
+          [...maintainedModelIds.antigravity],
+        )
+      }),
+    20_000,
+  )
+
+  it.live(
+    'a model agy starts to list shows up with nobody asking, and a later read that fails keeps it',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const listing = (yield* Path.Path).join(yield* fs.makeTempDirectoryScoped({ prefix: 'notre-agy-models-' }), 'models')
+        const { kernel } = yield* antigravityKernel({ binary: 'sh', args: ['-c', 'printf . >> "$0.reads"; cat "$0"', listing] }, { catalogFollowMs: 200 })
+        const ids = Effect.map(kernel.invoke(agentExternalModels, { agent: 'antigravity' }), catalog => catalog.choices.map(choice => choice.id))
+        const reads = Effect.map(fs.readFileString(`${listing}.reads`), text => text.length)
+        const soon = { schedule: Schedule.spaced('100 millis'), times: 100 }
+        yield* fs.writeFileString(listing, 'gemini-5-neon-high\tGemini Neon (High)\n')
+        yield* kernel.invoke(accountsAdd, { id: 'agy-1', kind: 'antigravity' })
+        yield* Effect.repeat(ids, { ...soon, until: found => found.length === 1 })
+        assert.deepStrictEqual(yield* ids, ['gemini-5-neon'])
+        yield* fs.writeFileString(listing, 'gemini-5-neon-high\tGemini Neon (High)\ngemini-6-high\tGemini 6 (High)\n')
+        yield* Effect.repeat(ids, { ...soon, until: found => found.length === 2 })
+        assert.deepStrictEqual(yield* ids, ['gemini-5-neon', 'gemini-6'])
+        yield* fs.writeFileString(listing, '')
+        const before = yield* reads
+        yield* Effect.repeat(reads, { ...soon, until: count => count >= before + 3 })
+        assert.deepStrictEqual(yield* ids, ['gemini-5-neon', 'gemini-6'])
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    30_000,
   )
 
   it('cli.<kind> settings decode: a model list alone is valid, an empty or non-string extra id is refused', () => {

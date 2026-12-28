@@ -107,6 +107,7 @@ import { type ClaudeAllowRecord, ClaudeProfileSettings } from './claude-settings
 import { ApprovedChanges, type ChangedSetting, type ChangeStep, type ChangeUndo } from '@notrecode/runtime-contracts/approved-changes'
 import { configResolve } from '@notrecode/runtime-contracts/config-resolve'
 import { carryClaudeTrust } from './claude-trust.ts'
+import { AntigravityModels } from './antigravity-models.ts'
 import { type CatalogReading, type CliKind, profileModelCacheOf, readCatalog, withAllowedModels } from './cli-catalog.ts'
 import { maintainedAliases, maintainedEffortsOf, maintainedModelIds } from './maintained-models.ts'
 import { CliRunners } from './cli-runner.ts'
@@ -988,7 +989,8 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
                       entry.reading.state === 'discovered' &&
                       key.startsWith(`${kind}:`) &&
                       entry.reading.ids.length > 0 &&
-                      !entry.reading.ids.includes(input.model ?? ''),
+                      !entry.reading.ids.includes(input.model ?? '') &&
+                      !(kind === 'antigravity' && AntigravityModels.namesLevelOf(input.model ?? '', entry.reading.efforts)),
                   )
                   .map(([key]) => key.slice(kind.length + 1))
           const excluded = [...new Set([...input.exclude, ...unlisted])]
@@ -1313,6 +1315,20 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
                   })
             )
           }
+          return yield* readProfileCatalog({ account, kind, profileDir, timeout: catalogTimeout })
+        })
+      /** Starts one profile's CLI for its catalog and records the answer. `keepLast`: a read that failed leaves the last list. */
+      const readProfileCatalog = (input: {
+        readonly account: Account
+        readonly kind: CliKind
+        readonly profileDir: string
+        readonly timeout: number
+        readonly keepLast?: boolean
+      }): Effect.Effect<CatalogReading, never, Kernel> =>
+        Effect.gen(function* () {
+          const { account, kind, profileDir } = input
+          const key = `${kind}:${account.id}`
+          const now = yield* Clock.currentTimeMillis
           const cli = cliOf(kind)
           const reading = yield* readCatalog({
             kind,
@@ -1323,8 +1339,13 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
             environment: accounts.environmentOf(account),
             directory: profileDir,
             runner: localRunner,
-            timeout: catalogTimeout,
+            timeout: input.timeout,
           })
+          const last = (yield* Ref.get(catalogs))[key]
+          if (input.keepLast === true && reading.state !== 'discovered' && last?.reading.state === 'discovered') {
+            yield* Ref.update(catalogs, current => ({ ...current, [key]: { ...last, at: now } }))
+            return last.reading
+          }
           yield* Ref.update(catalogs, current => ({ ...current, [key]: { reading, at: now } }))
           yield* catalogStore
             .put({ accountId: account.id, reading, at: now })
@@ -1332,6 +1353,40 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
 
           return reading
         })
+      /**
+       * Listing models never starts a CLI, and an Antigravity list always has kept ids to show, so nothing would ever ask
+       * agy for the models Google added since. This reads it a few times a day instead, away from pickers and turns.
+       */
+      const catalogFollow = decoded.catalogFollowMs ?? 6 * 60 * minute
+      const followCatalogs = Effect.gen(function* () {
+        if (decoded.cli?.antigravity?.models !== undefined) return
+        const held = yield* store.list({ kind: 'antigravity', host: localHost, enabled: true })
+        yield* Effect.forEach(
+          held,
+          ({ account }) =>
+            Effect.gen(function* () {
+              const last = (yield* Ref.get(catalogs))[`antigravity:${account.id}`]
+              // A login that did not answer yet may be signed in by now: it is asked again within the hour.
+              const every = last?.reading.state === 'discovered' ? catalogFollow : Math.min(catalogFollow, 60 * minute)
+              if (account.profileDir === null || (last !== undefined && (yield* Clock.currentTimeMillis) - last.at < every)) return
+              yield* readProfileCatalog({
+                account,
+                kind: 'antigravity',
+                profileDir: account.profileDir,
+                // Nobody waits on this read, and it goes through the network: a slow line gets longer than a picker would give it.
+                timeout: Math.max(catalogTimeout, 20_000),
+                keepLast: true,
+              })
+            }),
+          { discard: true },
+        )
+      }).pipe(Effect.catchCause(cause => Effect.logWarning('the background model list read failed; the next one retries', { cause })))
+      if (Object.values(agents).includes('antigravity')) {
+        const handle = yield* KernelHandle
+        const look = Effect.flatMap(handle.ready, kernel => Effect.provideService(followCatalogs, Kernel, kernel))
+        // Sleep first: a boot never pays for a process start, and a command that ends at once never reads.
+        yield* Effect.forkScoped(look.pipe(repeatWhileCurrent(handle, Math.min(catalogFollow, 10 * minute), { waitFirst: true })))
+      }
       /**
        * What a provider's list is read from, and where it bites: the list set now (`null` when nobody set one), the ids
        * that provider's CLI offers, the aliases among them, and the accounts that follow it. Reads the recorded catalog

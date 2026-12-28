@@ -436,6 +436,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
        * The effort the CLI is started with: a setting, a palette action or a chat command names a level without knowing the
        * model, and a CLI handed one its model does not take fails the turn. The recorded catalog says which it takes; for a
        * model it does not list, or lists no level for, the protocol says what its CLI takes (`ExternalProtocol.efforts`).
+       * A model the CLI itself listed without a level takes none, when that protocol's CLI is one that names levels.
        */
       const effortFor = Effect.fn('effort fit')(function* (asked: ReasoningEffort | undefined, model: string) {
         if (asked === undefined) return undefined
@@ -443,7 +444,9 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         const catalog = Option.isNone(yield* Effect.option(kernel.operation(agentExternalModels.id)))
           ? null
           : yield* kernel.invoke(agentExternalModels, { agent: definition.id }).pipe(Effect.orElseSucceed(() => null))
-        const listed = catalog?.choices.find(choice => choice.id === model || choice.resolves === model)?.efforts ?? []
+        const choice = catalog?.choices.find(each => each.id === model || each.resolves === model)
+        const listed = choice?.efforts ?? []
+        if (listed.length === 0 && choice?.source === 'discovered' && protocol.efforts !== undefined) return undefined
         const taken = listed.length > 0 ? listed : protocol.efforts
 
         return taken === undefined ? asked : Efforts.within(asked, taken)

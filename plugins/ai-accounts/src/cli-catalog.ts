@@ -1,6 +1,7 @@
 import { Efforts, type ReasoningEffort } from '@notrecode/runtime-contracts/reasoning-effort'
 import type { Kernel } from '@notrecode/kernel/kernel-service'
 import { Array, Effect, Option, Record, Schema } from 'effect'
+import { AntigravityModels } from './antigravity-models.ts'
 import type { CliRunner } from './cli-runner.ts'
 import type { AccountKind } from './contracts.ts'
 import type { CliOutput, ProfileEnvironment } from './drivers.ts'
@@ -387,6 +388,26 @@ const opencodeCatalog: CatalogSource = {
 }
 
 /**
+ * `agy models` asks Google for the login's list and prints one id per model and reasoning level, spending no tokens. A
+ * signed-out agy prints nothing and still exits 0.
+ */
+const antigravityCatalog: CatalogSource = {
+  args: ['models'],
+  stdin: () => [],
+  parse: lines => {
+    const models = AntigravityModels.grouped(lines)
+    return models.length === 0
+      ? Option.none()
+      : Option.some({
+          ids: models.map(model => model.id),
+          efforts: Object.fromEntries(models.map(model => [model.id, model.efforts])),
+          state: 'discovered',
+          detail: `${models.length} model(s) from the CLI's own catalog`,
+        })
+  },
+}
+
+/**
  * The Copilot CLI's Agent Client Protocol answer to `session/new`: the models its own `/model` picker offers the login
  * (`availableModels`), each flagged by whether the plan enables it. `auto` is the CLI's own choice, not a model to pick.
  */
@@ -447,8 +468,7 @@ const catalogUnknown = {
   opencode: 'OpenCode lists its models with `opencode models`; a profile that did not answer falls back to the ids AI accounts keeps for it.',
   copilot: 'The Copilot CLI lists its models when an ACP session opens; a profile that did not answer falls back to the ids AI accounts keeps for it.',
   vibe: 'Vibe lists its models once the account ran a turn (its own model cache); until then its catalog is the ids AI accounts keeps for it (cli.vibe.models replaces them, cli.vibe.extraModels adds to them).',
-  antigravity:
-    'agy lists its models with `agy models` only after a network fetch; its catalog is the ids AI accounts keeps for it (cli.antigravity.models replaces them, cli.antigravity.extraModels adds to them).',
+  antigravity: 'agy lists its models with `agy models`, after a network fetch; a login that did not answer falls back to the ids AI accounts keeps for it.',
 } satisfies Record<CliKind, string>
 
 /** The machine read of one kind, when that CLI documents one; the other kinds only ever answer from `configured`. */
@@ -462,6 +482,8 @@ const catalogSourceOf = (kind: CliKind): CatalogSource | undefined => {
       return opencodeCatalog
     case 'copilot':
       return copilotCatalog
+    case 'antigravity':
+      return antigravityCatalog
     default:
       return undefined
   }
