@@ -391,16 +391,22 @@ const rowView = (h: Html.H<typeof PullRequestsMessage.Type>, item: PullRequestLi
  * Nothing to read with yet: what is missing and the one step that adds it, on a calm page rather than as a fault. A step
  * the page can take is its button; one that needs the server's computer is a command to copy there.
  */
-const setupView = (h: Html.H<typeof PullRequestsMessage.Type>, problem: Problem, copied: boolean | null) =>
-  h.div
+const setupView = (h: Html.H<typeof PullRequestsMessage.Type>, problem: Problem, copied: boolean | null) => {
+  const enable = HintActions.of(problem.hint).find(action => action._tag === 'PluginEnable' && action.plugin === 'workstream-github')
+  return h.div
     .attr('data-pull-requests-setup', '')
     .class(panelClasses.empty)
     .children(
       h.span.attr('aria-hidden', 'true').class(panelClasses.emptyIcon).children(h.span.class(iconMasks.pullRequest)),
-      h.p.class(panelClasses.emptyTitle).children(problem.message),
-      h.p.class(panelClasses.emptyText).children(...PanelParts.inlineCode(h, problem.hint)),
-      HintActions.buttons(h, problem.hint),
+      h.p.class(panelClasses.emptyTitle).children(enable === undefined ? problem.message : 'GitHub is off'),
+      // The hint names a terminal command: the page takes that step itself, so it says what the step gives instead.
+      h.p
+        .class(panelClasses.emptyText)
+        .children(...(enable === undefined ? PanelParts.inlineCode(h, problem.hint) : ['Turn it on to see your pull requests here.'])),
+      enable === undefined && HintActions.buttons(h, problem.hint),
       h.div.class(styles.steps).children(
+        enable !== undefined &&
+          h.button.attr('type', 'button').attr(HintActions.attribute, HintActions.encode(enable)).class(buttonClasses.primarySm).children('Enable GitHub'),
         problem.command !== '' &&
           h.button
             .attr('type', 'button')
@@ -412,6 +418,7 @@ const setupView = (h: Html.H<typeof PullRequestsMessage.Type>, problem: Problem,
       ),
       copied === false && h.p.attr('role', 'status').class(panelClasses.emptyText).children('Could not copy it: select the command and copy it by hand.'),
     )
+}
 
 /** A list's length, when the answer on screen holds it; none while the forge has more than it sent: it is not the total. */
 const countOf = ({ list, answer }: Model, value: List): { readonly count?: number } =>

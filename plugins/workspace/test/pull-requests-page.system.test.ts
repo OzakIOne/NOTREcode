@@ -116,9 +116,9 @@ describe('web: pull requests in one tap on a phone', () => {
           yield* ready(first)
           yield* Effect.promise(() => first.locator(place).tap())
           yield* seeVisible(first, '[data-pull-requests-setup]')
-          yield* seeText(first, '[data-pull-requests-setup]', 'The GitHub plugin is off')
-          yield* seeVisible(first, '[data-pull-requests-setup] [data-hint-actions] button')
-          yield* saysOnce(first, '[data-pull-requests-setup]', 'Enable the GitHub plugin')
+          yield* seeText(first, '[data-pull-requests-setup]', 'GitHub is off')
+          yield* seeVisible(first, '[data-pull-requests-setup] [data-hint-action]')
+          yield* saysOnce(first, '[data-pull-requests-setup]', 'Enable GitHub')
           yield* shoot(first, 'phone-light-plugin-off')
 
           // On, but gh has no login: one step, and Retry reads again once it is there.

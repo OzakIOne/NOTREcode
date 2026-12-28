@@ -117,8 +117,9 @@ describe('the Pull requests page', () => {
         failed('The GitHub plugin is off, so pull requests cannot be listed.', 'Enable the GitHub plugin: `notre plugins enable workstream-github`', true),
       )
       const setup = Locator.attr('data-pull-requests-setup')
-      s.expect(setup).toHaveText(/The GitHub plugin is off/u)
-      s.expect(Locator.inside(setup, HtmlLocator.role('button', { name: /enable/iu }))).toExist()
+      s.expect(setup).toHaveText(/GitHub is off/u)
+      s.expect(Locator.text('notre plugins enable')).toBeAbsent()
+      s.expect(Locator.inside(setup, HtmlLocator.role('button', { name: 'Enable GitHub' }))).toExist()
       s.expect(HtmlLocator.role('alert')).toBeAbsent()
     }),
   )
