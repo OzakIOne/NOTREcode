@@ -427,7 +427,7 @@ const styles = {
   // Keep the active model readable beside Send. Keep both the provider mark and the picker arrow.
   runningChip: css.class({
     paneCompact: {
-      '&:not([data-part="composer-bar"][data-every-send] *):not([data-part="composer-bar"]:has([data-mode="plan"]) *)': { minWidth: '104px !important' },
+      '[data-part="composer-bar"]:not([data-every-send], :has([data-mode="plan"])) &': { minWidth: '104px !important' },
       paddingInline: 0,
       justifyContent: 'center',
       '& [data-maker]': { width: '14px', height: '14px' },

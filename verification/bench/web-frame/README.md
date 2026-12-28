@@ -177,6 +177,24 @@ machine (cachyos, load 11-20), a thread of 20,000 messages, six rounds; median (
    the first part did not show as a cost, but on a slowed server the spread hides anything under some 500 ms.
 3. The server was slowed from just before Enter, not while the message was written.
 
+## Measured 2026-12-29: one selector that restyled the whole page
+
+`--minify --rounds 3`, Apple M2 Pro, headless Chromium, 2 000 messages, run in the order before, after, after, before (load
+27 falling to 7). Median of six rounds (two for `open-long-thread`), ms per action.
+
+| interaction        | task          | style        | script        |
+| ------------------ | ------------- | ------------ | ------------- |
+| `type-in-palette`  | 22.0 → 15.6   | 9.2 → 4.8    | 0.8 → 0.8     |
+| `switch-thread`    | 122.3 → 107.9 | 41.2 → 26.2  | 43.0 → 43.3   |
+| `open-palette`     | 77.0 → 62.9   | 13.9 → 5.6   | 23.8 → 24.6   |
+| `open-long-thread` | 394.7 → 352.3 | 102.4 → 61.9 | 143.7 → 134.7 |
+| `type-in-composer` | 3.0 → 2.8     | 0.3 → 0.1    | 0.5 → 0.5     |
+
+1. The model chip's `&:not([data-part="composer-bar"]:has([data-mode="plan"]) *)` made Chrome restyle every element whenever
+   anything under any `:has()` changed. Replayed on the page's own DOM, adding one row restyled 1,534 elements with that rule
+   and 407 without it. `tree:check` (`whole-page-rules`) refuses the shape now.
+2. The first `open-palette` of each run is slower than the rest in both, so its median says less than the others.
+
 ## Measured 2026-12-06: the three fixes of roadmap row 23
 
 Apple M4, macOS, Node 24.11.1, headless Chromium (Playwright), 5 000 messages, `--rounds 5`, no profiler; median of five
