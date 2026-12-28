@@ -81,7 +81,8 @@ describe('web: the thread list while the server is slow to say what the threads 
             const unchecked = (section: string, id: string) => `${row(section, id)} [data-part="row-glyph"][data-state="unchecked"]`
             /** The page's other reads answered too: the faces and the archived count, so a picture shows only what is held. */
             const settled = seeCount(page, '#thread-list [data-part="creator-face-room"]', 0).pipe(
-              Effect.andThen(seeText(page, '#thread-archived', 'Archived · 0')),
+              // A phone gives an empty archive no line.
+              Effect.andThen(viewport.touch === true ? seeCount(page, '#thread-archived', 0) : seeText(page, '#thread-archived', 'Archived · 0')),
               Effect.andThen(seeVisible(page, '#thread-list-island [data-part="list-checking"]')),
             )
             const pinned = yield* seed('Release checklist')

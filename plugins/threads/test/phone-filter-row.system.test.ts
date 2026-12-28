@@ -6,7 +6,7 @@ import { fill, openSession, openThreads, platform, press, seeAttached, seeText, 
 
 /**
  * A phone's one-tap filters over the thread list (idea from #136): a row of chips by the search, over the phone's bar, that filters on a
- * tap, scrolls sideways, and pushes the first thread up by its own 44 px and nothing more. A wide page draws none.
+ * tap, scrolls sideways, and takes the place of the count cards, so it pushes no thread up. A wide page draws none.
  * Its scope, its All and its switch are `thread-list.effect.test.ts`'s; this holds what only a browser's layout can say.
  * `NOTRECODE_SCREENSHOTS=1` writes `plugins/threads/artifacts/phone-filter-row/`; the `-off` pictures are the list with
  * the row hidden in Display, which is the list as it was before the row.
@@ -43,6 +43,8 @@ const withRow = (page: Page, viewport: Viewport, on: boolean, earlier = 6) =>
     if (earlier === 6) yield* seeText(page, '#thread-list', 'Draft the release notes')
     // The count cards come after the rows, once the server has answered, and push them down: measured before, the rows lie. A wide
     // page holds them too, and hides them.
+    // A phone's filter row offers the same states, so the cards leave with it on: the archive's count says the server answered.
+    if (on && viewport.touch === true) return yield* seeText(page, '#thread-archived', 'Archived · 1')
     yield* seeAttached(page, '[data-summary="needs-you"][data-count="1"]')
     yield* seeAttached(page, `[data-summary="earlier"][data-count="${earlier}"]`)
   })
@@ -76,6 +78,8 @@ describe('web: a phone filters its threads in one tap', () => {
             const created = yield* Effect.flatMap(invoke('threads.create', { title, project }), Schema.decodeUnknownEffect(Created))
             yield* invoke('messages.send', { thread: created.id, parts: [{ _tag: 'Text', text: title }] })
           }
+          const put = yield* Effect.flatMap(invoke('threads.create', { title: 'An old idea' }), Schema.decodeUnknownEffect(Created))
+          yield* invoke('threads.archive', { thread: put.id })
           yield* fill(page, '#message-draft', 'Fix the login redirect')
           yield* press(page, '#message-draft', 'Enter')
           yield* seeText(page, '#approval', 'Demo write')
@@ -85,9 +89,9 @@ describe('web: a phone filters its threads in one tap', () => {
           yield* session.paths.shoot(page, 'phone-filter-row/list-phone-light-off.png')
           yield* withRow(page, light, true)
           yield* seeVisible(page, '#thread-filter-row')
+          // The chips stand where the cards that say the same things stood, so the list gains room instead of losing it.
           const pushed = before - (yield* firstRowTop(page))
-          assert.isAbove(pushed, 0, 'the row is drawn under the first thread')
-          assert.isAtMost(pushed, 44.5, `the chips push the first thread up by one row, not ${pushed} px`)
+          assert.isAtMost(pushed, 0, `the chips take the cards' place and push no thread up, not ${pushed} px`)
           yield* session.paths.shoot(page, 'phone-filter-row/list-phone-light.png')
 
           // One hand: the newest thread is the lowest, each heading stands over its rows, and the filters, the search and
@@ -187,7 +191,7 @@ describe('web: a phone filters its threads in one tap', () => {
             index => invoke('threads.create', { title: `Older chore ${index}`, message: 'Tidy up.' }),
             { concurrency: 5 },
           )
-          yield* withRow(page, light, true, 51)
+          yield* withRow(page, light, false, 51)
           const place = () =>
             Effect.promise(() =>
               page.evaluate(() => {
@@ -224,10 +228,13 @@ describe('web: a phone filters its threads in one tap', () => {
             }),
           )
           assert.closeTo((yield* place()).head, 0, 1)
-          yield* Effect.promise(() => page.locator('[data-list-rows]').evaluate(list => list.scrollTo({ top: 0 })))
+          yield* withRow(page, light, true, 51)
 
           yield* invoke('config.set', { key: 'web.phoneBar', value: { places: ['threads', 'inbox', 'search'] } })
           yield* seeAttached(page, '#phone-nav[data-phone-bar-set]')
+          // The list reads again after a setting is written: its rows are measured once they are back.
+          yield* Effect.promise(() => page.waitForLoadState('networkidle'))
+          yield* seeAttached(page, '[data-section="needs-you"] [data-thread]')
           for (const height of [480, 844]) yield* held(height, true)
           yield* session.paths.shoot(page, 'phone-filter-row/list-phone-light-new-afloat.png')
           assert.deepStrictEqual(session.pageErrors, [])
