@@ -213,9 +213,29 @@ const moving = (step: Step, change: Partial<Model>): Step => {
 }
 
 const styles = {
-  /** Room for a phone's round New button (56 px and its margin, `phone-nav.ts`): the last row scrolls out from under it. */
-  page: css.class({ phone: { '&::after': { content: '""', flex: 'none', height: '56px' } } }),
-  row: css.class({ touchAction: 'manipulation' }),
+  /** A phone reads the page from the thumb up, as Search does: the lists' bar at the bottom, the newest row over it. */
+  page: css.class({ phone: { height: '100%', minHeight: 0, gap: 0, paddingBottom: 0 } }),
+  /** A wide page scrolls whole. A phone's rows scroll alone, from their end, so the page opens on the newest. */
+  content: css.class({
+    display: 'contents',
+    phone: {
+      display: 'flex',
+      flexDirection: 'column-reverse',
+      flex: '1 1 0',
+      minHeight: 0,
+      overflowY: 'auto',
+      overscrollBehaviorY: 'contain',
+      '& > *': { flex: 'none' },
+      '&:not([data-rows]) > *': { marginBlock: 'auto' },
+    },
+  }),
+  upward: css.class({ phone: { flexDirection: 'column-reverse' } }),
+  list: css.class({ phone: { display: 'flex', flexDirection: 'column-reverse', borderBlockWidth: 0 } }),
+  /** From the end up, each row's hairline is the one over it: the first row, the lowest, needs its own. */
+  row: css.class({
+    touchAction: 'manipulation',
+    phone: { flex: 'none', '&:first-child': { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' } },
+  }),
   /** The row's text is the link, so a thumb has the whole row to press. */
   link: css.class({
     display: 'flex',
@@ -258,7 +278,29 @@ const styles = {
   approved: css.class({ color: 'success-ink' }),
   changes: css.class({ color: 'warning-ink' }),
   steps: css.class({ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 1 }),
-  bar: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0 }),
+  /** Where a phone's New button floats (56 px, 16 from both edges, `phone-nav.ts`), the bar shares its line and ends before it. */
+  bar: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 1,
+    minWidth: 0,
+    phone: {
+      order: 1,
+      flex: 'none',
+      boxSizing: 'border-box',
+      height: '60px',
+      marginInline: -1.5,
+      paddingInline: 1.5,
+      borderTopWidth: '1px',
+      borderTopStyle: 'solid',
+      borderTopColor: 'border',
+      'body:has(#phone-nav:is([data-phone-bar-set], [data-phone-bar-hides]) #phone-nav-new:not([data-phone-nav-item])) &': {
+        height: '88px',
+        $raw: { paddingInlineEnd: '80px' },
+      },
+    },
+  }),
 }
 
 interface Standing {
@@ -375,6 +417,10 @@ const setupView = (h: Html.H<typeof PullRequestsMessage.Type>, problem: Problem,
 const countOf = ({ list, answer }: Model, value: List): { readonly count?: number } =>
   answer === null || answer.truncated || askedFor(value) !== askedFor(list) ? {} : { count: shownIn(value, answer.pullRequests).length }
 
+/** Rows, or their placeholders while the first read runs: anything else is one message, in the middle of a phone's page. */
+const hasRows = (model: Model) =>
+  model.answer === null ? model.problem === null && !(model.opened && targetOf(model) === null) : shownIn(model.list, model.answer.pullRequests).length > 0
+
 const contentView = (h: Html.H<typeof PullRequestsMessage.Type>, model: Model) => {
   const { answer, problem } = model
   if (model.opened && targetOf(model) === null)
@@ -393,7 +439,7 @@ const contentView = (h: Html.H<typeof PullRequestsMessage.Type>, model: Model) =
     })
   }
   const shown = shownIn(model.list, answer.pullRequests)
-  return h.div.class(panelClasses.section).children(
+  return h.div.class(panelClasses.section, styles.upward).children(
     problem !== null &&
       PanelParts.failedRead(h, {
         title: 'Couldn’t refresh. This is the last list read.',
@@ -408,7 +454,7 @@ const contentView = (h: Html.H<typeof PullRequestsMessage.Type>, model: Model) =
           text: answer.repository,
         })
       : h.ul
-          .class(panelClasses.list)
+          .class(panelClasses.list, styles.list)
           .attr('aria-label', 'Pull requests')
           .children(...shown.map(item => rowView(h, item, model.now))),
     model.list === 'review' && shown.length > 0 && h.p.class(panelClasses.note).children('Pull requests nobody has reviewed yet are here too.'),
@@ -493,7 +539,10 @@ export const PullRequestsNoDeps = Def.make({
               .on('click', PullRequestsMessage.ClickedRefresh())
               .children(h.span.class(iconMasks.refresh).attr('aria-hidden', 'true')),
           ),
-        contentView(h, model),
+        h.div
+          .class(styles.content)
+          .attr('data-rows', hasRows(model) ? '' : undefined)
+          .children(contentView(h, model)),
       ),
   subscriptions: () => [
     Subscription.make(
