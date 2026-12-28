@@ -699,6 +699,28 @@ describe('an account-backed CLI model catalog', () => {
     20_000,
   )
 
+  it.live(
+    'Antigravity offers one row per model with its own efforts, and none for a model without levels or an id that names one',
+    () =>
+      Effect.gen(function* () {
+        const { kernel } = yield* accountsKernel({ accounts: { cli: { antigravity: { extraModels: ['gemini-4-neon-high'] } }, probeOnSelect: false } })
+        yield* kernel.invoke(accountsAdd, { id: 'agy-1', kind: 'antigravity' })
+        const catalog = yield* kernel.invoke(agentExternalModels, { agent: 'antigravity' })
+        assert.deepStrictEqual(effortsById(catalog), {
+          'gemini-4-neon': ['low', 'medium', 'high', 'xhigh'],
+          'gemini-4-carbon': ['low', 'medium', 'high'],
+          'gemini-helium': ['low', 'medium', 'high', 'xhigh'],
+          'gemini-4-hydrogen': ['low', 'medium', 'high', 'xhigh'],
+          'gemini-pro-orchestrator-neon': [],
+          'gemini-pro-orchestrator': [],
+          'claude-opus-5-5': ['low', 'medium', 'high'],
+          'claude-sonnet-5-5': ['low', 'medium', 'high'],
+          'gemini-4-neon-high': [],
+        })
+      }),
+    20_000,
+  )
+
   it('cli.<kind> settings decode: a model list alone is valid, an empty or non-string extra id is refused', () => {
     const decode = Schema.decodeUnknownExit(AiAccountsOptions)
     for (const valid of [
