@@ -118,6 +118,15 @@ describe.each(stores)('usage.thread on the %s store', (_, store) => {
     }).pipe(Effect.provide(store())),
   )
 
+  // Dogfood 2026-12-28: OpenCode calls stored until 2026-12-26 hold only the uncached input, so 45 of 115 threads failed here.
+  it.effect('answers a thread whose stored calls left the cached tokens out of the input, with no cache rate', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernel([usagePlugin])
+      yield* kernel.invoke(usageRecord, call({ thread: 'th-1', inputTokens: 748, cachedTokens: 289_792 }))
+      assert.deepInclude(yield* kernel.invoke(usageThread, { threadId: 'th-1' }), { cacheHit: null, cachedInputTokens: 289_792, costMicros: 1_500 })
+    }).pipe(Effect.provide(store())),
+  )
+
   // prompt-cache study 2026-12-18: a Claude Code turn records one row for all its requests, so steps read as turns.
   it.effect("counts a CLI turn's model requests as steps, not its one row", () =>
     Effect.gen(function* () {

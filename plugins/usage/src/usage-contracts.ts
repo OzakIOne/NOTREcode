@@ -12,7 +12,7 @@ export const ThreadUsage = Schema.Struct({
   steps: Count,
   /** Input and output tokens together. */
   tokens: Count,
-  /** The share of input tokens read from the provider's cache, in percent to two decimals; `null` before any input token. */
+  /** The share of input tokens read from the provider's cache, in percent to two decimals; `null` when no input token, or fewer than the cached ones, is stored. */
   cacheHit: Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 }))),
   costMicros: Count,
   /** Input tokens the cache did not serve and that were not written into it: billed at the full input price. */
