@@ -7,7 +7,7 @@ import { askPerson } from '@notrecode/web-plugin/ask-person'
 import { HintActions } from '@notrecode/web-plugin/hint-actions'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { KernelClient } from '@notrecode/web-plugin/client'
-import { phoneTargets } from '@notrecode/web-plugin/design'
+import { classes, phoneTargets } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { PageDialog } from '@notrecode/web-plugin/dialog'
 import { panelClasses, PanelParts } from '@notrecode/web-plugin/panel'
@@ -784,8 +784,7 @@ export const DiskNoDeps = DiskDef.make({
         .attr('data-disk-panel', '')
         .attr('aria-busy', String(model.busy))
         .attr('data-panel-page', '')
-        .class(panelClasses.pageLane)
-        .class(phoneTargets)
+        .class(classes(panelClasses.pageLane, phoneTargets))
         .children(
           PanelParts.header(h, { title: 'Storage' }),
           model.error === ''
@@ -811,8 +810,7 @@ export const DiskNoDeps = DiskDef.make({
       .attr('data-disk-panel', '')
       .attr('aria-busy', String(model.busy))
       .attr('data-panel-page', '')
-      .class(panelClasses.pageLane)
-      .class(phoneTargets)
+      .class(classes(panelClasses.pageLane, phoneTargets))
       .children(
         PanelParts.header(h, { title: 'Storage' }),
         h.div
