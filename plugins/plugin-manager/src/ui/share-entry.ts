@@ -28,8 +28,8 @@ import { sharingStart, sharingStatus, SharingStatus } from '../contracts.ts'
 export const ShareEntryMessage = UiSchema.TaggedEnum({
   /** The installation already shares, or this page may not change that: draw nothing. */
   Hidden: {},
-  /** `threadId`: the thread whose header this is, so the palette's "Share this thread" opens only its own Share. */
-  Solo: { status: SharingStatus, threadId: Schema.optionalKey(Schema.String) },
+  /** `threadId`: the thread whose header this is, so the palette's "Share this thread" opens only its own Share; `asked`: that press came before this Share could hear it. */
+  Solo: { status: SharingStatus, threadId: Schema.optionalKey(Schema.String), asked: Schema.optionalKey(Schema.Boolean) },
   /** "Share this thread" from the palette (`ShareIntent.event`, M36): the same sheet a press opens. */
   Asked: {},
   Clicked: {},
@@ -56,10 +56,13 @@ export class CheckSharing extends Command.Service<CheckSharing>()('share-entry/C
         pageOperations.serves(['invites.create'])
           ? Effect.succeed(ShareEntryMessage.Hidden())
           : client.invoke(sharingStatus, {}, { maxAge: statusMaxAge }).pipe(
-              Effect.match({
-                onSuccess: status => (status.on ? ShareEntryMessage.Hidden() : ShareEntryMessage.Solo({ status, threadId })),
-                onFailure: () => ShareEntryMessage.Hidden(),
-              }),
+              Effect.flatMap(status =>
+                Effect.gen(function* () {
+                  if (status.on) return ShareEntryMessage.Hidden()
+                  return ShareEntryMessage.Solo({ status, threadId, asked: yield* ShareIntent.take(threadId) })
+                }),
+              ),
+              Effect.catch(() => Effect.succeed(ShareEntryMessage.Hidden())),
             )
     }),
   )
@@ -90,8 +93,6 @@ const styles = {
   description: css.class({ fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
   note: css.class({ margin: 0, fontSize: 'xs', color: 'fg-muted' }),
   error: css.class({ margin: 0, fontSize: 'xs', color: 'danger-ink' }),
-  /** Under a phone's project header Share is quiet at rest: no border, no fill, still its 44 px target. */
-  share: css.class({ '[data-phone-header="project"] &': { borderColor: 'transparent' } }),
 }
 
 const Model = Schema.Struct({
@@ -109,8 +110,8 @@ export const shareEntryComponent = Html.component({ name: 'ShareEntry', model: M
   init: $ => $.set({ threadId: '', state: 'unknown', status: null, open: false, busy: false, error: '' }).run(CheckSharing.make()),
   update: {
     Hidden: $ => $.evolve({ state: 'hidden', open: false }),
-    Solo: ($, { status, threadId }) => $.evolve({ state: 'solo', status, threadId: threadId ?? $.model.threadId }),
-    Asked: $ => ($.model.state === 'solo' ? $.evolve({ open: true, error: '' }) : $),
+    Solo: ($, { status, threadId, asked }) => $.evolve({ state: 'solo', status, threadId: threadId ?? $.model.threadId, open: $.model.open || asked === true }),
+    Asked: $ => ($.model.state === 'solo' ? $.evolve({ open: true, error: '' }).run(CheckSharing.make()) : $),
     Clicked: $ => $.evolve({ open: !$.model.open, error: '' }),
     Closed: $ => ($.model.busy ? $ : $.evolve({ open: false })),
     ClickedStart: $ => ($.model.busy ? $ : $.evolve({ busy: true, error: '' }).run(StartSharing.make())),
@@ -147,7 +148,7 @@ export const shareEntryComponent = Html.component({ name: 'ShareEntry', model: M
             element: h.button
               .attr('type', 'button')
               .attr('id', triggerId)
-              .class(classes(headerChip.outlined, styles.share))
+              .class(classes(headerChip.outlined, headerChip.inMenu))
               .attr('data-share-entry', 'open')
               .attr('aria-label', 'Share')
               .attr('data-tip', 'Private: only you use this installation')

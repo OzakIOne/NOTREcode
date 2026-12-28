@@ -55,6 +55,7 @@ import { SaveSearchPins } from './search-pins-store.ts'
 import { SearchPins } from '../views/search-pins.ts'
 import { railToOffer, readRailOffered, RememberRailOffered } from '@notrecode/web-plugin/rail-offers'
 import { SettingsSectionsMessage, SettingsSectionsPart } from '@notrecode/web-plugin/settings-sections-part'
+import { ShareIntent } from '@notrecode/web-plugin/share-intent'
 import { type ShellBodyRequirements, ShellLayout, shellKinds } from './shell-layout.ts'
 import { askedOf, RunAsked, RunAskedEvent, ShellMessage, type ShellModel } from './shell-model.ts'
 import { ShellToast } from './shell-toast.ts'
@@ -440,9 +441,13 @@ const LocateUiItem = Command.make('LocateUiItem', { args: { slot: Schema.String,
 )
 
 const DispatchPageEvent = Command.make('DispatchPageEvent', { args: { event: Schema.String, input: Schema.Record(Schema.String, Schema.Json) } }, args =>
-  Effect.sync(() => {
+  Effect.gen(function* () {
+    // A Share still loading would miss the event: it opens for the kept thread once it draws.
+    const shared = args.event === ShareIntent.event ? ShareIntent.threadOf(args.input) : undefined
+    if (shared !== undefined) yield* ShareIntent.ask(shared)
     document.documentElement.setAttribute(PageCommandRuns.pageEventAttribute(args.event), JSON.stringify(args.input))
     document.dispatchEvent(new CustomEvent(args.event, { detail: args.input }))
+
     return Component.noop
   }),
 )

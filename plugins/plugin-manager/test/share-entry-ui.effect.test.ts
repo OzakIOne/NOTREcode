@@ -85,7 +85,17 @@ describe('Share on a solo home', () => {
       s.expectIgnored()
       s.fireCustomEvent('notre:share-thread', { detail: { threadId: 't1' } })
       s.expect(part('sheet')).toExist().expect(part('start')).toHaveText('Turn on sharing')
+      s.resolve(CheckSharing, ShareEntryMessage.Solo({ status: solo, threadId: 't1' }))
       s.click(part('start')).resolve(StartSharing, ShareEntryMessage.Started()).expect(part('open')).toBeAbsent()
+    }),
+  )
+
+  it.effect('opens once it draws when Share was asked for before the read answered', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(shareEntryComponent, {})
+      s.expect(part('sheet')).toBeAbsent()
+      s.resolve(CheckSharing, ShareEntryMessage.Solo({ status: solo, threadId: 't1', asked: true }))
+      s.expect(part('sheet')).toExist()
     }),
   )
 

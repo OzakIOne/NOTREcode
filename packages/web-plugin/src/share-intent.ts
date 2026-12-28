@@ -1,4 +1,4 @@
-import { Effect, Predicate } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 
 /**
  * The first Share's hand-off (multiplayer M34): a solo home's Share (the plugin manager's) turns sharing on, which loads
@@ -8,13 +8,18 @@ import { Effect, Predicate } from 'effect'
  */
 const key = 'notre:share-open'
 
+const readDetail = Schema.decodeUnknownOption(Schema.Struct({ chosen: Schema.optional(Schema.String), threadId: Schema.optional(Schema.String) }))
+
 /** The thread a `notre:share-thread` event's detail names, read at the page event's boundary; `undefined` when it names none. */
-const readThreadId = (detail: unknown): string | undefined =>
-  Predicate.hasProperty(detail, 'threadId') && typeof detail.threadId === 'string' && detail.threadId !== '' ? detail.threadId : undefined
+const readThreadId = (detail: unknown): string | undefined => {
+  const named = Option.getOrUndefined(readDetail(detail))
+  return [named?.chosen, named?.threadId].find(id => id !== undefined && id !== '')
+}
 
 export const ShareIntent = {
   /**
-   * The page event the palette's "Share this thread" sends (`page.pluginmanager.share`, M36), its detail `{ threadId }`:
+   * The page event the palette's "Share this thread" sends (`page.pluginmanager.share`, M36), its detail `{ threadId }` (the focused
+   * thread) and `chosen`, the thread whose menu asked:
    * whichever Share that thread's header draws opens, the invitations plugin's on a shared home, the plugin manager's
    * first Share on a solo one. One command, one flow, whatever the home.
    */

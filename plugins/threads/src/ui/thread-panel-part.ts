@@ -2296,7 +2296,7 @@ const headerView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thread
                   h.h2.attr('id', scopedId('thread-title')).class(classes(styles.sideTitle, truncate)).children(inputs.title),
                   inputs.label !== '' && h.span.class(classes(styles.sideLabel, truncate)).attr('data-part', 'side-label').children(inputs.label),
                 )
-            const heading = h.h1.attr('id', scopedId('thread-title')).class(classes(styles.title, truncate)).children(inputs.title)
+            const heading = h.h1.attr('id', scopedId('thread-title')).class(styles.title).children(h.span.class(truncate).children(inputs.title))
             // A phone's bar names the thread itself (its strip tab is not drawn there): the title is the field's door, as
             // Notion's and Linear's titles are. The ⋯'s Edit title opens the same field from the keyboard.
             return inputs.phone && threadView.threadId !== ''
