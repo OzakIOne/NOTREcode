@@ -292,7 +292,9 @@ describe('the shell as docklayout areas', () => {
           yield* wait(page.locator('[data-sidebar="open"] #theme-switch'))
           yield* shoot('03-menu')
           yield* Effect.promise(() => page.locator('#open-settings').click())
-          yield* wait(page.locator('#settings-as-tab'))
+          // The sheet fills a phone's screen, so it draws no Expand and no Open as tab.
+          yield* wait(page.getByRole('button', { name: 'Close settings' }))
+          assert.strictEqual(yield* count(page, '#settings-as-tab:visible'), 0)
           yield* shoot('04-settings')
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
           yield* Effect.promise(() => page.close())
