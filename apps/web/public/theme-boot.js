@@ -55,6 +55,8 @@
 // iPhone soft keyboard (Safari tab or home-screen app): iOS leaves the layout viewport at full height and scrolls the
 // page to show the caret, which pushes the top bar off screen and hides a fixed menu under the keys. While the keyboard
 // is up the shell is sized to what the person can see (`--app-height`, `data-keyboard`) and the page scroll is undone.
+// `data-keyboard-down` says the keyboard is known to be away: iOS focuses a field the page picked (New's composer) with
+// no keyboard, and the phone bar must stay on screen then (`phone-nav.ts`).
 ;(() => {
   try {
     // oxlint-disable-next-line antislop/no-passthrough-variable -- narrowing: the listeners below close over the non-null viewport
@@ -74,18 +76,23 @@
       const open = full - view.height > 150
       if (open) {
         root.dataset.keyboard = ''
+        delete root.dataset.keyboardDown
         root.style.setProperty('--app-height', `${Math.round(view.height)}px`)
         // The page cannot scroll, but iOS still pans the visible area inside it: the shell follows that pan.
         root.style.setProperty('--app-top', `${Math.round(view.offsetTop)}px`)
         if (scrollY !== 0) scrollTo(0, 0)
       } else {
         delete root.dataset.keyboard
+        root.dataset.keyboardDown = ''
         root.style.removeProperty('--app-height')
         root.style.removeProperty('--app-top')
       }
     }
     view.addEventListener('resize', sync)
     view.addEventListener('scroll', sync)
+    // The keyboard can go while the page is hidden, with no resize told to it.
+    addEventListener('pageshow', sync)
+    document.addEventListener('visibilitychange', sync)
     sync()
   } catch {
     // An old WebKit without these APIs keeps the default behaviour.
