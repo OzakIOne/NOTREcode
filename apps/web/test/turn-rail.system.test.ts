@@ -24,7 +24,7 @@ describe('web: the turn rail (minimap)', () => {
       'scopes a real thread in one click and restores that view on desktop and phone',
       () =>
         Effect.gen(function* () {
-          const { open, openAt, pageErrors, paths } = yield* openSession(script)
+          const { invoke, open, openAt, pageErrors, paths } = yield* openSession(script)
           const page = yield* open(desktop)
           for (const [index, question] of ['Compare the release candidates', 'Check the migration notes', 'Draft the release checklist'].entries()) {
             yield* fill(page, '#message-draft', question)
@@ -61,6 +61,7 @@ describe('web: the turn rail (minimap)', () => {
           yield* Effect.promise(() => page.locator(active).waitFor())
           yield* Effect.promise(() => page.close())
 
+          yield* invoke('config.set', { key: 'web.threadMarks', value: 'rail' })
           const phone = yield* openAt({ name: 'phone', width: 390, height: 844, touch: true }, `${location.pathname}${location.search}`)
           yield* seeText(phone, '#messages', 'Draft the release checklist')
           // A phone's rail is its marks alone, 44 px each: the scope the address carries still holds, with no filter drawn.

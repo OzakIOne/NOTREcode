@@ -24,8 +24,8 @@ import { lineViews } from './line-views.ts'
  * the word stands under it: the number the thread's line says in full.
  *
  * A phone has one way down and no more: the way to the newest message is a small round arrow at the thumb's side, with a dot
- * once something is new, and its spoken name keeps the count. The way to the person's own last message is not drawn there:
- * the marks beside the messages and Search ("Go to your last message") go to it.
+ * once something is new, and its spoken name keeps the count. Beside it a second circle opens the person's messages. The way to
+ * their own last message is not drawn there: it is that list's first row, and Search's "Go to your last message".
  *
  * The two newest buttons show while the reader is back in the messages, and a keyboard that has just Tabbed onto one of them
  * keeps it: the reader reaching the newest message while the focus is there (`held`) changes nothing under the focus, and the
@@ -123,6 +123,23 @@ const surface = {
   borderRadius: 'md',
   backgroundColor: 'bg-muted',
   $raw: { boxShadow: '0 -2px 0 0 var(--notre-color-bg), -2px 0 0 0 var(--notre-color-bg), 2px 0 0 0 var(--notre-color-bg)' },
+} as const
+
+/** A phone's way down and its messages: a small circle with an icon alone. */
+const roundButton = {
+  justifySelf: 'end',
+  alignSelf: 'center',
+  width: '36px',
+  minWidth: 0,
+  height: '36px',
+  borderWidth: '1px',
+  borderStyle: 'solid',
+  borderColor: 'border',
+  borderRadius: 'full',
+  backgroundColor: 'bg',
+  boxShadow: 'raised',
+  // A finger's 44 px around the circle.
+  '&::after': { content: '""', position: 'absolute', inset: '-5px', height: 'auto' },
 } as const
 
 const styles = {
@@ -239,19 +256,7 @@ const styles = {
     minWidth: '120px',
     paneNarrow: { minWidth: 0 },
     phoneLayout: {
-      justifySelf: 'end',
-      alignSelf: 'center',
-      width: '36px',
-      minWidth: 0,
-      height: '36px',
-      borderWidth: '1px',
-      borderStyle: 'solid',
-      borderColor: 'border',
-      borderRadius: 'full',
-      backgroundColor: 'bg',
-      boxShadow: 'raised',
-      // A finger's 44 px around the circle.
-      '&::after': { content: '""', position: 'absolute', inset: '-5px', height: 'auto' },
+      ...roundButton,
       '&[data-new]::before': {
         content: '""',
         position: 'absolute',
@@ -264,8 +269,10 @@ const styles = {
       },
     },
   }),
-  /** The word of the way down, and the way to the own last message: a phone draws neither. */
-  offPhone: css.class({ phoneLayout: { display: 'none' } }),
+  /** The person's messages: on a phone a circle beside the way down. */
+  list: css.class({ phoneLayout: roundButton }),
+  /** The words of the way down and of the person's messages, and the way to the own last message: a phone draws none. */
+  offPhone: css.class({ minWidth: 0, phoneLayout: { display: 'none' } }),
   /** The whole words, and the short ones a phone, a small pane and a row of four or five have room for. */
   long: css.class({ paneCompact: { display: 'none' }, phoneLayout: { display: 'none' }, '[data-crowded] &': { display: 'none' } }),
   short: css.class({
@@ -319,8 +326,6 @@ const places = {
     gridColumn: '-2 / -1',
     gridRow: '1',
     '[data-sent] &': { gridColumn: '-3 / -2' },
-    // In the middle of its place beside Sent, so a finger's target reaches over neither button.
-    '[data-phone] [data-sent] &': { justifySelf: 'center' },
   }),
 }
 
@@ -590,13 +595,13 @@ export const ThreadEdge = Html.component({
             .attr('type', 'button')
             .attr('id', messages.id)
             .attr('data-part', 'messages-open')
-            .class(classes(styles.button, places.messages))
+            .class(classes(styles.button, styles.list, places.messages))
             .attr('aria-label', `Sent: your messages, ${String(messages.count)}`)
             .attr('aria-haspopup', 'dialog')
             .attr('aria-expanded', String(messages.open))
             .attr('data-tip', 'What you wrote in this thread (G then M)')
             .on('click', ThreadEdgeMessage.PressedMessages())
-            .children(icon(iconMasks.list), word('Your messages', 'Sent', String(messages.count))),
+            .children(icon(iconMasks.list), h.span.class(styles.offPhone).children(word('Your messages', 'Sent', String(messages.count)))),
         announced('new', away && fresh > 0 ? 'New messages below' : ''),
         announced('going', going),
         announced('urgent', urgent?.text ?? ''),

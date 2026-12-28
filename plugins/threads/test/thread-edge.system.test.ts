@@ -44,7 +44,7 @@ const drawnRow = (page: Page) =>
         .filter(button => button.getClientRects().length > 0)
         .map(button => {
           const { left, right, top, bottom, width, height } = button.getBoundingClientRect()
-          // A phone's way down is a round arrow without a word.
+          // A phone's way down and its messages are circles without a word.
           const round =
             getComputedStyle(button).borderTopLeftRadius === '9999px' || Number.parseFloat(getComputedStyle(button).borderTopLeftRadius) >= height / 2
           const word = [...button.querySelectorAll('[data-word]')].find(each => each.getClientRects().length > 0)
@@ -272,9 +272,10 @@ describe("web: the composer's edge", () => {
           assert.deepStrictEqual(five.wrong, [], 'five buttons, each whole')
           assert.deepStrictEqual(
             five.buttons.map(({ word }) => word.replace(/ · \d+$/u, '')),
-            phone ? ['Needs you', 'Go back', '', 'Sent'] : ['Go back', 'Needs you', 'Last sent', 'Newest', 'Sent'],
+            phone ? ['Needs you', 'Go back', '', ''] : ['Go back', 'Needs you', 'Last sent', 'Newest', 'Sent'],
             'Sent ends the row',
           )
+          assert.match(five.buttons.at(-1)?.name ?? '', /^Sent: your messages/u, 'the messages end the row')
           assert.deepStrictEqual(
             five.buttons.map(({ count }) => count).filter(count => count !== ''),
             ['7'],

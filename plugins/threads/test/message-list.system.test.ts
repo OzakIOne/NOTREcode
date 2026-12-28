@@ -8,7 +8,7 @@ import { closeStatus, openSession, openStatus, platform, seeGone, seeVisible, ty
  * person wrote, newest first, whatever page the panel has loaded, and between two messages what the agents did when that
  * went on for hours. A press on a message the page has not loaded reads the page around it and lands on it; Back returns.
  * It stands beside the rail's marks, which stay (owner, 2026-12-24): `web.threadMarks` picks the marks, the button or both,
- * and left alone it is the marks, on a phone too.
+ * and left alone it is the marks on a wide page and the button on a phone.
  *
  * The thread is made up: eighteen messages over three days, one of them followed by a night of agents at work.
  */
@@ -233,19 +233,26 @@ describe('web: the Messages list', () => {
             { name: 'phone', width: 390, height: 844, touch: true } satisfies Viewport,
           ]) {
             const phone = viewport.name === 'phone'
-            // Left alone, a phone has the marks too: the button is a choice.
+            // Left alone, a wide page has the marks and a phone the button.
             yield* invoke('config.unset', { key: 'web.threadMarks' })
             const page = yield* openAt(viewport, `/?panel=p1&view=thread&thread=${encodeURIComponent(imported.id)}`)
             yield* seeVisible(page, rowOf('Shorten the subject line'), 20_000)
             const opener = page.locator('[data-part="messages-open"]')
             const tap = (selector: string) => Effect.promise(() => (phone ? page.locator(selector).first().tap() : page.locator(selector).first().click()))
 
-            // The marks stand beside the thread and nothing is added above the message box.
-            yield* seeVisible(page, '[data-part="turn-rail"] [data-turn-seq="1"]', 20_000)
+            // A wide page's marks stand beside the thread and nothing is added above the message box; a phone's words keep their room.
+            if (phone) yield* seeVisible(page, '[data-part="messages-open"]', 20_000)
+            else yield* seeVisible(page, '[data-part="turn-rail"] [data-turn-seq="1"]', 20_000)
             yield* landedOn(page, 'Your order is on its way')
-            assert.strictEqual(yield* Effect.promise(() => opener.count()), 0, 'no button beside the marks')
-            if (!phone) yield* still(page)
-            yield* paths.shoot(page, `message-list/${viewport.name}-06-rail.png`)
+            assert.deepStrictEqual(
+              { button: yield* Effect.promise(() => opener.count()), marks: yield* Effect.promise(() => page.locator('[data-part="turn-rail"]').count()) },
+              phone ? { button: 1, marks: 0 } : { button: 0, marks: 1 },
+              'the marks or the button, never both',
+            )
+            if (!phone) {
+              yield* still(page)
+              yield* paths.shoot(page, `message-list/${viewport.name}-06-rail.png`)
+            }
             if (!phone) {
               // The mark before the night says what the night was, inside its card.
               yield* Effect.promise(() => page.locator('[data-part="turn-rail"] [data-turn-mark][aria-label*="Do all three tonight"]').hover())
@@ -294,8 +301,8 @@ describe('web: the Messages list', () => {
               yield* paths.shoot(page, `message-list/${viewport.name}-09-jumped-by-default.png`)
               yield* tap('[id$="to-bottom"]')
             }
-            // The setting adds the button to the marks, or puts it in their place. The open page follows.
-            yield* invoke('config.set', { key: 'web.threadMarks', value: phone ? 'list' : 'both' })
+            // The setting adds the button to the marks. The open page follows.
+            if (!phone) yield* invoke('config.set', { key: 'web.threadMarks', value: 'both' })
             yield* seeVisible(page, '[data-part="messages-open"]', 20_000)
             assert.strictEqual(yield* Effect.promise(() => page.locator('[data-part="turn-rail"]').count()), phone ? 0 : 1)
 

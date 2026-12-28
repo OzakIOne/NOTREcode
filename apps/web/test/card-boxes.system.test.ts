@@ -196,7 +196,7 @@ describe('web: the boxes of cards checked in process', () => {
         Effect.gen(function* () {
           const path = yield* Path.Path
           const project = yield* makeProject
-          const { open, home, pageErrors } = yield* openSession(script, {
+          const { invoke, open, home, pageErrors } = yield* openSession(script, {
             devArgs: ['--project', project],
             env: { NOTRECODE_WEB_ENABLE: 'project-checks' },
           })
@@ -285,6 +285,8 @@ describe('web: the boxes of cards checked in process', () => {
           yield* shoot(small, 'phone-light-02-steps.png')
 
           yield* showThread(small, yield* created('threads.create', { title: 'Approval' }))
+          // The marks, where a phone asks for them, share the edge with the request.
+          yield* invoke('config.set', { key: 'web.threadMarks', value: 'rail' })
           yield* approvalIsUnderOneThumb(small)
 
           assert.deepStrictEqual(pageErrors, [], 'no page errors')

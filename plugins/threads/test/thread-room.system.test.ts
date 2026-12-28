@@ -111,10 +111,11 @@ it.layer(platform, { excludeTestServices: true })(it => {
   )
 
   it.effect(
-    'a phone keeps its 44 px rail beside the messages, and the composer in the window',
+    'a phone that asks for the marks keeps their 44 px rail beside the messages, and the composer in the window',
     () =>
       Effect.gen(function* () {
-        const { open, paths } = yield* openSession(JSON.stringify(turnsOf(18)), { artifacts })
+        const { invoke, open, paths } = yield* openSession(JSON.stringify(turnsOf(18)), { artifacts })
+        yield* invoke('config.set', { key: 'web.threadMarks', value: 'rail' })
         const page = yield* open({ name: 'phone', width: 390, height: 844, touch: true })
         yield* send(page, 0, 18)
         for (const height of [600, 844]) {
