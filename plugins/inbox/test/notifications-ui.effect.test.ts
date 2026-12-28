@@ -6,7 +6,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { type InboxItem, RepeatedAsks } from '../src/contracts.ts'
 import { IslandEvents } from '@notrecode/web-plugin'
-import Island, { InboxMessage, NotificationInboxEvents, NotificationInboxNoDeps, panelDrawn, RunAnswer, Write } from '../src/ui/notifications.ts'
+import Island, { DecideCall, InboxMessage, NotificationInboxEvents, NotificationInboxNoDeps, panelDrawn, RunAnswer, Write } from '../src/ui/notifications.ts'
 import { RepeatedRows } from '../src/ui/inbox-rows.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { notificationsPanel } from '../src/ui-metadata.ts'
@@ -353,6 +353,44 @@ describe('the Notifications panel', () => {
     runId: 'run-a1b2c3d4',
     ...over,
   })
+
+  it.effect('opens on Needs action when that is all that waits, and a tab the person pressed stays', () =>
+    Effect.gen(function* () {
+      const counts = { unread: 1, forYou: 0, needsAction: 1, agents: 0, badge: 1, badgeTabs: ['for-you', 'needs-action'] as const }
+      const s = yield* openPanel
+      s.subscription(readKey(), InboxMessage.Loaded({ items: [], counts }))
+      s.expect(Locator.attr('data-inbox-view', 'needs-action')).toHaveAttribute('aria-selected', 'true')
+      s.subscription(readKey('needs-action'), InboxMessage.Loaded({ items: [ask], counts }))
+      s.expectMount(NavigateListRows({ row: '[data-inbox-row-focus]' }))
+      s.click(Locator.attr('data-inbox-view', 'for-you'))
+      s.subscription(readKey(), InboxMessage.Loaded({ items: [], counts }))
+      s.expect(Locator.attr('data-inbox-view', 'for-you')).toHaveAttribute('aria-selected', 'true')
+      s.expect(empty).toHaveText(/No mentions or replies\./u)
+    }),
+  )
+
+  it.effect('a tool call that declares no answers is approved or rejected in its row, and a refusal gives the buttons back', () =>
+    Effect.gen(function* () {
+      const call: InboxItem = { ...plain, runId: 'run-1', title: 'demo_write', body: 'It writes a file.', waitingOn: 'demo_write', notification: null }
+      const row = Locator.attr('data-inbox-item', 'row-1')
+      const approve = Locator.inside(row, Locator.attr('data-decide', 'approve'))
+      const s = yield* openPanel
+      s.subscription(readKey(), InboxMessage.Loaded({ items: [call] }))
+      s.expectMount(NavigateListRows({ row: '[data-inbox-row-focus]' }))
+      s.click(Locator.inside(row, Locator.attr('data-decide', 'reject')))
+      s.expectHas(DecideCall.make({ runId: 'run-1', tool: 'demo_write', body: 'It writes a file.', approve: false }))
+      s.resolve(DecideCall, InboxMessage.Refused({ message: 'This request changed. Open the thread to see what waits now.' }))
+      s.subscription(readKey('for-you', 1), InboxMessage.Loaded({ items: [call] }))
+      s.expect(HtmlLocator.role('alert')).toHaveText(/This request changed/u)
+      s.click(approve)
+      s.expectHas(DecideCall.make({ runId: 'run-1', tool: 'demo_write', body: 'It writes a file.', approve: true }))
+      s.resolve(DecideCall, InboxMessage.Decided({ notice: '' }))
+      s.subscription(readKey('for-you', 2), InboxMessage.Loaded({ items: [] }))
+      s.expect(Locator.inside(row, Locator.attr('data-part', 'settled'))).toHaveText('✓ Approved')
+      s.expect(Locator.inside(row, Locator.attr('data-part', 'state'))).toHaveText('Answered')
+      s.expect(approve).toBeAbsent()
+    }),
+  )
 
   it.effect('reads the bell’s three tabs with their counts, and a tab press reads that tab', () =>
     Effect.gen(function* () {

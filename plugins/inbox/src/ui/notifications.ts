@@ -15,6 +15,7 @@ import { KernelClient } from '@notrecode/web-plugin/client'
 import { BrandMarks } from '@notrecode/web-plugin/provider-icon'
 import { Identity } from '@notrecode/web-plugin/identity'
 import { describeError } from '@notrecode/web-plugin/errors'
+import { runsApprove, runsGet, runsReject } from '@notrecode/runs/contracts'
 import { threadsGet } from '@notrecode/threads/contracts'
 import { inboxAct, InboxActions, inboxCounts, InboxItem, inboxList } from '../contracts.ts'
 import { TextKit } from '@notrecode/runtime-contracts/text'
@@ -52,6 +53,8 @@ export const InboxMessage = UiSchema.TaggedEnum({
   Answered: { item: Schema.String, index: Schema.Int },
   /** One choice of a question one choice answers (`choices`), answered in place. */
   ChoseAnswer: { item: Schema.String, index: Schema.Int },
+  /** Approve or Reject pressed on a row whose tool declares no answers of its own. */
+  DecidedCall: { item: Schema.String, approve: Schema.Boolean },
   /** The row's title: opens the thread it waits in (`page.thread.open`, the command Open runs; a visual review opens over that thread, `page.agentloop.review.open`). */
   OpenedThread: { item: Schema.String, intent: Schema.optionalKey(Schema.Literals(['current', 'newTab', 'split'])) },
   OpenedRun: { runId: Schema.String },
@@ -162,6 +165,35 @@ export class RunAnswer extends Command.Service<RunAnswer>()('notification-inbox/
   )
 }
 
+/**
+ * Approve or Reject for a waiting tool call, bound to the call the row describes: the run is read first, and a run that
+ * moved on to another call since is refused, so a press never answers something the person did not read.
+ */
+export class DecideCall extends Command.Service<DecideCall>()('notification-inbox/DecideCall', {
+  args: { runId: Schema.String, tool: Schema.String, body: Schema.String, approve: Schema.Boolean },
+  success: InboxMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      KernelClient,
+      client => input =>
+        Effect.gen(function* () {
+          const pending = (yield* client.invoke(runsGet, { runId: input.runId })).pendingApproval
+          if (pending === null || pending === undefined || pending.request?.tool !== input.tool || !input.body.startsWith(pending.reason))
+            return InboxMessage.Refused({ message: 'This request changed. Open the thread to see what waits now.' })
+          const bound = {
+            runId: input.runId,
+            approval: pending.key,
+            request: pending.request.digest,
+          }
+          yield* input.approve ? client.invoke(runsApprove, bound) : client.invoke(runsReject, bound)
+
+          return InboxMessage.Decided({ notice: '' })
+        }).pipe(Effect.catch(error => Effect.succeed(InboxMessage.Refused({ message: describeError(error) })))),
+    ),
+  )
+}
+
 /** Mark read, Archive and Mark all read: the bell's writes, answered once; the watch redraws the rest. */
 export class Write extends Command.Service<Write>()('notification-inbox/Write', {
   args: { write: InboxWrite, ids: Schema.Array(Schema.String), view: Schema.optionalKey(InboxFilter) },
@@ -234,9 +266,27 @@ const styles = {
     fontVariantNumeric: 'tabular-nums',
     '&:is(button)': { cursor: 'pointer', _hover: { color: 'fg' } },
   }),
-  settled: css.class({ gridColumn: '2', margin: 0, color: 'fg-muted', fontSize: 'sm' }),
+  settled: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm' }),
   settledCheck: css.class({ color: 'success-ink' }),
-  meta: css.class({ gridColumn: '2', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, color: 'fg-muted', fontSize: '2xs' }),
+  meta: css.class({
+    gridColumn: '2',
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 1,
+    minWidth: 0,
+    color: 'fg-muted',
+    fontSize: '2xs',
+    // One line on a phone, where the thread's name shortens: wrapped, a `·` hung at the end of the first line.
+    // It runs under the row's buttons too, which are 88 px wide there.
+    phoneLayout: {
+      gridColumn: '2 / -1',
+      flexWrap: 'nowrap',
+      whiteSpace: 'nowrap',
+      '& > *': { flex: 'none' },
+      '& > :is([data-part="thread"], [data-part="reason"])': { flex: '0 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' },
+    },
+  }),
   separator: css.class({ color: 'fg-subtle' }),
   /** The row's run: its id, mono, opening the Runs panel on it. */
   run: css.class({
@@ -248,6 +298,7 @@ const styles = {
     fontSize: '2xs',
     cursor: 'pointer',
     _hover: { color: 'fg', textDecoration: 'underline' },
+    phoneLayout: { minHeight: '44px', $raw: { marginBlock: '-8px' } },
   }),
   /** The row's body, indented under the title; flush left in the phone layout and once its pane is as narrow as a phone, whatever the window. */
   body: css.class({
@@ -298,7 +349,8 @@ const styles = {
   /** A day's heading and its rows: one block on a phone, so the heading stays over its rows while the days run upward. */
   day: css.class({ display: 'contents', phoneLayout: { display: 'block', flex: 'none' } }),
   list: css.class({ phoneLayout: { display: 'flex', flexDirection: 'column-reverse', borderBottomWidth: 0, '& > li': { flex: 'none' } } }),
-  page: css.class({ phoneLayout: { height: '100%', minHeight: 0, gap: 0, paddingBottom: 0 } }),
+  // The head keeps one height with or without Mark all read, so the title holds still from tab to tab.
+  page: css.class({ phoneLayout: { height: '100%', minHeight: 0, gap: 0, paddingBottom: 0, '& > header': { minHeight: '52px' } } }),
   /** On a phone the rows grow up from the tabs, the newest nearest the thumb; a state with no rows sits in the middle. */
   content: css.class({
     display: 'contents',
@@ -457,6 +509,8 @@ const Definition = Html.component({
     /** Folded rows whose runs are listed. */
     unfolded: Schema.Array(Schema.String),
     view: InboxFilter,
+    /** Whether the tab shown is settled: the first read may still turn to Needs action, a tab the person pressed stays. */
+    placed: Schema.Boolean,
     /** Whether the panel is on screen. */
     drawn: Schema.Boolean,
     /** Counted up to read at once: the rows' read is keyed by it. */
@@ -497,6 +551,7 @@ export const NotificationInboxNoDeps = Definition.make({
       expanded: [],
       unfolded: [],
       view: 'for-you',
+      placed: false,
       drawn: true,
       asked: 0,
       faces: {},
@@ -505,16 +560,22 @@ export const NotificationInboxNoDeps = Definition.make({
   update: {
     Retried: $ => $.evolve(readAgain($.model)),
     Drawn: ($, { drawn }) => $.evolve({ drawn }),
-    Viewed: ($, { view }) => ($.model.view === view ? $ : $.evolve({ view, items: [], answered: [], loaded: false, error: '' })),
-    Loaded: ($, { items, titles, counts, answered }) =>
-      $.evolve({
+    Viewed: ($, { view }) =>
+      $.model.view === view ? $.evolve({ placed: true }) : $.evolve({ view, placed: true, items: [], answered: [], loaded: false, error: '' }),
+    Loaded: ($, { items, titles, counts, answered }) => {
+      // Opened with nothing for the person but a request that waits: the panel shows that request, not "all caught up".
+      if (!$.model.placed && $.model.view === 'for-you' && items.length === 0 && (counts?.needsAction ?? 0) > 0)
+        return $.evolve({ view: 'needs-action', placed: true, counts: counts ?? $.model.counts, error: '' })
+      return $.evolve({
+        placed: true,
         items: keepSettled({ previous: $.model.items, next: items, settled: $.model.settled }),
         answered: answered ?? [],
-        titles: titles ?? $.model.titles,
+        titles: { ...$.model.titles, ...titles },
         counts: counts ?? $.model.counts,
         loaded: true,
         error: '',
-      }),
+      })
+    },
     LoadFailed: ($, { message }) => $.evolve({ error: message }),
     Chose: ($, { item, action }) => {
       if ($.model.busy) return $.evolve({})
@@ -536,6 +597,13 @@ export const NotificationInboxNoDeps = Definition.make({
         )
       return $.evolve({ busy: true, notice: '', refusal: '' }).run(
         RunAnswer.make({ operation: answer.command, input: answer.input, notice: `${answer.label}: done.` }),
+      )
+    },
+    DecidedCall: ($, { item, approve }) => {
+      const row = $.model.items.find(candidate => candidate.id === item)
+      if ($.model.busy || row === undefined || row.runId === null || row.waitingOn === undefined) return $.evolve({})
+      return $.evolve({ busy: true, notice: '', refusal: '', settled: [...$.model.settled, { item, status: approve ? 'Approved' : 'Rejected' }] }).run(
+        DecideCall.make({ runId: row.runId, tool: row.waitingOn, body: row.body, approve }),
       )
     },
     OpenedThread: ($, { item, intent }) => {
@@ -603,7 +671,12 @@ export const NotificationInboxNoDeps = Definition.make({
     const noRows = () =>
       model.error !== '' || !model.loaded || model.items.length > 0
         ? undefined
-        : h.div.attr('id', 'inbox-empty').children(PanelParts.empty(h, { icon: panelIcons.inbox, title: emptyNotes[model.view] }))
+        : h.div.attr('id', 'inbox-empty').children(
+            PanelParts.empty(h, {
+              icon: panelIcons.inbox,
+              title: model.view === 'for-you' && model.counts.needsAction > 0 ? 'No mentions or replies.' : emptyNotes[model.view],
+            }),
+          )
 
     /**
      * A declared answer (Open, Skip): the main one a bordered button, a quiet one (Skip) a ghost one right after the last
@@ -694,6 +767,9 @@ export const NotificationInboxNoDeps = Definition.make({
       const status = statusOf(item)
       const actions = status === undefined ? InboxActions.oneClick(item, now) : []
       const answers = status === undefined ? (item.answers ?? []) : []
+      // A tool that declares no answers of its own is approved or rejected here, as its card in the thread does.
+      const plainCall = item.kind === 'needsApproval' && item.waitingOn !== undefined && item.runId !== null && item.resolvedAt === null
+      const decides = plainCall && status === undefined && answers.length === 0 && actions.length === 0 && item.reason === undefined
       const waits = status === undefined && item.kind === 'needsApproval' && item.resolvedAt === null
       // An answered request (M68) is history: no dot and no Mark read, whatever its read state.
       const closed = item.resolvedAt !== null
@@ -769,7 +845,7 @@ export const NotificationInboxNoDeps = Definition.make({
                 .children(
                   // Where it happened, then what it asks or who asks, then its run and age: "Docs style · codex asked you · 2m".
                   threadTitle === undefined ? [] : [h.span.attr('data-part', 'thread').children(threadTitle), separator(h)],
-                  closed
+                  closed || (plainCall && status !== undefined && item.reason === undefined)
                     ? h.span.attr('data-part', 'state').class(answeredTone).children('Answered')
                     : item.reason === undefined
                       ? item.kind === 'notification'
@@ -841,7 +917,28 @@ export const NotificationInboxNoDeps = Definition.make({
                         .children(open ? 'Show less' : 'Show more'),
                   ],
               model.unfolded.includes(item.id) && members.length > 1 ? occurrences(members) : [],
-              // Only the decisions the row carries as data: a surface never invents an answer for it.
+              plainCall && status !== undefined && item.reason === undefined
+                ? h.p
+                    .attr('data-part', 'settled')
+                    .attr('role', 'status')
+                    .class(styles.settled)
+                    .children(h.span.attr('aria-hidden', 'true').class(styles.settledCheck).children('✓ '), status)
+                : [],
+              decides
+                ? h.div
+                    .attr('data-part', 'decide')
+                    .class(styles.actions)
+                    .children(
+                      ([true, false] as const).map(approve =>
+                        Button(h, { props: { type: 'button', disabled: model.busy }, onPress: InboxMessage.DecidedCall({ item: item.id, approve }) })
+                          .key(approve ? 'approve' : 'reject')
+                          .attr('data-decide', approve ? 'approve' : 'reject')
+                          .class(approve ? buttonClasses.primarySm : buttonClasses.secondarySm, styles.touch)
+                          .children(approve ? 'Approve' : 'Reject'),
+                      ),
+                    )
+                : [],
+              // Otherwise only the decisions the row carries as data: a surface never invents an answer for it.
               actions.length === 0
                 ? []
                 : h.div
@@ -912,7 +1009,8 @@ export const NotificationInboxNoDeps = Definition.make({
       .class(panelClasses.pageLane, styles.page)
       .children(
         PanelParts.header(h, {
-          title: 'Notifications',
+          // A phone's dock calls this page Inbox: the page it opens says the same.
+          title: globalThis.matchMedia?.('(max-width: 767px)').matches === true ? 'Inbox' : 'Notifications',
           count: model.loaded
             ? drawn.filter(each => statusOf(each.item) === undefined && each.members.some(member => member.status === 'unread')).length
             : undefined,
@@ -948,7 +1046,7 @@ export const NotificationInboxNoDeps = Definition.make({
 })
 
 /** Notifications on Effect UI: it reads the inbox, and its Commands decide or write rows and run a row's declared answer through the page's connection. */
-export const NotificationInbox = NotificationInboxNoDeps.pipe(Component.provide([Decide.layer, RunAnswer.layer, Write.layer]))
+export const NotificationInbox = NotificationInboxNoDeps.pipe(Component.provide([Decide.layer, DecideCall.layer, RunAnswer.layer, Write.layer]))
 
 export const NotificationInboxEvents = IslandEvents
 
