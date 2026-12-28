@@ -1693,6 +1693,8 @@ const styles = {
     // The anchor the phone's marks end on (`rail`): the composer's top moves with the draft and the dock.
     phoneLayout: { paddingBottom: 1.5, $raw: { anchorName: '--notre-composer' } },
     '[data-thread-empty="true"] &': { marginBottom: 'auto', $raw: { paddingBottom: '12dvh' } },
+    // A phone keeps the card at the thumb, on the bottom bar, as an open thread does; what the page suggests is above it.
+    '[data-phone] [data-thread-empty="true"] &': { marginBottom: 0, $raw: { paddingBottom: '12px' } },
     // The phone bar folds over the page on an open thread (`phone-nav.ts`, `data-phone-bar-over`): its layout row stays
     // folded and the open bar draws 24 px up, so the composer rides up 24 px with it (transform only) and returns as it
     // folds. The keyboard hides the bar: no lift then, the composer takes the whole bottom as before.
