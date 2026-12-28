@@ -294,7 +294,47 @@ const styles = {
   }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, marginTop: 0.5 }),
   touch: css.class({ phone: { minHeight: '44px', minWidth: '44px' } }),
-  days: css.class({ display: 'grid', gap: 0.25 }),
+  days: css.class({ display: 'grid', gap: 0.25, phoneLayout: { display: 'flex', flexDirection: 'column-reverse' } }),
+  /** A day's heading and its rows: one block on a phone, so the heading stays over its rows while the days run upward. */
+  day: css.class({ display: 'contents', phoneLayout: { display: 'block', flex: 'none' } }),
+  list: css.class({ phoneLayout: { display: 'flex', flexDirection: 'column-reverse', borderBottomWidth: 0, '& > li': { flex: 'none' } } }),
+  page: css.class({ phoneLayout: { height: '100%', minHeight: 0, gap: 0, paddingBottom: 0 } }),
+  /** On a phone the rows grow up from the tabs, the newest nearest the thumb; a state with no rows sits in the middle. */
+  content: css.class({
+    display: 'contents',
+    phoneLayout: {
+      display: 'flex',
+      flexDirection: 'column-reverse',
+      flex: '1 1 0',
+      minHeight: 0,
+      overflowY: 'auto',
+      overscrollBehaviorY: 'contain',
+      '& > *': { flex: 'none' },
+      '&:not([data-rows]) > *': { marginBlock: 'auto' },
+    },
+  }),
+  /** The tabs: under the title, or on a phone right over the app bar, clear of New where it floats. */
+  bar: css.class({
+    display: 'contents',
+    phoneLayout: {
+      order: 1,
+      display: 'flex',
+      alignItems: 'center',
+      flex: 'none',
+      boxSizing: 'border-box',
+      height: '60px',
+      marginInline: -1.5,
+      paddingInline: 1.5,
+      borderTopWidth: '1px',
+      borderTopStyle: 'solid',
+      borderTopColor: 'border',
+      '& > [role="tablist"]': { flex: '1 1 0', minWidth: 0, borderBottomWidth: 0 },
+      'body:has(#phone-nav:is([data-phone-bar-set], [data-phone-bar-hides]) #phone-nav-new:not([data-phone-nav-item])) &': {
+        height: '88px',
+        $raw: { paddingInlineEnd: '80px' },
+      },
+    },
+  }),
 }
 
 /**
@@ -835,12 +875,15 @@ export const NotificationInboxNoDeps = Definition.make({
         .class(styles.days)
         .onMount(NavigateListRows({ row: '[data-inbox-row-focus]' }))
         .children(
-          InboxRows.byDay(drawn, { at: each => each.item.updatedAt, now }).flatMap(([label, group]) => {
+          InboxRows.byDay(drawn, { at: each => each.item.updatedAt, now }).map(([label, group]) => {
             const unread = group.flatMap(each => (statusOf(each.item) === undefined ? unreadOf(each.members) : []))
-            return [
-              InboxRows.dayHeading(h, { label, unread: unread.length > 0, read: InboxMessage.PressedRead({ ids: unread }) }),
-              h.ul.key(`rows:${label}`).class(panelClasses.list).children(group.map(row)),
-            ]
+            return h.div
+              .key(`group:${label}`)
+              .class(styles.day)
+              .children(
+                InboxRows.dayHeading(h, { label, unread: unread.length > 0, read: InboxMessage.PressedRead({ ids: unread }) }),
+                h.ul.key(`rows:${label}`).class(panelClasses.list, styles.list).children(group.map(row)),
+              )
           }),
         )
     /** Needs action's answered requests, under their own heading below what still waits: read, never decided again. */
@@ -853,18 +896,20 @@ export const NotificationInboxNoDeps = Definition.make({
             .class(styles.days)
             .onMount(NavigateListRows({ row: '[data-inbox-row-focus]' }))
             .children(
-              InboxRows.dayHeading(h, { label: 'Answered', unread: false, read: InboxMessage.PressedRead({ ids: [] }) }),
-              h.ul
-                .key('rows:answered')
-                .class(panelClasses.list)
-                .children(model.answered.map(item => row({ item, members: [item], firstAt: item.createdAt }))),
+              h.div.class(styles.day).children(
+                InboxRows.dayHeading(h, { label: 'Answered', unread: false, read: InboxMessage.PressedRead({ ids: [] }) }),
+                h.ul
+                  .key('rows:answered')
+                  .class(panelClasses.list, styles.list)
+                  .children(model.answered.map(item => row({ item, members: [item], firstAt: item.createdAt }))),
+              ),
             )
     const anyUnread = countOf(model.counts, model.view) > 0 || model.items.some(item => item.status === 'unread')
     return h.section
       .attr('id', 'notification-inbox')
       .attr('data-panel-page', '')
       .onMount(panelDrawn)
-      .class(panelClasses.pageLane)
+      .class(panelClasses.pageLane, styles.page)
       .children(
         PanelParts.header(h, {
           title: 'Notifications',
@@ -882,13 +927,22 @@ export const NotificationInboxNoDeps = Definition.make({
               ]
             : [],
         }),
-        InboxRows.tabList(h, { active: model.view, counts: model.counts, marker: 'data-inbox-view', onPick: view => InboxMessage.Viewed({ view }) }),
-        model.notice === '' ? [] : h.p.attr('role', 'status').class(panelClasses.notice).children(model.notice),
-        // A decision the kernel refused leaves the rows in place: it is not a read that failed.
-        model.refusal === '' ? [] : PanelParts.error(h, { message: model.refusal }),
-        failedRead() ?? [],
-        waitingForRows() ?? noRows() ?? (model.items.length === 0 ? [] : rows()),
-        answered(),
+        h.div
+          .class(styles.bar)
+          .children(
+            InboxRows.tabList(h, { active: model.view, counts: model.counts, marker: 'data-inbox-view', onPick: view => InboxMessage.Viewed({ view }) }),
+          ),
+        h.div
+          .class(styles.content)
+          .attr('data-rows', waitingForRows() !== undefined || model.items.length > 0 || model.answered.length > 0 ? '' : undefined)
+          .children(
+            model.notice === '' ? [] : h.p.attr('role', 'status').class(panelClasses.notice).children(model.notice),
+            // A decision the kernel refused leaves the rows in place: it is not a read that failed.
+            model.refusal === '' ? [] : PanelParts.error(h, { message: model.refusal }),
+            failedRead() ?? [],
+            waitingForRows() ?? noRows() ?? (model.items.length === 0 ? [] : rows()),
+            answered(),
+          ),
       )
   },
 })
