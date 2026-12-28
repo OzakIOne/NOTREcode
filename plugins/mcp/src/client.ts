@@ -60,6 +60,8 @@ interface Entry {
   readonly lock: Semaphore.Semaphore
   /** A write confirmed the session expired: the next call reconnects before it sends anything. */
   stale: boolean
+  /** Listed from its saved tools and never tried (`lease`'s `deferred`), until something needs its connection. */
+  deferred: boolean
   /**
    * Reopens this server's connection with the services its setup ran with, so a reconnect at call time needs none of its
    * own: the spawner it may need and the secrets it resolves again (a refreshed token) are captured here.
@@ -448,6 +450,7 @@ export const makeConnectionPool = (options: PoolOptions) => {
     entry.lock.withPermits(1)(
       Effect.suspend(() => {
         if (entry.live !== expired) return Effect.succeed(Option.some(entry.live))
+        entry.deferred = false
         return Effect.gen(function* () {
           const opened = yield* entry.reopen
           if (Option.isNone(opened)) {
@@ -544,9 +547,10 @@ export const makeConnectionPool = (options: PoolOptions) => {
   /**
    * Leases `config`'s connection for the calling generation's scope; a server that cannot connect is reported, not fatal.
    * `saved` is the tool list a previous start stored (`Lease.listed`): a server that cannot connect now still lists those
-   * tools, and the first call to one reconnects (OpenCode 2.4.5).
+   * tools, and the first call to one reconnects (OpenCode 2.4.5). `deferred` lists a server with saved tools without trying
+   * it: its first call, or `connectDeferred`, connects it.
    */
-  const lease = (options: { readonly config: ServerConfig; readonly saved?: string | undefined }) =>
+  const lease = (options: { readonly config: ServerConfig; readonly saved?: string | undefined; readonly deferred?: boolean | undefined }) =>
     Effect.gen(function* () {
       const config = options.config
       const handle = yield* KernelHandle
@@ -556,8 +560,9 @@ export const makeConnectionPool = (options: PoolOptions) => {
         // A reconnect at call time runs with the services this setup had: the spawner it may need and the secrets it reads.
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
         const secrets = yield* Secrets
-        const connected = yield* openGeneration(config, handle)
         const saved = Option.flatMap(Option.fromUndefinedOr(options.saved), decodeSaved)
+        const waits = options.deferred === true && Option.isSome(saved)
+        const connected = waits ? Option.none<Live>() : yield* openGeneration(config, handle)
         const opened = Option.isSome(connected) || Option.isNone(saved) ? connected : Option.some(yield* offline(config, saved.value))
         if (Option.isNone(opened)) {
           if (unresolved.has(config.name)) yield* retryWhenLive(config, handle, undefined)
@@ -574,6 +579,7 @@ export const makeConnectionPool = (options: PoolOptions) => {
           refs: 0,
           lock: yield* Semaphore.make(1),
           stale: false,
+          deferred: waits,
           reopen: openGeneration(config, handle).pipe(
             Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
             Effect.provideService(Secrets, secrets),
@@ -613,7 +619,26 @@ export const makeConnectionPool = (options: PoolOptions) => {
       for (const [key, entry] of entries) if (name === undefined || entry.name === name) entries.delete(key)
     })
 
-  return { lease, invalidate }
+  /**
+   * Connects the servers `lease` only listed (`name`, or every one), for an answer about the connections themselves.
+   * Answers whether one has other tools than it listed, so the caller refreshes the kernel only then.
+   */
+  const connectDeferred = (name: string | undefined) =>
+    Effect.suspend(() =>
+      Effect.forEach(
+        [...entries.values()].filter(entry => entry.deferred && (name === undefined || entry.name === name)),
+        entry => {
+          const listed = Option.getOrUndefined(encodeSaved(entry.live.tools))
+          return Effect.map(
+            reconnect(entry, entry.live),
+            Option.exists(opened => Option.getOrUndefined(encodeSaved(opened.tools)) !== listed),
+          )
+        },
+        { concurrency: 'unbounded' },
+      ),
+    ).pipe(Effect.map(changed => changed.includes(true)))
+
+  return { lease, invalidate, connectDeferred }
 }
 
 export type ConnectionPool = ReturnType<typeof makeConnectionPool>

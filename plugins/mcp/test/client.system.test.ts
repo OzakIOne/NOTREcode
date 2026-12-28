@@ -2,6 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import { Effect, FileSystem, Path, Queue, Schema, Stream } from 'effect'
 import { toolsList } from '@notrecode/runtime-contracts/exposure'
+import { HostLifetime } from '@notrecode/runtime-contracts/services'
 import { HarnessEvent } from '../src/contracts/events.ts'
 import { toolsSearch } from '../src/contracts/search.ts'
 import { mcpServersAdd, mcpServersList, mcpServersRemove } from '../src/contracts/servers.ts'
@@ -133,6 +134,41 @@ describe('MCP client', () => {
           assert.deepInclude(yield* kernel.invokeEncoded('mcp.fake.echo', { text: 'up' }), { text: 'echo: up' })
           const [online] = yield* kernel.invoke(mcpServersList, {})
           assert.strictEqual(online?.state, 'connected')
+        }),
+      ).pipe(Effect.provide(services())),
+    spawnTimeout * 2,
+  )
+
+  it.live(
+    'a one-shot command lists the saved tools without starting the server, and connects it for a call or a status',
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const started = (yield* Path.Path).join(yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-mcp-short-' }), 'started')
+          const script = `fs.writeFileSync(process.argv[1], ''); import(process.argv[2])`
+          const server = { name: 'fake', transport: { _tag: 'Stdio' as const, command: 'node', args: ['-e', script, started, fixtureServer] } }
+          yield* Effect.scoped(Effect.flatMap(makeKernel([mcpPlugin()]), kernel => kernel.invoke(mcpServersAdd, { server })))
+          const shortCommand = makeKernel([mcpPlugin()]).pipe(Effect.provideService(HostLifetime, { takesRuns: false }))
+
+          yield* fs.remove(started)
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const kernel = yield* shortCommand
+              assert.isTrue(hasOperation('mcp.fake.echo')(yield* kernel.operations), 'the saved tools are listed')
+              assert.isFalse(yield* fs.exists(started), 'nothing asked for the server, so it was not started')
+              assert.deepInclude(yield* kernel.invokeEncoded('mcp.fake.echo', { text: 'first' }), { text: 'echo: first' })
+            }),
+          )
+
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const kernel = yield* shortCommand
+              const [status] = yield* kernel.invoke(mcpServersList, {})
+              assert.strictEqual(status?.state, 'connected')
+              assert.strictEqual(status?.error, null)
+            }),
+          )
         }),
       ).pipe(Effect.provide(services())),
     spawnTimeout * 2,
