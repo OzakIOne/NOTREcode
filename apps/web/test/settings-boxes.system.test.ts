@@ -1,7 +1,18 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Exit, Schema } from 'effect'
-import { DevSession, openSettings, runPageCommand, SessionLayer, seeAttached, seeVisible, settingsTab, type Viewport } from '@notrecode/web-testing'
+import {
+  DevSession,
+  openSettings,
+  runPageCommand,
+  SessionLayer,
+  seeAttached,
+  seeVisible,
+  settingsTab,
+  unfoldSettings,
+  unfoldSettingsTo,
+  type Viewport,
+} from '@notrecode/web-testing'
 import { areTouchTargets, boxOf, everyClaim, isSquareTarget } from './fixtures/boxes.ts'
 
 /**
@@ -65,7 +76,7 @@ const dialogBox = (page: Page) =>
         return { left: own.left, top: own.top, right: own.right, bottom: own.bottom, width: own.width, height: own.height }
       }
       return {
-        dialog: rect(document.querySelector('[role="dialog"][aria-modal="true"]')),
+        dialog: rect(document.querySelector('#settings-title')?.closest('[role="dialog"]') ?? null),
         title: rect(document.querySelector('#settings-title')),
         shown: rect(document.querySelector('#settings-sections-island')),
       }
@@ -189,7 +200,9 @@ const lightPhone: Viewport = { name: 'phone-light', width: 390, height: 844, col
 const settingsList = (page: Page, viewport: Viewport) =>
   Effect.gen(function* () {
     yield* openSettings(page, viewport)
-    yield* Effect.promise(() => page.getByRole('tab', { name: 'Plugins', exact: true }).waitFor({ state: 'visible', timeout: 30_000 }))
+    const plugins = page.getByRole('tab', { name: 'Plugins', exact: true })
+    yield* Effect.promise(() => unfoldSettingsTo(page, plugins))
+    yield* Effect.promise(() => plugins.waitFor({ state: 'visible', timeout: 30_000 }))
   })
 
 /** The Plugins section of the Settings dialog, drawn: its first plugin switch is in the page. */
@@ -332,7 +345,9 @@ describe('Settings, laid out', () => {
             yield* openSettings(page, viewport)
             const tabs = page.locator('[aria-label="Settings sections"] [role="tab"]')
             // The plugins' own sections arrive with the page's plugin UI.
+            yield* Effect.promise(() => unfoldSettingsTo(page, tabs.nth(8)))
             yield* Effect.promise(() => tabs.nth(8).waitFor({ timeout: 20_000 }))
+            yield* Effect.promise(() => unfoldSettings(page))
             const sections = yield* Effect.promise(() =>
               tabs.evaluateAll(nodes =>
                 nodes.map(node => ({ id: node.getAttribute('data-settings-section') ?? '', opensPage: node.querySelector('[data-settings-opens]') !== null })),
@@ -385,7 +400,8 @@ describe('Settings, laid out', () => {
      * one a person aimed at.
      */
     describe('header', () => {
-      for (const viewport of viewports)
+      // A phone's sheet already fills the screen and shows one tab at a time: it draws Close alone (`touch targets`, below).
+      for (const viewport of viewports.filter(each => each.touch !== true))
         it.effect(
           `keeps Expand, Open as tab and Close apart at ${viewport.width}px, and reaches the one aimed at`,
           () =>
@@ -449,21 +465,9 @@ describe('Settings, laid out', () => {
               assert.isAtMost(Math.abs(box.dialog.top), 1, `the dialog starts at the top of the screen, not at ${box.dialog.top}`)
               assert.isAtLeast(box.dialog.height, 800, `the dialog is the whole screen tall, not ${box.dialog.height}`)
 
-              // Expand has nothing left to grow into on a phone: it stays the sheet, so the control never shrinks the
-              // dialog a person is reading.
-              yield* Effect.promise(() => page.locator('#settings-expand').click())
-              yield* seeAttached(page, '[data-settings-expanded="true"]')
-              yield* settle(page)
-              const expanded = yield* dialogBox(page)
-              assert.isNotNull(expanded.dialog, 'the expanded dialog is drawn')
-              if (expanded.dialog === null) return
-              assert.isAtMost(Math.abs(expanded.dialog.top), 1, `the expanded dialog starts at the top, not at ${expanded.dialog.top}`)
-              assert.isAtMost(
-                Math.abs(expanded.dialog.height - box.dialog.height),
-                1,
-                `Expand leaves the phone dialog the sheet it was (${expanded.dialog.height} px, not ${box.dialog.height})`,
-              )
-              yield* paths.shoot(page, `settings-dialog-${viewport.name}-expanded.png`)
+              // The sheet has nothing left to grow into: a phone draws neither control.
+              for (const control of ['#settings-expand', '#settings-as-tab'])
+                assert.isFalse(yield* Effect.promise(() => page.locator(control).isVisible()), `${control} is not drawn on a phone`)
               assert.deepEqual(pageErrors, [])
               yield* Effect.promise(() => page.close())
             }),
@@ -471,18 +475,18 @@ describe('Settings, laid out', () => {
         )
     })
 
-    /** On a touch screen of any width the header's three controls fit a thumb. */
+    /** On a touch screen of any width the header's controls fit a thumb: all three on a wide one, Close on a phone. */
     describe('touch targets', () => {
       for (const viewport of touchViewports)
         it.effect(
-          `Expand, Open as tab and Close are 44 px at ${viewport.name}`,
+          `the header's controls are 44 px at ${viewport.name}`,
           () =>
             Effect.gen(function* () {
               const { open, pageErrors } = yield* DevSession
               const page = yield* open(viewport)
               yield* openSettings(page, viewport)
               const small: Array<{ selector: string; width: number; height: number }> = []
-              for (const selector of headerControls) {
+              for (const selector of viewport.width < 768 ? headerControls.slice(-1) : headerControls) {
                 const box = yield* Effect.promise(() => page.locator(selector).first().boundingBox())
                 assert.isNotNull(box, `${selector} is drawn`)
                 if (box !== null && (box.width < 44 || box.height < 44)) small.push({ selector, width: box.width, height: box.height })
@@ -507,7 +511,8 @@ describe('Settings, laid out', () => {
      * wider than the gap between the rows inside it.
      */
     describe('section list', () => {
-      for (const viewport of viewports)
+      // A phone's headings are the 44 px rows that fold their sections: `settings-sections-component.effect.test.ts`.
+      for (const viewport of viewports.filter(each => each.touch !== true))
         it.effect(
           `stands a group heading apart from the rows above it at ${viewport.width}px`,
           () =>
@@ -612,18 +617,14 @@ describe('Settings, laid out', () => {
             yield* Effect.promise(() => wide.close())
 
             const page = yield* open(lightPhone)
-            // One row reads "Plugins": the group's heading is decoration, hidden from the list a person or a reader walks.
+            // One tab reads "Plugins": on a phone the group's name is the button that folds it, not a second heading.
             yield* settingsList(page, lightPhone)
             assert.strictEqual(
-              yield* Effect.promise(() => page.locator('[data-settings-group="Plugins"] h3').count()),
+              yield* Effect.promise(() => page.locator('[data-settings-group-toggle="Plugins"]').count()),
               1,
-              'the Plugins group draws its DSH heading',
+              'the Plugins group folds from its name',
             )
-            assert.strictEqual(
-              yield* Effect.promise(() => page.locator('[data-settings-group="Plugins"] h3[aria-hidden="true"]').count()),
-              1,
-              'the Plugins group’s heading is aria-hidden decoration, not a row',
-            )
+            assert.strictEqual(yield* Effect.promise(() => page.locator('[data-settings-group="Plugins"] h3').count()), 0, 'the Plugins group is named once')
             assert.strictEqual(yield* Effect.promise(() => page.getByRole('tab', { name: 'Plugins', exact: true }).count()), 1, 'one Plugins row')
             yield* paths.shoot(page, 'phone-plugins-01-list.png')
             yield* Effect.promise(() => page.getByRole('tab', { name: 'Plugins', exact: true }).click())
@@ -898,7 +899,7 @@ describe('Settings, laid out', () => {
             assert.isAbove(new Set(tones.filter(tone => tone !== '')).size, 2, `headings wear different tones: ${tones.join(', ')}`)
             const switchBefore = yield* topOf(page, `${tabPanel} [aria-label="Which sections"]`)
             const scrolled = yield* Effect.promise(() =>
-              page.locator(`${tabPanel} [role="tablist"][aria-label="Settings sections"]`).evaluate(tabs => {
+              page.locator(`${tabPanel} [aria-label="Settings sections"]`).evaluate(tabs => {
                 tabs.parentElement?.scrollBy(0, 400)
                 return tabs.parentElement?.scrollTop ?? 0
               }),

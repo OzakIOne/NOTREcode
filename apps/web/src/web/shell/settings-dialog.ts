@@ -76,6 +76,8 @@ const styles = {
   }),
   head: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }),
   title: css.class({ margin: 0, fontSize: 'lg', fontWeight: 'semibold' }),
+  /** Expand and Open as tab: a phone's sheet already fills the screen, and it has one tab at a time. */
+  wider: css.class({ display: 'contents', phone: { display: 'none' } }),
 }
 
 const settingsTitleId = 'settings-title'
@@ -148,20 +150,22 @@ export const SettingsDialog = SettingsDialogDef.make({
                       h.div.class(styles.head).children(
                         h.h2.class(styles.title).attr('id', settingsTitleId).children('Settings'),
                         h.div.class(shellStyles.settingsActions).children(
-                          ShellChrome.button(h, {
-                            label: expanded ? 'Restore size' : 'Expand',
-                            icon: expanded ? 'collapse' : 'expand',
-                            variant: 'icon',
-                            onClick: SettingsDialogUiMessage.ToggledSize(),
-                            id: 'settings-expand',
-                          }).attr('data-tip', expanded ? 'Restore size' : 'Expand'),
-                          ShellChrome.button(h, {
-                            label: 'Open as tab',
-                            icon: 'tab',
-                            variant: 'icon',
-                            onClick: SettingsDialogUiMessage.OpenedTab(),
-                            id: 'settings-as-tab',
-                          }).attr('data-tip', 'Open as tab'),
+                          h.div.class(styles.wider).children(
+                            ShellChrome.button(h, {
+                              label: expanded ? 'Restore size' : 'Expand',
+                              icon: expanded ? 'collapse' : 'expand',
+                              variant: 'icon',
+                              onClick: SettingsDialogUiMessage.ToggledSize(),
+                              id: 'settings-expand',
+                            }).attr('data-tip', expanded ? 'Restore size' : 'Expand'),
+                            ShellChrome.button(h, {
+                              label: 'Open as tab',
+                              icon: 'tab',
+                              variant: 'icon',
+                              onClick: SettingsDialogUiMessage.OpenedTab(),
+                              id: 'settings-as-tab',
+                            }).attr('data-tip', 'Open as tab'),
+                          ),
                           // The close button carries the same icon square as Expand and Open as tab: an unstyled one drew a
                           // 24 px dismiss beside two icon squares, and 31 px wide under a finger.
                           dialog

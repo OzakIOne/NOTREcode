@@ -391,7 +391,7 @@ const styles = {
   }),
 }
 
-/** The search and Modified (DSH: under the section's title; on a phone's list, above the sections). */
+/** The search and Modified (DSH: under the section's title; on a phone's list, under the sections). */
 const tools = <M>(h: Html.H<M>, model: SettingsSectionsModel, wrap: (message: SettingsSectionsMessage) => M) =>
   // Keyed: the description above it comes and goes with the search, and an unkeyed row would be redrawn, dropping the
   // caret from the field being typed into (owner round 13 item 12).
@@ -479,7 +479,6 @@ const view = <M, R>(h: Html.H<M>, model: SettingsSectionsModel, inputs: Settings
     .class(styles.host)
     .attr('data-pushed', String(inputs.phone && model.pushed))
     .children(
-      listedPhone && tools(h, model, inputs.wrap),
       // The plugins' sections join the list once their UI loaded: drawn before, the list's rows moved as they arrived.
       !!inputs.listReady &&
         SettingsSectionsChild(h, {
@@ -525,6 +524,8 @@ const view = <M, R>(h: Html.H<M>, model: SettingsSectionsModel, inputs: Settings
                 ),
             })(event),
         }),
+      // Under the list, at the thumb, as the phone's Search and thread list have theirs.
+      listedPhone && tools(h, model, inputs.wrap),
     )
   // DSH's section head: the icon and the big title, the origin tag, one line under it, then the search and Modified.
   const head = (label: string, icon: string, origin: string | null, description: string) =>

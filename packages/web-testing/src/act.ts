@@ -266,6 +266,21 @@ export const openSettings = Effect.fn('settings open')(function* (page: Page, vi
   yield* waitStep({ page, step: 'the Settings dialog draws', locator: page.getByRole('dialog') })
 })
 
+/** Every folded group of a phone's section list opened; a wide list has none. */
+export const unfoldSettings = async (page: Page) => {
+  const folded = page.locator('[data-settings-group-toggle][aria-expanded="false"]')
+  while ((await folded.count()) > 0) await folded.first().click()
+}
+
+/** The groups opened until `row` is drawn: the list grows as each plugin's section arrives, in a group of its own at times. */
+export const unfoldSettingsTo = async (page: Page, row: ReturnType<Page['locator']>) => {
+  const end = performance.now() + 30_000
+  while (!(await row.isVisible()) && performance.now() < end) {
+    await unfoldSettings(page)
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+}
+
 /** A Settings section, scoped to the dialog: `Usage` and `Traces` also name the rail's tabs behind it. */
 export const settingsTab = (page: Page, name: string) =>
   Effect.promise(async () => {
@@ -276,6 +291,7 @@ export const settingsTab = (page: Page, name: string) =>
     if ((await dialog.locator('#settings-sections-island[data-pushed="true"]').count()) > 0) await dialog.locator('#settings-section-back').click()
     // The list grows as each plugin island and plugin section arrives: click once the row is drawn, not before.
     const row = dialog.getByRole('tab', { name, exact: true })
+    await unfoldSettingsTo(page, row)
     await row.waitFor({ state: 'visible', timeout: 30_000 })
     await row.click()
   })

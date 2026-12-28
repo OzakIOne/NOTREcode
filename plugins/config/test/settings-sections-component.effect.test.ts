@@ -178,9 +178,16 @@ describe('web: Settings sections island', () => {
     }),
   )
 
-  it.effect('a phone opens a section pushed, draws Back with its title, and Back returns the focus to the row', () =>
+  it.effect('a phone folds the groups, opens a section pushed under Back alone, and Back returns the focus to the row', () =>
     Effect.gen(function* () {
       const s = yield* opened({ phone: true })
+      const data = Locator.attr('data-settings-group-toggle', 'Data')
+      // The group of the section read last is open; the others are one line each, with their count.
+      s.expect(row('general')).toExist()
+      s.expect(row('usage')).toBeAbsent()
+      s.expect(data).toHaveText('Data1').expect(data).toHaveAttribute('aria-expanded', 'false')
+      s.click(data)
+      s.expect(data).toHaveAttribute('aria-expanded', 'true')
       s.click(row('usage'))
         .emitted(SettingsSectionsEvents.PressedSource({ kind: 'settings-section', section: 'usage', title: 'Usage', x: 0, y: 0 }))
         .emitted(SettingsSectionsEvents.Opened({ value: 'usage', push: true }))
@@ -192,8 +199,9 @@ describe('web: Settings sections island', () => {
         .toBeAbsent()
         .expect(Locator.attr('id', 'settings-section-back'))
         .toHaveText('Back')
+        // The section's own panel writes its title.
         .expect(Locator.text('Usage'))
-        .toExist()
+        .toBeAbsent()
       s.click(Locator.attr('id', 'settings-section-back')).emitted(SettingsSectionsEvents.Back())
       s.subscription('facts', SettingsSectionsMessage.Received({ facts: facts({ phone: true, selected: 'usage', focused: 'usage', activeLabel: 'Usage' }) }))
       s.expectHas(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true })

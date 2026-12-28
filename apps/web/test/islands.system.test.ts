@@ -15,6 +15,7 @@ import {
   seeGone,
   seeText,
   shootInto,
+  unfoldSettingsTo,
   type Viewport,
   waitStep,
 } from '@notrecode/web-testing'
@@ -191,6 +192,7 @@ const settingsSection = (page: Page, value: string) =>
     const back = dialog.locator('#settings-section-back')
     if (await back.isVisible()) await back.click()
     const row = dialog.locator(`[role="tab"][data-settings-section="${value}"]`)
+    await unfoldSettingsTo(page, row)
     await row.waitFor({ state: 'visible', timeout: 30_000 })
     await row.click()
   })

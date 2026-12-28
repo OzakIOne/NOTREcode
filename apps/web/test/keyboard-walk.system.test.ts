@@ -223,7 +223,7 @@ describe('web keyboard: the timeline, Settings tabs, the board and its sheet', (
               yield* pressKey(page, 'Enter')
             }
             // A wide screen opens the dialog on the General panel; a phone opens it on the section list.
-            yield* seeVisible(page, phone(viewport) ? '[role="tablist"][aria-label="Settings sections"]' : '#config', 15_000)
+            yield* seeVisible(page, phone(viewport) ? '[aria-label="Settings sections"]' : '#config', 15_000)
             assert.strictEqual(
               yield* Effect.promise(() =>
                 page
@@ -264,7 +264,7 @@ describe('web keyboard: the timeline, Settings tabs, the board and its sheet', (
             const settings = yield* tabWalk(page, 12)
             problems.push(...settings.problems.map(problem => `${viewport.name} settings: ${problem}`))
             yield* pressKey(page, 'Escape')
-            yield* Effect.promise(() => page.locator('[role="tablist"][aria-label="Settings sections"]').waitFor({ state: 'detached', timeout: 5_000 }))
+            yield* Effect.promise(() => page.locator('[aria-label="Settings sections"]').waitFor({ state: 'detached', timeout: 5_000 }))
             // A wide screen's launcher is in the rail behind the dialog, so Escape gives focus back to it; a phone's
             // launcher sits in the Menu drawer, which the dialog replaces.
             if (!phone(viewport)) assert.strictEqual(yield* focused(page), 'button#open-settings', 'Escape gives focus back to the Settings launcher')

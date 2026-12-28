@@ -26,7 +26,7 @@ const openAppearance = <E = never, R = never>(page: Page, viewport: Viewport, fo
   Effect.gen(function* () {
     yield* openMenu(page, viewport)
     yield* Effect.promise(() => page.getByRole('button', { name: 'Settings', exact: true }).click())
-    yield* seeVisible(page, `${panel} [role="tablist"][aria-label="Settings sections"]`, 20_000)
+    yield* seeVisible(page, `${panel} [aria-label="Settings sections"]`, 20_000)
     if (viewport.touch === true) yield* Effect.promise(() => page.locator(`${panel} [data-settings-section="general"]`).click())
     yield* seeVisible(page, `${panel} [data-theme-name="default"]`, 20_000)
     yield* Effect.promise(() => page.locator(`${panel} [data-theme-name="default"]`).evaluate(fold => fold.scrollIntoView({ block: 'center' })))

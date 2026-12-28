@@ -13,6 +13,8 @@ import {
   seeText,
   settingsTab,
   type Viewport,
+  unfoldSettings,
+  unfoldSettingsTo,
 } from '@notrecode/web-plugin/testing'
 
 /** The captures sit next to the plugin they prove. */
@@ -139,14 +141,17 @@ describe('Settings > General', () => {
             yield* openSettings(page, viewport)
             const dialog = page.getByRole('dialog')
             const sheet = dialog.locator('[data-settings-expanded]')
-            const tablist = dialog.getByRole('tablist', { name: 'Settings sections' })
-            yield* seeAttached(page, '[role="tablist"][aria-label="Settings sections"]')
+            const list = dialog.locator('[aria-label="Settings sections"]')
+            yield* seeAttached(page, '[aria-label="Settings sections"]')
             yield* Effect.promise(() => sheet.waitFor())
 
             // The list is vertical and grouped. The registered islands and the plugins' sections arrive with the page's
             // plugin UI: once one of them is listed the list is past the filter threshold, and the box filters it.
-            assert.strictEqual(yield* Effect.promise(() => tablist.getAttribute('aria-orientation')), 'vertical')
-            const tabs = tablist.getByRole('tab')
+            // A phone folds each group into a tablist of its own, opened from its heading.
+            assert.strictEqual(yield* Effect.promise(() => dialog.getByRole('tablist').first().getAttribute('aria-orientation')), 'vertical')
+            const tabs = list.getByRole('tab')
+            yield* Effect.promise(() => unfoldSettingsTo(page, tabs.nth(8)))
+            yield* Effect.promise(() => unfoldSettings(page))
             const settled = yield* Effect.promise(() =>
               page
                 .waitForFunction(() => document.querySelectorAll('[aria-label="Settings sections"] [role="tab"]').length > 8, undefined, {
@@ -231,7 +236,7 @@ describe('Settings > General', () => {
               }
               yield* shoot('02-section')
               yield* Effect.promise(() => page.locator('#settings-section-back').click())
-              yield* Effect.promise(() => tablist.waitFor())
+              yield* Effect.promise(() => list.waitFor())
             }
             yield* Effect.promise(() => page.close())
           }

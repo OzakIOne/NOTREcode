@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
-import { openMenu, platform, seeAttached, seeVisible, servedBundle, startServe, type Viewport } from '@notrecode/web-plugin/testing'
+import { openMenu, platform, seeAttached, seeVisible, servedBundle, startServe, unfoldSettings, type Viewport } from '@notrecode/web-plugin/testing'
 
 /**
  * notrecode with no sign-in (PP7, owner r14: "usable without signing in anywhere"; 2026-12-04: "no sign-in friction when
@@ -70,8 +70,9 @@ describe('web: notrecode with sign-in off', () => {
             yield* openMenu(page, viewport)
             assert.strictEqual(yield* Effect.promise(() => page.getByRole('button', { name: 'Pair a phone' }).count()), 0, 'no Pair a phone: nobody signs in')
             yield* Effect.promise(() => page.getByRole('button', { name: 'Settings', exact: true }).click())
-            yield* seeVisible(page, '[role="tablist"][aria-label="Settings sections"]', 20_000)
-            const sections = yield* Effect.promise(() => page.locator('[role="tablist"][aria-label="Settings sections"]').innerText())
+            yield* seeVisible(page, '[aria-label="Settings sections"]', 20_000)
+            yield* Effect.promise(() => unfoldSettings(page))
+            const sections = yield* Effect.promise(() => page.locator('[aria-label="Settings sections"]').innerText())
             for (const gone of ['Sign-out timer', 'Signed-in browsers']) assert.notInclude(sections, gone, `${gone} leaves with web-auth`)
             assert.include(sections, 'General')
             yield* shoot(page, `${viewport.name}-02-settings.png`)
@@ -121,8 +122,9 @@ describe('web: notrecode with sign-in off', () => {
 
             yield* openMenu(page, viewport)
             yield* Effect.promise(() => page.getByRole('button', { name: 'Settings', exact: true }).click())
-            yield* seeVisible(page, '[role="tablist"][aria-label="Settings sections"]', 20_000)
-            const sections = yield* Effect.promise(() => page.locator('[role="tablist"][aria-label="Settings sections"]').innerText())
+            yield* seeVisible(page, '[aria-label="Settings sections"]', 20_000)
+            yield* Effect.promise(() => unfoldSettings(page))
+            const sections = yield* Effect.promise(() => page.locator('[aria-label="Settings sections"]').innerText())
             assert.include(sections, 'Signed-in browsers', 'web-auth stays on for other machines')
             yield* shoot(page, `${viewport.name}-04-local-settings.png`)
             yield* Effect.promise(() => page.close())

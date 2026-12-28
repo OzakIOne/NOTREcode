@@ -14,7 +14,7 @@ const openSettings = (page: Page, viewport: Viewport) =>
   Effect.gen(function* () {
     yield* openMenu(page, viewport)
     yield* Effect.promise(() => page.getByRole('button', { name: 'Settings', exact: true }).click())
-    yield* seeVisible(page, `${panel} [role="tablist"][aria-label="Settings sections"]`, 20_000)
+    yield* seeVisible(page, `${panel} [aria-label="Settings sections"]`, 20_000)
   })
 
 describe('Settings as a tab', () => {

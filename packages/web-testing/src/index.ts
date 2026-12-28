@@ -18,6 +18,8 @@ export {
   press,
   pressKey,
   settingsTab,
+  unfoldSettings,
+  unfoldSettingsTo,
 } from './act.ts'
 export { notreCli, stubCli, clearApprovalsChoice } from './cli.ts'
 export { openPanel, paletteRow, runPageCommand } from './commands.ts'
