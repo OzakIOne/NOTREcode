@@ -39,7 +39,7 @@ export const defaultExposures: ReadonlyArray<Exposure> = [
   {
     _tag: 'Tool',
     operation: 'inbox.list',
-    cli: { aliases: ['i', ['notifications', 'list']], positional: ['status'], default: true, capabilities: [] },
+    cli: { aliases: ['i', ['notifications', 'list']], positional: ['status'], default: true, capabilities: [], server: { orHere: true } },
   },
   // The two writes behind `inbox read`: ids to mark read, then every unread row. Generated, like the read above, so the
   // CLI keeps no renderer of its own for the inbox.

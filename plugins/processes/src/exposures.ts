@@ -7,7 +7,7 @@ export const entries: ReadonlyArray<Exposure> = [
   {
     _tag: 'Tool',
     operation: 'processes.list',
-    cli: { capabilities: ['tools', 'processes'], aliases: [['ps']] },
+    cli: { capabilities: ['tools', 'processes'], aliases: [['ps']], server: { orHere: true } },
     render: {
       _tag: 'Text',
       lines: [{ each: '', lines: [processLine], empty: 'no processes yet; `notre processes start <name> "<command>"` starts one.' }],
@@ -17,7 +17,7 @@ export const entries: ReadonlyArray<Exposure> = [
   {
     _tag: 'Tool',
     operation: 'processes.count',
-    cli: { capabilities: ['tools', 'processes'] },
+    cli: { capabilities: ['tools', 'processes'], server: { orHere: true } },
     render: { _tag: 'Text', lines: ['running  {running}', 'failed   {failed}'] },
   },
 
