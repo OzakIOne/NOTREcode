@@ -429,25 +429,42 @@ describe.concurrent('the effort of a saved agent on an external CLI', () => {
   )
 
   live(
-    'runs a steer on an ended turn on the CLI alone when its saved agent was deleted',
+    'refuses a steer on an ended turn when its saved agent was deleted, keeping the message for the agent chosen',
     () =>
       Effect.gen(function* () {
         const removed = yield* Ref.make(false)
+        const layers: Layers = new Map()
         yield* withAgents(
-          new Map(),
+          layers,
           Effect.gen(function* () {
             const kernel = yield* Kernel
             const threadId = yield* threadWith('first')
             const first = yield* kernel.invoke(agentRun, { threadId, agent: 'claude-medium', wait: true })
             assert.strictEqual(first.state, 'completed')
             yield* Ref.set(removed, true)
-            const steer = yield* kernel.invoke(agentSteer, { runId: first.runId, text: 'and a follow-up' })
-            assert.deepInclude(steer, { delivered: 'new-run', mode: 'next-step' })
-            const answered = yield* settled(steer.runId)
-            assert.strictEqual(answered.state, 'completed', answered.reason ?? '')
-            const argvs = argvsIn(textOf(yield* messagesOf(threadId)))
+            const refused = yield* kernel.invoke(agentSteer, { runId: first.runId, text: 'and a follow-up' }).pipe(Effect.flip)
+            assert.strictEqual(refused._tag, 'AgentLoopFailure')
+            if (refused._tag !== 'AgentLoopFailure') return
+            assert.strictEqual(
+              refused.message,
+              'the agent claude-medium of this thread was deleted, so the turn was not started. Choose another agent for this thread',
+            )
+            assert.strictEqual(
+              refused.hint,
+              "Pick one in the composer's agent select. Messages already in the thread are read by the next turn; a queued message goes out with Send now.",
+            )
+            assert.strictEqual(refused.refusal, 'saved-agent')
+            const kept = textOf(yield* messagesOf(threadId))
+            assert.strictEqual(kept.split('and a follow-up').length - 1, 1, 'the steering text is in the thread once')
+            layers.set(`agent-loop.agent@${threadId}`, { value: 'claude-low', source: 'thread' })
+            const answered = yield* kernel.invoke(agentRun, { threadId, wait: true })
+            assert.strictEqual(answered.state, 'completed')
+            const answeredText = textOf(yield* messagesOf(threadId))
+            assert.include(answeredText, 'prompt:and a follow-up', 'the chosen agent answered the steering text')
+            const argvs = argvsIn(answeredText)
             assert.lengthOf(argvs, 2)
-            assert.notInclude(argvs[1], '--effort', 'the deleted saved agent profile was dropped')
+            assert.include(argvs[1], '--effort low', 'the chosen agent ran the turn')
+            assert.notInclude(argvs[1], '--effort medium', 'the deleted saved agent profile was dropped')
           }),
           [deletedAgent(removed, 'claude-medium')],
         )

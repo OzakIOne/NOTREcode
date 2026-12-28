@@ -180,8 +180,17 @@ export const nothingToRunHint =
 
 export class AgentRunNotFound extends Schema.TaggedError<AgentRunNotFound>()('AgentRunNotFound', { runId: Schema.String, hint: Schema.String }) {}
 
-/** A dependency (runs, threads, models) failed; `message` names it and `hint` says what to do. */
-export class AgentLoopFailure extends Schema.TaggedError<AgentLoopFailure>()('AgentLoopFailure', { message: Schema.String, hint: Schema.String }) {}
+/**
+ * A dependency (runs, threads, models) failed; `message` names it and `hint` says what to do. `refusal` marks the
+ * refusals a turn that names no profile gets from its thread's saved agent (`'saved-agent'`), so a caller that posts
+ * the turn's input itself (a trigger wake) can keep it in the thread.
+ */
+export class AgentLoopFailure extends Schema.TaggedError<AgentLoopFailure>()('AgentLoopFailure', {
+  message: Schema.String,
+  hint: Schema.String,
+  /** Set when the turn was refused before starting because the thread's saved agent cannot take it (`'saved-agent'`). */
+  refusal: Schema.optionalKey(Schema.Literal('saved-agent')),
+}) {}
 
 export const ThreadErrors = [ThreadNotFound, ThreadArchived, ThreadsStorageFailure, MessageAttachmentFailed] as const
 

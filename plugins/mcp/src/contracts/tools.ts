@@ -5,6 +5,13 @@ import { settingSourceKey } from '@notrecode/runtime-contracts/setting-keys'
 
 /** Tool listing, describing, calling and surfaces: what MCP and WebMCP channels serve, which the browser SDK never calls. */
 
+/** The plugin operations a listed preset's call policy names: the callers pass them to `ToolPolicy.listRefusal`. */
+export const presetCallOperations = {
+  wake: 'wake.me',
+  send: 'agents.send',
+  shell: 'shell.run',
+} as const
+
 export const toolsIds = defineOperation({
   id: 'tools.ids',
   kind: 'query',

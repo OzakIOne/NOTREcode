@@ -261,7 +261,8 @@ A local CLI turn on an installation with a home (the built-in entry gives it one
 **A native keeper, off by default.** `native/` holds the same keeper written in Blood, a language that compiles to a small
 program. Name a built one with `notre config set agent-runtimes.keeperProgram <path>` and local turns run under it; when it
 does not listen within 5 seconds the turn uses the built-in one and the log says why. Nothing ran before that, so the
-turn loses nothing. OpenCode and Antigravity turns stay under the built-in one: the first has a server of its own started beside
+turn loses nothing. A program of another version is recognised at its first session, reported once, and not started again
+until the server restarts. OpenCode and Antigravity turns stay under the built-in one: the first has a server of its own started beside
 it, the second is watched for a command left running, and the native keeper does neither. It is not in our releases: [native/README.md](native/README.md) says how it is built, compared
 and what is not proven.
 

@@ -1,9 +1,7 @@
-import { agentPresetsResolve, PresetResolution, PresetResolveFailed } from '@notrecode/agent-loop/seams'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { settingKindKey } from '@notrecode/runtime-contracts/settings'
+import { agentPresetsResolve } from '@notrecode/runtime-contracts/tool-policy'
 import { Schema } from 'effect'
-
-export { agentPresetsResolve, PresetResolution, PresetResolveFailed }
 
 /** `none` and `inherit` are reserved: they are choices (`notre presets set none|inherit`), not presets. */
 export const PresetId = Schema.String.check(Schema.isPattern(/^(?!(none|inherit)$)[a-z0-9][a-z0-9-]{0,63}$/))
@@ -97,8 +95,16 @@ export const PresetEntry = Schema.Struct({
    * leaves every choice — the pickers, `set`, and `resolve` (a thread bound to it fails closed).
    */
   active: Schema.Literals(['active', 'disabled']),
+  /**
+   * True when the preset has call rules and lists no tools: NOTREcode's agent loop and MCP server check its rules, but on
+   * Claude Code, Codex and other CLIs its rules do not cover the CLI's own shell and file tools.
+   */
+  rulesOutsideCli: Schema.Boolean,
 })
 export type PresetEntry = typeof PresetEntry.Type
+
+/** The plain line a person reads where a preset has call rules but lists no tools. */
+export const rulesOutsideCliNotice = 'On Claude Code, Codex and other CLIs its rules do not cover the CLI’s own shell and file tools.'
 
 /** A file the plugin saw but did not load, with why. */
 const SkippedPreset = Schema.Struct({ file: Schema.String, reason: Schema.String })

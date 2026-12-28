@@ -1,6 +1,7 @@
 import { AskedAddress } from '@notrecode/runtime-contracts/asked-address'
 import { Host } from '@notrecode/host'
 import { type AgentEvent, AskedHavingRead, postOnce } from '@notrecode/agent-loop'
+import { deliveryUncertain } from '@notrecode/agent-loop/delivery-uncertain'
 import { AskedForCall, AskedOnRunCard, questionsAsk, questionsList, QuestionStored, questionsWithdraw } from '@notrecode/agent-loop/questions'
 import { type InvokeError } from '@notrecode/kernel/errors'
 import { Participants, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
@@ -11,6 +12,7 @@ import { QuotaWait } from '@notrecode/runtime-contracts/quota-wait'
 import { usageRecord } from '@notrecode/runtime-contracts/usage'
 import { ApprovalModes } from '@notrecode/runtime-contracts/approvals'
 import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
+import { agentPresetsResolve } from '@notrecode/runtime-contracts/tool-policy'
 import { reportHealth } from '@notrecode/health/contracts'
 import { activity, approvalDigest, type ApprovalGrantsShape, awaitApproval, RunScope, runsRecord, WaitRequests } from '@notrecode/runs'
 import {
@@ -88,6 +90,7 @@ import { callsAhead } from './calls-ahead.ts'
 import { gatewayCalls } from './gateway-calls.ts'
 import { McpGatewayServers } from './mcp-gateway.ts'
 import { cannotHold, planningNote } from './reading-hold.ts'
+import { cannotHoldToolList, heldToolList, warmSessionSignature } from './tool-list.ts'
 import { publishAgentOsc } from './notification.ts'
 import { KeeperClient, type Spooled } from './keeper/client.ts'
 import { type CliCacheWarmer, pingSpend } from './cli-cache-warm.ts'
@@ -121,6 +124,27 @@ import { LongPrompt } from './long-prompt.ts'
 import { ModelTime } from './model-time.ts'
 
 const participantIdOf = (agent: string) => `agent:${agent}`
+
+/** Reads a thread's preset as the runtime service: a caller's missing right to it never refuses every external turn. */
+const presetReader = { participant: { id: 'agent-runtimes', kind: 'service' as const }, scope: {}, correlationId: 'agent-runtimes:preset' }
+
+/**
+ * The agent preset a turn runs under, read fresh: the thread's own preset counts, never a parent's, and `agentPreset`
+ * (the one the turn's agent or profile names) applies only where the thread chose none. `undefined` when the presets
+ * plugin is not loaded; a resolve that fails fails the turn.
+ */
+export const resolveTurnPreset = Effect.fn('turn preset resolve')(function* (input: { readonly threadId: string; readonly agentPreset?: string | undefined }) {
+  const kernel = yield* Kernel
+  if (Option.isNone(yield* Effect.option(kernel.operation(agentPresetsResolve.id)))) return undefined
+  const resolved = yield* kernel
+    .invoke(agentPresetsResolve, input.agentPreset === undefined ? { threadId: input.threadId } : { threadId: input.threadId, agentPreset: input.agentPreset })
+    .pipe(
+      withInvocation(presetReader),
+      Effect.catchTag('PresetResolveFailed', error => Effect.fail(new ExternalAgentFailure({ message: error.message, hint: error.hint }))),
+    )
+
+  return resolved.preset ?? undefined
+})
 
 const AskedCommand = Schema.Struct({
   command: Schema.optionalKey(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
@@ -736,6 +760,33 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     const hold = yield* OnlyReads.holdOf(input.threadId, lockedThreads)
     const held = isolation !== 'no-tools' && hold.state !== 'free'
     const writes = isolation !== 'no-tools' && !held
+    /**
+     * The tool list the thread's agent preset holds this turn to, read fresh for every turn (a wake or a resume
+     * included): the thread's own preset counts, never a parent's, and the profile's named preset applies only where the
+     * thread chose none. A resolve that fails fails the turn before anything starts; a turn an earlier drive started
+     * already (a restart cut that drive) is followed to its end first, and only a new CLI start is refused (`dispatch`).
+     */
+    const resolvedPreset = yield* resolveTurnPreset({ threadId: input.threadId, agentPreset: input.agentPreset }).pipe(Effect.result)
+    const presetFailure = resolvedPreset._tag === 'Failure' ? resolvedPreset.failure : undefined
+    if (presetFailure !== undefined) {
+      const record = input.wake === undefined ? yield* kernel.invoke(runsRecord, { runId }).pipe(withInvocation(as), Effect.option) : Option.none()
+      if (!Option.exists(record, each => each.entries.some(entry => entry.name === launchStep || entry.name === warmStep))) return yield* presetFailure
+    }
+    /**
+     * A failure that says `delivery uncertain` also names a missing preset, so both reach the caller. The uncertainty stays,
+     * because the message may have been acted on; the preset's hint is the one to follow, since asking again is refused
+     * until the preset is repaired.
+     */
+    const alsoPreset = (failure: ExternalAgentFailure): ExternalAgentFailure => {
+      if (presetFailure === undefined || !failure.message.includes(deliveryUncertain)) return failure
+      return new ExternalAgentFailure({
+        message: `${failure.message}. Also, ${presetFailure.message}, so no new CLI starts for this thread until that is repaired`,
+        hint: presetFailure.hint ?? failure.hint,
+      })
+    }
+    const preset = resolvedPreset._tag === 'Success' ? resolvedPreset.success : undefined
+    const toolList = isolation === 'no-tools' || preset === undefined ? undefined : heldToolList(preset)
+    const presetSignature = warmSessionSignature({ toolList, agentPreset: input.agentPreset })
     // Told at once: a lock set from here on comes too late for this turn, and nothing is journaled before its dispatch.
     // A held drive says so only at its dispatch: until then it may re-attach to a CLI that started before the lock.
     if (writes) deps.driving?.({ runId, writes })
@@ -2491,6 +2542,8 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
             model: runModel,
             exportDir: null,
             approvalMode,
+            toolList,
+            presetSignature,
             // The CLI may wait on a request it made before or during the restart, or make one in a turn of its own: without
             // these nobody answers it, and the turn waits until the watchdog stops it (2026-12-22, 59 minutes).
             askPermission,
@@ -2838,9 +2891,15 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                       McpGatewayServers.forTurn(deps.mcpGateway, {
                         threadId: input.threadId,
                         agent: input.agent,
+                        ...(input.agentPreset === undefined ? {} : { preset: input.agentPreset }),
                         ...(warmSessions === null ? { runId } : {}),
                       }),
-                      { project: root.root, threadId: input.threadId, agent: input.agent },
+                      {
+                        project: root.root,
+                        threadId: input.threadId,
+                        agent: input.agent,
+                        ...(input.agentPreset === undefined ? {} : { preset: input.agentPreset }),
+                      },
                     ),
               model: runModel,
               effort: input.reasoningEffort ?? null,
@@ -2854,6 +2913,8 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
               editsAllowed: mode === 'auto-edit',
               isolation: isolation ?? null,
               onlyReads: held ? { threadId: input.threadId, held: hold } : undefined,
+              toolList,
+              presetSignature,
               freshTurnHint: ExternalReceipt.freshTurnHint({ threadId: input.threadId, agent: input.agent }),
               exportDir,
               // A worker's snapshot has none of the projects this machine's person added.
@@ -2877,6 +2938,18 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
             }
             const unheld = held ? cannotHold({ held: hold, protocol: request.protocol, local, isolated: isolation !== undefined }) : undefined
             if (unheld !== undefined) return yield* unheld
+            const unheldList =
+              toolList === undefined
+                ? undefined
+                : cannotHoldToolList({
+                    threadId: input.threadId,
+                    preset: toolList.preset,
+                    protocol: request.protocol,
+                    local,
+                    gateway: deps.mcpGateway !== undefined && isolation === undefined,
+                    isolation,
+                  })
+            if (unheldList !== undefined) return yield* unheldList
             if (!local && deps.protocol.promptOnSession === true)
               return yield* new ExternalAgentFailure({
                 message: `${deps.protocol.id} keeps a server per thread, which a worker cannot run for this turn (account ${leased.account ?? 'none'} lives on ${host})`,
@@ -3322,6 +3395,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         const earlier = yield* dispatchRecord
         // This drive followed that dispatch's CLI to its end: it goes on with it, and starts nothing it did not see end.
         if (options.resumes && Option.isSome(earlier.intent)) {
+          if (presetFailure !== undefined) return yield* presetFailure
           dispatched = { ...earlier.intent.value, onlyReads: !writes }
           // The next CLI runs under the lock as it is now, not as it was for the one before.
           if (dispatched.onlyReads !== earlier.intent.value.onlyReads) yield* scope.record(intentStep, dispatched)
@@ -3335,8 +3409,10 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
               ? yield* provedByReport(earlier.report.value)
               : null
           if (proved !== null) return { intent: earlier.intent.value, proved }
-          return yield* ExternalReceipt.lostDispatch(earlier.intent.value)
+          return yield* alsoPreset(ExternalReceipt.lostDispatch(earlier.intent.value))
         }
+        // No CLI starts without the list its preset names: one that no longer resolves names none.
+        if (presetFailure !== undefined) return yield* presetFailure
         const intent = ExternalReceipt.dispatch({ agent: input.agent, threadId: input.threadId, fenced: options.fenced, onlyReads: !writes })
         yield* scope.record(intentStep, intent)
         deps.driving?.({ runId, writes })
@@ -3464,10 +3540,12 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         hint: failureHint({ binary: deps.binary, threadId: input.threadId, agent: input.agent, fullAccess, asks, protocolHint: deps.protocol.failureHint }),
       })
     if (outcome.exitCode !== 0 && stopped === null)
-      return yield* new ExternalAgentFailure({
-        message: `the external agent exited with ${outcome.exitCode === null ? 'a signal' : `code ${outcome.exitCode}`}${outcome.signal === null ? '' : ` (${outcome.signal})`}${outcome.stderr === '' ? '' : ` (stderr: ${outcome.stderr})`}`,
-        hint: wayOut(),
-      })
+      return yield* alsoPreset(
+        new ExternalAgentFailure({
+          message: `the external agent exited with ${outcome.exitCode === null ? 'a signal' : `code ${outcome.exitCode}`}${outcome.signal === null ? '' : ` (${outcome.signal})`}${outcome.stderr === '' ? '' : ` (stderr: ${outcome.stderr})`}`,
+          hint: wayOut(),
+        }),
+      )
     if (stopped !== null)
       yield* Effect.logInfo('the external agent stopped its turn after answering; the run settles with what it did', {
         runId,

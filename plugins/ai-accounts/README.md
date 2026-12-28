@@ -5,7 +5,7 @@ Plus/Pro, OpenCode Go, GitHub Copilot, Mistral Vibe and Google Antigravity subsc
 worker. Each turn or model call picks an account through a strategy, skips signed-out and exhausted ones, and falls back
 to the next account when a provider refuses one for quota.
 
-**Subscriptions are only ever used through the provider's official CLI** (golden rule 7). Every subscription account
+**Subscriptions are used through the provider's official CLI, or through a sign-in or key the provider officially offers to other programs** (golden rule 7; the offer's source and read date are recorded in [plans/09](../../plans/09-decisions.md)). Claude: the unmodified Claude Code runs its own loop, and we give it tools and instructions; its login never serves our own loop. This plugin does the CLI way: every subscription account
 is an isolated CLI profile directory, selected by environment variables. notrecode never reads, copies or prints the
 tokens inside it; status and quota come from the CLI's own commands. API-key accounts store a `secret:ALIAS`
 reference, resolved server-side.
@@ -366,10 +366,10 @@ A second machine of the same person should not be signed in by hand. Provisionin
 approval, under a credential policy that is data (`src/provision-policy.ts`, a Schema) and **denies by default**: a
 provider or a credential kind no row names may not travel at all.
 
-| Credential        | Provider                                                                  | Travels by | Why                                                                                                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `api-key`         | `anthropic`, `openai`, `deepseek`, `openrouter`, `opencode-go`, `mistral` | `copy`     | A key the person pasted is theirs to copy, including the one a Vibe subscription uses                                                                                                    |
-| `cli-oauth-login` | `claude`, `codex`, `opencode`, `copilot`, `vibe`, `antigravity`           | `relay`    | Golden rule 7: a subscription is used only through its official CLI, whose terms forbid moving the login. The target signs in there itself; nothing of the login is read, copied or sent |
+| Credential        | Provider                                                                  | Travels by | Why                                                                                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api-key`         | `anthropic`, `openai`, `deepseek`, `openrouter`, `opencode-go`, `mistral` | `copy`     | A key the person pasted is theirs to copy, including the one a Vibe subscription uses                                                                                                 |
+| `cli-oauth-login` | `claude`, `codex`, `opencode`, `copilot`, `vibe`, `antigravity`           | `relay`    | Golden rule 7: a CLI login is used only through its official CLI, whose terms forbid moving the login. The target signs in there itself; nothing of the login is read, copied or sent |
 
 A plan names the account, the enrolled machine (a **confirmed** paired device, by the id `devices.list` prints), the
 transfer, the destination (a `secret-store` alias for a copy; `cli-login` for a relay), and a lifetime (default 15 min,
@@ -387,7 +387,7 @@ enrolled) and then refuses `transport`, so nothing leaves the machine and the ap
 
 ## Design decisions
 
-1. **Official CLI only, per-profile environment.** Ported from `@dshfiles/ai-accounts` (private homes per account,
+1. **Official CLI only, per-profile environment.** This plugin does the CLI way; the rule for every provider is golden rule 7, which also allows a sign-in a provider officially offers to other programs, once its source is recorded in [plans/09](../../plans/09-decisions.md). Ported from `@dshfiles/ai-accounts` (private homes per account,
    `claude auth status` with a removed `ANTHROPIC_API_KEY`) and t3code (`CLAUDE_CONFIG_DIR`/`CODEX_HOME` per provider
    instance, Claude `get_usage`, Codex `account/rateLimits/read`). dshfiles' Claude quota read called
    `/api/oauth/usage` with the token from the CLI's files; that path is dropped: the CLI's own `get_usage` control

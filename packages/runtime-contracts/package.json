@@ -94,6 +94,7 @@
     "./thread-bands": "./src/thread-bands.ts",
     "./thread-feed": "./src/thread-feed.ts",
     "./tokens": "./src/tokens.ts",
+    "./tool-policy": "./src/tool-policy.ts",
     "./tool-view": "./src/tool-view.ts",
     "./tui-feature": "./src/tui-feature.ts",
     "./ui": "./src/ui.ts",

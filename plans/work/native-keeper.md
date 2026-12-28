@@ -36,7 +36,8 @@ The program installed on the owner's Mac speaks protocol 3. Once a server with t
 new sessions run under the built-in keeper, with one notice a day, until a new build is put in its place.
 The week of real use starts again from then.
 
-- [ ] Build protocol 4 for the Mac, run it on m1 as the versions below, then put it in place of the installed one; until then the owner's new sessions use the built-in keeper ^nkpr4mac
+- [ ] Build the current protocol for the Mac (5 since the tool lists; 4 was never installed), run it on m1 as the versions below, then put it in place of the installed one; until then the owner's new sessions use the built-in keeper ^nkpr4mac
+- [x] A native keeper that does not match this server is recognised once per server start: one warning that names the next step, then the built-in keeper without a failed start on every turn (the lead, 2026-12-28; one server log held 557 identical refusals). `native/README.md` says who rebuilds the program when the format changes. Proof: `keeper-native.system.test.ts` red on the old code (`7939a4aa9560c3dc`), green on the new (`d6b05fe85210cab6`). ^nkrfsd1c
 
 ## Runs on a Mac so far
 

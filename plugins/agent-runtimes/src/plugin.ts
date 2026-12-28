@@ -13,10 +13,12 @@ import {
 } from '@notrecode/agent-loop'
 import { liveGoalRounds, nothingToRunHint, ThreadModelRoute } from '@notrecode/agent-loop/contracts'
 import { agentQueueAdd } from '@notrecode/agent-loop/queue'
+import { ThreadSettings } from '@notrecode/agent-loop/thread-settings'
 import { TurnMessages } from '@notrecode/agent-loop/turn-messages'
 import { EventBus } from '@notrecode/events-bus'
 import { Host, LaunchPriority } from '@notrecode/host'
 import { claimApprovalIssuer } from '@notrecode/kernel/approval-claim'
+import type { InvokeError } from '@notrecode/kernel/errors'
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
 import { callerIsPerson, CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
@@ -88,7 +90,8 @@ import { ClaudeCliPolicy, cliModel, codexAppServerProtocol, Protocols } from './
 import { McpGateway, PlainChatRoot } from './mcp-gateway.ts'
 import { codexGuardHook } from './codex-hook-trust.ts'
 import type { StartedCli } from './process.ts'
-import { artifactScheme, decodeArtifactBytes, externalTurnBody, type TurnDeps } from './turn.ts'
+import { artifactScheme, decodeArtifactBytes, externalTurnBody, resolveTurnPreset, type TurnDeps } from './turn.ts'
+import { cannotHoldAgentToolList, heldToolList } from './tool-list.ts'
 import { sweepEnded } from './ended-session.ts'
 import { ExternalReceipt, warmStep } from './external-receipt.ts'
 import { cliInstalled } from './cli-installed.ts'
@@ -354,6 +357,46 @@ const joinRefusal = (runId: string, asked: NonNullable<TurnExecution>, recorded:
         : `run ${runId} already holds this thread as ${recorded.account} on ${recorded.workerId}, so a turn bound to ${asked.account} on ${asked.workerId} was not started`,
     hint: `Watch run ${runId} with runs.watch and inspect the executor it recorded with runs.get, or call agent.run without \`execution\` to join it as it already runs.`,
   })
+
+/**
+ * Why a turn naming no profile must not start as the thread's saved agent: the agent it names no longer exists, or it
+ * runs on another CLI and its preset names a tool list this CLI cannot hold for it. `undefined` when the turn starts as
+ * today: no saved agent, a plain CLI, the default agent without a harness, an agent on this CLI, another CLI's agent
+ * whose preset names no list, or an `agents.get` failure other than `AgentNotFound` (left to the turn's own path).
+ */
+const savedAgentRefusal = Effect.fn('saved agent refusal')(function* (
+  threadId: string,
+  cli: { readonly id: string; readonly protocol: Pick<ExternalProtocol, 'id' | 'holdsToToolList'> },
+): Effect.fn.Return<AgentLoopFailure | undefined, AgentLoopFailure | InvokeError, Kernel> {
+  const saved = yield* resolveSetting({ key: 'agent-loop.agent', threadId, schema: Schema.String, threadOnly: true })
+  if (Option.isNone(saved)) return undefined
+  const kernel = yield* Kernel
+  const read = yield* kernel.invoke(agentsGet, { id: saved.value }).pipe(
+    Effect.map(info => ({ kind: 'found' as const, info })),
+    Effect.catchTag('AgentNotFound', () => Effect.succeed({ kind: 'deleted' as const })),
+    Effect.catchCause(() => Effect.succeed({ kind: 'failed' as const })),
+  )
+  if (read.kind === 'deleted')
+    return new AgentLoopFailure({
+      message: `the agent ${saved.value} of this thread was deleted, so the turn was not started. Choose another agent for this thread`,
+      hint: `Pick one in the composer's agent select. Messages already in the thread are read by the next turn; a queued message goes out with Send now.`,
+      refusal: 'saved-agent',
+    })
+  if (read.kind === 'failed') return undefined
+  const found = read.info
+  if (found.external === true) return undefined
+  const harness = found.harness ?? undefined
+  if (harness === undefined || harness === cli.id) return undefined
+  const presetId = found.preset ?? undefined
+  if (presetId === undefined) return undefined
+  const preset = yield* resolveTurnPreset({ threadId, agentPreset: presetId }).pipe(
+    Effect.catchTag('ExternalAgentFailure', failure => Effect.fail(new AgentLoopFailure({ message: failure.message, hint: failure.hint }))),
+  )
+  if (preset === undefined || heldToolList(preset) === undefined) return undefined
+  const refused = cannotHoldAgentToolList({ threadId, agent: found.id, harness, preset: preset.id, protocol: cli.protocol })
+
+  return refused === undefined ? undefined : new AgentLoopFailure({ message: refused.message, hint: refused.hint, refusal: 'saved-agent' })
+})
 
 const infoOf = (definition: ExternalAgentDefinition): AgentInfo => ({
   id: definition.id,
@@ -1744,16 +1787,27 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           )
           const followsUp = QuotaWait.followsUp(input.runId)
           const strictQuota = installationStrict || followsUp
-          // The role this turn carries (`profile`, the composer's agent select): its brief and the accounts it may run as,
-          // frozen with the turn so a replay keeps what it was claimed with.
+          // The role this turn carries (`profile`, the composer's agent select), or the thread's saved agent when the
+          // caller names none (a wake, mail, follow-up): its brief, accounts and preset ride on every turn of the thread.
+          // A saved agent that was deleted, or runs on another CLI with a preset that names a tool list, refuses here,
+          // before anything is posted, recorded or started.
+          if (input.profile === undefined) {
+            const refused = yield* savedAgentRefusal(thread.id, { id: definition.id, protocol })
+            if (refused !== undefined) return yield* refused
+          }
+          const savedProfile =
+            input.profile !== undefined
+              ? Option.none<string>()
+              : Option.map(yield* ThreadSettings.savedAgentFor(thread.id, definition.id), saved => saved.profile)
+          const profileId = input.profile ?? Option.getOrUndefined(savedProfile)
           const profile =
-            input.profile === undefined
+            profileId === undefined
               ? undefined
-              : yield* kernel.invoke(agentsGet, { id: input.profile }).pipe(
+              : yield* kernel.invoke(agentsGet, { id: profileId }).pipe(
                   Effect.catch(() =>
                     Effect.fail(
                       new AgentLoopFailure({
-                        message: `the agent profile ${input.profile} could not be read, so its brief and its account cannot ride on this turn`,
+                        message: `the agent profile ${profileId} could not be read, so its brief and its account cannot ride on this turn`,
                         hint: "Pick the agent again in the composer's agent select (`notre agents list` names them), then send again.",
                       }),
                     ),
@@ -1970,10 +2024,12 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           // The thread's project rides along so the usage it records is grouped under it.
           const basedTurn: typeof ExternalTurnInput.Type = thread.project === null ? plainTurn : { ...plainTurn, project: thread.project }
           const instructions = profile?.instructions ?? ''
-          const roled: typeof ExternalTurnInput.Type = input.profile === undefined ? basedTurn : { ...basedTurn, profile: input.profile }
+          const roled: typeof ExternalTurnInput.Type = profileId === undefined ? basedTurn : { ...basedTurn, profile: profileId }
           const carried: typeof ExternalTurnInput.Type = input.movedFrom === undefined ? roled : { ...roled, movedFrom: input.movedFrom }
           const briefed: typeof ExternalTurnInput.Type = instructions === '' ? carried : { ...carried, instructions }
-          const held: typeof ExternalTurnInput.Type = input.isolation === undefined ? briefed : { ...briefed, isolation: input.isolation }
+          const presetId = profile?.preset ?? undefined
+          const listed: typeof ExternalTurnInput.Type = presetId === undefined ? briefed : { ...briefed, agentPreset: presetId }
+          const held: typeof ExternalTurnInput.Type = input.isolation === undefined ? listed : { ...listed, isolation: input.isolation }
           const proven: typeof ExternalTurnInput.Type = strictQuota ? { ...held, strictQuota: true } : held
           const turn: typeof ExternalTurnInput.Type = input.retry === true ? { ...proven, asksAgain: true } : proven
           // A fan-out child (`swarm.run`'s task, a delegated child) is journaled under the caller's run, as a native turn is:

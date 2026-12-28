@@ -35,6 +35,7 @@ import {
   type ExternalPermissionPrompt,
   type ExternalProtocol,
   type ExternalProtocolArgs,
+  type ExternalToolList,
   type McpGatewayServer,
   PermissionAnswers,
 } from '@notrecode/agent-runtime-contracts/protocol'
@@ -735,6 +736,10 @@ export const makeTracker = Effect.fn('claude session tracker')(function* (
   readonly isolation?: ExternalProtocolArgs['isolation']
   /** The thread only reads: the CLI starts held to it (`readingHold`), or not at all. */
   readonly onlyReads?: { readonly threadId: string; readonly held: HeldBy } | undefined
+  /** The preset's tool list this turn is held to (`ExternalProtocolArgs.toolList`), or nothing when it names none. */
+  readonly toolList?: ExternalToolList | undefined
+  /** What a live warm session is matched on (`warmSessionSignature`): the agent preset its gateway carries and its list. */
+  readonly presetSignature?: string | undefined
   /** The way out a turn names when its CLI died while it waited on an answer: the fresh turn on this thread and agent. */
   readonly freshTurnHint?: string | undefined
   /** The reasoning effort the turn asks for (`ExternalProtocolArgs.effort`); the CLI's own default when null or absent. */
@@ -932,6 +937,7 @@ export const runExternalProcess = <E>(
         writableDirs,
         isolation: request.isolation ?? null,
         onlyReads: hold,
+        toolList: request.toolList ?? null,
       })
       const encoder = new TextEncoder()
       const answers = yield* Queue.unbounded<string, Cause.Done>()
@@ -1306,11 +1312,20 @@ export const runExternalProcess = <E>(
           const found = resumesCut ? Option.none<KeeperRecord>() : running
           // A CLI started before the thread was held can still write. A turn already in it ends there; no other joins it.
           const readsFromNow = request.onlyReads?.held.why === 'plan' ? 'this thread is in plan mode from now on' : 'this thread only reads from now on'
+          const wantedSignature = request.presetSignature
           const writes = hold !== null && session?.resume === undefined && Option.exists(found, each => each.onlyReads !== true)
+          // A live session started under another preset or another tool list never takes this turn. A turn already in it
+          // (a restart cut its drive) ends there, under the list it started with; a wake is a turn of its own.
+          const relisted = (session?.resume === undefined || wake !== undefined) && Option.exists(found, each => each.presetSignature !== wantedSignature)
           const working = Option.exists(found, each => each.answering === true || (each.background?.tasks ?? 0) > 0)
           if (writes && wake === undefined && working)
             return yield* new ExternalAgentFailure({
               message: `${readsFromNow}, but a command started before that still runs and can write, so this turn was not started`,
+              hint: 'Send the message again once the command has ended.',
+            })
+          if (relisted && wake === undefined && working)
+            return yield* new ExternalAgentFailure({
+              message: "this thread's agent or tool list changed, but a command started before that still runs, so this turn was not started",
               hint: 'Send the message again once the command has ended.',
             })
           // The live session runs on another account than this turn leased: it takes the turn while that account still
@@ -1322,7 +1337,7 @@ export const runExternalProcess = <E>(
             session?.adopt !== undefined &&
             found.value.account !== keeper.account &&
             !(yield* session.adopt(found.value.account))
-          const replaced = writes || otherAccount
+          const replaced = writes || relisted || otherAccount
           // A turn that joins a running CLI says how far the wakes read once it is connected; any other takes over at once.
           if (
             session !== undefined &&
@@ -1341,10 +1356,12 @@ export const runExternalProcess = <E>(
           let cli = Option.getOrUndefined(warm)?.pid
           if (session !== undefined) askSession = Option.getOrUndefined(warm)?.token
           // A wake turn reads a session that still runs: one that ended took its late output with it (S11 keeps it).
-          if (wake !== undefined && writes)
+          if (wake !== undefined && (writes || relisted))
             return {
               exitCode: null,
-              signal: `${readsFromNow}, so the session its background command reported to was stopped: send a message to go on`,
+              signal: `${
+                writes ? readsFromNow : "this thread's agent or tool list changed"
+              }, so the session its background command reported to was stopped: send a message to go on`,
             }
           if (wake !== undefined && Option.isNone(warm))
             return { exitCode: null, signal: `${deliveryUncertain}: the warm session ended before its background work reported` }
@@ -1516,6 +1533,7 @@ export const runExternalProcess = <E>(
                       unansweredMs: session.unansweredMs,
                       threadId: session.threadId,
                       ...(hold === null ? {} : { onlyReads: true }),
+                      ...(wantedSignature === undefined ? {} : { presetSignature: wantedSignature }),
                     },
               binary: request.binary,
               args: [...request.extraArgs, ...args],

@@ -12,8 +12,6 @@
     "plugins/agent-loop/src/turn.ts → @notrecode/models",
     "plugins/agent-loop/src/turn.ts → @notrecode/runs",
     "plugins/agent-loop/src/turn.ts → @notrecode/runs/authoring",
-    "plugins/agent-presets/src/contracts.ts → @notrecode/agent-loop/seams",
-    "plugins/agent-presets/src/policy.ts → @notrecode/agent-loop/seams",
     "plugins/agent-runtimes/src/plugin.ts → @notrecode/agent-loop",
     "plugins/agent-runtimes/src/plugin.ts → @notrecode/runs",
     "plugins/agent-runtimes/src/process.ts → @notrecode/inbox/osc",

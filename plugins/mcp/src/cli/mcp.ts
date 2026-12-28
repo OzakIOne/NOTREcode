@@ -44,6 +44,11 @@ const turnAgent = Config.option(Config.String('NOTRE_AGENT_ID')).pipe(
   Effect.orElseSucceed(() => Option.none<string>()),
   Effect.map(agent => (Option.isSome(agent) ? { agent: agent.value } : {})),
 )
+/** The agent preset of that turn, as the runtime that spawned this server names it. */
+const turnPreset = Config.option(Config.String('NOTRE_PRESET_ID')).pipe(
+  Effect.orElseSucceed(() => Option.none<string>()),
+  Effect.map(preset => (Option.isSome(preset) ? { preset: preset.value } : {})),
+)
 
 /**
  * The running `notre serve` this command pipes its client to, and how to find it again after it moved. `undefined` while
@@ -72,6 +77,7 @@ const forward = Effect.fn('mcp serve forward')(function* (options: {
     claim: {
       scope: Option.match(thread, { onNone: () => ({ project }), onSome: id => ({ project, thread: id }) }),
       ...(yield* turnAgent),
+      ...(yield* turnPreset),
       ...(options.include.length === 0 ? {} : { include: options.include }),
       ...(options.exclude.length === 0 ? {} : { exclude: options.exclude }),
       ...(options.core.length === 0 ? {} : { core: options.core }),
@@ -169,6 +175,7 @@ export const serve = defineCliCommand({
           onBehalfOf: services.participant,
           scope: Option.match(thread, { onNone: () => ({ project: services.project }), onSome: id => ({ project: services.project, thread: id }) }),
           ...(yield* turnAgent),
+          ...(yield* turnPreset),
           ...(expose.length === 0 ? {} : { include: expose }),
           ...(flags.exclude === undefined || flags.exclude.length === 0 ? {} : { exclude: flags.exclude }),
           ...(flags.core === undefined || flags.core.length === 0 ? {} : { core: flags.core }),

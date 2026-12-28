@@ -8,8 +8,8 @@ import { Effect } from 'effect'
 import { Load, LoadPresets, Message, Retry, ThreadToolsNoDeps } from '../src/ui/tools.ts'
 
 const presets = [
-  { id: 'designer', name: 'Designer', tools: { deny: ['vcs.push'], rules: [{ tool: 'shell.run' }, { tool: 'vcs.rebase' }] } },
-  { id: 'reviewer', name: 'Reviewer', tools: { allow: ['fs.read'] } },
+  { id: 'designer', name: 'Designer', tools: { deny: ['vcs.push'], rules: [{ tool: 'shell.run' }, { tool: 'vcs.rebase' }] }, rulesOutsideCli: false },
+  { id: 'reviewer', name: 'Reviewer', tools: { allow: ['fs.read'] }, rulesOutsideCli: false },
 ]
 const agents = [
   {
@@ -82,6 +82,41 @@ describe('the composer agent menu', () => {
       s.childEmit(Menu, 'thread-tools', MenuEvents.Picked({ value: 'default' })).emitted(
         IslandEvents.RunCommand({ command: 'picker.agent', input: { agent: '' } }),
       )
+    }),
+  )
+
+  // Owner round 50: a preset with call rules and no tool list is held by NOTREcode's agent loop and MCP server, not by an
+  // external CLI's own shell and file tools. A person picking it reads that in one line, from the preset's own data.
+  it.effect('says on a preset with call rules and no list that a CLI’s own shell and file tools are not covered', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(ThreadToolsNoDeps, {})
+      const listed = [
+        {
+          id: 'executor',
+          name: 'Executor',
+          glyph: 'hammer',
+          tone: 1,
+          description: 'Does the work, with the calls that publish or install refused.',
+          policy: 'executor',
+          isDefault: false,
+        },
+        ...agents,
+      ]
+      s.expectExact(Load.make()).resolve(Load, Message.Loaded({ thread: 't-1', agents: listed, current: 'executor' }))
+      s.childEmit(Menu, 'thread-tools', MenuEvents.RequestedOpen({ reason: 'trigger-press', triggerId: 'thread-tools-t-1' }))
+      s.expectExact(LoadPresets.make()).resolve(
+        LoadPresets,
+        Message.PresetsLoaded({
+          presets: [{ id: 'executor', name: 'Executor', tools: { rules: [{ tool: 'shell.run' }] }, rulesOutsideCli: true }, ...presets],
+        }),
+      )
+      s.childEmit(Menu, 'thread-tools', MenuEvents.Highlighted({ value: 'executor', reason: 'pointer' }))
+      s.expect(Locator.attr('data-agent-rules-outside-cli', 'executor')).toHaveText(
+        'On Claude Code, Codex and other CLIs its rules do not cover the CLI’s own shell and file tools.',
+      )
+      // A profile whose preset lists its tools, or keeps no rules, says nothing.
+      s.childEmit(Menu, 'thread-tools', MenuEvents.Highlighted({ value: 'designer', reason: 'pointer' }))
+      s.expect(Locator.attr('data-agent-rules-outside-cli', 'designer')).toBeAbsent()
     }),
   )
 

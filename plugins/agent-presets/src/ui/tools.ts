@@ -9,7 +9,7 @@ import { KernelClient } from '@notrecode/web-plugin/client'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { agentsList, agentsOfThread } from '@notrecode/agent-loop/contracts'
 import { Duration, Effect, Schema } from 'effect'
-import { agentPresetsList } from '../contracts.ts'
+import { agentPresetsList, rulesOutsideCliNotice } from '../contracts.ts'
 
 /**
  * The composer's agent menu (`thread.composer.start`), owner round 51: "These tool profiles should just be agent
@@ -39,6 +39,8 @@ const Entry = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   tools: Schema.NullOr(Tools),
+  /** Call rules with no tool list: an external CLI's own shell and file tools are not covered. */
+  rulesOutsideCli: Schema.Boolean,
 })
 type Entry = typeof Entry.Type
 
@@ -136,7 +138,9 @@ export class LoadPresets extends Command.Service<LoadPresets>()('agent-presets-t
       return () =>
         client.invoke(agentPresetsList, {}).pipe(
           Effect.map(list =>
-            Message.PresetsLoaded({ presets: list.presets.map(preset => ({ id: preset.id, name: preset.name, tools: preset.tools ?? null })) }),
+            Message.PresetsLoaded({
+              presets: list.presets.map(preset => ({ id: preset.id, name: preset.name, tools: preset.tools ?? null, rulesOutsideCli: preset.rulesOutsideCli })),
+            }),
           ),
           Effect.timeoutOrElse({ duration: readWithin, orElse: () => Effect.succeed(Message.PresetsFailed()) }),
           Effect.catch(() => Effect.succeed(Message.PresetsFailed())),
@@ -448,6 +452,14 @@ export const ThreadToolsNoDeps = ToolsDef.make({
                                 .class(styles.detailTools)
                                 .attr('data-agent-policy', agent.policy ?? 'all')
                                 .children(policyLine(agent)),
+                              ...(policyOf(agent)?.rulesOutsideCli === true
+                                ? [
+                                    h.p
+                                      .class(styles.detailText)
+                                      .attr('data-agent-rules-outside-cli', agent.policy ?? '')
+                                      .children(rulesOutsideCliNotice),
+                                  ]
+                                : []),
                             )
                         : h.div
                             .class(`${styles.detail} ${styles.detailSizer}`)
@@ -455,6 +467,7 @@ export const ThreadToolsNoDeps = ToolsDef.make({
                             .children(
                               ...(agent.description === '' ? [] : [h.p.class(styles.detailText).children(agent.description)]),
                               h.p.class(styles.detailTools).children(policyLine(agent)),
+                              ...(policyOf(agent)?.rulesOutsideCli === true ? [h.p.class(styles.detailText).children(rulesOutsideCliNotice)] : []),
                             ),
                     ),
                   ),

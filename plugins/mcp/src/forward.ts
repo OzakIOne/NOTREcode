@@ -14,6 +14,8 @@ export const ForwardedCaller = Schema.Struct({
   scope: Schema.Record(Schema.String, Schema.String),
   /** The agent whose turn started the client, as `agent:<id>`: the runtime writes it (`NOTRE_AGENT_ID`), never the client. */
   agent: Schema.optionalKey(Schema.String),
+  /** The preset that turn runs with (`NOTRE_PRESET_ID`): the runtime writes it, never the client. */
+  preset: Schema.optionalKey(Schema.String),
   include: Schema.optionalKey(Schema.Array(Schema.String)),
   exclude: Schema.optionalKey(Schema.Array(Schema.String)),
   core: Schema.optionalKey(Schema.Array(Schema.String)),

@@ -18,6 +18,7 @@ import { codexAppServerProtocol } from './protocol-codex-app-server.ts'
 import { codexConfigArgs } from './codex-config.ts'
 import { ensureCodexHookTrust } from './codex-hook-trust.ts'
 import { claudeReadingSettings } from './only-reads-hooks.ts'
+import { claudeToolListNames, claudeToolListSettings } from './tool-list.ts'
 import { copilotProtocol } from './protocol-copilot.ts'
 import { opencodeProtocol } from './protocol-opencode.ts'
 import { piProtocol } from './protocol-pi.ts'
@@ -580,23 +581,48 @@ const claudeShellHookSettings = (line: string, script: string | undefined) => {
   }
 }
 
-/** The one `--settings` a turn passes (the CLI reads the last only): the shell guard's hooks, and what holds a thread to reading. */
+type ClaudeHookGroup = { readonly matcher?: string; readonly hooks: ReadonlyArray<unknown> }
+
+interface ClaudeHookSettings {
+  readonly disableAllHooks?: boolean
+  readonly env?: Readonly<Record<string, string>>
+  readonly hooks: {
+    readonly PreToolUse?: ReadonlyArray<ClaudeHookGroup>
+    readonly PostToolUse?: ReadonlyArray<ClaudeHookGroup>
+    readonly PostToolUseFailure?: ReadonlyArray<ClaudeHookGroup>
+    readonly WorktreeCreate?: ReadonlyArray<ClaudeHookGroup>
+  }
+}
+
+const claudeHookEvents = ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'WorktreeCreate'] as const
+
+/** One `--settings` from the shell guard's hooks, the reading hold's and the tool list's: every hook of every part. */
+const mergeClaudeSettings = (...parts: ReadonlyArray<ClaudeHookSettings | undefined>) => {
+  const kept = parts.filter((part): part is ClaudeHookSettings => part !== undefined)
+  if (kept.length === 0) return undefined
+  const hooks: Record<string, ReadonlyArray<ClaudeHookGroup>> = {}
+  for (const event of claudeHookEvents) {
+    const groups = kept.flatMap(part => part.hooks[event] ?? [])
+    if (groups.length > 0) hooks[event] = groups
+  }
+  const env = Object.assign({}, ...kept.map(part => part.env ?? {}))
+
+  return {
+    ...(kept.some(part => part.disableAllHooks === false) ? { disableAllHooks: false } : {}),
+    hooks,
+    ...(Object.keys(env).length === 0 ? {} : { env }),
+  }
+}
+
+/** The one `--settings` a turn passes (the CLI reads the last only): the shell guard's hooks, what holds a thread to reading, and what holds it to its preset's tool list. */
 const claudeSettingsArgs = (input: ExternalProtocolArgs) => {
   const gateway = input.mcpGateway
   const guard = gateway?.shellHook === undefined ? undefined : claudeShellHookSettings(gateway.shellHook, gateway.shellHookScript)
   const hold = input.onlyReads == null ? undefined : claudeReadingSettings(input.onlyReads, gateway?.name)
-  if (hold === undefined) return guard === undefined ? [] : ['--settings', JSON.stringify(guard)]
-  const hooks =
-    guard === undefined
-      ? hold.hooks
-      : {
-          ...hold.hooks,
-          PreToolUse: [...hold.hooks.PreToolUse, ...guard.hooks.PreToolUse],
-          PostToolUse: guard.hooks.PostToolUse,
-          PostToolUseFailure: [...hold.hooks.PostToolUseFailure, ...guard.hooks.PostToolUseFailure],
-        }
+  const list = input.toolList == null || input.isolation === 'no-tools' ? undefined : claudeToolListSettings(input.toolList, gateway?.name)
+  const settings = mergeClaudeSettings(hold, list, guard)
 
-  return ['--settings', JSON.stringify({ ...hold, hooks })]
+  return settings === undefined ? [] : ['--settings', JSON.stringify(settings)]
 }
 
 /**
@@ -625,14 +651,19 @@ const claudeDirectories = (input: ExternalProtocolArgs) =>
 const heldByIsolation = (input: ExternalProtocolArgs): ExternalProtocolArgs =>
   input.isolation == null ? input : { ...input, fullAccess: false, editsAllowed: input.isolation === 'workspace', asks: null, readInput: false }
 
+/** `--tools` for a turn held to its preset's tool list, and `''` for an isolated turn without tools: the CLI sees one. */
+const claudeToolListArgs = (input: ExternalProtocolArgs) =>
+  input.isolation === 'no-tools' ? ['--tools', ''] : input.toolList == null ? [] : ['--tools', claudeToolListNames(input.toolList.policy).join(',')]
+
 /**
  * Claude Code isolated: `--safe-mode` leaves out CLAUDE.md, skills, plugins, hooks and MCP servers and keeps the login.
- * A judge gets no tool at all. A contestant edits its own directory, and its shell runs in the CLI's sandbox, which
- * refuses a write anywhere else and refuses to start where the machine has no sandbox (measured 2026-12-23).
+ * A judge gets no tool at all (its `--tools ''` comes from `claudeToolListArgs`). A contestant edits its own directory,
+ * and its shell runs in the CLI's sandbox, which refuses a write anywhere else and refuses to start where the machine has
+ * no sandbox (measured 2026-12-23).
  */
 const claudeIsolatedArgs = (isolation: ExternalProtocolArgs['isolation']) => {
   if (isolation == null) return []
-  if (isolation === 'no-tools') return ['--safe-mode', '--tools', '']
+  if (isolation === 'no-tools') return ['--safe-mode']
   const sandbox = { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false, failIfUnavailable: true }
   return ['--safe-mode', '--settings', JSON.stringify({ sandbox })]
 }
@@ -651,6 +682,7 @@ const claudeArgsOf = (input: ExternalProtocolArgs) => [
   '--permission-mode',
   input.isolation === 'workspace' ? 'acceptEdits' : claudePermissionMode(input.fullAccess, input.asks),
   ...claudeIsolatedArgs(input.isolation),
+  ...claudeToolListArgs(input),
   ...(input.asks != null || input.readInput === true ? ['--permission-prompt-tool', 'stdio'] : []),
   ...claudeDirectories(input),
   ...claudeGatewayArgs(input.mcpGateway),
@@ -882,6 +914,7 @@ export const claudeCodeProtocol: ExternalProtocol = {
   args: claudeArgs,
   forksSession: true,
   holdsToReading: 'shell-program',
+  holdsToToolList: true,
   appendsInstructions: true,
   stdin: claudeStdin,
   images: true,

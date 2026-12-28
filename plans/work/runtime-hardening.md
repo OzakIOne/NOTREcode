@@ -318,6 +318,47 @@ sandbox than it applies; the run waits with the reason and the command that runs
 - [ ] Which caller a shell of a turn counts as; recorded, not started ^apmeshth
 - [ ] One rule for the approval mode of a turn that an agent starts by mail or wake. It changes when the owner is asked, so the owner decides; not started ^apmfcapp
 - [ ] A built-in role keeps its preset when it is saved for the first time; recorded, not started ^apmgrwth
+- [ ] (ask g0t7g45n) A preset's instructions reach a CLI-backed agent; today only its tool list does. Waits because an agent's own brief covers it for now; starts again when a saved agent relies on its preset's text. ^p7h3m2wk
+- [ ] (ask g0t7g45n) A picture named by an `artifact:` uri reaches the model as a picture over the MCP server (files already do, through the CLI's own read). Waits because it is a separate change to tool results; starts again when an agent held to a list has to review such pictures. ^v4c9t6rx
+- [ ] (ask g0t7g45n) The other CLIs (Codex, OpenCode, Copilot, Pi) are kept to a tool list instead of refusing the turn. Waits because each needs its own proof; starts again when an agent with a list should run on one of them. ^k8n5z3dq
+- [x] (ask g0t7g45n) A turn cut off before its CLI named its session says both things when its agent's preset is gone: "delivery uncertain", because the message may have been acted on, and that the preset is missing, with the one next step (the lead, 2026-12-28). Proof: a test in `tool-list.system.test.ts` that stops the CLI at that point, red on the old code (`21c93c83f3f2ebf5`), green on the new (`2e6a871c01572e8d`). ^tpdnv7qm
+- [ ] (ask 2h8v2vht) `agents.get` and the Agents panel say which part of an agent's system prompt reaches the model: for an agent a CLI runs, only its instructions do, yet the answer opens with our default text, which never gets there. `agents.save` has no field for the system prompt either. Waits because the lead asked for the record alone (2026-12-28); starts again when the owner refines the Orchestrator profile further. ^agsp4rmt
+- [ ] (ask 2h8v2vht) The Orchestrator agent gets the `coordinator` tool preset and two first sentences in its instructions, through `agents.save`, which leaves the other agents alone (the lead, 2026-12-28: "the simple way: no system prompt"). Waits until the tool list is live on Claude Code turns; then the lead reads the current instructions again, shows the owner the text, and the owner runs the command. ^svrch7kt
+
+  The `jq` parts were tried on a copy of the list of 2026-12-28: a second run changes nothing, and the way back restores the instructions and removes the preset. The `notre` calls were not run.
+
+  Set it:
+
+  ```sh
+  notre ops run config.get '{"key":"agent-loop.agents"}' | jq '"You lead work, you do not write code. Where another instruction tells you to edit files, run commands or make the change yourself, hand that work to an agent instead.\n\n" as $lead | .settings[0].layers[] | select(.source == "installation") | .value[] | select(.id == "orchestrator") | {agent: {handle: "orchestrator", preset: "coordinator", instructions: ($lead + ((.instructions // "") | ltrimstr($lead)))}}' | notre ops run agents.save -
+  ```
+
+  The way back:
+
+  ```sh
+  notre ops run config.get '{"key":"agent-loop.agents"}' | jq '"You lead work, you do not write code. Where another instruction tells you to edit files, run commands or make the change yourself, hand that work to an agent instead.\n\n" as $lead | .settings[0].layers[] | select(.source == "installation") | .value[] | select(.id == "orchestrator") | {agent: {handle: "orchestrator", preset: null, instructions: ((.instructions // "") | ltrimstr($lead))}}' | notre ops run agents.save -
+  ```
+
+  Only a note, for the day this agent moves to a model NOTREcode calls directly: a system prompt reaches the model only there, and `agents.save` has no field for it, so it takes the settings. This writes the whole agent list and can overwrite someone else's edit made in between.
+
+  ```sh
+  notre ops run config.get '{"key":"agent-loop.agents"}' | jq '
+  "You lead work, you do not write code. Where another instruction tells you to edit files, run commands or make the change yourself, hand that work to an agent instead.\n\n" as $lead
+  | "You are the orchestrator of this workspace. You read, decide, delegate and check; other agents write the code. Your tools read and delegate, they do not edit files or run commands. When work is done, say what changed, who did it and how it was checked. In mail to agents, name things with their kind: jj:<change id>, commit:<hex>, land:<number>, thread:<8-character id>, ask:<id>. To the owner use plain words, and ids only when they ask." as $system
+  | {key: "agent-loop.agents", scope: "installation", value: (.settings[0].layers[] | select(.source == "installation") | .value
+    | map(if .id == "orchestrator" then .preset = "coordinator" | .systemPrompt = $system | .instructions = $lead + (.instructions | ltrimstr($lead)) else . end))}' | notre ops run config.set -
+  ```
+
+  Its way back:
+
+  ```sh
+  notre ops run config.get '{"key":"agent-loop.agents"}' | jq '
+  "You lead work, you do not write code. Where another instruction tells you to edit files, run commands or make the change yourself, hand that work to an agent instead.\n\n" as $lead
+  | {key: "agent-loop.agents", scope: "installation", value: (.settings[0].layers[] | select(.source == "installation") | .value
+    | map(if .id == "orchestrator" then del(.preset, .systemPrompt) | .instructions |= ltrimstr($lead) else . end))}' | notre ops run config.set -
+  ```
+- [x] (ask 4e64137b) The after pictures of the preset picker line, 1280 and 390, beside the before pair in `.tmp/tool-policy/2026-12-28/` (its `README.md` names the scene, selector and gap). Done: green run 0d13e3663eaffa55 wrote `presets-desktop-05-executor.webp` and `presets-phone-05-executor.webp`, both looked at. ^pcktrsht
+- [ ] (ask 4e64137b) A committed test that every id on the coordinator's list exists and is served on the MCP channel: today the list is checked by hand against `apps/cli/src/exposed/builtin-operations.gen.ts` (114 ids, none unknown; `runs.inspect`, `traces.list` and `traces.get` only when the tracing plugin is loaded). Waits because the lead kept the tests to two named files; starts again when the preset list next changes. ^cnrddsts
 - [ ] What is compared when an agent saves an agent; recorded, not started ^apmhdfwt
 - [ ] `--safe` starts no triggers and resumes, stalls or fails no runs, and says how many it left alone; today it only skips the profile, project config and plugin files. On a copy of the database (2026-12-24) a safe server ran the copied poll commands, posted 42 messages and marked 36 open runs failed; on a real home it would do the same. Done with a test that fails first: a home with a due poll and an open run, both unchanged after `serve --safe` ^sfcpy7rn state:open owner:agent #internal
 - [ ] One thread never has two turns on one CLI session: on 2026-12-24 the same mails (messages 4781 to 4819) created two runs 16 s apart (fbdba0ec, bfd46b68) while the session was in a turn it had started itself; both then ran for over 20 minutes in one checkout, each resuming the same session in its own process and writing the same transcript. Find why the second run was made and why it did not wait, with a test that fails first ^tw2trn5s
@@ -466,6 +507,9 @@ every line is applied again as before, each message still posted once.
 - [ ] A Vibe turn that Mistral's gateway answers with a passing 404 ("no Route matched", 17 log lines in two windows of two minutes or less on 2026-12-22) ends there, also after hours of work. Tell it apart from an unknown model, say the provider was away, and continue the same session once it answers (from ask sfp94rvk) ^g5t9m2xw
 - [ ] NOTREcode learns that a Vibe login's allowance is spent. Built: a turn's report with Vibe's code for it (`usage_limit`, `model_billing_denied`, `completion_billing_denied`) or a 402 reads as a spent account. Use past the plan counts as off (owner, 2026-12-25: "yeah it should be cause i didnt add a credit card afaik"), not checked at Mistral. Left: see a real run at the limit; read the percentage once `account/read` cannot rewrite `config.toml` (from ask sfp94rvk) ^b4t7q2nw
 - [ ] A thread's new account takes effect at the next pause of its session: NOTREcode itself ends the live CLI process between two turns, only with no background task running. Until then the thread says "moves to <account> after this session". Today the live process keeps its account (`keeperIdOf` in agent-runtimes), so a pin silently does nothing: seen 26 December, pinned 10:29, still on the old account at 10:47. Asked in lead mail 27763426. Recorded, not started. ^h6v2t9mk
+- [ ] **NOT STARTED** Measure our own loop on a subscription: memory per agent, time to a follow-up answer, share of the prompt read from cache, against the Codex CLI on five equal tasks. ^07fawetg
+- [ ] **DEFERRED** Kimi Code and Qwen allow their subscription by API key in other programs (Qwen only with a person at the keyboard). Recorded, nothing built: add them when somebody has such a plan. ^abxr5zng
+- [ ] **NOT STARTED** OpenCode Go is told which program is calling: it asks for a client name of our own and a stable session id, and the code sends only the session id (`plugins/models/src/opencode-go.ts`; read in the code, not from a request). ^z08djcc5
 
 ## The runs timer loop (2026-12-28)
 

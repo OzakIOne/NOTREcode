@@ -1,6 +1,6 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { agentLoopPlugin, AgentLoopSettings, agentRun, ThreadSettings } from '@notrecode/agent-loop'
+import { AgentLoopFailure, agentLoopPlugin, AgentLoopSettings, agentRun, ThreadSettings } from '@notrecode/agent-loop'
 import { withConfigBuiltin } from '@notrecode/config/builtin'
 import { CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
@@ -55,6 +55,26 @@ const externalTurns = (runtime: string) =>
       }),
     ),
   })
+
+/** Refuses every turn as a deleted saved agent does, to prove the wake keeps its text and switches the trigger off. */
+const savedAgentGone = definePlugin({
+  id: 'fixture-saved-agent-gone',
+  version: '1.0.0',
+  setup: Effect.succeed([
+    contribute(agentRun).around({
+      name: 'saved-agent-gone',
+      band: 'policy',
+      wrap: () => () =>
+        Effect.fail(
+          new AgentLoopFailure({
+            message: 'the agent gone of this thread was deleted, so the turn was not started. Choose another agent for this thread',
+            hint: "Pick one in the composer's agent select. Messages already in the thread are read by the next turn; a queued message goes out with Send now.",
+            refusal: 'saved-agent',
+          }),
+        ),
+    }),
+  ]),
+})
 
 const session = <A, E>(home: string, use: Effect.Effect<A, E, Kernel | Scope.Scope>, plugins: ReadonlyArray<Plugin> = []) => {
   const extra = [
@@ -1008,6 +1028,38 @@ describe('wake', () => {
             const trigger = (yield* kernel.invoke(triggersList, {})).find(entry => entry.id === woken.trigger.id)
             assert.strictEqual(trigger?.enabled, false, 'it fires again only once a person picks a route')
           }),
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    // Boots the local runtime with the config built-in and the supervisor: near 20 s at load 40.
+    60_000,
+  )
+
+  it.effect(
+    'a wake refused because its thread’s saved agent was deleted keeps its text and disables its trigger',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-wake-' })
+        yield* session(
+          home,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const thread = yield* kernel.invoke(threadsCreate, { title: 'saved agent gone' })
+            const woken = yield* kernel.invoke(wakeMe, { threadId: thread.id, on: 'timer', target: '30m', message: 'Check the deploy.' })
+            const fires = yield* Queue.unbounded<Fire>()
+            yield* Effect.forkScoped(Stream.runForEach(kernel.stream(triggersRun, {}), fire => Queue.offer(fires, fire)))
+            yield* TestClock.adjust('30 minutes')
+            const fire = yield* Queue.take(fires)
+            assert.strictEqual(fire.outcome, 'failed')
+            assert.include(fire.reason, 'was deleted, so the turn was not started. Choose another agent for this thread')
+            const trigger = (yield* kernel.invoke(triggersList, {})).find(entry => entry.id === woken.trigger.id)
+            assert.strictEqual(trigger?.enabled, false, 'it fires again only once a person chooses another agent')
+            const { messages } = yield* kernel.invoke(messagesList, { thread: thread.id, limit: 20 })
+            const said = messages.flatMap(message => message.parts).flatMap(part => (part._tag === 'Text' ? [part.text] : []))
+            assert.strictEqual(said.filter(text => text.startsWith('Check the deploy.')).length, 1, 'the wake text is in the thread once')
+            assert.strictEqual(said.filter(text => text.startsWith('Not started: ')).length, 1, 'the not-started line is in the thread once')
+          }),
+          [savedAgentGone],
         )
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // Boots the local runtime with the config built-in and the supervisor: near 20 s at load 40.

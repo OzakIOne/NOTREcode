@@ -214,6 +214,11 @@ export const ExternalTurnInput = Schema.Struct({
   instructions: Schema.optionalKey(Schema.String),
   /** What this turn is kept away from (`agent.run { isolation }`), frozen when it was claimed so a replay keeps it. */
   isolation: Schema.optionalKey(TurnIsolation),
+  /**
+   * The preset the agent profile of this turn names (`profile.preset`), frozen when it was claimed: the runtime resolves
+   * the thread's preset as that profile names it, so a turn of another thread or agent takes its own limits.
+   */
+  agentPreset: Schema.optionalKey(Schema.String),
 })
 export type ExternalTurnInput = typeof ExternalTurnInput.Type
 

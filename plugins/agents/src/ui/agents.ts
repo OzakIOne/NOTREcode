@@ -4,7 +4,7 @@ import { Html, HtmlCommand } from '@effect/ui/html'
 import { Button, Popover } from '@effect/ui-kit'
 import { Menu, type MenuParts } from '@notrecode/web-plugin/menu'
 import { AgentInfo, agentsList } from '@notrecode/agent-loop/contracts'
-import { agentPresetsList } from '@notrecode/agent-presets/contracts'
+import { agentPresetsList, rulesOutsideCliNotice } from '@notrecode/agent-presets/contracts'
 import { agentPresetsCreate, agentPresetsDisable, agentPresetsEnable, agentPresetsRemove, agentPresetsUpdate, ToolPolicy } from '@notrecode/agent-presets'
 import { css } from '@notrecode/design/css'
 import { AccountNames } from '@notrecode/ai-accounts/account-names'
@@ -325,6 +325,8 @@ const PresetRow = Schema.Struct({
   shadows: Schema.Array(Schema.String),
   active: Schema.Literals(['active', 'disabled']),
   tools: ToolPolicy,
+  /** Call rules with no tool list: an external CLI's own shell and file tools are not covered. */
+  rulesOutsideCli: Schema.Boolean,
 })
 type PresetRow = typeof PresetRow.Type
 
@@ -510,6 +512,7 @@ export class LoadDirectory extends Command.Service<LoadDirectory>()('agents-pane
                   shadows: preset.shadows,
                   active: preset.active,
                   tools: preset.tools ?? 'inherit',
+                  rulesOutsideCli: preset.rulesOutsideCli,
                 })),
               })),
               Effect.orElseSucceed((): PresetRead => ({ presets: [], presetRows: [] })),
@@ -2316,6 +2319,7 @@ const presetRowView = AgentsDef.fragment((h, model: AgentsModel, preset: PresetR
             h.span.class(styles.facts).children(presetFilterOf(preset)),
           ),
           h.span.class(styles.presetDescription).children(preset.description),
+          ...(preset.rulesOutsideCli ? [h.span.class(styles.facts).attr('data-preset-rules-outside-cli', '').children(rulesOutsideCliNotice)] : []),
         ),
       h.div.class(styles.headActions).children(
         hidden

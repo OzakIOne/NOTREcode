@@ -1,3 +1,4 @@
+/* oxlint-disable antislop/no-export-bag -- the deny builder and guard are boundary exports the reading-hold and tool-list hooks share; a namespace class would only wrap them. */
 import type { ReadingHold } from '@notrecode/agent-runtime-contracts/protocol'
 import { OnlyReads } from '@notrecode/runtime-contracts/only-reads'
 import { shellQuote } from './shell-quote.ts'
@@ -7,11 +8,11 @@ import { shellQuote } from './shell-quote.ts'
  * they are the same line for every thread, because Codex trusts a hook by its text.
  */
 
-const denies = (event: 'PreToolUse', reason: string) =>
+export const claudeDeny = (event: 'PreToolUse', reason: string) =>
   `printf '%s\\n' ${shellQuote(JSON.stringify({ hookSpecificOutput: { hookEventName: event, permissionDecision: 'deny', permissionDecisionReason: reason } }))}`
 
 /** Reads the hook's whole input before it answers: a CLI may report a hook that closed its input early as failed. */
-const denyAll = `cat >/dev/null; ${denies('PreToolUse', OnlyReads.cliRefusal)}`
+const denyAll = `cat >/dev/null; ${claudeDeny('PreToolUse', OnlyReads.cliRefusal)}`
 
 /**
  * Claude Code's own tools that change nothing outside the session, or start what the hooks and the shell program also
@@ -43,7 +44,7 @@ const claudeReadingTools = [
 
 const claudeHook = (script: string) => ({ type: 'command', command: '/bin/sh', args: ['-c', script] })
 /** `onFailure: block`: a hook that cannot start, fails or runs past its limit refuses the call. */
-const claudeGuard = (matcher: string, script: string) => ({ matcher, hooks: [{ ...claudeHook(script), onFailure: 'block' }] })
+export const claudeGuard = (matcher: string, script: string) => ({ matcher, hooks: [{ ...claudeHook(script), onFailure: 'block' }] })
 
 /** An agent's own words reach the hook with their quotes escaped, so an unescaped key is the call's own argument. */
 const asksForWorktree = `grep -Eq '(^|[^\\\\])"isolation"[[:space:]]*:'`
@@ -60,7 +61,7 @@ export const claudeReadingSettings = (hold: ReadingHold, gateway: string | undef
     // NOTREcode's own tools: the server refuses their changes itself (`plugins/mcp/src/server.ts`).
     ...(gateway === undefined ? [] : [`mcp__${gateway}__.*`]),
   ]
-  const deny = denies('PreToolUse', OnlyReads.cliRefusal)
+  const deny = claudeDeny('PreToolUse', OnlyReads.cliRefusal)
   return {
     // A person's `disableAllHooks` would switch these hooks off with their own.
     disableAllHooks: false,

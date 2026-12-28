@@ -75,6 +75,7 @@ const loaded = AgentsMessage.Loaded({
       shadows: [],
       active: 'active' as const,
       tools: { allow: ['fs.read'], deny: ['shell.*'] },
+      rulesOutsideCli: false,
     },
     {
       id: 'reviewer',
@@ -85,6 +86,7 @@ const loaded = AgentsMessage.Loaded({
       shadows: [],
       active: 'active' as const,
       tools: 'inherit' as const,
+      rulesOutsideCli: false,
     },
     {
       id: 'mine',
@@ -95,6 +97,7 @@ const loaded = AgentsMessage.Loaded({
       shadows: ['builtin'] as const,
       active: 'disabled' as const,
       tools: 'inherit' as const,
+      rulesOutsideCli: false,
     },
   ],
   now: 1_000_000,

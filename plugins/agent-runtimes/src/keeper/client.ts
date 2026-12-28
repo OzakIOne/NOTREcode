@@ -131,6 +131,15 @@ const keeperFailure = (message: string) =>
     hint: 'Retry agent.run. If it keeps failing, check that the installation home is writable (`notre doctor`), or look for `notre keeper` processes left running.',
   })
 
+/** What a keeper says when it refuses this server's protocol: a spec or frame from another build. `start` matches it. */
+const otherBuild = 'it could not read what this server sent it, which happens when the two run different builds'
+
+/**
+ * Programs that refused this server's protocol. The server's build does not change while it runs, so asking again gives
+ * the same answer: a new path is tried at once, a new build at the same path after a restart.
+ */
+const refusedPrograms = processState({ key: '@notrecode/agent-runtimes/keeper/client#refusedPrograms', make: () => new Set<string>() })
+
 /** Why a keeper that ended before it listened failed its turn, in plain words: its exit code names the step. */
 const neverListened = (options: { readonly exit: ChildProcessSpawner.ExitStatus; readonly directory: string }) => {
   const { exit } = options
@@ -140,10 +149,7 @@ const neverListened = (options: { readonly exit: ChildProcessSpawner.ExitStatus;
     return failed(`something ended it with ${exit.signal}`, 'Retry the run. If it happens again, check the memory left on this machine.')
   const code = Number(exit.code)
   if (code === keeperStartExits.spec)
-    return failed(
-      'it could not read what this server sent it, which happens when the two run different builds',
-      'Restart the server with `notre serve --restart`, so both run the same build, then retry the run.',
-    )
+    return failed(otherBuild, 'Restart the server with `notre serve --restart`, so both run the same build, then retry the run.')
   if (code === keeperStartExits.listen)
     return failed('it could not listen on 127.0.0.1', 'Check that this machine lets a program listen on 127.0.0.1, then retry the run.')
   if (code === keeperStartExits.record)
@@ -182,6 +188,7 @@ const nativeFallback = {
 /**
  * Starts a keeper for one CLI turn and returns its record once it listens. With `program` that is the native one, and
  * the built-in one when it does not start: a keeper runs its CLI only once a server attached, so the first ran nothing.
+ * A program that refused this server's protocol is not started again while this server runs (`refusedPrograms`).
  */
 const start = Effect.fn('keeper start')(function* (
   spawner: ChildProcessSpawner.ChildProcessSpawner['Service'],
@@ -201,9 +208,11 @@ const start = Effect.fn('keeper start')(function* (
     })
   const { program, ...rest } = spec
   // The native keeper neither starts a CLI's own server beside it, nor watches for a command left running, nor records
-  // that a session only reads: without that record the thread's next turn would stop the session as one that can write.
-  const builtInOnly = spec.steerServer !== undefined || spec.leftover !== undefined || spec.session?.onlyReads === true
-  if (program !== undefined && !builtInOnly) {
+  // that a session only reads or the preset tool list it is held to: without that record the thread's next turn would
+  // stop the session as one that can write or runs another list.
+  const builtInOnly =
+    spec.steerServer !== undefined || spec.leftover !== undefined || spec.session?.onlyReads === true || spec.session?.presetSignature !== undefined
+  if (program !== undefined && !builtInOnly && !refusedPrograms.has(program)) {
     // The arguments are only read by a person: they name the process as the built-in keeper's title does.
     const native = yield* startOne(spawner, {
       spec: { ...rest, listenTimeoutMs: Math.min(spec.listenTimeoutMs, nativeListenMs) },
@@ -214,12 +223,27 @@ const start = Effect.fn('keeper start')(function* (
       Effect.tap(reportHealth({ ...nativeFallback, status: 'recovered' })),
       Effect.asSome,
       Effect.catch(error =>
-        Effect.logWarning(
-          `The native keeper ${program} did not start (${error.message}): this session runs under the built-in one. Check the path, or stop using it with \`notre config unset agent-runtimes.keeperProgram\`.`,
-        ).pipe(
-          Effect.andThen(reportHealth({ ...nativeFallback, error: `${program}: ${error.message}`, notifyEveryMillis: Duration.toMillis('1 day') })),
-          Effect.as(Option.none<KeeperRecord>()),
-        ),
+        Effect.suspend(() => {
+          // Checked and added in one synchronous step, so two sessions that start together warn and report only once.
+          if (error.message.includes(otherBuild)) {
+            if (refusedPrograms.has(program)) return Effect.succeed(Option.none<KeeperRecord>())
+            refusedPrograms.add(program)
+
+            return Effect.logWarning(
+              `The native keeper ${program} does not speak the version this server does: sessions run under the built-in one until the server restarts. Build it again from this version (plugins/agent-runtimes/native/README.md) and name the new file with \`notre config set agent-runtimes.keeperProgram <path>\`, or stop using it with \`notre config unset agent-runtimes.keeperProgram\`.`,
+            ).pipe(
+              Effect.andThen(reportHealth({ ...nativeFallback, error: `${program}: ${error.message}`, notifyEveryMillis: Duration.toMillis('1 day') })),
+              Effect.as(Option.none<KeeperRecord>()),
+            )
+          }
+
+          return Effect.logWarning(
+            `The native keeper ${program} did not start (${error.message}): this session runs under the built-in one. Check the path, or stop using it with \`notre config unset agent-runtimes.keeperProgram\`.`,
+          ).pipe(
+            Effect.andThen(reportHealth({ ...nativeFallback, error: `${program}: ${error.message}`, notifyEveryMillis: Duration.toMillis('1 day') })),
+            Effect.as(Option.none<KeeperRecord>()),
+          )
+        }),
       ),
     )
     if (Option.isSome(native)) return native.value

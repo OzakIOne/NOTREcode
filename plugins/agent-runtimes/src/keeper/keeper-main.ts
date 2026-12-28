@@ -709,6 +709,7 @@ const program = Effect.gen(function* () {
                         toolGroups: tools.groups(),
                         ...(spec.session.threadId === undefined ? {} : { threadId: spec.session.threadId }),
                         ...(spec.session.onlyReads === true ? { onlyReads: true } : {}),
+                        ...(spec.session.presetSignature === undefined ? {} : { presetSignature: spec.session.presetSignature }),
                       }),
                 }),
                 { mode: 0o600 },

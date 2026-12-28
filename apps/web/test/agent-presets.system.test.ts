@@ -90,6 +90,9 @@ describe('web: the composer agent menu', () => {
           yield* Effect.promise(() => page.locator('[data-thread-tools]').click())
           yield* seeAttached(page, '[data-agent-option="executor"]')
           yield* seeText(page, '[data-agent-detail]', 'kinds of call')
+          // Executor has call rules and no tool list: the MCP server and the agent loop check its rules, an external
+          // CLI's own Bash and Edit are not covered, and the details say so in one plain line.
+          yield* seeText(page, '[data-agent-detail]', 'its rules do not cover')
           // The default profile leads the menu with its mark.
           yield* seeAttached(page, '[role="menu"] [data-agent-option]:first-child[data-default]')
           yield* paths.shoot(page, `presets-${viewport.name}-05-executor.png`)

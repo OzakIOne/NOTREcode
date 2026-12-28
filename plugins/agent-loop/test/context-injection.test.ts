@@ -11,7 +11,7 @@ import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/co
 import { Effect, Ref, type Scope } from 'effect'
 import { Conversation } from '../src/history.ts'
 import { agentContextInject, agentRun, type ContextInjection } from '../src/index.ts'
-import { agentPresetsResolve, type PresetOverlay } from '../src/seams.ts'
+import { agentPresetsResolve, type PresetOverlay } from '@notrecode/runtime-contracts/tool-policy'
 import { hasPending } from '../src/turn.ts'
 import { scratch, session } from './harness.ts'
 

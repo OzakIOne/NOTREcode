@@ -87,12 +87,19 @@ export const loadCatalog = Effect.fn('catalog load')(function* (options: {
   layers.push({ source: 'config', presets: options.config.map(preset => ({ preset, file: null })) })
   layers.push({ source: 'builtin', presets: builtinPresets.map(preset => ({ preset, file: null })) })
 
+  /** Call rules with no tool list: checked by the agent loop and the MCP server, never by an external CLI's own tools. */
+  const rulesOutsideCli = (preset: AgentPreset): boolean => {
+    const tools = preset.tools
+    if (tools === undefined || tools === 'inherit') return false
+
+    return (tools.rules?.length ?? 0) > 0 && tools.allow === undefined && (tools.deny?.length ?? 0) === 0
+  }
   const byId = new Map<string, PresetEntry>()
   for (const layer of layers)
     for (const { preset, file } of layer.presets) {
       const existing = byId.get(preset.id)
       const active = options.disabled.includes(preset.id) ? ('disabled' as const) : ('active' as const)
-      if (existing === undefined) byId.set(preset.id, { ...preset, source: layer.source, file, shadows: [], active })
+      if (existing === undefined) byId.set(preset.id, { ...preset, source: layer.source, file, shadows: [], active, rulesOutsideCli: rulesOutsideCli(preset) })
       else if (!existing.shadows.includes(layer.source)) byId.set(preset.id, { ...existing, shadows: [...existing.shadows, layer.source] })
     }
   return {

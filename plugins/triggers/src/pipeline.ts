@@ -1,7 +1,7 @@
 import { Participants, CurrentInvocation, type Invocation, localParticipant, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { runsKinds, runsSignal, runsStart } from '@notrecode/runs'
-import { messagesSend, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
+import { type MessagePart, messagesSend, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
 import { Clock, Effect, Match, Option, Schema, type Scope } from 'effect'
 import {
   type Fire,
@@ -130,12 +130,23 @@ const ErrorDetail = Schema.Struct({
   message: Schema.optionalKey(Schema.String),
   reason: Schema.optionalKey(Schema.String),
   hint: Schema.optionalKey(Schema.String),
+  refusal: Schema.optionalKey(Schema.String),
 })
 const decodeErrorDetail = Schema.decodeUnknownOption(ErrorDetail)
 
+/** An operation's own error, as the kernel hands it back from an encoded call. */
+const decodeOperationFailed = Schema.decodeUnknownOption(Schema.Struct({ _tag: Schema.Literal('OperationFailed'), error: ErrorDetail }))
+
+/** A tagged error's own detail, unwrapped from the kernel's `OperationFailed` when it crossed an encoded call. */
+const errorDetail = (error: unknown) =>
+  Option.orElse(
+    Option.map(decodeOperationFailed(error), failed => failed.error),
+    () => decodeErrorDetail(error),
+  )
+
 /** A tagged error's tag and its human fields (message, reason, hint), so the history says what to do next. */
 const describe = (error: unknown): string =>
-  Option.match(decodeErrorDetail(error), {
+  Option.match(errorDetail(error), {
     onNone: () => (error instanceof Error ? error.message : String(error)),
     onSome: detail => {
       const text = [detail.message, detail.reason, detail.hint].filter(part => part !== undefined).join(' ')
@@ -143,18 +154,12 @@ const describe = (error: unknown): string =>
     },
   })
 
-/** An operation's own error, as the kernel hands it back from an encoded call. */
-const decodeOperationFailed = Schema.decodeUnknownOption(Schema.Struct({ _tag: Schema.Literal('OperationFailed'), error: ErrorDetail }))
-
 /** Whether a fire failed because its thread's remembered route can no longer run (`TurnRouteLost`), wrapped or not. */
-const lostRoute = (error: unknown) =>
-  Option.exists(
-    Option.orElse(
-      Option.map(decodeOperationFailed(error), failed => failed.error),
-      () => decodeErrorDetail(error),
-    ),
-    detail => detail._tag === 'TurnRouteLost',
-  )
+const lostRoute = (error: unknown) => Option.exists(errorDetail(error), detail => detail._tag === 'TurnRouteLost')
+
+/** A `saved-agent` refusal crossed an encoded call, wrapped in `OperationFailed` or not. */
+const savedAgentRefusalOf = (error: unknown) =>
+  Option.filter(errorDetail(error), detail => detail._tag === 'AgentLoopFailure' && detail.refusal === 'saved-agent')
 
 /** A step of a `Steps` action whose earlier attempt already finished it, so this attempt does not run it again. */
 type SkippedStep = { readonly step: number; readonly attempt: number }
@@ -232,10 +237,10 @@ export const makePipeline = (options: {
             // `fresh` starts the run in a thread of its own, so the previous runs' output stays out of its context.
             const fresh = wake.context === 'fresh'
             const threadId = fresh ? yield* openFreshThread(shown.name, wake) : wake.threadId
-            const previous: ReadonlyArray<Json> = fresh
+            const previous: ReadonlyArray<MessagePart> = fresh
               ? [{ _tag: 'Extension', kind: 'trigger.previousRun', data: { threadId: wake.threadId, triggerId: trigger.id, trigger: shown.name } }]
               : []
-            const parts = [
+            const parts: ReadonlyArray<MessagePart> = [
               { _tag: 'Text', text },
               ...previous,
               {
@@ -248,14 +253,30 @@ export const makePipeline = (options: {
                   event: shown.event,
                 },
               },
-            ] satisfies Json
+            ]
             // What the action names, else the thread's agent and route (owner 2026-12-15: both stick to the thread).
             const agent = wake.agent
             const model = wake.model
-            // agent.run posts the wake only once the turn starts or joins one, so a refused wake leaves no message behind.
-            const started = yield* kernel
-              .invokeEncoded('agent.run', Template.present({ threadId, agent, model, message: { parts } }))
-              .pipe(Effect.flatMap(decodeAgentRun))
+            // agent.run posts the wake only once the turn starts or joins one, so a refused turn posts the wake itself,
+            // with the refusal last, once per fire: nothing it was told to say is lost.
+            const started = yield* kernel.invokeEncoded('agent.run', Template.present({ threadId, agent, model, message: { parts } })).pipe(
+              Effect.flatMap(decodeAgentRun),
+              Effect.catch(error =>
+                Effect.gen(function* () {
+                  const refused = savedAgentRefusalOf(error)
+                  if (Option.isNone(refused)) return yield* Effect.fail(error)
+                  const { message = '', hint = '' } = refused.value
+                  const fire = Template.renderText('{{fire.id}}', context)
+                  yield* kernel.invoke(messagesSend, {
+                    thread: threadId,
+                    once: `trigger-not-started:${trigger.id}:${fire}`,
+                    parts: [...parts, { _tag: 'Text', text: `Not started: ${message}. ${hint}` }],
+                  })
+
+                  return yield* Effect.fail(error)
+                }),
+              ),
+            )
             if (started.messageId !== undefined) yield* produced(`message:${started.messageId}`)
             yield* produced(`run:${started.runId}`)
 
@@ -505,7 +526,9 @@ export const makePipeline = (options: {
       const settled = yield* settle(fire)
       if (fire.outcome === 'fired' && trigger.once && mode === 'live') yield* options.disabled(trigger)
       // Owner 2026-12-16 (Q-B): a wake whose thread lost its remembered route stops firing until a person picks one.
-      if (outcome._tag === 'Failure' && lostRoute(outcome.failure) && mode === 'live') yield* options.disabled(trigger)
+      // A wake refused because the thread's saved agent was deleted stops too: a repeating wake would fill the thread.
+      if (outcome._tag === 'Failure' && mode === 'live' && (lostRoute(outcome.failure) || Option.isSome(savedAgentRefusalOf(outcome.failure))))
+        yield* options.disabled(trigger)
 
       return settled
     }).pipe(
