@@ -229,7 +229,10 @@ describe('web: a queued message on a slow machine', () => {
           yield* release(wire)
           yield* check('the late answer leaves it in the queue once', yield* seeGoneText(page, 'Not sent yet'))
           yield* check('one message is queued', yield* queued(1))
-          yield* check('the thread line says the turn works, with no reload', yield* sees('[data-part="thread-line"] [data-part="line-working"]:visible'))
+          yield* check(
+            'the Working card above the composer says the turn works, with no reload',
+            yield* sees('[data-part="composer-dock"] [data-part="working-items"] [data-part="working"]:visible'),
+          )
 
           // The page is reloaded before the server ever had the next one, a picture with it: the call is gone with the page.
           wire.held = 'agent.queue.add'
@@ -333,7 +336,10 @@ describe('web: a queued message on a slow machine', () => {
           yield* check('three messages are queued', yield* queued(3))
 
           // A second tab of the same browser, while the last one is unanswered. A press joins the queue once the reloaded page knows a turn runs (^dk8ry5wc).
-          yield* check('the reloaded page says the turn works', yield* sees('[data-part="thread-line"] [data-part="line-working"]:visible'))
+          yield* check(
+            'the reloaded page says the turn works',
+            yield* sees('[data-part="composer-dock"] [data-part="working-items"] [data-part="working"]:visible'),
+          )
           wire.held = 'agent.queue.add'
           yield* pressed(chart)
           const second = yield* Effect.promise(async () => {

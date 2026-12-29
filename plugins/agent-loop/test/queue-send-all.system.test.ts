@@ -9,7 +9,6 @@ import {
   closeStatus,
   openQueue,
   openSession,
-  openStatus,
   phone,
   platform,
   press,
@@ -220,7 +219,7 @@ describe('web: the whole queue sent at once', () => {
           yield* seeVisible(page, '#message-draft', 30_000)
           yield* fill(page, '#message-draft', 'Hold')
           yield* press(page, '#message-draft', 'Enter')
-          yield* openStatus(page, '', '[data-part="working-items"] [data-part="working-detail"]')
+          yield* seeVisible(page, '[data-part="composer-dock"] [data-part="working-items"] [data-part="working-detail"]', 30_000)
           yield* reached('turn running')
           yield* queue(page, texts[0] ?? '')
           assert.strictEqual(yield* Effect.promise(() => page.locator(sendAll).count()), 0, 'one message has its own Send now')

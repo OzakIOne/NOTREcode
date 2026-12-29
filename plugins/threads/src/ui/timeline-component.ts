@@ -1888,6 +1888,8 @@ const styles = {
   }),
   /** The thread's one line, last in the Working row: right above the composer, under what the turn's live view lists. */
   workingLine: css.class({ flex: '1 1 100%', order: 1, minWidth: 0 }),
+  /** A turn the composer's Working card shows keeps a row only while something it waits on is listed in it. */
+  workingDocked: css.class({ '&:not(:has(:is(button, a, [data-work-item], [data-banner-title])))': { display: 'none' } }),
   // The line's place under the last message, held whether it has something to say or not: opencode's lane, so a line
   // that comes or goes never moves the text.
   lane: css.class({
@@ -2728,6 +2730,8 @@ export const Timeline = TimelineDef.make({
   view: (h, model) => {
     const facts = model.facts
     const id = (base: string) => scoped(facts, base)
+    // A turn the panel's Working card stands for: one of this thread's own, in a panel that draws the thread's line.
+    const docked = (item: { readonly runId: string }) => item.runId !== '' && h.props.line !== undefined && facts.threadId !== ''
 
     /** One of the preview card's triggers, by its DOM id: the card is placed against the one it opens for. */
     type Trigger = (triggerId: string) => PreviewCardTriggerElement<typeof TimelineMessage.Type>
@@ -4178,7 +4182,29 @@ export const Timeline = TimelineDef.make({
           // (owner 2026-12-22: "not even sure what" it waits on).
           const running = item.tool !== undefined && item.tool !== null && item.tool.state === 'running' ? item.tool : null
           const tool = running !== null && running.since > 0 && model.now - running.since >= 60_000 ? CommandNames.title(running) : ''
-          // The thread's one line says the turn too, beside what needs the person (owner 2026-12-24).
+          // A turn of this thread says it works in the Working card above the composer (owner 2026-12-29): its row keeps
+          // only what the turn waits on, and the thread's line stays in its lane. A thread mirroring a CLI subagent has no
+          // card, so its line still says the turn, beside what needs the person (owner 2026-12-24).
+          if (docked(item))
+            return [
+              h.div
+                .key(item.key)
+                .attr('id', id('thread-working'))
+                .class(classes(styles.working, styles.workingDocked))
+                .attr('data-part', 'working')
+                .children(
+                  ...(live.length === 0
+                    ? []
+                    : [
+                        h.div
+                          .key(liveKey)
+                          .class(styles.turnLive)
+                          .attr('data-part', 'turn-live')
+                          .attr('data-turn-run', item.runId)
+                          .children(...live),
+                      ]),
+                ),
+            ]
           const line = threadLine({ clock, tool, thought: item.thought })
           return [
             h.div
@@ -4324,8 +4350,8 @@ export const Timeline = TimelineDef.make({
               onEmit: event => TimelineMessage.ToldLine({ told: event._tag }),
             }),
           ]
-    // A working turn has the line in its own row; at rest, and while the turn waits for its place, it is the last row.
-    const resting = facts.items.some(item => item._tag === 'Working' && item.inLine === undefined) ? [] : threadLine()
+    // A mirrored subagent's working turn has the line in its own row; otherwise it is the last row.
+    const resting = facts.items.some(item => item._tag === 'Working' && item.inLine === undefined && !docked(item)) ? [] : threadLine()
 
     // One preview card for every image the rows name: each is one of its triggers.
     return PreviewCard(h, {

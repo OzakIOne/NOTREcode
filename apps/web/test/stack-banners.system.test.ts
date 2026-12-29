@@ -369,7 +369,7 @@ describe("web: DSH's process and subagent rows above the composer", () => {
                       return box === undefined ? null : { top: Math.round(box.top), bottom: Math.round(box.bottom) }
                     }
                     const status = edges('[data-part="thread-status"][data-open]')
-                    const line = edges('[data-part="working"] [data-part="thread-line"]')
+                    const line = edges('[data-part="thread-line"][aria-controls$="thread-status"]')
                     const gap = status === null || line === null ? null : line.top - status.bottom
                     const composer = edges('[data-part="composer-card"]')
                     const onLine = gap !== null && gap >= 0 && gap <= 8

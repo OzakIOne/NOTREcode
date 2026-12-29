@@ -5,8 +5,10 @@ import { Effect, FileSystem, Path, Schema } from 'effect'
 import { openStatus, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
- * The four folded bands above the composer — Working, Goal, Automations and Since you left — share one left column and one
- * geometry: their titles start on the same x, only Working wears a dot (a goal wears one when it needs a person, and a
+ * The folded bands above the composer — Working, Goal, Automations and Since you left — share one geometry. Status's rows
+ * (Goal, Automations, Since you left) share one left column: their titles start on the same x. Working is the dock's
+ * card above the composer, never a Status row (owner 2026-12-29), so its title starts in its own frame and its fold left
+ * of it. Only Working wears a dot only Working wears a dot (a goal wears one when it needs a person, and a
  * goal paused by a person does not), and no row is covered by the context strip or the composer, at 1280 and 390 px
  * (owner 2026-12-21, and the mock-up of 2026-12-24).
  *
@@ -63,9 +65,10 @@ interface Box {
 const intersects = (left: Box, right: Box) => left.x < right.right && right.x < left.right && left.y < right.bottom && right.y < left.bottom
 
 interface BannerGeometry {
-  readonly titles: ReadonlyArray<{ readonly text: string; readonly x: number }>
+  /** `docked`: drawn in the composer dock, outside Status. */
+  readonly titles: ReadonlyArray<{ readonly text: string; readonly x: number; readonly docked: boolean }>
   /** Every row's `>`: its glyph's right edge and the size of what it presses. */
-  readonly folds: ReadonlyArray<{ readonly right: number; readonly w: number; readonly h: number }>
+  readonly folds: ReadonlyArray<{ readonly right: number; readonly w: number; readonly h: number; readonly docked: boolean }>
   /** The dots drawn on the goal's row. */
   readonly dots: number
   readonly fold: boolean
@@ -89,14 +92,17 @@ const geometry = (page: Page, panel: string) =>
         return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden'
       }
       if (root === null) return null
-      const titles = [...root.querySelectorAll('[data-banner-title]')]
-        .filter(visible)
-        .map(element => ({ text: (element instanceof HTMLElement ? element.innerText : '').trim(), x: Math.round(element.getBoundingClientRect().x) }))
+      const docked = (element: Element) => element.closest('[data-part="composer-dock"]') !== null
+      const titles = [...root.querySelectorAll('[data-banner-title]')].filter(visible).map(element => ({
+        text: (element instanceof HTMLElement ? element.innerText : '').trim(),
+        x: Math.round(element.getBoundingClientRect().x),
+        docked: docked(element),
+      }))
       const folds = [...root.querySelectorAll('[data-part="working-toggle"], [data-goal-action="fold"], [data-part="reminders-fold"]')]
         .filter(visible)
         .map(element => {
           const target = element.getBoundingClientRect()
-          return { right: (element.firstElementChild ?? element).getBoundingClientRect().right, w: target.width, h: target.height }
+          return { right: (element.firstElementChild ?? element).getBoundingClientRect().right, w: target.width, h: target.height, docked: docked(element) }
         })
       const dots = [...root.querySelectorAll('[data-goal-dot]')].filter(visible).length
       const fold = root.querySelector('[data-goal-action="fold"] span')
@@ -135,12 +141,18 @@ const assertGeometry = (label: string, measured: BannerGeometry | null, sheet: b
     titles.map(entry => entry.text),
     ['Working', 'Goal', 'Automations', 'Since you left'],
   )
-  const xs = [...new Set(titles.map(entry => entry.x))]
-  assert.deepStrictEqual(xs.length, 1, `${label}: every banner title starts on the same x: ${JSON.stringify(titles)}`)
+  assert.deepStrictEqual(
+    titles.filter(entry => entry.docked).map(entry => entry.text),
+    ['Working'],
+    `${label}: Working is the dock's card, not a Status row: ${JSON.stringify(titles)}`,
+  )
+  const columnOf = (docked: boolean) => [...new Set(titles.filter(entry => entry.docked === docked).map(entry => entry.x))]
+  const xs = columnOf(false)
+  assert.deepStrictEqual(xs.length, 1, `${label}: every Status title starts on the same x: ${JSON.stringify(titles)}`)
   // Owner 2026-12-25: the `>` stands left of the titles in every row, a finger's width on a phone.
   assert.strictEqual(measured.folds.length, 3, `${label}: Working, Goal and Automations each have a fold`)
   for (const fold of measured.folds) {
-    assert.isBelow(fold.right, xs[0] ?? 0, `${label}: the fold is left of the title: ${JSON.stringify(measured.folds)}`)
+    assert.isBelow(fold.right, columnOf(fold.docked)[0] ?? 0, `${label}: the fold is left of the title: ${JSON.stringify(measured)}`)
     if (sheet) assert.isTrue(fold.w >= 44 && fold.h >= 44, `${label}: the fold is 44 px: ${JSON.stringify(fold)}`)
   }
   assert.strictEqual(measured.dots, 0, `${label}: a goal a person paused needs nobody, so it wears no dot`)

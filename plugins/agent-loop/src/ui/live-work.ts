@@ -29,9 +29,9 @@ import { readStoredCalls } from './stored-calls.ts'
  * or command, from `agent.events`, or the model), how long that has lasted, and Open in Runs; it unfolds into the steps
  * so far, the running ones first. The first
  * item of the Working line (`thread.composer.working`), which the thread panel draws only while the turn works (not
- * parked on a person), with the turn as its `runId` param; the line's other items (subagents) follow it. Drawn only
- * once the turn has made a tool call: before the first one the card holds no row, and the composer's running tool and
- * Stop already say the turn runs.
+ * parked on a person), with the turn as its `runId` param; the line's other items (subagents) follow it. Drawn from the
+ * turn's start, in the flow above the card: it is the one place that says the turn works (owner 2026-12-29), so the
+ * thread's line does not repeat it. The finished steps stay folded under their count until a press opens them.
  *
  * The same island draws the turn's live view (`timeline.turn.live`): under the thread's Working row (or a thread
  * mirroring a CLI subagent, which runs no turn of its own), the long-running things it waits on that have no place of
@@ -94,6 +94,7 @@ export const LiveWorkMessage = UiSchema.TaggedEnum({
   /** What the thread waits on, read again on the poll: names and starts stay, the clocks read the page's tick. */
   WorkLoaded: { items: Schema.Array(RunningWork.Item), now: Schema.Number },
   ToggledWorking: {},
+  ToggledFinished: {},
   PressedStop: {},
   /** The kernel's answer to Stop: `ok` ends the turn at its next step, else the row takes the press again and says so. */
   StopAnswered: { runId: Schema.String, ok: Schema.Boolean },
@@ -120,6 +121,8 @@ const LiveWorkModel = Schema.Struct({
   work: Schema.Array(RunningWork.Item),
   /** The Working row is unfolded into its steps. */
   working: Schema.Boolean,
+  /** The unfolded steps show the finished ones too, not only their count. */
+  finished: Schema.Boolean,
   /** The turn a person pressed Stop for, and whether the kernel took it. */
   stop: Schema.NullOr(Schema.Struct({ runId: Schema.String, failed: Schema.Boolean })),
 })
@@ -446,7 +449,26 @@ const styles = {
   failed: css.class({ flex: 'none', color: 'danger-ink', fontSize: 'xs', whiteSpace: 'nowrap' }),
   /** What the turn leaves goes quiet too. */
   left: css.class({ '[data-leaving] &': { color: 'fg-subtle', '& *': { color: 'fg-subtle' } } }),
-  finished: css.class({ paddingInline: 1.5, paddingBlock: 0.5, color: 'fg-subtle', fontSize: 'xs' }),
+  finished: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 0.5,
+    minHeight: '28px',
+    paddingInline: 1.5,
+    border: 0,
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    color: 'fg-subtle',
+    font: 'inherit',
+    fontSize: 'xs',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-hover', color: 'fg-muted' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    touch: { minHeight: '44px' },
+    phone: { minHeight: '44px' },
+  }),
+  finishedChevron: css.class({ flex: 'none', width: '12px', height: '12px', '[aria-expanded="true"] > &': { transform: 'rotate(90deg)' } }),
   over: css.class({ color: 'fg-muted' }),
   more: css.class({ flex: 'none', color: 'fg-muted', fontSize: 'xs', whiteSpace: 'nowrap' }),
   stepTime: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
@@ -512,6 +534,7 @@ export const LiveWorkNoDeps = LiveWorkDef.make({
       turn: { runId: '', startedAt: 0, steps: [], ended: [] },
       work: [],
       working: false,
+      finished: false,
       stop: null,
     }).run(ReadPlace.make()),
   subscriptions: $ => {
@@ -591,6 +614,7 @@ export const LiveWorkNoDeps = LiveWorkDef.make({
       StripFold.press('working', [{ panel: $.model.panel, thread: $.model.threadId }], !$.model.working)
       return $.evolve({ working: !$.model.working })
     },
+    ToggledFinished: $ => $.evolve({ finished: !$.model.finished }),
     PressedStop: $ => {
       const { runId, stop } = $.model
       if (runId === '' || (stop?.runId === runId && !stop.failed)) return $
@@ -604,8 +628,7 @@ export const LiveWorkNoDeps = LiveWorkDef.make({
   view: (h, model) => {
     if (model.mode === 'live') return workRow(h, model)
     const turn = model.turn.runId === model.runId ? model.turn : undefined
-    // A card with no tool call yet holds only its word: the composer's own seat says the turn runs.
-    return h.div.attr('data-part', 'live-work').children(model.runId !== '' && (turn?.steps.length ?? 0) > 0 && workingView(h, model))
+    return h.div.attr('data-part', 'live-work').children(model.runId !== '' && workingView(h, model, turn === undefined))
   },
 })
 
@@ -654,11 +677,11 @@ const workRow = (h: Html.H<typeof LiveWorkMessage.Type>, model: LiveWorkModel) =
 }
 
 /**
- * The Working row, first in Status: how long the turn runs, what it waits for now (a command in the code face, cut to one
- * line, whole on hover), Stop, and the fold. Unfolded: the calls that run, oldest first, then the finished ones, newest first, each saying it is over.
+ * The Working row above the composer: how long the turn runs, what it waits for now (a command in the code face, cut to one
+ * line, whole on hover), Stop, and the fold. Unfolded: the calls that run, oldest first, then the finished ones under their count, newest first once opened, each saying it is over.
  */
-const workingView = (h: Html.H<typeof LiveWorkMessage.Type>, model: LiveWorkModel) => {
-  const steps = model.turn.steps
+const workingView = (h: Html.H<typeof LiveWorkMessage.Type>, model: LiveWorkModel, unread: boolean) => {
+  const steps = unread ? [] : model.turn.steps
   const { step: current, others } = waitOf(model.turn)
   const described = describedOf(current)
   const line = current === undefined ? 'waiting for the model' : (described ?? lineOf(current.tool, summaryOf(current)))
@@ -707,15 +730,16 @@ const workingView = (h: Html.H<typeof LiveWorkMessage.Type>, model: LiveWorkMode
         .class(stackRow.line)
         .attr('data-row-fold', '')
         .children(
-          h.button
-            .attr('type', 'button')
-            .class(stackRow.toggle)
-            .attr('data-part', 'working-toggle')
-            .attr('aria-expanded', model.working ? 'true' : 'false')
-            .attr('aria-label', model.working ? 'Fold the steps' : `Show the steps so far (${steps.length})`)
-            .attr('data-tip', model.working ? 'Fold the steps' : 'Show the steps so far')
-            .on('click', LiveWorkMessage.ToggledWorking())
-            .children(h.span.class(stackIcons.chevron).attr('aria-hidden', 'true')),
+          steps.length > 0 &&
+            h.button
+              .attr('type', 'button')
+              .class(stackRow.toggle)
+              .attr('data-part', 'working-toggle')
+              .attr('aria-expanded', model.working ? 'true' : 'false')
+              .attr('aria-label', model.working ? 'Fold the steps' : `Show the steps so far (${steps.length})`)
+              .attr('data-tip', model.working ? 'Fold the steps' : 'Show the steps so far')
+              .on('click', LiveWorkMessage.ToggledWorking())
+              .children(h.span.class(stackIcons.chevron).attr('aria-hidden', 'true')),
           h.span
             .class(classes(stackBanner.mark, current?.status === 'approval' ? statusDot.warning : statusDot.accent))
             .attr('data-part', 'working-mark')
@@ -753,13 +777,22 @@ const workingView = (h: Html.H<typeof LiveWorkMessage.Type>, model: LiveWorkMode
             .children(stopping ? 'Stopping…' : 'Stop'),
         ),
       model.working &&
+        steps.length > 0 &&
         h.div
           .class(stackBanner.rows)
           .attr('data-part', 'working-steps')
           .children(
             ...running.map(stepRow),
-            finished.length > 0 && h.div.key('finished').class(styles.finished).attr('data-part', 'working-finished').children(`Finished · ${finished.length}`),
-            ...finished.map(stepRow),
+            finished.length > 0 &&
+              h.button
+                .key('finished')
+                .attr('type', 'button')
+                .class(styles.finished)
+                .attr('data-part', 'working-finished')
+                .attr('aria-expanded', model.finished ? 'true' : 'false')
+                .on('click', LiveWorkMessage.ToggledFinished())
+                .children(h.span.class(classes(stackIcons.chevron, styles.finishedChevron)).attr('aria-hidden', 'true'), `Finished · ${finished.length}`),
+            ...(model.finished ? finished.map(stepRow) : []),
           ),
     )
 }

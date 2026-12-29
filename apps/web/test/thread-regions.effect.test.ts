@@ -72,11 +72,17 @@ const panelOf = (root: Element, threadId: string): Element | null => root.queryS
 
 const regionOf = (root: Element, threadId: string, name: Region): Element | null => panelOf(root, threadId)?.querySelector(`[data-ui-region="${name}"]`) ?? null
 
-/** One region's items, by id, in the order drawn. */
-const itemsOf = (root: Element, threadId: string, name: Region): ReadonlyArray<string | null> => {
-  const region = regionOf(root, threadId, name)
-  return region === null ? [] : [...region.children].map(item => item.getAttribute('data-ui-item'))
-}
+/** One region's items, by id, in the order drawn, across the parts the panel draws it in. */
+const itemsOf = (root: Element, threadId: string, name: Region): ReadonlyArray<string | null> =>
+  [...(panelOf(root, threadId)?.querySelectorAll(`[data-ui-region="${name}"]`) ?? [])].flatMap(region =>
+    [...region.children].map(item => item.getAttribute('data-ui-item')),
+  )
+
+/**
+ * The dock is drawn in two parts: what never folds stands above the card (the turn's Working card), the rest in Status,
+ * behind the thread's one line. Every other region is drawn once.
+ */
+const partsOf = (name: Region) => (name === 'thread.composer.dock' ? 2 : 1)
 
 /** Every region of one panel: drawn once, each of its children an item. */
 const conform = (root: Element, threadId: string) => {
@@ -85,7 +91,7 @@ const conform = (root: Element, threadId: string) => {
   if (panel === null) return
   for (const name of drawnAlways) {
     const drawn = panel.querySelectorAll(`[data-ui-region="${name}"]`)
-    assert.strictEqual(drawn.length, 1, `${name} is drawn once in the panel of ${threadId}`)
+    assert.strictEqual(drawn.length, partsOf(name), `${name} is drawn in its ${partsOf(name)} part(s) in the panel of ${threadId}`)
     // A region with no core item is the plugins' alone (the meter line): only their items, maybe none.
     if (regions[name].length === 0) {
       for (const region of drawn) for (const item of region.children) assert.isTrue(item.hasAttribute('data-ui-item'), `every child of ${name} is an item`)

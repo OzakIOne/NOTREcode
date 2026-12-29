@@ -26,9 +26,11 @@ const line = '[data-part="thread-line"]'
 const status = '[data-part="thread-status"][data-open]'
 const back = '[data-part="thread-edge"] button[aria-label$="back to the newest message"]'
 
+/** The turn at work is no band: its card stands above the composer, opened or not (owner 2026-12-29). */
+const working = '[data-part="composer-dock"] [data-part="working-items"] [data-part="working"]'
+
 /** Each band's row in the opened list, by what a person calls it. */
 const rows = {
-  Working: `${status} [data-ui-item="agent-loop.live-work"], ${status} [data-slot-item="agent-loop.live-work"]`,
   Subagents: `${status} [data-ui-item="delegation.subagents"] [data-part="summary"]`,
   Goal: `${status} [data-goal-row]`,
   Automations: `${status} [data-part="reminders"]`,
@@ -138,6 +140,7 @@ describe('web: all six bands of a thread are one line', () => {
           yield* seeWhole(page, 'over the messages')
           yield* shoot('01-back-in-the-messages')
 
+          yield* seeVisible(page, working, 30_000)
           yield* openStatus(page, '', rows.Subagents)
           for (const [name, row] of Object.entries(rows))
             yield* Effect.promise(() => page.locator(row).filter({ visible: true }).first().waitFor({ timeout: 20_000 })).pipe(
@@ -158,13 +161,19 @@ describe('web: all six bands of a thread are one line', () => {
           if (viewport.touch === true) yield* closeStatus(page)
           else yield* Effect.promise(() => page.locator(line).filter({ visible: true }).first().click())
           yield* seeGone(page, status)
-          const said = viewport.touch === true ? ['Working', '3 queued'] : ['Working', '2 subagents running', '1 goal paused', '2 automations', '3 queued']
+          const said = viewport.touch === true ? ['3 queued'] : ['2 subagents running', '1 goal paused', '2 automations', '3 queued']
           for (const words of said)
             yield* Effect.promise(() => page.locator(line).getByText(words, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 20_000 }))
           const box = yield* Effect.promise(() => page.locator(line).boundingBox())
           assert.isNotNull(box, 'the line is drawn')
           assert.isAtMost(box.height, 48, `one line (${String(box.height)} px)`)
-          for (const row of Object.values(rows).slice(1))
+          yield* seeVisible(page, working)
+          assert.notInclude(
+            yield* Effect.promise(() => page.locator(line).filter({ visible: true }).first().innerText()),
+            'Working',
+            'the card says the turn, not the line',
+          )
+          for (const row of Object.values(rows))
             assert.strictEqual(yield* Effect.promise(() => page.locator(row).filter({ visible: true }).count()), 0, `${row} is folded into the line`)
           yield* shoot('05-one-line')
           assert.deepStrictEqual(pageErrors, [])

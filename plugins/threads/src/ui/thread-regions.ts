@@ -161,8 +161,10 @@ export const threadCoreItems: ReadonlyArray<ThreadSlotItem> = [
   coreItem(ThreadRegions.composerEnd, 'core:more', 100),
   coreItem(ThreadRegions.composerEnd, 'core:context', 400),
   coreItem(ThreadRegions.composerEnd, 'core:send', 500),
-  // The dock's own rows fold into the thread's one line, as the plugins' do (`SlotItem.folds`).
-  coreItem(ThreadRegions.composerDock, 'core:live', 100, undefined, true),
+  // The turn at work is the one dock row that never folds: it stands above the card while the turn runs, so the thread's
+  // line does not say it again and nothing opens over the messages to show it (owner 2026-12-29).
+  coreItem(ThreadRegions.composerDock, 'core:live', 100),
+  // The dock's other rows fold into the thread's one line, as the plugins' do (`SlotItem.folds`).
   coreItem(ThreadRegions.composerDock, 'core:queue', 400, undefined, true),
   // A narrow pane's one line of the context column, right above the card (DeepSeek Flash's round 2 status strip).
   coreItem(ThreadRegions.composerDock, 'core:context', 500, undefined, true),

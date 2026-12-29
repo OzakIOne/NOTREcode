@@ -1,11 +1,11 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
-import { fill, notreCli, openSession, openStatus, platform, press, seeText } from '@notrecode/web-plugin/testing'
+import { fill, notreCli, openSession, platform, press, seeText, seeVisible } from '@notrecode/web-plugin/testing'
 
 /**
  * The Working card above the composer names the tool call the turn runs: while a shell call is held open by a gate file,
- * the card carries the command it runs. The card is not drawn while the turn has no call to name (the empty placeholder an
- * effect test covers: `live-work.effect.test.ts`); this browser check proves the card draws once it has its row.
+ * the card carries the command it runs. The card stands in the flow above the composer from the turn's start, never in
+ * Status (`working-dock.system.test.ts`).
  *
  * Screenshots under `plugins/agent-loop/artifacts/working-row/` with `NOTRECODE_SCREENSHOTS=1`.
  */
@@ -73,8 +73,8 @@ describe('web: the Working card names the tool call it holds', () => {
           yield* Effect.promise(() =>
             page.locator('#messages [data-part="calls-head"][data-status="running"]', { hasText: 'while' }).waitFor({ timeout: 60_000 }),
           )
-          // The card is folded into the thread's one line until Status is opened.
-          yield* openStatus(page, '', '[data-part="working-items"] [data-part="working-detail"]')
+          // The card stands above the composer while the turn works: nothing has to be opened to read it.
+          yield* seeVisible(page, '[data-part="composer-dock"] [data-part="working-items"] [data-part="working-detail"]', 30_000)
           yield* Effect.promise(() =>
             page.waitForFunction(
               () => (document.querySelector('[data-part="working-items"] [data-part="working-detail"]')?.textContent ?? '').includes('while'),
@@ -85,9 +85,9 @@ describe('web: the Working card names the tool call it holds', () => {
           const card = page.locator('[data-part="working-items"] [data-part="working"]')
           const detail = yield* Effect.promise(() => card.locator('[data-part="working-detail"]').innerText())
 
-          // Owner 2026-12-16: no spinner anywhere but the composer's send progress. The Working card and the timeline's
-          // Working line sweep light across their words; under reduced motion the words hold a still tint.
-          const working = ['[data-part="working-items"] [data-part="working"]', '#messages [data-part="working"]']
+          // Owner 2026-12-16: no spinner anywhere but the composer's send progress. The Working card sweeps light across its
+          // words; under reduced motion they hold a still tint.
+          const working = ['[data-part="working-items"] [data-part="working"]']
           const marks = (motion: 'reduce' | 'no-preference') =>
             Effect.promise(async () => {
               await page.emulateMedia({ reducedMotion: motion })
@@ -158,10 +158,12 @@ describe('web: the Working card names the tool call it holds', () => {
           assert.deepStrictEqual(still.headWord, { text: 'Running', animation: 'shimmer' }, 'the running calls head sweeps its word')
           assert.strictEqual(still.headIcon, 'none', 'the running calls head icon holds still')
           yield* paths.shoot(page, 'working-row/desktop-01-running-tool.png')
-          // Unfolded: the command that runs stands above the finished one, whose time says it is over.
+          // Unfolded: the command that runs, then the finished one under its count, which opens it.
           yield* Effect.promise(() => card.locator('[data-part="working-toggle"]').click())
-          const steps = yield* Effect.promise(() => card.locator('[data-step]').evaluateAll(rows => rows.map(row => row.getAttribute('data-status'))))
-          assert.deepStrictEqual(steps, ['running', 'done'])
+          const statuses = () => Effect.promise(() => card.locator('[data-step]').evaluateAll(rows => rows.map(row => row.getAttribute('data-status'))))
+          assert.deepStrictEqual(yield* statuses(), ['running'])
+          yield* Effect.promise(() => card.locator('[data-part="working-finished"]').click())
+          assert.deepStrictEqual(yield* statuses(), ['running', 'done'])
           yield* paths.shoot(page, 'working-row/desktop-03-unfolded.png')
           // Loaded while a turn runs, the page draws Status once where it stays: a phone drew it in the row and folded it into
           // ⋯ a moment later, so a press in between was lost.
@@ -177,9 +179,9 @@ describe('web: the Working card names the tool call it holds', () => {
           // A phone that loads the page mid-command heard nothing start: its card still names the command, and stays unfolded as
           // the person left it (`StripFold`).
           yield* Effect.promise(() => page.reload())
-          yield* openStatus(page, '', '[data-part="working-items"] [data-part="working-toggle"]')
           yield* Effect.promise(() => card.locator('[data-part="working-toggle"][aria-expanded="true"]').waitFor())
           yield* Effect.promise(() => card.locator('[data-part="working-detail"]', { hasText: 'while' }).waitFor())
+          yield* Effect.promise(() => card.locator('[data-part="working-finished"]').click())
           yield* Effect.promise(() => card.locator('[data-step][data-status="done"]').waitFor())
           yield* paths.shoot(page, 'working-row/phone-03-unfolded.png')
           yield* Effect.promise(() => card.locator('[data-part="working-toggle"]').click())
@@ -193,7 +195,7 @@ describe('web: the Working card names the tool call it holds', () => {
           yield* seeText(page, '#messages', 'Done.')
           yield* Effect.promise(() => page.setViewportSize({ width: 390, height: 844 }))
           yield* Effect.promise(() => page.reload())
-          yield* Effect.promise(() => page.locator('[data-ui-item="core:status"] button').waitFor())
+          yield* Effect.promise(() => page.locator('[data-ui-item="core:status"] button').waitFor({ state: 'attached' }))
           yield* paths.shoot(page, 'working-row/phone-02-done.png')
           yield* Effect.promise(() => page.setViewportSize({ width: desktop.width, height: desktop.height }))
           yield* paths.shoot(page, 'working-row/desktop-02-done.png')

@@ -135,6 +135,13 @@ describe('the Working row', () => {
       s.subscription('tick', LiveWorkMessage.Ticked({ now: 58_000 }))
       s.expect(Locator.attr('data-part', 'working-duration')).toHaveText('57s')
       s.click(Locator.attr('data-part', 'working-toggle'))
+      // The finished steps wait under their count, so the running one is the first thing the unfolded card says.
+      s.expect(Locator.attr('data-step', 'c2')).toHaveAttribute('data-status', 'running')
+      s.expect(Locator.attr('data-step', 'c0')).toBeAbsent()
+      s.expect(Locator.attr('data-part', 'working-finished')).toHaveText('Finished · 2')
+      s.expect(Locator.attr('data-part', 'working-finished')).toHaveAttribute('aria-expanded', 'false')
+      s.click(Locator.attr('data-part', 'working-finished'))
+      s.expect(Locator.attr('data-part', 'working-finished')).toHaveAttribute('aria-expanded', 'true')
       s.expect(Locator.attr('data-step', 'c0')).toHaveAttribute('data-status', 'done')
       s.expect(Locator.attr('data-step', 'c1')).toHaveAttribute('data-status', 'done')
       s.expect(Locator.attr('data-step', 'c1')).toHaveText(/Fs read.*README\.md.*1s/u)
@@ -184,6 +191,8 @@ describe('the Working row', () => {
       s.expect(Locator.attr('data-part', 'working-duration')).toHaveText('2m 19s')
 
       s.click(Locator.attr('data-part', 'working-toggle'))
+      assert.notInclude(Locator.textOf(s.get(Locator.attr('data-part', 'working-steps'))) ?? '', 'notre mail', 'the finished call waits under its count')
+      s.click(Locator.attr('data-part', 'working-finished'))
       const steps = Locator.textOf(s.get(Locator.attr('data-part', 'working-steps'))) ?? ''
       assert.isBelow(steps.indexOf('Run the queue tests'), steps.indexOf('git log'))
       assert.isBelow(steps.indexOf('git log'), steps.indexOf('Finished'))
@@ -283,15 +292,18 @@ describe('the Working row', () => {
     }),
   )
 
-  it.effect('draws no Working row until the turn has a tool call to name', () =>
+  /** Owner 2026-12-29: the card is the one place that says the turn works, so it is there before the turn's first call. */
+  it.effect('draws the Working card from the turn’s start, with nothing to unfold until a tool call', () =>
     Effect.gen(function* () {
       const s = yield* placed('r1')
       const calls = Subscription.keyOf('calls', ['t1'])
       const turn = Subscription.keyOf('turn', ['r1'])
       s.subscription(turn, LiveWorkMessage.TurnStarted({ runId: 'r1', startedAt: 1_000 }))
-      s.expect(Locator.attr('data-part', 'working')).toBeAbsent()
-      s.subscription(calls, LiveWorkMessage.Called({ runId: 'r1', callId: 'c0', tool: 'shell.run', detail: 'ls -la', at: 1_500 }))
       s.expect(Locator.attr('data-part', 'working')).toExist()
+      s.expect(Locator.attr('data-part', 'working-detail')).toHaveText('waiting for the model')
+      s.expect(Locator.attr('data-live-action', 'stop')).toExist()
+      s.expect(Locator.attr('data-part', 'working-toggle')).toBeAbsent()
+      s.subscription(calls, LiveWorkMessage.Called({ runId: 'r1', callId: 'c0', tool: 'shell.run', detail: 'ls -la', at: 1_500 }))
       s.expect(Locator.attr('data-part', 'working-detail')).toHaveText('Shell run ls -la')
       s.click(Locator.attr('data-part', 'working-toggle'))
       s.expect(Locator.attr('data-part', 'working-steps')).toHaveText(/ls -la/u)
@@ -521,10 +533,13 @@ describe('the Working row', () => {
         params: { threadId: 't1', runId: 'run-1' },
       })
       yield* BrowserHost.mountEffect(island, {}, element, { head: false })
+      yield* appeared(element, '[data-part="working-detail"]', 'pnpm install')
       yield* appeared(element, '[data-part="working-detail"]', 'waiting for the model')
       // Both observers hear one change, each in its own time.
       yield* frame
-      assert.deepStrictEqual(seen, ['pnpm install', 'waiting for the model'])
+      // The card is drawn from the turn's start, waiting for the model until the reads name the call.
+      assert.deepStrictEqual(seen.slice(seen.indexOf('pnpm install')), ['pnpm install', 'waiting for the model'])
+      assert.notInclude(seen, 'git status')
     }).pipe(Effect.scoped),
   )
 
