@@ -1,7 +1,15 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Clock, Deferred, Effect, Fiber, Option, Ref, Schema } from 'effect'
+import { TestClock } from 'effect/testing'
 import { contribute } from '../src/contribution.ts'
-import { IdempotencyStore, type IdempotencyStoreShape, type IdempotencyRecord } from '../src/idempotency.ts'
+import {
+  IdempotencyStore,
+  type IdempotencyStoreShape,
+  type IdempotencyRecord,
+  idempotencyWindowMillis,
+  makeIdempotency,
+  makeMemoryIdempotencyStore,
+} from '../src/idempotency.ts'
 import { idempotencyKeyField } from '../src/idempotency-key.ts'
 import { type ScopeChain, withInvocation } from '../src/invocation.ts'
 import { makeKernel } from '../src/kernel.ts'
@@ -142,6 +150,28 @@ describe('an idempotency key on a write', () => {
       const subject = yield* Ref.make<ReadonlyArray<string>>([])
       const degraded = yield* makeKernel([notes(subject)]).pipe(Effect.provideService(IdempotencyStore, broken))
       assert.strictEqual(yield* degraded.invoke(add, { text: 'b', idempotencyKey: 'k2' }), 1, 'a store that fails never fails the call')
+    }),
+  )
+
+  it.effect('a first call still running past the repeat window keeps its repeat waiting instead of running again', () =>
+    Effect.gen(function* () {
+      const runs = yield* Ref.make(0)
+      const gate = yield* Deferred.make<void>()
+      const idempotency = makeIdempotency(makeMemoryIdempotencyStore())
+      const call = idempotency.once({
+        key: 'k1',
+        run: Effect.andThen(
+          Deferred.await(gate),
+          Ref.updateAndGet(runs, count => count + 1),
+        ),
+        output: Schema.Number,
+      })
+      const first = yield* Effect.forkChild(call, { startImmediately: true })
+      yield* TestClock.adjust(idempotencyWindowMillis)
+      const second = yield* Effect.forkChild(call, { startImmediately: true })
+      yield* Deferred.succeed(gate, undefined)
+      assert.deepStrictEqual([yield* Fiber.join(first), yield* Fiber.join(second)], [1, 1], 'the repeat answers the first result')
+      assert.strictEqual(yield* Ref.get(runs), 1, 'the write ran once')
     }),
   )
 })

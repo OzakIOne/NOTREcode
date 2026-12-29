@@ -62,7 +62,9 @@ export const makeMemoryIdempotencyStore = (): IdempotencyStoreShape => {
 export const makeIdempotency = (store: IdempotencyStoreShape) => {
   const entries = new Map<string, Entry>()
   const prune = (now: number) => {
-    for (const [key, entry] of entries) if (now - entry.at >= idempotencyWindowMillis || entries.size > capacity) entries.delete(key)
+    for (const [key, entry] of entries) {
+      if (Deferred.isDoneUnsafe(entry.done) && (now - entry.at >= idempotencyWindowMillis || entries.size > capacity)) entries.delete(key)
+    }
   }
   const once = <A, E, R>(options: {
     readonly key: string
@@ -79,37 +81,42 @@ export const makeIdempotency = (store: IdempotencyStoreShape) => {
         const first = Deferred.await(existing.done) as Effect.Effect<A, E>
         return yield* first
       }
-      const kept = yield* store
-        .get(options.key)
-        .pipe(
-          Effect.catchCause(cause =>
-            Effect.as(
-              Effect.logWarning('an idempotency answer could not be read back, so the call runs', Cause.pretty(cause)),
-              Option.none<IdempotencyRecord>(),
-            ),
-          ),
-        )
-      const remembered = Option.flatMap(kept, record => Schema.decodeUnknownOption(Codecs.json(options.output))(record.result))
-      if (Option.isSome(remembered) && Option.isSome(kept)) {
-        const done = Deferred.makeUnsafe<unknown, unknown>()
-        Deferred.doneUnsafe(done, Exit.succeed(remembered.value))
-        entries.set(options.key, { at: kept.value.at, done })
-        return remembered.value
-      }
       const done = Deferred.makeUnsafe<unknown, unknown>()
-      entries.set(options.key, { at: now, done })
-      // An interrupted or failed first call is forgotten, and whoever waited on it gets the same end.
-      return yield* options.run.pipe(
-        Effect.onExit(exit =>
-          Effect.gen(function* () {
-            if (Exit.isFailure(exit)) entries.delete(options.key)
-            if (Exit.isSuccess(exit)) {
+      const answer = Effect.gen(function* () {
+        entries.set(options.key, { at: now, done })
+        const kept = yield* store
+          .get(options.key)
+          .pipe(
+            Effect.catchCause(cause =>
+              Effect.as(
+                Effect.logWarning('an idempotency answer could not be read back, so the call runs', Cause.pretty(cause)),
+                Option.none<IdempotencyRecord>(),
+              ),
+            ),
+          )
+        const remembered = Option.flatMap(kept, record => Schema.decodeUnknownOption(Codecs.json(options.output))(record.result))
+        if (Option.isSome(remembered) && Option.isSome(kept)) {
+          entries.set(options.key, { at: kept.value.at, done })
+          return remembered.value
+        }
+        return yield* options.run.pipe(
+          Effect.onExit(exit =>
+            Effect.gen(function* () {
+              if (Exit.isFailure(exit)) return
               const result = yield* Schema.encodeUnknownEffect(Codecs.json(options.output))(exit.value).pipe(Effect.orDie)
               yield* store
                 .put(options.key, { at: now, result })
                 .pipe(Effect.catchCause(cause => Effect.logWarning('an idempotency answer could not be kept', Cause.pretty(cause))))
-            }
-            yield* Effect.asVoid(Deferred.done(done, exit))
+            }),
+          ),
+        )
+      })
+      // An interrupted or failed first call is forgotten, and whoever waited on it gets the same end.
+      return yield* answer.pipe(
+        Effect.onExit(exit =>
+          Effect.suspend(() => {
+            if (Exit.isFailure(exit)) entries.delete(options.key)
+            return Effect.asVoid(Deferred.done(done, exit))
           }),
         ),
       )

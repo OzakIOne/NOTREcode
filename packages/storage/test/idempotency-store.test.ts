@@ -1,13 +1,14 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { contribute } from '@notrecode/kernel/contribution'
-import { type IdempotencyStoreShape, IdempotencyStore } from '@notrecode/kernel/idempotency'
+import { type IdempotencyStoreShape, IdempotencyStore, makeIdempotency } from '@notrecode/kernel/idempotency'
 import { idempotencyKeyField } from '@notrecode/kernel/idempotency-key'
 import { makeKernel } from '@notrecode/kernel/kernel'
 import type { KernelShape } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
-import { Effect, FileSystem, Layer, Option, Path, Ref, Schema } from 'effect'
+import { Deferred, Effect, Fiber, FileSystem, Layer, Option, Path, Ref, Schema } from 'effect'
+import { SqlClient } from 'effect/sql'
 import { SqlitePlatform } from '../src/platform-sqlite.ts'
 import { sqlIdempotencyStore } from '../src/idempotency-store.ts'
 
@@ -72,6 +73,33 @@ describe('the sqlite idempotency store', () => {
       const again = yield* withKernel({ filename, counter, use: kernel => kernel.invoke(bump, { text: 'a', idempotencyKey: 'k1' }) })
       assert.deepStrictEqual([first, again], [1, 1], 'the second boot answers the first result')
       assert.strictEqual(yield* Ref.get(counter), 1, 'the write ran once across both boots')
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('two calls with one key that start while the store is slow to answer run the write once', () =>
+    Effect.gen(function* () {
+      const filename = yield* scratchFile
+      const runs = yield* Ref.make(0)
+      const answers = yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const store = yield* IdempotencyStore
+        const holding = yield* Deferred.make<void>()
+        const release = yield* Deferred.make<void>()
+        const holder = yield* Effect.forkChild(sql.withTransaction(Effect.andThen(Deferred.succeed(holding, undefined), Deferred.await(release))), {
+          startImmediately: true,
+        })
+        yield* Deferred.await(holding)
+        const idempotency = makeIdempotency(store)
+        const call = idempotency.once({ key: 'k1', run: Ref.updateAndGet(runs, count => count + 1), output: Schema.Number })
+        const first = yield* Effect.forkChild(call, { startImmediately: true })
+        const second = yield* Effect.forkChild(call, { startImmediately: true })
+        yield* Deferred.succeed(release, undefined)
+        yield* Fiber.join(holder)
+
+        return [yield* Fiber.join(first), yield* Fiber.join(second)]
+      }).pipe(Effect.scoped, Effect.provide(sqlIdempotencyStore.pipe(Layer.provideMerge(SqlitePlatform.node({ filename })), Layer.orDie)))
+      assert.deepStrictEqual(answers, [1, 1], 'the second call answers the first result')
+      assert.strictEqual(yield* Ref.get(runs), 1, 'the write ran once')
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 })
