@@ -35,6 +35,34 @@ const Inbox = Schema.fromJsonString(
   Schema.Struct({ items: Schema.Array(Schema.Struct({ kind: Schema.String, title: Schema.String, thread: Schema.NullOr(Schema.String) })) }),
 )
 
+/**
+ * iOS Safari's keyboard as the page sees it: the visible viewport loses the keys' height while the window keeps its own
+ * (Safari ignores `interactive-widget`). Returns where the visible viewport ends; `keys: 0` puts the real one back.
+ */
+const keyboard = (page: Page, keys: number) =>
+  Effect.promise(() =>
+    page.evaluate(height => {
+      const root = document.documentElement
+      const view = window.visualViewport
+      if (view === null) throw new Error('no visualViewport to stand in for')
+      if (root.dataset['keys'] === undefined) {
+        const keyed = {
+          get height() {
+            return window.innerHeight - Number(root.dataset['keys'])
+          },
+          offsetTop: 0,
+          addEventListener: view.addEventListener.bind(view),
+          removeEventListener: view.removeEventListener.bind(view),
+          dispatchEvent: view.dispatchEvent.bind(view),
+        }
+        Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => (root.dataset['keys'] === '0' ? view : keyed) })
+      }
+      root.dataset['keys'] = String(height)
+      view.dispatchEvent(new Event('resize'))
+      return window.innerHeight - height
+    }, keys),
+  )
+
 const openThread = (page: Page, viewport: Viewport, title: string, threadId: string) =>
   Effect.gen(function* () {
     yield* openThreads(page, viewport)
@@ -96,6 +124,11 @@ describe('web: people’s comments on a message', () => {
           yield* Effect.promise(() => leeSheet.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished))))
           const sheetBox = yield* Effect.promise(() => leeSheet.boundingBox())
           assert.strictEqual(Math.round(sheetBox?.width ?? 0), phone.width, 'a sheet the phone’s width')
+          // 2026-12-29: with the keyboard open the sheet stayed on the window's foot and its field lay behind the keys.
+          const visibleFoot = yield* keyboard(lee, 336)
+          const raised = yield* Effect.promise(() => lee.locator('[data-comments="field"]').boundingBox())
+          assert.isAtMost(Math.round((raised?.y ?? Number.POSITIVE_INFINITY) + (raised?.height ?? 0)), visibleFoot, 'the field stands above the keyboard')
+          yield* keyboard(lee, 0)
           yield* shoot(lee, 'phone-01-commented.png')
 
           // Sam: the open comment shows on his message without hover, and his inbox names Lee.

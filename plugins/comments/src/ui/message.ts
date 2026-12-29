@@ -186,7 +186,8 @@ const phoneQuery = '(max-width: 767px)'
 
 /**
  * Places the open popover under its trigger, kept inside the window, flipped above when there is no room below (the
- * annotations card's rule), and follows scroll and resize. A press outside or Escape closes it; closing gives the focus
+ * annotations card's rule), and follows scroll and resize. On a phone it is a sheet on the foot of what the person sees,
+ * above the keyboard. A press outside or Escape closes it; closing gives the focus
  * back to the trigger, so a keyboard user stays on the message.
  */
 export const Popover = Mount.makeStream('CommentsPopover', { args: {} }, (element: Element) =>
@@ -199,8 +200,16 @@ export const Popover = Mount.makeStream('CommentsPopover', { args: {} }, (elemen
           if (window.matchMedia(phoneQuery).matches) {
             element.style.removeProperty('left')
             element.style.removeProperty('top')
+            // iOS Safari keeps the layout viewport when the keyboard opens (it ignores `interactive-widget`), so a sheet
+            // fixed at the window's foot would sit behind the keys: it stands on the visible viewport's foot instead.
+            const view = window.visualViewport
+            const visibleBottom = view === null ? window.innerHeight : view.offsetTop + view.height
+            element.style.bottom = `${String(Math.max(0, Math.round(window.innerHeight - visibleBottom)))}px`
+            element.style.maxHeight = `${String(Math.round((view?.height ?? window.innerHeight) * 0.8))}px`
             return
           }
+          element.style.removeProperty('bottom')
+          element.style.removeProperty('max-height')
           const anchor = trigger.getBoundingClientRect()
           const width = element.offsetWidth
           const height = element.offsetHeight
@@ -228,11 +237,15 @@ export const Popover = Mount.makeStream('CommentsPopover', { args: {} }, (elemen
         document.addEventListener('keydown', onKey)
         window.addEventListener('scroll', place, true)
         window.addEventListener('resize', place)
+        window.visualViewport?.addEventListener('resize', place)
+        window.visualViewport?.addEventListener('scroll', place)
         return () => {
           document.removeEventListener('pointerdown', onPointer, true)
           document.removeEventListener('keydown', onKey)
           window.removeEventListener('scroll', place, true)
           window.removeEventListener('resize', place)
+          window.visualViewport?.removeEventListener('resize', place)
+          window.visualViewport?.removeEventListener('scroll', place)
           const focused = document.activeElement
           if (trigger instanceof HTMLElement && (focused === null || focused === document.body || element.contains(focused)))
             trigger.focus({ preventScroll: true })
