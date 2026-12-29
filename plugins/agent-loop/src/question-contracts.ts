@@ -144,6 +144,59 @@ export class PictureSizes {
   }
 }
 
+/**
+ * What a question can be linked to, by a stable id the caller passes: never a URL that rots and never read from a
+ * commit's trailers. `commit`/`change` name a revision, `revset` a jj revset, `pr` a change request, `plan` a work file
+ * with an optional `#<row id>`, `phase` a phase, `check` a checklist item and `ask` a WH30 ask. A link is a claim, not a
+ * proof: only the workstream ledger proves a commit on trunk.
+ */
+const WorkLinkKind = Schema.Literals(['change', 'commit', 'revset', 'pr', 'plan', 'phase', 'check', 'ask'])
+
+const linkValuePatterns = {
+  change: /^[0-9a-zA-Z]{4,64}$/u,
+  commit: /^[0-9a-zA-Z]{4,64}$/u,
+  revset: /^\S(?:.{0,198}\S)?$/u,
+  pr: /^\d{1,9}$/u,
+  plan: /^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.md(?:#[A-Za-z0-9._-]+)?$/u,
+  phase: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
+  check: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
+  ask: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
+} satisfies Record<typeof WorkLinkKind.Type, RegExp>
+
+export const WorkLink = Schema.Struct({
+  kind: WorkLinkKind,
+  /** The id itself: a commit prefix, a revset, a change-request number, a `plans/…md#row` path, a phase, item or ask id. */
+  value: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)),
+  /** How the id reads in the list ("plan row WH30", "Files highlight"): optional, never the only pointer. */
+  label: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(200))),
+  /** Who added it (a participant id) and when: absent on a link the workstream ledger derives from a work item. */
+  by: Schema.optionalKey(Schema.String),
+  at: Schema.optionalKey(Schema.Int),
+}).check(Schema.makeFilter(link => linkValueProblem(link.kind, link.value)))
+export type WorkLink = typeof WorkLink.Type
+
+const linkValueHints = {
+  change: 'a change link is at least 4 letters or digits of the id',
+  commit: 'a commit link is at least 4 letters or digits of the id',
+  revset: 'a revset link is one jj revset with no surrounding space',
+  pr: 'a pr link is the change-request number',
+  plan: 'a plan link is a plans/<file>.md path, with an optional #<row id> (plans/work/work-hierarchy.md#WH30)',
+  phase: 'a phase link is an id of letters, digits, dots, dashes or underscores',
+  check: 'a check link is a checklist id of letters, digits, dots, dashes or underscores',
+  ask: 'an ask link is an ask id of letters, digits, dots, dashes or underscores',
+} satisfies Record<WorkLink['kind'], string>
+
+/** Why a link value does not fit its kind, in the words the caller reads; undefined when it does. */
+export const linkValueProblem = (kind: WorkLink['kind'], value: string): string | undefined =>
+  linkValuePatterns[kind].test(value.trim()) ? undefined : linkValueHints[kind]
+
+/** A link given with the question itself: who added it and when come from the ask. */
+const AskLink = Schema.Struct({
+  kind: WorkLinkKind,
+  value: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)),
+  label: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(200))),
+}).check(Schema.makeFilter(link => linkValueProblem(link.kind, link.value)))
+
 /** One question of a `questions.ask` call: its prompt, optional header, choices and answer mode. */
 const AskQuestion = Schema.Struct({
   question: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4_000)),
@@ -157,6 +210,8 @@ const AskQuestion = Schema.Struct({
   review: Schema.optionalKey(VisualReview),
   /** Makes it a mockup set: design decisions with drawn options, answered one by one by a person and sent together. */
   mockup: Schema.optionalKey(MockupAsk),
+  /** The work it holds, linked as it is asked (the same links `questions.link` adds): an answer frees those items on the board. */
+  links: Schema.optionalKey(Schema.Array(AskLink).check(Schema.isMaxLength(20))),
 }).check(
   Schema.makeFilter(question =>
     question.mockup !== undefined &&
@@ -214,51 +269,6 @@ const AnswerProposal = Schema.Struct({
 })
 type AnswerProposal = typeof AnswerProposal.Type
 
-/**
- * What a question can be linked to, by a stable id the caller passes: never a URL that rots and never read from a
- * commit's trailers. `commit`/`change` name a revision, `revset` a jj revset, `pr` a change request, `plan` a work file
- * with an optional `#<row id>`, `phase` a phase, `check` a checklist item and `ask` a WH30 ask. A link is a claim, not a
- * proof: only the workstream ledger proves a commit on trunk.
- */
-const WorkLinkKind = Schema.Literals(['change', 'commit', 'revset', 'pr', 'plan', 'phase', 'check', 'ask'])
-
-const linkValuePatterns = {
-  change: /^[0-9a-zA-Z]{4,64}$/u,
-  commit: /^[0-9a-zA-Z]{4,64}$/u,
-  revset: /^\S(?:.{0,198}\S)?$/u,
-  pr: /^\d{1,9}$/u,
-  plan: /^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.md(?:#[A-Za-z0-9._-]+)?$/u,
-  phase: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
-  check: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
-  ask: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
-} satisfies Record<typeof WorkLinkKind.Type, RegExp>
-
-export const WorkLink = Schema.Struct({
-  kind: WorkLinkKind,
-  /** The id itself: a commit prefix, a revset, a change-request number, a `plans/…md#row` path, a phase, item or ask id. */
-  value: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)),
-  /** How the id reads in the list ("plan row WH30", "Files highlight"): optional, never the only pointer. */
-  label: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(200))),
-  /** Who added it (a participant id) and when: absent on a link the workstream ledger derives from a work item. */
-  by: Schema.optionalKey(Schema.String),
-  at: Schema.optionalKey(Schema.Int),
-}).check(Schema.makeFilter(link => linkValueProblem(link.kind, link.value)))
-export type WorkLink = typeof WorkLink.Type
-
-const linkValueHints = {
-  change: 'a change link is at least 4 letters or digits of the id',
-  commit: 'a commit link is at least 4 letters or digits of the id',
-  revset: 'a revset link is one jj revset with no surrounding space',
-  pr: 'a pr link is the change-request number',
-  plan: 'a plan link is a plans/<file>.md path, with an optional #<row id> (plans/work/work-hierarchy.md#WH30)',
-  phase: 'a phase link is an id of letters, digits, dots, dashes or underscores',
-  check: 'a check link is a checklist id of letters, digits, dots, dashes or underscores',
-  ask: 'an ask link is an ask id of letters, digits, dots, dashes or underscores',
-} satisfies Record<WorkLink['kind'], string>
-
-/** Why a link value does not fit its kind, in the words the caller reads; undefined when it does. */
-export const linkValueProblem = (kind: WorkLink['kind'], value: string): string | undefined =>
-  linkValuePatterns[kind].test(value.trim()) ? undefined : linkValueHints[kind]
 
 export const Question = Schema.Struct({
   id: Schema.String,

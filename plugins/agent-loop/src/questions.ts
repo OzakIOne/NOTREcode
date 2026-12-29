@@ -1662,7 +1662,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
         ...(input.questions.length > 1 ? { batch: { id: batchId, index, total: input.questions.length } } : {}),
         status: 'open',
         answer: null,
-        links: [],
+        links: (asked.links ?? []).map(link => ({ ...link, by: invocation.participant.id, at: now })),
         ...(detached ? { detached: true } : {}),
         ...(review === undefined ? {} : { review }),
         ...(mockup === undefined ? {} : { mockup }),
