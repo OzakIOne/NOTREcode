@@ -7,7 +7,7 @@ import { Deferred, Effect, FileSystem, Fiber, Path, Ref, Result } from 'effect'
 import { type SignedBundle, InvalidRecord, capabilitiesAccept, capabilitiesGrant, hostingExport, hostingImport, resourcesResolve } from '../src/contracts.ts'
 import { nodeFederationLayer } from '../src/platform.ts'
 import { ResourceIds } from '../src/resources.ts'
-import { as, messageCounts, startInstallation, text } from './harness.ts'
+import { as, introduce, messageCounts, startInstallation, text } from './harness.ts'
 
 const allOperations = ['messages.send', 'messages.list', 'messages.watch'] as const
 
@@ -82,6 +82,7 @@ describe.concurrent('federation: a hosting move whose import reply is lost', () 
       const a = yield* startInstallation({ databasePath: pathOf('a') })
       const b = yield* startInstallation({ databasePath: pathOf('b') })
       const c = yield* startInstallation({ databasePath: pathOf('c'), plugins: [lostReply({ reached, release, dropped })] })
+      yield* introduce({ owner: a, target: c })
 
       const bob = yield* b.participant('bob')
       const thread = yield* a.kernel.invoke(threadsCreate, { title: 'lost reply' })
@@ -159,6 +160,7 @@ describe.concurrent('federation: a hosting move whose import reply is lost', () 
       const a = yield* startInstallation({ databasePath: pathOf('a'), plugins: [slowSettings({ reached, release })] })
       const b = yield* startInstallation({ databasePath: pathOf('b') })
       const c = yield* startInstallation({ databasePath: pathOf('c') })
+      yield* introduce({ owner: a, target: c })
 
       const bob = yield* b.participant('bob')
       const thread = yield* a.kernel.invoke(threadsCreate, { title: 'write during export' })

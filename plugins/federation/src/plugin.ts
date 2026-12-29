@@ -1230,6 +1230,13 @@ export const makeFederationPlugin = (options: FederationOptions = {}) =>
                   hint: 'the bundle is inconsistent; discard it and export again from the current host',
                 })
               }
+              const knownOwner = owner === self.did || (yield* store.heldCapabilities()).some(held => held.capability.issuer === owner)
+              if (!knownOwner) {
+                return yield* new InvalidRecord({
+                  reason: 'the bundle owner is not a peer this installation knows',
+                  hint: 'a thread moves here only from an owner this installation accepted an invitation from; accept one of its invitations, then move the thread again',
+                })
+              }
               const known = yield* store.hostRecord(record.resource)
               if (known !== undefined && known.record.version > record.version) {
                 return yield* new InvalidRecord({
@@ -1245,6 +1252,12 @@ export const makeFederationPlugin = (options: FederationOptions = {}) =>
               }
               // Replaying the bundle that made this installation the host must not roll the thread back to that snapshot.
               if (known !== undefined && known.record.version === record.version && known.record.installation === self.did) return
+              if (yield* storesThread(signed.bundle.thread.id)) {
+                return yield* new InvalidRecord({
+                  reason: 'this installation already stores the thread',
+                  hint: 'a move adopts a thread only on an installation that does not store it; move it to another installation',
+                })
+              }
               // Attachments and settings first: a thread whose rows landed must never reference content that did not.
               yield* ThreadCarry.restore({ thread: signed.bundle.thread.id, attachments: signed.bundle.attachments, settings: signed.bundle.settings })
               const document: ThreadExport = {

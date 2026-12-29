@@ -5,6 +5,7 @@ import { hostingExport } from '../src/contracts.ts'
 import { startInstallation } from '../src/node.ts'
 import { nodeFederationLayer } from '../src/platform.ts'
 import { ResourceIds } from '../src/resources.ts'
+import { introduce } from './harness.ts'
 
 it.live('redacts messages when moving a thread', () =>
   Effect.gen(function* () {
@@ -16,6 +17,7 @@ it.live('redacts messages when moving a thread', () =>
       federation: { redaction: { rules: [{ _tag: 'Pattern', name: 'test-key', pattern: 'sk-test-[A-Za-z0-9]+' }] } },
     })
     const c = yield* startInstallation({ databasePath: path.join(directory, 'c.sqlite') })
+    yield* introduce({ owner: a, target: c })
     const thread = yield* a.kernel.invoke(threadsCreate, { title: 'move' })
     const resource = ResourceIds.of({ owner: a.did, thread: thread.id })
     yield* a.kernel.invoke(messagesSend, { thread: resource, parts: [{ _tag: 'Text', text: 'key sk-test-abc123' }] })
@@ -37,6 +39,7 @@ it.live('the preview counts redacted values per rule; unredacted: true ships the
       federation: { redaction: { rules: [{ _tag: 'Pattern', name: 'test-key', pattern: 'sk-test-[A-Za-z0-9]+' }] } },
     })
     const c = yield* startInstallation({ databasePath: path.join(directory, 'c.sqlite') })
+    yield* introduce({ owner: a, target: c })
     const thread = yield* a.kernel.invoke(threadsCreate, { title: 'move' })
     const resource = ResourceIds.of({ owner: a.did, thread: thread.id })
     yield* a.kernel.invoke(messagesSend, {

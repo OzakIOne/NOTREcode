@@ -243,7 +243,7 @@ export const hostingImport = defineOperation({
   id: 'hosting.import',
   kind: 'mutation',
   description:
-    'Become the host of a thread from an owner-signed bundle: verifies the owner and the target, then adopts the rows. Runs only when the user asked.',
+    'Become the host of a thread from an owner-signed bundle: verifies the owner and the target, refuses an owner this installation never accepted an invitation from and a thread it already stores, then adopts the rows as that owner. Runs only when the user asked.',
   input: SignedBundle,
   output: Schema.Void,
   error: FederationError,

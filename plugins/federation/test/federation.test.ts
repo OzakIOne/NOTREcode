@@ -21,6 +21,7 @@ import { ResourceIds } from '../src/resources.ts'
 import {
   as,
   backdateArchive,
+  introduce,
   invocationOf,
   messageCounts,
   overTheWire,
@@ -135,6 +136,7 @@ describe.concurrent('federation: independent installations share one thread thro
   it.live('moving the thread from A to C keeps the resource id valid for B, live watch included', () =>
     Effect.gen(function* () {
       const { a, b, c, pathOf } = yield* startTrio
+      yield* introduce({ owner: a, target: c })
       const alice = yield* a.participant('alice')
       const bob = yield* b.participant('bob')
       const thread = yield* a.kernel.invoke(threadsCreate, { title: 'portable' })
@@ -191,6 +193,7 @@ describe.concurrent('federation: independent installations share one thread thro
   it.live('a revocation issued on the owner after a move reaches the new host', () =>
     Effect.gen(function* () {
       const { a, b, c, pathOf } = yield* startTrio
+      yield* introduce({ owner: a, target: c })
       const bob = yield* b.participant('bob')
       const thread = yield* a.kernel.invoke(threadsCreate, { title: 'revoked after move' })
       const resource = ResourceIds.of({ owner: a.did, thread: thread.id })
@@ -212,6 +215,7 @@ describe.concurrent('federation: independent installations share one thread thro
   it.live('without confirm, hosting.export previews what leaves and moves nothing', () =>
     Effect.gen(function* () {
       const { a, c, pathOf } = yield* startTrio
+      yield* introduce({ owner: a, target: c })
       const alice = yield* a.participant('alice')
       const thread = yield* a.kernel.invoke(threadsCreate, { title: 'preview' })
       const resource = ResourceIds.of({ owner: a.did, thread: thread.id })
@@ -240,6 +244,7 @@ describe.concurrent('federation: independent installations share one thread thro
   it.live("hosting.export carries an archived thread's messages moved to a cold segment, not only its newest", () =>
     Effect.gen(function* () {
       const { a, c, pathOf } = yield* startTrio
+      yield* introduce({ owner: a, target: c })
       const alice = yield* a.participant('alice')
       const thread = yield* a.kernel.invoke(threadsCreate, { title: 'cold' })
       const resource = ResourceIds.of({ owner: a.did, thread: thread.id })
@@ -262,6 +267,7 @@ describe.concurrent('federation: independent installations share one thread thro
   it.live('replaying the exported bundle on the new host does not roll the thread back', () =>
     Effect.gen(function* () {
       const { a, b, c, pathOf } = yield* startTrio
+      yield* introduce({ owner: a, target: c })
       const bob = yield* b.participant('bob')
       const thread = yield* a.kernel.invoke(threadsCreate, { title: 'replay' })
       const resource = ResourceIds.of({ owner: a.did, thread: thread.id })
@@ -335,6 +341,7 @@ describe.concurrent('federation: independent installations share one thread thro
   it.live('movement changes the messages.watch target: B keeps receiving deltas from the new host', () =>
     Effect.gen(function* () {
       const { a, b, c } = yield* startTrio
+      yield* introduce({ owner: a, target: c })
       const bob = yield* b.participant('bob')
       const thread = yield* a.kernel.invoke(threadsCreate, { title: 'watch move' })
       const resource = ResourceIds.of({ owner: a.did, thread: thread.id })

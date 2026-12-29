@@ -1,11 +1,13 @@
 import { CurrentInvocation, type Invocation, withInvocation } from '@notrecode/kernel/invocation'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
-import { messagesWatch, type MessagesEvent, ThreadNotFound, ThreadsStorageFailure } from '@notrecode/threads/contracts'
+import { messagesWatch, type MessagesEvent, ThreadNotFound, ThreadsStorageFailure, threadsCreate } from '@notrecode/threads/contracts'
 import { type InvokeError } from '@notrecode/kernel/errors'
+import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { Context, Effect, FileSystem, Layer, Path, Queue, Schema, type Cause, type Scope, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { HttpClient, HttpClientRequest } from 'effect/http'
-import type { FederatedParticipant, SignedCapability } from '../src/contracts.ts'
+import { type FederatedParticipant, type FederationError, type SignedCapability, capabilitiesAccept, capabilitiesGrant } from '../src/contracts.ts'
+import { ResourceIds } from '../src/resources.ts'
 import { type Installation, startInstallation } from '../src/node.ts'
 import { type RequestPayload, RequestWire } from '../src/wire.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
@@ -39,6 +41,25 @@ export const startTrio = Effect.gen(function* () {
 
   return { directory, a, b, c, pathOf: (name: string) => path.join(directory, `${name}.sqlite`) }
 })
+
+interface Peer {
+  readonly did: string
+  readonly kernel: KernelShape
+  readonly participant: (name: string) => Effect.Effect<Invocation['participant'], InvokeError | FederationError>
+}
+
+/**
+ * Makes `owner` a peer `target` knows: a participant of `target` accepts an invitation `owner` signed, the trust a thread
+ * move needs before `target` takes a bundle from that owner.
+ */
+export const introduce = (options: { readonly owner: Peer; readonly target: Peer }) =>
+  Effect.gen(function* () {
+    const grantee = yield* options.target.participant('introduced')
+    const thread = yield* options.owner.kernel.invoke(threadsCreate, { title: 'introduction' })
+    const resource = ResourceIds.of({ owner: options.owner.did, thread: thread.id })
+    const invitation = yield* options.owner.kernel.invoke(capabilitiesGrant, { resource, grantee: grantee.id, operations: ['messages.list'], ttlMs: 60_000 })
+    yield* options.target.kernel.invoke(capabilitiesAccept, invitation)
+  })
 
 export const invocationOf = (participant: Invocation['participant'], name = 'corr'): Invocation => ({
   participant,

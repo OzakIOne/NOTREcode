@@ -239,7 +239,16 @@ export const makeFederationApp = (
   const importBundle = (body: string) =>
     Effect.gen(function* () {
       const signed = yield* decodeSignedBundle(body).pipe(Effect.mapError(invalid))
-      yield* options.kernel.invokeEncoded(hostingImport.id, encodeSignedBundle(signed))
+      const resource = signed.bundle.host.record.resource
+      const owner = ResourceIds.ownerOf(resource)
+      if (owner === undefined) return yield* deny('the bundle names no owner-keyed resource; export it again from its current host')
+      const signer = { participant: { id: owner, kind: 'service' as const, installation: owner }, correlationId: `hosting.import ${resource}` }
+      yield* options.kernel
+        .invokeEncoded(hostingImport.id, encodeSignedBundle(signed))
+        .pipe(
+          Effect.provideService(CurrentInvocation, invocationOf(signer, resource)),
+          Effect.provideService(FederatedRequest, { capability: undefined, installation: owner }),
+        )
 
       return HttpServerResponse.empty({ status: 204 })
     }).pipe(Effect.catch(error => Effect.succeed(errorResponse(error))))

@@ -10,6 +10,7 @@ import { hostingExport, hostingProbe, resourcesResolve } from '../src/contracts.
 import { nodeFederationLayer } from '../src/platform.ts'
 import { ResourceIds } from '../src/resources.ts'
 import { startAgentInstallation } from './agent-installation.ts'
+import { introduce } from './harness.ts'
 
 /** A target whose `hosting.probe` refuses every caller: it cannot say which thread settings it knows. */
 const probeRefused = builtin({
@@ -34,6 +35,7 @@ describe('a thread move carries what the thread references', () => {
       Effect.gen(function* () {
         const a = yield* startAgentInstallation({ name: 'a', turns: [], withConfig: true })
         const c = yield* startAgentInstallation({ name: 'c', turns: [], withConfig: true })
+        yield* introduce({ owner: a, target: c })
         const thread = yield* a.kernel.invoke(threadsCreate, { title: 'move me' })
         const resource = ResourceIds.of({ owner: a.did, thread: thread.id })
         const stored = yield* a.kernel.invoke(artifactsPut, { text: 'notes that must travel', name: 'notes.txt', thread: thread.id, pinned: true })
@@ -75,6 +77,7 @@ describe('a thread move carries what the thread references', () => {
       Effect.gen(function* () {
         const a = yield* startAgentInstallation({ name: 'a', turns: [] })
         const c = yield* startAgentInstallation({ name: 'c', turns: [] })
+        yield* introduce({ owner: a, target: c })
         const thread = yield* a.kernel.invoke(threadsCreate, { title: 'loose notes' })
         const resource = ResourceIds.of({ owner: a.did, thread: thread.id })
         const stored = yield* a.kernel.invoke(artifactsPut, { text: 'a tool output', name: 'shot.txt', thread: thread.id })
@@ -97,6 +100,7 @@ describe('a thread move carries what the thread references', () => {
       Effect.gen(function* () {
         const a = yield* startAgentInstallation({ name: 'a', turns: [], withConfig: true })
         const c = yield* startAgentInstallation({ name: 'c', turns: [], withConfig: true, omitBuiltins: ['reviews'] })
+        yield* introduce({ owner: a, target: c })
         const thread = yield* a.kernel.invoke(threadsCreate, { title: 'older target' })
         const resource = ResourceIds.of({ owner: a.did, thread: thread.id })
         yield* a.kernel.invoke(configSet, { key: 'reviews.mode', value: 'human', scope: 'thread', thread: thread.id })

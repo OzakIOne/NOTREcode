@@ -10,7 +10,7 @@ import { peersWatch } from '../src/peer-contracts.ts'
 import { nodeFederationLayer } from '../src/platform.ts'
 import { ResourceIds } from '../src/resources.ts'
 import { Redirect } from '../src/wire.ts'
-import { invocationOf, overTheWire, startPair, startTrio, text } from './harness.ts'
+import { introduce, invocationOf, overTheWire, startPair, startTrio, text } from './harness.ts'
 
 /**
  * A watch is a long-lived request, but its *opening* is one signed round trip like any other: when the record this
@@ -68,6 +68,7 @@ describe.concurrent('federation: a peer watch reopens after an owner-signed move
     () =>
       Effect.gen(function* () {
         const { a, b, c } = yield* startTrio
+        yield* introduce({ owner: a, target: c })
         const bob = yield* b.participant('bob')
         const thread = yield* a.kernel.invoke(threadsCreate, { title: 'watched across a move' })
         const resource = ResourceIds.of({ owner: a.did, thread: thread.id })
