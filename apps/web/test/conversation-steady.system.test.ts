@@ -103,6 +103,11 @@ describe('web: a short conversation and the empty page', () => {
               assert.isAtLeast(gap, 16, at)
               assert.isAtMost(gap, 64, at)
             })
+            // 2026-12-29: at rest the empty line kept 44 px on a phone between the newest answer and the composer.
+            claims[`an empty status line takes no room under the newest answer (${viewport.name})`] = Effect.sync(() => {
+              assert.strictEqual(short.foot?.height, 0, at)
+              assert.strictEqual(grew.foot?.height, 0, at)
+            })
             claims[`the jump buttons' row does not make a short conversation scroll (${viewport.name})`] = Effect.sync(() =>
               assert.strictEqual(short.scrollable, 0, at),
             )
