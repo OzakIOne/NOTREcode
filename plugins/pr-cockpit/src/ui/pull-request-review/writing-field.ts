@@ -225,7 +225,7 @@ const styles = {
     fontFamily: 'sans',
     fontSize: 'sm',
     zIndex: 50,
-    '&:is(:root:has(#phone-nav) *)[popover]:popover-open::backdrop': { backgroundColor: 'transparent', backdropFilter: 'none' },
+    '&:is(:root[data-phone-nav] *)[popover]:popover-open::backdrop': { backgroundColor: 'transparent', backdropFilter: 'none' },
   }),
   completionMention: css.class({
     width: 'min(anchor-size(width), 320px)',

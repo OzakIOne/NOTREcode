@@ -859,6 +859,1764 @@
             }
           }
         ]
+      },
+      {
+        "id": "agent-loop-questions-panel-populated",
+        "label": "The Questions list: its tabs count more rows than the list draws, and a next page",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "questions.board",
+            "reply": {
+              "ok": true,
+              "output": {
+                "viewer": "person:alice",
+                "rows": [
+                  {
+                    "id": "q:q-5",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Keep the CSV export for one more release?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Keep the CSV export for one more release?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-1",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-1",
+                    "anchor": null,
+                    "text": "Ship the composer behind a flag today, or wait for the review?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Ship the composer behind a flag today, or wait for the review?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-6",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Use the new invoice template?",
+                    "detail": "→ Yes",
+                    "cardDetail": "Yes",
+                    "cardText": "Use the new invoice template?",
+                    "cardValue": "bob answered · now",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "done",
+                    "cardNewAt": null,
+                    "othersAnsweredAt": 1796490090000,
+                    "age": "now",
+                    "latestAnswer": true,
+                    "mark": "done",
+                    "status": "answered",
+                    "options": [
+                      {
+                        "label": "Yes",
+                        "description": null
+                      },
+                      {
+                        "label": "No",
+                        "description": null
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": {
+                      "kind": "choice",
+                      "text": "Yes",
+                      "selected": ["Yes"],
+                      "custom": null,
+                      "by": "person:bob",
+                      "at": 1796490090000,
+                      "messageId": null
+                    },
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": 1796490090000,
+                    "updatedAt": 1796490090000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": false,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-2",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-1",
+                    "anchor": null,
+                    "text": "Ship the composer behind a flag today, or wait for the review?",
+                    "detail": "→ Ship behind a flag",
+                    "cardDetail": "Ship behind a flag",
+                    "cardText": "Ship the composer behind a flag today, or wait for the review?",
+                    "cardValue": "coder · 1m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490060000,
+                    "othersAnsweredAt": null,
+                    "age": "1m",
+                    "latestAnswer": false,
+                    "mark": "done",
+                    "status": "answered",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": {
+                      "kind": "choice",
+                      "text": "Ship behind a flag",
+                      "selected": ["Ship behind a flag"],
+                      "custom": null,
+                      "by": "person:alice",
+                      "at": 1796490060000,
+                      "messageId": null
+                    },
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": 1796490060000,
+                    "updatedAt": 1796490060000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": false,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  }
+                ],
+                "listed": [
+                  {
+                    "id": "q:q-5",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Keep the CSV export for one more release?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Keep the CSV export for one more release?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-1",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-1",
+                    "anchor": null,
+                    "text": "Ship the composer behind a flag today, or wait for the review?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Ship the composer behind a flag today, or wait for the review?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-6",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Use the new invoice template?",
+                    "detail": "→ Yes",
+                    "cardDetail": "Yes",
+                    "cardText": "Use the new invoice template?",
+                    "cardValue": "bob answered · now",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "done",
+                    "cardNewAt": null,
+                    "othersAnsweredAt": 1796490090000,
+                    "age": "now",
+                    "latestAnswer": true,
+                    "mark": "done",
+                    "status": "answered",
+                    "options": [
+                      {
+                        "label": "Yes",
+                        "description": null
+                      },
+                      {
+                        "label": "No",
+                        "description": null
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": {
+                      "kind": "choice",
+                      "text": "Yes",
+                      "selected": ["Yes"],
+                      "custom": null,
+                      "by": "person:bob",
+                      "at": 1796490090000,
+                      "messageId": null
+                    },
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": 1796490090000,
+                    "updatedAt": 1796490090000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": false,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-2",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-1",
+                    "anchor": null,
+                    "text": "Ship the composer behind a flag today, or wait for the review?",
+                    "detail": "→ Ship behind a flag",
+                    "cardDetail": "Ship behind a flag",
+                    "cardText": "Ship the composer behind a flag today, or wait for the review?",
+                    "cardValue": "coder · 1m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490060000,
+                    "othersAnsweredAt": null,
+                    "age": "1m",
+                    "latestAnswer": false,
+                    "mark": "done",
+                    "status": "answered",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": {
+                      "kind": "choice",
+                      "text": "Ship behind a flag",
+                      "selected": ["Ship behind a flag"],
+                      "custom": null,
+                      "by": "person:alice",
+                      "at": 1796490060000,
+                      "messageId": null
+                    },
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": 1796490060000,
+                    "updatedAt": 1796490060000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": false,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  }
+                ],
+                "card": [
+                  {
+                    "id": "q:q-5",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Keep the CSV export for one more release?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Keep the CSV export for one more release?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-1",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-1",
+                    "anchor": null,
+                    "text": "Ship the composer behind a flag today, or wait for the review?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Ship the composer behind a flag today, or wait for the review?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-6",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Use the new invoice template?",
+                    "detail": "→ Yes",
+                    "cardDetail": "Yes",
+                    "cardText": "Use the new invoice template?",
+                    "cardValue": "bob answered · now",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "done",
+                    "cardNewAt": null,
+                    "othersAnsweredAt": 1796490090000,
+                    "age": "now",
+                    "latestAnswer": true,
+                    "mark": "done",
+                    "status": "answered",
+                    "options": [
+                      {
+                        "label": "Yes",
+                        "description": null
+                      },
+                      {
+                        "label": "No",
+                        "description": null
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": {
+                      "kind": "choice",
+                      "text": "Yes",
+                      "selected": ["Yes"],
+                      "custom": null,
+                      "by": "person:bob",
+                      "at": 1796490090000,
+                      "messageId": null
+                    },
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": 1796490090000,
+                    "updatedAt": 1796490090000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": false,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  }
+                ],
+                "unanswered": [
+                  {
+                    "id": "q:q-5",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Keep the CSV export for one more release?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Keep the CSV export for one more release?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-1",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-1",
+                    "anchor": null,
+                    "text": "Ship the composer behind a flag today, or wait for the review?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Ship the composer behind a flag today, or wait for the review?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  }
+                ],
+                "answered": [
+                  {
+                    "id": "q:q-6",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Use the new invoice template?",
+                    "detail": "→ Yes",
+                    "cardDetail": "Yes",
+                    "cardText": "Use the new invoice template?",
+                    "cardValue": "bob answered · now",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "done",
+                    "cardNewAt": null,
+                    "othersAnsweredAt": 1796490090000,
+                    "age": "now",
+                    "latestAnswer": true,
+                    "mark": "done",
+                    "status": "answered",
+                    "options": [
+                      {
+                        "label": "Yes",
+                        "description": null
+                      },
+                      {
+                        "label": "No",
+                        "description": null
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": {
+                      "kind": "choice",
+                      "text": "Yes",
+                      "selected": ["Yes"],
+                      "custom": null,
+                      "by": "person:bob",
+                      "at": 1796490090000,
+                      "messageId": null
+                    },
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": 1796490090000,
+                    "updatedAt": 1796490090000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": false,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-2",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-1",
+                    "anchor": null,
+                    "text": "Ship the composer behind a flag today, or wait for the review?",
+                    "detail": "→ Ship behind a flag",
+                    "cardDetail": "Ship behind a flag",
+                    "cardText": "Ship the composer behind a flag today, or wait for the review?",
+                    "cardValue": "coder · 1m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490060000,
+                    "othersAnsweredAt": null,
+                    "age": "1m",
+                    "latestAnswer": false,
+                    "mark": "done",
+                    "status": "answered",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": {
+                      "kind": "choice",
+                      "text": "Ship behind a flag",
+                      "selected": ["Ship behind a flag"],
+                      "custom": null,
+                      "by": "person:alice",
+                      "at": 1796490060000,
+                      "messageId": null
+                    },
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": 1796490060000,
+                    "updatedAt": 1796490060000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": false,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  }
+                ],
+                "counts": {
+                  "total": 4,
+                  "needsYou": 2,
+                  "waiting": 2,
+                  "listed": 4,
+                  "open": 2,
+                  "answered": 2,
+                  "history": 0,
+                  "landed": 0,
+                  "withdrawn": 0,
+                  "missingWorkLink": 0
+                },
+                "settled": "",
+                "groups": {
+                  "open": 14,
+                  "answered": 9,
+                  "history": 2,
+                  "needs": 6
+                },
+                "next": "cursor-page-2",
+                "opened": null,
+                "othersAnswered": []
+              }
+            }
+          },
+          {
+            "operation": "threads.titles",
+            "reply": {
+              "ok": true,
+              "output": {
+                "threads": [
+                  {
+                    "ref": "t-1",
+                    "id": "t-1",
+                    "title": "Ship the composer",
+                    "project": null,
+                    "createdBy": {
+                      "id": "person:alice",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "updatedAt": 1796490000000
+                  },
+                  {
+                    "ref": "t-2",
+                    "id": "t-2",
+                    "title": "Retire the CSV export",
+                    "project": null,
+                    "createdBy": {
+                      "id": "person:bob",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "updatedAt": 1796490090000
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "threads.seenMany",
+            "reply": {
+              "ok": true,
+              "output": {
+                "seen": [
+                  {
+                    "thread": "t-1",
+                    "seq": 4,
+                    "at": 1796490000000
+                  },
+                  {
+                    "thread": "t-2",
+                    "seq": 6,
+                    "at": 1796490090000
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-loop-questions-panel-phone",
+        "label": "The Questions list on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "questions.board",
+            "reply": {
+              "ok": true,
+              "output": {
+                "viewer": "person:alice",
+                "rows": [
+                  {
+                    "id": "q:q-5",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Keep the CSV export for one more release?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Keep the CSV export for one more release?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-1",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-1",
+                    "anchor": null,
+                    "text": "Ship the composer behind a flag today, or wait for the review?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Ship the composer behind a flag today, or wait for the review?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-6",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Use the new invoice template?",
+                    "detail": "→ Yes",
+                    "cardDetail": "Yes",
+                    "cardText": "Use the new invoice template?",
+                    "cardValue": "bob answered · now",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "done",
+                    "cardNewAt": null,
+                    "othersAnsweredAt": 1796490090000,
+                    "age": "now",
+                    "latestAnswer": true,
+                    "mark": "done",
+                    "status": "answered",
+                    "options": [
+                      {
+                        "label": "Yes",
+                        "description": null
+                      },
+                      {
+                        "label": "No",
+                        "description": null
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": {
+                      "kind": "choice",
+                      "text": "Yes",
+                      "selected": ["Yes"],
+                      "custom": null,
+                      "by": "person:bob",
+                      "at": 1796490090000,
+                      "messageId": null
+                    },
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": 1796490090000,
+                    "updatedAt": 1796490090000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": false,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-2",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-1",
+                    "anchor": null,
+                    "text": "Ship the composer behind a flag today, or wait for the review?",
+                    "detail": "→ Ship behind a flag",
+                    "cardDetail": "Ship behind a flag",
+                    "cardText": "Ship the composer behind a flag today, or wait for the review?",
+                    "cardValue": "coder · 1m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490060000,
+                    "othersAnsweredAt": null,
+                    "age": "1m",
+                    "latestAnswer": false,
+                    "mark": "done",
+                    "status": "answered",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": {
+                      "kind": "choice",
+                      "text": "Ship behind a flag",
+                      "selected": ["Ship behind a flag"],
+                      "custom": null,
+                      "by": "person:alice",
+                      "at": 1796490060000,
+                      "messageId": null
+                    },
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": 1796490060000,
+                    "updatedAt": 1796490060000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": false,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  }
+                ],
+                "listed": [
+                  {
+                    "id": "q:q-5",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Keep the CSV export for one more release?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Keep the CSV export for one more release?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-1",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-1",
+                    "anchor": null,
+                    "text": "Ship the composer behind a flag today, or wait for the review?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Ship the composer behind a flag today, or wait for the review?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-6",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Use the new invoice template?",
+                    "detail": "→ Yes",
+                    "cardDetail": "Yes",
+                    "cardText": "Use the new invoice template?",
+                    "cardValue": "bob answered · now",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "done",
+                    "cardNewAt": null,
+                    "othersAnsweredAt": 1796490090000,
+                    "age": "now",
+                    "latestAnswer": true,
+                    "mark": "done",
+                    "status": "answered",
+                    "options": [
+                      {
+                        "label": "Yes",
+                        "description": null
+                      },
+                      {
+                        "label": "No",
+                        "description": null
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": {
+                      "kind": "choice",
+                      "text": "Yes",
+                      "selected": ["Yes"],
+                      "custom": null,
+                      "by": "person:bob",
+                      "at": 1796490090000,
+                      "messageId": null
+                    },
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": 1796490090000,
+                    "updatedAt": 1796490090000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": false,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-2",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-1",
+                    "anchor": null,
+                    "text": "Ship the composer behind a flag today, or wait for the review?",
+                    "detail": "→ Ship behind a flag",
+                    "cardDetail": "Ship behind a flag",
+                    "cardText": "Ship the composer behind a flag today, or wait for the review?",
+                    "cardValue": "coder · 1m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490060000,
+                    "othersAnsweredAt": null,
+                    "age": "1m",
+                    "latestAnswer": false,
+                    "mark": "done",
+                    "status": "answered",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": {
+                      "kind": "choice",
+                      "text": "Ship behind a flag",
+                      "selected": ["Ship behind a flag"],
+                      "custom": null,
+                      "by": "person:alice",
+                      "at": 1796490060000,
+                      "messageId": null
+                    },
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": 1796490060000,
+                    "updatedAt": 1796490060000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": false,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  }
+                ],
+                "card": [
+                  {
+                    "id": "q:q-5",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Keep the CSV export for one more release?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Keep the CSV export for one more release?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-1",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-1",
+                    "anchor": null,
+                    "text": "Ship the composer behind a flag today, or wait for the review?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Ship the composer behind a flag today, or wait for the review?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-6",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Use the new invoice template?",
+                    "detail": "→ Yes",
+                    "cardDetail": "Yes",
+                    "cardText": "Use the new invoice template?",
+                    "cardValue": "bob answered · now",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "done",
+                    "cardNewAt": null,
+                    "othersAnsweredAt": 1796490090000,
+                    "age": "now",
+                    "latestAnswer": true,
+                    "mark": "done",
+                    "status": "answered",
+                    "options": [
+                      {
+                        "label": "Yes",
+                        "description": null
+                      },
+                      {
+                        "label": "No",
+                        "description": null
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": {
+                      "kind": "choice",
+                      "text": "Yes",
+                      "selected": ["Yes"],
+                      "custom": null,
+                      "by": "person:bob",
+                      "at": 1796490090000,
+                      "messageId": null
+                    },
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": 1796490090000,
+                    "updatedAt": 1796490090000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": false,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  }
+                ],
+                "unanswered": [
+                  {
+                    "id": "q:q-5",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Keep the CSV export for one more release?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Keep the CSV export for one more release?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-1",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-1",
+                    "anchor": null,
+                    "text": "Ship the composer behind a flag today, or wait for the review?",
+                    "detail": "",
+                    "cardDetail": "",
+                    "cardText": "Ship the composer behind a flag today, or wait for the review?",
+                    "cardValue": "coder · 2m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490000000,
+                    "othersAnsweredAt": null,
+                    "age": "2m",
+                    "latestAnswer": false,
+                    "mark": "waiting",
+                    "status": "open",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": null,
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": null,
+                    "updatedAt": 1796490000000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": true,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  }
+                ],
+                "answered": [
+                  {
+                    "id": "q:q-6",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-2",
+                    "anchor": null,
+                    "text": "Use the new invoice template?",
+                    "detail": "→ Yes",
+                    "cardDetail": "Yes",
+                    "cardText": "Use the new invoice template?",
+                    "cardValue": "bob answered · now",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "done",
+                    "cardNewAt": null,
+                    "othersAnsweredAt": 1796490090000,
+                    "age": "now",
+                    "latestAnswer": true,
+                    "mark": "done",
+                    "status": "answered",
+                    "options": [
+                      {
+                        "label": "Yes",
+                        "description": null
+                      },
+                      {
+                        "label": "No",
+                        "description": null
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": {
+                      "kind": "choice",
+                      "text": "Yes",
+                      "selected": ["Yes"],
+                      "custom": null,
+                      "by": "person:bob",
+                      "at": 1796490090000,
+                      "messageId": null
+                    },
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": 1796490090000,
+                    "updatedAt": 1796490090000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": false,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  },
+                  {
+                    "id": "q:q-2",
+                    "source": "question",
+                    "direction": "asked-me",
+                    "directionText": "Asked you",
+                    "participant": "agent:coder",
+                    "threadId": "t-1",
+                    "anchor": null,
+                    "text": "Ship the composer behind a flag today, or wait for the review?",
+                    "detail": "→ Ship behind a flag",
+                    "cardDetail": "Ship behind a flag",
+                    "cardText": "Ship the composer behind a flag today, or wait for the review?",
+                    "cardValue": "coder · 1m",
+                    "cardWho": "agent:coder",
+                    "cardWhoName": "coder",
+                    "cardMark": "",
+                    "cardNewAt": 1796490060000,
+                    "othersAnsweredAt": null,
+                    "age": "1m",
+                    "latestAnswer": false,
+                    "mark": "done",
+                    "status": "answered",
+                    "options": [
+                      {
+                        "label": "Ship behind a flag",
+                        "description": "off for everyone until the review lands"
+                      },
+                      {
+                        "label": "Wait for the review",
+                        "description": "about two days"
+                      }
+                    ],
+                    "multiSelect": false,
+                    "allowCustom": true,
+                    "answer": {
+                      "kind": "choice",
+                      "text": "Ship behind a flag",
+                      "selected": ["Ship behind a flag"],
+                      "custom": null,
+                      "by": "person:alice",
+                      "at": 1796490060000,
+                      "messageId": null
+                    },
+                    "proposal": null,
+                    "links": [],
+                    "link": null,
+                    "askedAt": 1796490000000,
+                    "answeredAt": 1796490060000,
+                    "updatedAt": 1796490060000,
+                    "expiresAt": 1796491800000,
+                    "needsPerson": false,
+                    "followUp": false,
+                    "missingWorkLink": false,
+                    "path": null,
+                    "line": null
+                  }
+                ],
+                "counts": {
+                  "total": 4,
+                  "needsYou": 2,
+                  "waiting": 2,
+                  "listed": 4,
+                  "open": 2,
+                  "answered": 2,
+                  "history": 0,
+                  "landed": 0,
+                  "withdrawn": 0,
+                  "missingWorkLink": 0
+                },
+                "settled": "",
+                "groups": {
+                  "open": 14,
+                  "answered": 9,
+                  "history": 2,
+                  "needs": 6
+                },
+                "next": "cursor-page-2",
+                "opened": null,
+                "othersAnswered": []
+              }
+            }
+          },
+          {
+            "operation": "threads.titles",
+            "reply": {
+              "ok": true,
+              "output": {
+                "threads": [
+                  {
+                    "ref": "t-1",
+                    "id": "t-1",
+                    "title": "Ship the composer",
+                    "project": null,
+                    "createdBy": {
+                      "id": "person:alice",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "updatedAt": 1796490000000
+                  },
+                  {
+                    "ref": "t-2",
+                    "id": "t-2",
+                    "title": "Retire the CSV export",
+                    "project": null,
+                    "createdBy": {
+                      "id": "person:bob",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "updatedAt": 1796490090000
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "threads.seenMany",
+            "reply": {
+              "ok": true,
+              "output": {
+                "seen": [
+                  {
+                    "thread": "t-1",
+                    "seq": 4,
+                    "at": 1796490000000
+                  },
+                  {
+                    "thread": "t-2",
+                    "seq": 6,
+                    "at": 1796490090000
+                  }
+                ]
+              }
+            }
+          }
+        ]
       }
     ]
   },

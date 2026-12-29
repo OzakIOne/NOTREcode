@@ -66,35 +66,21 @@ const hoverOffenders = ({ path, text: source }: TreeFile): ReadonlyArray<string>
   return found
 }
 
-/** The argument of every `:not(…)` in a selector, by balanced parentheses. */
-const negations = (selector: string): ReadonlyArray<string> =>
-  [...selector.matchAll(/:not\(/gu)].map(match => {
-    const start = match.index + match[0].length
-    let depth = 1
-    let index = start
-    for (; index < selector.length; index += 1) {
-      if (selector[index] === '(') depth += 1
-      if (selector[index] === ')') depth -= 1
-      if (depth === 0) break
-    }
-    return selector.slice(start, index)
-  })
-
-/** `X:has(…) *` as one choice of a `:not()`: any element of the page under any `X`. */
-const underHas = /:has\((?:[^()]|\([^()]*\))*\)[^,]*[\s>+~]\*\s*(?:,|$)/u
+/** One level of a selector's parentheses, or two: `:not([data-a]:has([data-b]) *)`. */
+const inner = String.raw`(?:[^()]|\((?:[^()]|\([^()]*\))*\))*`
+const pageWideHas = new RegExp(String.raw`:(?:is|not|where)\(${inner}:has\(${inner}\)[^(),]*[\s>+~][^(),]*[),]`, 'u')
 
 /**
- * `&:not(X:has(…) *)`: Chrome files it as "anything under any `:has()` may change", so one row added anywhere restyles
- * the whole page (1,534 elements instead of 407 per palette key, `verification/bench/web-frame`). Name the ancestor
- * instead: `X:not(:has(…)) &`.
+ * A `:has()` that `:is()`, `:not()` or `:where()` asks of an ancestor: `&:is(:root:has(#bar) *)`. A browser cannot tell
+ * which nodes such a rule reaches, so every node put anywhere restyles the whole page. On 2026-12-29 four of them made a
+ * terminal, which measures each new letter, block a thread for seconds.
  */
-const wholePageOffenders = ({ path, text: source }: TreeFile): ReadonlyArray<string> => {
+const pageWideHasOffenders = ({ path, text: source }: TreeFile): ReadonlyArray<string> => {
   if (!source.includes(':has(')) return []
   const text = withoutComments(source)
-  return [...text.matchAll(selectorKeys)].flatMap(match => {
+  return [...text.matchAll(/'([^'\n]*)'|"([^"\n]*)"/gu)].flatMap(match => {
     const selector = match[1] ?? match[2] ?? ''
-    if (!negations(selector).some(argument => underHas.test(argument))) return []
-    return [`${path}:${text.slice(0, match.index).split('\n').length}: '${selector}' restyles the whole page on every change`]
+    return pageWideHas.test(selector) ? [`${path}:${text.slice(0, match.index).split('\n').length}: '${selector}' restyles the whole page`] : []
   })
 }
 
@@ -166,12 +152,12 @@ export const hoverRules = treeRule({
   },
 })
 
-/** Selectors that make every change on the page restyle all of it. */
-export const wholePageRules = treeRule({
-  id: 'whole-page-rules',
+/** Rules that make a browser restyle the whole page for each node put anywhere. */
+export const pageWideHasRules = treeRule({
+  id: 'page-wide-has',
   reads: path => scanned.test(path) && path.endsWith('.ts') && !path.endsWith('.d.ts'),
   scan: file => {
-    const found = wholePageOffenders(file)
+    const found = pageWideHasOffenders(file)
     return found.length === 0 ? undefined : found
   },
 })
@@ -182,6 +168,6 @@ export const paneRecipes = treeRule({ id: 'pane-recipes', reads: path => paneBas
 /** The readings, for the fixtures that prove what they match. */
 export class StyleScan {
   static readonly hoverOffenders = hoverOffenders
+  static readonly pageWideHasOffenders = pageWideHasOffenders
   static readonly paneStyleDebt = paneStyleDebt
-  static readonly wholePageOffenders = wholePageOffenders
 }

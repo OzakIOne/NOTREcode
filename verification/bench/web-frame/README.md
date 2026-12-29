@@ -192,7 +192,7 @@ machine (cachyos, load 11-20), a thread of 20,000 messages, six rounds; median (
 
 1. The model chip's `&:not([data-part="composer-bar"]:has([data-mode="plan"]) *)` made Chrome restyle every element whenever
    anything under any `:has()` changed. Replayed on the page's own DOM, adding one row restyled 1,534 elements with that rule
-   and 407 without it. `tree:check` (`whole-page-rules`) refuses the shape now.
+   and 407 without it. `tree:check` (`page-wide-has`) refuses the shape now.
 2. The first `open-palette` of each run is slower than the rest in both, so its median says less than the others.
 
 ## Measured 2026-12-06: the three fixes of roadmap row 23

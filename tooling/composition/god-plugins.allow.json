@@ -629,6 +629,12 @@
       "verdict": "keep",
       "concerns": ["connection and membership", "reviewed public text", "claims and hand-in"],
       "reason": "All three speak to one shared work service over one connection and one token: the connection and who is a member, the public text of the tasks a person reviewed (read from the Workstream board through workstream.board), and the claims a member takes and hands in. Each one needs the same connection, so a split would give three clients of one token and one membership with no lifecycle of its own that another could replace."
+    },
+    {
+      "plugin": "plugins/terminal",
+      "verdict": "keep",
+      "concerns": ["terminal sessions", "terminal panel and its emulator"],
+      "reason": "One shell session per key, kept by processes: the operations that open, follow and type into it, and the panel whose emulator draws it. Past the line threshold by the panel and the emulator's own care for a page that stays usable, with one emulator and one session store."
     }
   ]
 }

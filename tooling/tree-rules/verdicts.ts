@@ -28,7 +28,7 @@ import { ownerVariable, serveOwner } from './rules/serve-owner.ts'
 import { askingGuards } from './rules/asking-guards.ts'
 import { setupLoops } from './rules/setup-loops.ts'
 import { signalWatches } from './rules/signal-watches.ts'
-import { hoverRules, paneRecipes, wholePageRules } from './rules/styles.ts'
+import { hoverRules, pageWideHasRules, paneRecipes } from './rules/styles.ts'
 import { threadReads } from './rules/thread-reads.ts'
 import { urlState } from './rules/url-state.ts'
 import { cssBindings, labels, nativeTitles } from './rules/web.ts'
@@ -69,6 +69,7 @@ const floors: ReadonlyArray<readonly [Pick<TreeRule, 'id' | 'reads'>, number]> =
   [glyphs, 1000],
   [godPlugins, 1000],
   [hoverRules, 200],
+  [pageWideHasRules, 200],
   [migrations, 1000],
   [notices, 50],
   [oldProductName, 8000],
@@ -93,7 +94,6 @@ const floors: ReadonlyArray<readonly [Pick<TreeRule, 'id' | 'reads'>, number]> =
   [signalWatches, 200],
   [threadReads, 3000],
   [watchTail, 200],
-  [wholePageRules, 200],
 ]
 
 const reach: TreeVerdict = {

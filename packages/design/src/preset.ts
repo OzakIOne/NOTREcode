@@ -251,10 +251,22 @@ export const notrecodePreset = define.preset(
       composerBare: ['@container (inline-size < 24rem)', '[data-part="composer-bar"]:not([data-phone] *) &'],
       /** Last, the model is its mark alone with a mouse too, and plan mode's chip goes: ⋯ turns the mode off. */
       composerMark: ['@container (inline-size < 18rem)', '[data-part="composer-bar"]:not([data-phone] *) &'],
-      /** Where the model keeps a readable name while a turn runs: down to the width that leaves only its mark. */
-      composerRunning: ['@container (18rem <= inline-size < 42rem)', '@media (hover: hover)', '[data-part="composer-bar"]:not([data-phone] *) &'],
+      /**
+       * Where the model keeps a readable name while a turn runs: down to the width that leaves only its mark, and not beside
+       * every send or plan mode's chip. The row is named here, above the chip: a chip asking `:not(row:has(…) *)` itself
+       * made a browser restyle the whole page for each node put anywhere.
+       */
+      composerRunning: [
+        '@container (18rem <= inline-size < 42rem)',
+        '@media (hover: hover)',
+        '[data-part="composer-bar"]:not([data-phone] *):not([data-every-send], :has([data-mode="plan"])) &',
+      ],
       /** The same with touch, whose 44 px buttons leave the mark alone earlier. */
-      composerRunningTouch: ['@container (24rem <= inline-size < 42rem)', '@media (hover: none)', '[data-part="composer-bar"]:not([data-phone] *) &'],
+      composerRunningTouch: [
+        '@container (24rem <= inline-size < 42rem)',
+        '@media (hover: none)',
+        '[data-part="composer-bar"]:not([data-phone] *):not([data-every-send], :has([data-mode="plan"])) &',
+      ],
       /** Plan mode's row where its chip and Approve take the running tool's room. */
       composerPaneRunning: ['@container (inline-size < 43.5rem)', '[data-part="composer-bar"]:not([data-phone] *):has([data-mode="plan"]) &'],
       /** Plan mode's row a step narrower: Plan and Approve keep their glyphs. */

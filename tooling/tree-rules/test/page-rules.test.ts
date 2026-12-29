@@ -30,20 +30,21 @@ describe('stylesheet rules', () => {
     ])
   })
 
-  it('a :has() never ends in a bare * inside a :not()', () => {
+  it('a rule never asks an ancestor what it holds from inside :is(), :not() or :where()', () => {
     const good = `const styles = {
-      // '&:not([data-bar]:has([data-plan]) *)': { … } is the shape this refuses.
-      chip: css.class({ '[data-bar]:not([data-sends], :has([data-plan])) &': { minWidth: '104px' } }),
-      seat: css.class({ '&:not(:has([data-plan] *))': { order: 1 }, '&:not([data-bar] *)': { order: 2 } }),
+      // \`&:is(:root:has(#bar) *)\` restyles the page.
+      menu: css.class({ '&:is(:root[data-bar] *)[popover]::backdrop': { color: 'fg' }, '&:not(:has(> button))': { display: 'none' } }),
+      row: css.class({ '[data-row]:not([data-full], :has([data-plan])) &': { minWidth: '1px' }, ':not(:has(> p)) > &': { top: 0 } }),
+      list: css.class({ '&:is(:hover, :has(> button)):has([data-x], [data-y])': { top: 0 } }),
     }`
-    assert.deepStrictEqual(StyleScan.wholePageOffenders({ path: 'good.ts', text: good }), [])
+    assert.deepStrictEqual(StyleScan.pageWideHasOffenders({ path: 'good.ts', text: good }), [])
     const bad = `const styles = {
-      chip: css.class({ '&:not([data-bar][data-sends] *):not([data-bar]:has([data-plan]) *)': { minWidth: '104px' } }),
-      seat: css.class({ '&:not([data-bar]:has(:is(a, b)) > *, [data-x])': { order: 1 } }),
+      menu: css.class({ '&:is(:root:has(#bar) *)[popover]::backdrop': { color: 'fg' } }),
+      chip: css.class({ '&:not([data-row][data-full] *):not([data-row]:has([data-mode="plan"]) *)': { top: 0 } }),
     }`
-    assert.deepStrictEqual(StyleScan.wholePageOffenders({ path: 'bad.ts', text: bad }), [
-      `bad.ts:2: '&:not([data-bar][data-sends] *):not([data-bar]:has([data-plan]) *)' restyles the whole page on every change`,
-      `bad.ts:3: '&:not([data-bar]:has(:is(a, b)) > *, [data-x])' restyles the whole page on every change`,
+    assert.deepStrictEqual(StyleScan.pageWideHasOffenders({ path: 'bad.ts', text: bad }), [
+      `bad.ts:2: '&:is(:root:has(#bar) *)[popover]::backdrop' restyles the whole page`,
+      `bad.ts:3: '&:not([data-row][data-full] *):not([data-row]:has([data-mode="plan"]) *)' restyles the whole page`,
     ])
   })
 

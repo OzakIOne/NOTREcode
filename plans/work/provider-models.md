@@ -296,6 +296,13 @@ and says which of its own lines it retracts.
       command to copy comes only when no id matches. Waits: found in the review of pull request 166, kept for later by
       the orchestrator. Starts again: `ProviderLists.noneListed` and the `notice` row of `picker-rows.ts`, with a render
       test and pictures. ^pm4v7rkx
+- [ ] Take the Opus 5.6 pins off the two threads that kept them when Opus 5.5 became the default (ask cm2zb9t5,
+      thread ae2be877, 2026-12-29: "ok then lets just default to opus 5.5"). The `claude-work` profile moved to Opus 5.5;
+      the landing lead and one more thread named no model of their own and had a warm cache, so each got its own
+      `agent-loop.modelRoute` of `claude-code/claude-opus-5-6`. Waits: those threads still run, a switch would throw
+      their cache away. Starts again: no turn on that thread for 4 hours; then
+      `notre config unset agent-loop.modelRoute --scope thread --thread <id> --remote` for each id in
+      `.tmp/opus-default/2026-12-29/claude-work-pinned-5-6.txt` of the orchestrator's folder. ^pm6w3k2q
 
 ## Can one model have defaults across providers and harnesses? (6e1e5tze)
 
