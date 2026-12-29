@@ -36,7 +36,7 @@ describe('the projector registry keeps only allowlisted fields', () => {
     assert.deepStrictEqual(projected.dropped, ['apiKey', 'nested'])
   })
 
-  it('never writes a synthetic secret into an archive, in any of the nested shapes an adversary tries', () =>
+  it.effect('never writes a synthetic secret into an archive, in any of the nested shapes an adversary tries', () =>
     Effect.gen(function* () {
       const secrets = ['Bearer sk-live-MARKER', 'ghp_MARKER', 'cookie=session-MARKER', 'password-MARKER']
       const inputs = [
@@ -55,7 +55,8 @@ describe('the projector registry keeps only allowlisted fields', () => {
       assert.strictEqual(finished.kind, 'written')
       if (finished.kind !== 'written') return
       for (const secret of secrets) assert.notInclude(finished.bytes, secret)
-    }))
+    }),
+  )
 
   it('reports a gap for an operation no projector covers, instead of recording it unprojected', () => {
     const outcome = Scrub.projectors([]).projectInput({ operation: 'secrets.read', input: { alias: 'OPENAI_KEY' } })
@@ -82,7 +83,7 @@ describe('the projector registry keeps only allowlisted fields', () => {
 })
 
 describe('a bounded capture', () => {
-  it('writes a complete footer when nothing was lost, with a digest over the lines before it', () =>
+  it.effect('writes a complete footer when nothing was lost, with a digest over the lines before it', () =>
     Effect.gen(function* () {
       const capture = yield* startCapture({ manifest: manifest(), projectors: registry() })
       yield* capture.write({ kind: 'call', seq: 0, offsetNanos: 0, source: 'ui', call: 'call:0', operation: 'threads.list', input: { limit: 10 } })
@@ -94,9 +95,10 @@ describe('a bounded capture', () => {
       assert.match(finished.stream.footer.digest, /^[0-9a-f]{64}$/u)
       const reread = yield* Codec.decodeArchive(finished.bytes)
       assert.strictEqual(reread.length, 4)
-    }))
+    }),
+  )
 
-  it('marks the capture incomplete, naming the lost field, when a call had no projector', () =>
+  it.effect('marks the capture incomplete, naming the lost field, when a call had no projector', () =>
     Effect.gen(function* () {
       const capture = yield* startCapture({ manifest: manifest(), projectors: Scrub.projectors([]) })
       yield* capture.gap({ operation: 'secrets.read', field: 'alias', reason: 'no-projector' })
@@ -105,18 +107,20 @@ describe('a bounded capture', () => {
       if (finished.kind !== 'written') return
       assert.strictEqual(finished.stream.footer.status, 'incomplete')
       assert.include(finished.stream.footer.reason, 'secrets.read.alias')
-    }))
+    }),
+  )
 
-  it('declares its projector coverage in the manifest, so a reader can tell what was recordable', () =>
+  it.effect('declares its projector coverage in the manifest, so a reader can tell what was recordable', () =>
     Effect.gen(function* () {
       const capture = yield* startCapture({ manifest: manifest(), projectors: registry() })
       const finished = yield* capture.finish()
       assert.strictEqual(finished.kind, 'written')
       if (finished.kind !== 'written') return
       assert.deepStrictEqual(finished.stream.manifest.capturePolicy.projectors, [{ operation: 'threads.list', fields: ['limit', 'cursor'] }])
-    }))
+    }),
+  )
 
-  it('refuses the record that crosses the byte ceiling instead of writing a partial archive', () =>
+  it.effect('refuses the record that crosses the byte ceiling instead of writing a partial archive', () =>
     Effect.gen(function* () {
       const capture = yield* startCapture({ manifest: manifest(), projectors: registry() }, { ...replayLimits, maxBytes: 400 })
       const error = yield* Effect.flip(
@@ -124,34 +128,38 @@ describe('a bounded capture', () => {
       )
       assert.strictEqual(error._tag, 'ReplayLimitExceeded')
       assert.strictEqual(error.limit, 'bytes')
-    }))
+    }),
+  )
 
-  it('refuses a record over the per-record ceiling', () =>
+  it.effect('refuses a record over the per-record ceiling', () =>
     Effect.gen(function* () {
       const capture = yield* startCapture({ manifest: manifest(), projectors: registry() }, { ...replayLimits, maxRecordBytes: 120 })
       const error = yield* Effect.flip(
         capture.write({ kind: 'call', seq: 0, offsetNanos: 0, source: 'ui', call: 'call:0', operation: 'threads.list', input: { limit: 'y'.repeat(200) } }),
       )
       assert.strictEqual(error.limit, 'recordBytes')
-    }))
+    }),
+  )
 
-  it('refuses the record over the count ceiling', () =>
+  it.effect('refuses the record over the count ceiling', () =>
     Effect.gen(function* () {
       const capture = yield* startCapture({ manifest: manifest(), projectors: registry() }, { ...replayLimits, maxRecords: 1 })
       const record: ReplayRecord = { kind: 'tick', seq: 0, offsetNanos: 0, source: 'scheduler', delayMillis: 1 }
       yield* capture.write(record)
       const error = yield* Effect.flip(capture.write({ ...record, seq: 1 }))
       assert.strictEqual(error.limit, 'records')
-    }))
+    }),
+  )
 
-  it('refuses a session that ran past the duration ceiling', () =>
+  it.effect('refuses a session that ran past the duration ceiling', () =>
     Effect.gen(function* () {
       const capture = yield* startCapture({ manifest: manifest(), projectors: registry() }, { ...replayLimits, maxSessionMillis: 1_000 })
       const finished = yield* capture.finish({ durationMillis: 1_001 })
       assert.strictEqual(finished.kind, 'refused')
       if (finished.kind !== 'refused') return
       assert.strictEqual(finished.error._tag === 'ReplayLimitExceeded' ? finished.error.limit : 'other', 'duration')
-    }))
+    }),
+  )
 
   it.effect('recovers the whole records of a write a crash cut mid-line, and never the partial one', () =>
     Effect.gen(function* () {

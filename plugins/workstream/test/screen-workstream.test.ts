@@ -161,7 +161,7 @@ describe('the workstream screen', () => {
     90_000,
   )
 
-  it('wires the close and the decline to the answer that records the person words', () =>
+  it.effect('wires the close and the decline to the answer that records the person words', () =>
     Effect.gen(function* () {
       const screen = (yield* Effect.promise(() => import('@notrecode/workstream/tui/work'))).default
       const row = (stage: 'landed' | 'in-progress') => ({
@@ -189,7 +189,8 @@ describe('the workstream screen', () => {
         apply: true,
       })
       assert.deepStrictEqual(decline?.input(row('in-progress')), { root: '/p', id: 'ak000004', state: 'declined', words: '', by: 'owner', apply: true })
-      assert.deepStrictEqual(decide?.input(row('in-progress')), { root: '/p', id: 'ak000004', words: '', by: 'owner', apply: true })
+      assert.deepStrictEqual(decide?.input(row('in-progress')), { root: '/p', id: 'ak000004', option: '', words: '', by: 'owner', apply: true })
       assert.isTrue(decide?.human ?? false, 'a decision belongs to the person, never to a driver')
-    }))
+    }),
+  )
 })

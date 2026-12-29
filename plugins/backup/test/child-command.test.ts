@@ -86,7 +86,7 @@ describe('how this build starts one of its children', () => {
     )
   })
 
-  it('what this process answers for each child: the source file when it is here, else what the bundle allows', () =>
+  it.effect('what this process answers for each child: the source file when it is here, else what the bundle allows', () =>
     Effect.gen(function* () {
       const path = yield* Path.Path
       // This test runs from the checkout, so both entries exist beside their module and win over any running script.
@@ -104,7 +104,8 @@ describe('how this build starts one of its children', () => {
         ['backup-main', '__backup'],
         '`ps` recognises a child by the file it runs or the hidden command that re-entered the bundle',
       )
-    }).pipe(Effect.provide(node)))
+    }).pipe(Effect.provide(node)),
+  )
 
   it('a child’s own arguments drop the hidden command a bundle re-enters it with', () => {
     const args = ['__backup', '/home/alex/.notrecode', '/home/alex/.notrecode/data', 'notrecode.sqlite']

@@ -153,7 +153,7 @@ describe('macOS pressure admission', () => {
     assert.isTrue(Option.exists(good, sample => HostPressure.admit(sample, needs, 2_000).admit))
   })
 
-  it('the bytes and inodes measured belong to the scratch volume, never to the home by assumption', () =>
+  it.effect('the bytes and inodes measured belong to the scratch volume, never to the home by assumption', () =>
     Effect.gen(function* () {
       const paths = ['/Users/owner/work/project', '/Volumes/Scratch Disk/work']
       const volumes = [
@@ -183,9 +183,10 @@ describe('macOS pressure admission', () => {
       assert.strictEqual(decision.blocked, 'scratch')
       assert.include(decision.reason, '/Volumes/Scratch Disk')
       assert.isTrue(HostPressure.admit(home, needs, 2_000).admit)
-    }))
+    }),
+  )
 
-  it('a probe that does not answer makes the sample unknown, with the one step that fixes it', () =>
+  it.effect('a probe that does not answer makes the sample unknown, with the one step that fixes it', () =>
     Effect.gen(function* () {
       const noMemory = {
         nowMs: () => 1_000,
@@ -208,7 +209,8 @@ describe('macOS pressure admission', () => {
         assert.strictEqual(decision.blocked, 'unknown')
         assert.include(decision.hint, sample.hint)
       }
-    }))
+    }),
+  )
 
   it('a warning asks for twice the reserve, so a machine already reclaiming takes only what clearly fits', () => {
     // 4 GiB free, 16 GiB installed: a 2.4 GiB reserve normally leaves 1.6 GiB, and 3.2 GiB under a warning.

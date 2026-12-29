@@ -207,7 +207,7 @@ describe('a short viewport', () => {
      * `docklayout-viewport` subscription) instead of reading the media query again. Skipped, not deleted: it is the
      * failing-first test for that fix, and it un-skips with it.
      */
-    it.skip(
+    it.effect.skip(
       'keeps the phone drawer and the page keys after a resize that stays inside 390 px',
       () =>
         Effect.gen(function* () {

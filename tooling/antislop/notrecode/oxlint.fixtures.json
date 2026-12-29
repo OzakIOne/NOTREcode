@@ -23,6 +23,7 @@
     "notrecode/no-cause-dropping-catch": "error",
     "notrecode/no-gen-inside-fn": "error",
     "notrecode/no-effect-gen-arrow": "error",
+    "notrecode/no-effect-to-plain-test": "error",
     "notrecode/no-inline-schema-decode": "error",
     "notrecode/no-repeat-over-uncaught-effect": "error",
     "notrecode/no-void-then": "error",

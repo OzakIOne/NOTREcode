@@ -507,6 +507,10 @@ const isDeclaredInScope = (context, node, name) => {
 
 const importedNameOf = specifier => (specifier.imported.type === 'Identifier' ? specifier.imported.name : `${specifier.imported.value}`)
 
+const testRunnerModules = new Set(['vitest', '@effect/vitest'])
+const testRunnerNames = new Set(['it', 'test'])
+const plainRunnerModifiers = new Set(['only', 'skip', 'fails', 'concurrent', 'sequential'])
+
 /** Byte order of the entry source text: the same key a reviewer reads, and the one an autofix can move without decoding it. */
 const pinnedKey = (sourceCode, entry) => sourceCode.getText().slice(entry.start, entry.end).replaceAll(/\s+/gu, ' ').trim()
 
@@ -774,6 +778,43 @@ const plugin = {
               node: node.id,
               message: `\`${node.id.name}\` is a named effect written as an arrow returning Effect.gen, so a trace cannot name it: write \`Effect.fn('<subject> <verb>')(function* (…) { … })\` (Effect.fnUntraced only on a hot pure path).`,
               ...(replacement === undefined ? {} : { fix: fixer => fixer.replaceText(node.init, replacement) }),
+            })
+          },
+        }
+      },
+    },
+    'no-effect-to-plain-test': {
+      create(context) {
+        const runners = new Set()
+        for (const statement of context.sourceCode.ast.body) {
+          if (statement.type !== 'ImportDeclaration' || !testRunnerModules.has(statement.source.value)) continue
+          for (const specifier of statement.specifiers) {
+            if (specifier.type === 'ImportSpecifier' && testRunnerNames.has(importedNameOf(specifier))) runners.add(specifier.local.name)
+          }
+        }
+        if (runners.size === 0) return {}
+        const runnerOf = callee => {
+          if (callee?.type === 'Identifier') return runners.has(callee.name) ? callee.name : undefined
+          if (callee?.type !== 'MemberExpression' || callee.object?.type !== 'Identifier' || !runners.has(callee.object.name)) return undefined
+          return plainRunnerModifiers.has(memberName(callee)) ? `${callee.object.name}.${memberName(callee)}` : undefined
+        }
+        const isEffectRun = node => effectNamespaceName(node?.object, effectImports(context)) === 'Effect' && /^run/u.test(memberName(node) ?? '')
+        const isEffectValue = node => {
+          const expression = unwrapExpression(node)
+          if (expression?.type === 'MemberExpression') return effectNamespaceName(expression.object, effectImports(context)) === 'Effect' && !isEffectRun(expression)
+          if (expression?.type !== 'CallExpression' || expression.callee?.type !== 'MemberExpression') return false
+          if (memberName(expression.callee) === 'pipe') return !isEffectRun(expression.arguments.at(-1)) && isEffectValue(expression.callee.object)
+          return effectNamespaceName(expression.callee.object, effectImports(context)) === 'Effect' && !isEffectRun(expression.callee)
+        }
+        return {
+          CallExpression(node) {
+            const runner = runnerOf(node.callee)
+            if (runner === undefined) return
+            const body = node.arguments.find(isFunctionNode)
+            if (body === undefined || body.async || !isEffectValue(returnedExpression(body))) return
+            context.report({
+              node: node.callee,
+              message: `\`${runner}\` awaits a promise, not an Effect, so this test builds its Effect and drops it: the body never runs and the test passes whatever the code does. Use \`it.effect\` (TestClock) or \`it.live\` (real time).`,
             })
           },
         }

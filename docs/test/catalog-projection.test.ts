@@ -222,15 +222,16 @@ describe('catalog projection', () => {
     )
   })
 
-  it('the public shape decodes exactly: a consumer reads it without docs types, and extra keys are refused', () =>
+  it.effect('the public shape decodes exactly: a consumer reads it without docs types, and extra keys are refused', () =>
     Effect.gen(function* () {
       const projection = Projection.of(input())
       const decoded = yield* Schema.decodeUnknownEffect(CatalogProjectionSchema)(projection, { onExcessProperty: 'error' })
       assert.deepStrictEqual(decoded, projection)
       const withExcess = { ...projection, leaked: 'secret' }
-      const failure = yield* Effect.flip(Schema.decodeUnknownEffect(CatalogProjectionSchema)(withExcess))
+      const failure = yield* Effect.flip(Schema.decodeUnknownEffect(CatalogProjectionSchema)(withExcess, { onExcessProperty: 'error' }))
       assert.match(String(failure), /leaked/u)
-    }))
+    }),
+  )
 
   it('lists each media path once with the byte size the generator measured, and names who asked for it', () => {
     const projection: CatalogProjection = Projection.of(input())

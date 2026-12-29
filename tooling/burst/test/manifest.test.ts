@@ -82,7 +82,7 @@ describe('slice manifest', () => {
     expect(() => Schema.decodeUnknownSync(SliceManifest)({ ...manifest([]), version: 2 })).toThrow()
   })
 
-  it('plans the checked-in example manifest without a refusal', () =>
+  it.effect('plans the checked-in example manifest without a refusal', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -90,5 +90,6 @@ describe('slice manifest', () => {
       const example = Schema.decodeUnknownSync(Schema.fromJsonString(SliceManifest))(yield* fs.readFileString(file))
       expect(BurstPlanner.refusalOf(example)).toBeNull()
       expect(BurstPlanner.planOf({ manifest: example, liveChildCap: 2 }).waves.map(wave => wave.length)).toEqual([2])
-    }).pipe(Effect.provide(NodeServices.layer)))
+    }).pipe(Effect.provide(NodeServices.layer)),
+  )
 })

@@ -128,13 +128,14 @@ describe('scene fake kernel', () => {
     }),
   )
 
-  it('a scene has no live connection: reading its status or generations ends empty instead of inventing an event', () =>
+  it.effect('a scene has no live connection: reading its status or generations ends empty instead of inventing an event', () =>
     Effect.gen(function* () {
       const kernel = yield* SceneKernel.make({ scene: 'health-empty', fixtures: [fixture('health.list', { entries: [] })] })
       assert.deepStrictEqual(yield* Stream.runCollect(kernel.client.status), [])
       assert.deepStrictEqual(yield* Stream.runCollect(kernel.client.generations), [])
-      assert.deepStrictEqual(yield* kernel.refusals, [])
-    }))
+      assert.deepStrictEqual(kernel.refusedCalls(), [])
+    }),
+  )
 
   it.effect('answers a stream the scene declares with its fixture once, and leaves it open as a live watch stays', () =>
     Effect.gen(function* () {

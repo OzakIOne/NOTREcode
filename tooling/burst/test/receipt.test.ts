@@ -72,7 +72,7 @@ describe('precheck receipt', () => {
     expect(Precheck.refusalOf({ receipt, finalSha: 'd43ab76c0000' })?.message).toContain('moved during the precheck')
   })
 
-  it('writes one JSON receipt under .notrecode/burst/receipts and reads it back through its Schema', () =>
+  it.effect('writes one JSON receipt under .notrecode/burst/receipts and reads it back through its Schema', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -88,5 +88,6 @@ describe('precheck receipt', () => {
       expect(decoded.slice).toBe('docs-sweep')
       expect(decoded.files).toEqual(['docs/a.md'])
       expect(decoded.checks.map(entry => entry.id)).toEqual(['fmt', 'lint', 'tests'])
-    }).pipe(Effect.provide(NodeServices.layer)))
+    }).pipe(Effect.provide(NodeServices.layer)),
+  )
 })

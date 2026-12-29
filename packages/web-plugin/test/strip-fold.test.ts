@@ -69,7 +69,7 @@ describe('the fold of a strip above the composer', () => {
     assert.isTrue(StripFold.mount('subagents', [at('t1')]))
   })
 
-  it('a band press asks its strip open, tells the mounted strip there, and the person’s later fold wins', () =>
+  it.effect('a band press asks its strip open, tells the mounted strip there, and the person’s later fold wins', () =>
     Effect.gen(function* () {
       const asked = yield* Effect.forkChild(StripFold.asked('subagents').pipe(Stream.take(1), Stream.runCollect))
       yield* Effect.yieldNow
@@ -79,7 +79,8 @@ describe('the fold of a strip above the composer', () => {
       StripFold.press('subagents', [at('t1')], false)
       assert.isFalse(StripFold.mount('subagents', [at('t1')]), 'the person’s later fold wins')
       assert.isFalse(StripFold.mount('subagents', [at('t2')]), 'another thread stays folded')
-    }))
+    }),
+  )
 
   it('keeps the rows left open for the next mount, per tab, until a reload', () => {
     StripFold.keepRows('subagents', [at('t1'), { ...at('t1'), turn: 'turn-1' }], ['child-a'])

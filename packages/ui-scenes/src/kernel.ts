@@ -76,7 +76,7 @@ const logs = new WeakMap<SceneKernel, Queue.Queue<SceneRefusal>>()
 export class SceneKernel {
   /** The fake kernel a component's `KernelClient` layer takes. */
   readonly client: TransportClient
-  /** Every call the scene refused, in call order, for a caller inside an effect. */
+  /** Waits for the first refused call, then takes every call refused so far, in call order: a test that expects none reads `refusedCalls()`. */
   readonly refusals: Effect.Effect<ReadonlyArray<SceneRefusal>>
 
   private constructor(client: TransportClient, log: Queue.Queue<SceneRefusal>) {
