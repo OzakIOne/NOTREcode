@@ -17,7 +17,7 @@ import { Deferred, Effect, Ref, Schedule, Stream } from 'effect'
 import { TestClock } from 'effect/testing'
 import { WorkstreamBoard } from '../src/board.ts'
 import { workstreamBoard } from '../src/contracts.ts'
-import { threadWorkBand, threadWorkBanner, threadWorkEntries, workCard } from '../src/ui-metadata.ts'
+import { threadWorkBanner, threadWorkEntries, workCard } from '../src/ui-metadata.ts'
 import threadWorkBannerIsland, {
   DeclineAsk,
   LoadThreadWork,
@@ -30,7 +30,7 @@ import threadWorkBannerIsland, {
 } from '../src/ui/thread-work-banner.ts'
 
 const part = Locator.attr('data-part', 'thread-work')
-const row = (id: string) => ({ key: `p:${id}`, project: 'p', id, proposed: false })
+const row = (id: string) => ({ key: `p:${id}`, project: 'p', id, proposed: false, decide: false })
 
 const started = (threadId: string) =>
   Effect.gen(function* () {
@@ -115,7 +115,7 @@ describe('the thread work banner’s changes', () => {
 })
 
 describe('the thread work dock item', () => {
-  it.effect('sits in the composer dock after the automations, and the threadWork setting picks the line, the card, both or neither', () =>
+  it.effect('stands in the composer dock after the automations, never folded, and the threadWork setting picks the dock, the card, both or neither', () =>
     Effect.sync(() => {
       assert.deepStrictEqual(threadWorkBanner, {
         _tag: 'SlotItem',
@@ -123,12 +123,12 @@ describe('the thread work dock item', () => {
         slot: 'thread.composer.dock',
         id: 'workstream.thread-work-banner',
         rank: 350,
-        folds: true,
+        folds: false,
         title: 'Workstream',
         source: { _tag: 'Island', module: '@notrecode/workstream/ui/thread-work-banner' },
       })
-      assert.deepStrictEqual(threadWorkEntries('both'), [threadWorkBanner, threadWorkBand, workCard])
-      assert.deepStrictEqual(threadWorkEntries('banner'), [threadWorkBanner, threadWorkBand])
+      assert.deepStrictEqual(threadWorkEntries('both'), [threadWorkBanner, { ...workCard, answeredInPlace: ['{counts.needsYou} waiting'] }])
+      assert.deepStrictEqual(threadWorkEntries('banner'), [threadWorkBanner])
       assert.deepStrictEqual(threadWorkEntries('card'), [workCard])
       assert.deepStrictEqual(threadWorkEntries('none'), [])
       assert.strictEqual(threadWorkBannerIsland.component, ThreadWorkBanner)
@@ -144,7 +144,7 @@ describe('the thread work dock item', () => {
     }),
   )
 
-  it.effect('folded, counts what landed and names the first open row; unfolded, a row opens the Workstreams panel on it', () =>
+  it.effect('with nothing waiting on the person, is one line that counts the stages and opens the Workstreams panel on the thread', () =>
     Effect.gen(function* () {
       const s = yield* started('t1')
       s.resolve(
@@ -157,49 +157,71 @@ describe('the thread work dock item', () => {
           ],
         }),
       )
-      // The line counts each stage in words, and names the first row still open with what its heading cannot say.
-      s.expect(Locator.attr('data-thread-work-action', 'toggle')).toHaveText('Workstream1 in progress · 1 built · 1 landedQuestions without waiting#2 to land')
-      s.expect(Locator.attr('data-thread-work-row', 'p:ak000001')).toBeAbsent()
-      s.click(Locator.attr('data-thread-work-action', 'toggle'))
-      s.expect(Locator.attr('data-thread-work-action', 'toggle')).toHaveAttribute('aria-expanded', 'true')
-      s.expect(Locator.attr('data-part', 'thread-work-next')).toBeAbsent()
-      // In progress starts open; the other stages are folded until a press opens them.
-      s.expect(Locator.attr('data-group', 'in-progress')).toHaveAttribute('aria-expanded', 'true')
-      s.expect(Locator.attr('data-group', 'built')).toHaveAttribute('aria-expanded', 'false')
-      // A heading says the stage, so the row says only what the heading cannot.
-      s.expect(Locator.attr('data-thread-work-row', 'p:ak000003')).toHaveText('Workstream banner')
-      s.expect(Locator.attr('data-thread-work-row', 'p:ak000002')).toBeAbsent()
-      s.click(Locator.attr('data-group', 'built'))
-      s.expect(Locator.attr('data-group', 'built')).toHaveAttribute('aria-expanded', 'true')
-      s.expect(Locator.attr('data-thread-work-row', 'p:ak000002')).toHaveText('Questions without waiting#2 to land')
-      s.click(Locator.attr('data-thread-work-row', 'p:ak000002')).emitted(
-        IslandEvents.OpenPanel({ kind: 'workstream.work', params: { thread: 't1', item: 'p:ak000002' } }),
-      )
+      // Built and landed are both done from here; a stage with no row is left out of the words.
+      s.expect(Locator.attr('data-part', 'thread-work-count')).toHaveText('1 in progress · 2 done')
+      s.expect(Locator.attr('data-thread-work-row', 'p:ak000003')).toBeAbsent()
+      s.click(Locator.attr('data-thread-work-action', 'open')).emitted(IslandEvents.OpenPanel({ kind: 'workstream.work', params: { thread: 't1' } }))
     }),
   )
 
-  it.effect('an ask captured from a relayed owner message, still open, is declined in one press and the rows reload', () =>
+  it.effect('draws what waits on the person first, two rows at most, with its reason and its action, and counts the rest', () =>
     Effect.gen(function* () {
       const s = yield* started('t1')
       s.resolve(
         LoadThreadWork,
         ThreadWorkBannerMessage.Loaded({
           rows: [
-            { ...row('ak000004'), title: 'Wrong split of a sentence', stage: 'queued', stageText: 'Queued', proposed: true },
-            { ...row('ak000005'), title: 'Workstream banner', stage: 'in-progress', stageText: 'In progress' },
+            { ...row('ak000004'), title: 'Skip the plums', stage: 'queued', stageText: 'Queued', proposed: true },
+            { ...row('ak000005'), title: 'Which terminal', stage: 'in-progress', stageText: 'In progress · needs your decision', decide: true },
+            { ...row('ak000006'), title: 'Weigh the plums', stage: 'queued', stageText: 'Queued', proposed: true },
+            { ...row('ak000007'), title: 'Count the pears', stage: 'in-progress', stageText: 'In progress' },
           ],
         }),
       )
-      s.click(Locator.attr('data-thread-work-action', 'toggle'))
-      // The queued ask waits in its own folded stage: unfold it, then decline the wrong capture in its row.
-      s.click(Locator.attr('data-group', 'queued'))
+      // A decision blocks the work, so it stands before a capture to confirm; the third waits behind the line's +1, and a row
+      // that waits on the person is counted there, not in its stage again.
+      s.expect(Locator.attr('data-thread-work-need', 'p:ak000005')).toHaveText('Which terminalneeds your decisionAnswerneeds your decision')
+      s.expect(Locator.attr('data-thread-work-need', 'p:ak000004')).toHaveText('Skip the plumsCaptured from your messageDeclineCaptured from your message')
+      s.expect(Locator.attr('data-thread-work-need', 'p:ak000006')).toBeAbsent()
+      s.expect(Locator.attr('data-thread-work-need', 'p:ak000007')).toBeAbsent()
+      s.expect(Locator.attr('data-part', 'thread-work-count')).toHaveText('+1 need you · 1 in progress')
       s.expect(Locator.attr('data-thread-work-decline', 'p:ak000005')).toBeAbsent()
+      s.click(Locator.attr('data-thread-work-answer', 'p:ak000005')).emitted(
+        IslandEvents.OpenPanel({ kind: 'workstream.work', params: { thread: 't1', item: 'p:ak000005' } }),
+      )
+      s.click(Locator.attr('data-thread-work-row', 'p:ak000004')).emitted(
+        IslandEvents.OpenPanel({ kind: 'workstream.work', params: { thread: 't1', item: 'p:ak000004' } }),
+      )
+    }),
+  )
+
+  it.effect('an ask captured from a relayed owner message, still open, is declined in one press and the next one takes its place', () =>
+    Effect.gen(function* () {
+      const s = yield* started('t1')
+      const kept = { ...row('ak000005'), title: 'Workstream banner', stage: 'in-progress', stageText: 'In progress' }
+      const next = { ...row('ak000006'), title: 'Weigh the plums', stage: 'queued', stageText: 'Queued', proposed: true }
+      s.resolve(
+        LoadThreadWork,
+        ThreadWorkBannerMessage.Loaded({
+          rows: [
+            { ...row('ak000004'), title: 'Wrong split of a sentence', stage: 'queued', stageText: 'Queued', proposed: true },
+            { ...row('ak000003'), title: 'Another capture', stage: 'queued', stageText: 'Queued', proposed: true },
+            next,
+            kept,
+          ],
+        }),
+      )
+      s.expect(Locator.attr('data-thread-work-need', 'p:ak000006')).toBeAbsent()
       s.click(Locator.attr('data-thread-work-decline', 'p:ak000004'))
       s.expectHas(DeclineAsk.make({ threadId: 't1', project: 'p', id: 'ak000004' })).resolve(
         DeclineAsk,
-        ThreadWorkBannerMessage.Loaded({ rows: [{ ...row('ak000005'), title: 'Workstream banner', stage: 'in-progress', stageText: 'In progress' }] }),
+        ThreadWorkBannerMessage.Loaded({
+          rows: [{ ...row('ak000003'), title: 'Another capture', stage: 'queued', stageText: 'Queued', proposed: true }, next, kept],
+        }),
       )
-      s.expect(Locator.attr('data-thread-work-row', 'p:ak000004')).toBeAbsent()
+      s.expect(Locator.attr('data-thread-work-need', 'p:ak000004')).toBeAbsent()
+      s.expect(Locator.attr('data-thread-work-need', 'p:ak000006')).toHaveText('Weigh the plumsCaptured from your messageDeclineCaptured from your message')
+      s.expect(Locator.attr('data-part', 'thread-work-count')).toHaveText('1 in progress')
     }),
   )
 
@@ -216,44 +238,9 @@ describe('the thread work dock item', () => {
         LoadThreadWork,
         ThreadWorkBannerMessage.Loaded({ rows: [{ ...banner, stage: 'landed', stageText: 'Landed' }] }),
       )
-      s.expect(Locator.attr('data-part', 'thread-work-count')).toHaveText('1 landed')
+      s.expect(Locator.attr('data-part', 'thread-work-count')).toHaveText('1 done')
       // Nothing is left to land: only the thread's own changes are followed.
       assert.deepStrictEqual([...s.subscriptions], [changes])
-    }),
-  )
-
-  it.effect('a stage folds on its own, keeps its first twelve rows, and stays folded for its thread only', () =>
-    Effect.gen(function* () {
-      const many = Array.from({ length: 13 }, (_, index) => ({
-        ...row(`ak00010${String(index)}`),
-        title: `Row ${String(index)}`,
-        stage: 'in-progress',
-        stageText: 'In progress',
-      }))
-      const rows = [...many, { ...row('ak000201'), title: 'Built one', stage: 'built', stageText: 'Built · #2 to land' }]
-      const s = yield* started('g1')
-      s.resolve(LoadThreadWork, ThreadWorkBannerMessage.Loaded({ rows }))
-      s.expect(Locator.attr('data-part', 'thread-work-count')).toHaveText('13 in progress · 1 built')
-      s.click(Locator.attr('data-thread-work-action', 'toggle'))
-      // The first twelve rows, then the way past them.
-      s.expect(Locator.attr('data-thread-work-row', 'p:ak0001012')).toBeAbsent()
-      s.expect(Locator.attr('data-thread-work-more', 'in-progress')).toHaveText('Show 1 more')
-      s.click(Locator.attr('data-thread-work-more', 'in-progress'))
-      s.expect(Locator.attr('data-thread-work-row', 'p:ak0001012')).toHaveText('Row 12')
-      // A press unfolds the folded stage, and only that one.
-      s.click(Locator.attr('data-group', 'built'))
-      s.expect(Locator.attr('data-thread-work-row', 'p:ak000201')).toHaveText('Built one#2 to land')
-      // A list mounted again on this thread finds the press; another thread starts from the rule.
-      const again = yield* started('g1')
-      again.resolve(LoadThreadWork, ThreadWorkBannerMessage.Loaded({ rows }))
-      again.click(Locator.attr('data-thread-work-action', 'toggle'))
-      again.expect(Locator.attr('data-group', 'built')).toHaveAttribute('aria-expanded', 'true')
-      again.expect(Locator.attr('data-group', 'in-progress')).toHaveAttribute('aria-expanded', 'true')
-      const other = yield* started('g2')
-      other.resolve(LoadThreadWork, ThreadWorkBannerMessage.Loaded({ rows }))
-      other.click(Locator.attr('data-thread-work-action', 'toggle'))
-      other.expect(Locator.attr('data-group', 'built')).toHaveAttribute('aria-expanded', 'false')
-      other.expect(Locator.attr('data-group', 'in-progress')).toHaveAttribute('aria-expanded', 'true')
     }),
   )
 

@@ -8,22 +8,19 @@ import { changeEvents } from '@notrecode/web-plugin/change-signals'
 import { isNotExposed, KernelClient } from '@notrecode/web-plugin/client'
 import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
-import { groupHeading, groupHeadingToggle } from '@notrecode/web-plugin/group-heading'
-import { stackBanner, stackCard, stackIcons, stackReadable, stackRow, stackText } from '@notrecode/web-plugin/stack-card'
-import { StripFold } from '@notrecode/web-plugin/strip-fold'
+import { stackBanner, stackCard, stackReadable, stackText } from '@notrecode/web-plugin/stack-card'
 import { threadStarts } from '@notrecode/web-plugin/thread-starts'
 import { PageVisibility } from '@notrecode/web-plugin/visibility'
 import { Effect, Schema, Stream } from 'effect'
 import { type BoardRow, workstreamAsksClose, workstreamBoard } from '../contracts.ts'
 
 /**
- * The thread's work in the stack above the composer (owner 2026-12-17, the automations banner's twin): the items and asks
- * this thread works on, from the same `workstream.board` read as the context column's card. Folded it is one line: how
- * many rows stand in each stage, in words (`124 in progress · 104 built · 21 landed`), and the first one still open;
- * a press unfolds the stages, each over its own rows (`group-heading.ts`), In progress open and the others folded as
- * `StripFold` remembers them, and a row opens the Workstreams panel on it. An ask still open beside it carries a
- * Decline: the relay captures each bullet of an owner message, and the owner turns down a wrong capture in one press.
- * A thread with no linked work draws nothing.
+ * The thread's work in the dock above the composer, always in view (owner 2026-12-30, after two council rounds on the
+ * Workstream banner that unfolded three times): no fold and no stage headings. What waits on the person stands first,
+ * at most two rows, each with its reason and its one-press action (an ask captured from a relayed owner message carries
+ * Decline, an ask that needs a decision carries Answer); then one line counts the rest in words
+ * (`+1 need you · 4 in progress · 3 queued · 138 done`) and opens the Workstreams panel on the thread, where every stage
+ * stands. A row's title opens the panel on that row. A thread with no linked work draws nothing.
  *
  * It reads again within 5 s of a tool call or the end of a turn of the thread, and every 30 s while a row is
  * still open: a landing happens outside the thread and announces nothing here.
@@ -38,6 +35,8 @@ const Row = Schema.Struct({
   stageText: Schema.String,
   /** An ask captured from a relayed owner message that nobody confirmed yet: the owner declines a wrong one here. */
   proposed: Schema.Boolean,
+  /** The board says the person owes it a decision (`BoardRow.attention`). */
+  decide: Schema.Boolean,
 })
 
 export const ThreadWorkBannerMessage = UiSchema.TaggedEnum({
@@ -45,9 +44,7 @@ export const ThreadWorkBannerMessage = UiSchema.TaggedEnum({
   Loaded: { rows: Schema.Array(Row) },
   Failed: { message: Schema.String },
   Refresh: {},
-  ToggledOpen: {},
-  ToggledGroup: { stage: Schema.String },
-  ShowedMore: { stage: Schema.String },
+  OpenedAll: {},
   Opened: { key: Schema.String },
   Declined: { project: Schema.String, id: Schema.String },
 })
@@ -55,38 +52,33 @@ const Model = Schema.Struct({
   threadId: Schema.String,
   rows: Schema.Array(Row),
   error: Schema.String,
-  open: Schema.Boolean,
-  /** Each stage's group: open or folded, as the person left it on this thread (In progress starts open). */
-  groups: Schema.Record(Schema.String, Schema.Boolean),
-  /** The groups a person asked for more rows of. */
-  more: Schema.Array(Schema.String),
 })
 
 const finished = new Set(['landed', 'closed'])
+/** What the line counts as done: built waits only on its landing, which the person does not drive from here. */
+const done = new Set(['built', 'landed', 'closed'])
+/** The rows that wait on the person the dock draws; the rest are counted in the line under them. */
+const needsCap = 2
 
-/** The stages in the order the line groups them: what runs first, what is finished last. */
-const stageOrder = ['in-progress', 'queued', 'built', 'landed', 'closed'] as const
-type Stage = (typeof stageOrder)[number]
-const stageWords = { 'in-progress': 'In progress', queued: 'Queued', built: 'Built', landed: 'Landed', closed: 'Closed' } as const satisfies Record<
-  Stage,
-  string
->
-/** A stage's word, and a stage the board names but this line does not know stands as its own name. */
-const wordOf = (stage: string) => {
-  if (!Object.hasOwn(stageWords, stage)) return stage
-  // SAFETY: `Object.hasOwn` above proves the name is one of `stageWords`' keys, so the lookup cannot miss.
-  return stageWords[stage as Stage]
+const needsYou = (row: typeof Row.Type) => row.decide || row.proposed
+
+/** Why a row waits on the person, in the words its stage text adds after the stage (`In progress · needs your decision`). */
+const reasonOf = (row: typeof Row.Type) => {
+  const cut = row.stageText.indexOf(' · ')
+  if (cut !== -1) return row.stageText.slice(cut + 3)
+  return row.proposed ? 'Captured from your message' : ''
 }
-/** The one group that starts open: what runs is what the person looks for. */
-const startsOpen = 'in-progress'
-/** A group draws its first rows, then says how many are left (the Workstreams panel's own cap). */
-const groupCap = 12
 
-const placesOf = (threadId: string) => [{ panel: '', thread: threadId }]
-
-/** Each group's fold when the line mounts: the person's press on this thread, else In progress open and the rest folded. */
-const groupsOf = (threadId: string) =>
-  Object.fromEntries(stageOrder.map(stage => [stage, StripFold.mountGroup('workstream', placesOf(threadId), stage, stage === startsOpen)]))
+/** The line under the rows, in words, without a part that counts nothing; a row that waits on the person counts there only. */
+const summaryOf = (all: ReadonlyArray<typeof Row.Type>, hidden: number) => {
+  const rows = all.filter(row => !needsYou(row))
+  return [
+    hidden > 0 ? `+${String(hidden)} need you` : '',
+    `${String(rows.filter(row => row.stage === 'in-progress').length)} in progress`,
+    `${String(rows.filter(row => row.stage === 'queued').length)} queued`,
+    `${String(rows.filter(row => done.has(row.stage)).length)} done`,
+  ].filter(part => part !== '' && !part.startsWith('0 '))
+}
 
 export class StartThreadWork extends Command.Service<StartThreadWork>()('thread-work-banner/Start', {
   args: {},
@@ -109,6 +101,7 @@ const rowOf = (row: BoardRow): typeof Row.Type => ({
   stage: row.stage,
   stageText: row.stageText,
   proposed: row.kind === 'ask' && row.state === 'open',
+  decide: row.attention !== null,
 })
 
 /** The thread's rows, without the changelog: it is most of the board's answer and the banner draws none of it. */
@@ -179,21 +172,52 @@ export class DeclineAsk extends Command.Service<DeclineAsk>()('thread-work-banne
 }
 
 const styles = {
-  row: css.class({
-    display: 'flex',
+  need: css.class({
+    display: 'grid',
+    gridTemplateColumns: 'auto minmax(0, 1fr) auto',
     alignItems: 'center',
+    columnGap: 1,
+    minHeight: '44px',
+    paddingBlock: 0.5,
     paddingInline: 1.5,
-    // In the thread's open list every row starts on one edge, past the columns of the fold and the mark.
-    '[data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': { paddingInlineStart: '40px' },
+    phone: { minHeight: '48px' },
   }),
+  mark: css.class({ width: '7px', height: '7px', borderRadius: 'full', backgroundColor: 'warning' }),
   open: css.class({
     display: 'flex',
-    flex: 1,
-    alignItems: 'center',
+    alignItems: 'baseline',
     gap: 1,
     minWidth: 0,
-    minHeight: '32px',
     padding: 0,
+    border: 0,
+    backgroundColor: 'transparent',
+    color: 'fg',
+    font: 'inherit',
+    fontSize: 'sm',
+    textAlign: 'start',
+    cursor: 'pointer',
+    _hover: { textDecoration: 'underline' },
+  }),
+  /** Beside the title on a wide page; its own line under the title on a phone, where the title takes the row. */
+  reason: css.class({
+    color: 'fg-muted',
+    fontSize: 'xs',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    phone: { gridColumn: '2 / 4', whiteSpace: 'normal' },
+  }),
+  wideReason: css.class({ phone: { display: 'none' } }),
+  phoneReason: css.class({ display: 'none', phone: { display: 'block' } }),
+  actions: css.class({ display: 'flex', gap: 1 }),
+  answer: css.class({ backgroundColor: 'fg', color: 'bg', borderColor: 'fg', _hover: { backgroundColor: 'fg', color: 'bg' } }),
+  summary: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    gap: 1,
+    width: '100%',
+    minHeight: '40px',
+    paddingInline: 1.5,
     border: 0,
     backgroundColor: 'transparent',
     color: 'fg-muted',
@@ -202,67 +226,43 @@ const styles = {
     textAlign: 'start',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
+    '* + &': { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' },
   }),
-  /** A phone keeps the count's first two parts; the rest would push the line's next title off it. */
-  laterCount: css.class({ phone: { display: 'none' } }),
-  /** A group's way past its cap: one quiet line under its rows. */
-  more: css.class({
-    alignSelf: 'flex-start',
-    minHeight: '28px',
-    marginInlineStart: '12px',
-    paddingInline: 1,
-    border: 0,
-    borderRadius: 'sm',
-    backgroundColor: 'transparent',
-    color: 'fg-subtle',
-    font: 'inherit',
-    fontSize: 'xs',
-    cursor: 'pointer',
-    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    phone: { minHeight: '44px' },
-  }),
+  needsCount: css.class({ color: 'warning', fontWeight: 'semibold' }),
+  chevron: css.class({ marginInlineStart: 'auto', color: 'fg-subtle' }),
 }
 
 const Def = Html.component({ name: 'ThreadWorkBanner', model: Model, message: ThreadWorkBannerMessage, events: IslandEvents })
 
 export const ThreadWorkBannerNoDeps = Def.make({
-  init: $ => $.set({ threadId: '', rows: [], error: '', open: false, groups: {}, more: [] }).run(StartThreadWork.make()),
+  init: $ => $.set({ threadId: '', rows: [], error: '' }).run(StartThreadWork.make()),
   subscriptions: ({ model }) => [
     model.threadId === '' ? false : Subscription.make('changes', model.threadId, threadWorkChanges),
     model.rows.some(row => !finished.has(row.stage)) ? Subscription.make('tick', every30s) : false,
   ],
   update: {
-    Started: ($, { threadId }) =>
-      threadId === '' ? $.evolve({ threadId }) : $.evolve({ threadId, groups: groupsOf(threadId) }).run(LoadThreadWork.make({ threadId })),
+    Started: ($, { threadId }) => (threadId === '' ? $.evolve({ threadId }) : $.evolve({ threadId }).run(LoadThreadWork.make({ threadId }))),
     Loaded: ($, { rows }) => $.evolve({ rows, error: '' }),
     Failed: ($, { message }) => $.evolve({ error: message }),
     Refresh: $ => $.run(LoadThreadWork.make({ threadId: $.model.threadId })),
-    ToggledOpen: $ => $.evolve({ open: !$.model.open }),
-    ToggledGroup: ($, { stage }) => {
-      const open = !($.model.groups[stage] ?? stage === startsOpen)
-      StripFold.pressGroup('workstream', placesOf($.model.threadId), stage, open)
-      return $.evolve({ groups: { ...$.model.groups, [stage]: open } })
-    },
-    ShowedMore: ($, { stage }) => ($.model.more.includes(stage) ? $ : $.evolve({ more: [...$.model.more, stage] })),
+    OpenedAll: $ => $.emit(IslandEvents.OpenPanel({ kind: 'workstream.work', params: { thread: $.model.threadId } })),
     Opened: ($, { key }) => $.emit(IslandEvents.OpenPanel({ kind: 'workstream.work', params: { thread: $.model.threadId, item: key } })),
     Declined: ($, { project, id }) => $.run(DeclineAsk.make({ threadId: $.model.threadId, project, id })),
   },
   view: (h, model) => {
     if (model.rows.length === 0 && model.error === '') return h.div.attr('data-part', 'thread-work').attr('hidden', '')
-    // Only the stages this thread stands in, in the order the board reads them.
-    const stages = stageOrder.filter(stage => model.rows.some(row => row.stage === stage))
-    const next = model.rows.find(row => !finished.has(row.stage))
-    /** What a row still says under its heading: a queue place, a stopped landing, what the person owes it. */
-    const detailOf = (row: typeof Row.Type) => {
-      const prefix = `${wordOf(row.stage)} · `
-      return row.stageText.startsWith(prefix) ? row.stageText.slice(prefix.length) : ''
-    }
-    const inStage = (stage: string) => model.rows.filter(row => row.stage === stage)
-    const workRow = (row: typeof Row.Type) =>
-      h.div
+    // A decision first, then a capture to confirm: what blocks the work before what only tidies it.
+    const needs = [...model.rows.filter(row => row.decide), ...model.rows.filter(row => !row.decide && row.proposed)]
+    const shown = needs.slice(0, needsCap)
+    const summary = summaryOf(model.rows, needs.length - shown.length)
+    const needRow = (row: typeof Row.Type) => {
+      const reason = reasonOf(row)
+      return h.div
         .key(row.key)
-        .class(styles.row)
+        .class(styles.need)
+        .attr('data-thread-work-need', row.key)
         .children(
+          h.span.class(styles.mark).attr('aria-hidden', 'true'),
           h.button
             .attr('type', 'button')
             .class(classes(styles.open, phoneTargets))
@@ -273,89 +273,53 @@ export const ThreadWorkBannerNoDeps = Def.make({
                 .class(classes(stackBanner.title, stackText))
                 .attrs(stackReadable(row.title))
                 .children(...InlineMarkdown(h, row.title)),
-              detailOf(row) !== '' && h.span.class(stackBanner.meta).children(detailOf(row)),
+              reason !== '' && h.span.class(classes(styles.reason, styles.wideReason)).children(reason),
             ),
-          row.proposed &&
-            h.button
-              .attr('type', 'button')
-              .class(classes(stackBanner.action, phoneTargets))
-              .attr('data-thread-work-decline', row.key)
-              .attr('aria-label', `Decline: ${row.title}`)
-              .on('click', ThreadWorkBannerMessage.Declined({ project: row.project, id: row.id }))
-              .children('Decline'),
-        )
-    const group = (stage: string) => {
-      const rows = inStage(stage)
-      const open = model.groups[stage] ?? stage === startsOpen
-      const shown = model.more.includes(stage) || rows.length <= groupCap ? rows : rows.slice(0, groupCap)
-      return h.div
-        .key(stage)
-        .attr('data-part', 'thread-work-group')
-        .attr('data-stage', stage)
-        .children(
-          h.h4.class(groupHeading.head).children(
-            groupHeadingToggle(h, {
-              listId: 'thread-work',
-              group: stage,
-              label: wordOf(stage),
-              count: rows.length,
-              open,
-              onToggle: ThreadWorkBannerMessage.ToggledGroup({ stage }),
-            }),
+          h.span.class(styles.actions).children(
+            row.proposed &&
+              h.button
+                .attr('type', 'button')
+                .class(classes(stackBanner.action, phoneTargets))
+                .attr('data-thread-work-decline', row.key)
+                .attr('aria-label', `Decline: ${row.title}`)
+                .on('click', ThreadWorkBannerMessage.Declined({ project: row.project, id: row.id }))
+                .children('Decline'),
+            row.decide &&
+              h.button
+                .attr('type', 'button')
+                .class(classes(stackBanner.action, styles.answer, phoneTargets))
+                .attr('data-thread-work-answer', row.key)
+                .attr('aria-label', `Answer: ${row.title}`)
+                .on('click', ThreadWorkBannerMessage.Opened({ key: row.key }))
+                .children('Answer'),
           ),
-          open && h.div.attr('data-part', 'thread-work-group-rows').children(...shown.map(workRow)),
-          open &&
-            rows.length > shown.length &&
-            h.button
-              .attr('type', 'button')
-              .attr('data-thread-work-more', stage)
-              .class(classes(styles.more, phoneTargets))
-              .on('click', ThreadWorkBannerMessage.ShowedMore({ stage }))
-              .children(`Show ${String(rows.length - shown.length)} more`),
+          reason !== '' && h.span.class(classes(styles.reason, styles.phoneReason)).attr('data-part', 'thread-work-reason').children(reason),
         )
     }
     return h.div
       .class(classes(stackCard, stackBanner.card))
       .attr('data-part', 'thread-work')
       .attr('aria-label', 'Workstream')
+      .attr('data-dock-room', shown.length > 0 ? '' : undefined)
       .children(
-        h.div
-          .class(classes(stackRow.line, phoneTargets))
-          .attr('data-row-fold', '')
+        ...shown.map(needRow),
+        h.button
+          .attr('type', 'button')
+          .class(classes(styles.summary, phoneTargets))
+          .attr('data-thread-work-action', 'open')
+          .attr('aria-label', `Open Workstreams: ${summary.join(', ')}`)
+          .on('click', ThreadWorkBannerMessage.OpenedAll())
           .children(
-            h.button
-              .attr('type', 'button')
-              .class(stackBanner.fold)
-              .attr('data-thread-work-action', 'toggle')
-              .attr('aria-expanded', model.open ? 'true' : 'false')
-              .on('click', ThreadWorkBannerMessage.ToggledOpen())
-              .children(
+            h.span.attr('data-part', 'thread-work-count').children(
+              ...summary.map((part, index) =>
                 h.span
-                  .class(classes(stackIcons.chevron, stackBanner.chevron))
-                  .attr('data-part', 'work-chevron')
-                  .attr('data-banner-chevron', '')
-                  .attr('aria-hidden', 'true'),
-                h.span.class(stackRow.word).attr('data-banner-title', '').children('Workstream'),
-                // The line's own count, in words: the stage's rows, in the order a board reads them. A phone keeps the
-                // first two parts, which are what runs and what comes next.
-                h.span
-                  .class(stackBanner.count)
-                  .attr('data-part', 'thread-work-count')
-                  .children(
-                    ...stages.map((stage, index) =>
-                      h.span
-                        .key(stage)
-                        .class(index < 2 ? '' : styles.laterCount)
-                        .children(`${index === 0 ? '' : ' · '}${String(inStage(stage).length)} ${wordOf(stage).toLowerCase()}`),
-                    ),
-                  ),
-                !model.open &&
-                  next !== undefined &&
-                  h.span.class(classes(stackBanner.title, stackText)).attr('data-part', 'thread-work-next').children(next.title),
-                !model.open && next !== undefined && detailOf(next) !== '' && h.span.class(stackBanner.meta).children(detailOf(next)),
+                  .key(part.slice(part.indexOf(' ') + 1))
+                  .class(part.startsWith('+') ? styles.needsCount : '')
+                  .children(`${index === 0 ? '' : ' · '}${part}`),
               ),
+            ),
+            h.span.class(styles.chevron).attr('aria-hidden', 'true').children('›'),
           ),
-        model.open && h.div.class(stackBanner.rows).children(...stages.map(group)),
         model.error !== '' && h.p.class(inlineError).attr('role', 'alert').children(model.error),
       )
   },

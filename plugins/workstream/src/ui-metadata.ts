@@ -112,8 +112,9 @@ export const workCard = {
 } satisfies UiContribution
 
 /**
- * The thread's work in the stack above the composer (owner 2026-12-17, the automations line's twin): after the
- * automations (300), before the queue (400). Folded to one line; a thread linked to no work draws nothing.
+ * The thread's work in the dock above the composer, after the automations (300), before the queue (400). It never folds
+ * into the thread's line: what waits on the person stands in view with its action (owner 2026-12-30); a thread linked
+ * to no work draws nothing.
  */
 export const threadWorkBanner = {
   _tag: 'SlotItem',
@@ -121,28 +122,17 @@ export const threadWorkBanner = {
   slot: 'thread.composer.dock',
   id: 'workstream.thread-work-banner',
   rank: 350,
-  folds: true,
+  folds: false,
   title: 'Workstream',
   source: { _tag: 'Island', module: '@notrecode/workstream/ui/thread-work-banner' },
 } satisfies UiContribution
 
-/** What the thread's work says while it is folded into the thread's one line: what waits on the person, else how much there is. */
-export const threadWorkBand = {
-  _tag: 'ThreadBand',
-  plugin: 'workstream',
-  id: 'work',
-  title: 'Workstream',
-  rank: 300,
-  query: { operation: 'workstream.board', input: { threadId: '{threadId}' } },
-  list: 'rows',
-  needs: [{ when: { field: 'counts.needsYou' }, text: ['{counts.needsYou|plural:work item needs|work items need} you'] }],
-  counts: [{ text: ['{count|plural:work item|work items}'] }],
-} satisfies UiContribution
-
-/** Where a thread shows its work, `threadWork` in `WorkstreamOptions`: the folded line, the context column's card, both, or neither. */
+/** Where a thread shows its work, `threadWork` in `WorkstreamOptions`: the dock above the composer, the context column's card, both, or neither. */
 export const threadWorkEntries = (placement: ThreadWorkPlacement): ReadonlyArray<UiDeclaration> => [
-  ...(placement === 'banner' || placement === 'both' ? [threadWorkBanner, threadWorkBand] : []),
-  ...(placement === 'card' || placement === 'both' ? [workCard] : []),
+  ...(placement === 'banner' || placement === 'both' ? [threadWorkBanner] : []),
+  ...(placement === 'card' ? [workCard] : []),
+  // The dock already says what waits on the person: the card folds to a quiet count and stays off the thread's line.
+  ...(placement === 'both' ? [{ ...workCard, answeredInPlace: ['{counts.needsYou} waiting'] } satisfies UiContribution] : []),
 ]
 
 /** An ask's id: eight characters of Crockford base32 (`nvcqa71p`, `ask00003`). */

@@ -23,7 +23,7 @@ export const WorkstreamOptions = Schema.Struct({
   }),
   threadWork: Schema.optionalKey(ThreadWorkPlacement).annotate({
     description:
-      'Where a thread shows the work it moves: `banner` (the folded line above the composer), `card` (the context column), `both` or `none`. Default both.',
+      'Where a thread shows the work it moves: `banner` (the dock above the composer, with what waits on the person), `card` (the context column), `both` or `none`. Default both.',
     default: 'both',
   }),
   /** Why it is on by default: the trial in this plugin's README, "Work put off". */
