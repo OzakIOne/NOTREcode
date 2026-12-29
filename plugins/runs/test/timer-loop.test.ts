@@ -1,13 +1,13 @@
 import { assert, describe, it } from '@effect/vitest'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
-import { Deferred, Effect, Fiber, Logger, Option, Ref, Schema, Stream } from 'effect'
+import { Deferred, Effect, Fiber, Logger, Option, Queue, Ref, Schema, Stream } from 'effect'
 import type { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
 import { activity, awaitTimer, runKind, RunScope } from '../src/authoring.ts'
 import { runsGet, runsStart, runsWatch } from '../src/index.ts'
 import { RunStates } from '../src/contracts.ts'
-import { platform, restart, scratch } from './fixtures.ts'
+import { healthProbe, type HealthReportType, platform, restart, scratch } from './fixtures.ts'
 
 const Empty = Schema.Struct({})
 
@@ -459,4 +459,55 @@ describe('the runs timer loop', () => {
       assert.strictEqual(named(observed.warningsAfterRecovery, 'could not be checked after its wake').length, 1, 'no second warning once the read succeeds')
     }).pipe(Effect.provide(platform), Effect.provide(Logger.layer([logger], { mergeWithExisting: false })))
   })
+
+  it.effect('a refused journal read in a tick is reported once, recovers on the next good tick, and the timer keeps firing', () =>
+    Effect.gen(function* () {
+      const { db } = yield* scratch
+      const { gates } = yield* gateMap
+      const refusing = yield* Ref.make(true)
+      const reports = yield* Queue.unbounded<HealthReportType>()
+      const statements = (client: SqlClient.SqlClient) =>
+        new Proxy(client, {
+          apply: (target, _, [parts, ...values]: [TemplateStringsArray, ...Array<unknown>]) => {
+            const statement = target(parts, ...values)
+            const text = Array.isArray(parts) ? parts.join('?') : ''
+            if (!text.includes('SELECT MIN(due)')) return statement
+
+            return Effect.flatMap(Ref.getAndSet(refusing, false), refuse => (refuse ? Effect.fail(new Error('test: the next-due read is refused')) : statement))
+          },
+        })
+      const timerReport = Effect.gen(function* () {
+        while (true) {
+          const report = yield* Queue.take(reports)
+          if (report.source === 'runs.timer') return report
+        }
+      })
+      const observed = yield* restart({
+        db,
+        runs: { timerPollInterval: '1 minute' },
+        statements,
+        plugins: [timerLoopPlugin(gates), healthProbe(reports, [])],
+        use: session =>
+          Effect.gen(function* () {
+            const failed = yield* within(timerReport)
+            const parked = yield* session.kernel.invoke(runsStart, { kind: 'fixture.timer', input: { minutes: 1 }, runId: 'after-refusal' })
+            assert.strictEqual(parked.state, 'waiting')
+            yield* TestClock.adjust('1 minute')
+            const recovered = yield* within(timerReport)
+            const done = yield* within(settled(session.kernel, 'after-refusal'))
+            yield* TestClock.adjust('1 minute')
+            const later = (yield* Queue.clear(reports)).filter(report => report.source === 'runs.timer')
+
+            return { failed, recovered, done, later }
+          }),
+      })
+      assert.isTrue(Option.isSome(observed.failed), 'the refused read is reported to health')
+      assert.strictEqual(Option.getOrThrow(observed.failed).status, 'failed')
+      assert.isTrue(Option.isSome(observed.recovered), 'the next good tick reports the recovery')
+      assert.strictEqual(Option.getOrThrow(observed.recovered).status, 'recovered')
+      assert.isTrue(Option.isSome(observed.done), 'the timer still wakes a run after the refused read')
+      assert.strictEqual(Option.getOrThrow(observed.done).state, 'completed')
+      assert.deepStrictEqual(observed.later, [], 'the timer reports nothing more once it is healthy')
+    }).pipe(Effect.provide(platform)),
+  )
 })

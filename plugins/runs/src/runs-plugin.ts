@@ -3598,8 +3598,7 @@ const makeEngine = (options: {
     // The first tick does not sweep lapsed runs: everything a previous process left is boot recovery's (`runs.recover`),
     // and sweeping it here raced that pass for its lock, leaving the boot report saying nothing was stranded.
     let waited = false
-    while (true) {
-      yield* recoverTerminalDrifts
+    const tick = Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
       const waitsOn = () => [...[...stuckWaits].flatMap(([runId, until]) => (until > now ? [runId] : [])), ...waking.values()]
       const among = guest !== undefined && (yield* servers).length > 0 ? [...options.drivers.created] : undefined
@@ -3654,11 +3653,36 @@ const makeEngine = (options: {
           { concurrency: 8, discard: true },
         )
       }
-      if (due.length === 100 || expired.length === 100) continue
+      if (due.length === 100 || expired.length === 100) return Option.none<number>()
       // Firing settles waits, so the earliest open deadline moved: re-read it (or keep the fresh one) and sleep until it.
       const after = overdue ? yield* journal.nextDue({ except: waitsOn(), holds: heldRunsToCheck(among), among }) : next
-      const delay = Option.match(after, { onNone: () => ceiling, onSome: at => Math.max(0, Math.min(ceiling, at - now)) })
-      yield* Effect.raceFirst(PubSub.take(subscription), Effect.sleep(Duration.millis(delay)))
+
+      return Option.some(Option.match(after, { onNone: () => ceiling, onSome: at => Math.max(0, Math.min(ceiling, at - now)) }))
+    })
+    // A tick that fails (a refused or locked journal read) is reported once and tried again after the poll interval:
+    // ending the loop would leave every timer, deadline and stall sweep of this process dead until a restart.
+    let tickFailing = false
+    const tickProblem = 'the runs timer could not read the journal, so due timers, deadlines and stall checks wait'
+    const tickHint = 'It tries again at every poll interval on its own; if it keeps failing, check the runs database with `notre doctor`.'
+    while (true) {
+      yield* recoverTerminalDrifts
+      const delay = yield* tick.pipe(
+        Effect.tap(() => {
+          if (!tickFailing) return Effect.void
+          tickFailing = false
+          return Housekeeping.reportHealth({ source: 'runs.timer', problem: tickProblem, hint: tickHint, status: 'recovered' })
+        }),
+        Effect.catchCause(cause => {
+          if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt
+          const report = tickFailing
+            ? Effect.void
+            : Housekeeping.reportHealth({ source: 'runs.timer', problem: tickProblem, hint: tickHint, status: 'failed', error: Cause.pretty(cause) })
+          tickFailing = true
+          return Effect.as(report, Option.some(ceiling))
+        }),
+      )
+      if (Option.isNone(delay)) continue
+      yield* Effect.raceFirst(PubSub.take(subscription), Effect.sleep(Duration.millis(delay.value)))
       waited = true
     }
   }).pipe(Effect.scoped, withInvocation({ participant: timerParticipant, scope: {}, correlationId: 'runs:timer' }))

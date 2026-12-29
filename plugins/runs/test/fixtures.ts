@@ -5,7 +5,7 @@ import { invoke, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
-import { Clock, Context, Effect, FileSystem, Layer, Path, Ref, Schema } from 'effect'
+import { Clock, Context, Effect, FileSystem, Layer, Path, Queue, Ref, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { activity, awaitApproval, runKind } from '../src/authoring.ts'
 import { type ApprovalDecision, runsPlugin } from '../src/index.ts'
@@ -223,3 +223,43 @@ export const clockAhead = (millis: number) =>
     monotonicTimeNanos: base.monotonicTimeNanos,
     sleep: duration => base.sleep(duration),
   }))
+
+const HealthReport = Schema.Struct({ source: Schema.String, problem: Schema.String, hint: Schema.String, status: Schema.String })
+export type HealthReportType = typeof HealthReport.Type
+const HealthEntry = Schema.Struct({ source: Schema.String, problem: Schema.String, state: Schema.String })
+export type HealthEntryType = typeof HealthEntry.Type
+
+/** The `health.report` contract by id, as the observability plugin defines it; the runs plugin calls it without depending on it. */
+export const healthReport = defineOperation({
+  id: 'health.report',
+  kind: 'mutation',
+  description: 'Records a background failure.',
+  input: HealthReport,
+  output: Schema.Struct({}),
+})
+
+const healthList = defineOperation({
+  id: 'health.list',
+  kind: 'query',
+  description: 'Lists background failures.',
+  input: Schema.Struct({
+    source: Schema.optionalKey(Schema.String),
+    includeRecovered: Schema.optionalKey(Schema.Boolean),
+    limit: Schema.optionalKey(Schema.Number),
+  }),
+  output: Schema.Struct({ entries: Schema.Array(HealthEntry) }),
+})
+
+export const healthProbe = (reports: Queue.Queue<HealthReportType>, existing: ReadonlyArray<HealthEntryType>) =>
+  definePlugin({
+    id: 'health-probe',
+    version: '1.0.0',
+    operations: [healthReport, healthList],
+    setup: Effect.succeed([
+      contribute(healthReport).impl({ name: 'queue', run: input => Effect.as(Queue.offer(reports, input), {}) }),
+      contribute(healthList).impl({
+        name: 'list',
+        run: filter => Effect.succeed({ entries: existing.filter(entry => filter.source === undefined || entry.source === filter.source) }),
+      }),
+    ]),
+  })
