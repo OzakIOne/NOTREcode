@@ -1964,8 +1964,8 @@ const styles = {
     // A row waiting on a person (`data-dock-approval`: a subagent or a step parked on an approval, or the usage-limit card
     // with `data-limit-card`) gets twice the room, so its question, its card and their answers stay readable without
     // scrolling the stack; so does a row a person unfolded, whose body and the rows under it would otherwise scroll out of
-    // a fifth of the window.
-    '&:has([data-dock-approval], [data-limit-card], [aria-expanded="true"])': { maxHeight: '40dvh' },
+    // a fifth of the window. A row with what waits on the person (`data-dock-room`) asks for the same room.
+    '&:has([data-dock-approval], [data-limit-card], [data-dock-room], [aria-expanded="true"])': { maxHeight: '40dvh' },
     // A form's answers stay at the foot of this box: what takes the focus scrolls clear of them. A field scrolls to its
     // caret, not to its edge, so this is the answers' 62 px and the field's own room under the line.
     '&:has([data-dock-approval])': { scrollPaddingBottom: '80px' },
