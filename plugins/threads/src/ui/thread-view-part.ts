@@ -7236,10 +7236,18 @@ const timelineView = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadVie
         },
         onEmit: event => (event._tag === 'ToldLine' ? line?.onTold(event.told) : inputs.wrap(fromTimeline(event))),
       }),
-      ...galleryView(h, model, inputs),
-      ...imageMenuView(h, model, inputs),
+      ...(model.threadId === '' ? [] : imageOverlays(h, model, inputs)),
     )
 }
+
+/**
+ * The open image and its menu, over the page. A thread draws them with its timeline, which a commenter reads without a
+ * composer; a thread not made yet has no timeline, so its composer draws them: a pasted image opens before the first send.
+ */
+const imageOverlays = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadViewInputs<M>) => [
+  ...galleryView(h, model, inputs),
+  ...imageMenuView(h, model, inputs),
+]
 
 /** A participant as the page names them: the profile's name, else the id. */
 const personOf = (model: ThreadViewModel, participant: string) => (participant === '' ? 'Someone' : (model.names[participant]?.name ?? participant))
@@ -7354,7 +7362,10 @@ const composerView = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadVie
     .key(`composer:${inputs.panel}`)
     .attr('data-composer-island', '')
     .class(composerHost)
-    .children(Composer(h, { key: `composer:${inputs.panel}`, props: { panel: inputs.panel }, onEmit: event => inputs.wrap(fromComposer(event)) }))
+    .children(
+      Composer(h, { key: `composer:${inputs.panel}`, props: { panel: inputs.panel }, onEmit: event => inputs.wrap(fromComposer(event)) }),
+      ...(model.threadId === '' ? imageOverlays(h, model, inputs) : []),
+    )
 }
 
 /** The card's files, the core item of its attachment row (`thread.composer.attachments`): they read the composer's facts. */

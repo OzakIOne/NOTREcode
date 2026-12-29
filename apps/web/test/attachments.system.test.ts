@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 import type { Page } from '@playwright/test'
-import { count, fill, openSession, platform, press, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
+import { count, fill, openSession, platform, press, pressKey, seeAttached, seeGone, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 const viewports: ReadonlyArray<Viewport> = [
   { name: 'desktop', width: 1280, height: 800 },
@@ -73,6 +73,11 @@ describe('web: attachments', () => {
             yield* fill(page, '#message-draft', 'What does this chart show?')
             yield* pasteChart(page)
             yield* seeAttached(page, '#attachment-tray [data-part="pending-file"] img')
+            // 2026-12-29: before the first send the thread has no timeline, which drew the gallery: the tile opened nothing.
+            yield* Effect.promise(() => page.locator('#attachment-tray [aria-label^="Open Image"]').first().click())
+            yield* seeVisible(page, '#image-gallery [data-gallery-image]')
+            yield* pressKey(page, 'Escape')
+            yield* seeGone(page, '#image-gallery [data-gallery-image]')
             const chooser = page.waitForEvent('filechooser')
             // DSH's `+` opens the composer's commands: File opens the picker.
             yield* Effect.promise(() => page.locator('#attach').click())
