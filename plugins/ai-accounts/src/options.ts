@@ -164,6 +164,15 @@ export const AiAccountsOptions = Schema.Struct({
     default: false,
   }),
   /**
+   * The accounts left out of the usage popover, by id. Hiding one there changes only that list: the account stays on,
+   * keeps its place in routing and its chip in the status bar. The popover says how many are hidden and shows them again.
+   */
+  usageHidden: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
+    description:
+      'The accounts left out of the usage popover, by id. Hiding one there changes only that list: the account stays on, keeps its place in routing and its chip in the status bar. The popover says how many are hidden and shows them again.',
+    default: [],
+  }),
+  /**
    * How many points before a full plan window an account stops, when its provider would bill extra usage and the account
    * does not allow it: a full window no longer refuses a turn there, it bills it. Default 2.
    */

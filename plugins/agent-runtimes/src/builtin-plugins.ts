@@ -82,6 +82,7 @@ const entryPlugins = (config: AgentRuntimesConfig) => {
     claudePruneTools: config.claudePruneTools,
     claudeNonessentialTraffic: config.claudeNonessentialTraffic,
     claudePassUnmatchedGlobs: config.claudePassUnmatchedGlobs,
+    claudeAiSkillsByName: config.claudeAiSkillsByName,
     ...compactWindow,
     ...(config.claudeCompactWindowTrial === undefined ? {} : { claudeCompactWindowTrial: config.claudeCompactWindowTrial }),
     ...(config.claudeOutputCap === undefined ? {} : { claudeOutputCap: config.claudeOutputCap }),

@@ -114,6 +114,12 @@ export const defaultOperationRights = {
   'sharedPanels.watch': 'read',
   'sharedPanels.kinds': 'read',
   'thread.pullRequest.list': 'read',
+  'prCockpit.threads.pullRequests': 'read',
+  'deviceCockpit.accessibility.read': 'read',
+  'deviceCockpit.detail.read': 'read',
+  'deviceCockpit.eventLog.watch': 'read',
+  'deviceCockpit.foreground.watch': 'read',
+  'deviceCockpit.screenshot': 'read',
   'turns.summary': 'read',
   'ui.contextCards': 'read',
   'ui.threadBands': 'read',
@@ -211,6 +217,14 @@ export const defaultOperationRights = {
   'workspaces.stack': 'steer',
   'workspaces.stackDrop': 'steer',
   'workspaces.startThread': 'steer',
+  'prCockpit.pullRequests.startThread': 'steer',
+  'prCockpit.threads.linkPullRequest': 'steer',
+  'prCockpit.threads.unlinkPullRequest': 'steer',
+  'deviceCockpit.action.run': 'steer',
+  'deviceCockpit.close': 'steer',
+  // Its viewer may also tap and type on the device, so seeing the live picture needs what acting needs.
+  'deviceCockpit.live.ticket': 'steer',
+  'deviceCockpit.open': 'steer',
   'workspaces.integrate': 'approve',
   'workspaces.landReady': 'approve',
   'workspaces.landAll': 'approve',
@@ -344,6 +358,9 @@ export const defaultOperationRights = {
   'agent.queue.pause': 'steer',
   'agent.queue.resume': 'steer',
   'threads.create': 'queue',
+  // Health also checks health.list for both thread actions and threads.get for each link.
+  // health.threads has no separate role requirement, just like health.list.
+  'health.startThread': 'queue',
   'threads.createTemporary': 'queue',
   'agent.run': 'steer',
   // Its own start asks for `steer` again: someone who may only post still leaves the message, as two calls did.

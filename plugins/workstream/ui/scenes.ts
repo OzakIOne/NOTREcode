@@ -108,8 +108,8 @@ const rows: ReadonlyArray<BoardRow> = [
 
 const populated: BoardView = {
   projects: [
-    { root: '/dev/notrecode', name: 'NOTREcode', repository: 'acme/NOTREcode', error: null },
-    { root: '/dev/site', name: 'site', repository: null, error: null },
+    { root: '/dev/notrecode', name: 'NOTREcode', repository: 'acme/NOTREcode', error: null, commits: 'current' },
+    { root: '/dev/site', name: 'site', repository: null, error: null, commits: 'current' },
   ],
   threads: [],
   rows,
@@ -145,7 +145,7 @@ const populated: BoardView = {
 }
 
 const empty: BoardView = {
-  projects: [{ root: '/dev/notrecode', name: 'NOTREcode', repository: 'acme/NOTREcode', error: null }],
+  projects: [{ root: '/dev/notrecode', name: 'NOTREcode', repository: 'acme/NOTREcode', error: null, commits: 'current' }],
   threads: [],
   rows: [],
   groups: [],

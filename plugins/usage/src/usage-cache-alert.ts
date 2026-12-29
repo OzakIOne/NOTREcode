@@ -18,7 +18,7 @@ const titleLimit = 60
 const detailLimit = 500
 
 /** The Usage page the owner reads the cache on: where a fall is looked at. */
-const hint = 'Open Usage and look at "Cache hit ratio" and "Cache misses". Change usage.cacheAlert to move or stop this warning.'
+const hint = 'Open Usage and look at "Cache hit ratio" and "Cache misses". Change "Cache alert" in Settings, under Usage, to move or stop this warning.'
 
 const cacheAlertProblem = (model: string) => `The cache hit of ${model} fell`
 

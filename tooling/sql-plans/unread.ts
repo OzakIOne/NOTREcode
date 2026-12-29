@@ -22,6 +22,14 @@ const usageSteps = ['usage_entries', 'usage_hours'].flatMap(table =>
   ['at >= ? AND at < ?', 'thread = ? AND at >= ? AND at < ?'].map(where => ({ table, where })),
 )
 const usageStep = 'It reads a step of the calls or of their kept hours, and the summed columns come from a list.'
+// The cache report ranks threads after combining the raw and hourly parts. Keep the two columns used in the ordering.
+const cacheParts = usageSteps.map(
+  ({ table, where }) =>
+    `SELECT at - at % 86400000 AS day, provider, CASE WHEN substr(model, 1, length(provider) + 1) = provider || '/' THEN substr(model, length(provider) + 2) ELSE model END AS model,
+      CASE WHEN at >= ? THEN thread END AS thread, SUM(input_tokens) AS inputTokens, SUM(cached_tokens) AS cachedTokens
+      FROM ${table} WHERE (${where}) GROUP BY 1, 2, 3, 4`,
+)
+const cacheTotals = 'SUM(inputTokens) AS inputTokens, SUM(cachedTokens) AS cachedTokens'
 /** What `threads.search` narrows the threads by: nothing but the archive, one project, the people who started them. */
 const searched = [
   'threads.archived_at IS NULL',
@@ -235,12 +243,23 @@ export const unread: ReadonlyArray<Unread> = [
   },
   {
     file: 'plugins/usage/src/usage-store-sql.ts',
-    begins: 'SELECT at - at % 86400000 AS "day", provider',
+    begins: 'SELECT at - at % 86400000 AS day, provider',
     why: usageStep,
-    sent: usageSteps.map(
-      ({ table, where }) =>
-        `SELECT at - at % 86400000 AS "day", provider, CASE WHEN substr(model, 1, length(provider) + 1) = provider || '/' THEN substr(model, length(provider) + 2) ELSE model END AS "model", thread, SUM(1) FROM ${table} WHERE (${where}) GROUP BY 1, 2, 3, 4`,
-    ),
+    sent: cacheParts,
+  },
+  {
+    file: 'plugins/usage/src/usage-store-sql.ts',
+    begins: 'WITH parts AS (?), totals AS',
+    why: 'The date range selects the raw and hourly parts. Rank their combined totals before limiting the named threads.',
+    sent: [false, true].map(perThread => {
+      const parts = cacheParts.filter((_, index) => (usageSteps[index]?.where.startsWith('thread') ?? false) === perThread)
+      return `WITH parts AS (${parts.join(' UNION ALL ')}),
+        totals AS (SELECT day, provider, model, thread, ${cacheTotals} FROM parts GROUP BY 1, 2, 3, 4),
+        ranked AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY day, provider, model
+          ORDER BY thread IS NULL, inputTokens - cachedTokens DESC, thread) AS place FROM totals)
+        SELECT day, provider, model, CASE WHEN place <= ? THEN thread END AS thread, ${cacheTotals}
+        FROM ranked GROUP BY 1, 2, 3, 4`
+    }),
   },
   {
     file: 'plugins/usage/src/usage-refill.ts',

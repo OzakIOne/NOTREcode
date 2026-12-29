@@ -19,6 +19,7 @@ import { codexConfigArgs } from './codex-config.ts'
 import { ensureCodexHookTrust } from './codex-hook-trust.ts'
 import { claudeReadingSettings } from './only-reads-hooks.ts'
 import { claudeToolListNames, claudeToolListSettings } from './tool-list.ts'
+import { claudeAiSkillNames } from './skill-names.ts'
 import { copilotProtocol } from './protocol-copilot.ts'
 import { opencodeProtocol } from './protocol-opencode.ts'
 import { piProtocol } from './protocol-pi.ts'
@@ -615,9 +616,19 @@ const claudeOutputCapSettings = (output: { readonly cap: number; readonly folder
 
 type ClaudeHookGroup = { readonly matcher?: string; readonly hooks: ReadonlyArray<unknown> }
 
+/**
+ * The claude.ai skills listed by name (`agent-runtimes.claudeAiSkillsByName`): one `skillOverrides` entry each, `name-only`.
+ * Off in an isolated turn, whose `--safe-mode` leaves its skills out already.
+ */
+const claudeAiSkillSettings = () => ({
+  hooks: {},
+  skillOverrides: Object.fromEntries(claudeAiSkillNames.map(name => [name, 'name-only'] as const)),
+})
+
 interface ClaudeHookSettings {
   readonly disableAllHooks?: boolean
   readonly env?: Readonly<Record<string, string>>
+  readonly skillOverrides?: Readonly<Record<string, string>>
   readonly hooks: {
     readonly PreToolUse?: ReadonlyArray<ClaudeHookGroup>
     readonly PostToolUse?: ReadonlyArray<ClaudeHookGroup>
@@ -639,11 +650,13 @@ const mergeClaudeSettings = (...parts: ReadonlyArray<ClaudeHookSettings | undefi
     if (groups.length > 0) hooks[event] = groups
   }
   const env = Object.assign({}, ...kept.map(part => part.env ?? {}))
+  const skillOverrides = Object.assign({}, ...kept.map(part => part.skillOverrides ?? {}))
 
   return {
     ...(kept.some(part => part.disableAllHooks === false) ? { disableAllHooks: false } : {}),
     hooks,
     ...(Object.keys(env).length === 0 ? {} : { env }),
+    ...(Object.keys(skillOverrides).length === 0 ? {} : { skillOverrides }),
   }
 }
 
@@ -659,7 +672,8 @@ const claudeSettingsArgs = (input: ExternalProtocolArgs) => {
     input.outputCap === undefined || input.isolation != null || gateway?.outputCapProgram === undefined
       ? undefined
       : claudeOutputCapSettings({ ...input.outputCap, program: gateway.outputCapProgram })
-  const settings = mergeClaudeSettings(hold, list, guard, summary, output)
+  const skills = input.skillNamesOnly === true && input.isolation == null ? claudeAiSkillSettings() : undefined
+  const settings = mergeClaudeSettings(hold, list, guard, summary, output, skills)
 
   return settings === undefined ? [] : ['--settings', JSON.stringify(settings)]
 }

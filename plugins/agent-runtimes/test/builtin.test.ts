@@ -26,6 +26,7 @@ describe('the agent-runtimes entry', () => {
         claudePruneTools: true,
         claudeNonessentialTraffic: false,
         claudePassUnmatchedGlobs: true,
+        claudeAiSkillsByName: true,
         waitForSignIn: false,
         quotaResume: true,
         handoverRetry: 'manual',
@@ -47,6 +48,7 @@ describe('the agent-runtimes entry', () => {
         claudePruneTools: true,
         claudeNonessentialTraffic: false,
         claudePassUnmatchedGlobs: true,
+        claudeAiSkillsByName: true,
         waitForSignIn: false,
         quotaResume: true,
         handoverRetry: 'manual',
@@ -68,6 +70,7 @@ describe('the agent-runtimes entry', () => {
         claudePruneTools: true,
         claudeNonessentialTraffic: false,
         claudePassUnmatchedGlobs: true,
+        claudeAiSkillsByName: true,
         waitForSignIn: false,
         quotaResume: true,
         handoverRetry: 'manual',
@@ -89,6 +92,7 @@ describe('the agent-runtimes entry', () => {
         claudePruneTools: true,
         claudeNonessentialTraffic: false,
         claudePassUnmatchedGlobs: true,
+        claudeAiSkillsByName: true,
         waitForSignIn: false,
         quotaResume: true,
         handoverRetry: 'manual',
@@ -110,6 +114,7 @@ describe('the agent-runtimes entry', () => {
         claudePruneTools: false,
         claudeNonessentialTraffic: true,
         claudePassUnmatchedGlobs: true,
+        claudeAiSkillsByName: true,
         waitForSignIn: false,
         quotaResume: true,
         handoverRetry: 'manual',
@@ -131,8 +136,15 @@ describe('the agent-runtimes entry', () => {
     assert.throws(() => decode({ claudeCompactWindow: 50_000 }), undefined, undefined, 'Claude Code ignores a window under 100k')
   })
 
-  it('lets a thread set its own summary words and output cap, as it sets quotaResume', () => {
-    assert.deepStrictEqual(agentRuntimesBuiltin.threadSettings, ['quotaResume', 'claudeSummaryWords', 'claudeOutputCap'])
+  it('lets a thread set its own summary words, output cap and claude.ai skills by name, as it sets quotaResume', () => {
+    assert.deepStrictEqual(agentRuntimesBuiltin.threadSettings, ['quotaResume', 'claudeSummaryWords', 'claudeOutputCap', 'claudeAiSkillsByName'])
+  })
+
+  it('lists the claude.ai skills by name on by default, and off when the setting says so', () => {
+    const decode = Schema.decodeUnknownSync(AgentRuntimesConfig)
+    assert.isTrue(decode({}).claudeAiSkillsByName, 'on by default')
+    assert.isFalse(decode({ claudeAiSkillsByName: false }).claudeAiSkillsByName, 'off: the skills are listed as before')
+    assert.throws(() => decode({ claudeAiSkillsByName: 'yes' }), undefined, undefined, 'a yes or no, not a text')
   })
 
   it('compares compaction windows only when a trial names a model and windows Claude Code accepts', () => {

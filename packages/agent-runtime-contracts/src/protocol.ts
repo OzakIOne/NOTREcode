@@ -39,6 +39,8 @@ export const McpGatewayServer = Schema.Struct({
    * claim) when the CLI connects. A CLI that only speaks stdio keeps `command`.
    */
   http: Schema.optionalKey(Schema.Struct({ url: Schema.String, headersHelper: Schema.String })),
+  /** Operation ids the server lists alone (a code-mode gateway lists `codemode.run`); absent lists the normal surface. */
+  only: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 export type McpGatewayServer = typeof McpGatewayServer.Type
 
@@ -150,6 +152,11 @@ export interface ExternalProtocolArgs {
    * hook ignores it.
    */
   readonly summaryWords?: number
+  /**
+   * Claude Code only: the claude.ai skills are listed by name for this turn (`agent-runtimes.claudeAiSkillsByName`), decided
+   * per session (`skillNamesOnlyFor`): a session that already exists keeps the value it was opened with. Absent is off.
+   */
+  readonly skillNamesOnly?: boolean
   /**
    * Claude Code only: the output cap of this turn (`agent-runtimes.claudeOutputCap`, drawn or set per thread). `folder` holds
    * the full texts of the results it cut and is read by the CLI as one of its directories; the CLI that cuts a result is the

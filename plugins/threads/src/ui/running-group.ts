@@ -12,6 +12,7 @@ interface Held {
   readonly host: string
   readonly state: string
   readonly inLine: boolean
+  readonly pinned: boolean
 }
 
 interface HeadingInput {
@@ -49,11 +50,13 @@ export class RunningGroup {
     // Time alone moves a waiting row out of Running, and no new count comes for that: its rows say how many are left.
     const listed = working + inLine + workingElsewhere === 0 ? input.rows : input.listed
     if (listed === 0) return { count: 0, words: '', waits: true }
+    const pinned = atWork.filter(thread => thread.host === '' && thread.pinned).length
     const words = [
-      ...(working === 0 ? [] : [String(working)]),
+      ...(working === 0 ? [] : [String(working - pinned)]),
+      ...(pinned === 0 ? [] : [`${pinned} pinned`]),
       ...(inLine === 0 ? [] : [`${inLine} in line`]),
       ...[...elsewhere].flatMap(([name, count]) => (count === 0 ? [] : [`${count} on ${name}`])),
     ].join(' · ')
-    return { count: working || workingElsewhere || listed, words: words === '' ? `${listed} waiting` : words, waits: working + workingElsewhere === 0 }
+    return { count: working - pinned || workingElsewhere || listed, words: words === '' ? `${listed} waiting` : words, waits: working + workingElsewhere === 0 }
   }
 }

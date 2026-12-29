@@ -60,6 +60,8 @@ const argvCase = (
   questionsLoaded = true,
   /** The runtime's options for the Claude policy: the turn and the ping both resolve the protocol with them. */
   policy: Parameters<typeof ClaudeCliPolicy.apply>[1] = {},
+  /** Code mode: the turn runs Opus 5.6, which gets the one-tool list, and the facts must carry that list. */
+  code = false,
 ) =>
   live(
     name,
@@ -92,7 +94,12 @@ const argvCase = (
             const kernel = yield* Kernel
             const threadId = yield* threadWith('say hello')
             yield* setup(threadId, dirs.home)
-            const started = yield* kernel.invoke(agentRun, { threadId, agent: 'claude-code', wait: true })
+            const started = yield* kernel.invoke(agentRun, {
+              threadId,
+              agent: 'claude-code',
+              wait: true,
+              ...(code ? { model: 'claude-code/claude-opus-5-6' } : {}),
+            })
             const record = yield* kernel.invoke(runsRecord, { runId: started.runId })
             const entries = record.entries.map(entry => `${entry.name}: ${JSON.stringify(entry.data).slice(0, 400)}`)
             const said = (yield* messagesOf(threadId)).flatMap(message => message.parts).map(part => JSON.stringify(part).slice(0, 400))
@@ -144,6 +151,11 @@ const argvCase = (
               argument => argument !== '--no-session-persistence' && !(!turnResumes && (argument === '--resume' || argument === facts.sessionId)),
             )
             const turnArgs = argsOf(turn).filter(argument => argument !== facts.sessionId)
+            if (code) {
+              // The case cannot pass for another reason: the turn really ran the one-tool list, and its facts say so.
+              assert.strictEqual(facts.codeMode, true, 'the facts carry the code-mode list')
+              assert.include(turnArgs.join(' '), 'codemode.run', 'the turn lists the one code tool')
+            }
             assert.deepStrictEqual(pingArgs, turnArgs, 'the ping runs the arguments the turn ran, bar the two allowed flags')
             // The default policy always disallows the subagent tools: a turn that lists them is not the case this names.
             const disallowedOf = (args: ReadonlyArray<string>) => args[args.indexOf('--disallowedTools') + 1] ?? ''
@@ -207,6 +219,17 @@ describe('the keep-warm ping argv', () => {
     {
       claudeBuiltinSubagents: true,
     },
+  )
+
+  // Code mode on Opus 5.6: the turn lists the one code tool, and the ping must list it too, or its prompt misses the cache.
+  argvCase(
+    'a code-mode turn of Opus 5.6: the ping runs the one-tool list the turn ran, bar the two allowed flags',
+    () => Effect.void,
+    undefined,
+    false,
+    true,
+    {},
+    true,
   )
 })
 

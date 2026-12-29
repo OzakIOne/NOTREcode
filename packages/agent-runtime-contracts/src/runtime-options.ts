@@ -107,6 +107,11 @@ export const ExternalRuntimeOptions = Schema.Struct({
    */
   claudePassUnmatchedGlobs: Schema.optionalKey(Schema.Boolean),
   /**
+   * Claude Code only: the claude.ai skills (`anthropic-skills:*`) are listed to it by name, without their descriptions, so every
+   * prompt is shorter; naming a skill still loads it. On by default; a thread may set its own (`agent-runtimes.claudeAiSkillsByName`). Default true.
+   */
+  claudeAiSkillsByName: Schema.optionalKey(Schema.Boolean),
+  /**
    * Claude Code only: the window the CLI auto-compacts against (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, at least 100k), or
    * `auto` for the CLI's own (400k on Opus). Default 200k.
    */

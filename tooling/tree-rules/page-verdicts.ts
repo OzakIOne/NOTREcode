@@ -57,6 +57,12 @@ const branchPlaces = new Map(
     'plugins/threads/src/portable.ts': 1,
     // The icon names `git` and `branch` a NOTREui card may write.
     'plugins/notreui/src/ui/components/content-rich.ts': 2,
+    // The Start thread button names the pull request's branch in its tip.
+    'plugins/pr-cockpit/src/ui/pull-request-detail/pull-request-detail-view.ts': 1,
+    // The timeline's branch events: force push, base ref change, head ref deleted or restored.
+    'plugins/pr-cockpit/src/ui/pull-request-review/timeline-view.ts': 1,
+    // The Linked pull requests empty state names the thread's branch.
+    'plugins/pr-cockpit/src/ui/thread-pull-requests/thread-pull-requests-view.ts': 1,
   }),
 )
 

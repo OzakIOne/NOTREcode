@@ -113,7 +113,11 @@ export const WorkMessage = UiSchema.TaggedEnum({
   RegistryChanged: { version: Schema.Number },
   /** What another plugin's part of the sheet asks of the page. */
   ItemAsked: { event: IslandEvents },
-  Loaded: { board: BoardView, now: Schema.Int },
+  /**
+   * `settled`: the second read of a board whose commits were behind; it does not read again. `moves`: the panel's count of its
+   * own moves when that read began; a settled answer from before a move is not used, since it would put the old order back.
+   */
+  Loaded: { board: BoardView, now: Schema.Int, settled: Schema.optionalKey(Schema.Boolean), moves: Schema.optionalKey(Schema.Number) },
   /**
    * The panel's own params (`thread`, `item`): what the thread's card opened it on; `project`: the project the page's
    * bubbles chose when it opened (VP21), or the one its filter last picked; `instance` is its layout panel id. `asked`:
@@ -229,7 +233,7 @@ export class ReadOpening extends Command.Service<ReadOpening>()('work-island/Rea
   )
 }
 
-/** One `workstream.board` read over the window the URL names. */
+/** One `workstream.board` read over the window the URL names: it answers at once with what the board knows. */
 export class LoadBoard extends Command.Service<LoadBoard>()('work-island/LoadBoard', {
   args: { window: Window },
   success: WorkMessage,
@@ -245,6 +249,35 @@ export class LoadBoard extends Command.Service<LoadBoard>()('work-island/LoadBoa
           const board = yield* client.invoke(workstreamBoard, { since: now - windowDays[window] * day })
 
           return WorkMessage.Loaded({ board, now })
+        }).pipe(
+          Effect.match({
+            onSuccess: message => message,
+            onFailure: error => WorkMessage.Failed({ message: describeError(error) }),
+          }),
+        )
+    }),
+  )
+}
+
+/** How long the second read waits for jj to bring a board's commits up to date. */
+const commitsWaitMs = 30_000
+
+/** The one second read of a board whose commits were behind: it waits for them, and its answer never reads again. */
+export class LoadCommits extends Command.Service<LoadCommits>()('work-island/LoadCommits', {
+  args: { window: Window, moves: Schema.Number },
+  success: WorkMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ window, moves }: { readonly window: Window; readonly moves: number }) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis
+          const board = yield* client.invoke(workstreamBoard, { since: now - windowDays[window] * day, waitMs: commitsWaitMs })
+
+          return WorkMessage.Loaded({ board, now, settled: true, moves })
         }).pipe(
           Effect.match({
             onSuccess: message => message,
@@ -461,6 +494,14 @@ const WorkModel = Schema.Struct({
   registry: Schema.Number,
   /** The board before a drop reordered it, put back if the write fails; null when no move is in flight. */
   unmoved: Schema.NullOr(BoardView),
+  /** The clock of the board answer on screen: an answer read earlier than it never replaces it. */
+  boardAt: Schema.Number,
+  /** The projects whose commits were behind on the first answer: the panel reads them again and says so until it does. */
+  committing: Schema.Array(Schema.String),
+  /** The projects whose commits were still behind after the second read: their stages are the last known ones, until a read says otherwise. */
+  lastKnown: Schema.Array(Schema.String),
+  /** How many local moves the panel made: a second read started before one of them is not used (see `Loaded`). */
+  moves: Schema.Number,
 })
 type WorkModel = typeof WorkModel.Type
 
@@ -1073,6 +1114,7 @@ const styles = {
   joinedLine: css.class({ display: 'flex', alignItems: 'center', gap: 0.75, gridColumn: '2 / -1', minWidth: 0, color: 'fg-muted', fontSize: 'xs' }),
   joinedLineIcon: css.class({ flex: 'none', width: '14px', height: '14px' }),
   joinedNotes: css.class({ margin: 0, padding: 0, listStyle: 'none' }),
+  refreshNotes: css.class({ maxHeight: '25%', overflowY: 'auto', overflowWrap: 'anywhere' }),
   joinedNote: css.class({
     display: 'flex',
     flexWrap: 'wrap',
@@ -2866,6 +2908,49 @@ const joinedRowView = WorkDef.fragment((h, model: WorkModel, row: WorkRow) => {
   )
 })
 
+type WorkNote = { readonly key: string; readonly text: string; readonly action: { readonly _tag: 'Retry' | 'EveryProject' } | null }
+
+/**
+ * What the second read still waits for (a note per project, until its answer; not a loading state), and the stages that
+ * are still behind after it: the last known ones, with Try again. Both the joined list and the changelog show them.
+ */
+const commitNotes = (model: WorkModel): ReadonlyArray<WorkNote> => [
+  ...model.committing.map(name => ({ key: `reading-commits:${name}`, text: `Reading new commits of ${name}…`, action: null })),
+  ...model.lastKnown.map(name => ({
+    key: `last-known-${name}`,
+    text: `Could not refresh “${name}”. Showing its last known stages.`,
+    action: { _tag: 'Retry' as const },
+  })),
+]
+
+const notesList = (h: Html.H<typeof WorkMessage.Type>, notes: ReadonlyArray<WorkNote>) =>
+  notes.length === 0
+    ? []
+    : h.ul
+        .key('notes')
+        .attr('data-work-notes', '')
+        .attr('role', 'status')
+        .class(styles.joinedNotes)
+        .children(
+          ...notes.map(note =>
+            h.li
+              .key(note.key)
+              .attr('data-work-note', note.key)
+              .class(styles.joinedNote)
+              .children(
+                note.text,
+                note.action === null
+                  ? []
+                  : h.button
+                      .attr('type', 'button')
+                      .attr('data-work-note-action', note.action._tag)
+                      .class(`${buttonClasses.ghostSm} ${phoneTargets}`)
+                      .on('click', note.action._tag === 'Retry' ? WorkMessage.ClickedRefresh() : WorkMessage.Picked({ patch: { project: '', thread: '' } }))
+                      .children(note.action._tag === 'Retry' ? 'Try again' : 'Show every project'),
+              ),
+          ),
+        )
+
 /** The joined list, then what it still waits for, could not read or leaves out. */
 const joinedView = WorkDef.fragment((h, model: WorkModel) => {
   const read = Joined.read(model, kept(model))
@@ -2931,32 +3016,7 @@ const joinedView = WorkDef.fragment((h, model: WorkModel) => {
             : [],
         ),
     ),
-    notes.length === 0
-      ? []
-      : h.ul
-          .key('notes')
-          .attr('data-work-notes', '')
-          .attr('role', 'status')
-          .class(styles.joinedNotes)
-          .children(
-            ...notes.map(note =>
-              h.li
-                .key(note.key)
-                .attr('data-work-note', note.key)
-                .class(styles.joinedNote)
-                .children(
-                  note.text,
-                  note.action === null
-                    ? []
-                    : h.button
-                        .attr('type', 'button')
-                        .attr('data-work-note-action', note.action._tag)
-                        .class(`${buttonClasses.ghostSm} ${phoneTargets}`)
-                        .on('click', note.action._tag === 'Retry' ? WorkMessage.ClickedRefresh() : WorkMessage.Picked({ patch: { project: '', thread: '' } }))
-                        .children(note.action._tag === 'Retry' ? 'Try again' : 'Show every project'),
-                ),
-            ),
-          ),
+    notesList(h, notes),
   )
 })
 
@@ -4564,6 +4624,10 @@ export const WorkNoDeps = WorkDef.make({
       history: [],
       drag: DragPreviews.idle,
       unmoved: null,
+      boardAt: 0,
+      committing: [],
+      lastKnown: [],
+      moves: 0,
       ...joinedStart,
     }).run(
       workUrl.load(values => WorkMessage.ReadUrl({ values })),
@@ -4590,17 +4654,32 @@ export const WorkNoDeps = WorkDef.make({
       const follow = followHistory({ ...$.model, ...values })
       return $.evolve({ ...values, instance, caret: values.item, ...follow.fields }).run(workUrl.save(values), ...follow.commands)
     },
-    Loaded: ($, { board, now }) => {
+    Loaded: ($, { board, now, settled = false, moves }) => {
+      // An answer read before the one on screen is older than it: it never replaces it.
+      if (now < $.model.boardAt) return $
+      // A second read begun before a local move would put the old order back: it is not used, the move read again. While a
+      // drop is still unsaved (`unmoved`), a settled read is not used either: it would show the order before the drop.
+      if (settled && (moves !== $.model.moves || $.model.unmoved !== null)) return $
       // An item opened by its id alone (a message's ask chip) settles on its row's key once the board names its project.
       const byId = $.model.item === '' || $.model.item.includes(':') ? undefined : board.rows.find(row => row.id === $.model.item)
       const item = byId === undefined ? $.model.item : keyOf(byId)
       // A fresh board (a refresh, another window, a close) reads the open item's history again.
       const follow = followHistory({ ...$.model, item, board, historyKey: '' })
-      return $.evolve({ board, now, item, loaded: true, busy: false, error: '', cards: [], ...follow.fields })
+      // A project whose commits are behind gets one second read, which waits for them and says `settled`.
+      const behind = board.projects.filter(project => project.commits !== 'current').map(project => project.name)
+      // The first answer names the projects to read again; the second one says which are still behind, as the last known stages.
+      const committing = settled ? [] : behind
+      const lastKnown = settled ? behind : []
+      return $.evolve({ board, now, boardAt: now, committing, lastKnown, item, loaded: true, busy: false, error: '', cards: [], ...follow.fields })
         .evolve(byId === undefined ? {} : { caret: item })
-        .run(...laneMeasures({ ...$.model, board }), ...follow.commands, ...(byId === undefined ? [] : [workUrl.save({ ...workUrlValues($.model), item })]))
+        .run(
+          ...laneMeasures({ ...$.model, board }),
+          ...follow.commands,
+          ...(byId === undefined ? [] : [workUrl.save({ ...workUrlValues($.model), item })]),
+          ...(settled || behind.length === 0 ? [] : [LoadCommits.make({ window: $.model.window, moves: $.model.moves })]),
+        )
     },
-    Failed: ($, { message }) => $.evolve({ busy: false, loaded: true, error: message }),
+    Failed: ($, { message }) => $.evolve({ busy: false, loaded: true, error: message, committing: [], lastKnown: [] }),
     Picked: ($, { patch }) => {
       const decoded = Schema.decodeUnknownOption(WorkUrlValues)({ ...workUrlValues($.model), ...patch })
       if (Option.isNone(decoded)) return $
@@ -4618,7 +4697,8 @@ export const WorkNoDeps = WorkDef.make({
         .run(workUrl.save(values), ...laneMeasures({ ...$.model, ...values }), ...follow.commands)
       return values.window === $.model.window ? next : next.evolve({ busy: true }).run(LoadBoard.make({ window: values.window }))
     },
-    ClickedRefresh: $ => $.evolve({ busy: true, error: '', headerMenu: false }).run(LoadBoard.make({ window: $.model.window }), LoadSources.make({})),
+    ClickedRefresh: $ =>
+      $.evolve({ busy: true, error: '', notice: '', headerMenu: false }).run(LoadBoard.make({ window: $.model.window }), LoadSources.make({})),
     ToggledHeaderMenu: $ => $.evolve({ headerMenu: !$.model.headerMenu }),
     ClosedMenus: $ => $.evolve({ laneMenu: '', rowMenu: '', headerMenu: false }),
     Selected: ($, { key }) => {
@@ -4717,12 +4797,9 @@ export const WorkNoDeps = WorkDef.make({
             : IslandEvents.RunCommand({ command: 'thread.open', input: base }),
       )
     },
-    // The thread opens in front with the task's words in its message box: nothing is sent until the person sends it.
-    StartedThread: ($, { threadId, text }) =>
-      $.emit(
-        IslandEvents.RunCommand({ command: 'thread.open', input: { threadId, newTab: true } }),
-        IslandEvents.RunCommand({ command: 'composer.type', input: { text, thread: threadId } }),
-      ),
+    // The thread opens in front with the task's words in its message box: nothing is sent until the person sends it. One
+    // command does both, so a page that has not loaded its commands yet cannot run only half of it.
+    StartedThread: ($, { threadId, text }) => $.emit(IslandEvents.RunCommand({ command: 'thread.open', input: { threadId, newTab: true, draft: text } })),
     LinksChanged: $ => $.run(LoadBoard.make({ window: $.model.window })),
     ClickedCopy: ($, { text, what }) => $.evolve({ rowMenu: '' }).run(CopyValue.make({ text, what })),
     Copied: ($, { what, ok }) => {
@@ -4756,22 +4833,23 @@ export const WorkNoDeps = WorkDef.make({
     DroppedRow: ($, { key, target, edge }) => {
       const other = Joined.moved($.model, { key, target, edge })
       if (other !== null)
-        return $.evolve({ drag: { ...$.model.drag, over: null }, error: '', parts: other.parts }).run(
+        return $.evolve({ drag: { ...$.model.drag, over: null }, error: '', notice: '', parts: other.parts }).run(
           MoveRow.make({ source: other.source, operation: other.operation, id: other.id, after: other.after }),
         )
       const rows = $.model.board?.rows ?? []
       const moved = rows.find(each => keyOf(each) === key)
       const onto = rows.find(each => keyOf(each) === target)
       if ($.model.board === null || moved === undefined || onto === undefined || !droppable($.model, key, target))
-        return $.evolve({ drag: { ...$.model.drag, over: null } })
+        return $.evolve({ drag: { ...$.model.drag, over: null }, notice: '' })
       return $.evolve({
         drag: { ...$.model.drag, over: null },
         error: '',
+        notice: '',
         unmoved: $.model.board,
         board: { ...$.model.board, rows: reordered({ rows, moved, onto, edge }) },
       }).run(MoveItem.make({ root: moved.project, id: moved.id, target: onto.id, edge }))
     },
-    Moved: $ => $.evolve({ unmoved: null }).run(LoadBoard.make({ window: $.model.window })),
+    Moved: $ => $.evolve({ unmoved: null, moves: $.model.moves + 1 }).run(LoadBoard.make({ window: $.model.window })),
     RowMoved: ($, { source, error }) => $.evolve({ error }).run(LoadRows.make({ source, title: Joined.sourceOf($.model, source)?.title ?? source })),
     SourcesLoaded: ($, { sources }) => {
       const next = readSources($.model, sources)
@@ -4795,7 +4873,9 @@ export const WorkNoDeps = WorkDef.make({
     OpenedRow: ($, { key }) => $.evolve({ caret: key, rowMenu: '' }).emit(...openedElsewhere($.model, key)),
     FoldedState: ($, { state, open }) => $.evolve({ folds: [...$.model.folds.filter(fold => fold.state !== state), { state, open }] }),
     ShowedState: ($, { state }) => $.evolve({ shownAll: [...$.model.shownAll.filter(each => each !== state), state] }),
-    MoveFailed: ($, { message }) => $.evolve({ board: $.model.unmoved ?? $.model.board, unmoved: null, error: message }),
+    MoveFailed: ($, { message }) =>
+      // The reason stays in the notice: the reload that follows does not clear it; the next drop or Refresh does.
+      $.evolve({ board: $.model.unmoved ?? $.model.board, unmoved: null, notice: message }).run(LoadBoard.make({ window: $.model.window })),
   },
   view: (h, model) => {
     const shown = joins(model) ? Joined.read(model, kept(model)).rows.length : kept(model).length
@@ -4879,6 +4959,12 @@ export const WorkNoDeps = WorkDef.make({
               .class(panelClasses.notice)
               .children(`Could not read which plugins add rows. ${model.sourcesError} Refresh tries again.`)
           : [],
+        model.committing.length + model.lastKnown.length > 0
+          ? h.div
+              .attr('data-work-refresh', '')
+              .class(`${styles.refreshNotes} ${model.item === '' ? '' : styles.hideOnPhone}`)
+              .children(notesList(h, commitNotes(model)))
+          : [],
         bodyView(h, model),
       )
   },
@@ -4937,6 +5023,7 @@ export const Work = WorkNoDeps.pipe(
     [
       ReadOpening.layer,
       LoadBoard.layer,
+      LoadCommits.layer,
       LoadSources.layer,
       LoadRows.layer,
       MoveRow.layer,

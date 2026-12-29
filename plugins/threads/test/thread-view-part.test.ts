@@ -1,9 +1,10 @@
 import type { Command } from '@effect/ui'
-import { assert, beforeAll, describe, it } from '@effect/vitest'
+import { assert, beforeAll, beforeEach, describe, it } from '@effect/vitest'
 import type { Message as ThreadMessage, MessagesEvent, TurnSummary } from '@notrecode/threads/contracts'
-import { Effect, Schema, Stream } from 'effect'
+import { Effect, Option, Schema, Stream } from 'effect'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { pageSettings } from '@notrecode/web-plugin/page-settings'
+import { viewer } from '@notrecode/web-plugin/viewer'
 import { earlyDrops } from '@notrecode/threads/web/attachments'
 import { openThread, Recording, SteerAnswer, ThreadViewMessage, type ThreadViewModel, ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 import { timelinePage, windowItems } from '@notrecode/threads/timeline'
@@ -1012,6 +1013,96 @@ describe('thread view author names', () => {
       // The rail's own read rides along: a new message may open a turn (`threads.turns`).
       ['LoadTurns', 'InvalidateMessages'],
     )
+  })
+
+  describe('switching threads', () => {
+    beforeEach(() => {
+      const previous = viewer.participant
+      viewer.participant = Option.some('local')
+      return () => {
+        viewer.participant = previous
+      }
+    })
+
+    const alice = { participant: 'alice', name: 'Alice', kind: 'human', initials: 'A', color: 'cobalt' } as const
+    const named = () => send(threadViewInitial('t1', 'Fix login'), { _tag: 'ReceivedNames', profiles: [alice] }).model
+    const faces = (model: ThreadViewModel) => ThreadViewPart.subscriptions(model, event => event).find(each => each.name === 'faces')
+    const second = (model: ThreadViewModel) => openThread(model, 't2', 'Add an index', undefined)
+    const snapshot = (model: ThreadViewModel, ids: ReadonlyArray<string>) =>
+      send(
+        model,
+        received({
+          _tag: 'Snapshot',
+          thread: 't2',
+          messages: ids.map((id, index) => ({ ...message(index + 1), thread: 't2', author: { id, kind: 'human', installation: null } })),
+          cursor: ids.length,
+        }),
+      )
+
+    it('keeps the same face watch and asks only for new authors', () => {
+      const first = named()
+      const opened = second(first)
+      const same = snapshot(opened, ['alice'])
+      assert.isUndefined(
+        same.commands.find(command => command.name === 'ResolveNames'),
+        'a known name is not asked again',
+      )
+      assert.deepStrictEqual(faces(first)?.deps, ['alice'])
+      assert.strictEqual(faces(opened)?.key, faces(first)?.key)
+      assert.strictEqual(faces(same.model)?.key, faces(first)?.key)
+      const mixed = snapshot(opened, ['alice', 'bob'])
+      assert.deepStrictEqual(argsOf(mixed.commands.find(command => command.name === 'ResolveNames')), { ids: ['bob'] })
+      const changed = send(same.model, { _tag: 'ProfilesChanged' })
+      assert.deepStrictEqual(argsOf(changed.commands.find(command => command.name === 'ResolveNames')), { ids: ['alice'] })
+    })
+
+    it('keeps only a watched person’s current, loaded picture until the new page names its authors', () => {
+      const loading = send(named(), {
+        _tag: 'ReceivedNames',
+        profiles: [
+          { ...alice, avatar: { hash: 'today' } },
+          { ...alice, participant: 'agent:default', kind: 'agent' },
+        ],
+      }).model
+      assert.deepStrictEqual(second(loading).names, {})
+      const loaded = send(loading, { _tag: 'ReceivedPicture', hash: 'today', url: 'data:today' }).model
+      const opened = second({ ...loaded, pictures: { ...loaded.pictures, yesterday: 'data:old' } })
+      assert.deepStrictEqual(Object.keys(opened.names), ['alice'])
+      assert.deepStrictEqual(opened.pictures, { today: 'data:today' })
+      const other = snapshot(opened, ['bob']).model
+      assert.deepStrictEqual(other.pictures, {})
+      assert.isUndefined(faces(other))
+    })
+
+    it('asks again for an author beyond the 200 people the watch can follow', () => {
+      const profiles = Array.from({ length: 200 }, (_, index) => ({ ...alice, participant: `person-${index}` }))
+      const full = send(threadViewInitial('t1', 'Fix login'), { _tag: 'ReceivedNames', profiles }).model
+      const more = send(full, { _tag: 'ReceivedNames', profiles: [{ ...alice, participant: 'zoe' }] }).model
+      const next = snapshot(second(more), ['person-1', 'zoe'])
+      assert.deepStrictEqual(argsOf(next.commands.find(command => command.name === 'ResolveNames')), { ids: ['zoe'] })
+      assert.deepStrictEqual(faces(next.model)?.deps, ['person-1'])
+    })
+
+    it('leaves profiles behind across a new thread, a change of viewer or a guest access check', () => {
+      const first = named()
+      assert.deepStrictEqual(openThread(first, '', '', undefined).names, {})
+      viewer.participant = Option.some('another')
+      assert.deepStrictEqual(second(first).names, {})
+      viewer.participant = Option.some('guest:inv:1')
+      assert.deepStrictEqual(second(named()).names, {})
+    })
+
+    it('carries no names or pictures into or out of a recording', () => {
+      const pictured = send(named(), { _tag: 'ReceivedNames', profiles: [{ ...alice, avatar: { hash: 'photo' } }] }).model
+      const first = send(pictured, { _tag: 'ReceivedPicture', hash: 'photo', url: 'data:picture' }).model
+      const played = Recording.open(first, 'recorded', 'Playback', undefined)
+      assert.isTrue(played.replay)
+      assert.deepStrictEqual(played.names, {})
+      assert.deepStrictEqual(played.pictures, {})
+      const live = second({ ...played, names: first.names, pictures: first.pictures })
+      assert.deepStrictEqual(live.names, {})
+      assert.deepStrictEqual(live.pictures, {})
+    })
   })
 
   it('an answer names the author it answers without taking another author’s name away', () => {

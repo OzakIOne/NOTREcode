@@ -5,7 +5,7 @@ import { Link } from '@notrecode/web-plugin/link'
 import { tabStrip } from '@notrecode/web-plugin/tab-strip'
 import type { QuotaReading, UsageDashboard, UsageTotals } from '../usage-contracts.ts'
 import { type Line, UsageCharts } from './usage-charts.ts'
-import { cacheFloor } from './usage-cache-floor.ts'
+import { CacheScale } from './usage-cache-floor.ts'
 import { UsageFormat } from './usage-format.ts'
 import { type QuotaHistory, type UsageCacheGroup, UsageMessage, type UsageModel, type UsageMsg, type UsageShareBy, UsageUrl } from './usage-model.ts'
 import { UsageParts } from './usage-parts.ts'
@@ -600,6 +600,7 @@ const chartsCards = (h: Html.H<UsageMsg>, model: UsageModel, dashboard: UsageDas
   const columns = UsageFormat.bucketLabels(dashboard.buckets, dashboard.grain)
   const buckets = dashboard.buckets
   const cacheLines = cacheLinesOf(dashboard)
+  const cacheBottom = CacheScale.floor(cacheLines.flatMap(line => line.values))
   const timedSince = dashboard.latenciesUncountedBefore
   return [
     UsageParts.card(
@@ -630,7 +631,8 @@ const chartsCards = (h: Html.H<UsageMsg>, model: UsageModel, dashboard: UsageDas
         label: 'Cache hit ratio over time, one line per model',
         columns,
         max: 100,
-        min: cacheFloor(cacheLines.flatMap(line => line.values)),
+        min: cacheBottom,
+        ticks: CacheScale.ticks(cacheBottom),
         format: value => `${Math.round(value * 10) / 10}%`,
         lines: cacheLines,
       }),

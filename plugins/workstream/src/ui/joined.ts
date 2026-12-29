@@ -221,6 +221,8 @@ export class Joined {
     const troubled = (status: SourceStatus): ReadonlyArray<JoinedNote> => {
       if (status.state === 'complete') return []
       if (status.state === 'more') return [{ key: `more-${status.id}`, text: `${status.title} has more rows than this list shows.`, action: null }]
+      // The rows are the last known stages: the note says so, and Try again reads them again; nothing reads them on its own.
+      if (status.state === 'behind') return [{ key: `behind-${status.id}`, text: status.reason, action: { _tag: 'Retry' as const } }]
       const part = model.parts.find(each => each.source === status.id)
       const age = part === undefined || part.read.rows.length === 0 ? '' : ` Its rows are from ${TextKit.age({ now, at: part.at, style: 'detail' })}.`
       return [{ key: `failed-${status.id}`, text: `${status.reason}${age}`, action: { _tag: 'Retry' } }]

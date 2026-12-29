@@ -61,6 +61,7 @@ export class CacheWarmLaunch {
               agent: facts.agent,
               ...(facts.agentPreset === null ? {} : { preset: facts.agentPreset }),
               ...(facts.gatewayRunId ? { runId: facts.runId } : {}),
+              ...(facts.codeMode === true ? { codeMode: true } : {}),
             }),
             {
               project: facts.cwd,
@@ -110,6 +111,7 @@ export class CacheWarmLaunch {
       exportDir: null,
       directories: facts.directories,
       ...(facts.outputCap === undefined ? {} : { outputCap: facts.outputCap }),
+      ...(facts.skillNamesOnly === true ? { skillNamesOnly: true } : {}),
       register: () => Effect.void,
       unregister: () => Effect.void,
       onEvents: () => Effect.void,

@@ -2057,9 +2057,8 @@ const styles = {
     minWidth: 0,
     overflowX: 'auto',
     scrollbarWidth: 'none',
-    // The end group shrinks instead (its model chip), also in a pane as narrow as a phone. Only where the buttons alone
-    // are too wide does this one give way, all of it.
-    '@container (inline-size < 20rem)': { flexShrink: 1000 },
+    // With touch, a pane under this width is too narrow for the 44 px buttons alone: this group gives way, all of it, so Send stays.
+    touch: { '@container (inline-size < 20rem)': { flexShrink: 1000 } },
     // A phone keeps it whole: shrunk, it slid under the end group and the ⓘ covered the +. The model chip gives way instead.
     // It still gives way, but only down to what it draws: the model chip keeps a readable name beside it (a 390 px row is
     // 356 px wide, and the seat needs 88 of them).
@@ -2076,6 +2075,8 @@ const styles = {
     composerSends: { gap: 0 },
     // A narrow composer folds the auto-retry tick into ⋯, where its toggle stays one entry.
     paneCompact: { '& [data-ui-item="core:quota"]': foldedSeat },
+    composerCompact: { '& [data-ui-item="core:quota"]': foldedSeat },
+    composerTouchCompact: { '& [data-ui-item="core:quota"]': foldedSeat },
   }),
   // A pane narrower than a phone (a sidebar, a stacked half) keeps one row: the folder chip folds into ⋯ and the model
   // chip draws its short name (`paneTight`), so Send stays in the card.
@@ -2104,20 +2105,59 @@ const styles = {
       '& [data-ui-item="core:context"]': foldedEndSeat,
       '& [data-ui-item="core:context"] [data-context-meter]': { visibility: 'hidden' },
     },
+    composerCompact: {
+      '& [data-ui-item="core:context"]': foldedEndSeat,
+      '& [data-ui-item="core:context"] [data-context-meter]': { visibility: 'hidden' },
+    },
+    composerTouchCompact: {
+      '& [data-ui-item="core:context"]': foldedEndSeat,
+      '& [data-ui-item="core:context"] [data-context-meter]': { visibility: 'hidden' },
+    },
+    composerTouchFull: { gap: 0.5 },
+    composerTouchLeast: { gap: 'px' },
   }),
   // The folder chip's seat (`core:folder`): a tight pane folds it into ⋯ (`composer-more-component.ts`). It stays laid
   // out at the card's start, unseen and out of the tab order, so the picker ⋯ opens still has its anchor there.
   // A phone folds it too: beside the usage ⓘ it pushed Send past the card.
-  folderSeat: css.class({ display: 'contents', paneTight: foldedSeat, paneCompact: foldedSeat, phoneLayout: foldedSeat }),
+  folderSeat: css.class({
+    display: 'contents',
+    paneTight: foldedSeat,
+    paneCompact: foldedSeat,
+    composerCompact: foldedSeat,
+    composerTouchCompact: foldedSeat,
+    phoneLayout: foldedSeat,
+  }),
   // The Your messages button's seat in the row (`your-messages-button.ts`): a phone's row that already holds every way to
   // send, or plan mode's chip and Approve, folds it into ⋯ with its number, where its press is the same press. A phone
   // folds it always: its row is 356 px wide at 390, the Send seat needs 88 of them, and a fifth button there pushed Send
   // past the box (owner, 2026-12-27). Where the row lacks room the ⋯ entry keeps the number in sight.
-  messagesSeat: css.class({ display: 'contents', composerFull: foldedSeat, phoneLayout: foldedSeat }),
+  // A pane folds it where its row lacks that room too: under the row beside the context column, and earlier in plan mode or with touch.
+  messagesSeat: css.class({
+    display: 'contents',
+    composerFull: foldedSeat,
+    composerCompact: foldedSeat,
+    composerTouchCompact: foldedSeat,
+    composerCramped: foldedSeat,
+    phoneLayout: foldedSeat,
+  }),
   // The Status button's seat: on a phone a running turn needs its room for Stop, the tool's clock and the draft's sends, so
-  // it folds into ⋯ for the whole turn, never per tool. Plan mode's chip and Approve need that room too.
-  statusSeat: css.class({ display: 'contents', composerFull: foldedSeat, composerPane: foldedSeat }),
-  statusSeatBusy: css.class({ display: 'contents', phoneLayout: foldedSeat, composerPane: foldedSeat }),
+  // it folds into ⋯ for the whole turn, never per tool. A narrow pane needs that room at any time.
+  statusSeat: css.class({
+    display: 'contents',
+    composerFull: foldedSeat,
+    composerCramped: foldedSeat,
+    composerPaneFolded: foldedSeat,
+    composerTouchFolded: foldedSeat,
+    composerTouchLess: foldedSeat,
+  }),
+  statusSeatBusy: css.class({
+    display: 'contents',
+    phoneLayout: foldedSeat,
+    composerCramped: foldedSeat,
+    composerPaneFolded: foldedSeat,
+    composerTouchFolded: foldedSeat,
+    composerTouchLess: foldedSeat,
+  }),
   // Until the page has read whether a turn runs, a phone keeps the seat's room but draws no button: one that folds a
   // moment later takes a press with it.
   statusSeatUnread: css.class({ display: 'contents', phoneLayout: { visibility: 'hidden' } }),

@@ -507,7 +507,7 @@ const projectScenes: ReadonlyArray<Scene> = [
   },
   {
     id: 'workspace-pull-request-blocked',
-    label: 'One pull request a failing check keeps from merging',
+    label: 'One pull request a failing check keeps from merging on a phone',
     state: 'populated',
     viewport: 'phone',
     fixtures: [

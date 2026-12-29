@@ -184,6 +184,7 @@ export const runRemoteExternalProcess = <E>(
           // instructions only in trusted folders reads this project's AGENTS.md anyway.
           trustWorkspace: true,
           ...(request.summaryWords === undefined ? {} : { summaryWords: request.summaryWords }),
+          ...(request.skillNamesOnly === undefined ? {} : { skillNamesOnly: request.skillNamesOnly }),
           projectDocBytes: request.projectDocBytes,
         }),
       ]

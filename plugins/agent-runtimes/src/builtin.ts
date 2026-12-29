@@ -48,6 +48,11 @@ export const AgentRuntimesConfig = Schema.Struct({
       "Let a pattern that matches no file reach the command as written in Claude Code's shell, as bash does. zsh otherwise refuses the command (`no matches found`), so an unquoted `grep --include=*.ts` never runs and the rest of the line answers without it. Applies to turns on this machine; a CLAUDE_ENV_FILE you set yourself is kept instead. Set false for zsh's own behaviour. Default true.",
     default: true,
   }).pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+  claudeAiSkillsByName: Schema.Boolean.annotate({
+    description:
+      'Claude Code only: list the skills that come from claude.ai (`anthropic-skills:*`) by name, without their descriptions, so every prompt is shorter. Claude Code may then pick one less often by itself; naming a skill still loads it. Our own skills are not changed. A session that is already open keeps the setting it started with. Default true.',
+    default: true,
+  }).pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
   claudeCompactWindow: Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(100_000)), Schema.Literal('auto')])).annotate({
     description:
       "The window Claude Code auto-compacts against, in tokens (at least 100000), or 'auto' for the CLI's own (400k on Opus, compacting at ~367k). A smaller window compacts sooner, so each call re-reads fewer cached tokens. Default 200000.",
@@ -235,7 +240,7 @@ export const agentRuntimesBuiltin = {
   enabledByDefault: false,
   config: AgentRuntimesConfig,
   // A thread turns the follow-up on or off from the composer, over the project's or the installation's value.
-  threadSettings: ['quotaResume', 'claudeSummaryWords', 'claudeOutputCap'],
+  threadSettings: ['quotaResume', 'claudeSummaryWords', 'claudeOutputCap', 'claudeAiSkillsByName'],
   manifest: {
     area: 'models' as const,
     tags: ['agents'] as const,

@@ -97,6 +97,9 @@ describe('Health on Effect UI', () => {
         .expect(inEntry(key, Locator.text(failing.hint)))
         .toExist()
         .expect(inEntry(key, Locator.text('SqlError: database is locked')))
+        .toBeAbsent()
+        .click(inEntry(key, button('Last error')))
+        .expect(inEntry(key, Locator.text('SqlError: database is locked')))
         .toExist()
         .click(inEntry(key, button('Dismiss')))
         .expectExact(Dismiss.make({ key }))
@@ -105,6 +108,35 @@ describe('Health on Effect UI', () => {
         .toExist()
         .expectExact(LoadHealth)
         .resolve(LoadHealth, loaded(entriesOf('health-empty')))
+    }),
+  )
+
+  it.effect('the busy list puts failures first, folds the trace independently and keeps the recovered entries together', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(HealthNoDeps, {})
+      const entries = entriesOf('health-many')
+      const first = entries[0]
+      assert.isDefined(first)
+      const toggle = Locator.attr('data-health-recovered')
+      s.resolve(LoadHealth, loaded([...entries].reverse()))
+        .expect(Locator.attr('data-health-state', 'failing'))
+        .toHaveCount(5)
+        .expect(Locator.attr('data-health-state', 'recovered'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-health-error-text'))
+        .toBeAbsent()
+        .click(inEntry(first.key, button('Last error')))
+        .expect(Locator.attr('data-health-error-text'))
+        .toHaveCount(1)
+        .click(toggle)
+        .expect(Locator.attr('data-health-state', 'recovered'))
+        .toHaveCount(21)
+      const rows = Locator.elements(s.root).filter(node => node.attrs?.['data-health-state'] !== undefined)
+      assert.strictEqual(rows[0]?.attrs?.['data-health-state'], 'failing')
+      assert.strictEqual(rows[4]?.attrs?.['data-health-state'], 'failing')
+      assert.strictEqual(rows[5]?.attrs?.['data-health-state'], 'unconfirmed')
+      assert.strictEqual(rows[6]?.attrs?.['data-health-state'], 'recovered')
+      s.click(toggle).expect(Locator.attr('data-health-state', 'recovered')).toBeAbsent()
     }),
   )
 

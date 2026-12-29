@@ -300,7 +300,7 @@ describe("a decision in a paired server's thread that no person makes", () => {
         refusal(a.invoke(runsReject, { runId: 'server:b/run_1' })),
       ]
       const granted = new Set(operations.map(operation => operation.id))
-      const byRule = ['paired-servers', 'paired-servers', 'person-only/person-only', 'person-only/person-only', 'paired-servers', 'paired-servers']
+      const byRule = ['paired-servers', 'paired-servers', 'person-only/person-only', 'person-only/person-only', 'paired-servers', 'person-only/person-only']
       assert.deepStrictEqual(yield* Effect.all(calls).pipe(withInvocation(agent)), byRule, 'an agent')
       assert.deepStrictEqual(yield* Effect.all(calls).pipe(withInvocation(inTheirName)), byRule, 'a call in the person’s name')
       assert.deepStrictEqual(

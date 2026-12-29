@@ -219,6 +219,21 @@ describe('web: a page that keeps what people set on it, in two browsers', () => 
           yield* tick(small, cardFrame, 'Torch')
           yield* showsTicks(wide, cardFrame, 'desktop after the phone', ['towels', 'torch'])
 
+          // Keep the thread mounted. The fresh frame must request its own copy of the saved values.
+          yield* Effect.promise(() =>
+            small
+              .locator(cardFrame)
+              .last()
+              .evaluate(
+                frame =>
+                  new Promise<void>(resolve => {
+                    if (!(frame instanceof HTMLIFrameElement)) throw new Error('Expected the shared page frame')
+                    frame.addEventListener('load', () => resolve(), { once: true })
+                    frame.setAttribute('src', frame.src)
+                  }),
+              ),
+          )
+          yield* showsTicks(small, cardFrame, 'phone after only the frame reloads', ['towels', 'torch'])
           yield* Effect.promise(() => small.reload())
           yield* showsTicks(small, cardFrame, 'phone after a reload', ['towels', 'torch'])
           for (const { page, viewport } of people) {

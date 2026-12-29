@@ -20,7 +20,7 @@ type NamedCause = (typeof namedCauses)[number]
 const dayMs = 86_400_000
 const comparisonDays = 7
 const minimumBaseline = 3
-const threadsShown = 3
+export const threadsShown = 3
 /** A model with a counted day in the judged day or the two before it is still in use: its alert is not closed. */
 export const recentDays = 3
 

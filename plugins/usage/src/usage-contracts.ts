@@ -1,5 +1,6 @@
 import { defineOperation } from '@notrecode/kernel/operation'
 import { CacheMisses, UsageEntry, UsageOutcome, UsagePurpose, usageRecord, usageReport, UsageStoreError } from '@notrecode/runtime-contracts/usage'
+import { usageQuotaForecast } from './usage-forecast-contracts.ts'
 import { Schema } from 'effect'
 
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
@@ -588,6 +589,7 @@ export const usageOperations = [
   usageThreadTiming,
   usageThreadRoutes,
   usageQuotaRises,
+  usageQuotaForecast,
   usageImport,
   usageArchive,
   usageRestore,

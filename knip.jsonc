@@ -188,6 +188,10 @@
     "apps/landing-store-worker": {
       "entry": ["alchemy.run.ts"],
     },
+    "apps/work-service": {
+      // `alchemy plan alchemy.run.ts` loads the stack by path, as the other Workers' stacks do.
+      "entry": ["alchemy.run.ts"],
+    },
     "plugins/docklayout": {
       // The bundle-size script and budget test bundle test/bundle-entry.ts by path.
       "entry": ["bench/*.ts", "test/bundle-entry.ts", "test/print-bundle-size.ts"],
@@ -359,6 +363,7 @@
     // The Alchemy CLI imports the stack module's default export (`alchemy deploy alchemy.run.ts`); nothing else does.
     "apps/chat-bridge-worker/alchemy.run.ts": ["exports"],
     "apps/landing-store-worker/alchemy.run.ts": ["exports"],
+    "apps/work-service/alchemy.run.ts": ["exports"],
     // workerd finds the Durable Object by the class name the Worker's entry exports; no module imports it from there.
     "apps/work-service/src/worker.ts": ["exports"],
     // Vitest imports a reporter's default export from the path `--reporter` names (tooling/test-remote/host.sh).

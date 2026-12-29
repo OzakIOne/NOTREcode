@@ -726,6 +726,7 @@ Seen while proving that a tab lets go of far messages. The first and the third a
 - [x] The label in the message box names the running command also when that command started before the label listened. It hears new events only, so until the next command it stays empty while the thread shows the command running. Seen on the fleet, 28 Dec: `plugins/agent-loop/test/plan-row-phone.system.test.ts` was red in 3 of 7 runs on main (c5bf9ff4341c990a). The late start is read from the code and the times, not proven. ^rnt00k8c
   - Done: the stored calls are read again each time the server hears the thread's `agent.events` subscription (`following`), a stored result ends its call first, and a stored read never clears a live call's end; tests in `running-tool.effect.test.ts`. The gap itself (a read that answers after the end) is not held by a test.
 - [ ] The title "All threads" fits its box above the thread list. `plugins/threads/test/thread-list-compact.system.test.ts` is red on main on cachyos at desktop width (28 Dec, run 9ceb9843cd656910), after f380074b9b8 was meant to make it fit. Next: measure the text and the box there, then repair the box and not the check: a title cut with another font is also cut for a person who has that font. ^a11thr3d
+- [x] Keep the text in place when a card appears below the messages after sending (found while checking b2wez1y1). Fleet `message-window.system.test.ts` reproduced the jump before the fix (4c9b69c66236d49a). All five tests passed after it (94444e88ac3e22cb), with no shift in nine simultaneous updates or either order a frame apart. ^crdft729
 - [x] Done in a thread tab’s Change status menu asks first while work runs (owner, 2026-12-27). The tab uses the list’s check. A selection can include a running child and asks once. Fleet thread-list-compact.system.test.ts failed before (bdd6f7745e7032a9 tab, 4b38ce606f57adc1 selection) and passed after (631feb2cd2960ecf). ^dntabm3k
 - [ ] `plugins/annotations/test/annotations.test.ts` ("comments on code lines go out as one message…") was red once with `NothingToRun` on a landing branch on m1 (28 Dec, run 02aa21400bec32be) and green alone, there (5b12a67a17ef8f98) and on main (527520af1b2107ea). Reading, not proven: sending the comments starts the turn, and that turn can end before the test's own `agent.run` joins it. Next: hold the first turn open and see whether the test then fails each time. ^ann0tr4c
 
@@ -1036,3 +1037,11 @@ volatile state to closed tabs and keep the text recoverable where possible. No l
 storage refusal or eviction. A missing referenced file must require reattachment or explicit removal before send.
 No warning row. Test reload over quota, mixed files, concurrent edits, interrupted writes, refused storage, stale
 restores, send failure and cleanup before changing the store.
+
+## Left by pull request 159, the message box in a narrow pane (2026-12-28)
+
+These were there before the pull request (probe on main `234f285d`, run `6ef9d769e367b546`). They wait because they are not its fault; the next change to the message box's row starts them.
+
+- [ ] On a 360 px phone with no turn running, Send reaches past the message box's edge, and the model chip is cut by 4 px (mail 45f19c47). ^pr159ph3
+- [ ] On a tablet the plan chip's × is 24 × 24 px, under the 44 px a finger needs (mail 45f19c47). ^pr159px4
+- [ ] The widest row (718 px) with a running tool, the folder, auto-retry and the gauge has no room for the model's name: its mark stands alone (mail 45f19c47). ^pr159nm5

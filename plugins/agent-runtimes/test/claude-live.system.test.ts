@@ -32,6 +32,9 @@ import { Host } from '@notrecode/host'
 import { ClaudeSessions } from '../src/claude-session.ts'
 import { SessionLines } from '../src/session-lines.ts'
 import { heldContinuation } from '../src/process.ts'
+import { cacheWarmStep } from '../src/external-receipt.ts'
+import { readCacheWarm } from '../src/cache-warm-facts.ts'
+import { McpGatewayServers } from '../src/index.ts'
 import { steeredPartKind } from '../src/history.ts'
 import { agentExternalSessionsUnposted, agentExternalSessionsWake, WarmSpool } from '../src/warm-unposted.ts'
 import {
@@ -1225,6 +1228,77 @@ describe('background tasks of a warm Claude Code session', () => {
         }),
       )
       assert.lengthOf(yield* spawnsOf(files.spawns), 1)
+    }),
+  )
+
+  // A code-mode turn that joins the CLI another launch of its thread started (here one still holding a background task) runs
+  // that CLI's launch, so it records no keep-warm facts; once the task ended, the next code-mode turn starts its own CLI with
+  // the one-tool list and records its facts with `codeMode`.
+  live('a code-mode turn that joins the busy CLI of its thread records no keep-warm facts; the turn after the task ended does', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* reapedAtEnd(dirs.home)
+      const fs = yield* FileSystem.FileSystem
+      const files = yield* filesOf(dirs)
+      const claude = yield* shim(dirs, 'warm', { FAKE_CLI_SPAWNS: files.spawns, FAKE_WARM_TASK_GATE: files.tasks })
+      yield* session(
+        {
+          ...dirs,
+          mode: 'claude',
+          keepers: true,
+          claudeBinary: claude,
+          runtimeOptions: { claudeSessions: true },
+          config: true,
+          mcpGateway: McpGatewayServers.for({ home: dirs.home, host: { execPath: '/opt/notre/bin/notre', script: undefined } }),
+        },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'a code-mode turn joins a busy CLI' })
+          const setThread = (key: string, value: unknown) => kernel.invokeEncoded('config.set', { key, value, scope: 'thread', thread: thread.id })
+          // Every turn names Opus 5.6 itself, so the measured pair never depends on a route.
+          const turnOn = (text: string) =>
+            Effect.gen(function* () {
+              yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text }] })
+              return yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', model: 'claude-code/claude-opus-5-6', wait: true })
+            })
+          // Turn 1: normal list, and a background task that stays open until the gate file exists.
+          yield* setThread('codemode.cliTurns', 'off')
+          const first = yield* turnOn('start BACKGROUND task')
+          assert.strictEqual(first.state, 'completed')
+          const firstEntry = (yield* kernel.invoke(runsRecord, { runId: first.runId })).entries.find(entry => entry.name === cacheWarmStep)
+          assert.isDefined(firstEntry, 'turn 1 keeps its keep-warm facts')
+          assert.isUndefined(Option.getOrThrow(readCacheWarm(firstEntry?.data ?? null)).codeMode, 'turn 1 has the normal list')
+
+          // Turn 2: code mode on, its launch differs and the CLI of turn 1 is busy: it joins that CLI, records no facts.
+          yield* setThread('codemode.cliTurns', 'measured')
+          const joined = yield* turnOn('say hello while the task runs')
+          assert.strictEqual(joined.state, 'completed')
+          assert.lengthOf(yield* spawnsOf(files.spawns), 1, 'turn 2 joins the CLI that holds the task: still one start')
+          const joinedRecord = yield* kernel.invoke(runsRecord, { runId: joined.runId })
+          assert.isUndefined(
+            joinedRecord.entries.find(entry => entry.name === cacheWarmStep),
+            'a code-mode turn that joined the busy CLI records no keep-warm facts',
+          )
+
+          // The task ends: the CLI reports it, and the thread says so once its own turn has noted it.
+          yield* fs.writeFileString(files.tasks, '')
+          yield* messagesOf(thread.id).pipe(
+            Effect.map(messages => textOf(messages)),
+            Effect.repeat({ schedule: Schedule.spaced('100 millis'), until: posted => posted.includes('noted the background result') }),
+            Effect.timeout('20 seconds'),
+          )
+
+          // Turn 3: no CLI is busy any more, so this turn starts its own, with the one-tool list, and records its facts.
+          const third = yield* turnOn('say hello once the task ended')
+          assert.strictEqual(third.state, 'completed')
+          const spawns = yield* spawnsOf(files.spawns)
+          assert.lengthOf(spawns, 2, 'turn 3 starts a new CLI')
+          // The gateway's arguments sit in the --mcp-config JSON, where the pair is two quoted strings.
+          assert.isTrue((spawns[1] ?? '').includes('"--only","codemode.run"'), 'the new CLI lists the one code tool')
+          const thirdEntry = (yield* kernel.invoke(runsRecord, { runId: third.runId })).entries.find(entry => entry.name === cacheWarmStep)
+          assert.strictEqual(Option.getOrThrow(readCacheWarm(thirdEntry?.data ?? null)).codeMode, true, 'turn 3 records its facts with codeMode')
+        }),
+      )
     }),
   )
 

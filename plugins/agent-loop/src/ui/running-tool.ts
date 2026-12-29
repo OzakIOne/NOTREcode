@@ -184,14 +184,19 @@ const styles = {
     gap: 0.75,
     // Its label cuts to an ellipsis before the row overflows, while the clock stays whole inside the chip.
     maxWidth: '200px',
+    minWidth: 0,
     height: '28px',
     paddingInline: 1,
+    overflow: 'hidden',
     color: 'fg-muted',
     fontSize: 'sm',
     whiteSpace: 'nowrap',
     // A full row has no room for it, on a phone or in a narrow pane; the Working row above the composer still names the tool.
     phone: { maxWidth: '120px', paddingInline: 0.5, composerFull: { display: 'none' } },
-    composerPane: { display: 'none' },
+    composerCramped: { display: 'none' },
+    composerTouchCramped: { display: 'none' },
+    composerTouchFull: { display: 'none' },
+    composerPaneRunning: { display: 'none' },
   }),
   // A phone keeps the clock alone: the Working row above the composer names the tool, so the row has room for the seat.
   label: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', color: 'fg', phone: { display: 'none' } }),

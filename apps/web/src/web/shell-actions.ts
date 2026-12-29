@@ -2911,9 +2911,12 @@ export const shellActions: ReadonlyArray<ShellAction> = [
         description:
           "Then open the thread's agent and model picker in the focused thread tab, as page.picker.open does: a thread that lost its model sets a new one there. Not with `newTab` or `to`.",
       }),
+      draft: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(100_000))).annotate({
+        description: "Then write this text into the thread's message box, unsent, when that box is empty: a box already holding text is left as it is.",
+      }),
     }),
-    run: call =>
-      call.input.newTab === true || call.input.to !== undefined || call.input.beside === true
+    run: call => [
+      ...(call.input.newTab === true || call.input.to !== undefined || call.input.beside === true
         ? [
             call.input.message === undefined
               ? call.m.GotPanelsMessage({ message: threadTab(call.input) })
@@ -2934,7 +2937,10 @@ export const shellActions: ReadonlyArray<ShellAction> = [
             ...(call.input.message === undefined
               ? []
               : [call.m.PressedCommand({ command: { id: pageCommandId('timeline.message.reveal'), input: { messageId: call.input.message } } })]),
-          ],
+          ]),
+      // After the open is shown, so the thread's own box takes the text (`OpenedDraftedThread` checks that it is empty).
+      ...(call.input.draft === undefined ? [] : [call.m.OpenedDraftedThread({ threadId: call.input.threadId, text: call.input.draft })]),
+    ],
     // The palette's thread rows are `threads.search` hits (views/palette.ts): each runs this action.
   }),
   action({

@@ -16,7 +16,17 @@ import { sandboxIndex, serveSandbox } from '../sandbox/serve.ts'
  */
 
 const wide = { width: 1280, height: 800 } as const
-const healthScenes = ['health-empty', 'health-loading', 'health-error', 'health-populated', 'health-populated-doctor', 'health-many', 'health-phone']
+const healthScenes = [
+  'health-cache-alert',
+  'health-cache-alert-phone',
+  'health-empty',
+  'health-loading',
+  'health-error',
+  'health-populated',
+  'health-populated-doctor',
+  'health-many',
+  'health-phone',
+]
 
 /** Opens a page on a viewer URL and returns it with the page errors it reported. */
 const openPage = (browser: Awaited<ReturnType<typeof chromium.launch>>, url: string, viewport: { readonly width: number; readonly height: number } = wide) =>

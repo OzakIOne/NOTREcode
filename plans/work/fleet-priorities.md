@@ -72,3 +72,14 @@ From ask j5d3n81e (does work go to my fleet by default). The proposal is in [res
 - [ ] **NOT STARTED** Polish the Fleet page with what the last two council seats left for later (Opus 8, GPT 8; nobody decided it yet). It waits because the page passed without it; it starts again when the owner has looked at the pictures, or when the page is changed next ^fpgkw7nt
   - In words: a disk that is nearly full, how many machines need attention (in the header), how much work "This machine" takes instead of a dash under Slots, what the Load numbers mean
   - Shorter: the text on what work goes where, the space in the phone cards, one muted note instead of five dashes on a machine that is away, the hardware line on one line. From the round before: tags instead of a cut-off note
+
+## Waiting for fleet runs (2026-12-28)
+
+`DECIDED` (47f91f4a, VISION 11.31). Reuse the small process that already handles `wait <id>` for background commands
+that submit a run. Keep interactive cancellation, host labels, recordings, the final exit code and the preflight stamp.
+Keep Node for terminals, split runs and callers that need the reports in memory.
+
+- [x] “Continue your paused work where you left it” — finish the light waits in change `rlzkpluu`. Fleet runs `1e622a6fc98a5397` and `5eda690d7c3dbbd7` passed the runner, stamp and process tests, including host labels and split output. ^w7r4m2fx
+- [ ] A wake source for a fleet run: `wake_me` can wait for a test:remote run id, so a wait needs no open session at all; today each wait keeps a session and a small process; starts again when the lead orders it. ^k3w8f5nq
+
+Regression evidence — `ae6f06a64a352aa7` failed five cases on the old runner. Before the two repairs, `a5b5e0c5fafae26e` failed only the multiple-run and note cases.

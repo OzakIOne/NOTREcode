@@ -50,6 +50,8 @@ export const CacheWarmFacts = Schema.Struct({
   /** The thread's lock, when it held the turn to reads (`--tools` through the lock's own list). */
   onlyReads: Schema.NullOr(CacheWarmHold),
   toolList: Schema.NullOr(CacheWarmToolList),
+  /** Whether the turn ran in code mode, so its gateway names the one listed tool: the ping rebuilds that list, or its prompt misses the cache. Absent: the normal list. */
+  codeMode: Schema.optionalKey(Schema.Boolean),
   presetSignature: Schema.NullOr(Schema.String),
   agentPreset: Schema.NullOr(Schema.String),
   model: Schema.NullOr(Schema.String),
@@ -66,6 +68,8 @@ export const CacheWarmFacts = Schema.Struct({
   contextCap: Schema.optionalKey(Schema.Int),
   /** The output cap of the turn and the folder of its full texts: the ping launches with the same `--add-dir` and hook, or its prompt misses the cache. Absent when off. */
   outputCap: Schema.optionalKey(Schema.Struct({ cap: Schema.Int, folder: Schema.String })),
+  /** Whether the session lists the claude.ai skills by name: the ping names them too, or its prompt misses the cache. Absent when off. */
+  skillNamesOnly: Schema.optionalKey(Schema.Boolean),
   /** Whether the turn carried an instructions text, and its hash (the text itself is never stored). */
   instructionsRun: Schema.Boolean,
   appendedHash: Schema.NullOr(Schema.String),

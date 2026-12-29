@@ -93,6 +93,8 @@ const reading = ({ id, goal, plan, run }: On): ReadonlyArray<Call> => [
   ['ui.contextCards', { threadId: id }],
   ['ui.statusItems', { threadId: id }],
   ['ui.threadBands', { threadId: id }],
+  ['ui.threadBands', { threadId: id, part: 'bands' }],
+  ['ui.threadBands', { threadId: id, part: 'cards' }],
   ['fs.checkImages', { thread: id, paths: ['a.png'] }],
   ['fs.download', { thread: id, path: 'a.txt' }],
   ['fs.list', { thread: id }],

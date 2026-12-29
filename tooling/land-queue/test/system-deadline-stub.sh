@@ -250,5 +250,18 @@ check "the changed rows u300 and u301 are kept, and the 2 skipped files are othe
 check "the verdict counts 306 files, 302 queued and nobody runs the other 4 when LAND_RUN_CUT_FIRST is unset" '(unset LAND_RUN_CUT_FIRST; pending cut_clause "$G/cut.gate") | grep -q "^cut 306 test file(s): .* 302 queued to run after the push within a daily time limit, nobody runs the other 4$"'
 check "deferred_pending gives the same 302 queued rows and every other row skipped" '(unset LAND_RUN_CUT_FIRST; pending deferred_pending "$G/cut.gate") > "$G/pending.out"; [ "$(grep -vc "^skipped" "$G/pending.out")" -eq 302 ] && [ "$(grep -c "^skipped" "$G/pending.out")" -eq 4 ]'
 
+if want plan; then
+# 9e. A refusal keeps only the system list. Reuse that step with the same unit selection and require the
+# same post-push rows, down to which four names are skipped. No fresh system plan can supply the two files.
+pending keep_deferred "$KEPT" "$G/system.deferred"
+carried >"$G/system.deferred"
+(
+  unset LAND_RUN_CUT_FIRST
+  pending cut_files_build "$G" "$G/cut.repeat"
+  pending deferred_pending "$G/cut.repeat" >"$G/pending.repeat"
+)
+check "reusing the system step preserves the capped list and all skipped names" 'cmp "$G/pending.out" "$G/pending.repeat"'
+fi
+
 echo "pass=$pass fail=$fail"
 [ "$fail" = 0 ]

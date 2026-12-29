@@ -8,6 +8,9 @@ audience: internal
 
 # Web page: load only what is needed, fetch less
 
+- [ ] Reduce full-history reads for the native context meter (5d1322f4). One cold summary of 127,000 invented messages in emi run 82f9b5ef1d26792a checked 20 recent rows and then read 254 pages of 500 through agent.context. Deferred during freeze diagnosis. Resume with a native summary test that counts pages and checks exact token and compaction figures. ^ctx7p4na
+- [ ] Revisit covered transcripts (b5817561, revision db73bd591ecc). In paired emi runs 82f9b5ef1d26792a and 9a9f5a424d6a0b26 watches fell from 8 to 3, turn reads from 28 to 7 and seen writes from 6 to 1. No faster page or freeze fix was demonstrated. Seen writes still follow document visibility. Resume when the panel can gate them. Test immediate cached content, arrivals while covered, and no seen writes until visible. ^cv7tab3s
+
 > Status (2026-12-04): **Slices L1, L2, L3 and L4 implemented, one revision each.** Owner ask r15-brief item 5: most things
 > lazy and invisible to the user (smooth, instant), fetch requests optimized. Measured on this M-series Mac (Node
 > 24.11) at `main@origin` `914f64c7`.

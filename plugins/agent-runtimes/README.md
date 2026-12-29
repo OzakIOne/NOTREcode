@@ -357,6 +357,30 @@ argument of the CLI process: a turn that starts an idle session takes the new va
 still answering or running background work keeps the value that session started with until it goes idle. For
 `isolation: 'no-tools'` the hook still goes in (its `--settings` is still written).
 
+### The claude.ai skills are listed by name only (`agent-runtimes.claudeAiSkillsByName`, default on)
+
+The fifteen skills that come from claude.ai (`anthropic-skills:*`) reach Claude Code as a `skillOverrides` entry each,
+`name-only`, in the turn's one `--settings`. Claude Code's prompt lists every skill by name and description; with `name-only`
+it lists these fifteen by name only, so every prompt is shorter. A skill's body loads only when it is used, with or without
+this setting. The price: Claude Code sees only the name when it decides by itself whether a skill fits, so it may pick one
+of these less often. Naming the skill still loads it. Our own skills are not changed, and an isolated turn leaves its
+skills out already (`--safe-mode`), so it gets no entries.
+
+The setting is yes or no. A thread sets its own value, and a thread's value wins over the installation's:
+
+```sh
+notre config set agent-runtimes.claudeAiSkillsByName false --thread <id>   # this thread only, listed as before
+notre config set agent-runtimes.claudeAiSkillsByName false                 # every Claude Code turn, the installation's value
+```
+
+A session that opens now takes the value of its turn. A session that already exists keeps the value it was opened with,
+also after a restart: the value is stored in its session marker, and a session with no stored value was opened before the
+setting, so it stays as it was. Changing the arguments of a running session would write its whole prompt cache again. The
+keep-warm ping of a session names the same skills its session did (the value is in its keep-warm facts).
+
+Measured once on a start (not on a fleet): about 6 % of a restart's prompt is not loaded. Its check in the running version
+is open (`plans/work/account-budgets.md` names it).
+
 ### A long Bash result can be cut to its start and its end (`agent-runtimes.claudeOutputCap`, default 0 = off)
 
 A Bash result in a Claude Code turn can run to many thousands of characters, and the CLI sends all of it back to the model.

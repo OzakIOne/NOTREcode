@@ -1,4 +1,6 @@
 import { defineScenes } from '@notrecode/ui-scenes/contracts'
+import { severalAccounts, singleAccounts } from './forecast-fixture.ts'
+import type { QuotaForecast } from '../src/usage-forecast-contracts.ts'
 import type { UsageBucket, UsageDashboard, UsageTotals } from '../src/usage-contracts.ts'
 
 /**
@@ -8,6 +10,9 @@ import type { UsageBucket, UsageDashboard, UsageTotals } from '../src/usage-cont
  *
  * The `usage-chart-*` scenes are the Usage page over 30 days and over a year, one bar a day: the two lengths whose bars
  * and dates `test/usage-charts.system.test.ts` measures in a real browser.
+ *
+ * The `usage-forecast*` scenes are Quota's Forecast view, over the accounts of
+ * `forecast-fixture.ts`.
  */
 
 const threadUsage = {
@@ -143,6 +148,11 @@ const chartFixtures = (days: number, withCache = false) => {
   ]
 }
 
+const forecastFixtures = (forecast: QuotaForecast) => [
+  ...chartFixtures(7),
+  { operation: 'usage.quotaForecast', reply: { ok: true as const, output: forecast } },
+]
+
 export default defineScenes({
   plugin: 'usage',
   scenes: [
@@ -251,6 +261,27 @@ export default defineScenes({
       state: 'phone',
       viewport: 'phone',
       fixtures: chartFixtures(365),
+    },
+    {
+      id: 'usage-forecast',
+      label: 'Per service: until when it lasts, its accounts as one pool of 100% each, and which to use now and next',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: forecastFixtures(severalAccounts),
+    },
+    {
+      id: 'usage-forecast-single',
+      label: 'One account of each service: no other can stand in when it runs out',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: forecastFixtures(singleAccounts),
+    },
+    {
+      id: 'usage-forecast-phone',
+      label: 'The quota forecast on a phone',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: forecastFixtures(severalAccounts),
     },
   ],
 })

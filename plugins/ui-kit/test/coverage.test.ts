@@ -82,6 +82,8 @@ const notComponents = new Map<string, string>(
     '@notrecode/web-plugin/fuzzy': 'ranks rows by what was typed',
     '@notrecode/web-plugin/share-intent': 'a hand-off between two dialogs',
     '@notrecode/web-plugin/hovered-row': 'what a row drawn by a slot item tells the list whose hover card shows it',
+    '@notrecode/web-plugin/list-hands': 'a stream of pointer, key and scroll activity for a list',
+    '@notrecode/web-plugin/model-short-name': 'short text for model and agent names',
     '@notrecode/web-plugin/hover-intent': 'the open and close timing of a shared hover card; the card is the Preview card entry',
     '@notrecode/web-plugin/safe-triangle': 'the geometry that keeps a hover card open while the mouse heads for it; it draws nothing',
     '@notrecode/web-plugin/reload-save': 'a save the page runs before it reloads',

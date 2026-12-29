@@ -525,9 +525,9 @@ const phoneBarReplacesTheDesktopChrome = (page: Page, thread: string) =>
     yield* Effect.promise(() => page.mouse.move(search.x, search.y))
     yield* Effect.promise(() => page.mouse.up())
     const paletteCloses = Effect.gen(function* () {
-      yield* seeVisible(page, '#palette-list', 5_000)
+      yield* seeVisible(page, '#palette-input', 5_000)
       yield* Effect.promise(() => page.keyboard.press('Escape'))
-      yield* Effect.promise(() => page.locator('#palette-list').waitFor({ state: 'hidden', timeout: 5_000 }))
+      yield* Effect.promise(() => page.locator('#palette-input').waitFor({ state: 'hidden', timeout: 5_000 }))
     })
     yield* paletteCloses
     yield* clickOn(page, '#phone-nav-new')

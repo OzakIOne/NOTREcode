@@ -68,6 +68,7 @@ describe('web: a short conversation and the empty page', () => {
             // The empty page keeps the composer where a thread keeps it. A new thread from the palette, which draws on
             // both widths (a phone's New is its bar's, inside the Threads view this page has left).
             yield* Effect.promise(() => page.keyboard.press('ControlOrMeta+k'))
+            if (viewport.touch === true) yield* fill(page, '#palette-input', 'new thread')
             yield* Effect.promise(() => page.locator('#palette-list [data-value="action:thread.new"]').click({ timeout: 20_000 }))
             yield* seeAttached(page, '[data-thread-empty="true"]')
             const empty = yield* conversationBoxes(page)

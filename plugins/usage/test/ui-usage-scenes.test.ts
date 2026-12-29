@@ -3,7 +3,7 @@ import { SceneIndex } from '@notrecode/ui-scenes/discovery'
 import scenes from '../ui/scenes.ts'
 
 describe('Usage scenes', () => {
-  it('declares the meter line states, its phone and the two long charts, each named for the plugin that owns it', () => {
+  it('declares the meter line states, its phone, the two long charts and the quota forecast, each named for the plugin that owns it', () => {
     assert.deepStrictEqual(
       scenes.scenes.map(each => `${each.id} ${each.state} ${each.viewport}`),
       [
@@ -18,6 +18,9 @@ describe('Usage scenes', () => {
         'usage-cache-card populated desktop',
         'usage-cache-card-phone phone phone',
         'usage-chart-year phone phone',
+        'usage-forecast populated desktop',
+        'usage-forecast-single populated desktop',
+        'usage-forecast-phone phone phone',
       ],
     )
     assert.deepStrictEqual(SceneIndex.ids([{ file: 'plugins/usage/ui/scenes.ts', scenes }]), [
@@ -27,6 +30,9 @@ describe('Usage scenes', () => {
       'usage-chart-year',
       'usage-empty',
       'usage-error',
+      'usage-forecast',
+      'usage-forecast-phone',
+      'usage-forecast-single',
       'usage-loading',
       'usage-meter-phone',
       'usage-meter-populated',

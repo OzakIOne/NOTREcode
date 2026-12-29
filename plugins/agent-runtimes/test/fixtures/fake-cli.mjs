@@ -141,6 +141,15 @@ const claude = prompt => {
     write({ type: 'system', subtype: 'status', status: null, compact_result: 'success', session_id: sessionId })
     write({ type: 'system', subtype: 'status', status: 'requesting', session_id: sessionId })
   }
+  // A prompt naming `COMPACT-FAILS` shortens its conversation and the summary fails, as the CLI reports it, then it asks its
+  // model (`requesting`), a status line that is not a summary's end.
+  if (prompt.includes('COMPACT-FAILS')) {
+    write({ type: 'system', subtype: 'status', status: 'compacting', session_id: sessionId })
+    write({ type: 'system', subtype: 'status', status: null, compact_result: 'failed', session_id: sessionId })
+    write({ type: 'system', subtype: 'status', status: 'requesting', session_id: sessionId })
+  }
+  // A prompt naming `status-requesting` gets only the `requesting` status line: no summary ran.
+  if (prompt.includes('status-requesting')) write({ type: 'system', subtype: 'status', status: 'requesting', session_id: sessionId })
   // A prompt naming `wait-for:<file>` has read its prompt (it writes `<file>.started`), then holds until `<file>` exists:
   // a message posted meanwhile arrives after the turn read its input.
   const held = /wait-for:(\S+)/u.exec(prompt)?.[1]

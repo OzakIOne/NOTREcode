@@ -621,7 +621,12 @@ export const questionsWatch = defineOperation({
   exposure: ['ui'],
   description:
     'The questions still open when it starts, then every write to a question as it happens (asked, answered, passed up, expired): one thread’s questions with `threadId` (refused without read access to it), or every question waiting on the caller without it, so an open question form or the Questions panel reads again. Read-only.',
-  input: Schema.Struct({ threadId: Schema.optionalKey(Schema.NonEmptyString) }),
+  input: Schema.Struct({
+    threadId: Schema.optionalKey(Schema.NonEmptyString),
+    asks: Schema.optionalKey(
+      Schema.Boolean.annotate({ description: 'Also refresh the board when visible questions you asked change. A refresh has empty identifiers.' }),
+    ),
+  }),
   output: QuestionChange,
   error: Schema.Union([QuestionRefused, QuestionStorageFailure]),
   // Writes are announced inside one generation: a watch kept on the replaced one would hear none of them again.

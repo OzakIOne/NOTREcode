@@ -608,6 +608,7 @@ usage.correct
 usage.dashboard
 usage.import
 usage.putBack
+usage.quotaForecast
 usage.quotaRises
 usage.record
 usage.report

@@ -45,6 +45,8 @@ const asks = [
   '- [ ] Does the card fit on a phone? ^ak000001 state:built rev:940b0ff3 owner:agent',
   '- [ ] Please publish the notes ^ak000003 state:open',
   '- [ ] When will the patch land? ^ak000002 state:open owner:person',
+  '- [ ] Where is the report? ^ak000005 state:answered seen:#1',
+  '- [ ] Can you add a filter? ^ak000006 state:answered seen:#3 answer:#4',
 ].join('\n')
 
 const questionsUnderTest = (options: QuestionsOptions) =>
@@ -95,7 +97,7 @@ const seededQuestion = (kernel: KernelShape, root: string) =>
   })
 
 describe('questions.board: the asks the workstream contributes', () => {
-  it.live('a loaded workstream appends “You asked” rows only for outstanding questions', () =>
+  it.live('leaves work requests and questions without recorded answer evidence out of Answered', () =>
     withKernel({ withWorkstream: true }, (kernel, root) =>
       Effect.gen(function* () {
         const question = yield* seededQuestion(kernel, root)

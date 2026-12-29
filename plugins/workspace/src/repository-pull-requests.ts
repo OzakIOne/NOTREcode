@@ -728,6 +728,11 @@ export const repositoryPullRequestExposures: ReadonlyArray<Exposure> = [
     },
   },
   {
+    _tag: 'View',
+    operation: vcsPullRequestImage.id,
+    reason: 'Only the pull request page needs the image bytes, which may come from a private repository.',
+  },
+  {
     _tag: 'Tool',
     operation: vcsPullRequestMerge.id,
     cli: { capabilities: ['tools', 'workspace'] },

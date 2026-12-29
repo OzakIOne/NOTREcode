@@ -62,6 +62,22 @@ for its fullest non-model window, the percent and the reset countdown when full,
 opens the account cards (each window's bar and reset, extra usage, the Enable toggle); a chip shows "N
 threads running" from `accounts.working`, the bar's "N running" for that account: a parked thread counts in neither.
 The server reads who works once per change for all open pages, and stops when the last one closes.
+When the status bar has no room for every chip, the rest fold into a "+N" chip: its label says how many accounts have
+no room in the bar, and pressing it opens a list starting with "No room in the bar" that names every folded account with
+its quota words. A right click on a chip (or the Menu key / Shift+F10) opens the chip menu: use the account for this
+thread, pin or unpin, move left or right, hide it, show hidden accounts, switch short names, and switch between most
+quota left first and the person's own order.
+A right click on a card (a long press, the menu key, its ⋯) opens the account menu, the one the AI accounts page has
+(`src/ui/account-menu.ts`), plus Hide from this list and "Move earlier in this list" / "Move later in this list": Hide
+writes `ai-accounts.usageHidden` and leaves the account on, with Undo in its toast; the moves change only the display
+order, never which account routing tries first.
+The bar and the cards share one order (`src/ui/account-order.ts`): pinned, most quota left first, spent by soonest
+reset, unread, signed out, off. Account IDs break ties. `web.statusChips.sort` is `most-left` (default) or `mine`, the order a person arranged; a line
+under the cards says which order is active (Most left first / My order) and switches between them without losing the
+saved order, and a move from a chip or card menu switches to "My order". A card is dragged into place by its grip (shown
+on hover or keyboard focus on desktop, always on a phone), moved with Alt+arrows while focus is on any of its buttons, or
+moved with its menu's earlier/later entries. All of these change only what is shown, never which account routing tries
+first.
 A page hears what another server of the installation stored within `followOtherServersMs` (5 s). The cards popover's head and the bar's total working count wait in
 [plans/31](../../plans/31-deferred.md#the-thread-list-and-account-status-bar).
 
@@ -108,7 +124,8 @@ on the CLI's own profile, and a declaration with none gets its own profile direc
 about a declared account nobody created, with the command that finishes it. `provider: "api"` is reported with its exact
 `notre accounts add …` line: an API key needs the models provider it pays for, which a profile does not carry.
 `accounts.remove` is remembered: a declaration never creates that id again, nor adopts the CLI login it held, until
-`accounts.add` or `accounts.adopt` brings it back.
+`accounts.add` or `accounts.adopt` brings it back. Doctor checks missing names with the internal read
+`accounts.removed`. It returns only matching ids and their removal times. A deliberately removed id needs no action.
 
 ## A second account of the same provider
 

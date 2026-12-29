@@ -1,6 +1,10 @@
+import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { Option } from 'effect'
-import { readCacheWarm } from '../src/cache-warm-facts.ts'
+import { Effect, FileSystem, Option } from 'effect'
+import { type CacheWarmFacts, readCacheWarm } from '../src/cache-warm-facts.ts'
+import { CacheWarmLaunch } from '../src/cache-warm-launch.ts'
+import { plainLaunch } from '../src/launch-files.ts'
+import { claudeCodeProtocol } from '../src/protocols.ts'
 import { isLaunchOf, wakeFactsOf } from '../src/cache-warm-wake.ts'
 
 /**
@@ -80,6 +84,40 @@ describe('the facts a wake turn journals', () => {
     const capped = Option.getOrThrow(readCacheWarm({ ...written, outputCap: { cap: 8000, folder: '/home/output-cap/thread-1' } }))
     const wake = wakeFactsOf(capped, measured('wake-1', 9_000))
     assert.deepStrictEqual(wake.outputCap, { cap: 8000, folder: '/home/output-cap/thread-1' })
+  })
+
+  it('carry the launch’s skill names on, so a wake pings with the same overrides its session has', () => {
+    const named = Option.getOrThrow(readCacheWarm({ ...written, skillNamesOnly: true }))
+    assert.strictEqual(wakeFactsOf(named, measured('wake-1', 9_000)).skillNamesOnly, true)
+    assert.isUndefined(wakeFactsOf(launch, measured('wake-1', 9_000)).skillNamesOnly, 'a session started without the names pings without them')
+  })
+
+  it.effect('the keep-warm ping is launched with the names its session was launched with, and without them otherwise', () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem
+      const pingOf = (facts: CacheWarmFacts) =>
+        CacheWarmLaunch.request(
+          {
+            binary: 'claude',
+            args: [],
+            protocol: claudeCodeProtocol,
+            localLaunch: Effect.succeed(plainLaunch),
+            launchPriority: null,
+            keeperHome: null,
+            mcpGateway: undefined,
+            fileSystem,
+          },
+          facts,
+          { environment: {}, appended: '' },
+        )
+      assert.strictEqual((yield* pingOf(Option.getOrThrow(readCacheWarm({ ...written, skillNamesOnly: true })))).skillNamesOnly, true)
+      assert.isUndefined((yield* pingOf(launch)).skillNamesOnly)
+    }).pipe(Effect.provide(NodeServices.layer)),
+  )
+
+  it('carry the launch’s code-mode list on, so a wake pings with the one listed tool', () => {
+    const coded = Option.getOrThrow(readCacheWarm({ ...written, codeMode: true }))
+    assert.strictEqual(wakeFactsOf(coded, measured('wake-1', 9_000)).codeMode, true)
   })
 
   it('keep the first launch through a chain of wakes', () => {

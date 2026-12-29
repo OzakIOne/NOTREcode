@@ -124,7 +124,7 @@ const scene = (
   const instance = IslandInstance.of({ id: options.panel ?? 'p1', live: id => (options.live ?? []).includes(id) })
   return Effect.gen(function* () {
     window.history.replaceState(null, '', options.search ?? '/')
-    const laid = (yield* HtmlScene.make(ThreadListNoDeps, {})).emitted(IslandEvents.TitleChanged({ title: '' })).mounted(RowPrefetch)
+    const laid = (yield* HtmlScene.make(ThreadListNoDeps, {})).emitted(IslandEvents.TitleChanged({ title: '' })).expectMount(RowPrefetch())
     laid.resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads: rows, next: options.next ?? null, append: false, empty: [] }))
     laid.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
     laid.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))

@@ -84,19 +84,23 @@ export type SourceLine = typeof SourceLine.Type
 const WaitingLine = Schema.Struct({ ...SourceLine.fields, by: Schema.String })
 type WaitingLine = typeof WaitingLine.Type
 
-/** What one source answers: `more` when it left rows out. */
+/** What one source answers: `more` when it left rows out, `behind` when its stages are the last known ones and a refresh runs. */
 export interface SourceAnswer {
   readonly rows?: ReadonlyArray<SourceRow>
   readonly lines?: ReadonlyArray<SourceLine>
   readonly more?: boolean
+  readonly behind?: boolean
 }
+
+/** The reason a source's stages are the last known ones: its board reads new commits behind the answer. */
+const behindReason = 'Reading new commits. Read again for the latest stages.'
 
 /** How much of a source an answer holds: every row, only some, or none with the reason. */
 export const SourceStatus = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
-  state: Schema.Literals(['complete', 'more', 'failed']),
-  /** Why it could not be read and what to do; empty unless it failed. */
+  state: Schema.Literals(['complete', 'more', 'behind', 'failed']),
+  /** Why it could not be read or why its stages are the last known ones, and what to do; empty when it is complete. */
   reason: Schema.String,
 })
 export type SourceStatus = typeof SourceStatus.Type
@@ -231,10 +235,10 @@ const defineWorkSource = (definition: {
       match: { keys: [source.id] },
       run: ({ waitMs = defaultWaitMs }) =>
         read.pipe(
-          Effect.map(({ rows = [], lines = [], more = false }) =>
+          Effect.map(({ rows = [], lines = [], more = false, behind = false }) =>
             joinWork([
               {
-                sources: [statusOf(source, more ? 'more' : 'complete')],
+                sources: [behind ? statusOf(source, 'behind', behindReason) : statusOf(source, more ? 'more' : 'complete')],
                 rows: rows.map(row => ({ ...row, source: source.id, lines: [] })),
                 unplaced: lines.map(line => ({ ...line, by: source.id })),
               },

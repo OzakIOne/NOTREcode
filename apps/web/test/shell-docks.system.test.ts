@@ -238,7 +238,7 @@ describe('the shell as docklayout areas', () => {
             yield* Effect.promise(() => page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k'))
             yield* Effect.promise(() => page.fill('#palette-input', 'switch profile'))
             // Profile is the config plugin's Settings section: the palette finds it by its words.
-            yield* wait(page.locator('#palette', { hasText: 'Settings: Profile' }))
+            yield* wait(page.locator(viewport.name === 'desktop' ? '#palette' : '#palette-list', { hasText: 'Settings: Profile' }))
             yield* Effect.promise(() => page.press('#palette-input', 'Enter'))
             yield* wait(page.locator('#profiles [data-profile="tester"]'))
             if (viewport === desktop) {

@@ -2090,6 +2090,14 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                       Effect.map(Option.getOrUndefined),
                     )
                   : undefined
+              // Per turn, like the summary words: the thread's own value, else the installation's. A session that exists keeps
+              // the value it was opened with (`skillNamesOnlyFor`, `turn.ts`).
+              const skillNamesOnly =
+                protocol.id === claudeCodeProtocolId
+                  ? yield* resolveSetting({ key: 'agent-runtimes.claudeAiSkillsByName', threadId: thread.id, schema: Schema.Boolean, threadOnly: true }).pipe(
+                      Effect.map(Option.getOrElse((): boolean => definition.claudeAiSkillsByName ?? true)),
+                    )
+                  : undefined
               // The trial stops drawing once the counts say the cut results are read again too often (`output-cap-counts.ts`).
               const outputCapCounts =
                 protocol.id === claudeCodeProtocolId && keeperHome !== null
@@ -2137,6 +2145,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                 contextCap: defaults?.contextCap,
                 newCompactWindow,
                 summaryWords,
+                skillNamesOnly,
                 outputCapThread,
                 outputCapTrial,
                 installationOutputCap: protocol.id === claudeCodeProtocolId ? (definition.claudeOutputCap ?? 0) : undefined,
@@ -2185,6 +2194,8 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
             ...(kept === null ? {} : { sessionCompactWindow: kept }),
             ...(claimed.newCompactWindow === undefined ? {} : { newCompactWindow: claimed.newCompactWindow }),
             ...(claimed.summaryWords === undefined ? {} : { summaryWords: claimed.summaryWords }),
+            ...(claimed.skillNamesOnly === undefined ? {} : { skillNamesOnly: claimed.skillNamesOnly }),
+            ...(claimed.session?.skillNamesOnly === true ? { sessionSkillNamesOnly: true } : {}),
             ...(claimed.session?.outputCap == null ? {} : { sessionOutputCap: claimed.session.outputCap }),
             ...(claimed.outputCapThread === undefined ? {} : { outputCap: claimed.outputCapThread }),
             ...(claimed.outputCapTrial === undefined ? {} : { outputCapTrial: claimed.outputCapTrial }),

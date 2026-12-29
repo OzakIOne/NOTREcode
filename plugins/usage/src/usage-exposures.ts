@@ -71,6 +71,24 @@ export const entries: ReadonlyArray<Exposure> = [
 
   {
     _tag: 'Tool',
+    operation: 'usage.quotaForecast',
+    render: {
+      _tag: 'Table',
+      rows: 'accounts',
+      columns: [
+        { label: 'ACCOUNT', value: '{name}' },
+        { label: 'WINDOW', value: '{window.label|default:no reading}' },
+        { label: 'USED', value: '[[{window.used|fixed:0}%]]' },
+        { label: 'RUNS OUT', value: '{window.runsOutAt|until}' },
+        { label: 'RESETS', value: '{window.resetsAt|until}' },
+        { label: 'AT RESET', value: '[[{window.usedAtReset|fixed:0}%]]' },
+      ],
+      empty: 'no AI account to forecast; run notre setup to add one.',
+    },
+  },
+
+  {
+    _tag: 'Tool',
     operation: 'usage.quotaRises',
     render: {
       _tag: 'Table',

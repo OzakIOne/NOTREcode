@@ -274,7 +274,7 @@ const listening = <Name extends 'load' | 'message'>(target: EventTarget, name: N
  * Loads the frame's document and hands it the page each time it says it is ready. The page inside can do one thing here:
  * with `fit`, ask for a height, which is kept between the two bounds; past `max` it scrolls inside. Another page for the
  * same frame loads the document again. A frame that never gets ready (its document was refused or did not
- * arrive) draws the page as `srcdoc`, under the same no-network policy: its text stays readable, its scripts may not run. `label` is the frame's
+ * arrive) draws the page as `srcdoc` with scripts disabled so its text stays readable. `label` is the frame's
  * accessible name, so two frames in one view are two mounts.
  */
 const DrawPage = Mount.make(
@@ -294,7 +294,7 @@ const DrawPage = Mount.make(
       yield* listening(frame, 'load', () => Deferred.doneUnsafe(loaded, Effect.void))
       yield* listening(globalThis, 'message', event => {
         // The frame's origin is opaque, so its window is what names it, and `*` is the only address it has.
-        if (!(event instanceof MessageEvent) || event.source !== frame.contentWindow) return
+        if (!(event instanceof MessageEvent) || event.source !== frame.contentWindow || frame.hasAttribute('srcdoc')) return
         if (Option.isSome(decodeFrameReady(event.data))) {
           Deferred.doneUnsafe(ready, Effect.void)
           detach()
@@ -323,6 +323,7 @@ const DrawPage = Mount.make(
           loaded = yield* Deferred.make<void>()
           const last = next.fit === null ? undefined : lastHeights.get(heightKey(frame, next.source))
           if (last !== undefined) frame.style.height = `${last}px`
+          frame.setAttribute('sandbox', 'allow-scripts')
           frame.removeAttribute('srcdoc')
           frame.src = PageFrame.path
           const givenUp = Deferred.await(loaded).pipe(
@@ -331,6 +332,8 @@ const DrawPage = Mount.make(
           )
           const answered = yield* Effect.raceFirst(Effect.as(Deferred.await(ready), true), Effect.as(givenUp, false))
           if (!answered) {
+            // Only the served document receives the frame's response policies. Keep the fallback static.
+            frame.setAttribute('sandbox', '')
             frame.srcdoc = `${policyHead}${next.source}`
             next.state?.withoutScripts()
           }

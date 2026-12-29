@@ -186,7 +186,7 @@ export const readBoard = (client: KernelClient['Service'], thread: string) =>
 /** The board of one scope (a thread, or the person's own list), read again as questions change (`readBoard`). */
 const followBoard = ([thread]: readonly [string, number]) =>
   LiveRead.follow({
-    changes: questionChanges(thread),
+    changes: questionChanges(thread, { asks: true }),
     read: KernelClient.use(client => readBoard(client, thread)),
     failed: error => QuestionsMessage.Failed({ message: describeError(error) }),
   })

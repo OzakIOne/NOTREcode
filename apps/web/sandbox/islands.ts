@@ -290,10 +290,18 @@ const drawn = {
         yield* mountIsland({ component: board.default.component, events: board.default.events, props: {}, element, layer, onEvent: () => {} })
       }),
   },
-  // The usage plugin's meter line (`plugins/usage/ui/scenes.ts`): the composer pills and their popovers; the Usage page for the `-chart-` scenes.
+  // The usage plugin's meter line (`plugins/usage/ui/scenes.ts`): the composer pills and their popovers; the Usage page for the `-chart-` scenes, and its quota forecast for the `-forecast` ones.
   usage: {
     draw: ({ element, client, scene }: SceneDraw) =>
       Effect.gen(function* () {
+        if (scene.startsWith('usage-forecast')) {
+          const page = yield* loading(() => import('@notrecode/usage/ui/usage'))
+          const layer = Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, {}))
+          yield* mountIsland({ component: page.default.component, events: page.default.events, props: {}, element, layer, onEvent: () => {} })
+          // The first answer puts the page on the tab its link names, so a press before it is lost.
+          yield* pressUntilShown(element, { press: ':has(#usage-totals) #usage-tab-quota', shows: '[data-usage-quota-view]' })
+          return yield* pressUntilShown(element, { press: '[data-usage-quota-view="forecast"]', shows: '#usage-quota-forecast' })
+        }
         if (scene.startsWith('usage-chart-')) {
           const page = yield* loading(() => import('@notrecode/usage/ui/usage'))
           const layer = Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, {}))
@@ -484,6 +492,47 @@ const drawn = {
           layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, { threadId: sceneThread })),
           onEvent: () => {},
         })
+      }),
+  },
+  'device-cockpit': {
+    draw: ({ element, client, scene, state }: SceneDraw) =>
+      Effect.gen(function* () {
+        if (scene.startsWith('device-cockpit-settings')) {
+          const settings = yield* loading(() => import('@notrecode/device-cockpit/ui/settings'))
+          const box = panelBox(element, state === 'phone' ? '100dvh' : '640px')
+          yield* mountIsland({
+            component: settings.default.component,
+            events: settings.default.events,
+            props: {},
+            element: box,
+            layer: kernelLayer(client),
+            onEvent: () => {},
+          })
+          if (state !== 'loading' && state !== 'error') yield* whenDrawn(box, '[data-settings-devices]', 'show')
+          return
+        }
+        const panel = yield* loading(() => import('@notrecode/device-cockpit/ui/device-panel'))
+        const live = scene === 'device-cockpit-live'
+        if (live) {
+          const picture = yield* loading(() => import('@notrecode/device-cockpit/live-picture'))
+          yield* picture.liveTestPictureStandIn
+        }
+        const box = panelBox(element, state === 'phone' ? '100dvh' : '800px')
+        const deviceId = '00000000-0000-4000-8000-000000000001'
+        const params = live ? { threadId: 't1', panelKey: `device:t1:ios:${deviceId}`, platform: 'ios', deviceId } : { threadId: 't1', panelKey: 'list:t1:all' }
+        yield* mountIsland({
+          component: panel.default.component,
+          events: panel.default.events,
+          props: {},
+          element: box,
+          layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, params)),
+          onEvent: () => {},
+        })
+        if (live) yield* whenDrawn(box, '[data-live-has-picture="true"]', 'show')
+        if (scene === 'device-cockpit-populated' || scene === 'device-cockpit-phone' || scene === 'device-cockpit-empty')
+          yield* whenDrawn(box, '[data-device-list]', 'show')
+        if (scene === 'device-cockpit-setup' || scene === 'device-cockpit-loading') yield* whenDrawn(box, '[data-device-setup]', 'show')
+        if (scene === 'device-cockpit-error') yield* whenDrawn(box, '[data-device-failed]', 'show')
       }),
   },
   // The Leftovers panel, the Clean-up card beside a thread for the `-cleanup-card` scenes, and Settings › Leftovers for the `-settings` ones (`plugins/leftovers/ui/scenes.ts`).
@@ -733,6 +782,74 @@ const drawn = {
           layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, scenes.noticeSceneParams(scene))),
           onEvent: () => {},
         })
+      }),
+  },
+  // PR Cockpit's four islands: the Pull requests list, the Pull request detail (its Summary, Discussion and Files
+  // changed tabs), a thread's Linked pull requests, and the thread row badge (`plugins/pr-cockpit/ui/scenes.ts`).
+  'pr-cockpit': {
+    draw: ({ element, client, scene, state }: SceneDraw) =>
+      Effect.gen(function* () {
+        const layerOf = (params: Readonly<Record<string, string>>) => Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, params))
+        if (scene.startsWith('pr-cockpit-list-')) {
+          const list = yield* loading(() => import('@notrecode/pr-cockpit/ui/pull-request-list'))
+          const box = panelBox(element, state === 'phone' ? '100dvh' : '720px')
+          return yield* mountIsland({
+            component: list.default.component,
+            events: list.default.events,
+            props: {},
+            element: box,
+            layer: layerOf({ state: 'open' }),
+            onEvent: () => {},
+          })
+        }
+        if (scene.startsWith('pr-cockpit-detail-')) {
+          const detail = yield* loading(() => import('@notrecode/pr-cockpit/ui/pull-request-detail'))
+          const box = panelBox(element, state === 'phone' ? '100dvh' : '800px')
+          yield* mountIsland({
+            component: detail.default.component,
+            events: detail.default.events,
+            props: {},
+            element: box,
+            layer: layerOf({
+              host: 'github.com',
+              repository: 'example/billing',
+              number: '42',
+              pullRequest: 'github.com/example/billing#42',
+            }),
+            onEvent: () => {},
+          })
+          if (scene === 'pr-cockpit-detail-files') {
+            yield* pressUntilShown(box, { press: '[data-pr-view="files"]', shows: '[data-diff-file]' })
+          } else {
+            yield* pressUntilShown(box, { press: '[data-pr-view="conversation"]', shows: '[data-pr-conversation-entry]' })
+          }
+          return
+        }
+        if (scene.startsWith('pr-cockpit-thread-links')) {
+          const links = yield* loading(() => import('@notrecode/pr-cockpit/ui/thread-pull-requests'))
+          const box = panelBox(element, state === 'phone' ? '100dvh' : '640px')
+          return yield* mountIsland({
+            component: links.default.component,
+            events: links.default.events,
+            props: {},
+            element: box,
+            layer: layerOf({ threadId: 'thread-1' }),
+            onEvent: () => {},
+          })
+        }
+        if (scene.startsWith('pr-cockpit-badge')) {
+          const badge = yield* loading(() => import('@notrecode/pr-cockpit/ui/thread-pull-request-badge'))
+          const box = panelBox(element, '120px')
+          box.style.padding = '16px'
+          return yield* mountIsland({
+            component: badge.default.component,
+            events: badge.default.events,
+            props: {},
+            element: box,
+            layer: layerOf({ threadId: 'thread-1' }),
+            onEvent: () => {},
+          })
+        }
       }),
   },
   processes: {

@@ -662,10 +662,14 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
             /** The pane's and the page's height the offset was read at. */
             let pane = box.clientHeight
             let page = pageHeight()
+            /** What stands below the column inside the scroller: a run card drawn under the messages sits here. */
+            const beneath = () => box.getBoundingClientRect().bottom - box.scrollTop - column.getBoundingClientRect().bottom
+            let below = beneath()
             const read = () => {
               offset = box.scrollTop
               pane = box.clientHeight
               page = pageHeight()
+              below = beneath()
             }
             /**
              * What the message box gave the pane since, as it shrinks once a long draft is sent: the offset counts from the
@@ -709,7 +713,8 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
              */
             const keep = (by: number) => {
               if (scrollMotion.isMoving()) return
-              const to = offset + by + grown()
+              // What came to stand under the column since is not in `by`, which counts from the column's end.
+              const to = offset + by + grown() - (beneath() - below)
               if (Math.abs(to - box.scrollTop) > 1) box.scrollTop = to
             }
             /**

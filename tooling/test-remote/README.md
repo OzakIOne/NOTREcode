@@ -68,10 +68,19 @@ either as a background command and goes on, because its end wakes the agent; `wa
 still runs. An agent whose command is cut, or whose session ends, loses nothing.
 `submit typecheck` does the same for the whole repository's typecheck.
 
-While there is nothing to do, a `wait <id>` is not a Node process: `hold.pl` stands in for it under the same process id, prints the
-run's output as it comes, and starts the client again (`again.ts`) when the run has ended, when its connection broke, or every 5
-minutes while the run may still move to a freer host. On the Mac a waiting command then holds 7.6 MB, ssh included, instead of some 60
-(2026-12-24, 42 of them held 3.4 GB). A wait in a terminal, `run`, and a run with parts on several hosts keep the Node process.
+While a background command waits on one host, `hold.pl` takes the Node client's place under the same process id.
+This applies to `wait <id>`, `run`, `unit`, `system`, `acceptance`, `typecheck`, `handover` and `preflight`.
+The helper streams output with the same host labels. It restarts the client through `again.ts` when the run ends,
+the connection breaks, or a queued run needs another look at available hosts (every five minutes).
+The client reads the remaining run ids, previous exit codes and final actions from `NOTRECODE_TEST_REMOTE_AFTER`.
+It collects recordings, prints the final verdict and writes a preflight stamp only for a successful check of the same tree.
+
+Terminals keep Node so Ctrl-C can still stop the run on the hosts. Split runs keep it to track each host's output.
+Windows, machines without `/usr/bin/perl` and callers that need the reports in memory (such as `t.ts`) also keep Node.
+
+On the Mac on 2026-12-28, a background wait for `route.test.ts` used at least 171 MB before the change and 25.5 MB
+with the helper. The first reading included the 15 MB `node --run` wrapper and the 156 MB client, excluding ssh.
+The second included the wrapper, `hold.pl` and ssh. Both readings used the individual process ids.
 
 Two reads answer what an agent otherwise opens an ssh session for:
 

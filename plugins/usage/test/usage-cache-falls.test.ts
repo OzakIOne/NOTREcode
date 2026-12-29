@@ -236,6 +236,16 @@ describe('usage.cacheFalls', () => {
             ['th-a', 100_000],
           ],
         )
+        // A partial hour comes from calls, the earlier hours from sums. Rank a thread across both sources.
+        const at = dayOfNovember(15) + 6 * hour
+        yield* recordDay(kernel, { model: 'ember-large', november: 15, at, calls: 1, hit: 50, thread: 'th-d', misses: { expired: 500_000 } })
+        const combined = modelNamed(yield* kernel.invoke(usageCacheFalls, { at }), 'ember-large')
+        assert.strictEqual(combined.calls, most.calls + 1)
+        assert.deepStrictEqual(combined.threads, [
+          { thread: 'th-d', missedTokens: 510_000 },
+          { thread: 'th-b', missedTokens: 500_000 },
+          { thread: 'th-c', missedTokens: 200_000 },
+        ])
       }),
     ),
   )
@@ -364,6 +374,25 @@ describe('the cache alert', () => {
         for (const [model, november, calls, hit] of fixture) yield* recordDay(lenient, { model, november, calls, hit })
         const falls = yield* judge(lenient, 15)
         assert.deepStrictEqual([falls.dropPoints, modelNamed(falls, 'atlas-1').state], [5, 'between'])
+      }),
+    ),
+  )
+
+  it.effect('the warning names the setting by its title, Cache alert, and never by its key usage.cacheAlert', () =>
+    withStore(
+      Effect.gen(function* () {
+        const kernel = yield* makeKernel([makeUsagePlugin({ cacheAlert: { enabled: false } }), healthPlugin({ notifyAfter: 1 }), acceptingCenter])
+        for (const november of [9, 10, 11, 12, 13, 14]) {
+          for (const [model, fixtureDay, calls, hit] of fixture) {
+            if (fixtureDay === november) yield* recordDay(kernel, { model, november, calls, hit })
+          }
+        }
+        yield* recordDay(kernel, { model: 'atlas-1', november: 15, calls: 3_000, hit: 86, at: dayOfNovember(15) + 3 * hour })
+        const entry = yield* look(kernel, dayOfNovember(15) + day - 1, cacheProblem('atlas-1'))
+
+        assert.include(entry?.hint ?? '', 'Cache alert')
+        assert.include(entry?.hint ?? '', 'Settings')
+        assert.notInclude(entry?.hint ?? '', 'usage.cacheAlert')
       }),
     ),
   )

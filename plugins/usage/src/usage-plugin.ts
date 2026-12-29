@@ -31,6 +31,8 @@ import {
 } from './usage-contracts.ts'
 import { defaultDshUsagePath, readDshUsage } from './usage-import-dsh.ts'
 import { archiveUsage, planUsageArchive, prunableUsageSegments, pruneArchivedUsage, restoreUsage } from './usage-archive.ts'
+import { readQuotaForecast } from './quota-forecast-read.ts'
+import { usageQuotaForecast } from './usage-forecast-contracts.ts'
 import { decodeQuotaHistory, quotaRises } from './usage-quota-rises.ts'
 import { UsageCheck } from './usage-check.ts'
 import { UsageCorrect } from './usage-correct.ts'
@@ -259,6 +261,7 @@ export const makeUsagePlugin = (options: UsagePluginOptions = {}) =>
       usageThreadTiming,
       usageThreadRoutes,
       usageQuotaRises,
+      usageQuotaForecast,
       usageImport,
       usageArchive,
       usageRestore,
@@ -576,6 +579,7 @@ export const makeUsagePlugin = (options: UsagePluginOptions = {}) =>
             return { readings: history, rises }
           }),
         }),
+        contribute(usageQuotaForecast).impl({ name: 'accounts', run: () => readQuotaForecast() }),
         contribute(usageImport).impl({
           name: 'dsh',
           run: Effect.fn('usage import')(function* (input) {
