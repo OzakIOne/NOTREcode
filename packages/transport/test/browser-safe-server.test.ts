@@ -61,6 +61,8 @@ describe('transport server entry', () => {
         )
         assert.deepStrictEqual(manifest.exports, {
           '.': './src/index.ts',
+          // The request body limit every server reads under, and how a route raises it for its own read. No Node binding.
+          './body-limit': './src/body-limit.ts',
           // How a built file is answered (gzip, validator, caching): the page route and the tests' page server share it; no Node binding.
           './built-file': './src/built-file.ts',
           // How a command names the agent it runs for: the CLI writes the claim, the server reads it. No Node binding.

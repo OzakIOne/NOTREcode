@@ -2,9 +2,10 @@ import { OperationDenied, WireError, InvalidInput } from '@notrecode/kernel/erro
 import { CurrentInvocation, type Invocation } from '@notrecode/kernel/invocation'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { processState } from '@notrecode/kernel/process-state'
-import { Clock, Effect, Option, Schema, Semaphore, Stream } from 'effect'
+import { ByteSize, Clock, Effect, Option, Result, Schema, Semaphore, Stream } from 'effect'
 import { HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { makeNodeHttpServer } from '@notrecode/transport'
+import { bodyText, withBodyLimit } from '@notrecode/transport/body-limit'
 import {
   type FederatedParticipant,
   type SignedHostRecord,
@@ -58,6 +59,23 @@ const deny = (reason: string, by = 'federation') =>
     reason,
     by,
     hint: 'Ask the resource owner for a capability (an invitation), accept it, and sign the request with that key.',
+  })
+
+/** A signed call carries one operation input, as a transport frame does (`server.maxFrameBytes`, 32 MiB by default). */
+const callBodyLimit = ByteSize.mebibytes(32)
+
+/** A thread move carries every stored attachment as base64, each up to 20 MiB: room for about nine of them. */
+const moveBodyLimit = ByteSize.mebibytes(256)
+
+const bodyTooLarge = (route: string, limit: ByteSize.ByteSize) =>
+  new InvalidInput({
+    operationId: 'federation',
+    by: 'federation',
+    message: `the ${route} body is over this installation's ${ByteSize.format(limit)} limit`,
+    hint:
+      route === '/federation/import'
+        ? 'Remove the largest attachments from the thread, then move it again.'
+        : 'Pass large content as an attachment or a file reference instead of in the input.',
   })
 
 const errorResponse = (error: WireError) => HttpServerResponse.jsonUnsafe(encodeWireError(error), { status: wireStatus(error) })
@@ -255,8 +273,11 @@ export const makeFederationApp = (
   return Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest
     yield* Effect.annotateCurrentSpan('path', request.url)
-    const body = yield* request.text.pipe(Effect.orElseSucceed(() => ''))
     if (request.method !== 'POST') return HttpServerResponse.jsonUnsafe({ error: 'POST only' }, { status: 405 })
+    const limit = request.url === '/federation/import' ? moveBodyLimit : callBodyLimit
+    const read = yield* bodyText(request).pipe(withBodyLimit(limit), Effect.result)
+    if (Result.isFailure(read)) return HttpServerResponse.jsonUnsafe(encodeWireError(bodyTooLarge(request.url, limit)), { status: 413 })
+    const body = read.success
     switch (request.url) {
       case '/federation/call':
         return yield* call(body)

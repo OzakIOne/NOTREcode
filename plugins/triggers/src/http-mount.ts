@@ -1,7 +1,8 @@
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
+import { bodyText, withBodyLimit } from '@notrecode/transport/body-limit'
 import type { HttpMount, MountedRoute } from '@notrecode/transport/http-mount'
-import { Effect, Schema } from 'effect'
+import { ByteSize, Effect, Schema } from 'effect'
 import { HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { TriggersConfig } from './settings.ts'
 
@@ -27,7 +28,7 @@ const webhookRoute = (options: { readonly kernel: KernelShape; readonly prefix: 
     const id = decodeURIComponent((request.url.split('?')[0] ?? '').slice(options.prefix.length))
     if (id === '' || id.includes('/')) return HttpServerResponse.jsonUnsafe({ error: `POST ${options.prefix}<trigger id>` }, { status: 404 })
     // GitHub caps payloads at 25 MB; one delivery is read whole because the signature covers the exact bytes.
-    const body = yield* request.text.pipe(Effect.orElseSucceed(() => ''))
+    const body = yield* bodyText(request).pipe(withBodyLimit(ByteSize.mebibytes(25)))
     const headers: Record<string, string> = {}
     for (const [name, value] of Object.entries(request.headers)) if (typeof value === 'string') headers[name] = value
     return yield* options.kernel.invokeEncoded('triggers.webhook', { id, headers, body }).pipe(

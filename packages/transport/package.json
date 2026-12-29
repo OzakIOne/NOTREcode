@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./body-limit": "./src/body-limit.ts",
     "./built-file": "./src/built-file.ts",
     "./caller-claim": "./src/caller-claim.ts",
     "./chunk-tries": "./src/chunk-tries.ts",

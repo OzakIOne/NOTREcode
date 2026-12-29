@@ -3,10 +3,11 @@ import { onFollowing } from '@notrecode/kernel/following'
 import { CallerGrant, CallerOwner, CallerSession, type CallerSessionShape, CurrentInvocation, type Invocation } from '@notrecode/kernel/invocation'
 import { type InvokeOptions, Kernel, type KernelShape, type PinRef } from '@notrecode/kernel/kernel-service'
 import { type AnyOperation } from '@notrecode/kernel/operation'
-import { Cause, Deferred, Duration, Effect, Exit, Fiber, FiberMap, Latch, Match, Option, Queue, Ref, Result, Schema, Stream } from 'effect'
+import { ByteSize, Cause, Deferred, Duration, Effect, Exit, Fiber, FiberMap, Latch, Match, Option, Queue, Ref, Result, Schema, Stream } from 'effect'
 import { HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { Socket } from 'effect/socket'
 import { Authenticate, type Authenticated, type Presentation } from './authenticate.ts'
+import { bodyText, withBodyLimit } from './body-limit.ts'
 import { CallerClaims, type ClaimedCaller } from './caller-claim.ts'
 import { type ConnectionHandle, type ConnectionRegistry, httpClientKey, type SessionTransport, type TrackedCall } from './connections.ts'
 import { Unauthenticated } from './errors.ts'
@@ -103,11 +104,11 @@ const decodeJsonString = Schema.decodeUnknownOption(Schema.fromJsonString(Schema
 /** A JSON string literal's body (as `requestHead` captured it), unescaped. */
 const unescaped = (body: string) => Option.getOrElse(decodeJsonString(`"${body}"`), () => body)
 
-const frameTooLarge = (options: { readonly operation: string; readonly bytes: number; readonly limit: number }) =>
+const frameTooLarge = (options: { readonly operation: string; readonly bytes: number | undefined; readonly limit: number }) =>
   new InvalidInput({
     operationId: options.operation,
     by: 'transport',
-    message: `the request frame is ${options.bytes} bytes, over this server's ${options.limit}-byte limit`,
+    message: `the request frame is ${options.bytes === undefined ? 'larger' : `${options.bytes} bytes`}, over this server's ${options.limit}-byte limit`,
     hint: 'Send a smaller input (pass large content as an artifact or a file reference), or raise server.maxFrameBytes on the server.',
   })
 
@@ -1208,9 +1209,10 @@ const serveHttp = (options: {
     const correlationId = request.headers['x-correlation-id'] ?? `http:${SecureRandom.uuidV4Unsafe()}`
     const remoteAddress = Option.getOrUndefined(request.remoteAddress)
     const client = clientOf(request.headers['x-notrecode-client'])
-    const text = yield* request.text.pipe(Effect.orElseSucceed(() => ''))
-    const bytes = frameBytes(text, options.maxBodyBytes)
-    if (bytes > options.maxBodyBytes) return yield* frameTooLarge({ operation, bytes, limit: options.maxBodyBytes })
+    const text = yield* bodyText(request).pipe(
+      withBodyLimit(ByteSize.bytes(options.maxBodyBytes)),
+      Effect.catch(() => Effect.fail(frameTooLarge({ operation, bytes: undefined, limit: options.maxBodyBytes }))),
+    )
     const input = yield* Schema.decodeUnknownEffect(RequestBody)(text).pipe(
       Effect.mapError(
         error =>

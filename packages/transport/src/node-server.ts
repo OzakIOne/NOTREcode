@@ -6,6 +6,7 @@ import type * as NodeHttpServer from '@effect/platform-node/NodeHttpServer'
 import { Host } from '@notrecode/host/host'
 import { Duration, Effect, Option, Schema } from 'effect'
 import { HttpServer } from 'effect/http'
+import { defaultBodyLimit, withBodyLimit } from './body-limit.ts'
 import { onThisMachine } from './same-machine.ts'
 import { makeTransportApp, type TransportOptions } from './server.ts'
 
@@ -61,7 +62,12 @@ export const makeNodeListener = Effect.fn('transport listen')(function* (options
     const here = Effect.runSync(machine)
     if (onThisMachine({ peer: request.socket.remoteAddress, headers: request.headers }, here)) delete request.headers['sec-websocket-extensions']
   })
-  const server = yield* module.make(() => node, options)
+  const platform = yield* module.make(() => node, options)
+  const limited = withBodyLimit(defaultBodyLimit)
+  const server = HttpServer.make({
+    address: platform.address,
+    serve: (app, middleware) => (middleware === undefined ? platform.serve(limited(app)) : platform.serve(limited(app), middleware)),
+  })
 
   return {
     server,

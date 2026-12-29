@@ -1,8 +1,9 @@
 import type { KernelShape } from '@notrecode/kernel/kernel-service'
 import { isCacheKey } from '@notrecode/runtime-contracts/cache-key'
 import { sameToken } from '@notrecode/runtime-contracts/tokens'
+import { bodyText, withBodyLimit } from '@notrecode/transport/body-limit'
 import type { HttpMount, HttpMountContext, MountedRoute } from '@notrecode/transport/http-mount'
-import { Effect, type Schema } from 'effect'
+import { ByteSize, Effect, type Schema } from 'effect'
 import { HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { cacheTokenSources, cacheWriteTokenMissing } from './settings.ts'
 
@@ -78,7 +79,8 @@ const cacheRoute = (options: CacheRouteOptions): MountedRoute => {
           // No fallback to the owner credential: an installation with no write token refuses writes and names the fix.
           if (options.writeToken === undefined) return json(500, cacheWriteTokenMissing)
           if (!sameToken(presented, options.writeToken)) return json(401, { error: 'a bearer write token is required (Authorization: Bearer <write token>)' })
-          const body = yield* request.text.pipe(Effect.orElseSucceed(() => ''))
+          // The largest entry `maxEntryCharacters` allows, 8 Mi characters, at up to 4 bytes each.
+          const body = yield* bodyText(request).pipe(withBodyLimit(ByteSize.mebibytes(32)))
           if (body === '') return json(400, { error: 'PUT needs a body: the JSON entry for this key' })
           return yield* options.kernel.invokeEncoded('cache.put', { key, body }).pipe(
             Effect.as(json(200, { key })),

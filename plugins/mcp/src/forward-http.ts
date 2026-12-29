@@ -1,6 +1,7 @@
 import { Host } from '@notrecode/host'
+import { withBodyLimit } from '@notrecode/transport/body-limit'
 import { HealthProof } from '@notrecode/transport/health'
-import { Cause, Clock, Duration, Effect, FileSystem, Option, Path, Queue, Schedule, Schema, Stream } from 'effect'
+import { ByteSize, Cause, Clock, Duration, Effect, FileSystem, Option, Path, Queue, Schedule, Schema, Stream } from 'effect'
 import { Headers, HttpClient, HttpClientRequest, type HttpClientResponse, HttpMethod, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { ForwardedCaller, forwardedCallerHeader } from './forward.ts'
 import { decodeRpc, HeldRequests, ReadOnlyTools, type RpcId, type RpcMessage, Unanswered } from './resend.ts'
@@ -421,7 +422,7 @@ export const forwardHttp = Effect.fn('mcp forward http')(function* (options: For
     if (request.url.split('?')[0] !== '/mcp') return HttpServerResponse.empty({ status: 404 })
     if (request.headers.authorization !== `Bearer ${options.pass}`) return HttpServerResponse.empty({ status: 401 })
     if (request.method !== 'POST') return yield* pass(request)
-    const body = yield* request.text
+    const body = yield* request.text.pipe(withBodyLimit(ByteSize.mebibytes(32)))
     // A batch or an unreadable body is the server's to refuse, and never sent twice.
     const message = Option.getOrElse(decodeRpc(body), (): RpcMessage => ({}))
     return yield* message.method === 'subscriptions/listen' ? listen(request, body, message) : exchange(request, body, message)

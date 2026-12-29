@@ -2,8 +2,9 @@ import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import type { KernelShape } from '@notrecode/kernel/kernel-service'
 import { shellGuard } from '@notrecode/tools-core/contracts'
 import { Authenticate } from '@notrecode/transport'
+import { bodyText, withBodyLimit } from '@notrecode/transport/body-limit'
 import type { HttpMount, HttpMountContext, MountedRoute } from '@notrecode/transport/http-mount'
-import { Effect, type Layer } from 'effect'
+import { ByteSize, Effect, type Layer } from 'effect'
 import { HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { runShellHook } from './shell-hook.ts'
 
@@ -26,10 +27,8 @@ const shellHookRoute = (options: {
   app: Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest
     if (request.method !== 'POST') return HttpServerResponse.text('POST only', { status: 405 })
-    const body = yield* request.text.pipe(
-      Effect.orElseSucceed(() => ''),
-      Effect.withSpan('shell-hook request read'),
-    )
+    // The hook input carries the tool's whole input (a Write's file content), as a transport frame does.
+    const body = yield* bodyText(request).pipe(withBodyLimit(ByteSize.mebibytes(32)), Effect.withSpan('shell-hook request read'))
     const newline = body.indexOf('\n')
     if (newline < 0) return HttpServerResponse.text('the password this server recorded, then the hook input', { status: refusedStatus })
     const authenticated = yield* Effect.flatMap(Authenticate, service => service.authenticate(body.slice(0, newline))).pipe(
