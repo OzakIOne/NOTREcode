@@ -744,6 +744,15 @@ export const BoardRow = Schema.Struct({
    * carries them; an ask's own `questions` above hold its decision.
    */
   waitingQuestions: Schema.Array(WaitingQuestion),
+  /** The items its line names with `waits:<id>` that are not built, landed or closed yet. */
+  waitingItems: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** What it waited on and no longer does: its answered questions and its settled `waits:` items. Absent while something holds it. */
+  freed: Schema.optionalKey(
+    Schema.Struct({
+      questions: Schema.Array(Schema.Struct({ id: Schema.String, question: Schema.String, answer: Schema.String })),
+      items: Schema.Array(Schema.String),
+    }),
+  ),
   /** The handoff `workstream.asks.stale` says was missed, and since when. */
   stalled: Schema.NullOr(Schema.Struct({ kind: Schema.Literals(['answered-not-built', 'built-not-landed', 'landed-not-closed']), since: Schema.Int })),
   /** A built row's place in the landing queue of its thread's target, 1 first. */

@@ -82,7 +82,7 @@ import { type FieldChange, WorkstreamHistory } from './history.ts'
 import { AskLanguage } from './ask-language.ts'
 import { WorkstreamHeadline } from './headline.ts'
 import { askRowsOf } from './question-rows.ts'
-import { linkedWorkId, waitingQuestionsOf } from './waiting-questions.ts'
+import { ItemWaits } from './waiting-questions.ts'
 import { WorkstreamStale } from './stale.ts'
 import { WorkstreamRecap } from './recap.ts'
 import { WorkstreamRepo } from './repo.ts'
@@ -647,7 +647,7 @@ const answeredWork = Effect.fn('workstream asks read answered questions')(functi
       Effect.map(readOptional('questions.get', { id: question }), read =>
         Option.toArray(Option.flatMap(read, decodeQuestionLinks)).flatMap(({ links }) =>
           links.flatMap(link => {
-            const id = linkedWorkId(link)
+            const id = ItemWaits.linkedWorkId(link)
             return id === null ? [] : [[id, seq] as const]
           }),
         ),
@@ -1682,14 +1682,27 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
            * (`plugins/agent-loop/README.md`). Read as the Questions plugin's own query so
            * the record stays the single source of truth and the plugin is replaceable; off, an item waits on nothing.
            */
-          const openQuestions = Option.getOrElse(
-            Option.flatMap(yield* readOptional('questions.list', { status: 'open', limit: 200 }), decodeOpenQuestions),
+          const linkedQuestions = Option.getOrElse(
+            Option.flatMap(yield* readOptional('questions.list', { status: 'all', limit: 200 }), decodeOpenQuestions),
             (): ReadonlyArray<Question> => [],
           )
+          const openQuestions = linkedQuestions.filter(question => question.status === 'open')
+          // A tick claims the work done: enough to free what waits on it, whose agent checks the work before it starts.
+          const stages = new Map(rows.map(row => [row.id, row.state === 'claimed' || row.state === 'done' ? 'closed' : row.stage]))
+          const stageOf = (id: string) => stages.get(id)
 
-          const waiting = filtered.map(row =>
-            row.kind === 'item' ? { ...row, waitingQuestions: waitingQuestionsOf({ id: row.id, questions: openQuestions }) } : row,
-          )
+          const waiting = filtered.map(row => {
+            if (row.kind !== 'item') return row
+            const waitingItems = ItemWaits.waitedItemsOf(row.text).filter(id => !ItemWaits.settled(stageOf(id)))
+            const freed = ItemWaits.freedOf({ id: row.id, text: row.text, questions: linkedQuestions, stageOf })
+            // oxlint-disable-next-line notrecode/no-database-row-spread -- the board's own row parsed from the plan file, decoded by BoardRow on the way out
+            return {
+              ...row,
+              waitingQuestions: ItemWaits.waitingQuestionsOf({ id: row.id, questions: openQuestions }),
+              ...(waitingItems.length === 0 ? {} : { waitingItems }),
+              ...(freed === null ? {} : { freed }),
+            }
+          })
           return {
             projects: names.map((each, index) => ({ ...each, error: boards[index]?.error ?? null, commits: sources[index]?.commits ?? 'current' })),
             threads: [...linkedThreads].map(([id, nodes]) => ({ id, title: titleOf(id), nodes: [...nodes] })),

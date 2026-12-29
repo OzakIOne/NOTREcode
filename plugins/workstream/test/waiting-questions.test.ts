@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import type { Question } from '@notrecode/agent-loop/questions'
-import { waitingQuestionsOf } from '../src/waiting-questions.ts'
+import { ItemWaits } from '../src/waiting-questions.ts'
 
 /**
  * The reverse of a question's link (`plugins/agent-loop/README.md`): the item's side is
@@ -40,7 +40,7 @@ describe('workstream items: the questions they wait on', () => {
         question('q:dddddddd4', 'About a commit', [{ kind: 'commit', value: 'aaaa0001' }]),
       ]
       assert.deepStrictEqual(
-        waitingQuestionsOf({ id: 'aaaa0001', questions }).map(each => [each.id, each.question]),
+        ItemWaits.waitingQuestionsOf({ id: 'aaaa0001', questions }).map(each => [each.id, each.question]),
         [
           ['q:aaaaaaaa1', 'Ship on Friday?'],
           ['q:bbbbbbbb2', 'Keep the old API?'],
@@ -48,11 +48,11 @@ describe('workstream items: the questions they wait on', () => {
         'both link kinds name the item, a link to another id does not, and a commit that happens to share the shape proves nothing',
       )
       assert.deepStrictEqual(
-        waitingQuestionsOf({ id: 'bbbb0002', questions }).map(each => each.id),
+        ItemWaits.waitingQuestionsOf({ id: 'bbbb0002', questions }).map(each => each.id),
         ['q:cccccccc3'],
       )
-      assert.deepStrictEqual(waitingQuestionsOf({ id: 'ffff0003', questions }), [], 'an item no question names waits on nothing')
-      assert.deepStrictEqual(waitingQuestionsOf({ id: 'aaaa0001', questions: [] }), [], 'with no open question at all, nothing waits')
+      assert.deepStrictEqual(ItemWaits.waitingQuestionsOf({ id: 'ffff0003', questions }), [], 'an item no question names waits on nothing')
+      assert.deepStrictEqual(ItemWaits.waitingQuestionsOf({ id: 'aaaa0001', questions: [] }), [], 'with no open question at all, nothing waits')
     }),
   )
 
@@ -60,7 +60,7 @@ describe('workstream items: the questions they wait on', () => {
     Effect.sync(() => {
       const twice = question('q:eeeeeeee5', 'Twice?', [check('aaaa0001'), plan('plans/work/files.md#aaaa0001')])
       assert.deepStrictEqual(
-        waitingQuestionsOf({ id: 'aaaa0001', questions: [twice] }).map(each => each.id),
+        ItemWaits.waitingQuestionsOf({ id: 'aaaa0001', questions: [twice] }).map(each => each.id),
         ['q:eeeeeeee5'],
       )
     }),
