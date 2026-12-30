@@ -368,16 +368,16 @@ describe('web: the account chips in the status bar', () => {
           // A phone: the chips are 44 px targets, a tap opens the cards inside the 390 px screen.
           const small = yield* open(phone)
           yield* Effect.promise(() => small.goto(page.url()))
-          // A phone's status bar lives in the open drawer's foot (the shell shows it only in the drawer or with the WebMCP chip).
-          yield* Effect.promise(() => small.locator('#open-sidebar').first().click({ timeout: 15_000 }))
-          yield* Effect.promise(() => small.locator('[data-sidebar="open"]').waitFor({ timeout: 15_000 }))
+          // A phone's status bar lives in the Search screen's App group.
+          yield* Effect.promise(() => small.locator('#phone-nav-search').first().click({ timeout: 15_000 }))
+          yield* Effect.promise(() => small.locator('#search-screen').waitFor({ timeout: 15_000 }))
           yield* seeText(small, '[data-account-chip="claude-mine"] [data-part="account-words"]', '28%')
           yield* badgeAgreesWithBar(small, 1)
           const target = yield* Effect.promise(() =>
             small.locator('[data-account-chip="claude-mine"]').evaluate(element => element.getBoundingClientRect().height),
           )
           assert.isAtLeast(target, 44, `a chip is a 44 px target on a phone (${target} px)`)
-          // The bar is at the foot of the drawer's list and its chips scroll sideways: the picture shows the count and the badge.
+          // The bar is at the foot of the Search screen and its chips scroll sideways: the picture shows the count and the badge.
           yield* Effect.promise(() => small.locator('#status-item-runs-here').scrollIntoViewIfNeeded())
           yield* Effect.promise(() => small.locator('[data-account-chip="claude-mine"] [data-part="account-working"]').scrollIntoViewIfNeeded())
           for (const shown of ['#status-item-runs-here', '[data-account-chip="claude-mine"] [data-part="account-working"]']) {
@@ -464,8 +464,8 @@ describe('web: the account chips in the status bar', () => {
           const small = yield* open(phone)
           yield* Effect.promise(async () => {
             await small.goto(page.url())
-            await small.locator('#open-sidebar').first().click({ timeout: 15_000 })
-            await small.locator('[data-sidebar="open"]').waitFor({ timeout: 15_000 })
+            await small.locator('#phone-nav-search').first().click({ timeout: 15_000 })
+            await small.locator('#search-screen').waitFor({ timeout: 15_000 })
           })
           yield* use(small, 'claude-spare')
           yield* seeText(small, '#toast', said)
