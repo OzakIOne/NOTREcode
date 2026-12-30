@@ -84,7 +84,7 @@ export interface ConsumerPorts {
   readonly attach: (lane: number, lander: string, lines: ReadonlyArray<BatchLine>, gate: OrphanGate) => Effect.Effect<void>
   readonly importLegacy: Effect.Effect<void>
   readonly expire: Effect.Effect<void>
-  /** Once per turn: the periodic main-check, so a direct push refreshes the test map without waiting on a landing. */
+  /** Once per turn: main's reds, its static record, the files gates left out, the post-merge look and the lines still open. */
   readonly tick: Effect.Effect<void>
   /** The lander a gate handed this entry back for, until it runs there. */
   readonly waitsFor: (seq: number) => Effect.Effect<Option.Option<string>>

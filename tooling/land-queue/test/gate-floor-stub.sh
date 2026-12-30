@@ -287,14 +287,10 @@ echo "extra2.test.ts > rest > breaks" >"$T/x/logs/20261222-101500-one/tests.fail
 set_case 0 0 0 30
 LAND_GATE_DEADLINE=2 run_gate
 check "a file an earlier gate saw red leads the one run of the rest, and is named untested when that run is cut" '[ "$(grep -c . "$T/vitest-runs")" = 2 ] && grep -q "extra2.test.ts extra1.test.ts" "$T/vitest-runs" && echo "$GATETIME" | grep -q "untested 2 "'
-check "the verdict names the likely-red file that was cut, apart from the other untested files, and promises no later run" 'echo "$GATETIME" | grep -q "; likely-red files not run: extra2.test.ts;" && ! echo "$GATETIME" | grep -qE "main-check (runs|owns)" && [ "$(cat "$G/moved.untested")" = extra2.test.ts ]'
+check "the verdict names the likely-red file that was cut, apart from the other untested files, and does not call it main-check's" 'echo "$GATETIME" | grep -q "; likely-red files not run: extra2.test.ts;" && ! echo "$GATETIME" | grep -qE "main-check (runs|owns)" && [ "$(cat "$G/moved.untested")" = extra2.test.ts ]'
 gate_do() { PATH="$T/bin:$PATH" LAND_SOURCE_ONLY=1 LAND_W=$W LAND_G=$G bash -c '. "$1"; shift; "$@"' _ "$LG" "$@"; }
-gate_do keep_unit_first "$T/x/unit-first/abc"
-check "main-check gets it as a list of its own" '[ "$(cat "$T/x/unit-first/abc")" = extra2.test.ts ] && [ "$(ls "$T/x/unit-first")" = abc ]'
 echo " ✓ extra2.test.ts (1 test) 3ms" >>"$G/tests.log"
 check "a likely-red file that finished before the cut is not named" '[ -z "$(gate_do moved_untested)" ]'
-: >"$T/x/file"
-check "a list that cannot be written is said and refuses nothing" 'gate_do keep_unit_first "$T/x/file/abc" 2>/dev/null | grep -q "WARNING .*extra2.test.ts"'
 check "the run still holds every selected file once" '[ "$(grep -o "[a-z0-9]*\.test\.ts" "$T/vitest-runs" | sort | tr "\n" " ")" = "changed.test.ts extra1.test.ts extra2.test.ts guard.test.ts " ]'
 # A shard-unit.ts that can wait for the floor names SHARD_LOCAL_AFTER; only then are the likely reds moved into a split rest.
 direct_sel extra1.test.ts ''; set_case 0 0 0 0; echo '# SHARD_LOCAL_AFTER' >"$W/tooling/land-shard/shard-unit.ts"

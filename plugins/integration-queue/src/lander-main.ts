@@ -123,6 +123,23 @@ const rerun = Effect.fn('lander known reds rerun')(function* (input: { readonly 
   })
 })
 
+/** `kr-main-run <known reds> <main> <time> <rows file> newer|older`: what the run after the push saw, `LanderKnownReds.mainRun`. */
+const mainRun = Effect.fn('lander known reds main run')(function* (input: {
+  readonly file: string
+  readonly main: string
+  readonly time: string
+  readonly rows: string
+  readonly newer: boolean
+}) {
+  const knownReds = yield* readLog(input.file)
+  const rows = yield* readLines(input.rows)
+  yield* replaceFile({
+    file: input.file,
+    before: knownReds,
+    next: LanderKnownReds.mainRun({ knownReds, main: input.main, time: input.time, rows, newer: input.newer }),
+  })
+})
+
 const knownFlaky = Effect.fn('lander known flakes move')(function* (input: {
   readonly flakes: string
   readonly gates: string
@@ -465,13 +482,17 @@ const mapAgeNote = Effect.fn('lander map age note')(function* (input: { readonly
   if (Option.isNone(main)) return ''
   const shaFile = path.join(input.map, 'sha')
   const recorded = (yield* fs.exists(shaFile)) ? (yield* readLog(shaFile)).replace(/\s/gu, '') : undefined
-  if (recorded === undefined || recorded === '') return LanderMapAge.note({ recorded, inClone: false, behind: undefined, stale: input.stale, date: '' })
+  if (recorded === undefined || recorded === '')
+    return LanderMapAge.note({ recorded, inClone: false, behind: undefined, stale: input.stale, date: '', foldedAgo: undefined })
   const inClone = Option.isSome(yield* LanderGit.git(input.work, ['cat-file', '-e', `${recorded}^{commit}`]))
-  if (!inClone) return LanderMapAge.note({ recorded, inClone, behind: undefined, stale: input.stale, date: '' })
+  if (!inClone) return LanderMapAge.note({ recorded, inClone, behind: undefined, stale: input.stale, date: '', foldedAgo: undefined })
   const behind = Option.map(yield* LanderGit.git(input.work, ['rev-list', '--first-parent', '--count', `${recorded}..${main.value}`]), Number)
   const date = Option.getOrElse(yield* LanderGit.git(input.work, ['log', '-1', '--format=%cs', recorded]), () => '')
 
-  return LanderMapAge.note({ recorded, inClone, behind: Option.getOrUndefined(behind), stale: input.stale, date })
+  const folded = Number((yield* readLog(path.join(input.map, 'folded'))).trim())
+  const foldedAgo = folded > 0 ? (yield* Clock.currentTimeMillis) - folded : undefined
+
+  return LanderMapAge.note({ recorded, inClone, behind: Option.getOrUndefined(behind), stale: input.stale, date, foldedAgo })
 })
 
 const readStepLog = Effect.fn('lander step log read')(function* (input: { readonly gates: string; readonly step: string }) {
@@ -896,6 +917,7 @@ export const program = Effect.gen(function* () {
   }
   const [second = '', third = '', ...rest] = logs.slice(1)
   if (command === 'kr-for-main') return yield* forMain({ file: first, main: second, time: third })
+  if (command === 'kr-main-run') return yield* mainRun({ file: first, main: second, time: third, rows: rest[0] ?? '', newer: rest[1] === 'newer' })
   if (command === 'kr-unchecked') return yield* printLines(LanderKnownReds.unchecked({ knownReds: yield* readLog(first), ids: yield* readLines(second) }))
   if (command === 'kr-record') return yield* printLines(yield* record({ file: first, answered: second }))
   if (command === 'kr-rerun') return yield* rerun({ file: first, log: second, files: [third, ...rest].filter(file => file !== '') })
@@ -1052,7 +1074,7 @@ export const program = Effect.gen(function* () {
   if (command === 'ended-files') return yield* printLines(LanderTestLog.endedFiles(yield* readLog(first)))
   if (command !== 'complete')
     return yield* new LanderUsage({
-      message: `unknown command ${command ?? ''} (failing-ids, finished-red-ids, test-times, ended-files, deadline-cut, direct-waiting, direct-note, direct-work, linked-note, complete, kr-drop-passed, kr-reds, kr-for-main, kr-unchecked, kr-record, kr-rerun, kr-main-reds, known-flaky, triage-new, triage-rerun, triage-flakes, triage-verdict, triage-early, triage-skip, host-death, host-retry-steps, host-verdict, static-shadow-steps, static-shadow-record, map-age-note, carry-change-ids, rebase-resolve, clean-checkout, derived-commit, derived-rerun-files, record-answer, select-files, select-reason, shard-work, cache-hits, reuse, listed-files, derived-owned, host-times, keep-times, budget-slow, budget-full, budget-note, floor-split, red-before, red-first, red-line, repro, log-tail)`,
+      message: `unknown command ${command ?? ''} (failing-ids, finished-red-ids, test-times, ended-files, deadline-cut, direct-waiting, direct-note, direct-work, linked-note, complete, kr-drop-passed, kr-reds, kr-for-main, kr-unchecked, kr-record, kr-rerun, kr-main-reds, kr-main-run, known-flaky, triage-new, triage-rerun, triage-flakes, triage-verdict, triage-early, triage-skip, host-death, host-retry-steps, host-verdict, static-shadow-steps, static-shadow-record, map-age-note, carry-change-ids, rebase-resolve, clean-checkout, derived-commit, derived-rerun-files, record-answer, select-files, select-reason, shard-work, cache-hits, reuse, listed-files, derived-owned, host-times, keep-times, budget-slow, budget-full, budget-note, floor-split, red-before, red-first, red-line, repro, log-tail)`,
       hint: 'Run it as land-git.sh does.',
     })
   if (LanderTestLog.complete(yield* readLog(first))) return

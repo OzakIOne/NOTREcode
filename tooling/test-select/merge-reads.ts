@@ -41,11 +41,36 @@ export class MergeReads {
     ),
   ]
 
-  /** `into` with the traces of the taken unit rows; `from` is the newer one for those, whatever `into` says of them. */
+  /**
+   * `into` with the traces of the taken unit rows. A file both know keeps what either saw, as its row keeps the modules of
+   * both. It is complete only when both are: the selection trusts a complete trace over the modules, and a line that is
+   * refused may have dropped the child process main's version still starts.
+   */
   static readonly merge = (input: { readonly into: ReadsFile; readonly from: ReadsFile['files']; readonly taken: ReadonlyArray<string> }): ReadsFile => ({
     ...input.into,
-    files: { ...input.into.files, ...Record.filter(input.from, (_, file) => input.taken.includes(`unit:${file}`)) },
+    files: {
+      ...input.into.files,
+      ...Record.map(
+        Record.filter(input.from, (_, file) => input.taken.includes(`unit:${file}`)),
+        (trace, file) => MergeReads.united(input.into.files[file], trace),
+      ),
+    },
   })
+
+  static readonly united = (known: ReadsFile['files'][string] | undefined, trace: ReadsFile['files'][string]): ReadsFile['files'][string] => {
+    if (known === undefined) return trace
+    const both = (left: ReadonlyArray<string>, right: ReadonlyArray<string>) => [...new Set([...left, ...right])]
+
+    return {
+      ...trace,
+      read: both(known.read, trace.read),
+      listed: both(known.listed, trace.listed),
+      // A trace without `walked` walked every folder it listed.
+      walked: both(known.walked ?? known.listed, trace.walked ?? trace.listed),
+      probed: both(known.probed, trace.probed),
+      complete: known.complete === true && trace.complete === true,
+    }
+  }
 
   /** The per-file traces of a run, in `reads.json`'s form; a failed file may have stopped before a read it would have made. */
   static readonly own = (input: { readonly traces: ReadonlyArray<typeof OwnTrace.Type>; readonly failed: ReadonlySet<string> }): ReadsFile['files'] =>

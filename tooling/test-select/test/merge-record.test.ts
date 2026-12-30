@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { durationsLine, holdDurations } from '../hold-durations.ts'
+import { holdDurations } from '../hold-durations.ts'
 import { MergeReads } from '../merge-reads.ts'
 import { mergeRecord, mergeResults } from '../merge-record.ts'
 
 /**
  * A gate's run records the files it ran; the lander folds the ones its map lacks back in, so a test file added since
- * main-check's last full run is recorded after its first gate instead of running on every gate (2026-12-13: a Dec 8 map
+ * the last whole record is recorded after its first gate instead of running on every gate (2026-12-13: a Dec 8 map
  * left 201 unit files unrecorded on a docs fold).
  */
 const map = {
@@ -68,6 +68,14 @@ describe('merge-record, what a taken file read', () => {
     expect(MergeReads.merge({ into, from, taken: wanted }).files).toStrictEqual({ 'a.test.ts': trace('old.txt'), 'bare.test.ts': trace('bare.txt') })
   })
 
+  it('of a file both know keeps what either saw, and is complete only when both are', () => {
+    const into = { version: 1 as const, files: { 'a.test.ts': { ...trace('old.txt'), listed: ['docs'], complete: false } } }
+    const from = { 'a.test.ts': { ...trace('new.txt'), listed: ['plans'], walked: [], complete: true } }
+    expect(MergeReads.merge({ into, from, taken: ['unit:a.test.ts'] }).files).toStrictEqual({
+      'a.test.ts': { read: ['old.txt', 'new.txt'], listed: ['docs', 'plans'], walked: ['docs'], probed: [], complete: false },
+    })
+  })
+
   it('is complete only for a file that passed and started nothing out of sight', () => {
     const own = (file: string, outOfSight: { readonly spawned?: boolean; readonly addons?: boolean }) => ({
       file,
@@ -115,57 +123,6 @@ describe('merge-record, a map and the runs of the checkout that uses it', () => 
   it('keeps the map row alone when it is the later one', () => {
     expect(united(rows(2, ['a.test.ts', 'a.ts']), rows(1, ['a.test.ts', 'old.ts']))).toStrictEqual(['a.test.ts', 'a.ts'])
   })
-})
-
-/**
- * main-check installs a fresh map over the lander's, which holds the rows gates folded in while the full run was going:
- * a file landed after the fresh run's sha would lose its row and run on every gate again. Only rows stamped after the
- * fresh run started survive; an older row the fresh map lacks is a file main no longer has.
- */
-describe('merge-record --newer, a fresh map over the lander map', () => {
-  const fresh = { projects: { unit: { modules: ['a.ts', 'a.test.ts'], files: { 'a.test.ts': { at: 2000, deps: [1, 0] } } } } }
-  const lander = {
-    projects: {
-      unit: {
-        modules: ['a.ts', 'a.test.ts', 'landed.test.ts', 'gone.test.ts'],
-        files: {
-          'a.test.ts': { at: 1000, deps: [1, 0] },
-          'landed.test.ts': { at: 2500, deps: [2, 0] },
-          'gone.test.ts': { at: 900, deps: [3] },
-          'unstamped.test.ts': { deps: [0] },
-        },
-      },
-    },
-  }
-
-  it('keeps nothing when the fresh map has no stamped row: it cannot tell newer rows from stale ones', () => {
-    expect(mergeRecord({ into: map, from: lander, newer: true }).taken).toStrictEqual([])
-  })
-
-  it('keeps the rows gates recorded after the fresh run started, and drops older and unstamped ones', () => {
-    const merged = mergeRecord({ into: fresh, from: lander, newer: true })
-    expect(merged.taken).toStrictEqual(['unit:landed.test.ts'])
-    const unit = merged.record.projects['unit']
-    expect(Object.keys(unit?.files ?? {}).sort()).toStrictEqual(['a.test.ts', 'landed.test.ts'])
-    expect(unit?.files['a.test.ts']).toStrictEqual({ at: 2000, deps: [1, 0] })
-    expect(unit?.files['landed.test.ts']?.deps.map(at => unit.modules[at])).toStrictEqual(['landed.test.ts', 'a.ts'])
-  })
-
-  it('folds the durations of the kept rows only', () => {
-    const merged = mergeResults({
-      into: { projects: { unit: { files: { 'a.test.ts': { duration: 100 } } } } },
-      from: { projects: { unit: { files: { 'a.test.ts': { duration: 9 }, 'landed.test.ts': { duration: 40 }, 'gone.test.ts': { duration: 7 } } } } },
-      only: ['unit:landed.test.ts'],
-    })
-    expect(merged.projects['unit']?.files).toStrictEqual({ 'a.test.ts': { duration: 100 }, 'landed.test.ts': { duration: 40 } })
-  })
-})
-
-it('says what the files both records know cost before and now', () => {
-  const unit = (files: Record<string, { readonly duration: number }>) => ({ projects: { unit: { files } } })
-  const before = unit({ 'a.test.ts': { duration: 8000 }, 'b.test.ts': { duration: 2000 }, 'gone.test.ts': { duration: 5000 } })
-  const now = unit({ 'a.test.ts': { duration: 3000 }, 'b.test.ts': { duration: 1000 }, 'new.test.ts': { duration: 7000 } })
-  expect(durationsLine({ before, now })).toBe('durations of the files known before: 10 s before, 4 s now')
 })
 
 /** 2026-12-23: a full run beside other jobs recorded every file about 2.6 times too long, and each gate ran a third fewer files. */

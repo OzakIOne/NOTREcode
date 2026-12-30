@@ -137,13 +137,12 @@ operation the test file reaches (`packages/runtime/src/test-boot.ts`). Two gener
 A test that reaches an operation with a participant left out fails, and the message names the operation, the plugin and
 the command that records it. Two things it cannot see: a left-out plugin that acts on its own, without taking part in a
 call the test makes, and an answer that lists what is loaded (`tools.list`, `plugins.list`), which is shorter in a narrow
-boot. Only a boot of everything (`NOTRECODE_TEST_BOOT=full`) shows either. main-check's run sets it, but that run is on hold
-and no landing sets it, so until it runs again nothing looks for them by itself. Set it yourself when a test fails only in
+boot. Only a boot of everything (`NOTRECODE_TEST_BOOT=full`) shows either. No landing and no run
+on main sets it, so nothing looks for them by itself. Set it yourself when a test fails only in
 a narrow boot.
 
 A CLI test reads the generated command table, as the shipped CLI does, instead of booting every plugin in each new home to
 write one. After adding or renaming an exposed operation, run `node --run regen`, or its command is unknown there too.
-The full run on main writes the table from a boot, so both paths are tested.
 
 ### A web test opens a browser only for what a browser decides
 

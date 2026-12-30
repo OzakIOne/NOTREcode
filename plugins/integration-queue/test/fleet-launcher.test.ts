@@ -5,7 +5,7 @@ import { Clock, ConfigProvider, Deferred, Effect, FileSystem, Option, Path, type
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { type QueueConfig, QueueConfigRules } from '../src/landing-config.ts'
 import { connectionEnv } from '../src/landing-git-connection.ts'
-import { BaseStatusRules, capture, DeferredSystemRules, MainCheckRules, MainSystemRules, makeLandingHostSteps } from '../src/landing-host-steps.ts'
+import { BaseStatusRules, capture, DeferredSystemRules, MainSystemRules, makeLandingHostSteps } from '../src/landing-host-steps.ts'
 import { PostMergeRules } from '../src/post-merge.ts'
 import { makeLandingLedger } from '../src/landing-ledger.ts'
 import { type Answering, answeredPrograms } from './answered-programs.ts'
@@ -197,12 +197,6 @@ describe('fleet launcher config', () => {
       ],
       [true, false, false, false, true, true, false, true],
     )
-  })
-
-  it('starts main-check on the first turn, then once per LANDQ_MAIN_CHECK_EVERY seconds', () => {
-    assert.deepStrictEqual(configOf(conf).limits.mainCheckEvery, 300)
-    assert.deepStrictEqual(configOf(conf, { LANDQ_MAIN_CHECK_EVERY: '60' }).limits.mainCheckEvery, 60)
-    assert.deepStrictEqual([MainCheckRules.due(0, 1000, 300), MainCheckRules.due(1000, 1299, 300), MainCheckRules.due(1000, 1300, 300)], [true, false, true])
   })
 
   it('runs the versioned deploy-lander.ts beside this checkout unless LANDQ_DEPLOY_LANDER names another', () => {

@@ -41,6 +41,11 @@ interface PlanInput {
   readonly quarantined?: ReadonlySet<string>
 }
 
+const Results = Schema.Struct({
+  projects: Schema.Struct({ unit: Schema.Struct({ files: Schema.Record(Schema.String, Schema.Struct({ duration: Schema.Number })) }) }),
+})
+const decodeResults = Schema.decodeUnknownOption(Schema.fromJsonString(Results))
+
 /** The runs of each file the book keeps. */
 const kept = 3
 const fallbackUnknownSeconds = 60
@@ -237,6 +242,13 @@ export class SystemPlan {
     ]
 
     return `; system ${String(plan.run.length)} files in ~${String(plan.wallSeconds)} s, ${String(plan.deferred.length)} left for the deferred run after the push, ${parts.filter(part => part !== '').join('; ')}${quarantined}`
+  }
+
+  /** The recorded seconds of every unit file in Vitest's results cache, as the lander keeps it beside the test map. */
+  static unitSeconds(results: string): ReadonlyMap<string, number> {
+    const files = Option.getOrUndefined(decodeResults(results))?.projects.unit.files ?? {}
+
+    return new Map(Object.entries(files).map(([file, entry]) => [file, entry.duration / 1000]))
   }
 
   static readDurations(text: string) {

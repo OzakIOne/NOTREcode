@@ -90,18 +90,11 @@ export const output = (program: string, argv: ReadonlyArray<string>) =>
     Effect.orElseSucceed(() => ''),
   )
 
-export class MainCheckRules {
-  /** The consumer's first turn starts one; then one every `every` seconds. */
-  static due(last: number, now: number, every: number) {
-    return last === 0 || now - last >= every
-  }
-}
-
 export class BaseStatusRules {
   /**
    * The static-only base-status run (`landq.sh base-status`, 2026-12-22): due when main's tip has no record; one start
-   * per tip every `retry` seconds, or every `look` seconds while it waits for a lander with no gate. The run itself takes the sha's claim, so a main-check already on that sha (or an
-   * earlier start still going) makes it end at once: one writer per sha.
+   * per tip every `retry` seconds, or every `look` seconds while it waits for a lander with no gate. The run itself takes
+   * the sha's claim, so an earlier start still going makes it end at once: one writer per sha.
    */
   static due(input: {
     readonly sha: string
@@ -121,7 +114,7 @@ export class BaseStatusRules {
 
 export class DeferredSystemRules {
   /**
-   * The system files gates left out (`main-check.ts --deferred-system`): due while the queue host still holds a list or an
+   * The files gates left out (`main-check.ts --deferred-system`): due while the queue host still holds a list or an
    * unanswered start, every `retry` seconds, because a free lander is found only by looking again. A push starts one at
    * once, without this. `names` is `<fleet>/main-check/system-deferred/`: a list per commit sha, `.pending` a start.
    */
@@ -767,7 +760,7 @@ export const makeLandingHostSteps = Effect.fnUntraced(function* (input: {
   /** A hook in the background, from the fleet folder, its output appended to its own log: the landing never waits on it. */
   const background = (command: string, logName: string) => backgroundHook({ fleet: config.fleet, command, logName })
 
-  /** The system files the gates left out: once a push may have put their commit on main, then on each due tick. */
+  /** The files the gates left out: once a push may have put their commit on main, then on each due tick. */
   const lastDeferredSystem = yield* Ref.make(0)
   const startDeferredSystem = Effect.gen(function* () {
     if (Option.isNone(config.mainCheck)) return
@@ -780,7 +773,6 @@ export const makeLandingHostSteps = Effect.fnUntraced(function* (input: {
     Effect.gen(function* () {
       const pushed = gateOutput.includes(' PUSHED ')
       yield* tellHostReds({ output: gateOutput, notify: config.notify }).pipe(Effect.ignore)
-      if (pushed && Option.isSome(config.mainCheck)) yield* background(HookRules.command(config.mainCheck.value), 'main-check.log')
       if (pushed) yield* startDeferredSystem
       if (pushed && Option.isSome(config.retakeMain)) yield* background(config.retakeMain.value, 'retake-main.log')
       yield* scp(rpath(lander, yield* henv(lander, 'LANDER_KNOWN_REDS')), path.join(config.fleet, 'known-reds.txt'))
@@ -958,11 +950,6 @@ export const makeLandingHostSteps = Effect.fnUntraced(function* (input: {
   }).pipe(Effect.ignore)
 
   /**
-   * main-check after a landing only saw queue pushes: 49 direct pushes left the test map 3 h behind (2026-12-13). The
-   * loop starts it every `mainCheckEvery` seconds as well; it exits at once when main is the sha it last checked.
-   */
-  const lastMainCheck = yield* Ref.make(0)
-  /**
    * main-check's known reds (`<fleet>/known-reds.txt`) and the last gate's (`<state>/known-reds.txt`) become base-status
    * records whenever either file changes, flag or not: the records are what `base-status-main.ts status` answers.
    */
@@ -1039,7 +1026,7 @@ export const makeLandingHostSteps = Effect.fnUntraced(function* (input: {
     yield* background(`bash ${quoted(config.launcher.value)} system-run`, 'main-system.log')
   }).pipe(Effect.ignore)
   /**
-   * X1's post-merge backstop tick: after a push main-check records the full unit reds, and this job runs on main's
+   * X1's post-merge backstop tick (post-merge.ts says why it has nothing to judge today): it runs on main's
    * known reds (`post_merge`, shadow by default) without putting anything on the landing path.
    */
   const lastPostMerge = yield* Ref.make(0)
@@ -1055,7 +1042,7 @@ export const makeLandingHostSteps = Effect.fnUntraced(function* (input: {
     yield* Ref.set(lastPostMerge, now)
     yield* background(`bash ${quoted(config.launcher.value)} post-merge`, 'post-merge.log')
   }).pipe(Effect.ignore)
-  /** A record for main's tip, from main-check or the static-only run; neither yet: start the static-only run. */
+  /** A record for main's tip, from the static-only run; none yet: start one. */
   const lastBaseStatus = yield* Ref.make({ sha: '', at: 0 })
   const baseStatusTick = Effect.gen(function* () {
     if (Option.isNone(config.mainCheck) || Option.isNone(config.launcher)) return
@@ -1084,13 +1071,6 @@ export const makeLandingHostSteps = Effect.fnUntraced(function* (input: {
   }).pipe(Effect.ignore)
   const tick = Effect.gen(function* () {
     yield* importReds
-    if (Option.isSome(config.mainCheck)) {
-      const now = yield* seconds
-      if (MainCheckRules.due(yield* Ref.get(lastMainCheck), now, config.limits.mainCheckEvery)) {
-        yield* Ref.set(lastMainCheck, now)
-        yield* background(HookRules.command(config.mainCheck.value), 'main-check.log')
-      }
-    }
     yield* systemBaseline
     yield* baseStatusTick
     yield* deferredSystemTick

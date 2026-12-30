@@ -316,10 +316,10 @@ const ChecksError = Schema.Union([
  * loaded is the same text at head, or keeps the skeleton and every function they executed (`function-carry.ts`).
  * `why`: per selected file, the rule and the changed path that put it there (`changed <path>`, `imports <path>`,
  * `unrecorded`, `tree-guard`, `joins <operation>`, `runs <program>`, `traced <path>`, `marks <paths>`, `fallback <path>`, …), so a selection can be audited file by file.
- * `deferred`: what a budgeted answer (`test-budget.ts`) leaves to main's full run after the push, with their recorded
+ * `deferred`: what a budgeted answer (`test-budget.ts`) leaves out, with their recorded
  * seconds, the files over the per-file cap (`slow`) and the budget it was cut to; `files` is then what the gate runs.
  * `unrelated`: the files only an import selected that no moved name reaches (`related.ts`), and their recorded seconds.
- * They are neither in `files` nor in `deferred`; main's full run after the push runs them.
+ * They are neither in `files` nor in `deferred`.
  * `far`: the files that stay although no written import, however long the chain, connects them to the change: they loaded it
  * through a computed `import()`, as every test that boots the built-in plugins does. A budget runs them last.
  * `close`: the direct tests, whatever else selected them: 1 or 2 written imports from a changed module (2 also for running a

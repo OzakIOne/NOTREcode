@@ -142,6 +142,18 @@ export class SystemDeferred {
   }
 
   /**
+   * The run in the known reds' own rows: a file that ended is `checked`, and `red` when a test of it failed. One stopped at
+   * its limit named no test, so it says neither.
+   */
+  static mainRows(report: Pick<DeferredReport, 'cached' | 'done' | 'reds'>): ReadonlyArray<string> {
+    const named = (red: { readonly file: string; readonly id: string }) => red.id === red.file || red.id.startsWith(`${red.file} > `)
+    const unnamed = new Set(report.reds.flatMap(red => (named(red) ? [] : [red.file])))
+    const ended = [...report.cached, ...report.done].filter(file => !unnamed.has(file))
+
+    return [...ended.map(file => `checked ${file}`), ...report.reds.filter(red => ended.includes(red.file)).map(red => `red ${red.id}`)]
+  }
+
+  /**
    * The queue configuration setting that leaves a host out of the after-push run, in the order the run reads them, or
    * undefined when none does: `never=`, `main_check_deferred_never=` and `spare=`.
    */

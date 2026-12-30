@@ -20,6 +20,7 @@
 #   over-limit <file> <seconds>  its recorded seconds did not fit the limit left: kept, not run
 #   stopped gate|time|owner [<file it interrupted>]
 #   end                          always last; without it the host or the connection failed
+# What the unit files it ran read stays in <dir>/record, one vitest record for all of them, until the next run.
 # A file that ran to its end leaves its time in the lander's book, so the next gate prices it by a real run: a gate times
 # only what it runs, and a file it leaves out for a guessed price would be left out for ever.
 set -u
@@ -44,6 +45,8 @@ give_way_from "$out" || exit 1
 # One worker in the host's shared count (taken_workers, tooling/test-remote/disk.sh) until this ends.
 others=$HOME/.cache/notrecode/test-remote/detached/other-workers
 mkdir -p "$others" && echo 1 >"$others/$$" && trap 'rm -f "$others/$$"' EXIT
+record=$out/record
+rm -rf "$record" && mkdir -p "$record/reads" || exit 1
 say() { local IFS=$'\t'; echo "DEFERRED	$*"; }
 sweep() { # a server whose test died is reparented and stays: ended here, by the gates' own rule
   local p; for p in $(node "$here/orphan-sweep.ts" --root "$PWD" --budget-seconds 0 --pids 2>/dev/null); do
@@ -53,6 +56,7 @@ sweep() { # a server whose test died is reparented and stays: ended here, by the
 run_file() { # run_file <project> <file> <log> → RC: vitest's, 124 past the limit; WHY when interrupted
   rm -f "$out/run.vitest.json"
   if [ "$1" = unit ]; then
+    rm -f "$MAPDIR/dependencies.json"
     # Reuse the pass store the gates and shards write; a stored pass runs nothing and exits 0.
     run_giving_way "$limit" $CACHE vitest --root "$PWD" --trust signed --frozen-install --maxWorkers=1 "$2" >"$3" 2>&1
   else
@@ -65,6 +69,15 @@ keep_time() { # the last run's report, into the book land-git.sh plans from
   [ "$project" != unit ] || return 0
   [ -s "$out/run.vitest.json" ] || return 0
   node "$here/system-plan-main.ts" record --book "$book" --results "$out/run.vitest.json" --root "$PWD" || echo "deferred-system: WARNING the time of $1 is not in $book"
+}
+keep_record() { # what vitest recorded of unit file $1, gathered in $out/record for the test map (main-check.ts folds it)
+  [ "$project" = unit ] || return 0
+  if [ -s "$MAPDIR/dependencies.json" ]; then
+    if [ -s "$record/dependencies.json" ]; then node tooling/test-select/merge-record.ts --into "$record" --from "$MAPDIR" --unite >/dev/null
+    else cp "$MAPDIR/dependencies.json" "$MAPDIR/results.json" "$record/"
+    fi && cp "node_modules/.vitest/reads/${1//\//__}.json" "$record/reads/" && return 0
+  fi
+  echo "deferred-system: WARNING what $1 read was not recorded; the test map keeps its row"
 }
 price_of() { awk -F'\t' -v file="$1" '$1 == file { print $2; exit }' "$out/prices.tsv" 2>/dev/null; }
 # The vitest project of each file on this checkout: the list was written by a gate, and main may have quarantined one since.
@@ -126,7 +139,7 @@ for file in "$@"; do
     [ -z "$WHY" ] && [ "$RC" = 0 ] && say flaky "$file"
   fi
   [ -n "$WHY" ] && { say stopped "$WHY" "$file"; break; }
-  [ "$RC" = 124 ] || keep_time "$file"
+  [ "$RC" = 124 ] || { keep_time "$file"; keep_record "$file"; }
   [ "$RC" = 124 ] && [ "$project" = acceptance ] && { say not-run "$file" "an acceptance file over ${limit}s"; continue; }
   if [ "$RC" = 124 ]; then say red "$file" "$file (stopped after ${limit}s)"
   elif [ "$RC" != 0 ]; then

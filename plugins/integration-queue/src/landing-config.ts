@@ -38,7 +38,6 @@ const FleetBudgets = Schema.Struct({
   heartbeat: budgetPart('Seconds between consumer heartbeats (LANDQ_HEARTBEAT, default 60).'),
   heartbeatStale: budgetPart('Seconds after which a consumer heartbeat is stale (LANDQ_HEARTBEAT_STALE, default 300).'),
   handoverWatch: budgetPart('Seconds the old consumer watches its successor after a handover (LANDQ_HANDOVER_WATCH, default 60).'),
-  mainCheckEvery: budgetPart('Seconds between two main-check starts from the consumer (LANDQ_MAIN_CHECK_EVERY, default 300).'),
   readTimeout: budgetPart('Seconds a composition-side read may hold a consumer turn (LANDQ_READ_TIMEOUT, default 60).'),
   selfUpdateEvery: budgetPart('Seconds between two reads of the consumer checkout against main@origin (LANDQ_SELF_UPDATE_EVERY, default 60).'),
   selfUpdateLimit: budgetPart(
@@ -221,8 +220,6 @@ export interface QueueConfig {
     readonly downTtl: number
     readonly pushWait: number
     readonly filesTtl: number
-    /** Seconds between two main-check starts from the consumer loop (`LANDQ_MAIN_CHECK_EVERY`, 300). */
-    readonly mainCheckEvery: number
     /**
      * Seconds a composition-side read (clone facts, a probe, `ls-remote`, a copy) may hold a consumer turn
      * (`LANDQ_READ_TIMEOUT`, 60): past it the read answers none and leaves its reason in `land-queue.log`.
@@ -331,7 +328,6 @@ export const configEnvironmentNames = [
   'LANDQ_LANE_TRY',
   'LANDQ_LAUNCHER',
   'LANDQ_MAIN_CHECK',
-  'LANDQ_MAIN_CHECK_EVERY',
   'LANDQ_MAIN_FETCH_EVERY',
   'LANDQ_MAIN_SYSTEM_EVERY',
   'LANDQ_MAIN_SYSTEM_LINES',
@@ -686,7 +682,6 @@ export class QueueConfigRules {
         downTtl: budget('downTtl', 'LANDQ_DOWN_TTL', 300),
         pushWait: budget('pushWait', 'LANDQ_PUSH_WAIT', 120),
         filesTtl: budget('filesTtl', 'LANDQ_LANE_FILES_TTL', 600),
-        mainCheckEvery: budget('mainCheckEvery', 'LANDQ_MAIN_CHECK_EVERY', 300),
         readTimeout: budget('readTimeout', 'LANDQ_READ_TIMEOUT', 60),
         selfUpdateEvery: budget('selfUpdateEvery', 'LANDQ_SELF_UPDATE_EVERY', 60),
         selfUpdateLimit: budget('selfUpdateLimit', 'LANDQ_SELF_UPDATE_LIMIT', 7200),

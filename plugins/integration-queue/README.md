@@ -637,7 +637,8 @@ triage-early <gates dir>
 
 X1 moves only checks whose red M1 can scope by dependency: the single moved-check plan is
 `src/post-merge-plan.ts` (one family at a time). Its only check today, the feature-map test, is also a tree guard, so every
-landing still runs it before the push and this job is a second net. The job
+landing still runs it before the push and this job is a second net. It judges nothing since 2026-12-31: it acts only on a
+record of the whole unit project, and no run on main writes one. The job
 reuses main-check's complete unit reds (`<fleet>/known-reds.txt`), subtracts the system baseline
 (`<fleet>/main-system/reds.txt`), and reads M1's base-status inputs (`<state>/base-status/<sha>.json`). A red file whose
 inputs are unknown is skipped with its reason rather than moved.

@@ -10,6 +10,9 @@ import { type PostMergeFamily, postMergeFamilies } from './post-merge-plan.ts'
  * and itself from main-check's recorded runs, and the first line is SHADOW: it logs what it would revert and records
  * the escaped line, and never calls the revert. Only `post_merge=revert` reverts the confirmed culprit, and only when
  * no later commit touches its files and the daily red-tree-minutes cap is not reached.
+ *
+ * It acts only on a record of the whole unit project (`checked *`), and since 2026-12-31 no run on main writes one: the run
+ * after the push records the files the gates left out. Until it reads those records it judges nothing.
  */
 
 export const PostMergeIncident = Schema.Struct({

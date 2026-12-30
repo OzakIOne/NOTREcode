@@ -3,7 +3,6 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Console, Effect, FileSystem, Path, Runtime, Schema, Stdio, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { BundledCliTests } from './bundled-cli-tests.ts'
-import { CutFirst } from './cut-first.ts'
 import { chooseDeferred } from './deferred-choice.ts'
 import { type DeferredKind, SystemDeferred } from './system-deferred.ts'
 import { SystemOwn } from './system-own.ts'
@@ -184,7 +183,7 @@ const program = Effect.gen(function* () {
     const bookText = bookPath === '' ? '' : yield* fs.readFileString(bookPath).pipe(Effect.orElseSucceed(() => ''))
     const resultsText = resultsPath === '' ? '' : yield* fs.readFileString(resultsPath).pipe(Effect.orElseSucceed(() => ''))
     const systemDurations = SystemPlan.readDurations(bookText)
-    const unitSeconds = CutFirst.unitSeconds(resultsText)
+    const unitSeconds = SystemPlan.unitSeconds(resultsText)
     const unknownUnit = number('--unknown-unit', 4)
     const unknownSystem = Math.ceil(SystemPlan.unknownPrice(systemDurations))
     for (const file of rest.filter(name => name !== '')) {

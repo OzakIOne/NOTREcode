@@ -29,6 +29,8 @@ const retryMs = 5 * 60_000
 const Note = Schema.fromJsonString(
   Schema.Struct({
     sha: Schema.String,
+    /** The map as the fleet had it: its commit and when a run was last folded into it. */
+    stamp: Schema.String,
     recordedAt: Schema.Number,
     from: Schema.String,
     askedAt: Schema.Number,
@@ -74,7 +76,7 @@ const sources = Effect.fn('test map sources')(function* (root: string, named: st
 
 const nameOf = (source: Source) => (source._tag === 'Ssh' ? source.target : source.folder)
 
-/** One source's map copied into `into`; its `sha` alone when it is the one this checkout has. */
+/** One source's map copied into `into`; its `sha` and `folded` alone when they are the ones this checkout has. */
 const copyFrom = Effect.fn('test map copy')(function* (input: { readonly source: Source; readonly into: string; readonly known: string }) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -83,10 +85,10 @@ const copyFrom = Effect.fn('test map copy')(function* (input: { readonly source:
   const folder = source._tag === 'Folder' ? source.folder : into
   if (source._tag === 'Ssh') {
     yield* fs.makeDirectory(into, { recursive: true })
-    // `known` is this checkout's own note, but it reaches a shell: only a commit id does.
-    const known = /^[0-9a-f]{40}$/u.test(input.known) ? input.known : ''
-    const files = 'f="sha dependencies.json reads.json results.json"; [ ! -e coverage.json ] || f="$f coverage.json"'
-    const remote = `cd ${source.folder} || exit 1; if [ "$(cat sha)" = "${known}" ]; then f=sha; else ${files}; fi; COPYFILE_DISABLE=1 tar czf - $f`
+    // `known` is this checkout's own note, but it reaches a shell: only a commit id and a time do.
+    const known = /^[0-9a-f]{40}(?: \d+)?$/u.test(input.known) ? input.known : ''
+    const files = 'f="$f dependencies.json reads.json results.json"'
+    const remote = `cd ${source.folder} || exit 1; f=sha; [ ! -e folded ] || f="sha folded"; if [ "$(echo $(cat $f))" != "${known}" ]; then ${files}; fi; COPYFILE_DISABLE=1 tar czf - $f`
     const copied = yield* captureProcess({
       command: 'sh',
       args: ['-c', 'ssh -o BatchMode=yes -o ConnectTimeout=4 -- "$1" "$2" | tar xzf - -C "$3"', 'sh', source.target, `sh -c '${remote}'`, into],
@@ -97,10 +99,11 @@ const copyFrom = Effect.fn('test map copy')(function* (input: { readonly source:
     if (!(yield* fs.exists(path.join(into, 'sha')))) return yield* failed(copied.stderr.trim().split('\n')[0] || 'it has no test map')
   }
   const sha = (yield* fs.readFileString(path.join(folder, 'sha')).pipe(Effect.mapError(() => failed('it has no test map')))).trim()
-  const stamp = yield* fs.stat(path.join(folder, 'sha'))
-  const recordedAt = Option.match(stamp.mtime, { onNone: () => 0, onSome: date => date.getTime() })
+  const folded = (yield* fs.readFileString(path.join(folder, 'folded')).pipe(Effect.orElseSucceed(() => ''))).trim()
+  const written = yield* fs.stat(path.join(folder, 'sha'))
+  const recordedAt = folded === '' ? Option.match(written.mtime, { onNone: () => 0, onSome: date => date.getTime() }) : Number(folded)
 
-  return { sha, recordedAt, from: nameOf(source), folder }
+  return { sha, stamp: `${sha} ${folded}`.trim(), recordedAt, from: nameOf(source), folder }
 })
 
 const replace = Effect.fn('test map replace')(function* (file: string, text: string) {
@@ -125,10 +128,8 @@ const install = Effect.fn('test map install')(function* (input: { readonly root:
   const record = Option.match(own, { onNone: () => fresh.value, onSome: from => mergeRecord({ into: fresh.value, from, unite: true }).record })
   yield* replace(target, JSON.stringify(record))
   yield* replace(path.join(input.root, cacheDir, 'reads.json'), reads.value)
-  for (const file of ['results.json', 'coverage.json']) {
-    const extra = yield* text(path.join(input.folder, file))
-    if (Option.isSome(extra)) yield* replace(path.join(input.root, cacheDir, file), extra.value)
-  }
+  const results = yield* text(path.join(input.folder, 'results.json'))
+  if (Option.isSome(results)) yield* replace(path.join(input.root, cacheDir, 'results.json'), results.value)
 })
 
 /** The map this checkout selects from, fetched when it is missing or was not checked for an hour. It never fails: no map is an answer with its reason. */
@@ -156,8 +157,8 @@ const ensure = Effect.fn('test map ensure')(function* (root: string) {
     return answer(note.value)
 
   const known = Option.match(had, {
-    onNone: () => ({ sha: '', recordedAt: 0, from: '' }),
-    onSome: ({ sha, recordedAt, from }) => ({ sha, recordedAt, from }),
+    onNone: () => ({ sha: '', stamp: '', recordedAt: 0, from: '' }),
+    onSome: ({ sha, stamp, recordedAt, from }) => ({ sha, stamp, recordedAt, from }),
   })
   // Nobody to ask costs nothing to find out again, so only an answer or a fleet that did not give one is remembered.
   let asked = false
@@ -168,14 +169,16 @@ const ensure = Effect.fn('test map ensure')(function* (root: string) {
       const staging = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-test-map-' })
       const why: Array<string> = []
       const copies = candidates.map((source, at) =>
-        copyFrom({ source, into: path.join(staging, String(at)), known: known.sha }).pipe(Effect.tapError(error => Effect.sync(() => why.push(error.message)))),
+        copyFrom({ source, into: path.join(staging, String(at)), known: known.stamp }).pipe(
+          Effect.tapError(error => Effect.sync(() => why.push(error.message))),
+        ),
       )
       const copy = yield* Effect.raceAll(copies).pipe(Effect.mapError(() => new MapUnavailable({ message: why.join('; ') })))
       // A lander that is behind the one asked last never replaces a later map.
-      if (copy.sha === known.sha || copy.recordedAt < known.recordedAt) return { ...known, named, askedAt: now }
+      if (copy.stamp === known.stamp || copy.recordedAt < known.recordedAt) return { ...known, named, askedAt: now }
       yield* install({ root, folder: copy.folder, from: copy.from })
 
-      return { sha: copy.sha, recordedAt: copy.recordedAt, from: copy.from, named, askedAt: now }
+      return { sha: copy.sha, stamp: copy.stamp, recordedAt: copy.recordedAt, from: copy.from, named, askedAt: now }
     }),
   ).pipe(Effect.catch(error => Effect.succeed({ ...known, named, askedAt: now, failure: error.message })))
   if (asked) yield* Effect.ignore(replace(file, JSON.stringify(next)))

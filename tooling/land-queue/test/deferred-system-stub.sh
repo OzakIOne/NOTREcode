@@ -15,7 +15,8 @@ REAL_NODE=$(command -v node)
 git init -q --bare "$T/origin.git"; git init -q -b main "$T/src"
 mkdir -p "$T/src/tooling/land-queue" "$T/src/tooling/cache" "$T/src/tooling/quarantine" "$T/src/verification/acceptance/test" "$T/src/s" "$T/src/x" "$T/bin" "$T/behave" "$T/fleet/main-system"
 cp "$Q/land-git.sh" "$Q/deferred-system.sh" "$Q/give-way.sh" "$Q/orphan-sweep.ts" "$T/src/tooling/land-queue/"
-: >"$T/src/tooling/cache/main.ts"
+: >"$T/src/tooling/cache/main.ts"; echo node_modules >"$T/src/.gitignore"
+mkdir -p "$T/fleet/tooling/test-select"; : >"$T/fleet/tooling/test-select/merge-record.ts"
 for f in green red flaky slow other later old shaky nowhere quoting yield; do : >"$T/src/s/$f.system.test.ts"; done
 for f in near cached other; do : >"$T/src/x/$f.test.ts"; done
 for f in proof long; do : >"$T/src/verification/acceptance/test/$f.system.test.ts"; done
@@ -28,10 +29,21 @@ git init -q --bare "$T/push.git" && git -C "$T/push.git" remote add origin "$T/o
 cat >"$T/bin/ssh" <<EOS
 #!/usr/bin/env bash
 for last; do :; done
-case " \$* " in *" down "*) exit 255 ;; esac
+case " \$* " in *" down "*) [ -e "$T/down-answers" ] || exit 255 ;; esac
 printf '%s\n' "\$*" >>"$T/ssh-calls"
+# The hosts stored the void, and the run that sent it dies before it reads their answer.
+case "\$last" in *task-cache*) [ -e "$T/kill-run" ] && { bash -c "\$last" >/dev/null; kill -9 \$PPID; exit 1; } ;; esac
 exec bash -c "\$last"
 EOS
+# rsync between this folder and a lander's: the host's name goes, the copy is real.
+cat >"$T/bin/rsync" <<EOS
+#!/usr/bin/env bash
+args=()
+for a in "\$@"; do case "\$a" in one:* | two:*) args+=("\${a#*:}") ;; *) args+=("\$a") ;; esac; done
+exec "$(command -v rsync)" "\${args[@]}"
+EOS
+# What vitest and the read tracer leave of a unit file: a row that loaded src/<name>.ts and read data/<name>.json.
+MAPDIR=$(sed -n 's/^MAPDIR=//p' "$Q/land-git.sh")
 # vitest: each file does what behave/<name> says (green when unset). `hold` waits in a child until it is killed. A file
 # its --project does not collect gets vitest's real answer, colours included.
 cat >"$T/bin/pnpm" <<EOS
@@ -48,6 +60,12 @@ case " \$* " in *" --project \$project "*) ;; *)
   printf '\n RUN  v5\n\n\033[31mNo test files found, exiting with code 1\n\033[39m\nfilter: %s\n' "\$f"; exit 1 ;;
 esac
 [ "\$does" = flaky ] && { does=red; echo green >"$T/behave/\$name"; }
+if [ "\$project" = unit ]; then
+  mkdir -p "$MAPDIR" node_modules/.vitest/reads
+  printf '{"projects":{"unit":{"modules":["src/%s.ts"],"files":{"%s":{"at":%s000,"deps":[0]}}}}}' "\$name" "\$f" "\$(date +%s)" >"$MAPDIR/dependencies.json"
+  printf '{"projects":{"unit":{"files":{"%s":{"duration":4000}}}}}' "\$f" >"$MAPDIR/results.json"
+  printf '{"file":"%s","read":["data/%s.json"],"listed":[],"probed":[]}' "\$f" "\$name" >"node_modules/.vitest/reads/\${f//\//__}.json"
+fi
 case \$does in
   red) printf ' ❯ |system| %s (1 test | 1 failed) 3ms\n   ❯ group (1)\n     × breaks 1ms\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |system| %s > group > breaks\n\n Test Files  1 failed (1)\n' "\$f" "\$f"; exit 1 ;;
   quotes) printf '\n RUN  v5\n\nNo test files found, exiting with code 1\n FAIL  |system| %s > group > breaks\n\n Test Files  1 failed (1)\n' "\$f"; exit 1 ;;
@@ -59,8 +77,9 @@ EOS
 cat >"$T/bin/node" <<EOS
 #!/usr/bin/env bash
 case "\$1" in
-  *lander-main.ts) [ "\$2" = failing-ids ] || exit 0; shift; exec "$REAL_NODE" "$ROOT/plugins/integration-queue/src/lander-main.ts" "\$@" ;;
+  *lander-main.ts) case "\$2" in failing-ids | kr-main-run) ;; *) exit 0 ;; esac; shift; exec "$REAL_NODE" "$ROOT/plugins/integration-queue/src/lander-main.ts" "\$@" ;;
   *system-plan-main.ts) shift; exec "$REAL_NODE" "$Q/system-plan-main.ts" "\$@" ;;
+  *merge-record.ts) shift; exec "$REAL_NODE" "$ROOT/tooling/test-select/merge-record.ts" "\$@" ;;
   *orphan-sweep.ts) shift; exec "$REAL_NODE" "$Q/orphan-sweep.ts" "\$@" ;;
   tooling/cache/main.ts)
     shift
@@ -98,10 +117,12 @@ for h in one two; do
 done
 node "$Q/setup-lander.ts" --queue --config "$T/landq.conf" --fleet "$T/fleet" --state "$T/state" --repo "$T/push.git" --checkout "$T/fleet" \
   --main-check "$MC" --main-check-wt "$T/mc-wt" --main-check-out "$T/mc-out" --main-check-leads thread:lead --main-check-notify "$T/notify" \
-  --never rest "${hosts[@]}" --host "rest-box,ssh=rest,config=$T/one/lander.conf" --host "down,ssh=down,config=/none" >/dev/null
+  --never rest "${hosts[@]}" --host "rest-box,ssh=rest,config=$T/one/lander.conf" --host "down,ssh=down,config=$T/down.conf" >/dev/null
+# The host that does not answer keeps its passes in a store of its own, where its cache env says.
+printf 'NOTRECODE_CACHE_DIR=%s\n' "$T/down-store" >"$T/down.env"
+{ cat "$T/two/lander.conf"; echo "LANDER_CACHE_ENV=$T/down.env"; } >"$T/down.conf"
 D=$T/fleet/main-check/system-deferred
 : >"$T/cached"
-echo 'main_check_hold_until=2999-01-01T07:00' >>"$T/landq.conf"
 echo 'main_check_deferred_seconds=1000000' >>"$T/landq.conf"
 defer() { # defer <host> <sha> <branch> <kind=name>...: the list land-git.sh leaves on its lander
   local f=$T/$1/state/system-deferred/$2 e p; mkdir -p "${f%/*}"; printf 'branch\t%s\n' "$3" >"$f"
@@ -122,7 +143,6 @@ check "each green run leaves its time in that lander's book, by the file's own n
 check "each file runs once, own files first, a failed one twice, all on one lander" 'ran "one flaky one flaky one green one red one red " && [ "$(head -1 "$T/runs")" != "one flaky" ]'
 check "the lists left both landers, and nothing waits here" '[ -z "$(ls "$T/one/state/system-deferred" "$T/two/state/system-deferred" | grep -E "^[0-9a-f]{40}$")" ] && [ ! -e "$D/$ONE" ] && [ ! -e "$D/$TWO" ]'
 check "no run waits in the host's queue for heavy runs: one that found no slot ended with 75 and was told as red" '[ "$(sort -u "$T/queue")" = off ]'
-check "the deferred run goes on while main_check_hold_until holds the full run" 'grep -q "^main_check_hold_until=2999" "$T/landq.conf" && grep -q "one green" "$T/runs" && ! grep -q "held until" "$T/out"'
 check "a red is told to the lead, with the landing that left the file out and no other" 'grep -q "^thread:lead$" "$T/mail" && grep -q "s/red.system.test.ts > group > breaks" "$T/mail" && grep -q "${ONE:0:12} line/a: s/red.system.test.ts" "$T/mail" && ! grep -q "line-b" "$T/mail"'
 check "the notify log gets its line, a flaky file does not" 'grep -q "MAIN-RED (deferred) s/red.system.test.ts" "$T/notify" && ! grep -q flaky "$T/notify"'
 check "a list whose commit is not on main waits and does not run" '[ -s "$D/unlanded/$LOST" ] && ! grep -q later "$T/runs"'
@@ -175,12 +195,12 @@ echo hold >"$T/behave/long"
 (cd "$T/src" && PATH="$T/bin:$PATH" LANDER_CONFIG="$T/two/lander.conf" bash tooling/land-queue/deferred-system.sh --out "$T/direct" --owner $$ --lock "$T/two/lock" --seconds 2 "$A/long.system.test.ts" >"$T/out" 2>&1)
 check "an acceptance file over the run's time is named as not run" 'grep -q "not-run.*$A/long.system.test.ts.*an acceptance file over 2s" "$T/out" && ! grep -q "DEFERRED.red" "$T/out"'
 
-# 5. A landing's list runs near unit files before older reached system files, with the hold set; a cached file is not repeated.
+# 5. A landing's list runs near unit files before older reached system files; a cached file is not repeated.
 printf 's/old.system.test.ts\t5000\n' >>"$T/fleet/system-durations.tsv"
 echo x/cached.test.ts >>"$T/cached"
 defer one "$TWO" line-near reached=s/old.system.test.ts near=x/near.test.ts near=x/cached.test.ts
 go
-check "a landing's list runs near unit files before older reached system files, with the hold set" 'grep -q "^main_check_hold_until=2999" "$T/landq.conf" && [ "$(cut -d" " -f2 "$T/runs" | paste -sd" " -)" = "near old" ]'
+check "a landing's list runs near unit files before older reached system files" '[ "$(cut -d" " -f2 "$T/runs" | paste -sd" " -)" = "near old" ]'
 check "a file already passed on the same content is served, not run, and leaves the list" '! grep -q " x/cached$" "$T/runs" && grep -q -- "--plan" "$T/cache-calls" && grep -q "cached from a stored pass" "$T/out" && [ ! -e "$D/$TWO" ]'
 
 # 6. A gate that starts in the middle of a part loses no file and marks none passed.
@@ -274,6 +294,65 @@ defer one "$CUT2" line-cut2
 printf 'skipped\tx/cut1.test.ts\n' >>"$T/one/state/system-deferred/$CUT2"
 : >"$T/runs"; go
 check "a skipped file never runs and a list with only skipped rows counts as finished" 'ran "" && grep -q "${CUT2:0:12}: 1 file(s) were not run" "$T/out" && [ ! -e "$D/$CUT2" ] && [ "$(cat "$D/not-run/$CUT2.txt")" = x/cut1.test.ts ]'
+
+# 14. What the run saw goes to the gates: the modules and reads of its unit files into the test map, and which files
+# passed or are red into main's known reds; the queue's mirror first, then the first lander.
+map() { "$REAL_NODE" -e '
+  const [dir, file] = process.argv.slice(1)
+  const json = name => JSON.parse(require("node:fs").readFileSync(`${dir}/${name}.json`, "utf8"))
+  const unit = json("dependencies").projects.unit
+  const row = unit.files[file]
+  console.log(row === undefined ? "none" : [...row.deps.map(at => unit.modules[at]), ...(json("reads").files[file]?.read ?? [])].sort().join(" "))' "$1" "$2"; }
+MIRROR=$T/state/test-map KR=$T/state/known-reds.txt
+rm -rf "$T/state/test-map" "$KR" "$T/fleet/known-reds.txt" "$D/recorded-seconds"
+echo '{"projects":{"unit":{"modules":["src/old.ts"],"files":{"x/near.test.ts":{"at":1,"deps":[0]},"x/other.test.ts":{"at":1,"deps":[0]}}}}}' >"$T/one/map/dependencies.json"
+echo '{"version":1,"files":{}}' >"$T/one/map/reads.json"
+printf 'main %s 2026-12-01 00:00:00\nred x/near.test.ts > now > green\nred x/other.test.ts > still > red\n' "$ONE" >"$T/one/state/known-reds.txt"
+TIP=$(git -C "$T/src" rev-parse HEAD)
+defer two "$TWO" line-map near=x/near.test.ts near=x/cut1.test.ts; go
+check "a file the map knows keeps what it needed and gains what it needs now" 'ran "one cut1 one near " && [ "$(map "$MIRROR" x/near.test.ts)" = "data/near.json src/near.ts src/old.ts" ]'
+check "a file the map lacked gets its row, and one that did not run keeps its own" '[ "$(map "$MIRROR" x/cut1.test.ts)" = "data/cut1.json src/cut1.ts" ] && [ "$(map "$MIRROR" x/other.test.ts)" = src/old.ts ]'
+check "the first lander has the same map, and nothing waits any more" 'diff -r "$MIRROR" "$T/one/map" && [ -z "$(ls -A "$D/records")" ]'
+check "the known reds are of the commit that ran: a file that passed is checked and loses its red, one that did not run keeps it" '[ "$(cut -d" " -f1,2 "$KR" | head -1)" = "main $TIP" ] && grep -qx "checked x/near.test.ts" "$KR" && ! grep -q "now > green" "$KR" && grep -qx "red x/other.test.ts > still > red" "$KR"'
+check "the lander and the consumer read the same known reds" 'cmp -s "$KR" "$T/one/state/known-reds.txt" && cmp -s "$KR" "$T/fleet/known-reds.txt"'
+rm "$T/fleet/known-reds.txt"; mkdir "$T/fleet/known-reds.txt"; defer two "$TWO" line-map near=x/near.test.ts; go
+check "a fold that cannot finish is named and costs the run nothing: its file is done and its record waits" 'ran "one near " && grep -q "WARNING the run records did not enter the test map" "$T/out" && grep -q "1 ran" "$T/out" && [ "$(ls "$D/records" | wc -l | tr -d " ")" = 1 ]'
+rmdir "$T/fleet/known-reds.txt"; go
+check "the next start folds it" '[ -z "$(ls -A "$D/records")" ] && cmp -s "$KR" "$T/fleet/known-reds.txt"'
+
+# 15. A gate that ends copies its lander's map over the mirror, so a record waits for the gates. A landing that wrote the
+# known reds meanwhile keeps its commit.
+gate two; echo red >"$T/behave/cut1"; echo red >"$T/behave/red"; rm -f "$T/mail"
+defer one "$TWO" line-wait near=x/cut1.test.ts near=x/other.test.ts own=red; cp "$KR" "$T/kr-before"; go
+check "while a gate runs elsewhere the files run and their record waits, by name of the lander" 'ran "one cut1 one cut1 one other one red one red " && grep -q "1 run record(s) wait to enter the test map: a landing gate runs on two" "$T/out" && cmp -s "$KR" "$T/kr-before" && [ "$(map "$MIRROR" x/other.test.ts)" = src/old.ts ]'
+LATER=$(commit later-landing); push; git -C "$T/push.git" fetch -q origin refs/heads/main
+sed "s/^main .*/main $LATER 2026-12-31 00:00:00/" "$T/kr-before" >"$KR"; mkdir -p "$D/records/.half"
+ungate; go
+check "the next start folds it, with nothing to run" 'ran "" && [ "$(map "$MIRROR" x/other.test.ts)" = "data/other.json src/old.ts src/other.ts" ] && diff -r "$MIRROR" "$T/one/map"'
+check "a half copy of a run that was stopped is thrown away" '[ -z "$(ls -A "$D/records")" ]'
+check "a later landing's known reds keep their commit and only lose the reds that passed" '[ "$(head -1 "$KR")" = "main $LATER 2026-12-31 00:00:00" ] && ! grep -q "still > red" "$KR" && ! grep -q "cut1.test.ts > group" "$KR"'
+
+# 16. A unit red ends the stored pass of its file on every host line (pass-voids.ts). `down` does not answer until
+# $T/down-answers exists: what it does not read back stays owed.
+OWED=$T/fleet/main-check/voids.pending STORE=$T/.cache/notrecode/task-cache
+void_of() { grep -rl "\"task\":\"vitest-void $2\"" "$1" 2>/dev/null | wc -l | tr -d ' '; }
+told() { echo "$(grep -c "VOID-PENDING down" "$T/notify") $(grep -c "VOID-DONE down" "$T/notify")"; }
+check "a unit red voids its file on a host that answers, in the store its gates read; a red system file and a green one do not" '[ "$(void_of "$STORE" x/cut1.test.ts)" = 1 ] && [ "$(void_of "$STORE" s/red.system.test.ts)" = 0 ] && [ "$(void_of "$STORE" x/other.test.ts)" = 0 ]'
+check "the host that did not answer owes it, once in the notify log" '[ "$(cut -f2,3 "$OWED")" = "$(printf "down\tx/cut1.test.ts")" ] && [ "$(told)" = "1 0" ]'
+echo red >"$T/behave/near"; echo flaky >"$T/behave/other"
+defer one "$TWO" line-void near=x/near.test.ts near=x/other.test.ts; go
+check "a second red adds to what is owed, not to the notify log; a flaky file voids nothing" 'grep -q "WARNING main-check: void NOT written on down.*x/cut1.test.ts x/near.test.ts" "$T/out" && [ "$(grep -c . "$OWED")" = 2 ] && [ "$(told)" = "1 0" ] && [ "$(void_of "$STORE" x/other.test.ts)" = 0 ]'
+: >"$T/down-answers"; go
+check "a later start with nothing to run pays what is owed and says the host is done" 'ran "" && [ "$(void_of "$T/down-store" x/cut1.test.ts)" = 1 ] && [ "$(void_of "$T/down-store" x/near.test.ts)" = 1 ] && [ ! -s "$OWED" ] && [ "$(told)" = "1 1" ]'
+rm -rf "$T/down-store"; : >"$T/down-store"; defer one "$TWO" line-void near=x/near.test.ts; go
+check "a host that answers but cannot store the void owes it too" '[ "$(cut -f2,3 "$OWED")" = "$(printf "down\tx/near.test.ts")" ] && [ "$(told)" = "2 1" ]'
+rm -f "$T/down-store"
+"$REAL_NODE" -e 'console.log([Date.now() - (72 * 60 + 6) * 60_000, "down", "x/near.test.ts"].join("\t"))' >"$T/old"; cp "$T/old" "$OWED"; go
+check "an owed void older than any pass still served is dropped unwritten, and said so" 'grep -q "void no longer needed on down.*x/near.test.ts" "$T/out" && [ "$(void_of "$T/down-store" x/near.test.ts)" = 0 ] && [ ! -s "$OWED" ] && [ "$(told)" = "2 2" ]'
+rm -rf "$STORE"; : >"$T/kill-run"; defer one "$TWO" line-void near=x/near.test.ts; go
+check "a run killed before it reads the answer leaves the whole list owed" '[ "$(cut -f2 "$OWED" | sort | paste -sd" " -)" = "down one rest-box two" ] && [ -d "$D/.lock" ]'
+rm -f "$T/kill-run"; go
+check "the next start clears its lock and pays" '[ ! -s "$OWED" ] && [ ! -e "$D/.lock" ] && [ "$(void_of "$STORE" x/near.test.ts)" = 1 ] && [ "$(void_of "$T/down-store" x/near.test.ts)" = 1 ]'
 
 echo "pass=$pass fail=$fail"
 [ "$fail" = 0 ]

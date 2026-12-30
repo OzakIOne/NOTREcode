@@ -54,7 +54,7 @@ the reads are wrong and the plan changes before any code.
 | I16 | Spawn / check limits                                              | `host.limits` / `host.endSurplus` (`plugins/host-monitor/src/contracts.ts:222,232`), `checks.run` slots (owner-lessons L1)              | Refuse past a count                                                                                                                                                      | D   |
 | I17 | Delegation sweeps                                                 | `resumeLimited` `plugins/delegation/src/plugin.ts:1751-1840` (every 60 s, words `limit-resume.ts:47`); `sweepStalled` `:1682-1742` (30 min) | `resumeLimited` already reruns a child whose turn failed on a plan/rate limit, after the reset it names. `sweepStalled` **reports** a stalled child to its lead and never restarts it | D   |
 | I18 | Runs watchdogs and slots                                          | stall watchdog `plugins/runs/src/settings.ts:24` (off unless `afterMinutes` set), hung-call watchdog `:32` (default 30), `RunSlots` `maxRunningTurns` `settings.ts:20` / `run-slots.ts:92` (unset = unbounded) | A hard cap on concurrent turns already exists and queues the surplus; nothing sets it                                                                                     | D   |
-| I19 | Main-check tick                                                   | `LANDQ_MAIN_CHECK_EVERY` (`plugins/integration-queue/src/landing-config.ts:448`, default 300 s), post-push hooks `landing-host-steps.ts:548-558,664-689` | main-check already re-reads `main@origin` every 5 min, so a manual push is seen within 5 min                                                                             | D   |
+| I19 | Main-check tick                                                   | removed 2026-12-31 with the full unit run (`LANDQ_MAIN_CHECK_EVERY`); left: the base-status tick and the post-push hooks `landing-host-steps.ts:548-558,664-689` | the base-status tick sees a new tip of main and records its static diagnostics; a manual push starts no tests                                                                           | D   |
 
 Not found: any code that counts active turns against a band and dispatches; host-monitor has no load action (the
 heavy-tsc detector `plugins/host-monitor/src/heavy-tsc.ts:42-92` only logs); policies are deny-only at call time. The
@@ -262,7 +262,7 @@ pass 3 is the same shape (source `run { runIds: [pass-3] }`, `Invoke config.set`
 ### R6 Base status after a manual push to main
 
 Source `vcs.ref { ref: "main@origin" }` (I11) → `Invoke landing.mainCheck { sha: "{{event.data.sha}}" }` (S7), which
-runs main-check on the fleet and writes the base-status record (I13). main-check already ticks every 300 s (I19), so
+runs main-check on the fleet and writes the base-status record (I13). the base-status tick already looks for a new tip (I19), so
 today a manual push is seen within 5 min: R6 is only a fast path. S7 shrinks to the `landing.baseStatus` read (so a
 guard can hold on "main is green") and is optional.
 

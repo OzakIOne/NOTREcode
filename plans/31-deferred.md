@@ -1231,13 +1231,13 @@ From [research/chord-comparison-2026-12-22.md](../research/chord-comparison-2026
 
 ## Fleet runs that feel local (2026-12-23)
 
-| Item                                                           | Status   | Why                                                                                                                                                 | Date       |
-| -------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| A warm Vitest kept in each lane                                | DEFERRED | It saves at most the 1.9 to 5.3 s a run needs to its first file, and state may leak between runs. The queue wait was ten times that and went first  | 2026-12-23 |
-| Elodie's M2 as a test host                                     | DEFERRED | It may work only from 00:00 to 08:00, and the roster's allowed hours have not landed. Without them a run could start there in the day               | 2026-12-23 |
-| A run sent with `submit` moves to a freer host                 | DEFERRED | No client is left to look, and the hosts do not know each other                                                                                     | 2026-12-23 |
-| Landing gates stop filling their budget with unconnected tests | DEFERRED | Decided 2026-12-24, waits until main-check's first round has worked once on a real push. Conditions and numbers: [09-decisions.md](09-decisions.md) | 2026-12-24 |
-| The changed packages take turns in a gate's test budget        | DEFERRED | Same refused gates with a red caught, 2 red files fewer in time. Judged again on the 20 gates after that switch: [09-decisions.md](09-decisions.md) | 2026-12-24 |
+| Item                                                           | Status   | Why                                                                                                                                                           | Date       |
+| -------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| A warm Vitest kept in each lane                                | DEFERRED | It saves at most the 1.9 to 5.3 s a run needs to its first file, and state may leak between runs. The queue wait was ten times that and went first            | 2026-12-23 |
+| Elodie's M2 as a test host                                     | DEFERRED | It may work only from 00:00 to 08:00, and the roster's allowed hours have not landed. Without them a run could start there in the day                         | 2026-12-23 |
+| A run sent with `submit` moves to a freer host                 | DEFERRED | No client is left to look, and the hosts do not know each other                                                                                               | 2026-12-23 |
+| Landing gates stop filling their budget with unconnected tests | DEFERRED | Decided 2026-12-24, no longer waits for main-check's first round, which was removed on 2026-12-31. Conditions and numbers: [09-decisions.md](09-decisions.md) | 2026-12-24 |
+| The changed packages take turns in a gate's test budget        | DEFERRED | Same refused gates with a red caught, 2 red files fewer in time. Judged again on the 20 gates after that switch: [09-decisions.md](09-decisions.md)           | 2026-12-24 |
 
 ## Reusing test passes: narrower keys (2026-12-24)
 

@@ -1,8 +1,9 @@
 # land-shard
 
 `shard-unit.ts` runs the whole `unit` Vitest project of one checkout split across the fleet hosts in parallel, and
-merges the answer. The lander's FULL lane (a line the test selector refuses) and `main-check.ts` (the full run after
-every push, which refreshes main's known reds and the selector's map) both use it.
+merges the answer. The lander's gates use it for a file list worth splitting. Nothing starts `--record` any more: it was the
+full run after every push, removed on 2026-12-31 because the owner wants no whole-project run on any host. What only it used
+is listed for removal as `nc4drw8p` in [test-cost](../../plans/work/test-cost.md).
 
 ```sh
 node tooling/land-shard/shard-unit.ts <tree> <out-dir> [--tag <name>] [--record]
@@ -137,20 +138,20 @@ from the probe: m1 4.8, eve 1.2, cascade 1.0.
 They live outside the repository (on the lander `~/fleet/bin`, on the lead's Mac the fleet folder); each change keeps
 the previous version beside it as `<script>.bak-shard`.
 
-| Script          | Change (2026-12-07)                                                                                                    |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `land-git.sh`   | The FULL lane runs `shard-unit.ts "$W" "$G/shards" --tag lander` instead of rsync + one `vitest run` on cascade; the   |
-|                 | shard note joins `SELECTNOTE`, so the VERDICT prints per-shard times; rc 75 writes `tests.host` (HOST_FAILED).         |
-|                 | A batch whose stacked lines both moved a size budget (a budget-file conflict, or two members touching one) takes the   |
-|                 | incoming side, then runs `set-budgets.ts` once on the integrated tree and commits `build: size budgets for the landing |
-|                 | batch …`with the`Budget-Raise:` trailers.                                                                              |
-| `main-check.ts` | Runs on the lander's own worktree `~/fleet/wt/_main-check` through `shard-unit.ts --record` instead of on cascade      |
-|                 | alone; keeps the merged map and copies the merged durations to `~/fleet/test-map/results.json` for the next plan.      |
-|                 | It passes its last complete record's age (`--record-age`) for the note, and the seconds left of its own total limit    |
-|                 | (`SHARD_TOTAL_TIMEOUT`). An INCOMPLETE run, or one that limit cut, installs nothing and pauses                         |
-|                 | new runs for `MAIN_CHECK_INCOMPLETE_PAUSE_MINUTES` (30 min), whatever the sha; `MAIN_CHECK_IGNORE_PAUSE=1` runs now.   |
-|                 | One at a time, for main's newest commit only, and a new time-limit red is rerun alone first                            |
-|                 | ([land-queue](../land-queue/README.md)).                                                                               |
+| Script          | Change (2026-12-07)                                                                                                                    |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `land-git.sh`   | The FULL lane runs `shard-unit.ts "$W" "$G/shards" --tag lander` instead of rsync + one `vitest run` on cascade; the                   |
+|                 | shard note joins `SELECTNOTE`, so the VERDICT prints per-shard times; rc 75 writes `tests.host` (HOST_FAILED).                         |
+|                 | A batch whose stacked lines both moved a size budget (a budget-file conflict, or two members touching one) takes the                   |
+|                 | incoming side, then runs `set-budgets.ts` once on the integrated tree and commits `build: size budgets for the landing                 |
+|                 | batch …`with the`Budget-Raise:` trailers.                                                                                              |
+| `main-check.ts` | (Removed 2026-12-31.) Ran on the lander's own worktree `~/fleet/wt/_main-check` through `shard-unit.ts --record` instead of on cascade |
+|                 | alone; keeps the merged map and copies the merged durations to `~/fleet/test-map/results.json` for the next plan.                      |
+|                 | It passes its last complete record's age (`--record-age`) for the note, and the seconds left of its own total limit                    |
+|                 | (`SHARD_TOTAL_TIMEOUT`). An INCOMPLETE run, or one that limit cut, installs nothing and pauses                                         |
+|                 | new runs for `MAIN_CHECK_INCOMPLETE_PAUSE_MINUTES` (30 min), whatever the sha; `MAIN_CHECK_IGNORE_PAUSE=1` runs now.                   |
+|                 | One at a time, for main's newest commit only, and a new time-limit red is rerun alone first                                            |
+|                 | ([land-queue](../land-queue/README.md)).                                                                                               |
 
 The same change made a conflict in the research index, the scene index, a `*.gen.json`, a `generated/` file or a capture
 stamp count as generated in a batch (take the incoming side, regenerate once): every line regenerates
@@ -186,7 +187,7 @@ every failure stands (exit 75). The VERDICT says where: `tests: FLAKY n passed a
 `… first new: <id>; reran alone on m1,cascade`.
 The system gate still reruns on the lander (its bundle tests need the lander's build).
 
-`--main` in front is main-check's one rerun of the files with a red: one try, on the quietest
+`--main` in front was the removed full run's one rerun of the files with a red (nothing calls it now): one try, on the quietest
 host, this one included (no landing gate first, then load1 / cores), in main's own shard folder, giving way to gates as
 main's shards do.
 

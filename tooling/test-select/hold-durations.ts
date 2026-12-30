@@ -30,18 +30,3 @@ export const holdDurations = (input: { readonly fresh: Results; readonly old: Re
     }),
   })),
 })
-
-/** What the files both records know cost in each: a jump here is a busy host or a wrong speed, not every test changing. */
-export const durationsLine = (input: { readonly before: Results; readonly now: Results }) => {
-  const total = { before: 0, now: 0 }
-  for (const [name, project] of Object.entries(input.now.projects))
-    for (const [file, { duration }] of Object.entries(project.files)) {
-      const known = input.before.projects[name]?.files[file]?.duration
-      if (known === undefined) continue
-      total.before += known
-      total.now += duration
-    }
-  const seconds = (ms: number) => String(Math.round(ms / 1000))
-
-  return `durations of the files known before: ${seconds(total.before)} s before, ${seconds(total.now)} s now`
-}
