@@ -20,6 +20,7 @@ const OpenQuestions = Schema.Array(
     multiSelect: Schema.Boolean,
     allowCustom: Schema.Boolean,
     batch: Schema.optionalKey(Schema.Struct({ total: Schema.Number })),
+    heldBy: Schema.optionalKey(Schema.Unknown),
   }),
 )
 
@@ -37,7 +38,17 @@ const waitingQuestionOf = (options: { readonly answer: unknown; readonly reason:
   const total = found.batch?.total ?? 1
   // A batch is answered as one form above the message box: the run card only says how many wait and offers Skip all.
   if (total > 1)
-    return { id: found.id, text: `${total} questions`, asker: options.agent, options: [], multiSelect: false, allowCustom: false, batch: { total } }
+    return {
+      id: found.id,
+      text: `${total} questions`,
+      asker: options.agent,
+      options: [],
+      multiSelect: false,
+      allowCustom: false,
+      batch: { total },
+      // The form above the box answers only what no agent above holds: its batch is the one this card may leave out.
+      formAbove: found.heldBy === undefined,
+    }
   return {
     id: found.id,
     text: ApprovalQuestions.text({ text: found.question, agent: options.agent }),

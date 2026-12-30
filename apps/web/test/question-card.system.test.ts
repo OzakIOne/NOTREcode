@@ -238,8 +238,8 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* Effect.promise(() => page.close())
 
           // The same session also drives CLI turns: a batch of 3 answered inline (desktop and 390 px) and one question
-          // kept on the run card. `NOTRECODE_SCREENSHOTS=1` writes the captures to `.tmp/question-form/2026-12-22/`.
-          const shots = path.resolve(import.meta.dirname, '..', '..', '..', '.tmp', 'question-form', '2026-12-22')
+          // kept on the run card. `NOTRECODE_SCREENSHOTS=1` writes the captures to the tracked `plugins/agent-loop/artifacts/question-form/`.
+          const shots = path.resolve(import.meta.dirname, '../../../plugins/agent-loop/artifacts/question-form')
           const shoot = shootInto({ directory: shots })
           const shootRow = shootInto({ directory: path.resolve(import.meta.dirname, '../../../plugins/agent-loop/artifacts/question-row') })
           /** The batch's row in the messages: its words closed, then each question whole, never the call's JSON. */
@@ -301,6 +301,36 @@ describe('web: the question card after leaving the thread and coming back', () =
               yield* capture(page, `${size}-${colorScheme}.png`)
             }
           })
+          // The form of several: Skip all sits small on the right of the head, Submit closes the foot inside the viewport,
+          // and the head keeps the first title whole (not cut under the head).
+          const footLine = Effect.fnUntraced(function* (page: Page, size: Viewport) {
+            const at = yield* Effect.promise(() =>
+              page.evaluate(
+                ([skipSelector, submitSelector, countSelector, titleSelector]: ReadonlyArray<string>) => {
+                  const box = (selector: string | undefined) => {
+                    const rect = selector === undefined ? undefined : document.querySelector(selector)?.getBoundingClientRect()
+                    return rect === undefined ? null : { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right, height: rect.height }
+                  }
+                  return {
+                    skip: box(skipSelector),
+                    submit: box(submitSelector),
+                    count: box(countSelector),
+                    title: box(titleSelector),
+                    width: window.innerWidth,
+                  }
+                },
+                [`${form} [data-question-skip-form]`, `${form} [data-question-submit]`, `${form} [data-question-count]`, `${form} [data-question-item]`],
+              ),
+            )
+            assert.isNotNull(at.skip, `${size.name}: the form's Skip all`)
+            assert.isNotNull(at.submit, `${size.name}: the form's Submit`)
+            if (at.skip === null || at.submit === null || at.count === null) return
+            assert.isAtLeast(at.skip.left, at.count.right, `${size.name}: Skip all sits on the right of the head`)
+            assert.isAtMost(at.submit.right, at.width, `${size.name}: Submit fits the viewport`)
+            if (at.title !== null) assert.isAtLeast(at.title.top, at.count.bottom, `${size.name}: the first title is not cut under the head`)
+            if (size.touch === true) assert.isAtLeast(at.submit.height, 44, `${size.name}: Submit is a 44 px target`)
+            else assert.isAtLeast(at.submit.height, 32, `${size.name}: Submit is a 32 px target`)
+          })
           const first = yield* open(desktop)
           const server = yield* meta(first, 'notrecode-server')
           const token = yield* meta(first, 'notrecode-token')
@@ -322,8 +352,8 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* seeText(first, form, 'Which database?')
           yield* seeText(first, form, 'Which runtime?')
           yield* seeText(first, form, 'Which cache?')
-          yield* waitText(first, '[id^="approval-title"]', '3 questions')
-          yield* waitText(first, '[id^="approval-declared-0"]', 'Skip all')
+          yield* waitText(first, `${form} [data-question-count]`, '3 questions')
+          yield* waitText(first, `${form} [data-question-skip-form]`, 'Skip all')
           assert.strictEqual(yield* Effect.promise(() => first.locator(form).count()), 1, 'one form holds the batch')
           assert.strictEqual(
             yield* Effect.promise(() => first.locator(`${form} [data-question-answer]`).count()),
@@ -336,12 +366,10 @@ describe('web: the question card after leaving the thread and coming back', () =
             'the run card offers no Answer button that would open a side panel or do nothing in the thread',
           )
           assert.strictEqual(
-            yield* Effect.promise(() => first.locator(':is([id="approval"], [id^="approval--"]) [data-question-answer]').count()),
+            yield* Effect.promise(() => first.locator('[id^="approval-title"], [id="approval"]').count()),
             0,
-            'the run card draws no second answer form for the batch',
+            'the run card draws no second card for the batch: the form card is the one card',
           )
-          yield* Effect.promise(() => first.locator('[id^="approval-title"]').evaluate(element => element.scrollIntoView({ block: 'center' })))
-          yield* shoot(first, 'batch-desktop-04-run-card.png')
           yield* rowTold(first, { size: 'desktop', state: 'waiting', words: 'Waiting for you' })
           yield* Effect.promise(() => first.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
           yield* shoot(first, 'batch-desktop-01-open.png')
@@ -408,16 +436,62 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* seeText(first, '#messages', 'pasted evidence')
           yield* shoot(first, 'single-desktop-02-answered.png')
 
+          const narrowSingle = yield* open(phone, { navigationTimeout: 120_000 })
+          const singlePhone = yield* startTurn('ask single')
+          yield* show(narrowSingle, singlePhone.threadId)
+          yield* waitText(narrowSingle, '[id^="approval-title"]', 'Ship the release?')
+          yield* waitText(narrowSingle, '[id^="approval-choice-0"]', 'Yes')
+          yield* shoot(narrowSingle, 'single-phone-01-open.png')
+          yield* Effect.promise(() => narrowSingle.locator('[id^="approval-choice-0"]').click())
+          yield* waitText(narrowSingle, '#messages', 'answers:')
+          yield* seeAttached(narrowSingle, '#run-state[data-state="completed"]')
+          yield* shoot(narrowSingle, 'single-phone-02-answered.png')
+          yield* Effect.promise(() => narrowSingle.close())
+
           const narrow = yield* open(phone, { navigationTimeout: 120_000 })
           const batchPhone = yield* startTurn('ask batch')
           yield* show(narrow, batchPhone.threadId)
           yield* seeVisible(narrow, form, 45_000)
           yield* seeText(narrow, form, 'Which database?')
           yield* seeText(narrow, form, 'Which cache?')
-          yield* waitText(narrow, '[id^="approval-title"]', '3 questions')
-          yield* waitText(narrow, '[id^="approval-declared-0"]', 'Skip all')
+          yield* waitText(narrow, `${form} [data-question-count]`, '3 questions')
+          yield* waitText(narrow, `${form} [data-question-skip-form]`, 'Skip all')
           yield* Effect.promise(() => narrow.locator(form).evaluate(element => element.scrollIntoView({ block: 'start' })))
           yield* shoot(narrow, 'batch-phone-01-open.png')
+          // The run card's line sits 28 px above the card on a phone (measured 2026-12-30: line bottom 103, card top 131): a
+          // larger gap is a regression in the run card's own spacing, not the card's.
+          const gap = yield* Effect.promise(() =>
+            narrow.evaluate(() => {
+              const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
+              const line = document.querySelector<HTMLElement>('#approval-waiting')
+              if (!card || !line) return null
+              return Math.round(card.getBoundingClientRect().top - line.getBoundingClientRect().bottom)
+            }),
+          )
+          assert.isNotNull(gap)
+          assert.isAtMost(gap ?? Infinity, 32)
+          // The questions scroll inside the card; its head and its Submit row stay in view, and the whole card sits in the dock.
+          const clipped = yield* Effect.promise(() =>
+            narrow.evaluate(() => {
+              const card = document.querySelector<HTMLElement>('[data-question="open"][data-question-batch]')
+              const body = card?.querySelector<HTMLElement>('[data-question-body]')
+              const submit = card?.querySelector<HTMLElement>('[data-question-submit]')
+              const dock = card?.closest<HTMLElement>('[data-part="composer-dock"]')
+              if (!card || !body || !submit || !dock) return null
+              body.scrollTop = body.scrollHeight
+              const cardRect = card.getBoundingClientRect()
+              return {
+                cardBottom: Math.round(cardRect.bottom),
+                dockBottom: Math.round(dock.getBoundingClientRect().bottom),
+                submitBottom: Math.round(submit.getBoundingClientRect().bottom),
+                viewport: window.innerHeight,
+              }
+            }),
+          )
+          assert.isNotNull(clipped)
+          assert.isAtMost(clipped?.cardBottom ?? Infinity, (clipped?.dockBottom ?? 0) + 1)
+          assert.isAtMost(clipped?.submitBottom ?? Infinity, clipped?.cardBottom ?? 0)
+          assert.isAtMost(clipped?.cardBottom ?? Infinity, clipped?.viewport ?? 0)
           yield* rowTold(narrow, { size: 'phone', state: 'waiting', words: 'Waiting for you' })
           const phoneItems = narrow.locator('[data-question-item]')
           yield* Effect.promise(() => phoneItems.nth(0).locator('[data-question-choice="SQLite"]').click())

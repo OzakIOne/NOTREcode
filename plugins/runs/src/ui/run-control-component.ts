@@ -1331,10 +1331,23 @@ export const RunControl = RunControlDef.make({
         : [h.span.attr('id', id('approval-risk')).class(classes(styles.risk, styles.warns)).children(reading.risk)]),
     )
     const effectsSaid = alike.length > 0 && facts.mayDecide ? effects() : []
+    // The form above the box draws this batch: the card names where the answers are instead of drawing it twice.
+    // With no form above (an agent holds the batch) the card keeps the batch, so Skip all stays reachable.
+    const batchForm = facts.asksQuestion && facts.question?.batch !== undefined && facts.question.formAbove === true
     return h.div
       .attr('id', id('run-control'))
       .class(styles.runControl)
       .children(
+        ...(batchForm
+          ? [
+              h.p
+                .key('batch-above')
+                .attr('id', id('approval-waiting'))
+                .class(styles.decided)
+                .attr('role', 'status')
+                .children('Waiting for your answers'),
+            ]
+          : [
         h.div
           .attr('id', id('approval'))
           // The request box grows its room for this marker only: a question's card (`asks`) keeps the 40 % it has.
@@ -1440,7 +1453,7 @@ export const RunControl = RunControlDef.make({
                             : undefined,
                         ),
                   ]),
-          ),
+          )]),
         ...error,
       )
   },

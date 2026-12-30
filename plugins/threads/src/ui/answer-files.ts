@@ -164,13 +164,17 @@ export const filesView = <M>(
   style: string,
   busy: boolean,
   scope: string,
-  layout: 'standard' | 'compact' = 'standard',
+  /**
+   * `standard`: the tray and an "Attach files" text button. `compact`: a list of files beside each other, with the button.
+   * `inside`: the tray and the notices only, for a composer that draws its own attach control (the composer's box).
+   */
+  layout: 'standard' | 'compact' | 'inside' = 'standard',
 ) => {
   const failed = draft.failed ?? []
   const arriving = draft.arriving ?? []
   const expanded = draft.previews?.[draft.expanded ?? -1]
   const filed = (draft.previews ?? []).length + arriving.length > 0
-  return h.div.class(layout === 'compact' ? fileRows : fileArea).children(
+  return h.div.class(layout === 'standard' ? fileArea : fileRows).children(
     // Always there, so the button after it stays the same element, with its focus, when the first file comes.
     h.div.attr('hidden', filed ? undefined : '').children(
       filed &&

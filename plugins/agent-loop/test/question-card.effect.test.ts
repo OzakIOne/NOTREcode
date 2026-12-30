@@ -104,7 +104,7 @@ describe('the question card', () => {
       assert.isFalse(QuestionAnswer.ready({ ...draft, failed: [file] }))
       assert.deepStrictEqual(QuestionAnswer.inputOf({ id: 'q', draft }), { id: 'q', selected: [], attachments })
       const scene = yield* loaded(question())
-      scene.expect(Locator.text('Attach files')).toHaveAttribute('type', 'button')
+      scene.expect(Locator.attr('data-question-attach', 'q-1')).toHaveAttribute('type', 'button')
     }),
   )
 

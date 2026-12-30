@@ -431,6 +431,43 @@ const styles = {
     },
     // A preview reads at a glance here and leaves the choices on screen; the timeline card draws it at full height.
     '& iframe': { height: '160px' },
+    // A batch fits the dock's approval room (40 dvh, `thread-panel-part.ts` `dock`) whole: its questions scroll inside
+    // it (`batchBody`), and its head and its Skip/Submit row stay in view, so no row of the card sits under the box.
+    // Desktop: the current question with its own-answer box and attach row shows at rest, and the timeline keeps at least
+    // 360 px above the dock (the jump row sits over the timeline, not over the card). The dock's own padding is 24 px.
+    // A phone keeps a little of the list above the footer, so its body scrolls under a fade.
+    '&[data-question-batch]': {
+      display: 'flex',
+      flexDirection: 'column',
+      maxHeight: 'min(calc(50dvh - 24px), calc(100dvh - 384px))',
+      minHeight: 0,
+      phone: { maxHeight: '58dvh' },
+    },
+  }),
+  /** The questions of a batch: the only part of the batch card that scrolls, so the head and the Submit row never move. */
+  batchBody: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 1,
+    flex: '1 1 auto',
+    minHeight: 0,
+    overflowY: 'auto',
+    overscrollBehavior: 'contain',
+    // A container for its own scroll state: the fade below shows only while the questions run past the bottom.
+    $raw: { containerType: 'scroll-state' },
+  }),
+  /** The fade at the foot of a scrolling batch: it reads as "more below" and is not drawn while nothing is below. */
+  batchFade: css.class({
+    display: 'none',
+    position: 'sticky',
+    bottom: 0,
+    flex: 'none',
+    height: '16px',
+    marginTop: '-16px',
+    backgroundColor: 'bg-raised',
+    pointerEvents: 'none',
+    $raw: { maskImage: 'linear-gradient(to bottom, transparent, black)' },
+    '@container scroll-state(scrollable: bottom)': { display: 'block' },
   }),
   expandIcon: css.class({ width: '14px', height: '14px' }),
   /** Level with the first words of the ask card's question, as its mark is. */
@@ -469,6 +506,9 @@ const styles = {
   settledList: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5 }),
   /** One question of an inline batch: its head, prompt and fields, then its own Skip toggle. */
   batchItem: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
+  /** The head of a batch: how many questions wait, and one small Skip all on the right. */
+  batchHead: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0 }),
+  batchCount: css.class({ fontSize: 'xs', fontWeight: 'medium', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
   skipped: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
   /** One line per visual review: what it shows, then the button that opens it. */
   review: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0 }),
@@ -1243,8 +1283,25 @@ export const QuestionCardNoDeps = Def.make({
         .children(h.span.class(model.folded ? stackIcons.chevron : stackIcons.chevronUp).attr('aria-hidden', 'true'))
     /** Nothing to say over the prompt: a row for the fold alone would be an empty line. */
     const untitled = (question: Question) => docked && !model.folded && question.header === undefined && origin(question).length === 0
-    const head = (question: Question, progress: string | null) => {
-      const place = progress === null ? [] : [h.span.class(styles.progress).attr('data-question-progress', '').children(progress)]
+    // A row of several questions: its own Skip sits in the head beside the count, quiet, so the foot holds the answer alone.
+    const head = (question: Question, progress: string | null, rowSkip = false) => {
+      const skipped = model.skipped[question.id] === true
+      const skipHere = rowSkip
+        ? [
+            h.button
+              .attr('type', 'button')
+              .class(styles.action)
+              .attr('data-question-skip', question.id)
+              .attr('aria-pressed', skipped ? 'true' : undefined)
+              .attr('disabled', model.busy ? '' : undefined)
+              .on('click', () => QuestionCardMessage.SkippedQuestion({ id: question.id }))
+              .children(skipped ? 'Answer instead' : 'Skip'),
+          ]
+        : []
+      const place = [
+        ...(progress === null ? [] : [h.span.class(styles.progress).attr('data-question-progress', '').children(progress)]),
+        ...skipHere,
+      ]
       if (untitled(question))
         return [
           h.div
@@ -1460,6 +1517,8 @@ export const QuestionCardNoDeps = Def.make({
       return withReview(single)
     }
     const allResolved = open.every(each => resolvedOf(model, each))
+    // Who asked, as the asker's id names it (`agent:<name>`): the head says "<name> asked you" over the form's questions.
+    const asker = open[0] !== undefined && open[0].askedBy.startsWith('agent:') ? open[0].askedBy.slice('agent:'.length) : null
     const batchItem = (each: Question, index: number) => {
       const draft = draftOf(model, each.id)
       const skipped = model.skipped[each.id] === true
@@ -1468,7 +1527,7 @@ export const QuestionCardNoDeps = Def.make({
         .attr('data-question-item', each.id)
         .class(styles.batchItem)
         .children(
-          ...head(each, `${String(index + 1)} of ${String(open.length)}`),
+          ...head(each, `${String(index + 1)} of ${String(open.length)}`, true),
           ...(untitled(each) ? [] : [prompt(each)]),
           ...(each.preview === null
             ? []
@@ -1492,16 +1551,6 @@ export const QuestionCardNoDeps = Def.make({
                   onUseReply: messageId => QuestionCardMessage.UseReply({ id: each.id, messageId }),
                 }),
               ]),
-          h.div.class(styles.footer).children(
-            h.button
-              .attr('type', 'button')
-              .class(styles.action)
-              .attr('data-question-skip', each.id)
-              .attr('aria-pressed', skipped ? 'true' : undefined)
-              .attr('disabled', model.busy ? '' : undefined)
-              .on('click', () => QuestionCardMessage.SkippedQuestion({ id: each.id }))
-              .children(skipped ? 'Answer instead' : 'Skip'),
-          ),
         )
     }
     return withReview(
@@ -1513,16 +1562,34 @@ export const QuestionCardNoDeps = Def.make({
         .class(cardClass)
         .children(
           ...settledView(settled),
-          ...open.map(batchItem),
-          h.div.class(classes(styles.footer, stickyActions)).children(
+          h.div.class(styles.batchHead).children(
+            h.span.class(styles.batchCount).children(
+              ...(asker === null ? [] : [h.span.attr('data-question-asker', asker).children(`${asker} asked you`), ' · ']),
+              h.span.attr('data-question-count', String(open.length)).children(`${String(open.length)} questions`),
+            ),
             h.button
               .attr('type', 'button')
-              .class(buttonClasses.primary)
-              .attr('data-question-submit', open[0]?.id ?? '')
-              .attr('disabled', model.busy || !allResolved ? '' : undefined)
-              .on('click', () => QuestionCardMessage.Submitted())
-              .children(model.busy ? 'Sending…' : 'Submit'),
+              .class(styles.action)
+              .attr('data-question-skip-form', '')
+              .attr('disabled', model.busy ? '' : undefined)
+              .on('click', () => QuestionCardMessage.Skipped())
+              .children('Skip all'),
           ),
+          h.div
+            .class(styles.batchBody)
+            .attr('data-question-body', '')
+            .children(...open.map(batchItem), h.div.class(styles.batchFade).attr('aria-hidden', 'true')),
+          QuestionAnswer.actions(h, {
+            id: open[0]?.id ?? '',
+            busy: model.busy,
+            canAnswer: allResolved,
+            answerLabel: 'Submit',
+            answer: QuestionCardMessage.Submitted(),
+            skip: QuestionCardMessage.Skipped(),
+            showSkip: false,
+            sticky: false,
+            status: allResolved ? undefined : `${String(open.filter(each => resolvedOf(model, each)).length)} of ${String(open.length)} answered`,
+          }),
           ...looks,
           ...alert,
         ),

@@ -98,6 +98,12 @@ interface ActionsOptions<M> {
   readonly answerLabel: string
   readonly answer: M
   readonly skip: M
+  /** A row of several questions has its Skip all in its head, so its foot holds the answer alone. */
+  readonly showSkip?: boolean
+  /** Stays at the foot of a docked form while it scrolls; false keeps it in the flow, so the box above is never covered. */
+  readonly sticky?: boolean
+  /** What the row says of the answer's wait, beside Submit: "2 of 3 answered". */
+  readonly status?: string | undefined
 }
 
 /** On the composer a tall form scrolls inside its box: the row that sends the answer stays at the box's foot. */
@@ -245,6 +251,19 @@ const styles = {
   proposalText: css.class({ margin: 0, fontSize: 'sm', color: 'fg', overflowWrap: 'anywhere' }),
   /** Holds the field's `@` list host and the field: the list hangs off the field. */
   composerHost: css.class({ position: 'relative', display: 'flex', flexDirection: 'column', minWidth: 0 }),
+  /** The composer's box, as the page's own composer draws it: one bordered card, the attachments on top, the text, then its bar. */
+  box: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    minWidth: 0,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border-strong',
+    borderRadius: 'md',
+    backgroundColor: 'bg-raised',
+    _focusWithin: { borderColor: 'fg-subtle' },
+  }),
+  /** The text inside the box: no border of its own; it grows with its words up to 40 % of the window, then scrolls. */
   input: css.class({
     position: 'relative',
     display: 'block',
@@ -252,23 +271,48 @@ const styles = {
     overflowY: 'auto',
     boxSizing: 'border-box',
     width: '100%',
-    minHeight: '44px',
-    padding: 1,
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border',
-    borderRadius: 'sm',
-    backgroundColor: 'bg',
+    minHeight: '36px',
+    paddingInline: 1.5,
+    paddingBlock: 1,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
     color: 'fg',
     font: 'inherit',
     fontSize: 'sm',
-    // At rest the field sits in the card's hairline; with the caret its edge darkens.
-    _focus: { borderColor: 'border-strong' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-1px' },
-    // The draft grows with its words up to 40 % of the window, then scrolls.
+    _focusVisible: { outline: 'none' },
     phone: { fontSize: 'field' },
   }),
-  // Answer and Skip share one right-aligned line, 32 px on a pointer and 44 on touch.
+  /** The box's bar under the text: the attach control on its left, nothing else. */
+  bar: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    minHeight: '32px',
+    paddingInline: 0.5,
+    paddingBottom: 0.5,
+    phone: { minHeight: 'tap' },
+  }),
+  /** The attach control: a paperclip with no border of its own, 32 px on a pointer and 44 on touch. */
+  attach: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '32px',
+    height: '32px',
+    padding: 0,
+    borderWidth: 0,
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    color: 'fg-muted',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
+    '&[disabled]': { opacity: 0.5, cursor: 'default' },
+    phone: { width: 'tap', height: 'tap' },
+    touch: { width: 'tap', height: 'tap' },
+  }),
+  /** The count of answered questions, beside a Submit that waits for the others. */
+  status: css.class({ marginInlineEnd: 'auto', fontSize: 'xs', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
+  // Skip and Submit share one right-aligned line that never wraps: 32 px on a pointer and 44 on touch.
   actions: css.class({
     display: 'flex',
     alignItems: 'center',
@@ -573,13 +617,20 @@ export class QuestionAnswer {
         })
 
   /**
-   * The own-answer field: the thread composer the page lends (`@` and `/` references drawn as chips), never a bare
-   * textarea, with its completion list hung off the field. Enter sends what `onSend` names, Shift+Enter breaks the line.
+   * The own-answer composer: the thread composer the page lends (`@` and `/` references drawn as chips), never a bare
+   * textarea, with its completion list hung off it. One box holds the attachments above the text and a bar with the attach
+   * control (a paperclip, no border), as the page's composer does. Enter sends what `onSend` names, Shift+Enter breaks the line.
+   * A pasted or dropped file is an attachment (the form's own paste and drop listeners).
    */
   static readonly composer = <M>(
     h: Html.H<M>,
-    options: Pick<BodyOptions<M>, 'id' | 'threadId' | 'options' | 'draft' | 'onTyped' | 'onSend' | 'placeholder'>,
+    options: Pick<BodyOptions<M>, 'id' | 'threadId' | 'options' | 'draft' | 'onTyped' | 'onSend' | 'placeholder'> & {
+      /** The attach handler; without it the box has no attach control and no files view. */
+      readonly onFile?: (action: FileAction) => M
+      readonly busy?: boolean
+    },
   ) => {
+    const attach = options.onFile
     const menuId = `question-answer-${options.id}-mentions`
     const placeholder = options.placeholder ?? (options.options.length === 0 ? 'Your answer' : 'Or type your own answer')
     return h.div.class(styles.composerHost).children(
@@ -590,7 +641,10 @@ export class QuestionAnswer {
       h.form
         .attr('data-question-own-answer-form', options.id)
         .on('submit', () => options.onSend, { preventDefault: true })
+        .class(styles.box)
+        .attr('data-question-composer', options.id)
         .children(
+          attach !== undefined && filesView(h, options.draft, attach, styles.action, options.busy === true, options.id, 'inside'),
           PluginComposer.Editor(h)
             .attr('data-question-own-answer', options.id)
             .attr('role', 'textbox')
@@ -603,6 +657,18 @@ export class QuestionAnswer {
             .on('keydown', ({ key, shift, alt, composing }) => (composing || key !== 'Enter' || shift || alt ? undefined : options.onSend), {
               preventDefault: true,
             }),
+          attach !== undefined &&
+            h.div.class(styles.bar).children(
+              h.button
+                .attr('type', 'button')
+                .attr('aria-label', 'Attach files')
+                .attr('data-tip', 'Attach files')
+                .attr('data-question-attach', options.id)
+                .attr('disabled', options.busy ? '' : undefined)
+                .class(styles.attach)
+                .on('click', attach({ _tag: 'Pick' }))
+                .children(h.span.class(iconMasks.attach).attr('aria-hidden', 'true')),
+            ),
         ),
     )
   }
@@ -626,7 +692,8 @@ export class QuestionAnswer {
   /** The choices, proposal and own-answer field of one question, in order. */
   static readonly body = <M>(h: Html.H<M>, options: BodyOptions<M>) => [
     QuestionAnswer.choices(h, options),
-    filesView(h, options.draft, options.onFile, styles.action, options.busy, options.id),
+    // Without a typed answer there is no composer to hold the files: they get the text button beside the choices.
+    !options.allowCustom && filesView(h, options.draft, options.onFile, styles.action, options.busy, options.id),
     options.proposal !== null && QuestionAnswer.proposal(h, { ...options.proposal, busy: options.busy, onUseReply: options.onUseReply }),
     ...(options.allowCustom ? [QuestionAnswer.composer(h, options)] : []),
   ]
@@ -641,9 +708,18 @@ export class QuestionAnswer {
       .on('drop', ({ files }) => options.onFile({ _tag: 'Add', files }))
       .children(...QuestionAnswer.body(h, options))
 
-  /** The Answer and Skip row of one question's form. */
+  /** The one action row at the foot of a form: a status, Skip (quiet, unless the head holds it), then the primary answer, on one line. */
   static readonly actions = <M>(h: Html.H<M>, options: ActionsOptions<M>) =>
-    h.div.class(classes(styles.actions, stickyActions)).children(
+    h.div.class(options.sticky === false ? styles.actions : classes(styles.actions, stickyActions)).children(
+      options.status !== undefined && h.span.attr('data-question-status', options.id).class(styles.status).children(options.status),
+      options.showSkip !== false &&
+        h.button
+          .attr('type', 'button')
+          .attr('data-question-skip', options.id)
+          .attr('disabled', options.busy ? '' : undefined)
+          .class(styles.action)
+          .on('click', () => options.skip)
+          .children('Skip'),
       h.button
         .attr('type', 'button')
         .class(buttonClasses.primary)
@@ -651,13 +727,6 @@ export class QuestionAnswer {
         .attr('data-question-submit', options.id)
         .on('click', () => options.answer)
         .children(options.busy ? 'Sending…' : options.answerLabel),
-      h.button
-        .attr('type', 'button')
-        .attr('data-question-skip', options.id)
-        .attr('disabled', options.busy ? '' : undefined)
-        .class(styles.action)
-        .on('click', () => options.skip)
-        .children('Skip'),
     )
 
   static readonly form = <M>(h: Html.H<M>, options: FormOptions<M>) =>
