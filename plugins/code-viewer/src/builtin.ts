@@ -15,6 +15,7 @@ const CodeViewerOptions = Schema.Struct({
   }),
   phoneTapCard: Schema.optionalKey(Schema.Boolean).annotate({
     description: 'A tap on a name in the code on a phone opens its definition and references card. Default true.',
+    default: true,
   }),
 })
 
