@@ -1,5 +1,5 @@
 import { define, presetConditions, type CsstypePreset } from 'yumcss/preset'
-import { colorTokens, spacingTokens, themeColorPairs } from './tokens.ts'
+import { colorTokens, sizeTokens, spacingTokens, themeColorPairs } from './tokens.ts'
 
 export { semanticColors, themeNames, type ThemeName } from './tokens.ts'
 
@@ -21,11 +21,8 @@ const tokens = define.tokens({
    * are separated by space and hairlines, not boxed.
    */
   radii: { px: '1px', xs: '2px', sm: '3px', md: '4px', lg: '6px', xl: '6px', full: '999px', round: '50%' },
-  /**
-   * `tap` is the seat a finger presses on a phone or a touch screen (Apple's 44 pt). Every touch target names it instead
-   * of `44px`, so a plugin or a person can make the phone denser by setting `--notre-size-tap` on the root.
-   */
-  sizes: { tap: '44px' },
+  /** The touch seat and the control heights (`tokens.ts`): every control names one, so a density resizes them all. */
+  sizes: sizeTokens,
   fonts: {
     /** DSH's pair, self-hosted by the web app (`apps/web/src/web/fonts`); the system faces cover other scripts. */
     sans: "Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif",
@@ -163,7 +160,7 @@ const config: CsstypePreset['_config'] = {}
 const color = { $tokens: 'semantic' } as const
 const space = { $tokens: 'spacing' } as const
 const radius = { $tokens: 'radii' } as const
-/** A box size takes the touch seat (`tap`) by name and any other length raw. */
+/** A box size takes a size token (`tap`, `control-md`…) by name and any other length raw. */
 const size = { $tokens: 'sizes', $strict: false } as const
 
 export const notrecodePreset = define.preset(
@@ -188,6 +185,8 @@ export const notrecodePreset = define.preset(
        * phone shape off the layout it is drawn in, never the viewport (`tooling/tree-rules/rules/styles.ts`).
        */
       phoneLayout: '[data-phone] &',
+      /** The compact density (`web.density`, `data-density` on the root): what a recipe draws tighter than its sizes alone. */
+      densityCompact: ':root[data-density="compact"] &',
       /**
        * A pane is not the viewport: two dock panels of the same app sit side by side in a 1280 px window, and one of
        * them is 360 px wide on a desk. These ask the nearest inline-size container instead of the window (W1).
@@ -398,7 +397,7 @@ export const notrecodePreset = define.preset(
       // A field a view left unstyled still looks like the kit's (`panelClasses.input`), not the platform's.
       ':where(input:not([class], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]), textarea:not([class]))': {
         boxSizing: 'border-box',
-        minHeight: '32px',
+        minHeight: 'control-md',
         paddingInline: 1.25,
         paddingBlock: 0.75,
         borderWidth: '1px',

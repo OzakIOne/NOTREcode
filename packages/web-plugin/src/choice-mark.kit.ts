@@ -10,7 +10,7 @@ const row = css.class({
   display: 'flex',
   alignItems: 'center',
   gap: 1,
-  minHeight: '32px',
+  minHeight: 'control-md',
   paddingInline: 1,
   borderWidth: 0,
   borderRadius: 'sm',

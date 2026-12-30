@@ -52,7 +52,7 @@ const styles = {
     gap: 1,
     boxSizing: 'border-box',
     minWidth: '200px',
-    minHeight: '32px',
+    minHeight: 'control-md',
     paddingInline: 1,
     borderWidth: '1px',
     borderStyle: 'solid',
@@ -68,7 +68,7 @@ const styles = {
   search: css.class({
     boxSizing: 'border-box',
     width: '100%',
-    minHeight: '32px',
+    minHeight: 'control-md',
     marginBottom: 1,
     paddingInline: 1,
     borderWidth: '1px',
@@ -82,7 +82,7 @@ const styles = {
   option: css.class({
     display: 'flex',
     alignItems: 'center',
-    minHeight: '32px',
+    minHeight: 'control-md',
     paddingInline: 1,
     borderRadius: 'sm',
     cursor: 'pointer',
@@ -94,7 +94,7 @@ const styles = {
   grow: css.class({ flex: 1, minWidth: 0, textAlign: 'start' }),
   longList: css.class({ boxSizing: 'border-box', width: 'min(280px, 100%)', height: '160px', overflowY: 'auto', color: 'fg', fontSize: 'sm' }),
   longRows: css.class({ listStyle: 'none', margin: 0, padding: 0 }),
-  longRow: css.class({ display: 'flex', alignItems: 'center', boxSizing: 'border-box', height: '32px', paddingInline: 1 }),
+  longRow: css.class({ display: 'flex', alignItems: 'center', boxSizing: 'border-box', height: 'control-md', paddingInline: 1 }),
 }
 
 const thousand = Array.from({ length: 1_000 }, (_, index) => `Message ${String(index + 1)}`)

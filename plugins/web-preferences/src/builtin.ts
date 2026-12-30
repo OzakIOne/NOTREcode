@@ -1,3 +1,4 @@
+import { densityNames } from '@notrecode/design/tokens'
 import { PanelBadge } from '@notrecode/runtime-contracts/ui'
 import { settingKindKey, settingSourceKey } from '@notrecode/runtime-contracts/settings'
 import { SearchPin } from '@notrecode/runtime-contracts/search-pin'
@@ -171,6 +172,13 @@ const WebConfig = Schema.Struct({
     Schema.Boolean.annotate({
       description: 'On phones, show the newest rows at the bottom of Threads, Inbox and Pull requests. Turn off to show them at the top.',
       default: true,
+    }),
+  ),
+  density: Schema.optionalKey(
+    Schema.Literals(densityNames).annotate({
+      description:
+        'How tight the controls are: `compact` draws every button, field and row control smaller (32 px desk controls become 28, the 44 px phone and touch targets 36). Every open page follows a change.',
+      default: 'comfortable',
     }),
   ),
   floatingPhoneLook: Schema.optionalKey(

@@ -34,7 +34,7 @@ const styles = {
     touchAction: 'none',
   }),
   single: css.class({
-    height: '24px',
+    height: 'control-xs',
     phone: { height: 'tap' },
     touch: { height: 'tap' },
   }),

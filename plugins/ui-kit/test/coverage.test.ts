@@ -21,6 +21,7 @@ const notComponents = new Map<string, string>(
     '@notrecode/web-plugin/address-changes': 'address bar events',
     '@notrecode/web-plugin/client': 'the kernel connection',
     '@notrecode/web-plugin/browser-device': "this browser's device id in localStorage",
+    '@notrecode/web-plugin/density': 'the page density: a root attribute and the size variables',
     '@notrecode/web-plugin/module': 'module loading',
     '@notrecode/web-plugin/module-schema': "the whole of Effect's Schema a plugin module gets",
     '@notrecode/web-plugin/errors': 'error wording',

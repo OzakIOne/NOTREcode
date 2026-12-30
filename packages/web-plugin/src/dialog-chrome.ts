@@ -55,7 +55,7 @@ export const dialogClasses = {
     },
   }),
   /** The title row: the title, then the close button pulled into the card's corner. */
-  head: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minHeight: '28px' }),
+  head: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minHeight: 'control-sm' }),
   title: css.class({ margin: 0, fontSize: 'base', fontWeight: 'semibold', lineHeight: 'snug', color: 'fg' }),
   /** The footer: actions at the end, the primary last. */
   actions: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 1 }),

@@ -5,7 +5,7 @@ export const searchField = css.class({
   boxSizing: 'border-box',
   flex: '1 1 200px',
   minWidth: 0,
-  minHeight: '32px',
+  minHeight: 'control-md',
   paddingBlock: 0.5,
   paddingInline: 1,
   borderWidth: '1px',

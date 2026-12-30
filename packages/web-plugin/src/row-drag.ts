@@ -257,7 +257,7 @@ export const rowGrip = css.class({
   alignItems: 'center',
   justifyContent: 'center',
   width: '20px',
-  height: '28px',
+  height: 'control-sm',
   color: 'fg-subtle',
   cursor: 'grab',
   touchAction: 'none',

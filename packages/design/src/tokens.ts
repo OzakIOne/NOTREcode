@@ -216,6 +216,25 @@ export const spacingTokens = {
 
 export type SpacingStep = keyof typeof spacingTokens
 
+/**
+ * The box sizes a person presses: `tap` is the seat a finger presses on a phone or a touch screen (Apple's 44 pt), and
+ * `control-*` are the kit's control heights on a desk (DSH's one control height is `control-md`). Published as
+ * `--notre-size-*`, so a density or a plugin resizes every control by setting the variables on the root.
+ */
+export const sizeTokens = { tap: '44px', 'control-xs': '24px', 'control-sm': '28px', 'control-md': '32px' } as const
+
+export type SizeToken = keyof typeof sizeTokens
+
+/** The densities `web.density` offers, in the order Settings offers them. */
+export const densityNames = ['comfortable', 'compact'] as const
+export type DensityName = (typeof densityNames)[number]
+
+/** What each density sets on the root over `sizeTokens`; `comfortable` is the tokens themselves. */
+export const densitySizes = {
+  comfortable: {},
+  compact: { tap: '36px', 'control-xs': '20px', 'control-sm': '24px', 'control-md': '28px' },
+} as const satisfies Record<DensityName, Partial<Record<SizeToken, string>>>
+
 /** The built-in themes, in the order Settings offers them. `default` is DSH's tone and indigo (apps/web/DESIGN.md). */
 export const themeNames = ['default', 'warm', 'contrast'] as const
 export type ThemeName = (typeof themeNames)[number]

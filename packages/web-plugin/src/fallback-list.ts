@@ -220,7 +220,7 @@ const styles = {
     boxSizing: 'border-box',
     flex: 'none',
     width: '100%',
-    height: '32px',
+    height: 'control-md',
     marginBottom: 0.5,
     paddingInline: 1.25,
     borderWidth: '1px',

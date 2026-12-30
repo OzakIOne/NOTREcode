@@ -104,6 +104,10 @@ A 4 px grid: tokens are 8 px steps with quarter steps (`0.5` = 4, `1` = 8, `1.5`
 | Default | 36  | 12 / 16 | settings rows, palette rows                  |
 | Touch   | 44  | 12 / 16 | every control on a phone (`phone` condition) |
 
+Control heights are size tokens, never pixels: `control-xs` 24, `control-sm` 28, `control-md` 32 and `tap` 44. The
+`web.density` setting (`compact`) sets their variables to 20, 24, 28 and 36 on `:root` and marks it
+`data-density="compact"`; a recipe that must change more than a height reads the `densityCompact` condition.
+
 Groups: 2–8 inside a group, 12–24 between groups, 32–48 between sections. Sidebar 264 wide; timeline column 768 max.
 
 Measures: a page insets its content 24 px (12 px in the narrow case below), an 880 px list lane, and a 1200 px cap for

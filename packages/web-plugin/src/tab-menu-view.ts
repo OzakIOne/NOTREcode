@@ -364,7 +364,7 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     gap: 1.25,
-    minHeight: '32px',
+    minHeight: 'control-md',
     paddingInline: 1.25,
     borderRadius: 'md',
     fontSize: 'sm',

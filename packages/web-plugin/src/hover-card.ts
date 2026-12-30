@@ -35,7 +35,7 @@ export const hoverCard = {
     gridTemplateColumns: '72px minmax(0, 1fr)',
     alignItems: 'center',
     gap: 1,
-    minHeight: '24px',
+    minHeight: 'control-xs',
     paddingInline: 1,
     fontSize: 'sm',
   }),

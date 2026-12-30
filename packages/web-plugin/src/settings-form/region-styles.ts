@@ -34,7 +34,7 @@ export const styles = {
     gridTemplateColumns: 'auto minmax(0, 1fr) auto',
     alignItems: 'center',
     columnGap: 1,
-    minHeight: '32px',
+    minHeight: 'control-md',
     paddingBlock: 0.25,
     paddingInline: 0.5,
     borderRadius: 'sm',
@@ -57,7 +57,7 @@ export const styles = {
   }),
   action: css.class({
     border: 0,
-    minHeight: '28px',
+    minHeight: 'control-sm',
     paddingBlock: 0.25,
     paddingInline: 0.75,
     borderRadius: 'sm',

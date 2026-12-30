@@ -14,7 +14,7 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     gap: 0.75,
-    minHeight: '28px',
+    minHeight: 'control-sm',
     paddingBlock: 0.25,
     paddingInline: 0.5,
     fontSize: 'sm',

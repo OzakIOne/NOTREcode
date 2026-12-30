@@ -8,6 +8,7 @@
     "./builtin": "./src/builtin.ts"
   },
   "dependencies": {
+    "@notrecode/design": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "effect": "catalog:"
   },

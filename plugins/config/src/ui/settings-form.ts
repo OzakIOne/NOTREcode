@@ -833,6 +833,7 @@ const generalTopics: ReadonlyArray<{
     keys: [
       { key: 'web.theme', label: 'Appearance' },
       { key: 'web.fontSize', label: 'Font size', unit: 'px', preview: 'font-size' },
+      { key: 'web.density', label: 'Density' },
       { key: 'web.newestAtBottom', label: 'Newest at the bottom' },
       { key: 'web.floatingPhoneLook', label: 'Floating phone look' },
     ],

@@ -94,7 +94,7 @@ const styles = {
   search: css.class({
     boxSizing: 'border-box',
     width: '100%',
-    height: '32px',
+    height: 'control-md',
     paddingBlock: 0,
     paddingRight: 1.25,
     paddingLeft: 4,
@@ -116,7 +116,7 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     gap: 1.25,
-    minHeight: '32px',
+    minHeight: 'control-md',
     paddingInline: 1.25,
     borderRadius: 'md',
     fontSize: 'sm',

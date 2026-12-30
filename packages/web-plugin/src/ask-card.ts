@@ -93,10 +93,10 @@ export const askCard = {
   body: css.class({ display: 'flex', flexDirection: 'column', minWidth: 0, overflowWrap: 'anywhere' }),
   hint: css.class({ color: 'fg-muted', fontSize: 'xs' }),
   /** The ways past the question, quiet under its choices; what sends several picks stands at its end. */
-  foot: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5, minHeight: '24px', color: 'fg-muted', fontSize: 'xs' }),
+  foot: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5, minHeight: 'control-xs', color: 'fg-muted', fontSize: 'xs' }),
   footEnd: css.class({ display: 'inline-flex', alignItems: 'center', gap: 1, marginInlineStart: 'auto' }),
   quiet: css.class({
-    minHeight: '24px',
+    minHeight: 'control-xs',
     margin: 0,
     padding: 0,
     borderWidth: 0,

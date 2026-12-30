@@ -2,6 +2,7 @@ import type { TransportClient } from '@notrecode/transport/client'
 import { changeSignals } from '@notrecode/web-plugin/change-signals'
 import { loadChunk } from '@notrecode/web-plugin/chunk-load'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { Density } from '@notrecode/web-plugin/density'
 import { PhoneLook } from '@notrecode/web-plugin/phone-look'
 import { Effect, Option, Schedule, Stream } from 'effect'
 import { recording } from '../page-recorder.ts'
@@ -80,6 +81,15 @@ const webmcpAutoPairOff = Stream.fromEffect(
   ),
 )
 
+/** `web.density`, followed live: a browser wears the density it drew last before the first read answers. */
+const density = Stream.concat(
+  Stream.suspend(() => Stream.make([Density.remembered()])),
+  followWebSettings(['web.density']),
+).pipe(
+  Stream.mapEffect(([value]) => Density.follow(Density.decode(value))),
+  Stream.drain,
+)
+
 const recorder = followWebSettings(['web.pageFreezeRecorder']).pipe(
   Stream.switchMap(([on]) =>
     recording(on !== false).pipe(
@@ -95,7 +105,7 @@ const recorder = followWebSettings(['web.pageFreezeRecorder']).pipe(
   ),
 )
 
-const pageStreams: ReadonlyArray<Stream.Stream<ShellMessage, never, KernelClient>> = [settingsPlacement, reloadOnUpdate, phoneLook, recorder]
+const pageStreams: ReadonlyArray<Stream.Stream<ShellMessage, never, KernelClient>> = [settingsPlacement, reloadOnUpdate, phoneLook, density, recorder]
 
 /** The shell loads these after the page (`shell-subscriptions.ts`). */
 export const settingsFollow = {

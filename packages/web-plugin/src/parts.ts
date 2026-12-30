@@ -74,7 +74,7 @@ const cardActions = css.class({ display: 'flex', flexWrap: 'wrap', justifyConten
 const controlBase = {
   boxSizing: 'border-box',
   width: '100%',
-  minHeight: '32px',
+  minHeight: 'control-md',
   paddingBlock: 0.75,
   paddingInline: 1.25,
   borderWidth: '1px',
@@ -107,7 +107,7 @@ const listRow = css.class({
   display: 'flex',
   alignItems: 'center',
   gap: 1,
-  minHeight: '32px',
+  minHeight: 'control-md',
   paddingInline: 1,
   borderRadius: 'md',
   color: 'fg-muted',

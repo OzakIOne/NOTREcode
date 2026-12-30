@@ -12395,6 +12395,9 @@ importers:
 
   plugins/web-preferences:
     dependencies:
+      '@notrecode/design':
+        specifier: workspace:*
+        version: link:../../packages/design
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../packages/runtime-contracts

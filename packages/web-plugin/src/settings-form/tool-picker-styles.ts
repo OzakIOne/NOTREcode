@@ -45,7 +45,7 @@ export const styles = {
   choicesSummary: css.class({
     display: 'inline-flex',
     alignItems: 'center',
-    minHeight: '32px',
+    minHeight: 'control-md',
     paddingInline: 0.5,
     borderRadius: 'sm',
     color: 'accent',
@@ -86,7 +86,7 @@ export const styles = {
   add: css.class({
     boxSizing: 'border-box',
     width: '100%',
-    minHeight: '32px',
+    minHeight: 'control-md',
     paddingBlock: 0.5,
     paddingInline: 1,
     borderWidth: '1px',

@@ -92,7 +92,7 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     width: '24px',
-    height: '24px',
+    height: 'control-xs',
     border: 0,
     borderRadius: 'sm',
     backgroundColor: 'transparent',
