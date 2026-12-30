@@ -13,6 +13,11 @@
           "kind": "unit",
           "file": "plugins/drop/test/drop.test.ts",
           "test": "a text drop reaches the participant, with its metadata in the list and the text only in open"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/drop/test/cli-text.test.ts",
+          "test": "a file argument and --text together are refused, and the hint names both ways to send"
         }
       ]
     },

@@ -85,32 +85,47 @@ describe('a drop to one of my own machines, between two installations', () => {
         assert.deepInclude(machine, { target: { kind: 'server' } }, listed.stdout)
         assert.notStrictEqual(machine?.online, false, 'a machine nobody checked is not reported offline')
 
-        // A text, piped: the sending side answers with a metadata row addressed to the machine.
-        const sentText = yield* notre(sender, ['drop', 'send', 'box-b', '-', '--note', 'the code', '--json'], 'ABCD-EFGH')
-        assert.isTrue(sentText.success, `notre drop send box-b -: ${said(sentText)}`)
+        // A text as the flag: the words in one argument, no stdin. The sending side answers with a metadata row addressed
+        // to the machine.
+        yield* sender.write('notes.txt', 'line one\nline two\n')
+        const sentText = yield* notre(sender, ['drop', 'send', 'box-b', '--text', 'ABCD-EFGH', '--note', 'the code', '--json'])
+        assert.isTrue(sentText.success, `notre drop send box-b --text: ${said(sentText)}`)
         assert.deepInclude(decode(Sent, sentText).drop, { to: 'server:box-b', kind: 'text', status: 'delivered' })
 
+        // The one stdin case: a text piped with `-`, the other way to name the words.
+        const sentPiped = yield* notre(sender, ['drop', 'send', 'box-b', '-', '--json'], 'line from stdin\n')
+        assert.isTrue(sentPiped.success, `notre drop send box-b - : ${said(sentPiped)}`)
+        assert.deepInclude(decode(Sent, sentPiped).drop, { to: 'server:box-b', kind: 'text', status: 'delivered' })
+
+        // A file argument and --text together are refused before anything is sent: the file name never goes out as text.
+        const mixed = yield* notre(sender, ['drop', 'send', 'box-b', sender.file('notes.txt'), '--text', 'ABCD-EFGH'])
+        assert.isFalse(mixed.success, said(mixed))
+        assert.include(mixed.failure?.message ?? '', 'two payloads')
+
         // A file, by path.
-        yield* sender.write('notes.txt', 'line one\nline two\n')
         const sentFile = yield* notre(sender, ['drop', 'send', 'box-b', sender.file('notes.txt'), '--json'])
         assert.isTrue(sentFile.success, `notre drop send box-b notes.txt: ${said(sentFile)}`)
         assert.deepInclude(decode(Sent, sentFile).drop, { to: 'server:box-b', kind: 'file', status: 'delivered' })
 
-        // On box-b, the owner's own CLI reads both from its inbox: the participant the served owner token acts as is the
+        // On box-b, the owner's own CLI reads all three from its inbox: the participant the served owner token acts as is the
         // one the local CLI is, so a drop sent from another machine is not stranded under a second identity.
         const inbox = yield* notre(receiver, ['drop', 'list', '--json'])
         assert.isTrue(inbox.success, `notre drop list on box-b: ${said(inbox)}`)
         const arrived = decode(Listed, inbox).drops
-        assert.deepStrictEqual(arrived.map(drop => drop.kind).toSorted(), ['file', 'text'], inbox.stdout)
-        const text = arrived.find(drop => drop.kind === 'text')
+        assert.deepStrictEqual(arrived.map(drop => drop.kind).toSorted(), ['file', 'text', 'text'], inbox.stdout)
+        const texts = arrived.filter(drop => drop.kind === 'text')
         const file = arrived.find(drop => drop.kind === 'file')
-        assert.isDefined(text)
         assert.isDefined(file)
         assert.strictEqual(file?.name, 'notes.txt')
 
-        const opened = yield* notre(receiver, ['drop', 'open', text?.id ?? '', '--json'])
-        assert.isTrue(opened.success, `notre drop open on box-b: ${said(opened)}`)
-        assert.deepStrictEqual(decode(OpenedText, opened).payload, { kind: 'text', text: 'ABCD-EFGH' })
+        // Each text is opened by its id on box-b, and the two read back as the two words that were sent (the inbox order is not fixed).
+        const spoken: Array<string> = []
+        for (const each of texts) {
+          const opened = yield* notre(receiver, ['drop', 'open', each.id, '--json'])
+          assert.isTrue(opened.success, `notre drop open on box-b: ${said(opened)}`)
+          spoken.push(decode(OpenedText, opened).payload.text)
+        }
+        assert.deepStrictEqual(spoken.toSorted(), ['ABCD-EFGH', 'line from stdin'])
 
         const saveTo = path.join(receiver.root, 'saved')
         yield* fs.makeDirectory(saveTo, { recursive: true })
@@ -123,7 +138,7 @@ describe('a drop to one of my own machines, between two installations', () => {
         assert.isTrue(outbox.success, said(outbox))
         assert.deepStrictEqual(
           decode(Listed, outbox).drops.map(drop => drop.to),
-          ['server:box-b', 'server:box-b'],
+          ['server:box-b', 'server:box-b', 'server:box-b'],
         )
         assert.notInclude(outbox.stdout, 'ABCD-EFGH')
       }),
