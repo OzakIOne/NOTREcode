@@ -208,8 +208,9 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* seeVisible(page, form, 30_000)
           yield* seeText(page, form, asked)
 
-          // The one answer, from the card the remount drew: a press on a choice sends it.
+          // The one answer, from the card the remount drew: a choice, then Submit, sends it (the form above the box, as a batch of one).
           yield* Effect.promise(() => page.locator('[data-question-choice="Yes"]').click())
+          yield* Effect.promise(() => page.locator(form).locator('button', { hasText: 'Submit' }).click())
           yield* seeAttached(page, `${card}[data-question="answered"]`)
           yield* seeText(page, card, 'Answered: Yes')
           yield* seeText(page, '#messages', 'Noted the answer.')
@@ -301,40 +302,13 @@ describe('web: the question card after leaving the thread and coming back', () =
               yield* capture(page, `${size}-${colorScheme}.png`)
             }
           })
-          // The form of several: Skip all sits small on the right of the head, Submit closes the foot inside the viewport,
-          // and the head keeps the first title whole (not cut under the head).
-          const footLine = Effect.fnUntraced(function* (page: Page, size: Viewport) {
-            const at = yield* Effect.promise(() =>
-              page.evaluate(
-                ([skipSelector, submitSelector, countSelector, titleSelector]: ReadonlyArray<string>) => {
-                  const box = (selector: string | undefined) => {
-                    const rect = selector === undefined ? undefined : document.querySelector(selector)?.getBoundingClientRect()
-                    return rect === undefined ? null : { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right, height: rect.height }
-                  }
-                  return {
-                    skip: box(skipSelector),
-                    submit: box(submitSelector),
-                    count: box(countSelector),
-                    title: box(titleSelector),
-                    width: window.innerWidth,
-                  }
-                },
-                [`${form} [data-question-skip-form]`, `${form} [data-question-submit]`, `${form} [data-question-count]`, `${form} [data-question-item]`],
-              ),
-            )
-            assert.isNotNull(at.skip, `${size.name}: the form's Skip all`)
-            assert.isNotNull(at.submit, `${size.name}: the form's Submit`)
-            if (at.skip === null || at.submit === null || at.count === null) return
-            assert.isAtLeast(at.skip.left, at.count.right, `${size.name}: Skip all sits on the right of the head`)
-            assert.isAtMost(at.submit.right, at.width, `${size.name}: Submit fits the viewport`)
-            if (at.title !== null) assert.isAtLeast(at.title.top, at.count.bottom, `${size.name}: the first title is not cut under the head`)
-            if (size.touch === true) assert.isAtLeast(at.submit.height, 44, `${size.name}: Submit is a 44 px target`)
-            else assert.isAtLeast(at.submit.height, 32, `${size.name}: Submit is a 32 px target`)
-          })
           const first = yield* open(desktop)
           const server = yield* meta(first, 'notrecode-server')
           const token = yield* meta(first, 'notrecode-token')
           const call = (operation: string, input: Schema.Json) => invoke({ server, token, operation, input })
+          // Light, as the before pictures: the installation's theme mode "system" followed the host's dark scheme.
+          yield* call('config.set', { key: 'web.theme', value: { mode: 'light', name: 'default' }, scope: 'installation' })
+          yield* Effect.promise(() => first.reload({ timeout: 120_000 }))
           const show = (target: Page, threadId: string) =>
             Effect.promise(() => target.goto(`${target.url().split('?')[0] ?? ''}?thread=${encodeURIComponent(threadId)}`, { timeout: 120_000 }))
           const startTurn = (text: string) =>
@@ -396,56 +370,69 @@ describe('web: the question card after leaving the thread and coming back', () =
 
           const single = yield* startTurn('ask single')
           yield* show(first, single.threadId)
-          yield* seeVisible(first, '[data-question="waiting"]', 45_000)
-          yield* waitText(first, '[id^="approval-title"]', 'Ship the release?')
-          yield* waitText(first, '[id^="approval-declared-0"]', 'Skip')
-          yield* waitText(first, '[id^="approval-choice-0"]', 'Yes')
+          // One question is the form above the box, as a batch of one: the run card only says where the answer is.
+          yield* seeVisible(first, '[data-question="open"] [data-question-own-answer]', 45_000)
+          yield* waitText(first, '[id^="approval-waiting"]', 'Waiting for your answers')
           assert.strictEqual(
-            yield* Effect.promise(() => first.locator('[data-question] [data-question-answer]').count()),
+            yield* Effect.promise(() => first.locator('[id^="approval-title"]').count()),
             0,
-            'the timeline card draws no second answer form for the single question answered on the run card',
+            'the run card draws no question of its own while the form above the box draws it',
+          )
+          assert.strictEqual(
+            yield* Effect.promise(() => first.locator('[data-question="waiting"] [data-question-answer]').count()),
+            0,
+            'the timeline card draws no second answer form for the single question',
           )
           // The in-process page's DragEvent carries no files (happy-dom: `DragEvent = Event`): a real browser's run proves the drop.
           if (inBrowser) {
             yield* Effect.promise(() =>
-              first.locator('[id^="approval-choice-0"]').evaluate(node => {
+              first.locator('[data-question="open"] [data-question-answer]').evaluate(node => {
                 const transfer = new DataTransfer()
                 transfer.items.add(new File(['ship evidence'], 'release.txt', { type: 'text/plain' }))
                 node.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }))
               }),
             )
-            yield* seeVisible(first, 'button[aria-label="Remove release.txt"]', 10_000)
+            yield* seeVisible(first, '[data-question="open"] button[aria-label="Remove release.txt"]', 10_000)
           }
-          // Under the Answering chip the message box writes the answer, so a file pasted there joins it, not a message.
-          yield* seeVisible(first, '[data-part="composer-answering"]', 10_000)
           yield* Effect.promise(() =>
-            first.locator('#message-draft').evaluate(node => {
+            first.locator('[data-question="open"] [data-question-own-answer]').evaluate(node => {
               const transfer = new DataTransfer()
               // Not text/plain: happy-dom's `getData('text/plain')` hands back a file of that type, where a browser skips files.
               transfer.items.add(new File(['pasted evidence'], 'pasted.md', { type: 'text/markdown' }))
               node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }))
             }),
           )
-          yield* seeVisible(first, 'button[aria-label="Remove pasted.md"]', 10_000)
+          yield* seeVisible(first, '[data-question="open"] button[aria-label="Remove pasted.md"]', 10_000)
+          // The picture shows the files once their upload is done, not "Preparing…" or "Uploading…".
+          yield* Effect.promise(() =>
+            first.waitForFunction(() => !/Uploading|Preparing/u.test(document.querySelector('[data-question="open"]')?.textContent ?? ''), undefined, {
+              timeout: 30_000,
+            }),
+          )
           yield* shoot(first, 'single-desktop-01-open.png')
-          yield* Effect.promise(() => first.locator('[id^="approval-choice-0"]').click())
+          yield* Effect.promise(() => first.locator('[data-question="open"] [data-question-choice="Yes"]').click())
+          yield* Effect.promise(() => first.locator('[data-question="open"] button', { hasText: 'Submit' }).click())
           yield* waitText(first, '#messages', 'answers:')
           yield* seeAttached(first, '#run-state[data-state="completed"]')
           yield* seeText(first, '#messages', '"Ship the release?":"Yes')
           if (inBrowser) yield* seeText(first, '#messages', 'ship evidence')
           yield* seeText(first, '#messages', 'pasted evidence')
           yield* shoot(first, 'single-desktop-02-answered.png')
+          // The chat composer, once the question is answered: the look the own-answer box must match.
+          yield* shoot(first, 'chat-composer-desktop.png')
 
           const narrowSingle = yield* open(phone, { navigationTimeout: 120_000 })
           const singlePhone = yield* startTurn('ask single')
           yield* show(narrowSingle, singlePhone.threadId)
-          yield* waitText(narrowSingle, '[id^="approval-title"]', 'Ship the release?')
-          yield* waitText(narrowSingle, '[id^="approval-choice-0"]', 'Yes')
+          yield* seeVisible(narrowSingle, '[data-question="open"] [data-question-own-answer]', 45_000)
+          yield* waitText(narrowSingle, '[id^="approval-waiting"]', 'Waiting for your answers')
           yield* shoot(narrowSingle, 'single-phone-01-open.png')
-          yield* Effect.promise(() => narrowSingle.locator('[id^="approval-choice-0"]').click())
+          yield* Effect.promise(() => narrowSingle.locator('[data-question="open"] [data-question-choice="Yes"]').click())
+          yield* Effect.promise(() => narrowSingle.locator('[data-question="open"] button', { hasText: 'Submit' }).click())
           yield* waitText(narrowSingle, '#messages', 'answers:')
           yield* seeAttached(narrowSingle, '#run-state[data-state="completed"]')
           yield* shoot(narrowSingle, 'single-phone-02-answered.png')
+          yield* shoot(narrowSingle, 'chat-composer-phone.png')
           yield* Effect.promise(() => narrowSingle.close())
 
           const narrow = yield* open(phone, { navigationTimeout: 120_000 })

@@ -312,7 +312,7 @@ const emptied = () =>
 /** Whether a question is docked on this tab's message box; two tabs of a thread each ask their own. */
 const dockedIn = (panel: string) =>
   composerAnswers.of(panel).changes.pipe(
-    Stream.map(answer => answer.asked !== null),
+    Stream.map(answer => answer.docked !== ''),
     Stream.changes,
     Stream.map(docked => ThreadLineMessage.Docked({ docked })),
   )
@@ -334,7 +334,7 @@ export const ThreadLine = Html.component({
       cardsReading: null,
       round: 0,
       cardsRound: 0,
-      docked: composerAnswers.of($.props.panel ?? '').current().asked !== null,
+      docked: composerAnswers.of($.props.panel ?? '').current().docked !== '',
     }),
   subscriptions: $ => [
     // A newer change never cuts a read short: on a busy server each change came before the last read's answer, and the

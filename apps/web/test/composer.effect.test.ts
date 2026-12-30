@@ -172,41 +172,48 @@ describe('the composer reports what the person does', () => {
     }),
   )
 
-  // The owner's picture of 2026-12-24: a question docked on the message box has no field of its own; this one is it.
-  it.effect('a docked question takes the field too, for its own words, until its card lets go of it', () =>
+  // Owner, 2026-12-30: a question the form above the box shows is answered there; the message box draws no chip for it.
+  it.effect('a run question the form above the box shows gets no Answering chip, so the field writes a message', () =>
     Effect.gen(function* () {
-      const s = yield* opened('p-docked', { busy: true, answerWait: true, runId: 'r1' })
-      const answers = composerAnswers.of('p-docked')
-      const asked = { id: 'q-9', as: 'the subagent', options: 2, allowCustom: true }
-      s.subscription('answer', ComposerMessage.ReceivedAnswer({ dismissed: '', asked }))
-      s.expect(Locator.attr('data-part', 'composer-answering')).toHaveText('Answering the subagent')
-      s.expect(field).toHaveAttribute('placeholder', 'Type your own answer…')
-      assert.strictEqual(answers.current().question, 'q-9')
-      s.fireElement(Editor, field, 'draft-input', { value: 'Neither' }).emitted(ComposerEvents.Typed({ value: 'Neither' }))
-      s.keydown(field, 'Enter').emitted(ComposerEvents.Typed({ value: '' }))
-      assert.deepStrictEqual([answers.current().custom, answers.current().sent], ['Neither', 1])
-      // Choices only: typed words are no answer, so the field writes a message.
-      s.subscription('answer', ComposerMessage.ReceivedAnswer({ dismissed: '', asked: { ...asked, allowCustom: false } }))
+      const s = yield* opened('p-form', { busy: true, answerWait: true, runId: 'r1' })
+      const question = { id: 'q-1', text: 'Which style?', asker: 'codex', options: [], multiSelect: false, allowCustom: true, formAbove: true }
+      const run = {
+        ...runControlChannels.of('p-form').current(),
+        state: 'waitingApproval',
+        asksQuestion: true,
+        mayDecide: true,
+        pendingApproval: { key: 'approval:q-1', reason: 'codex asks: Which style?', request: { tool: 'question', agent: 'codex', cwd: null, digest: 'd-1' } },
+        question,
+      }
+      s.subscription('run', ComposerMessage.ReceivedRun({ run }))
       s.expect(Locator.attr('data-part', 'composer-answering')).toBeAbsent()
-      s.subscription('answer', ComposerMessage.ReceivedAnswer({ dismissed: '', asked: null }))
-      assert.strictEqual(answers.current().question, '')
+      s.expect(field).toHaveAttribute('placeholder', 'Or write a message')
     }),
   )
 
-  it.effect('while a file of the answer uploads or failed, Enter keeps the words in the field and says why', () =>
+  // Owner, 2026-12-30: a single question is answered in the form above the box, so the box is a plain message box while it
+  // waits: no answer hint, and Enter sends an ordinary message that leaves the question unanswered.
+  it.effect('a single waiting question leaves the box a plain message box: no answer hint, and Enter sends an ordinary message', () =>
     Effect.gen(function* () {
-      const s = yield* opened('p-files-held', { busy: true, answerWait: true, runId: 'r1' })
-      const answers = composerAnswers.of('p-files-held')
-      const asked = { id: 'q-9', as: 'the subagent', options: 2, allowCustom: true }
-      const held = 'Files are still uploading. Send when they are done.'
-      s.subscription('answer', ComposerMessage.ReceivedAnswer({ dismissed: '', asked: { ...asked, held } }))
-      s.fireElement(Editor, field, 'draft-input', { value: 'See the log' }).emitted(ComposerEvents.Typed({ value: 'See the log' }))
-      s.expect(Locator.attr('data-part', 'composer-typed-note')).toHaveText(held)
-      s.keydown(field, 'Enter')
-      assert.strictEqual(answers.current().sent, 0)
-      s.subscription('answer', ComposerMessage.ReceivedAnswer({ dismissed: '', asked: { ...asked, held: '' } }))
-      s.keydown(field, 'Enter').emitted(ComposerEvents.Typed({ value: '' }))
-      assert.deepStrictEqual([answers.current().custom, answers.current().sent], ['See the log', 1])
+      const s = yield* opened('p-plain', { busy: true, answerWait: true, runId: 'r1' })
+      const answers = composerAnswers.of('p-plain')
+      const question = { id: 'q-1', text: 'Which style?', asker: 'codex', options: [], multiSelect: false, allowCustom: true, formAbove: true }
+      const run = {
+        ...runControlChannels.of('p-plain').current(),
+        state: 'waitingApproval',
+        asksQuestion: true,
+        mayDecide: true,
+        pendingApproval: { key: 'approval:q-1', reason: 'codex asks: Which style?', request: { tool: 'question', agent: 'codex', cwd: null, digest: 'd-1' } },
+        question,
+      }
+      s.subscription('run', ComposerMessage.ReceivedRun({ run }))
+      s.expect(Locator.attr('data-part', 'composer-answering')).toBeAbsent()
+      s.expect(Locator.attr('data-part', 'composer-answer-instead')).toBeAbsent()
+      s.expect(field).toHaveAttribute('placeholder', 'Or write a message')
+      assert.strictEqual(answers.current().question, '', 'the box answers no question')
+      s.fireElement(Editor, field, 'draft-input', { value: 'Also fix the footer' }).emitted(ComposerEvents.Typed({ value: 'Also fix the footer' }))
+      s.keydown(field, 'Enter').emitted(ComposerEvents.SubmittedQueue())
+      assert.strictEqual(answers.current().sent, 0, 'nothing went to the question: the words are a message')
     }),
   )
 

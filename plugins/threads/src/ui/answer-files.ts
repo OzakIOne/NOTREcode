@@ -182,7 +182,8 @@ export const filesView = <M>(
           key: `answer-files:${scope}`,
           props: {
             scope,
-            compact: layout === 'compact',
+            compact: layout !== 'standard',
+            chips: layout === 'inside',
             pending: draft.previews ?? [],
             arriving: arriving.map(file => ({ read: 0, file })),
             draft: draft.custom,

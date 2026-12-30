@@ -56,6 +56,8 @@ const waitingQuestionOf = (options: { readonly answer: unknown; readonly reason:
     options: found.options.map(option => ({ label: option.label, description: option.description ?? '', recommended: option.recommended === true })),
     multiSelect: found.multiSelect,
     allowCustom: found.allowCustom,
+    // A single question the form above the box draws is answered there, as a batch of one.
+    formAbove: found.heldBy === undefined,
   }
 }
 

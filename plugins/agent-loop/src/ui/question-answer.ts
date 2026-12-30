@@ -82,13 +82,17 @@ interface ChoiceOptions<M> {
 }
 
 interface ChoicesOptions<M> extends Pick<BodyOptions<M>, 'id' | 'options' | 'multiSelect' | 'draft' | 'onChoice' | 'pictureOf'> {
-  /** Opened large: every choice says the number key that picks it, and its picture takes the room it needs. */
+  /** Opened large: its picture takes the room it needs. Every choice says the number key that picks it, large or not. */
   readonly large?: boolean
 }
 
 interface FormOptions<M> extends BodyOptions<M> {
   readonly answer: M
   readonly skip: M
+  /** The answer button's words: the Questions panel's "Answer"; a form above the box names it "Submit", as its batch does. */
+  readonly answerLabel?: string
+  /** What the form keeps for sending: the pick, or the typed words, shown before Submit (a choice made in the large view too). */
+  readonly kept?: string | undefined
 }
 
 interface ActionsOptions<M> {
@@ -98,6 +102,7 @@ interface ActionsOptions<M> {
   readonly answerLabel: string
   readonly answer: M
   readonly skip: M
+  readonly kept?: string | undefined
   /** A row of several questions has its Skip all in its head, so its foot holds the answer alone. */
   readonly showSkip?: boolean
   /** Stays at the foot of a docked form while it scrolls; false keeps it in the flow, so the box above is never covered. */
@@ -107,25 +112,17 @@ interface ActionsOptions<M> {
 }
 
 /** On the composer a tall form scrolls inside its box: the row that sends the answer stays at the box's foot. */
-export const stickyActions = css.class({
+const stickyActions = css.class({
   '[data-dock-approval] &': {
     position: 'sticky',
-    // One pixel up, so the edge drawn under it (`boxShadow`) stays in the box while the card's own border is scrolled away;
-    // at the card's end the two lie on each other.
-    bottom: '1px',
+    // The row stays at the foot of a scrolling form; the card has no frame or rule of its own to lie on.
+    bottom: 0,
     zIndex: 1,
     // Edge to edge over the card's padding, so no text shows beside or under the buttons.
     marginInline: -1.5,
     paddingInline: 1.5,
     paddingBlock: 1,
     marginBottom: -1,
-    borderTopWidth: '1px',
-    borderTopStyle: 'solid',
-    borderTopColor: 'border',
-    borderBottomLeftRadius: 'sm',
-    borderBottomRightRadius: 'sm',
-    backgroundColor: 'bg',
-    $raw: { boxShadow: '0 1px 0 var(--notre-color-border)' },
   },
 })
 
@@ -217,7 +214,7 @@ const styles = {
     touch: { width: 'tap', height: 'tap' },
   }),
   cornerIcon: css.class({ width: '14px', height: '14px' }),
-  /** The key that picks a choice of the large question. */
+  /** The key that picks a choice; the question's form and its large view show it alike. */
   number: css.class({
     display: 'inline-flex',
     flex: 'none',
@@ -251,18 +248,11 @@ const styles = {
   proposalText: css.class({ margin: 0, fontSize: 'sm', color: 'fg', overflowWrap: 'anywhere' }),
   /** Holds the field's `@` list host and the field: the list hangs off the field. */
   composerHost: css.class({ position: 'relative', display: 'flex', flexDirection: 'column', minWidth: 0 }),
-  /** The composer's box, as the page's own composer draws it: one bordered card, the attachments on top, the text, then its bar. */
-  box: css.class({
-    display: 'flex',
-    flexDirection: 'column',
-    minWidth: 0,
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border-strong',
-    borderRadius: 'md',
-    backgroundColor: 'bg-raised',
-    _focusWithin: { borderColor: 'fg-subtle' },
-  }),
+  /**
+   * The own-answer box: the thread composer's card (`PluginComposer.card`, the chat and annotate composers' chrome), with the
+   * attachments on top, the borderless text, then its bar.
+   */
+  box: css.class({ minWidth: 0 }),
   /** The text inside the box: no border of its own; it grows with its words up to 40 % of the window, then scrolls. */
   input: css.class({
     position: 'relative',
@@ -283,32 +273,13 @@ const styles = {
     phone: { fontSize: 'field' },
   }),
   /** The box's bar under the text: the attach control on its left, nothing else. */
+  // The same bar padding as the thread composer's (`composer-bar`): the round + sits whole inside the card's bottom edge.
   bar: css.class({
     display: 'flex',
     alignItems: 'center',
-    minHeight: '32px',
-    paddingInline: 0.5,
-    paddingBottom: 0.5,
-    phone: { minHeight: 'tap' },
-  }),
-  /** The attach control: a paperclip with no border of its own, 32 px on a pointer and 44 on touch. */
-  attach: css.class({
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '32px',
-    height: '32px',
-    padding: 0,
-    borderWidth: 0,
-    borderRadius: 'sm',
-    backgroundColor: 'transparent',
-    color: 'fg-muted',
-    cursor: 'pointer',
-    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    '&[disabled]': { opacity: 0.5, cursor: 'default' },
-    phone: { width: 'tap', height: 'tap' },
-    touch: { width: 'tap', height: 'tap' },
+    paddingTop: 0.5,
+    paddingBottom: 1,
+    paddingInline: 1,
   }),
   /** The count of answered questions, beside a Submit that waits for the others. */
   status: css.class({ marginInlineEnd: 'auto', fontSize: 'xs', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
@@ -582,7 +553,7 @@ export class QuestionAnswer {
                         .children(
                           checkbox.indicator(h.span.class(classes(choiceMark.box, styles.mark))),
                           QuestionAnswer.choiceBody(h, option),
-                          options.large === true && numberKey(h, index),
+                          numberKey(h, index),
                         ),
                   }),
               }),
@@ -606,7 +577,7 @@ export class QuestionAnswer {
                       .children(
                         group.indicator({ element: h.span.class(classes(choiceMark.radio, styles.mark)), value: option.label, keepMounted: true }),
                         QuestionAnswer.choiceBody(h, option),
-                        options.large === true && numberKey(h, index),
+                        numberKey(h, index),
                       )
                     // The kit radio emits nothing for the value already picked, so the picked choice's own click clears it.
                     return options.draft.selected[0] === option.label ? radio.on('click', options.onChoice(option.label)) : radio
@@ -618,8 +589,8 @@ export class QuestionAnswer {
 
   /**
    * The own-answer composer: the thread composer the page lends (`@` and `/` references drawn as chips), never a bare
-   * textarea, with its completion list hung off it. One box holds the attachments above the text and a bar with the attach
-   * control (a paperclip, no border), as the page's composer does. Enter sends what `onSend` names, Shift+Enter breaks the line.
+   * textarea, with its completion list hung off it. One card (`PluginComposer.card`, the page's composer chrome) holds the
+   * attachments above the text and a bar with the round `+` that attaches files, the same control the page's composer and annotations draw. Enter sends what `onSend` names, Shift+Enter breaks the line.
    * A pasted or dropped file is an attachment (the form's own paste and drop listeners).
    */
   static readonly composer = <M>(
@@ -641,7 +612,7 @@ export class QuestionAnswer {
       h.form
         .attr('data-question-own-answer-form', options.id)
         .on('submit', () => options.onSend, { preventDefault: true })
-        .class(styles.box)
+        .class(classes(PluginComposer.card, styles.box))
         .attr('data-question-composer', options.id)
         .children(
           attach !== undefined && filesView(h, options.draft, attach, styles.action, options.busy === true, options.id, 'inside'),
@@ -665,9 +636,9 @@ export class QuestionAnswer {
                 .attr('data-tip', 'Attach files')
                 .attr('data-question-attach', options.id)
                 .attr('disabled', options.busy ? '' : undefined)
-                .class(styles.attach)
+                .class(buttonClasses.composerPlus)
                 .on('click', attach({ _tag: 'Pick' }))
-                .children(h.span.class(iconMasks.attach).attr('aria-hidden', 'true')),
+                .children(h.span.class(iconMasks.plus).attr('aria-hidden', 'true')),
             ),
         ),
     )
@@ -720,6 +691,7 @@ export class QuestionAnswer {
           .class(styles.action)
           .on('click', () => options.skip)
           .children('Skip'),
+      options.kept !== undefined && h.span.attr('data-question-kept', options.id).class(styles.status).children(options.kept),
       h.button
         .attr('type', 'button')
         .class(buttonClasses.primary)
@@ -745,9 +717,10 @@ export class QuestionAnswer {
           id: options.id,
           busy: options.busy,
           canAnswer: QuestionAnswer.ready(options.draft, options.allowCustom),
-          answerLabel: 'Answer',
+          answerLabel: options.answerLabel ?? 'Answer',
           answer: options.answer,
           skip: options.skip,
+          kept: options.kept,
         }),
       )
 

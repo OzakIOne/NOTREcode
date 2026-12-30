@@ -22,23 +22,12 @@ interface ComposerAnswer {
   readonly handed: number
   /** The question `as` stands for, so a card answers only its own; `''` while the composer answers none. */
   readonly question: string
-  /** The question docked on the message box, published by its card; the run's own question is in `runControlChannels`. */
-  readonly asked: AskedQuestion | null
-}
-
-/** A docked question as the composer needs it: who hears the answer, how many choices step back while it is typed. */
-export interface AskedQuestion {
-  readonly id: string
-  readonly as: string
-  readonly options: number
-  /** False where typed words are no answer: a batch has its own fields, and an answer on its way takes no second one. */
-  readonly allowCustom: boolean
-  /** Why its answer waits (a file on its way, or one that failed), in words; `''` or absent when it can go. */
-  readonly held?: string
+  /** The form of several docked above the message box, by its first question's id; `''` while none is (the thread line says so). */
+  readonly docked: string
 }
 
 export const composerAnswers = makePanelChannels<ComposerAnswer>({
-  empty: { as: '', closed: '', typing: false, dismissed: '', custom: '', sent: 0, held: '', files: [], handed: 0, question: '', asked: null },
+  empty: { as: '', closed: '', typing: false, dismissed: '', custom: '', sent: 0, held: '', files: [], handed: 0, question: '', docked: '' },
   same: (left, right) =>
     left.as === right.as &&
     left.closed === right.closed &&
@@ -48,7 +37,7 @@ export const composerAnswers = makePanelChannels<ComposerAnswer>({
     left.held === right.held &&
     left.handed === right.handed &&
     left.question === right.question &&
-    left.asked === right.asked,
+    left.docked === right.docked,
 })
 
 /**

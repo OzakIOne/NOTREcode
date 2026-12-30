@@ -4,6 +4,7 @@ import { Subscription } from '@effect/ui'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { RadioGroup, RadioGroupEvents } from '@effect/ui-kit'
+import { AskNumbers } from '@notrecode/web-plugin/ask-card'
 import { PluginComposer } from '@notrecode/web-plugin/composer'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
@@ -37,12 +38,15 @@ const question = (over: Partial<Question> = {}): Question => ({
 })
 
 /** The shown question's own-answer field mounts the lent composer's completion: a scene acknowledges it running. */
-const composing = <S extends { expectMount: (mount: ReturnType<typeof fileInput> | ReturnType<typeof PluginComposer.Completion>) => S }>(
+const composing = <
+  S extends { expectMount: (mount: ReturnType<typeof fileInput> | ReturnType<typeof PluginComposer.Completion> | ReturnType<typeof AskNumbers>) => S },
+>(
   s: S,
   values: ReadonlyArray<Question>,
 ): S =>
   values.slice(0, 1).some(value => value.status === 'open' && value.allowCustom && value.heldBy === undefined)
-    ? s.expectMount(fileInput({})).expectMount(PluginComposer.Completion({}))
+    ? // One question alone is the form above the box: the card mounts its number keys (`AskNumbers`) too.
+      s.expectMount(fileInput({})).expectMount(AskNumbers({})).expectMount(PluginComposer.Completion({}))
     : s
 
 const loaded = (value: Question) =>

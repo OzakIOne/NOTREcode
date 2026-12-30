@@ -1,4 +1,4 @@
-import { Draft, FileEvent, UploadAnswer, filesView, fileDrop, fileInput, DraftFiles } from '@notrecode/threads/web/answer-files'
+import { Draft, FileEvent, UploadAnswer, DraftFiles } from '@notrecode/threads/web/answer-files'
 import { answerPictures } from '@notrecode/threads/web/answer-pictures'
 import { Command, Component, Mount, Subscription, UiSchema, type View } from '@effect/ui'
 import { Html, HtmlCommand } from '@effect/ui/html'
@@ -6,21 +6,20 @@ import { css } from '@notrecode/design/css'
 import { ImageGallery } from '@notrecode/threads/web/image-gallery-component'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { addressMoves } from '@notrecode/web-plugin/address-changes'
-import { buttonClasses } from '@notrecode/web-plugin/button-classes'
-import { askCard, askChoice, AskNumbers } from '@notrecode/web-plugin/ask-card'
+import { AskNumbers } from '@notrecode/web-plugin/ask-card'
 import { KernelClient } from '@notrecode/web-plugin/client'
-import { type AskedQuestion, composerAnswers } from '@notrecode/web-plugin/composer-answers'
-import { classes, truncate } from '@notrecode/web-plugin/design'
+import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
+import { classes } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { LiveRead } from '@notrecode/web-plugin/live-read'
 import { InlineMarkdown } from '@notrecode/web-plugin/markdown'
-import { stackCard, stackIcons } from '@notrecode/web-plugin/stack-card'
+import { stackIcons } from '@notrecode/web-plugin/stack-card'
 import { Context, Effect, Option, Predicate, Result, Schema, Stream } from 'effect'
 import { QuestionLine } from '../question-board.ts'
 import { Question, QuestionRefused, questionsAnswer, questionsAnswerMany, questionsBatch, questionsPending } from '../question-contracts.ts'
 import { QuestionPictures } from '../question-pictures.ts'
-import { type PictureOf, QuestionAnswer, stickyActions } from './question-answer.ts'
+import { type PictureOf, QuestionAnswer } from './question-answer.ts'
 import { questionLarge } from './question-large.ts'
 import { AnswerOverlay, type PressedAnswer } from './answer-overlay.ts'
 import { reviewsPanel } from '../ui-metadata.ts'
@@ -170,10 +169,6 @@ export const QuestionCardMessage = UiSchema.TaggedEnum({
   Toggled: { id: Schema.String, label: Schema.String },
   Files: FileEvent,
   Typed: { id: Schema.String, text: Schema.String },
-  /** One press on the only question the composer holds: a single choice answers it, several toggle. */
-  Chose: { id: Schema.String, label: Schema.String },
-  /** The composer under the question: whether its field holds words, and the words it just sent as the answer. */
-  Composed: { id: Schema.String, typing: Schema.Boolean, custom: Schema.NullOr(Schema.String) },
   SkippedQuestion: { id: Schema.String },
   Submitted: {},
   Skipped: {},
@@ -221,13 +216,13 @@ const waitsOnPerson = (question: Question) => question.status === 'open' && ques
 
 /**
  * Where a question waiting on the person is answered: on the composer while a run or a subagent is parked on it, in Status
- * when its agent works on without the answer (`wait: false`). Null: the run's own card holds it (one question of a CLI
- * turn; a batch needs the form), or it does not wait on them.
+ * when its agent works on without the answer (`wait: false`). Null: it does not wait on the person (an agent above holds it).
+ * A question a CLI turn parks its run on is answered here too, as a batch of one; the run card only names where it is.
  */
 export const answerPlace = (question: Question): 'composer' | 'status' | null => {
   if (!waitsOnPerson(question)) return null
   if (question.detached === true) return 'status'
-  return question.onRunCard === true && (question.batch?.total ?? 1) === 1 ? null : 'composer'
+  return 'composer'
 }
 
 /** The questions a card shows, read again: its call's, or what its place above the composer holds. */
@@ -400,12 +395,8 @@ const styles = {
     gap: 1,
     marginTop: 0.5,
     marginBottom: 1,
-    padding: 1.5,
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border',
-    borderRadius: 'md',
-    backgroundColor: 'bg-raised',
+    padding: 1,
+    // No box of its own: the questions and options sit flat, and the composer card is the only box in the form.
     color: 'fg',
     overflow: 'hidden',
   }),
@@ -417,18 +408,6 @@ const styles = {
     paddingBlock: 1,
     paddingInline: 1.5,
     color: 'fg',
-    // The card's top edge stays while a tall form scrolls under it, as the answers do at its foot: it lies on the card's own
-    // border until that one scrolls away. Not the question itself: a long one would leave no room for its choices.
-    '&[data-dock-approval]::before': {
-      content: '""',
-      flex: 'none',
-      position: 'sticky',
-      top: '0px',
-      zIndex: 1,
-      height: '1px',
-      backgroundColor: 'border',
-      $raw: { marginTop: '-9px', marginInline: '-13px' },
-    },
     // A preview reads at a glance here and leaves the choices on screen; the timeline card draws it at full height.
     '& iframe': { height: '160px' },
     // A batch fits the dock's approval room (40 dvh, `thread-panel-part.ts` `dock`) whole: its questions scroll inside
@@ -463,7 +442,6 @@ const styles = {
     bottom: 0,
     flex: 'none',
     height: '16px',
-    marginTop: '-16px',
     backgroundColor: 'bg-raised',
     pointerEvents: 'none',
     $raw: { maskImage: 'linear-gradient(to bottom, transparent, black)' },
@@ -690,61 +668,25 @@ const watchForm = ([thread, place]: readonly [string, typeof Place.Type]) =>
     }),
   )
 
-/** The one question docked over a composer that takes its typed answer: it draws as the shared ask card, with no field. */
-const askedOf = (model: typeof QuestionCardModel.Type): Question | undefined => {
-  if (model.place !== 'composer' || model.panel === '') return undefined
-  const open = formOf(model)
-  return open.length === 1 ? open[0] : undefined
-}
-
 /** A subagent's question, passed up from its own thread. */
 const relayed = (question: Question, thread: string) => question.relayThreadId !== undefined && question.threadId !== thread
 
-/** Tells the composer what waits right above it, for as long as it does. */
-const publishAsked = ([panel, id, as, options, allowCustom, held]: readonly [string, string, string, number, boolean, string]) => {
+/** Tells the thread line that a form of several is docked above its message box, for as long as it is. */
+const publishDocked = ([panel, id]: readonly [string, string]) => {
   const channel = composerAnswers.of(panel)
-  const asked: AskedQuestion = { id, as, options, allowCustom, held }
   return Stream.unwrap(
     Effect.acquireRelease(
-      Effect.sync(() => channel.publish({ ...channel.current(), asked })),
+      Effect.sync(() => channel.publish({ ...channel.current(), docked: id })),
       () =>
         Effect.sync(() => {
           // The next question may have taken the place already.
-          if (channel.current().asked === asked) channel.publish({ ...channel.current(), asked: null })
+          if (channel.current().docked === id) channel.publish({ ...channel.current(), docked: '' })
         }),
     ).pipe(Effect.as(Stream.never)),
   )
 }
 
 /** The files a person added to the message box while it answers this question: each handful once. */
-const handed = ([panel, id, threadId]: readonly [string, string, string]) =>
-  Stream.suspend(() => {
-    const channel = composerAnswers.of(panel)
-    let taken = channel.current().handed
-    return channel.changes.pipe(
-      Stream.filter(answer => {
-        const fresh = answer.handed !== taken && answer.question === id
-        taken = answer.handed
-        return fresh
-      }),
-      Stream.map(({ files }) => QuestionCardMessage.Files({ id, threadId, action: { _tag: 'Add', files } })),
-    )
-  })
-
-/** The composer's words for the question it answers: each send once, never one made before this card listened. */
-const composed = ([panel, id]: readonly [string, string]) =>
-  Stream.suspend(() => {
-    const channel = composerAnswers.of(panel)
-    let sent = channel.current().sent
-    return channel.changes.pipe(
-      Stream.map(answer => {
-        const custom = answer.sent !== sent && answer.question === id ? answer.custom : null
-        sent = answer.sent
-        return QuestionCardMessage.Composed({ id, typing: answer.typing && answer.question === id, custom })
-      }),
-    )
-  })
-
 /** After Back, Forward or a view restoring its parameters: what the address names over this thread now. */
 const addressed = () =>
   addressMoves.pipe(
@@ -785,27 +727,9 @@ export const QuestionCardNoDeps = Def.make({
       picture: null,
     }),
   subscriptions: $ => {
-    const asked = askedOf($.model)
     const several = $.model.place === 'composer' && formOf($.model).length > 1 ? formOf($.model)[0] : undefined
-    const waits = asked ?? several
     return [
-      waits !== undefined &&
-        $.model.panel !== '' &&
-        Subscription.make(
-          'asked',
-          [
-            $.model.panel,
-            waits.id,
-            relayed(waits, $.model.thread) ? 'the subagent' : 'the agent',
-            waits.options.length,
-            // A form of several has its own fields; an answer on its way takes no second one.
-            asked !== undefined && asked.allowCustom && !$.model.busy,
-            asked === undefined ? '' : DraftFiles.heldBy(draftOf($.model, asked.id)),
-          ] as const,
-          publishAsked,
-        ),
-      asked !== undefined && Subscription.make('composed', [$.model.panel, asked.id] as const, composed),
-      asked !== undefined && Subscription.make('handed', [$.model.panel, asked.id, asked.threadId ?? $.model.thread] as const, handed),
+      several !== undefined && $.model.panel !== '' && Subscription.make('docked', [$.model.panel, several.id] as const, publishDocked),
       // An answer on its way settles the form itself: a read must not redraw it under the person's press. Once it is back,
       // the questions are read again, with what changed meanwhile. A call whose questions are all settled reads no more.
       !$.model.busy &&
@@ -844,7 +768,7 @@ export const QuestionCardNoDeps = Def.make({
     Failed: ($, { error }) => $.evolve({ busy: false, error }),
     Toggled: ($, { id, label }) => {
       const question = findQuestion($.model, id)
-      if (question === undefined) return $
+      if (question === undefined || !question.options.some(option => option.label === label)) return $
       const draft = {
         ...draftOf($.model, id),
         selected: QuestionAnswer.toggled({ selected: draftOf($.model, id).selected, multiSelect: question.multiSelect, label }),
@@ -864,35 +788,6 @@ export const QuestionCardNoDeps = Def.make({
       saveDraft(id, draft)
       saveSkip(id, false)
       return $.evolve({ drafts: { ...$.model.drafts, [id]: draft }, skipped: { ...$.model.skipped, [id]: false } })
-    },
-    // The only choice is the answer; one of several toggles.
-    Chose: ($, { id, label }) => {
-      const asked = askedOf($.model)
-      // Under the large question a number is that window's own key.
-      if (largeOf($.model) !== undefined) return $
-      if (asked?.id !== id || $.model.busy || !asked.options.some(option => option.label === label)) return $
-      const kept = draftOf($.model, id)
-      if (DraftFiles.heldBy(kept) !== '') return $
-      const draft = asked.multiSelect
-        ? { ...kept, selected: QuestionAnswer.toggled({ selected: kept.selected, multiSelect: true, label }) }
-        : { ...kept, selected: [label], custom: '' }
-      const drafts = { ...$.model.drafts, [id]: draft }
-      if (asked.multiSelect) {
-        saveDraft(id, draft)
-        return $.evolve({ drafts })
-      }
-      forgetDraft(id)
-      return $.evolve({ busy: true, error: null, drafts }).run(AnswerQuestion.make({ id, draft }))
-    },
-    Composed: ($, { id, typing, custom }) => {
-      const asked = askedOf($.model)
-      if (custom === null || $.model.busy || asked?.id !== id) return typing === $.model.typing ? $ : $.evolve({ typing })
-      // Kept until the answer is stored: a refused one offers the same words again.
-      const kept = draftOf($.model, id)
-      if (DraftFiles.heldBy(kept) !== '') return $
-      const draft = { ...kept, selected: asked.multiSelect ? draftOf($.model, id).selected : [], custom }
-      saveDraft(id, draft)
-      return $.evolve({ typing, busy: true, error: null, drafts: { ...$.model.drafts, [id]: draft } }).run(AnswerQuestion.make({ id, draft }))
     },
     SkippedQuestion: ($, { id }) => {
       if ($.model.busy) return $
@@ -1213,7 +1108,7 @@ export const QuestionCardNoDeps = Def.make({
         rowRef: reviewLook,
       })
     const docked = model.place !== 'timeline'
-    const cardClass = docked ? classes(stackCard, styles.dock) : styles.card
+    const cardClass = docked ? styles.dock : styles.card
     // An open form on the composer gets the room of a row waiting on a person, and stays while the bands are folded.
     const dockRoom = model.place === 'composer' && !model.folded ? '' : undefined
     if (formOf(model).length === 0 && several) return withReview(alert.length === 0 ? null : h.div.children(...alert))
@@ -1283,6 +1178,8 @@ export const QuestionCardNoDeps = Def.make({
         .children(h.span.class(model.folded ? stackIcons.chevron : stackIcons.chevronUp).attr('aria-hidden', 'true'))
     /** Nothing to say over the prompt: a row for the fold alone would be an empty line. */
     const untitled = (question: Question) => docked && !model.folded && question.header === undefined && origin(question).length === 0
+    // A docked question with a header: the thread line above already states its text ("<agent> asks: …"), so the form shows the header and the choices only.
+    const statedAbove = (question: Question) => docked && !model.folded && question.header !== undefined && origin(question).length === 0
     // A row of several questions: its own Skip sits in the head beside the count, quiet, so the foot holds the answer alone.
     const head = (question: Question, progress: string | null, rowSkip = false) => {
       const skipped = model.skipped[question.id] === true
@@ -1298,10 +1195,7 @@ export const QuestionCardNoDeps = Def.make({
               .children(skipped ? 'Answer instead' : 'Skip'),
           ]
         : []
-      const place = [
-        ...(progress === null ? [] : [h.span.class(styles.progress).attr('data-question-progress', '').children(progress)]),
-        ...skipHere,
-      ]
+      const place = [...(progress === null ? [] : [h.span.class(styles.progress).attr('data-question-progress', '').children(progress)]), ...skipHere]
       if (untitled(question))
         return [
           h.div
@@ -1355,119 +1249,6 @@ export const QuestionCardNoDeps = Def.make({
         recommended: option.recommended === true,
         preview: option.preview ?? null,
       }))
-    const asked = askedOf(model)
-    if (asked !== undefined) {
-      const draft = draftOf(model, asked.id)
-      const words = draft.custom.trim()
-      // Several choices are picked, then sent; typed words wait here only after an answer that was refused.
-      const picked = asked.multiSelect ? undefined : draft.selected[0]
-      // A choice picked in the large question and not sent waits here too.
-      const sends = !!draft.attachments?.length || asked.multiSelect || ((words !== '' || picked !== undefined) && !model.busy)
-      const kept = words === '' ? picked : `“${words}”`
-      const added = (files: ReadonlyArray<globalThis.File>) =>
-        QuestionCardMessage.Files({ id: asked.id, threadId: asked.threadId ?? model.thread, action: { _tag: 'Add', files } })
-      const answerCard = h.section
-        .attr('data-question', 'open')
-        .attr('data-dock-approval', '')
-        .attr('data-question-answer', asked.id)
-        .onMount(fileInput({}).pipe(Mount.map(added)))
-        .dropTarget(fileDrop)
-        .on('drop', ({ files }) => added(files))
-        .attr('aria-label', 'Question from the agent')
-        .class(askCard.card)
-        .children(
-          ...origin(asked),
-          h.div.class(askCard.head).children(
-            h.span.class(askCard.mark).attr('aria-hidden', 'true'),
-            h.div
-              .attr('data-question-prompt', asked.id)
-              .class(askCard.question)
-              .children(...QuestionAnswer.rich(h, { text: asked.question, label: 'Preview', pictureOf: pictureOf(asked) })),
-            expand(asked, styles.expandAsked),
-          ),
-          asked.preview !== null &&
-            QuestionAnswer.preview(h, { html: asked.preview, label: 'Preview', choice: false, picture: pictureOf(asked)(asked.preview) }),
-          asked.options.length > 0 &&
-            h.div
-              .key(`choices:${asked.id}`)
-              .attr('role', 'group')
-              .attr('aria-label', 'Choices')
-              .attr('data-ask-choices', '')
-              .class(askCard.choices)
-              .onMount(AskNumbers({}).pipe(Mount.map(index => QuestionCardMessage.Chose({ id: asked.id, label: asked.options[index]?.label ?? '' }))))
-              .children(
-                ...optionsOf(asked).flatMap((option, index) => {
-                  const noteId = QuestionAnswer.noteId({ id: asked.id, option })
-                  return [
-                    askChoice(h, {
-                      index,
-                      label: option.label,
-                      hint: option.description === null || noteId !== undefined ? [] : InlineMarkdown(h, option.description),
-                      recommended: option.recommended,
-                      pressed: draft.selected.includes(option.label),
-                      disabled: model.busy || DraftFiles.heldBy(draft) !== '',
-                      behind: model.typing && !model.busy,
-                    })
-                      .key(`choice:${option.label}`)
-                      .attr('data-question-choice', option.label)
-                      .attr('aria-describedby', noteId)
-                      .on('click', QuestionCardMessage.Chose({ id: asked.id, label: option.label })),
-                    ...QuestionAnswer.choiceBelow(h, { id: asked.id, option, pictureOf: pictureOf(asked) }),
-                  ]
-                }),
-              ),
-          filesView(
-            h,
-            draft,
-            action => QuestionCardMessage.Files({ id: asked.id, threadId: asked.threadId ?? model.thread, action }),
-            QuestionAnswer.actionClass,
-            model.busy,
-            asked.id,
-          ),
-          asked.proposal !== undefined &&
-            QuestionAnswer.proposal(h, {
-              messageId: asked.proposal.messageId,
-              text: QuestionAnswer.wordsOf(asked.proposal),
-              busy: model.busy,
-              onUseReply: messageId => QuestionCardMessage.UseReply({ id: asked.id, messageId }),
-            }),
-          h.div.class(askCard.foot).children(
-            h.button
-              .attr('type', 'button')
-              .attr('data-question-skip', asked.id)
-              .attr('data-tip', 'The agent continues without an answer')
-              .disabled(model.busy)
-              .class(askCard.quiet)
-              .on('click', QuestionCardMessage.Skipped())
-              .children('Skip'),
-            sends &&
-              h.span.class(askCard.footEnd).children(
-                kept === undefined ? 'Pick any, then' : h.span.attr('data-question-kept', asked.id).class(truncate).children(kept),
-                h.button
-                  .attr('type', 'button')
-                  .attr('data-question-submit', asked.id)
-                  .disabled(model.busy || !QuestionAnswer.ready(draft, asked.allowCustom))
-                  .class(buttonClasses.secondarySm)
-                  .on('click', QuestionCardMessage.Submitted())
-                  .children('Send'),
-              ),
-          ),
-          ...alert,
-        )
-      return withReview(
-        looks.length === 0
-          ? answerCard
-          : [
-              answerCard,
-              h.section
-                .key('review')
-                .attr('data-question', 'waiting')
-                .attr('aria-label', 'Visual review')
-                .class(cardClass)
-                .children(...looks),
-            ],
-      )
-    }
     if (docked && model.folded) {
       const active = open[0]
       if (active !== undefined)
@@ -1486,11 +1267,14 @@ export const QuestionCardNoDeps = Def.make({
       const single = h.section
         .attr('data-question', 'open')
         .attr('data-dock-approval', dockRoom)
+        // The one question's choices: a number key picks one, as in the shared card before (`AskNumbers` needs exactly one).
+        .attr('data-ask-choices', question.options.length > 0 ? '' : undefined)
+        .onMount(AskNumbers({}).pipe(Mount.map(index => QuestionCardMessage.Toggled({ id: question.id, label: question.options[index]?.label ?? '' }))))
         .attr('aria-label', 'Question from the agent')
         .class(cardClass)
         .children(
           ...head(question, null),
-          ...(untitled(question) ? [] : [prompt(question)]),
+          ...(untitled(question) || statedAbove(question) ? [] : [prompt(question)]),
           ...(question.preview === null
             ? []
             : [QuestionAnswer.preview(h, { html: question.preview, label: 'Preview', choice: false, picture: pictureOf(question)(question.preview) })]),
@@ -1500,6 +1284,9 @@ export const QuestionCardNoDeps = Def.make({
             options: optionsOf(question),
             multiSelect: question.multiSelect,
             allowCustom: question.allowCustom,
+            answerLabel: 'Submit',
+            // What the form keeps for sending: a pick made in the large view or by a number key, or the typed words (not while sending).
+            kept: model.busy ? undefined : draft.custom.trim() !== '' ? `“${draft.custom.trim()}”` : draft.selected[0],
             draft,
             pictureOf: pictureOf(question),
             proposal: question.proposal === undefined ? null : { messageId: question.proposal.messageId, text: QuestionAnswer.wordsOf(question.proposal) },
@@ -1563,10 +1350,12 @@ export const QuestionCardNoDeps = Def.make({
         .children(
           ...settledView(settled),
           h.div.class(styles.batchHead).children(
-            h.span.class(styles.batchCount).children(
-              ...(asker === null ? [] : [h.span.attr('data-question-asker', asker).children(`${asker} asked you`), ' · ']),
-              h.span.attr('data-question-count', String(open.length)).children(`${String(open.length)} questions`),
-            ),
+            h.span
+              .class(styles.batchCount)
+              .children(
+                ...(asker === null ? [] : [h.span.attr('data-question-asker', asker).children(`${asker} asked you`), ' · ']),
+                h.span.attr('data-question-count', String(open.length)).children(`${String(open.length)} questions`),
+              ),
             h.button
               .attr('type', 'button')
               .class(styles.action)

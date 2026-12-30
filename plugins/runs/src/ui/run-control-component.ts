@@ -1120,8 +1120,10 @@ export const RunControl = RunControlDef.make({
     const whereText = [machine, saysAsker ? null : agent, things, account, cwd === null ? null : ToolViews.shortPath({ path: cwd })]
       .filter(part => part !== null)
       .join(' · ')
-    // A batch is answered in its form above the message box: this card keeps only the count and Skip all, never a second form.
-    const question = facts.asksQuestion && facts.question !== null && facts.question.batch === undefined ? facts.question : null
+    // A question the form above the message box draws (a batch, or one question as a batch of one) is answered there: this
+    // card names where the answers are and draws no form of its own, so there is never a second one.
+    const formAbove = facts.asksQuestion && facts.question !== null && facts.question.formAbove === true
+    const question = facts.asksQuestion && facts.question !== null && facts.question.batch === undefined && !formAbove ? facts.question : null
     const where =
       (whereText === '' && !saysAsker) || facts.asksQuestion
         ? []
@@ -1331,129 +1333,125 @@ export const RunControl = RunControlDef.make({
         : [h.span.attr('id', id('approval-risk')).class(classes(styles.risk, styles.warns)).children(reading.risk)]),
     )
     const effectsSaid = alike.length > 0 && facts.mayDecide ? effects() : []
-    // The form above the box draws this batch: the card names where the answers are instead of drawing it twice.
-    // With no form above (an agent holds the batch) the card keeps the batch, so Skip all stays reachable.
-    const batchForm = facts.asksQuestion && facts.question?.batch !== undefined && facts.question.formAbove === true
+    // The form above the box draws this question: the card names where the answers are instead of drawing it twice.
+    // With no form above (an agent holds it) the card keeps its choices, and a batch its Skip all.
     return h.div
       .attr('id', id('run-control'))
       .class(styles.runControl)
       .children(
-        ...(batchForm
-          ? [
-              h.p
-                .key('batch-above')
-                .attr('id', id('approval-waiting'))
-                .class(styles.decided)
-                .attr('role', 'status')
-                .children('Waiting for your answers'),
-            ]
+        ...(formAbove
+          ? [h.p.key('form-above').attr('id', id('approval-waiting')).class(styles.decided).attr('role', 'status').children('Waiting for your answers')]
           : [
-        h.div
-          .attr('id', id('approval'))
-          // The request box grows its room for this marker only: a question's card (`asks`) keeps the 40 % it has.
-          .attr('data-approval-card', asks ? undefined : '')
-          .class(asks ? askCard.card : classes(styles.approval, alike.length > 0 ? styles.approvalSeveral : styles.approvalOne))
-          .attr('role', 'group')
-          .attr('aria-labelledby', id('approval-title'))
-          // ⌘/Ctrl+Enter allows once from anywhere in the card (Cursor's Run ⌘⏎); outside it the composer keeps the key.
-          .on('keydown', event => (event.key === 'Enter' && (event.meta || event.ctrl) && facts.mayDecide ? primaryAnswer : undefined))
-          .attr('data-waiting-on', facts.asksQuestion ? 'answer' : undefined)
-          .children(
-            alike.length > 0 &&
               h.div
-                .key('several')
-                .class(styles.severalHead)
+                .attr('id', id('approval'))
+                // The request box grows its room for this marker only: a question's card (`asks`) keeps the 40 % it has.
+                .attr('data-approval-card', asks ? undefined : '')
+                .class(asks ? askCard.card : classes(styles.approval, alike.length > 0 ? styles.approvalSeveral : styles.approvalOne))
+                .attr('role', 'group')
+                .attr('aria-labelledby', id('approval-title'))
+                // ⌘/Ctrl+Enter allows once from anywhere in the card (Cursor's Run ⌘⏎); outside it the composer keeps the key.
+                .on('keydown', event => (event.key === 'Enter' && (event.meta || event.ctrl) && facts.mayDecide ? primaryAnswer : undefined))
+                .attr('data-waiting-on', facts.asksQuestion ? 'answer' : undefined)
                 .children(
-                  head,
-                  effectsSaid.length > 0 &&
-                    h.p
-                      .attr('id', id('approval-effects'))
-                      .class(styles.effects)
+                  alike.length > 0 &&
+                    h.div
+                      .key('several')
+                      .class(styles.severalHead)
                       .children(
-                        ...effectsSaid.flatMap(({ text, warns }, index) => [
-                          index === 0 ? '' : ' · ',
-                          h.span.class(warns ? styles.warns : styles.quiet).children(text),
-                        ]),
+                        head,
+                        effectsSaid.length > 0 &&
+                          h.p
+                            .attr('id', id('approval-effects'))
+                            .class(styles.effects)
+                            .children(
+                              ...effectsSaid.flatMap(({ text, warns }, index) => [
+                                index === 0 ? '' : ' · ',
+                                h.span.class(warns ? styles.warns : styles.quiet).children(text),
+                              ]),
+                            ),
                       ),
-                ),
-            // What the call is and does scrolls here, so a long command never pushes the answers past the card's edge.
-            // A Tab stop of its own, but only on a capped card: a question's card gives way at no edge, so nothing of it
-            // can be out of a keyboard's reach and it takes no stop (Vercel's dialogs, DESIGN K5).
-            h.div
-              .attr('data-part', 'approval-body')
-              .class(styles.approvalBody)
-              .attr('tabindex', asks ? undefined : '0')
-              .attr('role', asks ? undefined : 'group')
-              .attr('aria-label', asks ? undefined : 'What this asks to do')
-              .children(
-                h.div.class(styles.approvalCopy).children(
-                  ...(facts.asksQuestion && !asks && agent !== null && agent !== ''
+                  // What the call is and does scrolls here, so a long command never pushes the answers past the card's edge.
+                  // A Tab stop of its own, but only on a capped card: a question's card gives way at no edge, so nothing of it
+                  // can be out of a keyboard's reach and it takes no stop (Vercel's dialogs, DESIGN K5).
+                  h.div
+                    .attr('data-part', 'approval-body')
+                    .class(styles.approvalBody)
+                    .attr('tabindex', asks ? undefined : '0')
+                    .attr('role', asks ? undefined : 'group')
+                    .attr('aria-label', asks ? undefined : 'What this asks to do')
+                    .children(
+                      h.div.class(styles.approvalCopy).children(
+                        ...(facts.asksQuestion && !asks && agent !== null && agent !== ''
+                          ? [
+                              h.p
+                                .attr('id', id('approval-asking'))
+                                .class(styles.asking)
+                                .children(
+                                  providerIcon(h, { agent, provider: '', model: '' }).attr('data-part', 'asker-mark'),
+                                  h.span.children(`${agent} asked you`),
+                                ),
+                            ]
+                          : []),
+                        alike.length === 0 && head,
+                        // Of several calls the calls come first: who asks and where reads after them.
+                        ...(alike.length === 0 ? where : []),
+                        ...previewOf(),
+                        ...(alike.length === 0 ? [] : where),
+                        ...(why === '' ? [] : [h.p.attr('id', id('approval-reason')).class(styles.reason).children(why)]),
+                        ...questionForm,
+                      ),
+                      // Sits at the end of the copy, so it marks the cut at the card's foot and never grows it.
+                      h.div.key('cut').attr('data-part', 'approval-cut').attr('aria-hidden', 'true').class(styles.approvalCut),
+                    ),
+                  ...(!facts.mayDecide
                     ? [
                         h.p
-                          .attr('id', id('approval-asking'))
-                          .class(styles.asking)
-                          .children(providerIcon(h, { agent, provider: '', model: '' }).attr('data-part', 'asker-mark'), h.span.children(`${agent} asked you`)),
+                          .attr('id', id('approval-waiting'))
+                          .class(styles.decided)
+                          .attr('role', 'status')
+                          .children(facts.asksQuestion ? 'Waiting for an answer' : 'Waiting for approval'),
                       ]
-                    : []),
-                  alike.length === 0 && head,
-                  // Of several calls the calls come first: who asks and where reads after them.
-                  ...(alike.length === 0 ? where : []),
-                  ...previewOf(),
-                  ...(alike.length === 0 ? [] : where),
-                  ...(why === '' ? [] : [h.p.attr('id', id('approval-reason')).class(styles.reason).children(why)]),
-                  ...questionForm,
+                    : actionButtons.length === 0
+                      ? []
+                      : [
+                          // One yes for these calls sits beside one for every later call: the card says how far that one goes.
+                          alike.length > 0 &&
+                            declared === null &&
+                            offersThread &&
+                            h.p
+                              .key('scope')
+                              .attr('id', id('approval-scope'))
+                              .class(styles.reason)
+                              .children(`“Allow for this thread” covers every later “${readingName}” too, whatever it does.`),
+                          // Keyed, with the field under it: the call's preview may come in above them while a thumb is on an answer.
+                          h.div
+                            .key('answers')
+                            .class(declared !== null ? styles.declaredActions : change === undefined ? styles.actions : styles.changeActions)
+                            .attr('id', id('approval-actions'))
+                            .children(...actionButtons),
+                          // Orca's deny with words: what the agent should do instead goes with Reject, so a no is not a dead end.
+                          declared === null &&
+                            h.input
+                              .key('reject-reason')
+                              .class(styles.rejectReason)
+                              .attr('id', id('reject-reason'))
+                              .attr('type', 'text')
+                              .attr('enterkeyhint', 'send')
+                              .attr('aria-label', 'Why not? Reject sends this to the agent')
+                              // The rows' numbers let a no say what may run: the agent reads it and asks again for that.
+                              .attr('placeholder', alike.length === 0 ? 'Why not? Reject sends this to the agent' : 'Why not? Or which to keep: “only 1 and 2”')
+                              .value(facts.rejectReason)
+                              .disabled(facts.answering)
+                              .on('input', ({ value }) => RunControlMessage.TypedReason({ value }))
+                              // Enter rejects with the words typed; an empty field leaves Enter alone.
+                              .on('keydown', event =>
+                                event.key === 'Enter' && !(event.meta || event.ctrl) && facts.rejectReason.trim() !== ''
+                                  ? RunControlMessage.ClickedReject()
+                                  : undefined,
+                              ),
+                        ]),
                 ),
-                // Sits at the end of the copy, so it marks the cut at the card's foot and never grows it.
-                h.div.key('cut').attr('data-part', 'approval-cut').attr('aria-hidden', 'true').class(styles.approvalCut),
-              ),
-            ...(!facts.mayDecide
-              ? [
-                  h.p
-                    .attr('id', id('approval-waiting'))
-                    .class(styles.decided)
-                    .attr('role', 'status')
-                    .children(facts.asksQuestion ? 'Waiting for an answer' : 'Waiting for approval'),
-                ]
-              : actionButtons.length === 0
-                ? []
-                : [
-                    // One yes for these calls sits beside one for every later call: the card says how far that one goes.
-                    alike.length > 0 &&
-                      declared === null &&
-                      offersThread &&
-                      h.p
-                        .key('scope')
-                        .attr('id', id('approval-scope'))
-                        .class(styles.reason)
-                        .children(`“Allow for this thread” covers every later “${readingName}” too, whatever it does.`),
-                    // Keyed, with the field under it: the call's preview may come in above them while a thumb is on an answer.
-                    h.div
-                      .key('answers')
-                      .class(declared !== null ? styles.declaredActions : change === undefined ? styles.actions : styles.changeActions)
-                      .attr('id', id('approval-actions'))
-                      .children(...actionButtons),
-                    // Orca's deny with words: what the agent should do instead goes with Reject, so a no is not a dead end.
-                    declared === null &&
-                      h.input
-                        .key('reject-reason')
-                        .class(styles.rejectReason)
-                        .attr('id', id('reject-reason'))
-                        .attr('type', 'text')
-                        .attr('enterkeyhint', 'send')
-                        .attr('aria-label', 'Why not? Reject sends this to the agent')
-                        // The rows' numbers let a no say what may run: the agent reads it and asks again for that.
-                        .attr('placeholder', alike.length === 0 ? 'Why not? Reject sends this to the agent' : 'Why not? Or which to keep: “only 1 and 2”')
-                        .value(facts.rejectReason)
-                        .disabled(facts.answering)
-                        .on('input', ({ value }) => RunControlMessage.TypedReason({ value }))
-                        // Enter rejects with the words typed; an empty field leaves Enter alone.
-                        .on('keydown', event =>
-                          event.key === 'Enter' && !(event.meta || event.ctrl) && facts.rejectReason.trim() !== ''
-                            ? RunControlMessage.ClickedReject()
-                            : undefined,
-                        ),
-                  ]),
-          )]),
+            ]),
         ...error,
       )
   },
