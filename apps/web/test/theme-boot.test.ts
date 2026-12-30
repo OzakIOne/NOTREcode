@@ -89,6 +89,7 @@ const boot = Effect.fn('theme boot keyboard on a touch screen')(function* (optio
       delete root.dataset.keyboardDown
       root.style.removeProperty('--app-height')
       root.style.removeProperty('--app-top')
+      root.style.removeProperty('--keyboard-inset')
     }),
     () =>
       Effect.sync(() => {
@@ -98,6 +99,7 @@ const boot = Effect.fn('theme boot keyboard on a touch screen')(function* (optio
         delete root.dataset.keyboardDown
         root.style.removeProperty('--app-height')
         root.style.removeProperty('--app-top')
+        root.style.removeProperty('--keyboard-inset')
       }),
   )
   runs += 1
@@ -111,6 +113,31 @@ const keys = () => ({
   down: root.hasAttribute('data-keyboard-down'),
   appHeight: root.style.getPropertyValue('--app-height'),
   appTop: root.style.getPropertyValue('--app-top'),
+})
+
+/**
+ * Red-first: on an iPhone the folder picker and Add a machine are bottom sheets pinned to the layout viewport, which
+ * Safari leaves under its keyboard, so their search and fields were hidden while typing.
+ */
+describe('an iPhone page says how much of the screen the keyboard covers', () => {
+  it.effect('publishes the covered height while the keyboard is up, follows a pan, and clears it after', () =>
+    Effect.gen(function* () {
+      vi.stubGlobal('innerHeight', 844)
+      const view = yield* boot({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)', maxTouchPoints: 5 })
+      const inset = () => root.style.getPropertyValue('--keyboard-inset')
+      assert.strictEqual(inset(), '')
+      view.height = 500
+      view.dispatchEvent(new Event('resize'))
+      assert.strictEqual(inset(), '344px')
+      view.offsetTop = 40
+      view.dispatchEvent(new Event('scroll'))
+      assert.strictEqual(inset(), '304px', 'a pan moves the visible bottom closer to the layout bottom')
+      view.offsetTop = 0
+      view.height = 844
+      view.dispatchEvent(new Event('resize'))
+      assert.strictEqual(inset(), '')
+    }).pipe(Effect.scoped),
+  )
 })
 
 describe('a touch screen knows whether the keyboard is up', () => {

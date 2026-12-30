@@ -22,17 +22,20 @@ export const anchoredPanel = {
     backgroundColor: 'bg-raised',
     color: 'fg',
     boxShadow: 'popover',
+    // iPhone Safari keeps the layout viewport under its keyboard: the sheet sits on the keyboard (`theme-boot.js`).
     phone: {
       position: 'fixed',
       right: 0,
       left: 0,
-      bottom: 0,
       width: 'auto',
-      maxHeight: '85dvh',
       borderBottomWidth: 0,
       borderBottomLeftRadius: 0,
       borderBottomRightRadius: 0,
-      $raw: { paddingBottom: 'env(safe-area-inset-bottom)' },
+      $raw: {
+        bottom: 'var(--keyboard-inset, 0px)',
+        maxHeight: 'min(85dvh, calc(var(--app-height, 100dvh) - 24px))',
+        paddingBottom: 'env(safe-area-inset-bottom)',
+      },
     },
   }),
   /** The bar on top of a phone's sheet, for a panel tall enough to be pushed away; a wide page draws none. */

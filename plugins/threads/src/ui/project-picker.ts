@@ -298,14 +298,14 @@ const styles = {
     color: 'fg',
     boxShadow: 'popover',
     outline: 'none',
-    // A phone's picker is a bottom sheet (DSH): the whole width, over the home bar.
+    // A phone's picker is a bottom sheet (DSH): the whole width, over the home bar. iPhone Safari keeps the layout
+    // viewport under its keyboard, so the sheet sits on the keyboard and its search stays in sight (`theme-boot.js`).
     phone: {
       position: 'fixed',
       right: 0,
       left: 0,
-      bottom: 0,
       width: 'auto',
-      maxHeight: '80dvh',
+      $raw: { bottom: 'var(--keyboard-inset, 0px)', maxHeight: 'min(80dvh, calc(var(--app-height, 100dvh) - 24px))' },
       borderBottomWidth: 0,
       borderBottomLeftRadius: 0,
       borderBottomRightRadius: 0,

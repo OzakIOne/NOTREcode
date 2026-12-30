@@ -56,7 +56,9 @@
 // at this width, and `data-keyboard-down` while the keyboard is known to be away. iOS focuses a field the page picked
 // (New's composer) with no keyboard, and the phone bar must stay on screen then (`phone-nav.ts`). iPhone Safari leaves
 // the layout viewport at full height and scrolls the page to show the caret, so there the shell is sized to what the
-// person can see (`--app-height`, `--app-top`) and the page scroll is undone; Android resizes the page itself. A pinch
+// person can see (`--app-height`, `--app-top`) and the page scroll is undone; Android resizes the page itself. A bottom
+// sheet pinned to the layout viewport's bottom stays under the keyboard there, so `--keyboard-inset` is how much of the
+// layout viewport the keyboard covers: the sheets sit on it and their search or field stays in sight. A pinch
 // zoom shrinks the visible part too without being a keyboard, so heights and width compare at scale 1.
 ;(() => {
   try {
@@ -89,6 +91,7 @@
         if (iphone) {
           root.style.removeProperty('--app-height')
           root.style.removeProperty('--app-top')
+          root.style.removeProperty('--keyboard-inset')
         }
         return
       }
@@ -101,6 +104,8 @@
           root.style.setProperty('--app-height', `${Math.round(view.height)}px`)
           // The page cannot scroll, but iOS still pans the visible area inside it: the shell follows that pan.
           root.style.setProperty('--app-top', `${Math.round(view.offsetTop)}px`)
+          const layoutHeight = root.clientHeight > 0 ? root.clientHeight : innerHeight
+          root.style.setProperty('--keyboard-inset', `${Math.max(0, Math.round(layoutHeight - view.height - view.offsetTop))}px`)
           if (scrollY !== 0) scrollTo(0, 0)
         }
       } else {
@@ -109,6 +114,7 @@
         if (iphone) {
           root.style.removeProperty('--app-height')
           root.style.removeProperty('--app-top')
+          root.style.removeProperty('--keyboard-inset')
         }
       }
     }

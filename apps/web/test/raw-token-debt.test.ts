@@ -367,6 +367,29 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   // While the iPhone keyboard is up the shell is as tall as the visible viewport (`theme-boot.js` sets the variable).
   { file: 'src/web/shell/chrome.ts', recipe: 'shellStyles.app.phone', property: 'height', value: 'var(--app-height, 100dvh)', count: 1 },
   { file: 'src/web/shell/chrome.ts', recipe: 'shellStyles.app.phone', property: 'top', value: 'var(--app-top, 0px)', count: 1 },
+  // iPhone Safari leaves its keyboard over the layout viewport: the phone bottom sheets sit on it (`theme-boot.js`).
+  {
+    file: '../../packages/web-plugin/src/anchored-panel.ts',
+    recipe: 'anchoredPanel.popup.phone',
+    property: 'bottom',
+    value: 'var(--keyboard-inset, 0px)',
+    count: 1,
+  },
+  {
+    file: '../../packages/web-plugin/src/anchored-panel.ts',
+    recipe: 'anchoredPanel.popup.phone',
+    property: 'maxHeight',
+    value: 'min(85dvh, calc(var(--app-height, 100dvh) - 24px))',
+    count: 1,
+  },
+  { file: '../../plugins/threads/src/ui/project-picker.ts', recipe: 'styles.popup.phone', property: 'bottom', value: 'var(--keyboard-inset, 0px)', count: 1 },
+  {
+    file: '../../plugins/threads/src/ui/project-picker.ts',
+    recipe: 'styles.popup.phone',
+    property: 'maxHeight',
+    value: 'min(80dvh, calc(var(--app-height, 100dvh) - 24px))',
+    count: 1,
+  },
   // The solid strip over the status bar's band is exactly as tall as the band iOS reports.
   { file: 'src/web/shell/chrome.ts', recipe: 'shellStyles.app.phone.&::before', property: 'height', value: 'env(safe-area-inset-top)', count: 1 },
   // The open Status box: every row draws a hairline over itself, so the first one's is lifted under the box's own edge.
