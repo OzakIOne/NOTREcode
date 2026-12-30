@@ -482,13 +482,13 @@ export type PanelAction = typeof PanelAction.Type
 
 /**
  * The context menus a plugin adds entries to, each with the facts its input templates may name: a tab's (also the
- * thread's ⋯ in its header; `{threadId}` is empty on a tab that is not a thread), a thread list row's, a message's ⋯
+ * thread's ⋯ in its header; `{threadId}` is empty outside a thread, `{phoneThreadId}` also on a wide page), a thread list row's, a message's ⋯
  * (`{text}` its first 500 characters, `{title}` its first line cut to 120), a changed or produced file's row, a
  * revision of a repository's history (`{revision}` its commit, `{root}` the repository, `{trunk}` the trunk's commit when
  * the history names one) and a pull request row (`{number}`, `{threadId}` the thread it belongs to).
  */
 export const menuFacts = {
-  tab: ['panel', 'threadId'],
+  tab: ['panel', 'threadId', 'phoneThreadId'],
   'thread.row': ['threadId'],
   message: ['threadId', 'messageId', 'text', 'title'],
   file: ['path', 'threadId'],
@@ -545,6 +545,9 @@ const pathOpenerFacts: ReadonlyArray<string> = ['path', 'line', 'threadId', 'rev
  * `address` names the page this server also shows the file on (`{ file: '{path}', thread: '{threadId}' }`: the parameters
  * of `/?…`, a plugin's `PageRoute`), so the path is a real link: a middle click opens it in a tab and the browser copies
  * it. With `newTab`, a plain press opens that page in a new tab too, with Copy link beside it, instead of the command.
+ *
+ * An opener with `change` shows what the thread changed in the file (its diff), and is asked only by a surface that
+ * lists changes; every other link ignores it.
  */
 const PathOpener = Schema.TaggedStruct('PathOpener', {
   plugin: Schema.NonEmptyString,
@@ -558,6 +561,7 @@ const PathOpener = Schema.TaggedStruct('PathOpener', {
   unversioned: Schema.optionalKey(Schema.Boolean),
   address: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   newTab: Schema.optionalKey(Schema.Boolean),
+  change: Schema.optionalKey(Schema.Boolean),
 }).check(
   Schema.makeFilter(opener => {
     if (opener.newTab === true && opener.address === undefined) return 'a path opener with `newTab` names the page it opens in `address`'

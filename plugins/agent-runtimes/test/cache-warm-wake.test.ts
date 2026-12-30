@@ -115,6 +115,11 @@ describe('the facts a wake turn journals', () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   )
 
+  it('carry the launch’s code-mode list on, so a wake pings with the one listed tool', () => {
+    const coded = Option.getOrThrow(readCacheWarm({ ...written, codeMode: true }))
+    assert.strictEqual(wakeFactsOf(coded, measured('wake-1', 9_000)).codeMode, true)
+  })
+
   it('keep the first launch through a chain of wakes', () => {
     const first = wakeFactsOf(launch, measured('wake-1', 9_000))
     const second = wakeFactsOf(first, measured('wake-2', 12_000))

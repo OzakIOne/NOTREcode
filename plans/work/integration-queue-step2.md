@@ -40,7 +40,7 @@ Each item: today → repo has → missing. Paths are relative to the repo unless
 1. **Gates as activities** (preflight, selected checks, tree guards, result cache). Today: `land-git.sh` does stage →
    derived preflight → selected checks → tree guards on the lander; `LAND_SOURCE_ONLY=1` lets `precheck-line.ts:114-142`
    source it. Repo has `checks.select`/`checks.run`/`checks.done` on the stack (`plugins/project-checks/src/contracts.ts:345-436`),
-   tree guards (`plugins/project-checks/src/tree-guards.ts`), gate cache consult (`src/cache-consult.ts:251`, design 4 in
+   tree guards (`plugins/project-checks/src/tree-guards.ts`), gate cache consult (removed 28 December 2026, owner's choice, ask f5t7tjn4; the signed cache in `tooling/cache` stays, design 4 in
    `README.md:100-108`), all already wired as activities in `src/plugin.ts:505,:1097`. Missing: the same gate driven over
    an ssh lander, and the lander-side selection budget (`LAND_TEST_BUDGET`, `--budget 900 --max-file 90`,
    `plans/09-decisions.md:185`) as a config knob of the consumer.

@@ -40,4 +40,4 @@ Off by default (`notre plugins enable references`): it migrates a table and adds
 
 ## Provenance
 
-`src/library.ts` ports `kindOf`, `promptText`, `prepare` and `gitClone` from `src/references.ts`; `src/contracts.ts` ports `src/reference-schema.ts` and the five methods of `src/api.ts`. MIT, `@dshfiles/references` 0.1.0, astahmer/dshfiles. The same package still imports through [dsh-compat](../dsh-compat/README.md) (as `dsh-references.*`, once compat stands in for `storageDomain` and `subprocess`).
+`src/library.ts` ports `kindOf`, `promptText`, `prepare` and `gitClone` from `src/references.ts`; `src/contracts.ts` ports `src/reference-schema.ts` and the five methods of `src/api.ts`. MIT, `@dshfiles/references` 0.1.0, astahmer/dshfiles.

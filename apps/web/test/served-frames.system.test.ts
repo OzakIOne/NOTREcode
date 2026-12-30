@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Browser, type Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { platform, servedBundle, servedPairedTools, setupLeft, type Viewport } from '@notrecode/web-testing'
+import { platform, servedBundle, servedPairedTools, setupLeft, unfoldSettingsTo, type Viewport } from '@notrecode/web-testing'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /**
@@ -192,7 +192,9 @@ describe('web: plugin frames on the served UI', () => {
 
             // Settings › Members: a shared island, not a frame, so it draws its empty state with the app's own buttons.
             yield* openSettings(page, viewport)
-            yield* Effect.promise(() => page.locator('#settings-sections-island').getByRole('tab', { name: 'Members', exact: true }).click())
+            const members = page.locator('#settings-sections-island').getByRole('tab', { name: 'Members', exact: true })
+            yield* Effect.promise(() => unfoldSettingsTo(page, members))
+            yield* Effect.promise(() => members.click())
             yield* Effect.promise(() => page.locator('#members-panel', { hasText: 'No organization yet' }).waitFor({ timeout: 20_000 }))
             yield* shoot(page, `served-frames-${viewport.name}-members.png`)
             yield* Effect.promise(() => page.close())

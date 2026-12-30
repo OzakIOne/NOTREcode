@@ -95,6 +95,9 @@ const landedReadBound = 4_000
 /** The remote trunks a git repository's current view starts from: every remote's `main`, `master` and `trunk`. */
 const remoteTrunkGlobs = [...trunkNames].map(name => `refs/remotes/*/${name}`)
 
+// A repository can have an email address set as the name itself. Keep it out of the log response.
+const authorName = (name: string) => (name.includes('@') ? '' : name.trim())
+
 /** One revision per line as JSON, every string escaped by jj itself (`json(…)`), so no description can break a field. */
 const jjRevisionTemplate = [
   '"{\\"changeId\\":" ++ json(change_id)',
@@ -500,7 +503,7 @@ export const vcsHistoryContributions = ({
           commitId: raw.commitId,
           description: raw.description,
           empty: raw.empty,
-          author: raw.author,
+          author: authorName(raw.author),
           timestamp: raw.timestamp * 1000,
           parents: raw.parents,
           bookmarks: [...raw.localBookmarks.map((name): VcsRef => ({ name, remote: null })), ...raw.remoteBookmarks.map(remoteRef)],
@@ -689,7 +692,7 @@ export const vcsHistoryContributions = ({
         commitId: record.commitId,
         description: record.subject,
         empty: parentTree === record.tree,
-        author: record.author,
+        author: authorName(record.author),
         timestamp: Number(record.time) * 1000,
         parents: record.parents,
         bookmarks: decoration.bookmarks,
@@ -740,7 +743,7 @@ export const vcsHistoryContributions = ({
       commitId: workingCopyId,
       description: uncommittedTitle,
       empty: false,
-      author: author.exitCode === 0 ? author.stdout.trim() : '',
+      author: author.exitCode === 0 ? authorName(author.stdout) : '',
       timestamp: now,
       parents: head === null ? [] : [head],
       bookmarks: [],

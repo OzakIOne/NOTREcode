@@ -64,6 +64,7 @@ import {
 import * as Digest from 'effect/crypto/Digest'
 import { HttpClient } from 'effect/http'
 import { type BuiltinPlugin, distributionBuiltins, enabledBuiltinIds, resolveBuiltins, type RuntimeServices } from './builtins.ts'
+import { LeftoverBuiltins } from './builtin-leftovers.ts'
 import { distributedBuiltinIds } from './distribution-entries.ts'
 import { resolveSharing, type SharingHold, sharingFromConfig, sharingHolds } from './sharing.ts'
 import { lastEntryPerId } from './surfaces.ts'
@@ -157,8 +158,6 @@ export interface ProfileOptions {
    * operation's plan needs. Omitted: every enabled built-in.
    */
   readonly onlyBuiltins?: ReadonlyArray<string>
-  /** A local query can inspect the installation even with an unrecognized plugin switch. */
-  readonly readOnly?: boolean
   /** A capability-scoped one-shot query leaves stranded runs for a complete generation. Defaults to true. */
   readonly recoverRuns?: boolean
   /** How long each core read may take while a built-in switched on live is on probation. Default fifteen seconds. */
@@ -450,7 +449,18 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       const narrowing = load === 'off' && only !== undefined ? { only } : {}
       const builtins = yield* BootTrace.phase(
         'plugin resolution',
-        resolveBuiltins({ builtins: catalog, config, profile, ...narrowing, readOnly: options.readOnly === true }),
+        resolveBuiltins({
+          builtins: catalog,
+          config,
+          sources: LeftoverBuiltins.builtinSources({
+            installation,
+            project: layers.project,
+            profiles: layers.profile?.builtinDocuments ?? [],
+            active: layers.profile?.active.name ?? null,
+          }),
+          profile,
+          ...narrowing,
+        }),
       )
       // What the enabled entries serve to clients beyond `server.expose` (`BuiltinPlugin.exposes`: fleet's worker calls).
       const exposedBy = (ids: ReadonlyArray<string>) => {
@@ -918,7 +928,18 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
               ...LiveConfigRules.changedRuntimeKeys(previous.file, read.fresh.config),
               ...LiveConfigRules.changedBuiltins(previous.file, read.fresh.config).map(id => `plugins.builtin.${id}`),
             ]
-            const resolved = yield* resolveBuiltins({ builtins: catalog, config: next, profile, ...narrowing }).pipe(Effect.mapError(applyFailed))
+            const resolved = yield* resolveBuiltins({
+              builtins: catalog,
+              config: next,
+              sources: LeftoverBuiltins.builtinSources({
+                installation: freshInstallation,
+                project: read.fresh.project,
+                profiles: read.fresh.profile?.builtinDocuments ?? [],
+                active: read.fresh.profile?.active.name ?? null,
+              }),
+              profile,
+              ...narrowing,
+            }).pipe(Effect.mapError(applyFailed))
             const servingIds = (yield* Ref.get(activeRef)).builtin
             const served = {
               config: next,

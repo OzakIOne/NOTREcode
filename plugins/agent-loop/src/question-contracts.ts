@@ -1,6 +1,7 @@
 import { AnswerFiles } from '@notrecode/threads/contracts/answer-files'
 import { defineOperation } from '@notrecode/kernel/operation'
 import { Context, Effect, Schema } from 'effect'
+import { Mockup, MockupAnswer, MockupAsk } from './mockup-contracts.ts'
 import { Refusal } from './refusal.ts'
 
 /**
@@ -143,6 +144,59 @@ export class PictureSizes {
   }
 }
 
+/**
+ * What a question can be linked to, by a stable id the caller passes: never a URL that rots and never read from a
+ * commit's trailers. `commit`/`change` name a revision, `revset` a jj revset, `pr` a change request, `plan` a work file
+ * with an optional `#<row id>`, `phase` a phase, `check` a checklist item and `ask` a WH30 ask. A link is a claim, not a
+ * proof: only the workstream ledger proves a commit on trunk.
+ */
+const WorkLinkKind = Schema.Literals(['change', 'commit', 'revset', 'pr', 'plan', 'phase', 'check', 'ask'])
+
+const linkValuePatterns = {
+  change: /^[0-9a-zA-Z]{4,64}$/u,
+  commit: /^[0-9a-zA-Z]{4,64}$/u,
+  revset: /^\S(?:.{0,198}\S)?$/u,
+  pr: /^\d{1,9}$/u,
+  plan: /^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.md(?:#[A-Za-z0-9._-]+)?$/u,
+  phase: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
+  check: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
+  ask: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
+} satisfies Record<typeof WorkLinkKind.Type, RegExp>
+
+export const WorkLink = Schema.Struct({
+  kind: WorkLinkKind,
+  /** The id itself: a commit prefix, a revset, a change-request number, a `plans/…md#row` path, a phase, item or ask id. */
+  value: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)),
+  /** How the id reads in the list ("plan row WH30", "Files highlight"): optional, never the only pointer. */
+  label: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(200))),
+  /** Who added it (a participant id) and when: absent on a link the workstream ledger derives from a work item. */
+  by: Schema.optionalKey(Schema.String),
+  at: Schema.optionalKey(Schema.Int),
+}).check(Schema.makeFilter(link => linkValueProblem(link.kind, link.value)))
+export type WorkLink = typeof WorkLink.Type
+
+const linkValueHints = {
+  change: 'a change link is at least 4 letters or digits of the id',
+  commit: 'a commit link is at least 4 letters or digits of the id',
+  revset: 'a revset link is one jj revset with no surrounding space',
+  pr: 'a pr link is the change-request number',
+  plan: 'a plan link is a plans/<file>.md path, with an optional #<row id> (plans/work/work-hierarchy.md#WH30)',
+  phase: 'a phase link is an id of letters, digits, dots, dashes or underscores',
+  check: 'a check link is a checklist id of letters, digits, dots, dashes or underscores',
+  ask: 'an ask link is an ask id of letters, digits, dots, dashes or underscores',
+} satisfies Record<WorkLink['kind'], string>
+
+/** Why a link value does not fit its kind, in the words the caller reads; undefined when it does. */
+export const linkValueProblem = (kind: WorkLink['kind'], value: string): string | undefined =>
+  linkValuePatterns[kind].test(value.trim()) ? undefined : linkValueHints[kind]
+
+/** A link given with the question itself: who added it and when come from the ask. */
+const AskLink = Schema.Struct({
+  kind: WorkLinkKind,
+  value: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)),
+  label: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(200))),
+}).check(Schema.makeFilter(link => linkValueProblem(link.kind, link.value)))
+
 /** One question of a `questions.ask` call: its prompt, optional header, choices and answer mode. */
 const AskQuestion = Schema.Struct({
   question: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(4_000)),
@@ -154,7 +208,17 @@ const AskQuestion = Schema.Struct({
   preview: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxPreviewChars))),
   /** Makes it a visual review: its answers are fixed (`VisualReviews.answers`), only a person gives one, and no timeout does. */
   review: Schema.optionalKey(VisualReview),
+  /** Makes it a mockup set: design decisions with drawn options, answered one by one by a person and sent together. */
+  mockup: Schema.optionalKey(MockupAsk),
+  /** The work it holds, linked as it is asked (the same links `questions.link` adds): an answer frees those items on the board. */
+  links: Schema.optionalKey(Schema.Array(AskLink).check(Schema.isMaxLength(20))),
 }).check(
+  Schema.makeFilter(question =>
+    question.mockup !== undefined &&
+    [question.review, question.options, question.multiSelect, question.allowCustom, question.preview].some(each => each !== undefined)
+      ? 'a mockup set has its own options and pages: leave review, options, multiSelect, allowCustom and preview out'
+      : undefined,
+  ),
   Schema.makeFilter(question =>
     question.review !== undefined && (question.options !== undefined || question.multiSelect !== undefined || question.allowCustom !== undefined)
       ? 'a visual review has its own answers (Good, Change this, Later): leave options, multiSelect and allowCustom out'
@@ -204,52 +268,6 @@ const AnswerProposal = Schema.Struct({
   at: Schema.Int,
 })
 type AnswerProposal = typeof AnswerProposal.Type
-
-/**
- * What a question can be linked to, by a stable id the caller passes: never a URL that rots and never read from a
- * commit's trailers. `commit`/`change` name a revision, `revset` a jj revset, `pr` a change request, `plan` a work file
- * with an optional `#<row id>`, `phase` a phase, `check` a checklist item and `ask` a WH30 ask. A link is a claim, not a
- * proof: only the workstream ledger proves a commit on trunk.
- */
-const WorkLinkKind = Schema.Literals(['change', 'commit', 'revset', 'pr', 'plan', 'phase', 'check', 'ask'])
-
-const linkValuePatterns = {
-  change: /^[0-9a-zA-Z]{4,64}$/u,
-  commit: /^[0-9a-zA-Z]{4,64}$/u,
-  revset: /^\S(?:.{0,198}\S)?$/u,
-  pr: /^\d{1,9}$/u,
-  plan: /^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.md(?:#[A-Za-z0-9._-]+)?$/u,
-  phase: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
-  check: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
-  ask: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
-} satisfies Record<typeof WorkLinkKind.Type, RegExp>
-
-export const WorkLink = Schema.Struct({
-  kind: WorkLinkKind,
-  /** The id itself: a commit prefix, a revset, a change-request number, a `plans/…md#row` path, a phase, item or ask id. */
-  value: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)),
-  /** How the id reads in the list ("plan row WH30", "Files highlight"): optional, never the only pointer. */
-  label: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(200))),
-  /** Who added it (a participant id) and when: absent on a link the workstream ledger derives from a work item. */
-  by: Schema.optionalKey(Schema.String),
-  at: Schema.optionalKey(Schema.Int),
-}).check(Schema.makeFilter(link => linkValueProblem(link.kind, link.value)))
-export type WorkLink = typeof WorkLink.Type
-
-const linkValueHints = {
-  change: 'a change link is at least 4 letters or digits of the id',
-  commit: 'a commit link is at least 4 letters or digits of the id',
-  revset: 'a revset link is one jj revset with no surrounding space',
-  pr: 'a pr link is the change-request number',
-  plan: 'a plan link is a plans/<file>.md path, with an optional #<row id> (plans/work/work-hierarchy.md#WH30)',
-  phase: 'a phase link is an id of letters, digits, dots, dashes or underscores',
-  check: 'a check link is a checklist id of letters, digits, dots, dashes or underscores',
-  ask: 'an ask link is an ask id of letters, digits, dots, dashes or underscores',
-} satisfies Record<WorkLink['kind'], string>
-
-/** Why a link value does not fit its kind, in the words the caller reads; undefined when it does. */
-export const linkValueProblem = (kind: WorkLink['kind'], value: string): string | undefined =>
-  linkValuePatterns[kind].test(value.trim()) ? undefined : linkValueHints[kind]
 
 export const Question = Schema.Struct({
   id: Schema.String,
@@ -325,6 +343,8 @@ export const Question = Schema.Struct({
       released: Schema.optionalKey(Schema.Boolean),
     }),
   ),
+  /** A mockup set: its page, and its decisions with the person's answers so far. */
+  mockup: Schema.optionalKey(Mockup),
   /** Asked by a CLI turn that parks its run on it: the run's approval card answers it, so the timeline card only says it waits. */
   onRunCard: Schema.optionalKey(Schema.Boolean),
   createdAt: Schema.Int,
@@ -394,7 +414,7 @@ export const questionsAsk = defineOperation({
   // The stored question is found again by the asking run, thread and text (`callKey` in questions.ts).
   reattaches: true,
   description:
-    'Ask the user one or several questions in one form. Unless you pass `timeoutSeconds`, reviews and `wait: false` questions have no deadline and waiting calls use the configured timeout (30 minutes by default). Each question is brief and self-contained, with `options` to pick from (`recommended: true` marks the one you recommend: the form shows it, and it is applied as the answer when the question times out), `multiSelect` for several, and `allowCustom` (default true) for a typed answer; `header` is an optional short label (e.g. `Database`). The question text and each option `description` are Markdown; a ```html preview fence in them, like `preview`, is self-contained HTML (a mockup, a chart, a table) shown in a sandboxed frame with no network, and an option can carry its own `preview` shown under its choice. Ask several in one call when they belong together: they render as one form the user submits once, and the call returns every answer; questions still waiting in the same thread join that form in the order they were asked. Asked from a subagent thread, the question goes to the agent that delegated it first, which answers from its own context or passes it one level up; only the top agent passes it to the user, in the top thread’s form. With `review` (`changes`, each with a `title`, an `after` picture and a `before` one unless the screen is new, all stored with artifacts.put; asked on its own) it is a visual review: one page shows each change before and after, and the user answers Good, Change this or Later, no timeout answers it, and nothing deletes its files while it is open; the call returns at once, with the size of each picture in `pictures`. A picture is never drawn larger than it is, so store a screen at its full size. The user can also refuse the whole review with their words. Use it only for information or a decision inspection cannot settle; keep working on what the answer does not block. An empty answer means the user skipped that question: continue without it and do not ask it again. Runs only when the work needs the user’s decision.',
+    'Ask the user one or several questions in one form. Unless you pass `timeoutSeconds`, reviews and `wait: false` questions have no deadline and waiting calls use the configured timeout (30 minutes by default). Each question is brief and self-contained, with `options` to pick from (`recommended: true` marks the one you recommend: the form shows it, and it is applied as the answer when the question times out), `multiSelect` for several, and `allowCustom` (default true) for a typed answer; `header` is an optional short label (e.g. `Database`). The question text and each option `description` are Markdown; a ```html preview fence in them, like `preview`, is self-contained HTML (a mockup, a chart, a table) shown in a sandboxed frame with no network, and an option can carry its own `preview` shown under its choice. Ask several in one call when they belong together: they render as one form the user submits once, and the call returns every answer; questions still waiting in the same thread join that form in the order they were asked. Asked from a subagent thread, the question goes to the agent that delegated it first, which answers from its own context or passes it one level up; only the top agent passes it to the user, in the top thread’s form. With `review` (`changes`, each with a `title`, an `after` picture and a `before` one unless the screen is new, all stored with artifacts.put; asked on its own) it is a visual review: one page shows each change before and after, and the user answers Good, Change this or Later, no timeout answers it, and nothing deletes its files while it is open; the call returns at once, with the size of each picture in `pictures`. A picture is never drawn larger than it is, so store a screen at its full size. The user can also refuse the whole review with their words. With `mockup` (asked on its own, never timed out, returns at once) it is a mockup set: use it when a design has one or more decisions to compare on a drawn page. Each of its `decisions` has 2 to 6 `options` and may have a `recommended` one with its reason; one shared `page` draws every decision and follows the picks. The user chooses or asks for a change per decision, comments on spots of the page, and sends everything together; load the `mockup` skill before the first one. Use it only for information or a decision inspection cannot settle; keep working on what the answer does not block. An empty answer means the user skipped that question: continue without it and do not ask it again. Runs only when the work needs the user’s decision.',
   input: Schema.Struct({
     questions: Schema.Array(AskQuestion).check(Schema.isMinLength(1), Schema.isMaxLength(maxQuestions)),
     threadId: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256))),
@@ -621,7 +641,12 @@ export const questionsWatch = defineOperation({
   exposure: ['ui'],
   description:
     'The questions still open when it starts, then every write to a question as it happens (asked, answered, passed up, expired): one thread’s questions with `threadId` (refused without read access to it), or every question waiting on the caller without it, so an open question form or the Questions panel reads again. Read-only.',
-  input: Schema.Struct({ threadId: Schema.optionalKey(Schema.NonEmptyString) }),
+  input: Schema.Struct({
+    threadId: Schema.optionalKey(Schema.NonEmptyString),
+    asks: Schema.optionalKey(
+      Schema.Boolean.annotate({ description: 'Also refresh the board when visible questions you asked change. A refresh has empty identifiers.' }),
+    ),
+  }),
   output: QuestionChange,
   error: Schema.Union([QuestionRefused, QuestionStorageFailure]),
   // Writes are announced inside one generation: a watch kept on the replaced one would hear none of them again.
@@ -698,6 +723,8 @@ export const QuestionRow = Schema.Struct({
   about: Schema.optionalKey(Schema.String),
   /** A visual review's changes and their answers so far, the comment it was sent with, and whether it was refused as a whole. */
   review: Schema.optionalKey(Schema.Struct({ changes: Schema.Array(ReviewChange), comment: ReviewComment, refused: ReviewRefused })),
+  /** A mockup set: how many decisions it has and how they stand. Its pages stay in `questions.get`. */
+  mockup: Schema.optionalKey(Schema.Struct({ decisions: Schema.Int, progress: Schema.String })),
   /** One line for the card and the list row: the answer, or where it stands. */
   detail: Schema.String,
   /** The card's second line: the answer a settled row was given, or the state of the reader's own ask; '' for none. */
@@ -766,6 +793,18 @@ export const QuestionBoardCounts = Schema.Struct({
 })
 export type QuestionBoardCounts = typeof QuestionBoardCounts.Type
 
+/** One tab of the Questions list. */
+const QuestionBoardGroup = Schema.Literals(['open', 'answered', 'history'])
+
+/** The tabs' counts over every row a read's filters match, `needs` being the rows that wait on the person. */
+export const QuestionBoardGroups = Schema.Struct({
+  open: Schema.Int,
+  answered: Schema.Int,
+  history: Schema.Int,
+  needs: Schema.Int,
+})
+export type QuestionBoardGroups = typeof QuestionBoardGroups.Type
+
 /**
  * The one list every surface reads: every row, open first, the thread card's short list, and the counts the card and the
  * panel group by. `questions.board` answers with its own questions and the workstream plugin appends its ask rows, so a
@@ -787,10 +826,16 @@ export const QuestionBoard = Schema.Struct({
    * the answered check its `settled` declares, instead of "1 answered of 1" (council round 5, codex-ask13).
    */
   settled: Schema.Literals(['answered', '']),
+  /** Every row of the reads' filters (thread, direction, search), never cut to a page: the tabs' numbers. */
+  groups: QuestionBoardGroups,
+  /** The cursor of the next page of this read, or null when it holds the last rows. */
+  next: Schema.NullOr(Schema.String),
+  /** The row asked for by `row`, whatever its group or page; null when it is not on the list the reader may read. */
+  opened: Schema.NullOr(QuestionRow),
+  /** The newest answers by someone else (at most 100), for "1 answered since" on the open tab's first page. */
+  othersAnswered: Schema.Array(Schema.Struct({ threadId: Schema.NullOr(Schema.String), at: Schema.Int })),
 })
 export type QuestionBoard = typeof QuestionBoard.Type
-
-const BoardStatus = Schema.Literals(['all', 'open', 'answered', 'skipped', 'withdrawn', 'expired', 'decided', 'built', 'landed', 'closed', 'declined'])
 
 export const questionsBoard = defineOperation({
   id: 'questions.board',
@@ -799,12 +844,24 @@ export const questionsBoard = defineOperation({
     'Every question and work item of one thread in one list, or the caller’s own across threads: each with its direction (“Asked you” / “You asked”), status, answer, proposed reply, links to the work that resolved it, where it was asked and whether it waits on the person. The workstream plugin appends the work items the person asked for when it is loaded; without it the list is the questions alone. Read-only.',
   input: Schema.Struct({
     threadId: Schema.optionalKey(Schema.String.annotate({ description: 'One thread’s list; without it, the caller’s questions across threads.' })),
-    status: Schema.optionalKey(
-      BoardStatus.annotate({ description: 'One status, or `all` (default): the panel filters in its own URL, the card reads the short list.' }),
+    project: Schema.optionalKey(
+      Schema.String.annotate({
+        description: 'Only the rows of threads in this project, by its folder (as `threads.list` names it); with `threadId`, it changes nothing.',
+      }),
+    ),
+    group: Schema.optionalKey(
+      QuestionBoardGroup.annotate({
+        description: 'One tab, a page at a time: `open` (what waits on the person first), `answered` or `history`. Without it, the thread card’s short list.',
+      }),
     ),
     direction: Schema.optionalKey(
-      Schema.Literals(['all', 'asked-me', 'me-asked']).annotate({ description: '`asked-me` reads what the agent asked you; `me-asked` what you asked for.' }),
+      Schema.Literals(['all', 'asked-me', 'me-asked', 'reviews']).annotate({
+        description: '`asked-me` reads what the agent asked you; `me-asked` what you asked for; `reviews` the visual reviews.',
+      }),
     ),
+    search: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500)).annotate({ description: 'Words that must all match.' })),
+    after: Schema.optionalKey(Schema.String.annotate({ description: 'The `next` of the page before.' })),
+    row: Schema.optionalKey(Schema.String.annotate({ description: 'One row id (`q:…`, `a:…`), answered in `opened`.' })),
     limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
   }),
   output: QuestionBoard,
@@ -875,6 +932,45 @@ export const questionsReplacePicture = defineOperation({
   invalidates: ['questions.*'],
 })
 
+const mockupId = Schema.NonEmptyString.annotate({ description: 'The mockup set: its question id, or any unique prefix of at least 8 characters.' })
+
+export const questionsMarkMockup = defineOperation({
+  id: 'questions.markMockup',
+  kind: 'mutation',
+  exposure: ['ui'],
+  description:
+    'Save a person’s answer about one decision of an open mockup set: the chosen option, or `change` with the closest one, plus their note, their files and their comments on the page. It stays with the set until `questions.sendMockup` sends all of them, and can be changed until then; no option, note, file or comment clears it. `seen` is the time of the saved answer the person was looking at, null for none: when another window saved a different one meanwhile, this one is refused and nothing is overwritten. Only a person answers. Runs only when the user answers.',
+  input: Schema.Struct({
+    id: mockupId,
+    decision: Schema.NonEmptyString.annotate({ description: 'The id of the decision.' }),
+    answer: MockupAnswer,
+    seen: Schema.NullOr(Schema.Int).annotate({ description: 'Time of the saved answer the person was looking at; null when they saw none.' }),
+  }),
+  output: Question,
+  error: QuestionError,
+  invalidates: ['questions.*'],
+})
+
+export const questionsSendMockup = defineOperation({
+  id: 'questions.sendMockup',
+  kind: 'mutation',
+  exposure: ['ui'],
+  description:
+    'Send a mockup set: the agent that asked gets every pick, note, file and comment together. Decisions may still be open; the agent is told which. `seen` is the time of each answer the person was looking at, in the order of the decisions; it is refused when one changed meanwhile. Refused when there is no answer, no `comment` and no file, or when all its files together are more than one message takes. Only a person sends it. Runs only when the user sends it.',
+  input: Schema.Struct({
+    id: mockupId,
+    seen: Schema.Array(Schema.NullOr(Schema.Int)).annotate({
+      description: 'Time of each answer the person was looking at, in the order of the decisions; null where they saw none.',
+    }),
+    comment: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4_000))).annotate({ description: 'A comment on the whole set.' }),
+    /** Uploaded files about the whole set; those about one decision are saved with its answer. */
+    attachments: AnswerFiles,
+  }),
+  output: Question,
+  error: QuestionError,
+  invalidates: ['questions.*', 'inbox.*'],
+})
+
 export const questionsReviewed = defineOperation({
   id: 'questions.reviewed',
   kind: 'query',
@@ -885,6 +981,33 @@ export const questionsReviewed = defineOperation({
   }),
   output: Schema.Struct({ reviewed: Schema.Array(Schema.Struct({ id: Schema.String, at: Schema.Int })) }),
   error: QuestionStorageFailure,
+})
+
+/**
+ * How much waits for the person's answer, as one count (owner 2026-12-29: "shouldnt the stuff to answer be there too?"):
+ * the open questions and visual reviews this thread shows, its own and those its subagents passed up to it, and, apart,
+ * how many wait in other threads and in how many of them. Counted in SQL, never cut to a page: the owner had nine
+ * elsewhere and could not find them. The Status row of `ui/question-waiting.ts` reads it;
+ * `question-waiting.ts` counts it.
+ */
+
+const WaitingCount = Schema.Struct({
+  questions: Schema.Int,
+  reviews: Schema.Int,
+})
+
+export const questionsWaiting = defineOperation({
+  id: 'questions.waiting',
+  kind: 'query',
+  exposure: ['ui'],
+  description:
+    'How many questions and visual reviews wait for your answer: in this thread (its own and those its subagents passed up to it), and apart in every other thread you may read, with their sum (`total`) and how many threads that is. Counts only, never cut to a page. Read-only.',
+  input: Schema.Struct({ threadId: Schema.NonEmptyString.annotate({ description: 'The thread whose own count is `here`.' }) }),
+  output: Schema.Struct({
+    here: WaitingCount,
+    elsewhere: Schema.Struct({ ...WaitingCount.fields, total: Schema.Int, threads: Schema.Int }),
+  }),
+  error: Schema.Union([QuestionRefused, QuestionStorageFailure]),
 })
 
 export const questionOperations = [
@@ -907,6 +1030,9 @@ export const questionOperations = [
   questionsMark,
   questionsSendReview,
   questionsReplacePicture,
+  questionsMarkMockup,
+  questionsSendMockup,
+  questionsWaiting,
 ] as const
 
 /** `plugins.builtin.agent-loop.config.questions`. */

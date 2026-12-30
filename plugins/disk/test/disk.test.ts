@@ -11,6 +11,7 @@ import { type Leftover, leftoversList, leftoversRemove } from '@notrecode/leftov
 import { notifyPublish, notifyResolve } from '@notrecode/runtime-contracts/notifications'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { Deferred, Effect, FileSystem, Path, Schema } from 'effect'
+import { SqlClient } from 'effect/sql'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { diskHeadroom, diskLiveness, diskPreview, diskReclaim, diskScan, diskSizes, diskUsage } from '../src/contracts.ts'
 import { makeDiskPlugin } from '../src/plugin.ts'
@@ -72,6 +73,8 @@ interface Fixtures {
   readonly leftovers?: ReadonlyArray<Leftover>
   /** Set: what `leftovers.remove` gives back to the volume, in bytes, as if deleting the copies freed it. */
   readonly removeFrees?: number
+  /** Set: `processes.list` answers something no reader decodes, so nobody could say which processes run. */
+  readonly processesUnreadable?: boolean
 }
 
 const copyAt = (path: string, held: Partial<Leftover> = {}): Leftover => ({
@@ -140,6 +143,7 @@ const standIns = (fixtures: Fixtures) =>
         strength: 'default',
         run: () => {
           const hold = fixtures.hold
+          if (fixtures.processesUnreadable === true) return Effect.succeed({ unreadable: true })
           if (hold === undefined) return Effect.succeed(fixtures.processes)
           return Deferred.succeed(hold.entered, undefined).pipe(
             Effect.andThen(Effect.never),
@@ -583,6 +587,82 @@ describe('the disk plugin', () => {
           after.ledger.map(row => ({ kind: row.kind, items: row.items, promisedBytes: row.promisedBytes, freedBytes: row.freedBytes })),
           [{ kind: 'workspace-remove', items: 1, promisedBytes: promised ?? -1, freedBytes: 3 * gib }],
         )
+      }).pipe(Effect.provide(SqlitePlatform.node({ filename })))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('liveness is unknown while nobody can list the processes, even for a folder the walk measured', () =>
+    Effect.gen(function* () {
+      const filename = yield* databaseFile
+      const tree = yield* makeTree
+      yield* Effect.gen(function* () {
+        const fixtures: Fixtures = {
+          workspaces: [{ thread: 't1', path: tree.one, project: '/project' }],
+          processes: [],
+          processesUnreadable: true,
+          removed: [],
+          volume: { availableBytes: 40 * gib },
+          notifications: [],
+          resolved: [],
+        }
+        const kernel = yield* makeKernel([
+          standIns(fixtures),
+          makeDiskPlugin({ liveWriteMs: 0, staleAfterMs: 60 * 60_000, scan: true, includeCaches: false, inlineScan: true }),
+        ])
+        yield* firstUsage(kernel)
+        assert.strictEqual((yield* kernel.invoke(diskLiveness, { path: tree.one })).state, 'unknown')
+      }).pipe(Effect.provide(SqlitePlatform.node({ filename })))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('liveness is unknown for a path the walk did not measure', () =>
+    Effect.gen(function* () {
+      const filename = yield* databaseFile
+      const tree = yield* makeTree
+      yield* Effect.gen(function* () {
+        const fixtures: Fixtures = {
+          workspaces: [{ thread: 't1', path: tree.one, project: '/project' }],
+          processes: [],
+          removed: [],
+          volume: { availableBytes: 40 * gib },
+          notifications: [],
+          resolved: [],
+        }
+        const kernel = yield* makeKernel([
+          standIns(fixtures),
+          makeDiskPlugin({ liveWriteMs: 0, staleAfterMs: 60 * 60_000, scan: true, includeCaches: false, inlineScan: true }),
+        ])
+        yield* firstUsage(kernel)
+        assert.strictEqual((yield* kernel.invoke(diskLiveness, { path: '/not/measured' })).state, 'unknown')
+      }).pipe(Effect.provide(SqlitePlatform.node({ filename })))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('liveness is idle for a measured folder nobody wrote in, and unknown once the walk is older than the live window', () =>
+    Effect.gen(function* () {
+      const filename = yield* databaseFile
+      const tree = yield* makeTree
+      const empty = tree.path.join(tree.base, 'empty')
+      yield* tree.fs.makeDirectory(empty)
+      yield* Effect.gen(function* () {
+        const fixtures: Fixtures = {
+          workspaces: [{ thread: 't3', path: empty, project: '/project' }],
+          processes: [],
+          removed: [],
+          volume: { availableBytes: 40 * gib },
+          notifications: [],
+          resolved: [],
+        }
+        const kernel = yield* makeKernel([
+          standIns(fixtures),
+          makeDiskPlugin({ liveWriteMs: 60_000, staleAfterMs: 60 * 60_000, scan: true, includeCaches: false, inlineScan: true }),
+        ])
+        yield* firstUsage(kernel)
+        assert.strictEqual((yield* kernel.invoke(diskLiveness, { path: empty })).state, 'idle')
+        // The walk is now an hour old: writes since it are unseen, so "nobody wrote lately" is not known any more.
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`UPDATE disk_snapshot SET at = 0`
+        assert.strictEqual((yield* kernel.invoke(diskLiveness, { path: empty })).state, 'unknown')
       }).pipe(Effect.provide(SqlitePlatform.node({ filename })))
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )

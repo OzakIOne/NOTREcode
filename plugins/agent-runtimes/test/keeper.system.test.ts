@@ -181,52 +181,124 @@ describe('keeper', () => {
     40_000,
   )
 
-  it.live(
-    'attaching to the record of a keeper that died before the connection stops its orphaned CLI',
-    () =>
-      Effect.gen(function* () {
-        const host = yield* Host
-        const turn = yield* fakeTurn({
-          attachTimeoutMs: 10_000,
-          session: { idleMs: 60_000, backgroundPinMs: 60_000, unansweredMs: 60_000 },
-          script: 'echo up; while :; do sleep 1; done',
-        })
-        const cli = yield* Deferred.make<number>()
-        // The first server reads its turn's line and leaves: the warm keeper and its CLI run on.
-        yield* KeeperClient.attach({
-          record: turn.record,
-          authorize: Effect.void,
-          launch: { input: null, end: false },
-          onAttached: handle => Deferred.succeed(cli, handle.childPid ?? 0).pipe(Effect.asVoid),
-          onLine: () => Effect.void,
-          until: text => Effect.succeed(text.includes('up')),
-        }).pipe(Effect.scoped)
-        const childPid = yield* Deferred.await(cli)
-        assert.isAbove(childPid, 1, 'the keeper started its CLI')
-        yield* Effect.addFinalizer(() => host.signalGroup({ pid: childPid, signal: 'SIGKILL' }).pipe(Effect.ignore))
-        const record = Option.getOrThrow(
-          yield* KeeperClient.find({ home: turn.home, runId: 'run-keeper-test' }).pipe(
-            Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: found => Option.exists(found, each => each.childPid === childPid) }),
-            Effect.timeout('10 seconds'),
-          ),
-        )
-        // The keeper dies with no connection attached: the CLI has no owner left to stop it.
-        yield* host.signal({ pid: record.pid, signal: 'SIGKILL' })
-        yield* exited(record.pid)
-        assert.isTrue(yield* host.isAlive(childPid), 'the CLI ran on after its keeper was killed')
-        // A server that finds only the dead keeper's record stops the CLI it named.
-        yield* KeeperClient.attach({
-          record,
-          authorize: Effect.void,
-          launch: { input: null, end: false },
-          onAttached: () => Effect.void,
-          onLine: () => Effect.void,
-        }).pipe(Effect.scoped, Effect.ignore)
-        yield* exited(childPid)
-      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-    // A keeper starts as a node process from source: seconds on a loaded machine.
-    40_000,
-  )
+  for (const duringProbe of [false, true]) {
+    it.live(
+      duringProbe
+        ? 'a background watcher stops the CLI when its first failed connection still sees the keeper pid'
+        : 'attaching to the record of a keeper that died before the connection stops its orphaned CLI',
+      () =>
+        Effect.gen(function* () {
+          const host = yield* Host
+          const turn = yield* fakeTurn({
+            attachTimeoutMs: 10_000,
+            session: { idleMs: 60_000, backgroundPinMs: 60_000, unansweredMs: 60_000 },
+            script: 'echo up; while :; do sleep 1; done',
+          })
+          const cli = yield* Deferred.make<number>()
+          // The first server reads its turn's line and leaves: the warm keeper and its CLI run on.
+          yield* KeeperClient.attach({
+            record: turn.record,
+            authorize: Effect.void,
+            launch: { input: null, end: false },
+            onAttached: handle => Deferred.succeed(cli, handle.childPid ?? 0).pipe(Effect.asVoid),
+            onLine: () => Effect.void,
+            until: text => Effect.succeed(text.includes('up')),
+          }).pipe(Effect.scoped)
+          const childPid = yield* Deferred.await(cli)
+          assert.isAbove(childPid, 1, 'the keeper started its CLI')
+          yield* Effect.addFinalizer(() => host.signalGroup({ pid: childPid, signal: 'SIGKILL' }).pipe(Effect.ignore))
+          const record = Option.getOrThrow(
+            yield* KeeperClient.find({ home: turn.home, runId: 'run-keeper-test' }).pipe(
+              Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: found => Option.exists(found, each => each.childPid === childPid) }),
+              Effect.timeout('10 seconds'),
+            ),
+          )
+          const killKeeper = Effect.gen(function* () {
+            yield* host.signal({ pid: record.pid, signal: 'SIGKILL' })
+            yield* exited(record.pid)
+            assert.isTrue(yield* host.isAlive(childPid), 'the CLI ran on after its keeper was killed')
+            if (duringProbe) {
+              // A concurrent spool release must leave the evidence needed to check the child's identity.
+              const place = { home: turn.home, runId: record.runId }
+              yield* KeeperClient.finish(place)
+              assert.strictEqual(Option.getOrThrow(yield* KeeperClient.recorded(place)).childPid, childPid)
+            }
+          })
+          if (!duringProbe) yield* killKeeper
+          // Port zero refuses the first connection. Kill the real keeper just after the OS answers the
+          // first probe, preserving that answer as when the OS has yet to reap the keeper.
+          let observed = false
+          yield* KeeperClient.attach({
+            record: duringProbe ? { ...record, port: 0 } : record,
+            ...(duringProbe ? { watch: 'working' as const, control: false } : {}),
+            authorize: Effect.void,
+            launch: { input: null, end: false },
+            onAttached: () => Effect.void,
+            onLine: () => Effect.void,
+          }).pipe(
+            Effect.provideService(Host, {
+              ...host,
+              isAlive: pid =>
+                host.isAlive(pid).pipe(
+                  Effect.tap(alive => {
+                    if (!duringProbe || observed || pid !== record.pid || !alive) return Effect.void
+                    observed = true
+
+                    return killKeeper.pipe(Effect.orDie)
+                  }),
+                ),
+            }),
+            Effect.scoped,
+            Effect.ignore,
+          )
+          assert.strictEqual(observed, duringProbe)
+          yield* exited(childPid)
+          yield* KeeperClient.finish({ home: turn.home, runId: record.runId })
+          const fs = yield* FileSystem.FileSystem
+          assert.isFalse(yield* fs.exists(turn.recordPath))
+        }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+      // A keeper starts as a node process from source: seconds on a loaded machine.
+      40_000,
+    )
+  }
+
+  for (const refusal of ['a reused keeper pid behind a refusing port', 'a live keeper that refuses its token'] as const) {
+    it.live(
+      `a background watcher stops dialing ${refusal} and fails`,
+      () =>
+        Effect.gen(function* () {
+          const host = yield* Host
+          // A live keeper, not attached: its pid, port and token are real.
+          const turn = yield* fakeTurn({ attachTimeoutMs: 30_000 })
+          // A pid no system hands out: stopping it would be a bug, and nothing here may stop a real process.
+          const childPid = 2_147_483_000
+          const record =
+            refusal === 'a reused keeper pid behind a refusing port'
+              ? // This test's own pid stands for one the OS gave to another process after the keeper died.
+                { ...turn.record, pid: host.pid, port: 0, childPid }
+              : { ...turn.record, token: 'not-this-keepers-token', childPid }
+          const ended = yield* KeeperClient.attach({
+            record,
+            watch: 'working',
+            control: false,
+            lostMs: 300,
+            authorize: Effect.void,
+            launch: { input: null, end: false },
+            onAttached: () => Effect.void,
+            onLine: () => Effect.void,
+          }).pipe(
+            Effect.scoped,
+            Effect.exit,
+            // Without a bound the watcher dials 20 times a second for as long as the pid lives: this ends the case red.
+            Effect.timeoutOption('8 seconds'),
+          )
+          assert.isTrue(Option.isSome(ended), 'the attach stopped dialing on its own')
+          assert.strictEqual(Option.getOrThrow(ended)._tag, 'Failure', 'the attach failed')
+        }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+      // A keeper starts as a node process from source: seconds on a loaded machine.
+      40_000,
+    )
+  }
 
   it.live(
     'the record of a dead keeper naming a process that started after it was written stops nothing',

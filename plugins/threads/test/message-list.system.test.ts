@@ -8,7 +8,7 @@ import { closeStatus, openSession, openStatus, platform, seeGone, seeVisible, ty
  * person wrote, newest first, whatever page the panel has loaded, and between two messages what the agents did when that
  * went on for hours. A press on a message the page has not loaded reads the page around it and lands on it; Back returns.
  * It stands beside the rail's marks, which stay (owner, 2026-12-24): `web.threadMarks` picks the marks, the button or both,
- * and left alone it is the marks, on a phone too.
+ * and a phone always has the list.
  *
  * The thread is made up: eighteen messages over three days, one of them followed by a night of agents at work.
  */
@@ -176,8 +176,12 @@ const hidden = (page: Page, selector: string) =>
         .filter(button => {
           const box = button.getBoundingClientRect()
           const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
-          // Words wider than their button are drawn over what is beside it.
-          const spills = button.scrollWidth > button.clientWidth + 1
+          // Words wider than their button are drawn over what is beside it. The words themselves are measured
+          // (a Range over the contents), not scrollWidth: an invisible touch target (`::after`) widens scrollWidth
+          // without any word leaving the button.
+          const words = document.createRange()
+          words.selectNodeContents(button)
+          const spills = button instanceof HTMLElement && button.innerText.trim() !== '' && words.getBoundingClientRect().width > button.clientWidth + 1
           return (
             spills ||
             [
@@ -285,7 +289,6 @@ describe('web: the Messages list', () => {
             { name: 'phone', width: 390, height: 844, touch: true } satisfies Viewport,
           ]) {
             const phone = viewport.name === 'phone'
-            // Left alone, a phone has the marks too: the button is a choice.
             yield* invoke('config.unset', { key: 'web.threadMarks' })
             const page = yield* openAt(viewport, `/?panel=p1&view=thread&thread=${encodeURIComponent(imported.id)}`)
             yield* seeVisible(page, rowOf('Shorten the subject line'), 20_000)
@@ -299,13 +302,15 @@ describe('web: the Messages list', () => {
             const opener = page.locator('[data-part="messages-open"]')
             const tap = (selector: string) => Effect.promise(() => (phone ? page.locator(selector).first().tap() : page.locator(selector).first().click()))
 
-            // The marks stand beside the thread and nothing is added above the message box.
-            yield* seeVisible(page, '[data-part="turn-rail"] [data-turn-seq="1"]', 20_000)
             yield* landedOn(page, 'Your order is on its way')
-            assert.strictEqual(yield* Effect.promise(() => opener.count()), 0, 'no button beside the marks')
-            if (!phone) yield* still(page)
-            yield* paths.shoot(page, `message-list/${viewport.name}-06-rail.png`)
-            if (!phone) {
+            if (phone) {
+              yield* Effect.promise(() => opener.waitFor({ state: 'attached' }))
+              assert.strictEqual(yield* Effect.promise(() => page.locator('[data-part="turn-rail"]').count()), 0)
+            } else {
+              yield* seeVisible(page, '[data-part="turn-rail"] [data-turn-seq="1"]', 20_000)
+              assert.strictEqual(yield* Effect.promise(() => opener.count()), 0, 'no button beside the marks')
+              yield* still(page)
+              yield* paths.shoot(page, 'message-list/desktop-06-rail.png')
               // The mark before the night says what the night was, inside its card.
               yield* Effect.promise(() => page.locator('[data-part="turn-rail"] [data-turn-mark][aria-label*="Do all three tonight"]').hover())
               const card = '[data-turn-mark][aria-label*="Do all three tonight"] [data-part="turn-card"]'
@@ -544,11 +549,10 @@ describe('web: the Messages list', () => {
             assert.strictEqual(yield* Effect.promise(() => page.locator(back).count()), 0, 'one step back, then the button leaves')
 
             if (phone) {
-              // The marks and the button together fit a phone as well, the way back to the newest message included.
               yield* invoke('config.set', { key: 'web.threadMarks', value: 'both' })
-              yield* seeVisible(page, '[data-part="turn-rail"] [data-turn-seq="1"]', 20_000)
-              assert.deepStrictEqual(yield* hidden(page, jumps), [], 'every button is whole beside the marks')
-              yield* paths.shoot(page, 'message-list/phone-07-both.png')
+              yield* Effect.promise(() => page.reload())
+              yield* Effect.promise(() => opener.waitFor({ state: 'attached' }))
+              assert.strictEqual(yield* Effect.promise(() => page.locator('[data-part="turn-rail"]').count()), 0, 'both applies only on wide screens')
             }
             if (!phone) {
               // Without the marks the list offers what their filter did. Hide tool calls leaves the conversation alone, in the

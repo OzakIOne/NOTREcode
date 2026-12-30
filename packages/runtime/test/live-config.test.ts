@@ -185,6 +185,30 @@ describe('live configuration', () => {
     10_000,
   )
 
+  // Live clock: the watcher debounces real file-system events. The file keeps an id this build does not ship.
+  it.live(
+    'a reload while the file still names a removed plugin applies the other change and does not fail',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        yield* dirs.writeJson(dirs.installationFile, { plugins: { builtin: { 'gone-plugin': { enabled: true } } } })
+        yield* Effect.gen(function* () {
+          assert.isTrue(yield* hasOperation('inbox.list'))
+          const applied = yield* nextApplied(
+            dirs.writeJson(dirs.installationFile, { plugins: { builtin: { 'gone-plugin': { enabled: true }, inbox: { enabled: false } } } }),
+          )
+          assert.include(applied.changed, 'plugins.builtin.inbox')
+          assert.isFalse(yield* hasOperation('inbox.list'))
+        }).pipe(
+          Effect.provide(
+            local({ project: dirs.project, builtins, pluginLoad: 'off', watchConfig: true }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home }))),
+          ),
+        )
+      }).pipe(Effect.provide(platform)),
+    // Boots the local runtime and waits on a real file-system event: the same budget as the watcher case above.
+    10_000,
+  )
+
   // R13-J: a held run resumed after `notre budgets set` answered PlanDrift beside the dev server; the server itself kept the
   // pin (the drift was the CLI's own process, which never has the dev server's in-code plugins). A config-only generation
   // must keep it so.

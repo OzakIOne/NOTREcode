@@ -12,6 +12,7 @@ import { type Thread, threadsList } from '../../src/contracts.ts'
 import { ListUrl } from '../../src/ui/list-url.ts'
 import projectThreadsIsland, { ProjectThreads, ProjectThreadsNoDeps } from '../../src/ui/project-threads.ts'
 import { projectThreads } from '../../src/ui-metadata.ts'
+import { KeepListPlace } from '@notrecode/web-plugin/phone-list'
 import {
   LoadThreadsPage,
   ReadClock,
@@ -160,7 +161,7 @@ describe('the project page’s Threads tab', () => {
       list.resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads: [thread('mine', project)], next: null, append: false, empty: [] }))
       list.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
       list.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
-      list.mounted(RowPrefetch)
+      list.expectMount(RowPrefetch())
       list.expect(Locator.attr('data-slot-item', 'demo-ring')).toBeAbsent()
       list.expect(Locator.attr('data-add-project')).toBeAbsent()
       list.expect(Locator.inside(Locator.attr('id', 'project-thread-filters-menu'), Locator.attr('data-list-option', 'view:project'))).toBeAbsent()
@@ -187,7 +188,9 @@ describe('the project page’s Threads tab', () => {
       list.resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads: [thread('mine', project)], next: null, append: false, empty: [] }))
       list.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
       list.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
-      list.mounted(RowPrefetch)
+      list.expectMount(RowPrefetch())
+      // A phone's Threads tab reads from the thumb up like the sidebar's list, and keeps the row being read.
+      list.expectMount(KeepListPlace({ attribute: 'data-thread', scope: `|${project}|` }))
       list.subscription('list-display', ThreadListMessage.LoadedListDisplay({ display: { quietHead: true } }))
       list.expect(Locator.attr('id', 'project-thread-filters')).toHaveText('All threads')
       list.expect(Locator.attr('id', 'project-add-project-trigger')).toBeAbsent()

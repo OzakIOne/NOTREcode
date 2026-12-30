@@ -1,4 +1,4 @@
-import { Effect, Stream } from 'effect'
+import { Effect, Queue, Stream, type Schema } from 'effect'
 import { frameOf, type PageSample } from './page-stall.ts'
 
 const identifier = (value: string) => (/^[a-zA-Z][\w.-]{0,79}$/u.test(value) ? value : '')
@@ -22,7 +22,7 @@ export const pageCommand = (name: string) => {
 }
 
 /** No message or command payloads. Sample only the shell and the browser's own frame attribution. */
-const recordPage = (version: string) => {
+const recordPage = (version: string, report: (input: Schema.Json) => void) => {
   if (typeof Worker === 'undefined') return () => undefined
   build = /^[\w.-]{1,80}$/u.test(version) ? version : ''
   let timer: number | undefined
@@ -48,6 +48,7 @@ const recordPage = (version: string) => {
     if (document.hidden || worker) return
     try {
       worker = new Worker(new URL('./page-stall-worker.ts', import.meta.url), { type: 'module', name: 'page-errors' })
+      worker.onmessage = (event: MessageEvent<Schema.Json>) => report(event.data)
       worker.onerror = stop
       sample()
       timer = window.setInterval(sample, 1000)
@@ -84,13 +85,19 @@ const recordPage = (version: string) => {
   }
 }
 
-/** Stop the worker and its timer before switching settings or leaving the shell. */
-export const recording = (on: boolean, start = () => recordPage(document.querySelector('meta[name="notrecode-build"]')?.getAttribute('content') ?? '')) =>
+/** Switching the setting off closes the delivery stream, worker and timer together. */
+export const recording = (
+  on: boolean,
+  start = (report: (input: Schema.Json) => void) => recordPage(document.querySelector('meta[name="notrecode-build"]')?.getAttribute('content') ?? '', report),
+) =>
   on
-    ? Stream.fromEffect(
-        Effect.acquireUseRelease(
-          Effect.sync(start),
-          () => Effect.never,
+    ? Stream.callback<Schema.Json>(queue =>
+        Effect.acquireRelease(
+          Effect.sync(() =>
+            start(input => {
+              Queue.offerUnsafe(queue, input)
+            }),
+          ),
           stop => Effect.sync(stop),
         ),
       )

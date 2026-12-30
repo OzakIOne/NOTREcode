@@ -39,7 +39,8 @@ will want that too".
 - [ ] Find what Pi Roam has that we lack, decide what to take, and build it. Closes when slices 1 to 6 are on main or refused (ask 6aazpwzb) ^pagekeep
 - [x] Step 0: ten pages by agents, before any code. Shows whether agents keep names and keys stable when they change a page. Proof: nine of ten with fresh agents on 2026-12-27, see "What step 0 showed" (from pagekeep) ^pgtest0a
 - [x] Slice 1: the shared part for any panel, and its first user: a page keeps what people set, on every device, and the agent can read it. Proof: on main as 8692a9be687 on 2026-12-28, with green unit, browser and preflight runs before it (asks n0evg2bb, cc4vy4f5) ^pgkeep1a
-- [ ] Slice 2: the whiteboard is saved per shape and followed live, the second user. Its design is accepted ("Slice 2 in detail"). Two steps are left, in this order: a small trial of the check per shape, then the code. Waits, because nothing new starts before the repairs of the cache and of the notices are live; starts when the lead of the work says so (ask n0evg2bb). Its first line also carries a test that a page which points its own frame at another address stays, and no request leaves ^pgdraw5e
+- [ ] Finish the slice 1 checks for a page an agent made, including its saved values and the text shown when scripts cannot run. Resume here when fleet verification is allowed again. The lead reviews the result before handover (ask 6aazpwzb) ^pgfrm5hx
+- [ ] Slice 2: the whiteboard is saved per shape and followed live, the second user. Its design is accepted ("Slice 2 in detail"). Two steps are left, in this order: a small trial of the check per shape, then the code. Waits, because nothing new starts before the repairs of the cache and of the notices are live; starts when the lead of the work says so (ask n0evg2bb) ^pgdraw5e
 - [ ] The old drawing column of the whiteboard (`scene_json`, renamed `scene_before_sharing` by slice 2) is removed. Kept through slice 2 as the original its copy is compared with; it copies the boards nobody opened, then removes both columns. Starts two weeks after slice 2 is on main (from pagekeep) ^pgsc3ne8
 - [ ] An installed plugin's server code sets values, only for the kinds it declares itself, with the rights of the call it is answering and signed with the plugin's name. Left out of slice 2 by its council, which no board needs it for. Starts when slice 2 is on main (from pagekeep) ^pgsrv8et
 - [ ] After a lost connection a panel is sent only what changed since (`since` on `sharedPanels.watch`). Its answer must also say when it is complete, or own changes would wait for ever. Left out of slice 2 by its council: sending everything is correct. Starts when a measurement shows that opening large boards again is slow (from pagekeep) ^pgsnce4r
@@ -506,10 +507,10 @@ On a scratch home, not kept as product code:
 Two browsers draw at once and both keep everything. Each rule of "Which change stays"; two change one shape in different parts and both stay; in the same part and the second is told. A shape in the hand, for all four ways. Undo leaves the other person's shape. Two
 shapes with one `index`, and a third put between them, end in one order on both screens and in `export`. A refused box arrives neither with nor without its label.
 A `draw` sent again with its key draws once. A tab away for a day brings nothing back. An old board with a picture opens the same; a copy that fails can be tried again. A board
-outlives its thread. Two panels of one board stay in step. One phone run at 390 px. And for pages: **a page that points its own frame at another address stays
+outlives its thread. Two panels of one board stay in step. One phone run at 390 px. The slice 1 follow-up (`^pgfrm5hx`) covers pages: **a page that points its own frame at another address stays
 where it is, and no request leaves**, on a local listener that counts requests.
 
-**In this order, each its own line:** the tests of pages and rights; the trial; the store (owners, `startsFrom`, groups); old boards and pictures; the canvas;
+**In this order, each its own line:** the tests of rights; the trial; the store (owners, `startsFrom`, groups); old boards and pictures; the canvas;
 `draw` and `update`.
 
 **Not in it, each with its line or slice:** sending only what changed after a lost connection (`^pgsnce4r`), changes that survive a reload (`^pgkeept5`), the call for an installed

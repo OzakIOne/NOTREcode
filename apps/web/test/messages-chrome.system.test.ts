@@ -92,6 +92,9 @@ describe('web: message parts, the image menu and the busy tab', () => {
             )
             yield* paths.shoot(page, `messages-chrome/parts-${viewport.name}-01-bubble.png`)
 
+            // Words on the clipboard first, so a picture found there later is the one this page copied.
+            yield* Effect.promise(() => page.evaluate(() => navigator.clipboard.writeText('no picture yet')))
+
             // A right click on a thumbnail: DSH's three entries, the reveal one because this page is served by this machine.
             // It names the file manager of the browser's platform (9174428b3): Finder on a Mac, the folder elsewhere.
             const mac = yield* Effect.promise(() => page.evaluate(() => navigator.platform.startsWith('Mac')))
@@ -103,12 +106,19 @@ describe('web: message parts, the image menu and the busy tab', () => {
             // Copy image puts the picture itself on the clipboard.
             yield* Effect.promise(() => page.locator('[data-image-action="copy"]').click())
             yield* Effect.promise(() => page.locator('[data-image-menu]').waitFor({ state: 'detached', timeout: 5_000 }))
-            const types = yield* Effect.promise(() =>
-              page.waitForFunction(async () => (await navigator.clipboard.read()).flatMap(item => item.types).includes('image/png'), undefined, {
-                timeout: 5_000,
+            // Asked again inside the page: `waitForFunction` takes the promise of an async condition for a yes.
+            const copied = yield* Effect.promise(() =>
+              page.evaluate(async () => {
+                const end = performance.now() + 5_000
+                while (performance.now() < end) {
+                  const items = await navigator.clipboard.read()
+                  if (items.some(item => item.types.includes('image/png'))) return true
+                  await new Promise(resolve => requestAnimationFrame(resolve))
+                }
+                return false
               }),
             )
-            assert.isDefined(types, 'the clipboard holds a PNG')
+            assert.isTrue(copied, 'the clipboard holds a PNG')
 
             // Download saves it under its own name.
             yield* Effect.promise(() => thumbs.first().click({ button: 'right' }))

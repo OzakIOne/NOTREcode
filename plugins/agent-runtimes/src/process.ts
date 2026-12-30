@@ -881,6 +881,8 @@ export const runExternalProcess = <E>(
     readonly cut?: CutTurn | undefined
     /** No CLI started: the session this turn resumes could not be brought to its account (`KeeperOptions.beforeStart`). */
     readonly notCarried?: true | undefined
+    /** The turn attached to a live CLI of its thread that another launch started: that CLI's launch is not this turn's. */
+    readonly otherLaunch?: true | undefined
   },
   E | ExternalAgentFailure,
   FileSystem.FileSystem | Path.Path
@@ -961,6 +963,7 @@ export const runExternalProcess = <E>(
       let cliSession: string | undefined
       let cut: CutTurn | undefined
       let notCarried = false
+      let joinedOther = false
       /** The event that closes this protocol's turn (`terminalEvents`), or undefined for one whose stream has no such line. */
       const closing = terminalEvents.get(request.protocol.id)
       const answered = yield* Ref.make(false)
@@ -1363,6 +1366,16 @@ export const runExternalProcess = <E>(
             yield* KeeperClient.finish({ home: keeper.home, runId: keeperId })
           }
           const warm = replaced ? Option.none<KeeperRecord>() : found
+          // The turn joined a live CLI of the thread that another launch started (other arguments, such as an older tool list):
+          // its launch is not this turn's. A resumed, woken or cut session is the thread's own, whatever its arguments.
+          // Only a turn that really attaches (`warm` is set) joined; one that starts its own CLI did not.
+          joinedOther =
+            session !== undefined &&
+            session.resume === undefined &&
+            wake === undefined &&
+            session.cut === undefined &&
+            Option.isSome(warm) &&
+            keeperId !== ClaudeSessions.keeperIdOf({ threadId: session.threadId, args: [...request.extraArgs, ...args] })
           if (Option.isSome(warm)) printedBy = `${keeperId}:${warm.value.token}`
           /** The keeper process of the session's CLI, once known. */
           let cli = Option.getOrUndefined(warm)?.pid
@@ -1932,6 +1945,7 @@ export const runExternalProcess = <E>(
         events,
         ...(cut === undefined ? {} : { cut }),
         ...(notCarried ? { notCarried: true as const } : {}),
+        ...(joinedOther ? { otherLaunch: true as const } : {}),
       }
     }),
   ).pipe(

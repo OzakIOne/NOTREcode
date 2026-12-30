@@ -169,9 +169,6 @@ delegation.stalledMinutes                 (plugin default)       default
   After how many minutes a child with no live run and nothing due to wake it is
   reported to its coordinator as stalled, and the coordinator woken. Default 30;
   0 turns it off.
-dsh-compat.enabled                        false                  default
-  Load the dsh-compat plugin. DSH/Cordis plugin compatibility: inspect, import
-  (isolated, tools as operations), sync from upstream, and map DSH profiles.
 external-hooks.hooks                      (plugin default)       default
   Handlers kept in the configuration itself, in the `hooks` shape of Claude
   Code's settings (a Claude Code plugin's `hooks/hooks.json` imported as a pack
@@ -214,5 +211,8 @@ runs.hungCallMinutes                      (plugin default)       default
 server.restartReadyMs                     120000                 default
   How long `notre serve` waits for the next server of a takeover before it
   reports that the old one keeps serving, in milliseconds.
-61 settings found
+swarm.executor                            (plugin default)       default
+  The agent every task that names none runs: the `executor` preset (files,
+  shell, report), never the whole catalog. Default `executor`.
+60 settings found
 

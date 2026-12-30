@@ -27,6 +27,7 @@ import {
   type RouteRequest,
 } from '@notrecode/runtime-contracts/notifications'
 import {
+  approvalDigest,
   runsApprove,
   runsAsked,
   runsCancel,
@@ -218,6 +219,8 @@ const decodeAskedQuestion = Schema.decodeUnknownOption(
     options: Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.optionalKey(Schema.String) })),
     /** A visual review: the row's Open shows it over its thread instead of a form (`page.agentloop.review.open`). */
     review: Schema.optionalKey(Schema.Unknown),
+    /** A mockup set, opened over its thread the same way. */
+    mockup: Schema.optionalKey(Schema.Unknown),
   }),
 )
 
@@ -1021,7 +1024,7 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
         readonly answers: ReadonlyArray<InboxAnswer>
         readonly choices: ReadonlyArray<InboxAnswer>
         readonly threadId: string | null
-        /** The question's id when it is a visual review: its Open shows that review over its thread. */
+        /** The question's id when it is a visual review or a mockup set: its Open shows that over its thread. */
         readonly review: string | undefined
       }): Pick<InboxItem, 'answers' | 'choices'> => {
         const quiet = options.answers.filter(answer => !answer.primary)
@@ -1087,6 +1090,22 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
           const asking = items.filter(item => askedThrough(item) !== undefined)
           if (asking.length === 0 && !items.some(item => item.waitingOn !== undefined && item.runId !== null)) return items
           const views = yield* approvalViews
+          // A run summary omits arguments. Only a proven empty argument list can be shown in full here.
+          const runIds = items.flatMap(item =>
+            item.participant.kind === 'human' &&
+            item.kind === 'needsApproval' &&
+            item.waitingOn !== undefined &&
+            item.runId !== null &&
+            item.resolvedAt === null &&
+            !views.some(view => view.tool === item.waitingOn)
+              ? [item.runId]
+              : [],
+          )
+          const calls =
+            runIds.length === 0
+              ? []
+              : yield* invoke(runsList, { runIds, states: ['waitingApproval'], limit: runIds.length }).pipe(Effect.orElseSucceed(() => []))
+          const pending = new Map(calls.map(run => [run.runId, run.pendingApproval] as const))
           const waitKey = (thread: string, tool: string) => JSON.stringify([thread, tool])
           const lookups = new Map(
             asking.flatMap(item => {
@@ -1128,7 +1147,29 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
             const runId = asked === undefined ? item.runId : wait?.runId
             if (runId === null || runId === undefined || tool === undefined) return item
             const answers = ApprovalViews.buttons({ views, tool, runId, threadId: item.thread ?? '' })
-            if (answers === undefined) return item
+            if (answers === undefined) {
+              const call = pending.get(runId)
+              const request = call?.request
+              if (
+                asked !== undefined ||
+                call === undefined ||
+                call === null ||
+                call.live === true ||
+                call.reason === '' ||
+                call.reason !== item.body ||
+                request === undefined ||
+                request.tool !== tool ||
+                request.change !== undefined ||
+                request.until !== undefined ||
+                (request.alike?.length ?? 0) > 0 ||
+                request.digest !== approvalDigest({ tool, input: {}, cwd: request.cwd })
+              )
+                return item
+              const details = [tool, request.agent && `Agent: ${request.agent}`, request.cwd, request.account && `Account: ${request.account}`]
+                .filter(Boolean)
+                .join(' · ')
+              return { ...item, decision: { approval: call.key, request: request.digest, details } }
+            }
             const answered = {
               ...item,
               answers: answers.map((answer): InboxAnswer => {
@@ -1192,8 +1233,8 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
                     return option.description === undefined || option.description.trim() === '' ? chip : { ...chip, hint: option.description }
                   }),
           })
-          // A visual review is shown over its thread rather than answered in place (`page.agentloop.review.open`).
-          const review = Option.getOrUndefined(Option.map(question, found => (found.review === undefined ? undefined : found.id)))
+          // A visual review or a mockup set is shown over its thread rather than answered in place (`page.agentloop.review.open`).
+          const review = Option.getOrUndefined(Option.map(question, found => (found.review === undefined && found.mockup === undefined ? undefined : found.id)))
           return { threadTitle, choices, question: text, review }
         }).pipe(Effect.orElseSucceed(() => ({ threadTitle: undefined, choices: [], question: undefined, review: undefined })))
 

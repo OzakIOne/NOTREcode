@@ -16,7 +16,7 @@ $ notre config get --plugin threads
    threads.newPageHeading            false             default
    threads.newPageTint               false             default
    threads.projectTiles              false             default
-   threads.phoneLanding              true              default
+   threads.phoneLanding              false             default
    threads.phoneHeader               title             default
    threads.edgeBands                 []                default
    threads.listDisplay               (plugin default)  default

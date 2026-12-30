@@ -151,6 +151,18 @@ const openFileEntry = {
   input: { source: { _tag: 'ChangeSet', thread: '{threadId}' }, path: '{path}' },
 } satisfies UiContribution
 
+/** The change a thread made to a file, at its place in the thread's change set; asked only by a surface that lists changes. */
+export const changePathOpener = {
+  _tag: 'PathOpener',
+  plugin: 'code-viewer',
+  id: 'change',
+  title: 'Open the change',
+  command: viewerPageCommandIds.open,
+  input: { source: { _tag: 'ChangeSet', thread: '{threadId}' }, path: '{path}' },
+  needs: ['path', 'threadId'],
+  change: true,
+} satisfies UiContribution
+
 /** The focused thread's change set, from the thread header's ⋯ (the `tab` menu; left out on a tab that is not a thread). */
 export const openThreadChangeSetEntry = {
   ...openChangeSetEntry,
@@ -223,6 +235,7 @@ export const viewerUi = [
   openChangeSetEntry,
   openThreadChangeSetEntry,
   openFileEntry,
+  changePathOpener,
   openRevisionEntry,
   openRangeEntry,
   openPullRequestEntry,

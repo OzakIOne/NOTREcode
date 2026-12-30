@@ -1,5 +1,8 @@
 /** Operations that name a thread, or something that belongs to one, and need no right in the members plugin, by why. */
 export const exceptions = {
+  'threadId identifies a GitHub review conversation': ['prCockpit.pullRequests.threadComments', 'prCockpit.pullRequests.writeReview'],
+  'draft and review filter the state of GitHub pull requests': ['prCockpit.pullRequests.list'],
+  'address identifies an image in a pull request': ['prCockpit.pullRequests.image'],
   'a person’s, or the owner’s of this computer, whatever thread it names': ['chrome.answer', 'chrome.goOn', 'fs.open', 'fs.reveal', 'web.serverStart'],
   'the caller’s own inbox and marks': ['inbox.list', 'inbox.markAllRead', 'inbox.watch', 'threads.mark', 'threads.see', 'threads.seen', 'threads.seenMany'],
   'checks by itself who may': [
@@ -45,10 +48,13 @@ export const exceptions = {
     'questions.get',
     'questions.list',
     'questions.mark',
+    'questions.markMockup',
     'questions.pending',
     'questions.proposeAnswer',
     'questions.replacePicture',
+    'questions.sendMockup',
     'questions.sendReview',
+    'questions.waiting',
     'questions.watch',
     'questions.withdraw',
     'reviews.submit',
@@ -67,7 +73,7 @@ export const exceptions = {
     'vcs.source.trust',
   ],
   'called from inside, by an operation that has passed its own right': ['fleet.readHost'],
-  'its address is a web address, never one of a thread or an agent': ['fabric.copy', 'fabric.files', 'fabric.look'],
+  'its address is a web address, never one of a thread or an agent': ['fabric.copy', 'fabric.files', 'fabric.look', 'sharedWork.connect', 'sharedWork.share'],
   'its field says yes or no and names no thread': ['fleet.hostSet'],
 } satisfies Readonly<Record<string, ReadonlyArray<string>>>
 
@@ -88,4 +94,4 @@ export const reachesThrough: ReadonlyArray<string> = [
  * How many other operations name a thread, and the hash of their sorted ids. A new operation gets its right instead of a
  * place in this count; the count goes down when the members plugin gives one of them its right (^apm9rght).
  */
-export const counted = { operations: 97, hash: '45e5efc7d28f824d' }
+export const counted = { operations: 96, hash: '4769f048440852b6' }

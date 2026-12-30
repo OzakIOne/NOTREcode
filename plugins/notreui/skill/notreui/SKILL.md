@@ -106,6 +106,9 @@ Content
 - `Notice(title, body?, tone?)` — tinted callout
 - `Badge("text", tone?)`, `Status("Deploying", tone?)` (the dot blinks when the text or tone says working, running, building, deploying, loading, syncing or in progress), `Tags(["a", "b"], tone?)`
 - `KeyValue([["Owner", "Ana"], ["Status", "In review", "warning"]])`
+- `Runs([[label, runOrThreadId, result?]])` — only for run or thread references. Quote all fields; Copy takes only the full reference.
+- `TestRun([passed, failed, skipped?], "6.3s"?, [failures]?, [files]?)` — a test run; failure `[location, name, message?, expected?, actual?]`, file `[path, tests, ms?, skipped?]`.
+- `Changes([[path, additions?, deletions?, status?]])` — changed files; revisions go in a `List`.
 - `List("Title"?, [Item(title, subtitle?, trailing?, icon|name|imageUrl?, action?)])`
 - `Timeline([Event(title, time?, detail?, tone?)])`, `Steps(["Plan", "Build", Step("Ship", "detail?")], currentIndex)`
 - `Avatar("Ana Ruiz", "Design")`, `Image("https://…", "caption"?)`, `Gallery([urls], cols?)`

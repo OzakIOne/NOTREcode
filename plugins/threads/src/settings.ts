@@ -35,7 +35,7 @@ export const ThreadsConfig = Schema.Struct({
   }),
   waitingAfterMinutes: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1440 }))).annotate({
     description:
-      'Minutes a thread waits on something that comes by itself (its background jobs, a timer, its subagents) before the thread list moves it from Running to Waiting. Its words say that it waits at once. Default 2.',
+      'Minutes a thread waits on something that comes by itself (its background jobs, a timer, its subagents) before the thread list moves it from Running to Waiting. A subagent keeps its place between turns for the same time. Its mark changes at once. Default 2.',
     default: 2,
   }),
   archiveAfterDays: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3650 }))).annotate({
@@ -93,8 +93,9 @@ export const ThreadsConfig = Schema.Struct({
     default: false,
   }),
   phoneLanding: Schema.optionalKey(Schema.Boolean).annotate({
-    description: 'Show the threads to resume above the new-thread composer on a phone; turn it off for a calmer new page, as zen does. Default true.',
-    default: true,
+    description:
+      'Show the threads to resume above the new-thread composer on a phone. Off, the new page is its composer alone and the bottom bar’s Threads opens the list. Default false.',
+    default: false,
   }),
   phoneHeader: Schema.optionalKey(Schema.Literals(['title', 'project'])).annotate({
     description:
@@ -123,7 +124,7 @@ export const threadsOptionsOf = (config: ThreadsConfig) => {
   const detectProjectImages = config.detectProjectImages !== false
   const longReadRows = config.longReadRows ?? 5_000
   const rowReadThreads = config.rowReadThreads ?? 20
-  const phoneLanding = config.phoneLanding !== false
+  const phoneLanding = config.phoneLanding === true
   return config.autoArchive === false
     ? { settleAfter, waitingAfter, detectProjectImages, longReadRows, rowReadThreads, phoneLanding, requireBackup: true }
     : {

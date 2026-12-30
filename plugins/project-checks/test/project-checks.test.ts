@@ -12,7 +12,7 @@ import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { toolsExposed } from '@notrecode/runtime-contracts/exposure'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { threadsPlugin } from '@notrecode/threads'
-import { threadsCreate } from '@notrecode/threads/contracts'
+import { messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
 import { workspacesLandReady, workspacesRevision } from '@notrecode/workspace/contracts'
 import { Effect, Fiber, FileSystem, Path, PlatformError, Ref, Schedule, Schema, type Scope } from 'effect'
@@ -105,6 +105,70 @@ const vitestDefault = [
   '',
 ].join('\n')
 
+/** dshfiles `src/fixtures/vitest-verbose.txt` (Vitest 4.1.11): the verbose reporter names each test and its suites. */
+const vitestVerbose = [
+  '',
+  ' RUN  v4.1.11 /repo/shop',
+  '',
+  ' ✓ src/cart/pricing.test.ts > applyCoupon > takes 10% off the subtotal 2ms',
+  ' × src/cart/pricing.test.ts > applyCoupon > applies a coupon only once 12ms',
+  '   → expected { subtotal: 4200, discount: 840, …(1) } to deeply equal { subtotal: 4200, discount: 420, …(1) }',
+  ' ↓ src/cart/pricing.test.ts > applyCoupon > stacks with gift cards',
+  ' ✓ src/cart/pricing.test.ts > formatTotal > rounds to the nearest cent 0ms',
+  ' ✓ src/cart/sync.test.ts > loads the cart from storage 6ms',
+  ' ✓ src/lib/money.test.ts > adds cents 5ms',
+  ' × src/cart/sync.test.ts > syncs the cart across tabs 508ms',
+  '   → Test timed out in 500ms.',
+  'If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".',
+  ' ✓ src/lib/money.test.ts > slow conversion 324ms',
+  '',
+  '⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯',
+  '',
+  ' FAIL  src/cart/pricing.test.ts > applyCoupon > applies a coupon only once',
+  'AssertionError: expected { subtotal: 4200, discount: 840, …(1) } to deeply equal { subtotal: 4200, discount: 420, …(1) }',
+  '',
+  '- Expected',
+  '+ Received',
+  '',
+  '  {',
+  '-   "discount": 420,',
+  '+   "discount": 840,',
+  '    "subtotal": 4200,',
+  '-   "total": 3780,',
+  '+   "total": 3360,',
+  '  }',
+  '',
+  ' ❯ src/cart/pricing.test.ts:9:75',
+  "      7|   it('applies a coupon only once', () => {",
+  '      8|     const repriced = applyCoupon(applyCoupon({ subtotal: 4200, discoun…',
+  '      9|     expect({ ...repriced, total: repriced.subtotal - repriced.discount…',
+  '       |                                                                           ^',
+  '     10|   })',
+  "     11|   it.skip('stacks with gift cards', () => {})",
+  '',
+  '⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯',
+  '',
+  ' FAIL  src/cart/sync.test.ts > syncs the cart across tabs',
+  'Error: Test timed out in 500ms.',
+  'If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".',
+  ' ❯ src/cart/sync.test.ts:3:1',
+  "      1| import { expect, it } from 'vitest'",
+  "      2| it('loads the cart from storage', () => { expect(1).toBe(1) })",
+  "      3| it('syncs the cart across tabs', async () => {",
+  '       | ^',
+  '      4|   await new Promise(() => {})',
+  '      5| })',
+  '',
+  '⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯',
+  '',
+  '',
+  ' Test Files  2 failed | 1 passed (3)',
+  '      Tests  2 failed | 5 passed | 1 skipped (8)',
+  '   Start at  18:29:32',
+  '   Duration  3.77s (transform 646ms, setup 0ms, import 1.55s, tests 868ms, environment 1ms)',
+  '',
+].join('\n')
+
 const agent = (thread: string): Invocation => ({
   participant: { id: 'agent:coder', kind: 'agent', onBehalfOf: { id: 'alice', kind: 'human' } },
   scope: { thread },
@@ -190,8 +254,24 @@ describe('test report (adapted from @dshfiles/test-runs)', () => {
   it('reads per-file results, the expected/actual diff and the code excerpt', () => {
     const report = TestReport.parse(vitestDefault)
     assert.deepStrictEqual(report?.byFile, [
-      { file: 'src/cart/pricing.test.ts', status: 'failed', tests: 4, failed: 1, skipped: 1, durationMs: 33 },
-      { file: 'src/cart/sync.test.ts', status: 'failed', tests: 2, failed: 1, skipped: 0, durationMs: 533 },
+      {
+        file: 'src/cart/pricing.test.ts',
+        status: 'failed',
+        tests: 4,
+        failed: 1,
+        skipped: 1,
+        durationMs: 33,
+        cases: [{ name: 'applies a coupon only once', suites: ['applyCoupon'], status: 'failed', durationMs: 26 }],
+      },
+      {
+        file: 'src/cart/sync.test.ts',
+        status: 'failed',
+        tests: 2,
+        failed: 1,
+        skipped: 0,
+        durationMs: 533,
+        cases: [{ name: 'syncs the cart across tabs', suites: [], status: 'timeout', durationMs: 524 }],
+      },
     ])
     const [pricing, sync] = report?.failures ?? []
     assert.strictEqual(pricing?.diff.length, 7)
@@ -253,6 +333,111 @@ describe('test report (adapted from @dshfiles/test-runs)', () => {
     const [big] = TestReport.parse(bounded)?.failures ?? []
     assert.strictEqual(big?.diff.length, 40)
     assert.strictEqual(big?.excerpt[0]?.text.length, 200)
+  })
+
+  it('keeps every test of a file the verbose reporter printed, and the file it never gave a line for', () => {
+    const report = TestReport.parse(vitestVerbose)
+    assert.deepStrictEqual(report?.byFile, [
+      {
+        file: 'src/cart/pricing.test.ts',
+        status: 'failed',
+        tests: 4,
+        failed: 1,
+        skipped: 1,
+        durationMs: 14,
+        cases: [
+          { name: 'takes 10% off the subtotal', suites: ['applyCoupon'], status: 'passed', durationMs: 2 },
+          { name: 'applies a coupon only once', suites: ['applyCoupon'], status: 'failed', durationMs: 12 },
+          { name: 'stacks with gift cards', suites: ['applyCoupon'], status: 'skipped', durationMs: null },
+          { name: 'rounds to the nearest cent', suites: ['formatTotal'], status: 'passed', durationMs: 0 },
+        ],
+      },
+      {
+        file: 'src/cart/sync.test.ts',
+        status: 'failed',
+        tests: 2,
+        failed: 1,
+        skipped: 0,
+        durationMs: 514,
+        cases: [
+          { name: 'loads the cart from storage', suites: [], status: 'passed', durationMs: 6 },
+          { name: 'syncs the cart across tabs', suites: [], status: 'timeout', durationMs: 508 },
+        ],
+      },
+      {
+        file: 'src/lib/money.test.ts',
+        status: 'passed',
+        tests: 2,
+        failed: 0,
+        skipped: 0,
+        durationMs: 329,
+        cases: [
+          { name: 'adds cents', suites: [], status: 'passed', durationMs: 5 },
+          { name: 'slow conversion', suites: [], status: 'passed', durationMs: 324 },
+        ],
+      },
+    ])
+    const timeoutHint = 'If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".'
+    assert.deepStrictEqual(
+      report?.failures.map(failure => [failure.name, failure.hint]),
+      [
+        ['applyCoupon > applies a coupon only once', undefined],
+        ['syncs the cart across tabs', timeoutHint],
+      ],
+      'the line after the error is the hint, unless a diff or a location follows it',
+    )
+    assert.deepStrictEqual(report?.tests, { passed: 5, failed: 2, skipped: 1, total: 8 })
+  })
+
+  it('gives a test the default reporter only indented the suites its FAIL block names', () => {
+    const [pricing] = TestReport.parse(vitestDefault)?.byFile ?? []
+    assert.deepStrictEqual(pricing?.cases, [{ name: 'applies a coupon only once', suites: ['applyCoupon'], status: 'failed', durationMs: 26 }])
+    assert.strictEqual(pricing?.tests, 4, 'the file line still counts every test, not only the one it printed')
+  })
+
+  it('keeps the lines after an error line as its hint, and the further stack frames', () => {
+    const stacked = [
+      ' ❯ src/parse.test.ts (2 tests | 1 failed) 3ms',
+      '',
+      ' FAIL  src/parse.test.ts > parse > keeps the tail',
+      'TypeError: cannot read property of undefined',
+      'The value came from the fixture, which was empty.',
+      '  more detail here',
+      ' ❯ src/parse.test.ts:12:9',
+      '     12| const tail = input.value',
+      ' ❯ src/parse.ts:31:14',
+      ' ❯ node_modules/vitest/dist/runner.js:1:2',
+      '',
+      ' Test Files  1 failed (1)',
+      '      Tests  1 failed | 1 passed (2)',
+    ].join('\n')
+    const [failure] = TestReport.parse(stacked)?.failures ?? []
+    assert.strictEqual(failure?.hint, 'The value came from the fixture, which was empty.\n  more detail here')
+    assert.deepStrictEqual(failure?.frames, ['src/parse.ts:31:14', 'node_modules/vitest/dist/runner.js:1:2'])
+    assert.strictEqual(failure?.location, 'src/parse.test.ts:12:9')
+    assert.deepStrictEqual(
+      failure?.excerpt.map(line => [line.line, line.failing]),
+      [[12, true]],
+      'a further location still ends the excerpt',
+    )
+  })
+
+  it('keeps no cases, hint or frames when the report has none of them', () => {
+    const report = TestReport.parse(vitestFailure)
+    assert.notProperty(report?.byFile[0], 'cases')
+    assert.notProperty(report?.failures[0], 'hint')
+    assert.notProperty(report?.failures[0], 'frames')
+  })
+
+  it('redacts a secret in a test name and in its suites', () => {
+    const leakyVerbose = [
+      ' ✓ src/token.test.ts > leaks sk-ant-abcdefghijklmnopqrstuv > keeps sk-ant-abcdefghijklmnopqrstuv 3ms',
+      '',
+      ' Test Files  1 passed (1)',
+      '      Tests  1 passed (1)',
+    ].join('\n')
+    const [file] = TestReport.parse(leakyVerbose)?.byFile ?? []
+    assert.deepStrictEqual(file?.cases, [{ name: 'keeps [REDACTED:api-key]', suites: ['leaks [REDACTED:api-key]'], status: 'passed', durationMs: 3 }])
   })
 })
 
@@ -610,6 +795,38 @@ describe('checks operations', () => {
         threadsPlugin,
       ),
     // Spawns /bin/sh once; the other two receipts are seeded rows.
+    10_000,
+  )
+
+  it.live(
+    'a receipt is found by the tool call that produced it, wrapped in a first-use description or not',
+    () =>
+      withChecks(
+        { checks: [sh('test', 'echo ok')] },
+        ({ kernel }) =>
+          Effect.gen(function* () {
+            const thread = yield* kernel.invoke(threadsCreate, { title: 'receipt by call' })
+            const receipt = yield* kernel.invoke(checksRun, { threadId: thread.id })
+            // The agent loop stores a tool's first result as `{ result, toolDescription }` when the model called the tool
+            // before it was loaded, and as the bare output otherwise (`plugins/agent-loop/src/turn.ts`).
+            yield* kernel.invoke(messagesSend, {
+              thread: thread.id,
+              parts: [{ _tag: 'ToolResult', callId: 'call-1', output: { result: { id: receipt.id }, toolDescription: 'Run the checks.' }, isError: false }],
+            })
+            yield* kernel.invoke(messagesSend, {
+              thread: thread.id,
+              parts: [{ _tag: 'ToolResult', callId: 'call-2', output: { id: receipt.id }, isError: false }],
+            })
+            assert.strictEqual(
+              (yield* kernel.invoke(checksGet, { threadId: thread.id, callId: 'call-1' })).id,
+              receipt.id,
+              'the wrapped first result names its receipt',
+            )
+            assert.strictEqual((yield* kernel.invoke(checksGet, { threadId: thread.id, callId: 'call-2' })).id, receipt.id, 'a bare result names it too')
+          }),
+        threadsPlugin,
+      ),
+    // Spawns /bin/sh once.
     10_000,
   )
 })

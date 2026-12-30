@@ -35,7 +35,7 @@ describe('MenuItem', () => {
   it('names only the facts its menu has in its input templates', () => {
     assert.isTrue(decode({ ...addToBacklog, input: { path: '{path}' } })._tag === 'Failure', 'a message menu has no path')
     assert.isTrue(decode({ ...addToBacklog, menu: 'file', input: { path: '{path}', threadId: '{threadId}' } })._tag === 'Success')
-    assert.isTrue(decode({ ...addToBacklog, menu: 'tab', input: { panel: '{panel}', note: 'in {threadId}' } })._tag === 'Success')
+    assert.isTrue(decode({ ...addToBacklog, menu: 'tab', input: { panel: '{panel}', note: 'in {threadId}', phone: '{phoneThreadId}' } })._tag === 'Success')
   })
 
   it('fills a revision row with its commit, repository and trunk, and a pull request row with its number and thread', () => {

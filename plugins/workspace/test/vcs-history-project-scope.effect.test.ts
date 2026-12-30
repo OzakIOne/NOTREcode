@@ -28,6 +28,7 @@ const opened = (scoped: string | undefined) =>
         pick: '',
         query: '',
         landed: '',
+        avatars: '',
         focused: thread,
         ...(scoped === undefined ? {} : { scoped }),
       }),
@@ -87,7 +88,16 @@ describe('VCS history and the page’s project scope', () => {
       const s = yield* Story.make(VcsHistoryNoDeps, {})
       s.resolve(
         ReadOpening,
-        VcsHistoryMessage.Opened({ revision: '', thread: '', pick: '', query: '', landed: '', focused: thread, ...(view === undefined ? {} : { view }) }),
+        VcsHistoryMessage.Opened({
+          revision: '',
+          thread: '',
+          pick: '',
+          query: '',
+          landed: '',
+          avatars: '',
+          focused: thread,
+          ...(view === undefined ? {} : { view }),
+        }),
       )
         .resolve(LoadLog, failed)
         .resolve(LoadRoots, VcsHistoryMessage.RootsLoaded({ roots, serverProject: null }))

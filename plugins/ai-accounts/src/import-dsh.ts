@@ -371,7 +371,7 @@ const importAccounts = Effect.fn('dsh accounts import')(function* (options: Impo
         ),
       )
       const account = yield* Schema.decodeUnknownEffect(Account)(added).pipe(
-        Effect.mapError(() => failed('accounts.add answered in an unknown shape', 'Update notrecode: dsh-compat and ai-accounts disagree.')),
+        Effect.mapError(() => failed('accounts.add answered in an unknown shape', 'Update notrecode: the DSH accounts import and ai-accounts disagree.')),
       )
       created.set(each.row.instanceId, account.id)
     }

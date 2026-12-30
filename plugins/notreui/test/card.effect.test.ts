@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import * as NodeServices from '@effect/platform-node/NodeServices'
-import { Component } from '@effect/ui'
-import { BrowserHost } from '@effect/ui/html'
+import { Component, UiSchema } from '@effect/ui'
+import { BrowserHost, Html } from '@effect/ui/html'
 import { assert, describe, it } from '@effect/vitest'
 import { contribute } from '@notrecode/kernel/contribution'
 import { makeKernel } from '@notrecode/kernel/kernel'
@@ -10,8 +10,9 @@ import { defineOperation } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { human } from '@notrecode/kernel-test/invocation'
 import { parseBlocks } from '@notrecode/runtime-contracts/markdown'
-import { IslandParams } from '@notrecode/web-plugin'
+import { IslandEvents, IslandParams } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { pagePathOpeners } from '@notrecode/web-plugin/path-openers'
 import { Effect, Layer, Schema, Stream } from 'effect'
 import { notreuiSavedList, notreuiStateGet } from '../src/contracts.ts'
 import { evaluateProgram } from '../src/lang/evaluate.ts'
@@ -115,6 +116,33 @@ const mount = (kernel: KernelShape, params: { readonly threadId: string; readonl
       Effect.provideService(KernelClient, clientOf(kernel)),
     )
     // Loaded: the stored state was read, so presses are live.
+    yield* settled(element, () => element.querySelector('[data-notreui-card-island]')?.getAttribute('aria-busy') === 'false')
+
+    return element
+  })
+
+const mountCaptured = (kernel: KernelShape, params: { readonly threadId: string; readonly text: string }, onEvent: (event: IslandEvents) => void) =>
+  Effect.gen(function* () {
+    const element = yield* Effect.acquireRelease(
+      Effect.sync(() => document.body.appendChild(document.createElement('div'))),
+      created => Effect.sync(() => created.remove()),
+    )
+    const HostMessage = UiSchema.TaggedEnum({ Emitted: { event: IslandEvents } })
+    const Host = Html.component({ name: 'CardHost', model: Schema.Struct({ count: Schema.Number }), message: HostMessage }).make({
+      init: () => ({ count: 0 }),
+      update: {
+        Emitted: ($, { event }) => {
+          onEvent(event)
+          return $.evolve({ count: $.model.count + 1 })
+        },
+      },
+      view: (h, model) =>
+        h.div
+          .attr('data-captured', String(model.count))
+          .children(card.component(h, { props: { text: params.text, open: 'false' }, onEmit: event => HostMessage.Emitted({ event }) })),
+    })
+    const island = Host.pipe(Component.provide([Layer.succeed(IslandParams, IslandParams.of({ threadId: params.threadId, name: 'notreui' }))]))
+    yield* BrowserHost.mountEffect(island, {}, element, { head: false }).pipe(Effect.provideService(KernelClient, clientOf(kernel)))
     yield* settled(element, () => element.querySelector('[data-notreui-card-island]')?.getAttribute('aria-busy') === 'false')
 
     return element
@@ -249,4 +277,49 @@ describe('the notreui card island', () => {
     assert.deepStrictEqual(CardState.secrets(root as never), ['pin'])
     assert.deepStrictEqual(CardState.withoutSecrets({ pin: '1234', name: 'Ada' }, ['pin']), { name: 'Ada' })
   })
+
+  it.live('a press on a changed file or a TestRun location runs the opener the page declares, with change: true for changes', () =>
+    Effect.gen(function* () {
+      const events: Array<IslandEvents> = []
+      const kernel = yield* makeKernel([notreuiPlugin(), threadStandIn])
+      pagePathOpeners.provide(() => [
+        {
+          _tag: 'PathOpener',
+          plugin: 'host-open',
+          id: 'editor',
+          title: 'Open in editor',
+          command: 'page.hostopen.path',
+          input: { thread: '{threadId}', path: '{path}', line: '{line}' },
+        },
+        {
+          _tag: 'PathOpener',
+          plugin: 'host-open',
+          id: 'changed',
+          title: 'Open changed file',
+          command: 'page.hostopen.change',
+          change: true,
+          input: { thread: '{threadId}', path: '{path}' },
+        },
+      ])
+      yield* Effect.addFinalizer(() => Effect.sync(() => pagePathOpeners.provide(() => [])))
+      const source = [
+        'root = Card("Report", [tests, files])',
+        'tests = TestRun([1, 1], "1s", [["src/a.test.ts:18", "suite > fails", "boom"]])',
+        'files = Changes([["src/b.ts", 12, 3, "modified"]])',
+      ].join('\n')
+      const element = yield* mountCaptured(kernel, { threadId: 't1', text: source }, event => events.push(event))
+      const location = element.querySelector('[data-failure-open="src/a.test.ts:18"]')
+      assert.instanceOf(location, HTMLButtonElement)
+      location.click()
+      yield* settled(element, () => element.querySelector('[data-captured]')?.getAttribute('data-captured') === '1')
+      const changed = element.querySelector('[data-file-change="src/b.ts"]')
+      assert.instanceOf(changed, HTMLButtonElement)
+      changed.click()
+      yield* settled(element, () => element.querySelector('[data-captured]')?.getAttribute('data-captured') === '2')
+      assert.deepStrictEqual(events, [
+        IslandEvents.RunCommand({ command: 'hostopen.path', input: { thread: 't1', path: 'src/a.test.ts', line: 18 } }),
+        IslandEvents.RunCommand({ command: 'hostopen.change', input: { thread: 't1', path: 'src/b.ts' } }),
+      ])
+    }).pipe(Effect.scoped, Effect.provide(database), Effect.provide(NodeServices.layer)),
+  )
 })

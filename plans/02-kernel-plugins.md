@@ -66,7 +66,7 @@ HMR is a `MUST` for both frontend and server plugin code (user, 2026-11-23): a c
 ## Compatibility (`DECIDED`)
 
 1. Best-effort DSH/Cordis compatibility, conformance tests, and a migration skill for what does not work directly (T:2056). Ours need not be 100 % equivalent (T:1111).
-2. Mechanism `DECIDED` (user, 2026-11-25): an adapter that embeds real Cordis where needed, built as [plugins/dsh-compat](../plugins/dsh-compat/README.md). Frontend `CANDIDATE`: React compatibility islands for existing DSH UI plugins (T:254–262). Long term the DSH plugins that matter are also ported as native notrecode plugins (`PREFERRED`, user 2026-11-25); compat stays as the on-ramp for the rest. Ranking and progress: [22-dsh-ports.md](22-dsh-ports.md) (first batch: policies, references, agent-plan).
+2. Mechanism `DECIDED` (user, 2026-11-25): an adapter that embeds real Cordis where needed, built as plugins/dsh-compat. Frontend `CANDIDATE`: React compatibility islands for existing DSH UI plugins (T:254–262). Long term the DSH plugins that matter are also ported as native notrecode plugins (`PREFERRED`, user 2026-11-25); compat stays as the on-ramp for the rest. Ranking and progress: [22-dsh-ports.md](22-dsh-ports.md) (first batch: policies, references, agent-plan). **Removed 28 December 2026 (owner's choice, ask f5t7tjn4): the DSH plugin loader and its embedded Cordis are gone; this line is kept as history.**
 3. Other ecosystems `CANDIDATE`: opencode plugins, MCP, ACP.
 4. Never compromise the kernel to imitate every legacy semantic.
 

@@ -1,13 +1,9 @@
-import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { Effect, Exit, Layer, Option } from 'effect'
-import { InvalidConfig, loadConfig, local, mergeConfig, runtimeInfo, distributionBuiltins } from '../src/index.ts'
+import { InvalidConfig, loadConfig, local, mergeConfig, runtimeInfo } from '../src/index.ts'
 import { environment, platform, scratch } from './harness.ts'
 import { expand } from './distributed-operations.ts'
-
-/** The distribution's built-in entries, the runtime's and those its plugin packages carry. */
-const builtinPlugins = await Effect.runPromise(distributionBuiltins().pipe(Effect.provide(NodeServices.layer)))
 
 const join = (...segments: ReadonlyArray<string>) => segments.join('/')
 const resolve = (base: string, target: string) => (target.startsWith('/') ? target : `${base}/${target}`)
@@ -151,17 +147,12 @@ describe('config merge', () => {
     }).pipe(Effect.provide(platform)),
   )
 
-  it.effect('built-in plugin config is decoded at boot: unknown ids and invalid configs fail before anything opens', () =>
+  it.effect('built-in plugin config is decoded at boot: invalid configs fail before anything opens', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
       const boot = Effect.exit(
         Effect.scoped(Layer.build(local({ project: dirs.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home }))))),
       )
-
-      yield* dirs.writeJson(dirs.installationFile, { plugins: { builtin: { telemetry: { enabled: true } } } })
-      const unknown = expectInvalid(failure(yield* boot))
-      assert.include(unknown.message, 'unknown plugins: telemetry')
-      assert.include(unknown.hint, builtinPlugins.map(entry => entry.id).join(', '))
 
       yield* dirs.writeJson(dirs.installationFile, { plugins: { builtin: { budgets: { enabled: true, config: { budgets: [{ id: 'daily' }] } } } } })
       const invalid = expectInvalid(failure(yield* boot))

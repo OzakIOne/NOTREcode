@@ -129,6 +129,13 @@ export const headerChip = {
    */
   label: css.class({ phone: phoneWords }),
   /**
+   * A chip a phone's bar does not draw, because the thread's ⋯ has a row for it (`MenuItem`, `menu: 'tab'`): it stays in the page, unseen, so what
+   * it listens for still opens its panel. One that folded into the ⋯ draws there.
+   */
+  inMenu: css.class({
+    phone: { position: 'absolute', visibility: 'hidden', '[data-tab-menu-chips] &': { position: 'static', visibility: 'visible' } },
+  }),
+  /**
    * The box of a `named` chip's name, around its `nameText`. A name with no room for about four characters and the `…` is
    * not drawn at all: a cut `5re3` would read as the id `5`. It wraps to a second line, which the box hides.
    */

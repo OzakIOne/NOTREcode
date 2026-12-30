@@ -346,6 +346,12 @@ and opens by itself after 15 quiet minutes. `play-watch.sh FILE QUEUE` is the wa
   The load of the Linux side is left out, so a graphics job there does not close the host. When that load cannot be told apart, all of it counts.
   Unknown counts as playing: a FILE older than `NOTRECODE_PLAY_STALE_SECONDS` (120) closes the host too.
 
+**A Linux PC used for games** (not WSL) runs the same watcher with `play-watch-linux.sh` as its probe: `play-watch.sh probe` says
+which one a machine uses. It counts as playing while a Steam game runs: Steam starts every game, Proton ones too, under its launcher
+`reaper SteamLaunch AppId=<number>`. It reads the arguments of each process only to find those three words, and prints neither them nor which game it is. It reads no graphics load and no input, so a game left running counts as played,
+and a game Steam did not start (Bottles, Lutris) is not seen. On such a PC the systemd user service comes from the machine's Home
+Manager configuration; the `quiet` line is written once in `host-limits`, as on the Windows PC.
+
 Another program asks with `play-watch.sh answer FILE`: it prints `yes SINCE`, `no SINCE` or `unknown`, and succeeds only for `no`.
 A graphics job of the PC's own Linux side asks it every few seconds and ends on anything but `no`. A job that fills the card can push the load of a
 light game in a window under the limit: it has to rest now and then for 20 s, so that one whole reading shows that game. Not measured yet: whether

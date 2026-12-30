@@ -6,7 +6,7 @@ import { Shapes } from './lang/shapes.ts'
 import { emptyScope, type Value } from './lang/types.ts'
 
 const { formatNumber, isAction, isBinding, isComponent, isOptions, list, number, text, unbind } = Coerce
-const { cellText, isList, levelOf, pairsOf, seriesName, seriesOf, tableData, titled, toneNamed } = Shapes
+const { cellText, changes, isList, levelOf, pairsOf, seriesName, seriesOf, tableData, testRun, titled, toneNamed } = Shapes
 
 /**
  * A card's content as Markdown, for a surface that draws no card (the terminal): figures, tables, progress and lists
@@ -142,6 +142,39 @@ const code = (args: Args): Blocks => [`\`\`\`${words(args[1])}\n${text(args[0])}
 /** `Tabs(names, contents)`: a terminal shows every tab, one under the other. */
 const tabs = (args: Args): Blocks => list(args[0]).flatMap((name, at) => [...heading(words(name)), ...blocksOf(list(args[1])[at] ?? null)])
 
+const testRunText = (args: Args): Blocks => {
+  const data = testRun(args)
+  if (data === null) return []
+  const parts: Array<string> = []
+  if (data.tests.failed > 0) parts.push(`${String(data.tests.failed)} failed`)
+  parts.push(`${String(data.tests.passed)} passed`)
+  if (data.tests.skipped > 0) parts.push(`${String(data.tests.skipped)} skipped`)
+  const summary = `${parts.join(', ')}${data.duration === null ? '' : ` in ${data.duration}`}`
+  const failures = data.failures.map(failure => present([failure.location ?? failure.file, failure.name, failure.message]).join(' — '))
+  return present([summary, ...bullets(failures)])
+}
+
+const changesText = (args: Args): Blocks => {
+  const files = args.length === 1 ? changes(args[0]) : null
+  if (files === null) return []
+  if (files.length === 0) return ['No changes']
+  const additions = files.reduce((sum, file) => sum + (file.additions ?? 0), 0)
+  const deletions = files.reduce((sum, file) => sum + (file.deletions ?? 0), 0)
+  const counts = present([
+    files.some(file => file.additions !== undefined) ? `+${String(additions)}` : '',
+    files.some(file => file.deletions !== undefined) ? `−${String(deletions)}` : '',
+  ]).join(' ')
+  const total = `${String(files.length)} file${files.length === 1 ? '' : 's'} changed${counts === '' ? '' : `, ${counts}`}`
+  const rows = files.map(file => {
+    const own = present([
+      file.additions === undefined ? '' : `+${String(file.additions)}`,
+      file.deletions === undefined ? '' : `−${String(file.deletions)}`,
+    ]).join(' ')
+    return present([file.path, own]).join(' — ')
+  })
+  return present([total, ...bullets(rows)])
+}
+
 const forms: ReadonlyMap<string, (args: Args) => Blocks> = new Map([
   ['Card', section],
   ['Section', section],
@@ -171,6 +204,9 @@ const forms: ReadonlyMap<string, (args: Args) => Blocks> = new Map([
           .join(' → '),
       ]),
   ],
+  ['Runs', (args: Args) => rows(args, 3)],
+  ['TestRun', testRunText],
+  ['Changes', changesText],
   ['List', (args: Args) => rows(args, 3)],
   ['Item', (args: Args) => bullets([row([...args], 3)])],
   ['Timeline', (args: Args) => rows(args, 3)],

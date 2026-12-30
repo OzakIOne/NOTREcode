@@ -132,8 +132,7 @@ const turnMark = '[data-part="turn-rail"] [data-turn-mark]'
 /**
  * A phone's approval, from the coding-agent phone apps (owner, 2026-12-16): Reject and Allow once side by side under one
  * thumb with Allow for this thread under them (Orca); the request stays on the message box while the reader is back in the
- * history (RM-1), so the button back to the newest does not repeat it (RM-6); the turn rail's marks keep to a 44 px gutter and
- * end above the request.
+ * history (RM-1), so the button back to the newest does not repeat it (RM-6); the phone has no rail beside it.
  */
 const approvalIsUnderOneThumb = (page: Page) =>
   Effect.gen(function* () {
@@ -154,34 +153,17 @@ const approvalIsUnderOneThumb = (page: Page) =>
     assert.isAbove(always.y, approve.y + approve.height - 1, 'Allow for this thread sits under them')
     assert.isAtLeast(always.width, reject.width + approve.width, 'and spans the row')
 
-    // The rail's marks stay beside the newest message too (owner, 2026-12-22), in a gutter of their own.
-    const mark = yield* boxOf(page, turnMark)
-    assert.isAtLeast(Math.min(mark.width, mark.height), 44, 'a turn mark is a 44 px target')
-    assert.approximately(mark.x + mark.width, page.viewportSize()?.width ?? 0, 1, 'the marks keep to the right edge')
-    assert.isFalse(yield* Effect.promise(() => page.locator('[data-part="turn-previous"]').first().isVisible()), 'a phone draws no arrows')
+    assert.strictEqual(yield* Effect.promise(() => page.locator(turnMark).count()), 0, 'no marks beside the request')
     yield* Effect.promise(() => page.locator('[id$="thread-scroll"]').evaluate(node => node.scrollBy(0, -900)))
     yield* seeVisible(page, '[id$="to-bottom"]')
     yield* seeVisible(page, '#approval #approve')
-    // `innerText`: only the word that is drawn, of the long and the short one the button holds.
+    // `innerText`: only what is drawn. A phone's way down is an arrow, and its spoken name says where it goes.
     const drawn = yield* Effect.promise(() => page.locator('[id$="to-bottom"]').innerText())
-    assert.strictEqual(drawn.trim(), 'Newest', 'the button says where it goes, and the request is not said twice')
-    const later = yield* boxOf(page, turnMark)
-    assert.isAtMost(later.y + later.height, (yield* boxOf(page, '#approval')).y, 'the marks end above the request, never over its answers')
+    assert.match(drawn.trim(), /^(?:[1-9]\d*\+?)?$/u, 'the round arrow shows only a count when messages are below')
+    const said = yield* Effect.promise(() => page.locator('[id$="to-bottom"]').getAttribute('aria-label'))
+    assert.match(said ?? '', /^Newest\b.*back to the newest message$/u, 'it says where it goes, and the request is not said twice')
     yield* clickOn(page, '[id$="to-bottom"]')
     yield* seeVisible(page, '#approval #approve')
-    // The rail shrinks once the approval has its height: read both together until they agree.
-    yield* Effect.promise(() =>
-      page.waitForFunction(
-        selector => {
-          const last = [...document.querySelectorAll(selector)].at(-1)?.getBoundingClientRect()
-          const approval = document.querySelector('#approval')?.getBoundingClientRect()
-
-          return last !== undefined && approval !== undefined && last.bottom <= approval.top
-        },
-        turnMark,
-        { timeout: 5_000 },
-      ),
-    )
     yield* clickOn(page, '#approval #reject')
     yield* Effect.promise(() => page.locator('#approval').waitFor({ state: 'detached', timeout: 30_000 }))
   })
@@ -217,6 +199,7 @@ describe('web: the boxes of cards checked in process', () => {
           // Two turns: one leaves a failed check, the other waits on three questions.
           yield* fill(page, '#message-draft', 'Run the checks')
           yield* press(page, '#message-draft', 'Enter')
+          yield* clickOn(page, '#approval #approve')
           yield* seeText(page, '#messages', 'The tests fail.')
           const checked = yield* openThreadId(page)
           yield* clickOn(page, '#sidebar-new-thread')

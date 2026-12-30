@@ -501,9 +501,9 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
       /**
        * One local Claude profile's `settings.json` carries the models this installation allows, so the CLI's own `/fast`
        * cannot switch the session onto another one, and says `fastMode: false` unless a person allows fast mode there, so
-       * no turn pays its price — and a `claude` run beside us with that profile is held to both. What the file held
-       * before the first write is recorded in this plugin's store, so taking our settings away gives a person their own
-       * values back — and a profile we never wrote, or one they changed since, is never touched. What a pass could not
+       * no turn pays its price, and `switchModelsOnFlag: false` unless they let a flagged turn move to a fallback model —
+       * and a `claude` run beside us with that profile is held to all three. What the file held before the first write is
+       * recorded in this plugin's store, so taking our settings away gives a person their own values back — and a profile we never wrote, or one they changed since, is never touched. What a pass could not
        * finish is answered, never swallowed: `left` is what stays, `failed` a profile that has to be written again.
        */
       const applyProfileSettings = (
@@ -515,7 +515,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
 
       const applyProfileSettingsWithinLock = (profileDir: string, models?: ReadonlyArray<string> | undefined) =>
         Effect.gen(function* () {
-          const { only, fastMode } = cliOf('claude')
+          const { only, fastMode, switchModelsOnFlag } = cliOf('claude')
           const read = yield* Effect.result(store.claudeAllowRecord(profileDir))
           // A read that failed leaves the record alone: with keys to write they are still written, but recording them now
           // could overwrite what the file held before us with our own values.
@@ -525,7 +525,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
               error: read.failure,
             })
           const record = Result.isSuccess(read) ? read.success : undefined
-          const outcome = yield* ClaudeProfileSettings.write(profileDir, { models: models ?? only, fastMode }, record)
+          const outcome = yield* ClaudeProfileSettings.write(profileDir, { models: models ?? only, fastMode, switchModelsOnFlag }, record)
           if (outcome.leftInPlace.length > 0)
             yield* Effect.logWarning(
               `a Claude profile keeps the settings this installation never recorded writing (${profileDir}): remove ${outcome.leftInPlace.join(' and ')} from its settings.json by hand to lift them`,
@@ -551,7 +551,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
 
       /**
        * Before a local Claude turn: the profile trusts the folders the person trusts in their own Claude, and its settings
-       * carry the models this installation allows and fast mode off.
+       * carry the models this installation allows, fast mode off and no fallback model on a flagged turn.
        */
       const prepareLease = (account: Account, host: string) =>
         account.kind === 'claude' && host === localHost && account.profileDir !== null
@@ -1323,6 +1323,8 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
           only: override?.only ?? [],
           // Whether the person allows Claude Code's fast mode in this kind's profiles: off unless they say so.
           fastMode: override?.fastMode ?? false,
+          // Whether the person lets Claude Code move a flagged turn onto a fallback model: off unless they say so.
+          switchModelsOnFlag: override?.switchModelsOnFlag ?? false,
         }
       }
       /**
@@ -2071,7 +2073,8 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
         contribute(accountsAdd).impl({
           name: 'sqlite',
           // A profile a person adds carries this installation's settings from that moment: a `claude` run beside us in it
-          // offers no model the list leaves out, and fast mode is off there too, before its first turn.
+          // offers no model the list leaves out, and fast mode and the flagged-turn fallback are off there too, before its
+          // first turn.
           run: input => accounts.add(input).pipe(Effect.tap(added => writeClaudeProfileOf(added))),
         }),
         contribute(accountsDetect).impl({ name: 'files', run: () => reconciling.pipe(Effect.andThen(accounts.detect())) }),

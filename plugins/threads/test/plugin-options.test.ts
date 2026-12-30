@@ -12,9 +12,8 @@ import { ThreadsConfig, threadsOptionsOf } from '../src/settings.ts'
 import { database } from './harness.ts'
 
 /**
- * The threads plugin's options: `phoneLanding` leaves the phone's landing (the threads to resume above a new-thread
- * composer) out of the plugin's contributions where another page is calmer without it, as zen is. The default keeps
- * today's behaviour.
+ * The threads plugin's options: `phoneLanding` adds the phone's landing (the threads to resume above a new-thread
+ * composer) to the plugin's contributions. By default a phone's new page is its composer alone.
  */
 
 const layoutBase = definePlugin({
@@ -31,44 +30,37 @@ const entriesOf = (loaded: ReadonlyArray<ReturnType<typeof makeThreadsPlugin>>) 
   }).pipe(Effect.provide(database))
 
 describe('threads’ phoneLanding option', () => {
-  it.effect('phoneLanding: false leaves the landing out and keeps the thread list panel', () =>
+  it.effect('leaves the landing out by default and with phoneLanding: false, and keeps the thread list panel', () =>
     Effect.gen(function* () {
-      const entries = yield* entriesOf([makeThreadsPlugin({ phoneLanding: false })])
-      assert.isUndefined(
-        entries.find(entry => entry.id === 'threads:landing'),
-        'no list above the composer',
-      )
-      assert.isDefined(entries.find(entry => entry.id === 'threads'))
-    }),
-  )
-
-  it.effect('keeps the landing by default (`{}` and no options)', () =>
-    Effect.gen(function* () {
-      for (const loaded of [makeThreadsPlugin({}), makeThreadsPlugin()]) {
+      for (const loaded of [makeThreadsPlugin({ phoneLanding: false }), makeThreadsPlugin({}), makeThreadsPlugin()]) {
         const entries = yield* entriesOf([loaded])
-        assert.isDefined(entries.find(entry => entry.id === 'threads:landing'))
+        assert.isUndefined(
+          entries.find(entry => entry.id === 'threads:landing'),
+          'no list above the composer',
+        )
+        assert.isDefined(entries.find(entry => entry.id === 'threads'))
       }
     }),
   )
 
-  it.effect('the builtin’s options turn the landing off, so an installation that sets phoneLanding false draws none', () =>
+  it.effect('the builtin’s options turn the landing on for an installation that sets phoneLanding true', () =>
     Effect.gen(function* () {
-      const options = threadsOptionsOf({ phoneLanding: false })
+      const options = threadsOptionsOf({ phoneLanding: true })
       const entries = yield* entriesOf([makeThreadsPlugin(options)])
-      assert.isUndefined(entries.find(entry => entry.id === 'threads:landing'))
+      assert.isDefined(entries.find(entry => entry.id === 'threads:landing'))
     }),
   )
 
-  it('describes phoneLanding as an optional boolean that defaults to true', () => {
+  it('describes phoneLanding as an optional boolean that defaults to false', () => {
     assert.strictEqual(threadsBuiltin.config, ThreadsConfig)
     assert.deepStrictEqual(Schema.decodeUnknownSync(ThreadsConfig)({}), {})
     assert.deepStrictEqual(Schema.decodeUnknownSync(ThreadsConfig)({ phoneLanding: false }), { phoneLanding: false })
     assert.deepStrictEqual(Schema.decodeUnknownSync(ThreadsConfig)({ phoneLanding: true }), { phoneLanding: true })
-    assert.strictEqual(threadsOptionsOf({}).phoneLanding, true)
-    assert.strictEqual(threadsOptionsOf({ phoneLanding: false }).phoneLanding, false)
+    assert.strictEqual(threadsOptionsOf({}).phoneLanding, false)
+    assert.strictEqual(threadsOptionsOf({ phoneLanding: true }).phoneLanding, true)
     const document = JSON.stringify(Schema.toJsonSchemaDocument(ThreadsConfig))
     assert.include(document, 'threads to resume above the new-thread composer')
-    assert.include(document, 'Default true')
+    assert.include(document, 'Default false')
   })
 })
 

@@ -140,7 +140,7 @@ describe('vcs sources', () => {
       const list = yield* kernel.invoke(vcsPullRequestList, { root: '/nowhere' }).pipe(Effect.flip)
       assert.strictEqual(list._tag, 'PullRequestProviderMissing')
       // Between backticks: the page draws a hint's command as its Enable button.
-      if (list._tag === 'PullRequestProviderMissing') assert.include(list.hint, '`notre plugins enable workstream-github`')
+      if (list._tag === 'PullRequestProviderMissing') assert.include(list.hint, '`notre plugins enable pull-requests-github`')
     }).pipe(Effect.provide(NodeServices.layer)),
   )
 })

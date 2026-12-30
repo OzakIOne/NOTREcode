@@ -29,7 +29,7 @@ import FilesIsland, {
   WriteComments,
 } from '../src/ui/files.ts'
 import { CodeHighlight } from '@notrecode/web-plugin/markdown'
-import { FileIcons } from '../src/ui/file-icons.ts'
+import { FileIcons } from '@notrecode/web-plugin/file-icons'
 import { FilesPackage } from '../src/ui/files-package.ts'
 import { FilesText } from '../src/ui/files-text.ts'
 import {

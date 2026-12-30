@@ -70,8 +70,9 @@ const config = {
     builtin: {
       inbox: { enabled: false },
       // This screen's turn runs on a shell tools stand-in, so the tooling the default ships (the queue, and the
-      // `workspace` and `tools` it requires) stays off in this home.
+      // `workspace` and `tools` it requires, and the REPL, which requires `tools`) stays off in this home.
       'integration-queue': { enabled: false },
+      'cli-repl': { enabled: false },
       backlog: { enabled: true },
       'task-collab': { enabled: true },
     },

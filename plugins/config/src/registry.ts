@@ -573,9 +573,38 @@ const suggestKeys = (registry: SettingsRegistry, key: string): ReadonlyArray<str
     .map(candidate => candidate.key)
 }
 
+/**
+ * The entry `plugins.builtin.<id>` of a plugin this build does not have: what a removed plugin leaves in a file. It has no
+ * Schema and no default; `config unset` takes the whole entry out of the scope it names, and a write refuses to add one.
+ */
+const leftoverBuiltin = (registry: SettingsRegistry, key: string): SettingDefinition | undefined => {
+  const [head, group, id, ...rest] = key.split('.')
+  if (head !== 'plugins' || group !== 'builtin' || id === undefined || rest.length > 0) return undefined
+  if (registry.builtins.some(entry => entry.id === id)) return undefined
+  return {
+    info: {
+      key,
+      plugin: id,
+      description: `The leftover entry for ${id}, a plugin this build does not have.`,
+      path: ['plugins', 'builtin', id],
+      scopes: both,
+      saves: 'installation',
+      apply: 'restart',
+      secret: false,
+      hasDefault: false,
+      default: null,
+      env: null,
+      jsonSchema: {},
+    },
+    merge: 'override',
+    person: false,
+  }
+}
+
 /** Builds the registry and answers questions about it: ranking for search, suggestions for a mistyped key. */
 export class SettingsCatalog {
   static readonly make = makeRegistry
   static readonly score = searchScore
   static readonly suggest = suggestKeys
+  static readonly leftover = leftoverBuiltin
 }

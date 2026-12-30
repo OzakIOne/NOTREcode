@@ -1,6 +1,6 @@
 import { contribute } from '@notrecode/kernel/contribution'
 import { invoke } from '@notrecode/kernel/kernel-service'
-import { defineOperation, PlainOptIn } from '@notrecode/kernel/operation'
+import { type AnyOperation, defineOperation, PlainOptIn } from '@notrecode/kernel/operation'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { Effect, Schema } from 'effect'
@@ -149,6 +149,41 @@ export const legacyOptInPlugin = definePlugin({
         { _tag: 'Tool', operation: 'legacy.ship', destructive: true },
       ],
     }),
+  ]),
+})
+
+/**
+ * Each closes a device and powers it off only with a field true. Only `power.close` leaves that to the caller: the others
+ * fill the field in themselves, announce a default, name a field the input lacks, or never tie the question to it.
+ */
+const powersOff = (id: string, options: { readonly input: Schema.Codec<unknown, unknown>; readonly asksAs?: NonNullable<AnyOperation['asksAs']> }) =>
+  defineOperation({
+    id: `power.${id}`,
+    kind: 'mutation',
+    asksAs: { does: 'powers a device off', onlyWith: ['shutdown'] },
+    description: 'Closes a device. Runs only when the user asked.',
+    output: Schema.Void,
+    ...options,
+  })
+const optedIn = Schema.Struct({ shutdown: Schema.optionalKey(Schema.Boolean) })
+const powerOperations = [
+  powersOff('close', { input: optedIn }),
+  powersOff('decodedDefault', { input: Schema.Struct({ shutdown: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))) }) }),
+  powersOff('builtDefault', { input: Schema.Struct({ shutdown: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(true))) }) }),
+  powersOff('announcedDefault', { input: Schema.Struct({ shutdown: Schema.optionalKey(Schema.Boolean.annotate({ default: true })) }) }),
+  powersOff('unknownField', { input: Schema.Struct({ powerOff: Schema.optionalKey(Schema.Boolean) }) }),
+  powersOff('oneOfTwo', { input: optedIn, asksAs: { does: 'powers a device off', onlyWith: ['shutdown', 'force'] } }),
+  powersOff('alwaysAsks', { input: optedIn, asksAs: 'closes a device' }),
+  powersOff('asksUnless', { input: optedIn, asksAs: { does: 'powers a device off', unless: 'shutdown' } }),
+]
+
+export const powerPlugin = definePlugin({
+  id: 'power',
+  version: '1.0.0',
+  operations: powerOperations,
+  setup: Effect.succeed([
+    ...powerOperations.map(operation => contribute(operation).impl({ name: 'noop', run: () => Effect.void })),
+    exposeTools({ name: 'power', entries: powerOperations.map(({ id }) => ({ _tag: 'Tool' as const, operation: id, destructive: true })) }),
   ]),
 })
 

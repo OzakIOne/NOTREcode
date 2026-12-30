@@ -286,13 +286,16 @@ export const makeDiskPlugin = (options: DiskPluginOptions = {}) =>
           return [...workspaceRoots, ...configRoots, ...caches.roots]
         })
 
-      const processes = () =>
+      /** The supervised processes, or null when nobody could list them: a guard must not read that as "none". */
+      const listedProcesses = () =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const answer = yield* kernel.invokeEncoded('processes.list', {}).pipe(Effect.option)
 
-          return decodeOr(answer, ProcessList) ?? []
+          return decodeOr(answer, ProcessList) ?? null
         })
+      /** The same for a page that only shows them. */
+      const processes = () => Effect.map(listedProcesses(), rows => rows ?? [])
 
       const scanState = yield* Ref.make<{ state: DiskUsage['scan']['state']; startedAt: number | null }>({ state: 'idle', startedAt: null })
       const scanning = yield* Ref.make(false)
@@ -707,15 +710,15 @@ export const makeDiskPlugin = (options: DiskPluginOptions = {}) =>
       /** One liveness judgement for every panel: fail closed, with the process that holds it when one does. */
       const livenessOf = (at: string) =>
         Effect.gen(function* () {
-          const rows = yield* processes()
-          const holder = rows.find(row => row.status === 'running' && inside(row.cwd, at))
+          const rows = yield* listedProcesses()
+          const holder = rows?.find(row => row.status === 'running' && inside(row.cwd, at))
           if (holder !== undefined) return { state: 'in-use' as const, by: holder.name, pid: holder.pid }
           const snapshot = yield* store.load()
 
-          if (snapshot === undefined) return { state: 'unknown' as const, by: null, pid: null }
+          if (rows === null || snapshot === undefined) return { state: 'unknown' as const, by: null, pid: null }
           const thread = snapshot.threads.find(row => row.path === at)
-          if (thread === undefined) return { state: 'idle' as const, by: null, pid: null }
-          if (!thread.complete) return { state: 'unknown' as const, by: null, pid: null }
+          // A folder the walk did not measure, or not to its end, says nothing about who wrote in it.
+          if (thread === undefined || !thread.complete) return { state: 'unknown' as const, by: null, pid: null }
           const wroteRecently = thread.lastWriteAt !== null && WallClock.currentTimeMillis() - thread.lastWriteAt < settings.liveWriteMs
           if (wroteRecently)
             return {
@@ -723,7 +726,9 @@ export const makeDiskPlugin = (options: DiskPluginOptions = {}) =>
               by: `written ${Math.max(1, Math.round((WallClock.currentTimeMillis() - (thread.lastWriteAt ?? WallClock.currentTimeMillis())) / 60_000))} minutes ago`,
               pid: null,
             }
-          return { state: 'idle' as const, by: null, pid: null }
+          // Writes since the walk are unseen: once it is older than the window, "nobody wrote lately" is not known any more.
+          const walkedLately = settings.liveWriteMs === 0 || WallClock.currentTimeMillis() - snapshot.at < settings.liveWriteMs
+          return { state: walkedLately ? ('idle' as const) : ('unknown' as const), by: null, pid: null }
         })
 
       const headroom = (needBytes: number) =>

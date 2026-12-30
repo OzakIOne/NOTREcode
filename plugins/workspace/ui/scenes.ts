@@ -106,7 +106,7 @@ const server = {
       project: '/home/dev/storefront',
       participant: { id: 'local', kind: 'human' },
       sqlite: '/home/dev/.notrecode/notrecode.sqlite',
-      plugins: { load: 'watch', sources: [], builtin: ['workspace', 'workstream-github'] },
+      plugins: { load: 'watch', sources: [], builtin: ['workspace', 'pull-requests-github'] },
       approvals: 'ask',
       trust: null,
       bootMillis: 420,

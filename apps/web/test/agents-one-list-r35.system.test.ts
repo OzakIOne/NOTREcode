@@ -1,3 +1,4 @@
+import { openComposerAgent } from './fixtures/composer-agent.ts'
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
@@ -50,7 +51,7 @@ describe('web: one list of agents (r35)', () => {
             )
             yield* paths.shoot(page, `agents/r35-${viewport.name}-01-mentions.png`)
 
-            yield* Effect.promise(() => page.locator('[data-thread-tools]').click())
+            yield* openComposerAgent(page)
             yield* Effect.promise(() => page.locator('[data-agent-option="reviewer"]').waitFor({ timeout: 20_000 }))
             // Each role profile wears its own glyph; a profile with none wears its name's first letter.
             const icons = (yield* attributes(page, '[data-agent-option] [data-agent-glyph]', 'data-agent-glyph')).filter(icon => icon !== 'letter')

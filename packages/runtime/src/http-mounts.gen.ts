@@ -6,7 +6,6 @@ import type { HttpMountModule } from '@notrecode/transport/http-mount'
 export const httpMounts: ReadonlyArray<{ readonly plugin: string; readonly prefix: `/${string}`; readonly load: () => Promise<HttpMountModule> }> = [
   { plugin: "agent-runtimes", prefix: "/agent-runtimes/shell-hook", load: () => import('@notrecode/agent-runtimes/http-mount') },
   { plugin: "artifacts", prefix: "/artifacts/", load: () => import('@notrecode/artifacts/http-mount') },
-  { plugin: "cache", prefix: "/v8/artifacts/", load: () => import('@notrecode/cache/http-mount') },
   { plugin: "chat-bridge", prefix: "/chat-bridge/events/", load: () => import('@notrecode/chat-bridge/http-mount') },
   { plugin: "chat-bridge", prefix: "/chat-bridge/relay", load: () => import('@notrecode/chat-bridge/relay-mount') },
   { plugin: "mcp", prefix: "/mcp", load: () => import('@notrecode/mcp/http-mount') },

@@ -7,7 +7,7 @@ import { type KeptSession, SessionKept } from '../src/session-kept.ts'
  * nothing changed. A session the marker does not name keeps nothing.
  */
 const instructions = { system: 'Instructions from notrecode:cards:\n\nDraw a card.', told: { 'notrecode:cards': 'c1' } }
-const latest: KeptSession = { sessionId: 'session-1', account: 'work', instructions, compactWindow: 150_000, outputCap: null }
+const latest: KeptSession = { sessionId: 'session-1', account: 'work', instructions, compactWindow: 150_000, outputCap: null, skillNamesOnly: false }
 
 describe('the session and account a turn starts on', () => {
   it('is the latest marker’s pair when it names one, over the input’s (a wake carried to another account)', () => {
@@ -76,5 +76,80 @@ describe('whether a session marker is written again', () => {
   it('a turn that starts with no latest marker marks its own session once', () => {
     assert.isTrue(SessionKept.markerChanged({ session: 'session-1', account: 'work', marked: { session: null, account: null } }))
     assert.isFalse(SessionKept.markerChanged({ session: 'session-1', account: 'work', marked: { session: 'session-1', account: 'work' } }))
+  })
+})
+
+describe('the skill names a session keeps', () => {
+  const named: KeptSession = { ...latest, skillNamesOnly: true }
+  const namesOf = (input: {
+    kept: KeptSession | null
+    session: string | null
+    sessionId: string | null
+    sessionSkillNamesOnly?: boolean | undefined
+    opened?: boolean | undefined
+  }) =>
+    SessionKept.skillNamesFor({
+      kept: input.kept,
+      session: input.session,
+      sessionId: input.sessionId,
+      sessionSkillNamesOnly: input.sessionSkillNamesOnly,
+      opened: input.opened,
+    })
+
+  it('a wake keeps the skill names its session was opened with, and so does a replay after a restart', () => {
+    // A wake or a replay names no session: the session is the marker's, and the turn's input has no value for it.
+    assert.isTrue(namesOf({ kept: named, session: 'session-1', sessionId: null }))
+    assert.isTrue(namesOf({ kept: named, session: 'session-1', sessionId: null, opened: undefined }))
+  })
+
+  it('a session the turn names keeps the value the turn was given, over the marker’s', () => {
+    assert.isFalse(namesOf({ kept: named, session: 'session-1', sessionId: 'session-1', sessionSkillNamesOnly: false }))
+    assert.isTrue(namesOf({ kept: latest, session: 'session-1', sessionId: 'session-1', sessionSkillNamesOnly: true }))
+  })
+
+  it('a new session id inherits none of the skill names of the session before it, and keeps those drawn for it', () => {
+    assert.isUndefined(namesOf({ kept: named, session: 'session-2', sessionId: null }))
+    assert.isTrue(namesOf({ kept: named, session: 'session-2', sessionId: null, opened: true }))
+  })
+
+  it('an old marker without the field keeps the skill names off', () => {
+    assert.isFalse(namesOf({ kept: latest, session: 'session-1', sessionId: null }))
+  })
+})
+
+describe('the output cap a session keeps', () => {
+  const capped: KeptSession = { ...latest, outputCap: 4000 }
+  const capOf = (input: {
+    kept: KeptSession | null
+    session: string | null
+    sessionId: string | null
+    sessionCap?: number | undefined
+    opened?: number | undefined
+  }) => SessionKept.capFor({ kept: input.kept, session: input.session, sessionId: input.sessionId, sessionCap: input.sessionCap, opened: input.opened })
+
+  it('a wake keeps the cap its session was opened with, and so does a replay', () => {
+    // A wake names no session: the session is the marker's, and the turn's input has no cap for it.
+    assert.strictEqual(capOf({ kept: capped, session: 'session-1', sessionId: null }), 4000)
+    assert.strictEqual(capOf({ kept: capped, session: 'session-1', sessionId: null, opened: undefined }), 4000)
+  })
+
+  it('a session the turn names keeps the cap the turn was given, over the marker’s', () => {
+    assert.strictEqual(capOf({ kept: capped, session: 'session-1', sessionId: 'session-1', sessionCap: 8000 }), 8000)
+  })
+
+  it('a new session id inherits nothing from the marker of another session', () => {
+    assert.isUndefined(capOf({ kept: capped, session: 'session-2', sessionId: null }))
+    assert.strictEqual(capOf({ kept: capped, session: 'session-2', sessionId: null, opened: 8000 }), 8000, 'the cap drawn for a session this turn opens')
+  })
+
+  it('a marker that keeps no cap gives none to its session', () => {
+    assert.isUndefined(capOf({ kept: { ...latest, outputCap: null }, session: 'session-1', sessionId: null }))
+  })
+
+  it('a wake of a session carried to another account keeps the cap: its marker’s account wins and no second marker is written', () => {
+    const start = SessionKept.startOf({ kept: capped, sessionId: null, sessionAccount: 'home' })
+    assert.strictEqual(start.account, 'work')
+    assert.strictEqual(capOf({ kept: capped, session: start.session, sessionId: null }), 4000)
+    assert.isFalse(SessionKept.markerChanged({ session: 'session-1', account: start.account, marked: start }))
   })
 })

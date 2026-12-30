@@ -2201,7 +2201,7 @@ export const shareComponent = Html.component({ name: 'Share', model: Model, mess
             element: h.button
               .attr('type', 'button')
               .attr('id', triggerId)
-              .class(headerChip.outlined)
+              .class(classes(headerChip.outlined, headerChip.inMenu))
               .attr('data-share', 'open')
               .attr('data-share-reach', keptToCreator(access) ? 'private' : 'shared')
               .attr('aria-label', 'Share')

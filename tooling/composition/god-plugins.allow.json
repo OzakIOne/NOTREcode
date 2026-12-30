@@ -235,12 +235,6 @@
       "reason": "`git.ts` and `jj.ts` are two backends of one operation surface (`contracts.ts` shapes both), so the interface is already the plugin's boundary; capture, blobs and rewind are the one checkpoint."
     },
     {
-      "plugin": "plugins/dsh-compat",
-      "verdict": "keep",
-      "concerns": ["profile", "package resolution", "runner"],
-      "reason": "Compatibility with a DSH profile: read the profile, resolve its packages, run them through one runner. Splitting would leave a runner with nothing to run."
-    },
-    {
       "plugin": "plugins/webmcp",
       "verdict": "keep",
       "concerns": ["bridge", "driver", "polyfill"],
@@ -611,6 +605,42 @@
       "verdict": "keep",
       "concerns": ["health rows and doctor checks", "threads started from a row or a check"],
       "reason": "One report: a failing row or a doctor warning is read from the same store, and a thread started from it (health.startThread, health.threads) is made through threads.create's own rights and reads the same rows, so the two concerns share one lifecycle and one failure mode. The panel is most of the 1,519 lines (ui/health.ts, 751) and is the view of that report; no second adapter of the report store exists, and the start text is a small module of its own (start-thread-text.ts, 86 lines)."
+    },
+    {
+      "plugin": "plugins/pr-cockpit",
+      "verdict": "keep",
+      "concerns": ["pull request forge reads and writes", "thread pull-request links and badges", "pull request panels"],
+      "reason": "One pull-request cockpit over one forge registry and one thread-link store: the operations are the panel contracts for that same model, and most of the source is the Effect UI views and their scene tests. Splitting the list, detail and thread panels out would copy the pull-request model and the forge reads each one draws."
+    },
+    {
+      "plugin": "plugins/device-cockpit",
+      "verdict": "keep",
+      "concerns": ["simulator and emulator control", "device panel, setup and agent access"],
+      "reason": "The iOS and Android platforms, the device hub and tool setup all serve one device service and one live-session lifecycle; the panel, setup, settings and agent tools are views and exposures over that same service, so none of them has a separate lifecycle to cut."
+    },
+    {
+      "plugin": "plugins/shared-work",
+      "verdict": "keep",
+      "concerns": ["connection and membership", "reviewed public text", "claims and hand-in"],
+      "reason": "All three speak to one shared work service over one connection and one token: the connection and who is a member, the public text of the tasks a person reviewed (read from the Workstream board through workstream.board), and the claims a member takes and hands in. Each one needs the same connection, so a split would give three clients of one token and one membership with no lifecycle of its own that another could replace."
+    },
+    {
+      "plugin": "plugins/terminal",
+      "verdict": "keep",
+      "concerns": ["terminal sessions", "terminal panel and its emulator"],
+      "reason": "One shell session per key, kept by processes: the operations that open, follow and type into it, and the panel whose emulator draws it. Past the line threshold by the panel and the emulator's own care for a page that stays usable, with one emulator and one session store."
+    },
+    {
+      "plugin": "plugins/draft-names",
+      "verdict": "keep",
+      "concerns": ["the question drawn over the composer", "the ask modes and their setting"],
+      "reason": "The drawer reads the same file list for every mode; the three modes only decide when that list is asked and which answers are shown. The setting and the scenes describe that one behaviour. A second composer adapter would swap the drawer alone, so no part needs its own package yet."
+    },
+    {
+      "plugin": "plugins/prompt-stash",
+      "verdict": "keep",
+      "concerns": ["saved prompts and prompt history"],
+      "reason": "Both lists give the message box a text to use again and hand it over the same way. The history keeps nothing: it is one bounded read of the message store and the popover that draws it, so a package of its own would hold no state and no second implementation."
     }
   ]
 }

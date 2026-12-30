@@ -1,0 +1,29 @@
+{
+  "name": "@notrecode/pull-requests-github",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./builtin": "./src/builtin.ts",
+    "./contracts": "./src/contracts.ts"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@notrecode/host": "workspace:*",
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/runs": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/storage": "workspace:*",
+    "@notrecode/workspace": "workspace:*",
+    "effect": "catalog:"
+  },
+  "notrecode": {
+    "id": "pull-requests-github",
+    "name": "GitHub pull requests",
+    "description": "Reads GitHub pull requests through the official gh CLI: the code viewer's pull request refs and the Pull requests page list."
+  }
+}

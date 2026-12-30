@@ -29,6 +29,12 @@ const CliOverride = Schema.Struct({
    * `fastMode: false` is given back and `/fast` works again in those profiles.
    */
   fastMode: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Let Claude Code move a turn its safety check flags onto an older fallback model (Claude only). Off by default: every
+   * Claude profile this installation writes says `switchModelsOnFlag: false`, so a thread never goes on, unnoticed, on a
+   * model nobody picked. On, our `switchModelsOnFlag: false` is given back and the CLI decides again.
+   */
+  switchModelsOnFlag: Schema.optionalKey(Schema.Boolean),
 })
 
 /**

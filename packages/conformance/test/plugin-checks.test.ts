@@ -2,7 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 import { assertConformance, type CheckId, type ConformanceReport, runConformance } from '../src/index.ts'
-import { badContractsPlugin, goodPlugin, legacyOptInPlugin, needsNotesPlugin, reloadUnsafePlugin } from './fixtures/plugins.ts'
+import { badContractsPlugin, goodPlugin, legacyOptInPlugin, needsNotesPlugin, powerPlugin, reloadUnsafePlugin } from './fixtures/plugins.ts'
 
 const statusOf = (report: ConformanceReport, check: CheckId) => report.checks.find(result => result.check === check)?.status
 const operationsFailing = (report: ConformanceReport, check: CheckId) =>
@@ -51,6 +51,21 @@ describe('runConformance', () => {
       )
       assert.include(warned[0]?.message ?? '', '`apply`')
       assert.include(warned[0]?.fix ?? '', 'ConfirmOptIn')
+    }).pipe(Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('destructive-confirm: a Boolean that alone sets off the question counts, unless it has a default or the operation does not ask by it', () =>
+    Effect.gen(function* () {
+      const report = yield* runConformance(powerPlugin)
+      assert.deepStrictEqual(operationsFailing(report, 'destructive-confirm'), [
+        'power.decodedDefault',
+        'power.builtDefault',
+        'power.announcedDefault',
+        'power.unknownField',
+        'power.oneOfTwo',
+        'power.alwaysAsks',
+        'power.asksUnless',
+      ])
     }).pipe(Effect.provide(NodeServices.layer)),
   )
 

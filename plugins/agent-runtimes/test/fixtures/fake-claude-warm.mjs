@@ -354,7 +354,12 @@ const next = async () => {
   lifecycle(line.uuid, 'completed')
   running = null
   if (joins !== undefined && inputs !== undefined) appendFileSync(`${inputs}.answered`, `${line.uuid}\n`)
-  for (const task of tasks) void reportLater(task, { asks: text.includes('WAKE-ASK'), calls: text.includes('CALLS') })
+  for (const task of tasks)
+    void reportLater(task, {
+      asks: text.includes('WAKE-ASK'),
+      calls: text.includes('CALLS'),
+      compacts: text.includes('WAKE-COMPACTS') ? (text.includes('WAKE-COMPACTS-TWICE') ? 2 : 1) : 0,
+    })
   if (subagent) void subagentSaysLater()
   void next()
 }
@@ -369,7 +374,7 @@ const subagentSaysLater = async () => {
     message: { content: [{ type: 'text', text: 'subagent says hi between turns' }] },
   })
 }
-const reportLater = async (task, { asks, calls }) => {
+const reportLater = async (task, { asks, calls, compacts }) => {
   const gate = process.env.FAKE_WARM_TASK_GATE
   await gated(task === 'task-1' || gate === undefined ? gate : `${gate}-2`)
   if (!backgroundTasks.has(task)) return
@@ -379,6 +384,14 @@ const reportLater = async (task, { asks, calls }) => {
   write({ type: 'system', subtype: 'background_tasks_changed', tasks: [...backgroundTasks].map(task_id => ({ task_id })) })
   await gated(process.env.FAKE_WARM_REPORT_GATE)
   write({ type: 'system', subtype: 'init', session_id: session, model: 'claude-opus-5-5' })
+  // A message naming WAKE-COMPACTS makes the wake's own turn a summary that ends without failing, as the CLI prints it.
+  // WAKE-COMPACTS-TWICE makes it two summaries, one after the other.
+  for (let round = 0; round < compacts; round++) {
+    write({ type: 'system', subtype: 'status', status: 'compacting', session_id: session })
+    write({ type: 'system', subtype: 'status', status: 'compacting', session_id: session })
+    write({ type: 'system', subtype: 'status', status: null, compact_result: 'success', session_id: session })
+    write({ type: 'system', subtype: 'status', status: 'requesting', session_id: session })
+  }
   await gated(process.env.FAKE_WARM_WORK_GATE)
   const holds = asks || calls
   const turn = { aborted: false }

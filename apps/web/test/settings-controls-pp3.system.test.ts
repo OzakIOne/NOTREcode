@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem } from 'effect'
-import { fill, openSettings, seeAttached, seeGone, settingsTab, type Viewport } from '@notrecode/web-testing'
+import { fill, openSettings, seeAttached, seeGone, settingsTab, unfoldSettingsTo, type Viewport } from '@notrecode/web-testing'
 import { liveTimeout } from '@notrecode/web-testing/live'
 import { LiveSession, LiveSessionLayer } from './fixtures/live-app.ts'
 
@@ -43,6 +43,7 @@ describe('Settings of a fresh home', () => {
             if (viewport.name === 'phone') {
               // A phone keeps the one search above the list: a second field over it would repeat it.
               yield* Effect.promise(() => page.locator('#settings-section-back').click())
+              yield* Effect.promise(() => unfoldSettingsTo(page, page.locator('#settings-sections-island [data-settings-section="plugin:usage"]')))
               yield* seeAttached(page, '#settings-sections-island [data-settings-section="plugin:usage"]')
               assert.strictEqual(yield* Effect.promise(() => page.locator('#settings-sections-filter').count()), 0)
             } else {

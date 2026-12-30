@@ -177,6 +177,8 @@ export const reportHealth = (input: {
 
 /** The target a started thread is linked under: a failing health row, by its key, or a doctor check, by its name. */
 export class HealthTarget {
+  static readonly all = 'all'
+
   static row(key: string): string {
     return `row:${key}`
   }
@@ -192,8 +194,9 @@ export class HealthStartError extends Schema.TaggedError<HealthStartError>()('He
   hint: Schema.String,
 }) {}
 
-/** Exactly one of the two fields: a row's `key` from `health.list`, or a doctor finding's `check` from `installation.doctor`. */
+/** Select a single row, a doctor finding, or all outstanding problems. */
 const StartTarget = Schema.Struct({
+  all: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Include all unresolved failures and doctor warnings and failures.' })),
   key: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: 'The key of one failing health row, as health.list gives it.' })),
   check: Schema.optionalKey(
     Schema.NonEmptyString.annotate({ description: 'The check of one warning or failing doctor finding, as installation.doctor gives it.' }),
@@ -206,7 +209,7 @@ export const healthStartThread = defineOperation({
   asksAs: 'starts a thread with an unsent draft about a Health finding',
   exposure: ['default'],
   description:
-    'Start a thread for one failing row (`key`) or one warning or failing check (`check`): its message is written, not sent; an open one is returned (`existed`). Runs only when the user asked.',
+    'Start a thread for all Health problems (`all`), one row (`key`) or one finding (`check`). Returns an unsent draft and reuses an open thread. Runs only when the user asked.',
   input: StartTarget,
   output: Schema.Struct({
     threadId: Schema.String,
@@ -217,17 +220,56 @@ export const healthStartThread = defineOperation({
   error: Schema.Union([HealthStoreError, HealthStartError]),
 })
 
-/** The threads already started from health rows and doctor checks that are not archived; `target` is `row:<key>` or `check:<check>`. */
+/** Open Health threads for a row, a doctor check or the combined report. */
 export const healthThreads = defineOperation({
   id: 'health.threads',
   kind: 'query',
   exposure: ['default'],
   description:
-    'The threads started from failing health rows and doctor checks that are not archived, by target (`row:<key>` or `check:<check>`). `available` is false while the threads plugin is off. Reads only.',
+    'The threads started from failing health rows and doctor checks that are not archived, by target (`row:<key>`, `check:<check>` or `all`). `available` is false while the threads plugin is off. Reads only.',
   input: Schema.Struct({}),
   output: Schema.Struct({
     available: Schema.Boolean,
     links: Schema.Array(Schema.Struct({ target: Schema.String, threadId: Schema.String, title: Schema.String })),
   }),
+  error: HealthStoreError,
+})
+
+const name = Schema.String.check(Schema.isPattern(/^[\w.-]{0,80}$/u))
+const freeze = Schema.Struct({
+  id: Schema.String.check(Schema.isPattern(/^[a-f0-9-]{36}$/u)),
+  at: Count,
+  durationMs: Count,
+  build: name,
+  view: name,
+  command: name,
+  panels: Count,
+  actions: Count,
+  frame: Schema.NullOr(
+    Schema.Struct({
+      ms: Count,
+      script: Schema.String.check(Schema.isPattern(/^(?:[\w-]{1,120}\.js)?$/u)),
+      fn: Schema.String.check(Schema.isPattern(/^[\w$]{0,80}$/u)),
+    }),
+  ),
+})
+
+export const pageStall = defineOperation({
+  id: 'health.pageStall',
+  kind: 'mutation',
+  exposure: ['ui'],
+  description: 'Save the timing and script attribution of a page freeze on this installation. Runs only when the page recorder is on and the page recovered.',
+  input: freeze,
+  output: Schema.Struct({}),
+  error: HealthStoreError,
+})
+
+export const pageStalls = defineOperation({
+  id: 'health.pageStalls',
+  kind: 'query',
+  exposure: ['default'],
+  description: 'Read the newest 50 page freeze diagnostics on this installation, newest first.',
+  input: Schema.Struct({}),
+  output: Schema.Struct({ reports: Schema.Array(freeze) }),
   error: HealthStoreError,
 })

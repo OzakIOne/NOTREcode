@@ -61,7 +61,8 @@ The rules every contract follows (each is a conformance check, see [step 7](#7-t
 2. **A write says when it runs.** A mutation's description ends with "Runs only when the user asked." so an agent
    never calls it unasked.
 3. **A destructive operation takes an explicit opt-in** with no default: `confirm: Schema.Literal(true)`. `notre` sets it
-   with `--yes` (or asks on a terminal), MCP clients show a warning.
+   with `--yes` (or asks on a terminal), MCP clients show a warning. An operation that is destructive only with one Boolean
+   field true names that field in `asksAs.onlyWith` instead, and the field has no default.
 4. **Every error carries a `hint`**: what to change or run next. `NotMet` names the command that fixes it.
 5. **Schemas serialize.** Use `Struct`, `Literals`, `Array`, `Date`, `Uint8Array`…; a bare `Schema.declare` has no JSON
    form and fails at the transport.

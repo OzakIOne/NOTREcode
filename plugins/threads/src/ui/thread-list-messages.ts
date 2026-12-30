@@ -310,6 +310,9 @@ export const ThreadListMessage = UiSchema.TaggedEnum({
   SearchFailed: { message: Schema.String },
   ReachedEnd: {},
   Ticked: { now: Schema.Number },
+  ListHeld: { held: Schema.Boolean },
+  /** On a phone with Newest at the bottom (`web.newestAtBottom`): the rows read from the thumb up. */
+  ListOrder: { bottom: Schema.Boolean },
   /** One step of a turn, from `agent.events`: it moves that row's chip and place, and the page when it ended. */
   TurnProgress: { step: Schema.Struct({ threadId: Schema.String, state: Schema.NullOr(ThreadRunState) }) },
   /** A review opened or was decided (`threads.factsChanges`): the drawn rows read their facts again. */
@@ -378,7 +381,7 @@ export const ThreadListMessage = UiSchema.TaggedEnum({
    */
   SectionAsked: { event: IslandEvents },
   /** The item under an opened row (`thread.row.children`) said which subagent threads it draws now. */
-  ChildrenDrawn: { parent: Schema.String, ids: Schema.Array(Schema.String) },
+  ChildrenDrawn: { parent: Schema.String, ids: Schema.Array(Schema.String), working: Schema.Record(Schema.String, Schema.String) },
   /** The pointer or keyboard focus came onto a row that item draws, its words moved, or it left: the list's one card. */
   HoveredChild: { phase: Schema.Literals(['on', 'changed', 'off']), row: HoveredRow, at: LeftAt },
 })

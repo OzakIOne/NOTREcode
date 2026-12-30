@@ -228,6 +228,7 @@ const Card = <M>(ctx: RenderContext<M>, args: ReadonlyArray<Value>): Drawn<M> =>
     rest = rest.slice(1)
   }
   const offset = rest0.length - rest.length
+  const body = title !== null && rest.length === 1 ? ctx.render(rest[0], String(offset), true) : each(ctx, rest, offset)
   const footer = options['footer']
   const footerNodes = footer === undefined ? [] : ctx.render(footer, 'footer')
   const { h } = ctx
@@ -237,7 +238,7 @@ const Card = <M>(ctx: RenderContext<M>, args: ReadonlyArray<Value>): Drawn<M> =>
     .attr('aria-label', title ?? undefined)
     .children(
       header(h, { title, subtitle, icon: glyph, badge: label }),
-      h.div.class(styles.body).children(...each(ctx, rest, offset)),
+      h.div.class(styles.body).children(...body),
       footerNodes.length > 0 && h.footer.class(styles.footer).children(...footerNodes),
     )
 }

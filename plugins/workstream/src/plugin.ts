@@ -68,8 +68,9 @@ import { internalNodesOf, localEntitiesOf, workstreamNormalizers, workstreamOwne
 import { migrationsWithSyncState, openSyncState } from './sync-state.ts'
 import { workstreamInstructions } from './instructions.ts'
 import { Intake } from './intake.ts'
-import { questionBoardOf } from '@notrecode/agent-loop/question-board'
-import { Question, questionsBoard, WorkLink } from '@notrecode/agent-loop/questions'
+import { QuestionBoardRows, questionBoardOf } from '@notrecode/agent-loop/question-board'
+import { unreadableThreadsOf } from '@notrecode/agent-loop/question-readable'
+import { Question, questionsBoard, questionsWatch, WorkLink } from '@notrecode/agent-loop/questions'
 import { makeBoardSource, type BoardSourceInput } from './board-source.ts'
 import { type BoardRevision, WorkstreamBoard } from './board.ts'
 import { type HistoryAnswer, firstReadWaitMs, makeBoardHistory, shortProcessWaitMs, worstCommitsState } from './board-history.ts'
@@ -81,7 +82,7 @@ import { type FieldChange, WorkstreamHistory } from './history.ts'
 import { AskLanguage } from './ask-language.ts'
 import { WorkstreamHeadline } from './headline.ts'
 import { askRowsOf } from './question-rows.ts'
-import { linkedWorkId, waitingQuestionsOf } from './waiting-questions.ts'
+import { ItemWaits } from './waiting-questions.ts'
 import { WorkstreamStale } from './stale.ts'
 import { WorkstreamRecap } from './recap.ts'
 import { WorkstreamRepo } from './repo.ts'
@@ -475,7 +476,7 @@ const decodeQueueList = Schema.decodeUnknownOption(QueueList)
 const decodeFleetQueue = Schema.decodeUnknownOption(FleetQueue)
 const decodeWorkspaceBranch = Schema.decodeUnknownOption(WorkspaceBranch)
 const decodeWorkspaceNames = Schema.decodeUnknownOption(Schema.Array(Schema.Struct({ thread: Schema.String, name: Schema.String })))
-const decodeOpenQuestions = Schema.decodeUnknownOption(Schema.Array(Question))
+const decodeQuestions = Schema.decodeUnknownOption(Schema.Array(Question))
 
 /** Another plugin's query answer, or none when that plugin is off or the call fails: the board reads without it. */
 const readOptional = Effect.fn('workstream board read')(function* (operation: string, payload: { readonly [key: string]: Schema.Json }) {
@@ -646,7 +647,7 @@ const answeredWork = Effect.fn('workstream asks read answered questions')(functi
       Effect.map(readOptional('questions.get', { id: question }), read =>
         Option.toArray(Option.flatMap(read, decodeQuestionLinks)).flatMap(({ links }) =>
           links.flatMap(link => {
-            const id = linkedWorkId(link)
+            const id = ItemWaits.linkedWorkId(link)
             return id === null ? [] : [[id, seq] as const]
           }),
         ),
@@ -1310,7 +1311,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
         }).pipe(Effect.provideContext(services))
 
       /**
-       * Every ask's id under `root`, then again when the set changed. It follows the files rather than our own writes: an
+       * Every ask's id under `root`, then again when membership or answer state changes. It follows the files rather than our own writes: an
        * ask is also saved by another process, by a hand edit of a plan and by a landing. Nothing is read between changes.
        */
       const askIds = (root: string) =>
@@ -1337,17 +1338,19 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             )
             // The first read waits for the watchers, so no ask is saved between the two unseen.
             const watching = Stream.fromEffect(Effect.forEach(folders, ({ ready }) => Deferred.await(ready), { discard: true }))
-            const ids = askFiles
-              .same(root, Effect.map(askSources(root), workFiles))
-              .pipe(Effect.map(files => files.flatMap(file => file.asks.map(ask => ask.id)).toSorted()))
+            const asks = askFiles.same(root, Effect.map(askSources(root), workFiles)).pipe(
+              Effect.map(files => files.flatMap(file => file.asks).toSorted((a, b) => a.id.localeCompare(b.id))),
+              Effect.map(rows => ({ ids: rows.map(row => row.id), states: rows.map(row => row.state + String(row.answer !== null)) })),
+            )
 
             return Stream.merge(edits, watching).pipe(
               settled({ quiet: '100 millis', atMost: '1 second' }),
               // A read that failed says nothing about the ids; the next edit reads again.
-              Stream.mapEffect(() => Effect.option(ids)),
+              Stream.mapEffect(() => Effect.option(asks)),
               Stream.filter(Option.isSome),
-              Stream.map(found => ({ ids: found.value })),
-              Stream.changesWith((a, b) => a.ids.join() === b.ids.join()),
+              Stream.map(found => found.value),
+              Stream.changesWith((a, b) => a.ids.join() === b.ids.join() && a.states.join() === b.states.join()),
+              Stream.map(({ ids }) => ({ ids })),
             )
           }),
         ).pipe(Stream.provideContext(services))
@@ -1679,14 +1682,29 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
            * (`plugins/agent-loop/README.md`). Read as the Questions plugin's own query so
            * the record stays the single source of truth and the plugin is replaceable; off, an item waits on nothing.
            */
-          const openQuestions = Option.getOrElse(
-            Option.flatMap(yield* readOptional('questions.list', { status: 'open', limit: 200 }), decodeOpenQuestions),
-            (): ReadonlyArray<Question> => [],
-          )
+          const questionsIn = (status: 'open' | 'all') =>
+            Effect.map(readOptional('questions.list', { status, limit: 200 }), read =>
+              Option.getOrElse(Option.flatMap(read, decodeQuestions), (): ReadonlyArray<Question> => []),
+            )
+          // Read on their own: among all of them, 200 newer questions would push an old open one out, and its item would read as freed.
+          const openQuestions = yield* questionsIn('open')
+          const linkedQuestions = [...openQuestions, ...(yield* questionsIn('all')).filter(question => question.status !== 'open')]
+          // A tick claims the work done: enough to free what waits on it, whose agent checks the work before it starts.
+          const stages = new Map(rows.map(row => [row.id, row.state === 'claimed' || row.state === 'done' ? 'closed' : row.stage]))
+          const stageOf = (id: string) => stages.get(id)
 
-          const waiting = filtered.map(row =>
-            row.kind === 'item' ? { ...row, waitingQuestions: waitingQuestionsOf({ id: row.id, questions: openQuestions }) } : row,
-          )
+          const waiting = filtered.map(row => {
+            if (row.kind !== 'item') return row
+            const waitingItems = ItemWaits.waitedItemsOf(row.text).filter(id => !ItemWaits.settled(stageOf(id)))
+            const freed = ItemWaits.freedOf({ id: row.id, text: row.text, questions: linkedQuestions, stageOf })
+            // oxlint-disable-next-line notrecode/no-database-row-spread -- the board's own row parsed from the plan file, decoded by BoardRow on the way out
+            return {
+              ...row,
+              waitingQuestions: ItemWaits.waitingQuestionsOf({ id: row.id, questions: openQuestions }),
+              ...(waitingItems.length === 0 ? {} : { waitingItems }),
+              ...(freed === null ? {} : { freed }),
+            }
+          })
           return {
             projects: names.map((each, index) => ({ ...each, error: boards[index]?.error ?? null, commits: sources[index]?.commits ?? 'current' })),
             threads: [...linkedThreads].map(([id, nodes]) => ({ id, title: titleOf(id), nodes: [...nodes] })),
@@ -1806,7 +1824,28 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           return WorkSources.joinWork(answers)
         }).pipe(Effect.withSpan('workstream rows'))
 
+      // Follow the same guarded board read as the panel. File events and ask ids stay on the server.
+      const askChanges = (threadId: string | undefined) =>
+        Stream.unwrap(Effect.flatMap(rootOf(undefined), sharedAskIds)).pipe(
+          Stream.mapEffect(() => Kernel.use(kernel => kernel.invoke(questionsBoard, threadId === undefined ? {} : { threadId }))),
+          Stream.map(board =>
+            board.rows
+              .filter(row => row.source === 'ask')
+              .map(row => row.id + '=' + row.status)
+              .join(','),
+          ),
+          Stream.changes,
+          Stream.map(() => ({ questionId: '', threads: [], recipient: '' })),
+          Stream.catch(() => Stream.empty),
+        )
+
       return [
+        whenLoaded(
+          contribute(questionsWatch).around({
+            name: 'asks',
+            wrap: next => input => (input.asks === true ? Stream.merge(next(input), askChanges(input.threadId)) : next(input)),
+          }),
+        ),
         contribute(workstreamBoard).impl({ name: 'jj', strength: 'default', run: readBoard }),
         contribute(workstreamSources).impl({ name: 'registry', strength: 'default', run: () => Effect.succeed([]) }),
         contribute(workstreamRows).impl({ name: 'every', strength: 'default', run: everySource }),
@@ -1843,24 +1882,61 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             name: 'asks',
             map: (output, input) =>
               Effect.gen(function* () {
-                if (input.direction === 'asked-me') return output
+                // Asks have no visual review and are not asked of the person: those reads are the questions alone.
+                if (input.direction === 'asked-me' || input.direction === 'reviews') return output
                 const kernel = yield* Kernel
                 const read = yield* kernel
-                  .invoke(workstreamBoard, { kind: 'ask', changelog: false, ...(input.threadId === undefined ? {} : { threadId: input.threadId }) })
+                  .invoke(workstreamBoard, {
+                    kind: 'ask',
+                    changelog: false,
+                    ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
+                    // One project's list across threads: the asks of that project's work files.
+                    ...(input.threadId !== undefined || input.project === undefined || input.project === '' ? {} : { project: input.project }),
+                  })
                   .pipe(Effect.orElseSucceed(() => ({ rows: [], changelog: [], projects: [], threads: [], counts: WorkstreamBoard.counts([]), since: 0 })))
-                const status = input.status ?? 'all'
                 const asks = askRowsOf(
                   read.rows.filter(
-                    row => row.state === 'open' && (row.stage === 'queued' || row.stage === 'in-progress') && AskLanguage.asksForAnswer(row.text),
+                    row =>
+                      (row.state === 'open' || (row.state === 'answered' && row.hasAnswer === true)) &&
+                      (row.stage === 'queued' || row.stage === 'in-progress') &&
+                      AskLanguage.asksForAnswer(row.text),
                   ),
-                ).filter(row => status === 'all' || row.status === status)
-                const rows = input.direction === 'me-asked' ? asks : asks.length === 0 ? output.rows : [...output.rows, ...asks]
-                const board = questionBoardOf(rows, { now: yield* Clock.currentTimeMillis, viewer: output.viewer })
+                )
+                // An ask in a thread the reader may not read is left out before it is counted, paged or opened, as `questions.board` does for its rows.
+                const hidden = yield* unreadableThreadsOf(asks.flatMap(row => (row.threadId === null ? [] : [row.threadId])))
+                const visible = asks.filter(row => row.threadId === null || !hidden.has(row.threadId))
+                // The same filters as the questions: the search (its words, as `rowHaystack` reads a row), then the tab and the page.
+                const words = QuestionBoardRows.searchWords(input.search ?? '')
+                const searched = visible.filter(row => QuestionBoardRows.matchesSearch(words, QuestionBoardRows.rowHaystack(row)))
+                const cursor = input.after === undefined ? undefined : Option.getOrUndefined(QuestionBoardRows.readCursor(input.after))
+                const pageAsks = searched.filter(
+                  row =>
+                    (input.group === undefined || QuestionBoardRows.groupOf(row) === input.group) &&
+                    (cursor === undefined || QuestionBoardRows.afterCursor(row, cursor)),
+                )
+                // The asks are few; the questions page already holds at most one row more than the limit, so `output.next` says the questions have more.
+                const page = QuestionBoardRows.pageOf(
+                  [...output.rows, ...pageAsks],
+                  input.limit ?? QuestionBoardRows.boardLimit(input.group),
+                  output.next !== null,
+                )
+                const now = yield* Clock.currentTimeMillis
+                const board = questionBoardOf(page.rows, { now, viewer: output.viewer })
+                // An ask opened by id is answered whatever its group or page, read as the page reads it; a question keeps the one `questions.board` found.
+                const openedAsk = input.row?.startsWith('a:') ? visible.find(row => row.id === input.row) : undefined
+                const opened = openedAsk === undefined ? output.opened : QuestionBoardRows.boardRowOf(openedAsk, { now, viewer: output.viewer })
 
-                const kept = board.rows.slice(0, input.limit ?? 100)
-
-                // Only rows of the list: the guard on who may read a thread looks at the list alone (`readable-threads`).
-                return { ...board, rows: kept, listed: board.listed.filter(row => kept.includes(row)) }
+                return {
+                  ...board,
+                  card: input.group === undefined ? board.card : [],
+                  listed: input.group === undefined ? board.listed : [],
+                  unanswered: input.group === undefined ? board.unanswered : [],
+                  answered: input.group === undefined ? board.answered : [],
+                  groups: QuestionBoardRows.sumGroups(output.groups, QuestionBoardRows.groupCountsOf(searched)),
+                  next: page.next,
+                  opened,
+                  othersAnswered: output.othersAnswered,
+                }
               }).pipe(Effect.withSpan('questions board asks')),
           }),
         ),

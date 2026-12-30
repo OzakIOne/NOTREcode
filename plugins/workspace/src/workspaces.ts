@@ -73,6 +73,7 @@ import { type OriginalBytes, repairStackConflict, stackRepairRootEnv } from './c
 import type { Git } from './git.ts'
 import { Ignored } from './ignored-files.ts'
 import type { Jj } from './jj.ts'
+import { RemovalLock } from './removal-lock.ts'
 import { makePool } from './pool.ts'
 import type { PoolStore } from './pool-store.ts'
 import { projectValue, resolveProject, type ResolvedProject, type ResolvedRepo } from './project.ts'
@@ -358,7 +359,7 @@ export const workspaceContributions = ({
 
   /**
    * The workspace's own revisions above its base in log order (newest first), for one repository: `all` of them, and those
-   * left to land, without the ones the base already holds under a new commit id.
+   * left to land, without the ones the base already holds under a new commit id. `behind`: how many the base gained since.
    */
   const workOf = (
     repo: WorkspaceRepo,
@@ -368,23 +369,32 @@ export const workspaceContributions = ({
       readonly freshWithin?: Duration.Input
     } = {},
   ): Effect.Effect<
-    { readonly all: ReadonlyArray<Revision>; readonly toLand: ReadonlyArray<Revision>; readonly late: boolean },
+    { readonly all: ReadonlyArray<Revision>; readonly toLand: ReadonlyArray<Revision>; readonly behind: number; readonly late: boolean },
     JjCommandFailed | GitCommandFailed
   > =>
     Effect.gen(function* () {
       const backend = vcsOf(repo.vcs)
       const where = { cwd: repo.path, base: repo.base }
       const asked = backend.log(where, { ignoreWorkingCopy: options.ignoreWorkingCopy === true })
-      const { answer: revisions, late } =
+      const {
+        answer: { revisions, behind },
+        late,
+      } =
         options.freshWithin === undefined || isGit(repo)
           ? { answer: yield* asked, late: false }
           : yield* freshOrRecorded({ within: options.freshWithin, fresh: asked, recorded: backend.log(where, { ignoreWorkingCopy: true }) })
       const landed = yield* backend.landedCopies(where, revisions)
 
-      return { all: revisions, toLand: revisions.filter(revision => !landed.has(revision.changeId)), late }
+      return { all: revisions, toLand: revisions.filter(revision => !landed.has(revision.changeId)), behind, late }
     })
 
   const revisionsOf = (repo: WorkspaceRepo, options: { readonly ignoreWorkingCopy?: boolean } = {}) => Effect.map(workOf(repo, options), work => work.toLand)
+
+  /** The answer's `behind` over its repositories; left out while the base holds nothing new. */
+  const behindOf = (counts: ReadonlyArray<number>): { readonly behind?: number } => {
+    const behind = counts.reduce((sum, count) => sum + count, 0)
+    return behind === 0 ? {} : { behind }
+  }
 
   /** The operation heads of a jj repository; none for a git one, which is then always read in full. */
   const operationHead = (repo: WorkspaceRepo) =>
@@ -469,7 +479,7 @@ export const workspaceContributions = ({
   /**
    * Who still works in a workspace: the thread's runs that are queued, running or waiting on an approval (a runs plugin
    * that is not loaded answers none), other jj workspaces whose `@` is one of its revisions above the base or builds on
-   * them, and processes whose working folder is inside it. Removing it under any of them deletes the folder it works in.
+   * them, and processes that work in it or hold a file open there. Removing it under any of them deletes the folder it works in.
    */
   const holdersOf = (workspace: Workspace) =>
     Effect.gen(function* () {
@@ -1138,6 +1148,8 @@ export const workspaceContributions = ({
                 Effect.gen(function* () {
                   // An isolated turn works in the folder its caller made for it, which is no repository.
                   if (input.isolation !== undefined) return yield* next(input)
+                  // A removal under way ends first: the turn then finds no workspace and gets a new one.
+                  yield* RemovalLock.settled(input.threadId)
                   const existing = yield* store.find(input.threadId).pipe(
                     Effect.mapError(
                       error =>
@@ -1347,15 +1359,10 @@ export const workspaceContributions = ({
             repo =>
               Effect.gen(function* () {
                 const status = yield* vcsOf(repo.vcs).status({ cwd: repo.path, base: repo.base })
+                const { toLand: revisions, behind } = yield* workOf(repo, { ignoreWorkingCopy: true })
+                const files = yield* changedFiles(repo, { ignoreWorkingCopy: true })
 
-                return {
-                  name: repo.name,
-                  vcs: repo.vcs,
-                  path: repo.path,
-                  status,
-                  revisions: yield* revisionsOf(repo, { ignoreWorkingCopy: true }),
-                  files: yield* changedFiles(repo, { ignoreWorkingCopy: true }),
-                } satisfies WorkspaceRepoStatus
+                return { name: repo.name, vcs: repo.vcs, path: repo.path, status, revisions, ...behindOf([behind]), files } satisfies WorkspaceRepoStatus
               }),
             { concurrency: 1 },
           )
@@ -1365,6 +1372,7 @@ export const workspaceContributions = ({
             workspace,
             status: multi ? perRepo.map(entry => `## ${entry.name}\n${entry.status}`).join('\n\n') : (perRepo[0]?.status ?? ''),
             revisions: perRepo.flatMap(entry => entry.revisions),
+            ...behindOf(perRepo.map(entry => entry.behind ?? 0)),
             files: multi ? perRepo.flatMap(entry => entry.files.map(file => ({ ...file, path: `${entry.name}/${file.path}` }))) : (perRepo[0]?.files ?? []),
             repos: multi ? perRepo : [],
           }
@@ -1452,6 +1460,7 @@ export const workspaceContributions = ({
             base: workspace.base,
             branch,
             ahead: revisions.filter(revision => !revision.empty).length,
+            ...behindOf(works.map(work => work.behind)),
             files,
             conflicted: revisions.some(revision => revision.conflicted),
             ...(late === undefined ? {} : { late }),
@@ -2050,7 +2059,8 @@ export const workspaceContributions = ({
           const person = yield* callerIsPerson
           const discards = input.force === true && person
           const wayOut = (forced: string) => (person ? forced : 'or ask the person to remove it: only they can discard it.')
-          if (exists && input.force !== true) {
+          const refuseInUse = Effect.gen(function* () {
+            if (!exists || input.force === true) return
             const holders = yield* holdersOf(workspace)
             if (holders.length > 0)
               return yield* new WorkspaceInUse({
@@ -2059,7 +2069,8 @@ export const workspaceContributions = ({
                 holders,
                 hint: 'Wait for the run to settle (or cancel it), move the other workspace off these revisions and end the process or shell that works in the folder, or pass `force: true` to remove it anyway.',
               })
-          }
+          })
+          yield* refuseInUse
           if (exists && !discards) {
             // Read first: listing jj's files records the folder's edits, so the revisions counted next include them.
             const ignored = yield* Ignored.inWorkspace({ fs, path, home, jj, git }, workspace)
@@ -2093,6 +2104,8 @@ export const workspaceContributions = ({
                 hint: `The folder is no longer a checkout, but files are still in it. ${loss.reason} ${person ? 'Save them from the Leftovers panel or move them, delete the folder by hand, then try again.' : 'Ask the person to save them and delete the folder.'}`,
               })
           }
+          // Asked again: reading a large folder takes a while, and a run or a process may have begun in it since.
+          yield* refuseInUse
           // Submodules first: removing the superproject's worktree also removes their folders.
           // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- removal order matters: a submodule before the superproject that contains it
           for (const repo of workspaceRepos(workspace).toReversed()) {
@@ -2124,7 +2137,7 @@ export const workspaceContributions = ({
           yield* recipes.remove(workspace.thread)
 
           return { thread: workspace.thread, name: workspace.name, path: workspace.path }
-        }),
+        }).pipe(RemovalLock.hold(input.thread)),
     }),
 
     contribute(workspacesRecipe).impl({
@@ -2206,7 +2219,11 @@ export const workspaceContributions = ({
               // recorded workspace whose folder is gone stays the root: the file and shell tools then refuse with a
               // recovery hint instead of editing the project.
               const workspace = yield* store.find(thread).pipe(Effect.orDie)
-              if (Option.isSome(workspace)) return { root: workspace.value.path }
+              if (Option.isSome(workspace)) {
+                // Still this folder when a removal took it meanwhile: what works in a missing folder refuses, never edits the project.
+                yield* RemovalLock.settled(thread)
+                return { root: workspace.value.path }
+              }
             }
             if (Option.isSome(previous)) return yield* previous.value(input)
             const project = invocation.scope.project

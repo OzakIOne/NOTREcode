@@ -44,7 +44,7 @@ this order, before more UI work:
 3. An audit of Effect requirements (the `R` channel), Layers and type holes across the repository, turned into orders.
 4. Deferred until then (UI): every UI region a slot (VISION 1.30), a typed dialog API (10.56), plugin mention providers
    (10.57), a typed SDK for Module plugins and typed panel parameters.
-5. Low: plugins in other languages and DSH plugin compatibility (VISION 1.17, 1.20, 1.22).
+5. Low: plugins in other languages and DSH plugin compatibility (VISION 1.17, 1.20, 1.22). DSH plugin compatibility removed 28 December 2026, owner's choice, ask f5t7tjn4.
 
 ## Agreed fleet work (owner, 2026-12-01)
 
@@ -69,6 +69,7 @@ From ask j5d3n81e (does work go to my fleet by default). The proposal is in [res
 - [ ] **PARTIAL** Host view defaults to the notrecode filter and shows which threads use the most CPU/memory (r29.6) — default scope `notrecode` at `plugins/host-monitor/src/ui/host.ts:726`; per-thread ranking ⚠ unverified ^00s4jdvs
 - [ ] **NOT STARTED** A Windows worker's light reading takes its free memory from the host's own number instead of asking for `vm_stat` and `df`, which Windows lacks (found beside owner ask swr9twz4; it waits because that ask was about the Mac; starts when a Windows worker shows a dash for memory) ^w1nfr33m
 - [ ] m1 needs about 61 s to fill the folder of a workspace's first fleet command (about 17,400 files), against 8.9 s for the whole command on cachyos. Find which step takes it (checkout, file clone, install) from the spans of one first command, then shorten it. It waits for a moment when no landing is checked on m1, because the measurement needs the machine calm ^m1fd7rst
+- [x] A host the fleet hold.sh keeps (its heat watch, or a landing) is closed on every surface: `test:remote -- ls` names the hold, and runs sent there or waiting there go to an open host, instead of "room for 3 workers" while nothing starts. Landed on 2026-12-29: `held_by` in `tooling/test-remote/host.sh`, checked by the stub part `hold-note` ^hq7ds2wk
 - [ ] **NOT STARTED** Polish the Fleet page with what the last two council seats left for later (Opus 8, GPT 8; nobody decided it yet). It waits because the page passed without it; it starts again when the owner has looked at the pictures, or when the page is changed next ^fpgkw7nt
   - In words: a disk that is nearly full, how many machines need attention (in the header), how much work "This machine" takes instead of a dash under Slots, what the Load numbers mean
   - Shorter: the text on what work goes where, the space in the phone cards, one muted note instead of five dashes on a machine that is away, the hardware line on one line. From the round before: tags instead of a cut-off note

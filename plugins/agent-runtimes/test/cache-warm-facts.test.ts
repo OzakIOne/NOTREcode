@@ -46,6 +46,11 @@ describe('cache-warm facts', () => {
     assert.deepStrictEqual(Option.getOrThrow(read).directories, ['/extra'])
   })
 
+  it('a record without the code-mode field reads as the normal list, and one with it as code mode', () => {
+    assert.isUndefined(Option.getOrThrow(readCacheWarm(written)).codeMode)
+    assert.strictEqual(Option.getOrThrow(readCacheWarm({ ...written, codeMode: true })).codeMode, true)
+  })
+
   it('reads a record without a required part as none', () => {
     const { sessionId: _sessionId, ...lacking } = written
     assert.isTrue(Option.isNone(readCacheWarm(lacking)))

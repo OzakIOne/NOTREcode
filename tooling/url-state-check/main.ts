@@ -46,6 +46,7 @@ const outsideTheUrl: ReadonlyMap<string, string> = new Map([
   ['apps/web/src/web/views/palette.ts', "the command palette's query is a popover: it is gone when it closes"],
   ['apps/web/src/web/views/palette-component.ts', 'the palette island draws that same popover query from `palette.ts`'],
   ['plugins/thread-titles/src/ui/title-model.ts', 'the fallback menu query filters a pending pick and clears when the selection is saved'],
+  ['plugins/prompt-stash/src/ui/history.ts', 'the search of the prompt history popover: it is gone when the popover closes'],
   ['plugins/models/src/ui/picker.ts', "the agent and model picker's query is a popover over a pending choice"],
   ['packages/web-plugin/src/thread-picker.ts', "the thread picker's query is a dialog over one pending choice; it is gone when the dialog closes"],
   [
@@ -99,6 +100,10 @@ const outsideTheUrl: ReadonlyMap<string, string> = new Map([
     "one component is both Settings › MCP servers and the composer's /mcp-servers popover: its search filters that popover's few servers and goes with it",
   ],
   ['plugins/secret-stores/src/ui/secret-picker.ts', "the secret field's query is a combobox popover over a pending alias pick; it goes when the list closes"],
+  [
+    'plugins/pr-cockpit/src/ui/pull-request-labels/labels-state.ts',
+    "the label picker's query filters labels inside its own popover, not the list of pull requests",
+  ],
   [
     'plugins/secret-stores/src/ui/secrets.ts',
     'Settings › Secrets is a section of the Settings page, not a panel: it has no panel instance to name URL keys under, and `settingsQ` already opens the section',

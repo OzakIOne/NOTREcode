@@ -8,7 +8,7 @@ import { type NotificationEvent, notifyPublish, PublishReceipt } from '@notrecod
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
 import { healthDismiss, reportHealth } from '@notrecode/runtime-contracts/health'
-import { healthList, healthReport } from '../src/health-contracts.ts'
+import { healthList, healthReport, pageStall, pageStalls } from '../src/health-contracts.ts'
 import { healthPlugin } from '../src/health-plugin.ts'
 
 /** A receiver that records what it accepts: the neutral contract, with no inbox and no database behind it. */
@@ -162,3 +162,25 @@ describe('health', () => {
     }).pipe(Effect.provide(SqliteClient.layer({ filename: ':memory:' }))),
   )
 })
+
+it.effect('keeps only the newest 50 freezes across restarts without sending Health notifications', () =>
+  Effect.gen(function* () {
+    const notifications: NotificationEvent[] = []
+    const kernel = yield* makeKernel([healthPlugin({ notifyAfter: 1 }), receiverFixture(notifications)])
+    const report = { id: 'a'.repeat(36), at: 100, durationMs: 6000, build: 'abc', view: 'thread', command: 'open', actions: 1, panels: 2, frame: null }
+    for (let i = 0; i < 51; i++) yield* kernel.invoke(pageStall, { ...report, id: String(i).padStart(36, '0'), at: i })
+    yield* kernel.invoke(pageStall, report)
+    const frame = { ms: 6100, script: 'boot-42.js', fn: 'blockFixture' }
+    yield* kernel.invoke(pageStall, { ...report, frame })
+    yield* kernel.invoke(pageStall, report)
+    const restarted = yield* makeKernel([healthPlugin()])
+    const { reports } = yield* restarted.invoke(pageStalls, {})
+    assert.lengthOf(reports, 50)
+    assert.deepStrictEqual(reports[0], { ...report, frame })
+    assert.equal(reports.at(-1)?.at, 2)
+    assert.deepStrictEqual(notifications, [])
+    assert.isTrue(
+      yield* Effect.isFailure(kernel.invokeEncoded('health.pageStall', { ...report, frame: { ...frame, script: 'https://example.invalid/private' } })),
+    )
+  }).pipe(Effect.provide(SqliteClient.layer({ filename: ':memory:' }))),
+)

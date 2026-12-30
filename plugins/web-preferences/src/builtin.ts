@@ -84,13 +84,13 @@ const WebConfig = Schema.Struct({
   threadMarks: Schema.optionalKey(
     Schema.Literals(['rail', 'list', 'both']).annotate({
       description:
-        'How a thread shows its messages at a glance: the marks beside it, a Your messages button above the message box that lists what you wrote, or both. Left alone it is the marks, on a phone too. G then M opens the list in each. Every open page follows a change.',
+        'How a thread shows its messages at a glance: the marks beside it, a Your messages button above the message box that lists what you wrote, or both. A wide page defaults to the marks. A phone always uses the list. G then M opens the list in each. Every open page follows a change.',
     }),
   ),
   threadMarksPlace: Schema.optionalKey(
     Schema.Literals(['in-the-row', 'left-of-the-box', 'above-the-box']).annotate({
       description:
-        "Where the Your messages button stands once `web.threadMarks` asks for it: in the message box's row after its last item (the icon and how many messages it lists), in the free margin left of the box level with it, or in the row above the box. Where that margin is too narrow (a small pane, a side chat, a phone) the button goes in the box's own row. Every open page follows a change.",
+        "Where Your messages appears when shown: in the message box's row after its last item (the icon and how many messages it lists), in the free margin left of the box level with it, or in the row above the box. Where that margin is too narrow (a small pane, a side chat) the button goes in the box's own row. On phones it goes in More unless placed above the box.",
       default: 'in-the-row',
     }),
   ),
@@ -114,17 +114,6 @@ const WebConfig = Schema.Struct({
       default: 'go',
     }),
   ),
-  draftNames: Schema.optionalKey(
-    Schema.Union([
-      Schema.Literal('auto').annotate({ title: 'Ask by itself' }),
-      Schema.Literal('press').annotate({ title: 'Only when I press' }),
-      Schema.Literal('off').annotate({ title: 'Off' }),
-    ]).annotate({
-      description:
-        'Ask which file or recent thread you mean as you type, or only when you press Check names. Matching runs on this page without a model. Off loads no names. Enter sends your words as written unless you confirm a reference.',
-      default: 'auto',
-    }),
-  ),
   forceStopAfter: Schema.optionalKey(
     Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 600 }))).annotate({
       description:
@@ -140,7 +129,8 @@ const WebConfig = Schema.Struct({
   ),
   pageFreezeRecorder: Schema.optionalKey(
     Schema.Boolean.annotate({
-      description: 'Save diagnostic details in this browser when a visible page stops responding. Turning this off stops the recorder on every open page.',
+      description:
+        'Save diagnostic details in this browser and on this installation’s server when a visible page stops responding. Turning this off stops the recorder on every open page.',
       default: true,
     }),
   ),
@@ -175,6 +165,12 @@ const WebConfig = Schema.Struct({
     PhoneBar.annotate({
       description:
         "The places the phone's bottom bar holds, west to east: `new` (the quick actions), `search`, `more`, `inbox` (the notifications), or any panel kind id. Unset, it is today's bar: Threads, Inbox, New, Search and More. Fewer than two places left falls back to today's bar. `badges` names the kind whose count a place shows, or declares the count itself with the operation to read, the field of its answer and an optional tone (`{ operation, field, tone }`, with optional `input`, `watch` and `tone` one of accent, danger, success or attention), `icons` the icon each place draws instead of its own (`plus`, `grid`… from the page's icon set), `current` the extra panel kinds that keep a place marked current, and `hides` whether it hides under the keyboard only or folds to a handle on scrolling a thread too. Every open page follows a change.",
+    }),
+  ),
+  newestAtBottom: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description: 'On phones, show the newest rows at the bottom of Threads, Inbox and Pull requests. Turn off to show them at the top.',
+      default: true,
     }),
   ),
   floatingPhoneLook: Schema.optionalKey(

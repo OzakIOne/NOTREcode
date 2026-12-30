@@ -318,6 +318,7 @@ describe('server profile over loopback', () => {
               'vcs.fetch',
               'vcs.new',
               'vcs.pullRequest.get',
+              'vcs.pullRequest.merge',
               'vcs.pullRequest.overview',
               'vcs.pullRequest.search',
               'vcs.push',

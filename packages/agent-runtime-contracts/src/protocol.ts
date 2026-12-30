@@ -39,6 +39,8 @@ export const McpGatewayServer = Schema.Struct({
    * claim) when the CLI connects. A CLI that only speaks stdio keeps `command`.
    */
   http: Schema.optionalKey(Schema.Struct({ url: Schema.String, headersHelper: Schema.String })),
+  /** Operation ids the server lists alone (a code-mode gateway lists `codemode.run`); absent lists the normal surface. */
+  only: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 export type McpGatewayServer = typeof McpGatewayServer.Type
 

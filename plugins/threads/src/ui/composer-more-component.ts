@@ -4,7 +4,7 @@ import { Menu } from '@notrecode/web-plugin/menu'
 import type { ComposerCommand } from '@notrecode/runtime-contracts/ui'
 import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { Effect, Queue, Record, Schema, Stream } from 'effect'
-import { classes, popupHeight } from '@notrecode/web-plugin/design'
+import { classes, menuSheet, popupHeight } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks, isMask } from '@notrecode/web-plugin/icons'
@@ -50,7 +50,7 @@ const MoreMessage = UiSchema.TaggedEnum({
     mode: Schema.NullOr(Schema.String),
     /** The works chooser's words while it is out of sight (`hidden` on a phone's New page), else `null`. */
     where: Schema.NullOr(Schema.String),
-    /** The folded agent chip's words while it is out of the row (the default profile under a quiet phone setting), else `null`. */
+    /** "Agent: <profile name>" while the agent chip is out of the row (the default profile on a phone), else `null`. */
     agent: Schema.NullOr(Schema.String),
     messages: Schema.NullOr(Schema.Number),
   },
@@ -117,7 +117,9 @@ const foldedOf = (panel: HTMLElement | null) => {
   const context = hidden(contextButton) ? (contextButton?.getAttribute('data-percent') ?? '') : null
   const status = hidden(panel?.querySelector<HTMLElement>('[data-status-button]'))
   const approve = hidden(panel?.querySelector<HTMLElement>('[data-plan-approve]'))
-  const agent = hidden(agentChip) ? agentChip.querySelector<HTMLElement>('[data-part="tools-label"]')?.textContent?.trim() || 'Agent' : null
+  // "Agent: <name>": the folded chip says "Agent" alone for the default profile, so the entry names the profile it runs.
+  const agentName = agentChip?.getAttribute('data-agent-name')?.trim() || agentChip?.querySelector('[data-part="tools-label"]')?.textContent?.trim() || ''
+  const agent = hidden(agentChip) ? (agentName === '' || agentName === 'Agent' ? 'Agent' : `Agent: ${agentName}`) : null
   const modeChip = panel?.querySelector<HTMLElement>('[data-approval-mode-chip]')
   const mode = hidden(modeChip) ? (modeChip.getAttribute('data-approval-mode-chip') ?? '') : null
   const count = Number.parseInt(panel?.querySelector('[data-messages-count]')?.textContent ?? '', 10)
@@ -490,7 +492,7 @@ const ComposerMoreNoDeps = MoreDef.make({
             .class(buttonClasses.iconHeader)
             .children(h.span.class(iconMasks.dots).attr('aria-hidden', 'true')),
           menu.positioner(h.div.class(styles.positioner)).children(
-            menu.popup(h.div.class(classes(styles.popup, popupHeight)).attr('data-composer-more', '')).children(
+            menu.popup(h.div.class(classes(styles.popup, popupHeight, menuSheet)).attr('data-composer-more', '')).children(
               ...usable.map(entry =>
                 menu
                   .item({ element: h.div, value: entry.id })

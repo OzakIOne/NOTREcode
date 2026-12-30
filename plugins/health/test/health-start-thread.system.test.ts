@@ -189,8 +189,14 @@ const doctorRowsFit = (page: Page, step: string) =>
     )
   })
 
-/** The thread the page has open, read from its address. */
-const openedThread = (page: Page) => Effect.sync(() => new URL(page.url()).searchParams.get('thread'))
+/** The composer can mount before the address catches up. Verify that both name the same thread. */
+const openedThread = (page: Page) =>
+  Effect.promise(async () => {
+    const id = await page.locator(field).evaluate(element => element.closest('[data-thread-panel]')?.getAttribute('data-thread-panel'))
+    assert.isOk(id, 'the composer belongs to a thread')
+    await page.waitForURL(url => url.searchParams.get('thread') === id, { timeout: 10_000 })
+    return id
+  })
 
 /** The composer's text: it is a value element (`#message-draft` has no `inputValue`), read as its `value`. */
 const composerText = (page: Page) => Effect.promise(() => page.locator(field).evaluate(found => ('value' in found ? String(found.value) : '')))
@@ -348,6 +354,22 @@ describe('web: Settings › Health starts a thread with its message written, and
           assert.deepStrictEqual(yield* previousReport(page), desktopReport)
           yield* shoot(page, 'health-start-running-1280.png')
           yield* release(hold)
+
+          const all = page.locator('[data-thread-target="all"]')
+          yield* Effect.promise(() => all.click())
+          yield* composerHolds(page, 'Please investigate and fix', 'the combined thread')
+          const combined = (yield* openedThread(page)) ?? ''
+          const draft = yield* composerText(page)
+          assert.include(draft, rowText)
+          assert.include(draft, 'Check: health.')
+          assert.strictEqual(yield* messagesIn(combined), 0)
+          assert.strictEqual(yield* runsIn(combined), 0)
+          assert.strictEqual(yield* threadCount, 3)
+          yield* openHealth(page, 'reopen the combined thread', pageErrors)
+          yield* Effect.promise(() => page.getByRole('button', { name: 'Open thread for all' }).click())
+          yield* composerHolds(page, 'Please investigate and fix', 'the reopened combined thread')
+          assert.strictEqual(yield* openedThread(page), combined)
+          assert.strictEqual(yield* threadCount, 3)
 
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
         }).pipe(Effect.scoped),

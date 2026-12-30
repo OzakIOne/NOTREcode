@@ -1,3 +1,4 @@
+import { openComposerAgent } from './fixtures/composer-agent.ts'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
 import { fill, pairedTools, platform, press, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
@@ -66,7 +67,7 @@ describe('web: the composer agent menu', () => {
           )
           assert.strictEqual(triggerTile.glyph, 'letter', 'a profile that declares no glyph wears its initial')
           assert.strictEqual(triggerTile.text, declaredName.slice(0, 1).toUpperCase(), `the tile wears ${declaredName}'s initial`)
-          yield* Effect.promise(() => page.locator('[data-thread-tools]').click())
+          yield* openComposerAgent(page)
           yield* seeAttached(page, '[data-agent-option="reviewer"]')
           yield* paths.shoot(page, `presets-${viewport.name}-01-picker.png`)
 
@@ -84,10 +85,10 @@ describe('web: the composer agent menu', () => {
           yield* paths.shoot(page, `presets-${viewport.name}-02-chosen.png`)
 
           // A restricted profile keeps every tool but refuses some calls: the menu's details say how many.
-          yield* Effect.promise(() => page.locator('[data-thread-tools]').click())
+          yield* openComposerAgent(page)
           yield* Effect.promise(() => page.locator('[data-agent-option="executor"]').click())
           yield* seeAttached(page, '[data-thread-agent="executor"]')
-          yield* Effect.promise(() => page.locator('[data-thread-tools]').click())
+          yield* openComposerAgent(page)
           yield* seeAttached(page, '[data-agent-option="executor"]')
           yield* seeText(page, '[data-agent-detail]', 'kinds of call')
           // Executor has call rules and no tool list: the MCP server and the agent loop check its rules, an external
@@ -120,7 +121,7 @@ describe('web: the composer agent menu', () => {
             yield* tools.call('page.thread.new', {})
             // No thread exists yet, and the control is already live.
             yield* seeAttached(page, '[data-thread-tools]:not([disabled])')
-            yield* Effect.promise(() => page.locator('[data-thread-tools]').click())
+            yield* openComposerAgent(page)
             yield* seeAttached(page, '[data-agent-option="reviewer"]')
             yield* paths.shoot(page, `presets-${viewport.name}-03-new-thread-picker.png`)
             yield* Effect.promise(() => page.locator('[data-agent-option="reviewer"]').click())

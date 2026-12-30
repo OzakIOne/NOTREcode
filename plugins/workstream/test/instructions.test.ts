@@ -56,7 +56,10 @@ describe('the workstream instructions', () => {
       )
       for (const said of [
         'before the turn ends',
-        'why it waits',
+        'waits on is a link, not words',
+        'wait: false',
+        'waits:<id>',
+        'freed',
         'what starts it again',
         'the words of the person who asked',
         'name its proof',

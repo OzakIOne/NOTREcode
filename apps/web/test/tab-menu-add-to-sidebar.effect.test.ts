@@ -35,7 +35,7 @@ const facts = (over: Partial<TabFacts>): TabFacts => ({
 describe("a main-area tab's menu adds it to a sidebar", () => {
   it.effect('Add to left sidebar runs page.tab.layout toLeft, Add to right sidebar toRight', () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(TabMenuView, { facts: facts({}), submenu: '', header: false, point: null })
+      const s = yield* HtmlScene.make(TabMenuView, { facts: facts({}), submenu: '', header: false, phone: false, point: null })
       s.expect(Locator.attr('data-tab-menu-item', 'sidebar:left'))
         .toHaveText('Add to left sidebar')
         .expect(Locator.attr('data-tab-menu-item', 'sidebar:right'))
@@ -49,19 +49,34 @@ describe("a main-area tab's menu adds it to a sidebar", () => {
 
   it.effect('a thread tab names the one thread pin, while another tab keeps Pin tab', () =>
     Effect.gen(function* () {
-      const pinned = yield* HtmlScene.make(TabMenuView, { facts: facts({ pinned: true }), submenu: '', header: false, point: null })
+      const pinned = yield* HtmlScene.make(TabMenuView, { facts: facts({ pinned: true }), submenu: '', header: false, phone: false, point: null })
       pinned.expect(Locator.attr('data-tab-menu-item', 'unpin')).toHaveText('Unpin thread')
-      const unpinned = yield* HtmlScene.make(TabMenuView, { facts: facts({ pinned: false }), submenu: '', header: false, point: null })
+      const unpinned = yield* HtmlScene.make(TabMenuView, { facts: facts({ pinned: false }), submenu: '', header: false, phone: false, point: null })
       unpinned.expect(Locator.attr('data-tab-menu-item', 'pin')).toHaveText('Pin thread')
-      const other = yield* HtmlScene.make(TabMenuView, { facts: facts({ threadId: '', pinned: true }), submenu: '', header: false, point: null })
+      const other = yield* HtmlScene.make(TabMenuView, { facts: facts({ threadId: '', pinned: true }), submenu: '', header: false, phone: false, point: null })
       other.expect(Locator.attr('data-tab-menu-item', 'unpin')).toHaveText('Unpin tab')
+    }),
+  )
+
+  it.effect('a phone, which shows one panel at a time, offers no sidebar, split or strip entry', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(TabMenuView, {
+        facts: facts({ othersClosable: true, rightClosable: true }),
+        submenu: '',
+        header: false,
+        phone: true,
+        point: null,
+      })
+      for (const value of ['sidebar:left', 'sidebar:right', 'close-others', 'close-right', 'layout'])
+        s.expect(Locator.attr('data-tab-menu-item', value)).toBeAbsent()
+      s.expect(Locator.attr('data-tab-menu-item', 'close')).toHaveText('Close tab')
     }),
   )
 
   it.effect('a tab that already sits in a sidebar, or floats, is not added to one again', () =>
     Effect.gen(function* () {
       for (const place of ['left', 'right', 'floating'] as const) {
-        const s = yield* HtmlScene.make(TabMenuView, { facts: facts({ place }), submenu: '', header: false, point: null })
+        const s = yield* HtmlScene.make(TabMenuView, { facts: facts({ place }), submenu: '', header: false, phone: false, point: null })
         s.expect(Locator.attr('data-tab-menu-item', 'sidebar:left')).toBeAbsent()
         s.expect(Locator.attr('data-tab-menu-item', 'sidebar:right')).toBeAbsent()
       }
@@ -73,9 +88,9 @@ describe("a main-area tab's menu adds it to a sidebar", () => {
 describe("a tab's menu opens where it was asked for", () => {
   it.effect('at a right click’s pointer, and on its tab without one', () =>
     Effect.gen(function* () {
-      const pointed = yield* HtmlScene.make(TabMenuView, { facts: facts({}), submenu: '', header: false, point: { x: 48, y: 210 } })
+      const pointed = yield* HtmlScene.make(TabMenuView, { facts: facts({}), submenu: '', header: false, phone: false, point: { x: 48, y: 210 } })
       pointed.expect(Locator.attr('data-tab-menu', 'p1')).toHaveAttribute('data-menu-point', '48,210')
-      const keyed = yield* HtmlScene.make(TabMenuView, { facts: facts({}), submenu: '', header: false, point: null })
+      const keyed = yield* HtmlScene.make(TabMenuView, { facts: facts({}), submenu: '', header: false, phone: false, point: null })
       keyed.expect(Locator.attr('data-tab-menu', 'p1')).toExist()
       assert.isUndefined(keyed.current.get(Locator.attr('data-tab-menu', 'p1')).attrs?.['data-menu-point'], 'no pointer: on its tab')
     }),
@@ -87,13 +102,14 @@ describe("a tab's menu opens where it was asked for", () => {
         facts: facts({ threadId: '', place: 'left', placeKind: 'scene3d.studio' }),
         submenu: '',
         header: false,
+        phone: false,
         point: null,
       })
       s.expect(Locator.attr('data-tab-menu-item', 'place:reset'))
         .toHaveText('Reset to default place')
         .childEmit(Menu, 'tab-menu', MenuEvents.Picked({ value: 'place:reset' }))
         .emitted({ _tag: 'Ran', command: { id: 'page.panel.place.reset', input: { kind: 'scene3d.studio' } } })
-      const none = yield* HtmlScene.make(TabMenuView, { facts: facts({ threadId: '', place: 'left' }), submenu: '', header: false, point: null })
+      const none = yield* HtmlScene.make(TabMenuView, { facts: facts({ threadId: '', place: 'left' }), submenu: '', header: false, phone: false, point: null })
       none.expect(Locator.attr('data-tab-menu-item', 'place:reset')).toBeAbsent()
     }),
   )

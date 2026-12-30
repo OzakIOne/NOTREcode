@@ -93,6 +93,8 @@ describe('notreui component advice', () => {
     const shown = /^<!--notreui\n([\s\S]*?)\n-->$/mu.exec(text)?.[1]
     assert.strictEqual(shown, exampleProgram)
     assert.deepInclude(ProgramCheck.check(exampleProgram), { ok: true, unknown: [], diagnostics: [], problems: [], warnings: [] })
+    const list = /`(List\(.*\))`/u.exec(text)?.[1] ?? ''
+    assert.deepInclude(ProgramCheck.check(`root = Card("Work", [${list}])`), { ok: true, components: ['Card', 'List', 'Item'] })
     const line = ProgramCheck.check(`root = Card("Runs", [chart])\nchart = ${/`(LineChart\(.*\))`/u.exec(text)?.[1] ?? ''}`)
     assert.deepInclude(line, { ok: true, components: ['Card', 'LineChart', 'Series'].filter(name => Catalog.canonicalName(name) !== null) })
   })

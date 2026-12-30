@@ -58,6 +58,10 @@ export const previewOf = (root: Value, options: { readonly locked?: boolean; rea
                 }),
               bind: (binding, value) => PreviewMessage.Logged({ entry: JSON.stringify({ bind: binding.name, scope: binding.scope, value }) }),
               copy: copied => PreviewMessage.Logged({ entry: JSON.stringify({ copy: copied }) }),
+              openFile: facts => ({
+                title: `Open ${facts.path}`,
+                message: PreviewMessage.Logged({ entry: JSON.stringify({ open: facts }) }),
+              }),
               // No program here: an action reads only what it names itself (literals, helpers), like a fresh card.
               effects: action => runAction(empty, fresh, action).effects,
             },

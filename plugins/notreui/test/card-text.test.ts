@@ -54,4 +54,17 @@ describe('a card read as text', () => {
     assert.include(cardText('root = Card("Now", [Weather("Paris", "12°", "Rain")])'), 'Paris — 12° — Rain')
     assert.strictEqual(cardText('card "Hi"'), '```\ncard "Hi"\n```')
   })
+
+  it('a TestRun gives its summary line and a bullet per failure', () => {
+    assert.strictEqual(
+      cardText('root = TestRun([14, 1, 2], "6.3s", [["src/a.test.ts:18", "test name", "message"]])'),
+      '1 failed, 14 passed, 2 skipped in 6.3s\n\n- src/a.test.ts:18 — test name — message',
+    )
+    assert.strictEqual(cardText('root = TestRun([5, 0])'), '5 passed')
+  })
+
+  it('Changes gives its total line and a bullet per file with its path and counts', () => {
+    assert.strictEqual(cardText('root = Changes([["src/a.ts", 12, 3], ["src/b.ts", 5]])'), '2 files changed, +17 −3\n\n- src/a.ts — +12 −3\n- src/b.ts — +5')
+    assert.strictEqual(cardText('root = Changes([])'), 'No changes')
+  })
 })

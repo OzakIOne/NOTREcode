@@ -4,8 +4,8 @@ import { Schema } from 'effect'
 
 /**
  * Share, in the thread header (multiplayer M8, rebuilt in owner round 38): the one place to invite — Copy link, invite by
- * name, everyone with access with their role, and who approves others' agent changes. Kept on a phone's header (`pinned`),
- * as Docs keeps Share in its top bar; it draws nothing for a person who may not manage the thread.
+ * name, everyone with access with their role, and who approves others' agent changes. Pinned, so a phone keeps it
+ * mounted; the thread's ⋯ has its row there (`shareThreadMenuItem`, plugin-manager). It draws nothing for a person who may not manage the thread.
  */
 export const shareButton = {
   _tag: 'SlotItem',

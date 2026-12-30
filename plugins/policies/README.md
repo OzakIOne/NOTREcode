@@ -85,4 +85,4 @@ it, so `policies.save` refuses agents.
 
 ## Provenance
 
-`src/rules.ts` ports `src/policies.ts` (glob, pattern cache, fail-closed match, refusal); `src/contracts.ts` ports the rule fields of `src/settings.ts` and the two API methods of `src/api.ts`. MIT, `@dshfiles/policies` 0.1.0, astahmer/dshfiles. The same package still imports unmodified through [dsh-compat](../dsh-compat/README.md) as `dsh-policies.*`.
+`src/rules.ts` ports `src/policies.ts` (glob, pattern cache, fail-closed match, refusal); `src/contracts.ts` ports the rule fields of `src/settings.ts` and the two API methods of `src/api.ts`. MIT, `@dshfiles/policies` 0.1.0, astahmer/dshfiles.

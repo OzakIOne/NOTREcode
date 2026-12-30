@@ -77,7 +77,7 @@ const logOf = (vcs: VcsKind = 'jj', mergeCommit = 'c-merge') => {
   }
 }
 
-const pinned = VcsHistoryMessage.Opened({ revision: '', thread: '', pick: root, query: '', landed: '', focused: '', pinned: true })
+const pinned = VcsHistoryMessage.Opened({ revision: '', thread: '', pick: root, query: '', landed: '', avatars: '', focused: '', pinned: true })
 
 interface OpenedFields {
   readonly fetch?: { readonly ok: true; readonly at: number | null } | { readonly ok: false }
@@ -147,7 +147,7 @@ describe('VCS history pinned to a project', () => {
       s.expect(Locator.attr('data-vcs-root')).toHaveAttribute('data-vcs-root', root)
       s.expect(Locator.attr('data-vcs-source')).toBeAbsent()
       s.subscription('vcsScopedProject', VcsHistoryMessage.ScopedProject({ project: '/work/other' }))
-      s.subscription('vcsPickUrl', VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '' }))
+      s.subscription('vcsPickUrl', VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '', avatars: '' }))
       s.expectNone()
     }),
   )

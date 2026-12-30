@@ -601,7 +601,6 @@ const chartsCards = (h: Html.H<UsageMsg>, model: UsageModel, dashboard: UsageDas
   const buckets = dashboard.buckets
   const cacheLines = cacheLinesOf(dashboard)
   const cacheBottom = CacheScale.floor(cacheLines.flatMap(line => line.values))
-  const cacheScale = CacheScale.line(cacheBottom)
   const timedSince = dashboard.latenciesUncountedBefore
   return [
     UsageParts.card(
@@ -625,7 +624,7 @@ const chartsCards = (h: Html.H<UsageMsg>, model: UsageModel, dashboard: UsageDas
       {
         id: 'usage-cache',
         title: 'Cache hit ratio',
-        note: `${cacheHitOneDecimal(dashboard.totals)} of input tokens read from the cache, per model below${cacheScale === null ? '' : `. ${cacheScale}`}`,
+        note: `${cacheHitOneDecimal(dashboard.totals)} of input tokens read from the cache, per model below`,
       },
       UsageCharts.lineChart(h, {
         id: 'usage-cache-chart',

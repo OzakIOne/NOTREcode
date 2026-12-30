@@ -36,10 +36,9 @@ const lifecycleStepOf = (entry: RunEvent, threadOf: (runId: string) => string | 
   if (RunStates.isTerminal(event.state) || event.held !== undefined) return { threadId, state: null }
   if (event.state === 'waiting' && isBackgroundWait(event)) return undefined
   // A run parked on work that still goes on (a CLI session's background tasks, a timer) works; an answer moves any run.
-  // The same reading as `ThreadSections.rowStateOfRun` (what `threads.facts` makes of these states), so the counts agree;
-  // spelled here because an app reaches a plugin only through the kernel (composition guard G1).
   if (event.state !== 'waiting' && event.answered === undefined) return undefined
-  return { threadId, state: event.state === 'waitingApproval' || event.state === 'paused' || event.state === 'queued' ? 'waiting' : 'running' }
+  const activity = RunStates.activity(event.state)
+  return { threadId, state: activity === 'working' ? 'running' : activity }
 }
 
 /** A row's step and the run it came from. */

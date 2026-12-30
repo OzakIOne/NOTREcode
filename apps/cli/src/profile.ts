@@ -92,8 +92,6 @@ export interface CliRuntimeOptions {
   readonly builtins?: ReadonlyArray<string>
   /** Boot only these of the enabled entries and what they require; the list keeps every entry for config and settings. */
   readonly onlyBuiltins?: ReadonlyArray<string>
-  /** A local query can inspect the installation even with an unrecognized plugin switch. */
-  readonly readOnly?: boolean
   readonly recoverRuns?: boolean
   /** Extra plugins the runtime loads for every command (the ops registry, tests). */
   readonly plugins?: ReadonlyArray<Plugin<RuntimeServices>>
@@ -138,7 +136,6 @@ export const cliRuntimeLayer = Effect.fn('cli runtime layer')(function* (options
 
   const profileOptions = {
     project: options.project,
-    readOnly: options.readOnly === true,
     builtins,
     ...narrowed,
     recoverRuns: options.recoverRuns ?? true,

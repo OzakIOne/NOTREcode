@@ -14,18 +14,18 @@
   },
   "dependencies": {
     "@notrecode/backlog": "workspace:*",
+    "@notrecode/host": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/outside-sync": "workspace:*",
     "@notrecode/runs": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/storage": "workspace:*",
-    "@notrecode/workspace": "workspace:*",
     "@notrecode/workstream": "workspace:*",
     "effect": "catalog:"
   },
   "notrecode": {
     "id": "workstream-github",
-    "name": "GitHub",
-    "description": "Projects the work files onto GitHub Issues (a phase owns a milestone, a plan an issue whose body is its task list) and reads GitHub pull requests: the Pull requests page and the code viewer."
+    "name": "GitHub Issues",
+    "description": "Projects the work files onto GitHub Issues (a phase owns a milestone, a plan an issue whose body is its task list)."
   }
 }

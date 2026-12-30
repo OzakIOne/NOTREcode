@@ -13,7 +13,7 @@ const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
 const Created = Schema.Struct({ id: Schema.String })
 const workspaceName = 'potager-voisin'
-const longName = 'potager-du-voisin-vert-et-du-jardin'
+const longName = 'potager-du-voisin-vert-et-du-jardin-partage-de-la-grande-ville'
 
 /** Everything wrong with the Threads header's boxes on the current page: each inside the screen, no two controls overlapping. */
 const headerProblems = (page: Page) =>

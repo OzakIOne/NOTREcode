@@ -1,3 +1,6 @@
+import type { FileChange } from '@notrecode/web-plugin/file-change-row'
+import { fileLocation } from '@notrecode/web-plugin/path-openers'
+import type { TestRunData, TestRunFailure, TestRunFile } from '@notrecode/web-plugin/test-run'
 import { Coerce } from './coerce.ts'
 import type { Value } from './types.ts'
 
@@ -96,11 +99,11 @@ const field = (record: Fields, ...names: ReadonlyArray<string>): Value | undefin
  * value among them are no data: a chart leaves them out rather than draw each at 0.
  */
 const pairsOf = (data: Value | undefined): ReadonlyArray<Pair> => {
-  const pairs = rowsOf(data)
+  const pairs = pairRows(data)
   return pairs.some(pair => pair.raw !== null) ? pairs : []
 }
 
-const rowsOf = (data: Value | undefined): ReadonlyArray<Pair> => {
+const pairRows = (data: Value | undefined): ReadonlyArray<Pair> => {
   const d = unbind(data)
   if (isOptions(d)) return Object.keys(d).map(key => ({ label: key, value: number(d[key]), raw: unbind(d[key]), extra: null }))
   return list(d).flatMap((item): ReadonlyArray<Pair> => {
@@ -338,8 +341,145 @@ const heatOf = (args: ReadonlyArray<Value>) => {
   return { title, opts, rowLabels, colLabels, rawMatrix }
 }
 
+const isCount = (value: Value): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0
+
+const rowsOf = <T>(value: Value | undefined, readRow: (row: Value) => T | null): ReadonlyArray<T> | null => {
+  const raw = unbind(value)
+  if (!isList(raw)) return null
+  const rows: Array<T> = []
+  for (const item of raw) {
+    const row = readRow(item)
+    if (row === null) return null
+    rows.push(row)
+  }
+  return rows
+}
+
+const failureRow = (value: Value): TestRunFailure | null => {
+  const row = unbind(value)
+  if (!isList(row) || row.length < 2 || row.length > 5) return null
+  const locationValue = unbind(row[0])
+  const nameValue = unbind(row[1])
+  const messageValue = unbind(row[2])
+  const expectedValue = unbind(row[3])
+  const actualValue = unbind(row[4])
+  if (typeof locationValue !== 'string' || locationValue.trim() === '') return null
+  if (typeof nameValue !== 'string' || nameValue.trim() === '') return null
+  if (messageValue !== null && typeof messageValue !== 'string') return null
+  if (expectedValue !== null && typeof expectedValue !== 'string') return null
+  if (actualValue !== null && typeof actualValue !== 'string') return null
+  const located = fileLocation(locationValue)
+  const diff: Array<{ readonly kind: 'expected' | 'actual' | 'context'; readonly text: string }> = []
+  if (typeof expectedValue === 'string') for (const line of expectedValue.split('\n')) diff.push({ kind: 'expected', text: line })
+  if (typeof actualValue === 'string') for (const line of actualValue.split('\n')) diff.push({ kind: 'actual', text: line })
+  return {
+    file: located === null ? locationValue : located.path,
+    name: nameValue,
+    message: typeof messageValue === 'string' ? messageValue : '',
+    location: located === null ? null : locationValue,
+    diff,
+    excerpt: [],
+  }
+}
+
+const testFileRow = (value: Value): TestRunFile | null => {
+  const row = unbind(value)
+  if (!isList(row) || row.length < 2 || row.length > 4) return null
+  const fileValue = unbind(row[0])
+  const testsValue = unbind(row[1])
+  const durationValue = unbind(row[2])
+  const skippedValue = unbind(row[3])
+  if (typeof fileValue !== 'string' || fileValue.trim() === '') return null
+  if (!isCount(testsValue)) return null
+  if (durationValue !== null && !isCount(durationValue)) return null
+  if (skippedValue !== null && !isCount(skippedValue)) return null
+  return {
+    file: fileValue,
+    status: 'passed',
+    tests: testsValue,
+    failed: 0,
+    skipped: isCount(skippedValue) ? skippedValue : 0,
+    durationMs: isCount(durationValue) ? durationValue : null,
+  }
+}
+
+const readTestRows = <T>(value: Value | undefined, readRow: (row: Value) => T | null): ReadonlyArray<T> | null =>
+  value === undefined || value === null ? [] : rowsOf(value, readRow)
+
+const testRunOf = (args: ReadonlyArray<Value>): TestRunData | null => {
+  if (args.length < 1) return null
+  const counts = unbind(args[0])
+  if (!isList(counts) || counts.length < 2 || counts.length > 3) return null
+  const passed = unbind(counts[0])
+  const failed = unbind(counts[1])
+  const skipped = counts.length === 3 ? unbind(counts[2]) : 0
+  if (!isCount(passed) || !isCount(failed) || !isCount(skipped)) return null
+  const second = unbind(args[1])
+  let duration: string | null = null
+  let rest: ReadonlyArray<Value>
+  if (isList(second)) {
+    rest = args.slice(1)
+  } else if (typeof second === 'string' || second === null) {
+    duration = typeof second === 'string' ? second : null
+    rest = args.slice(2)
+  } else return null
+  if (rest.length > 2) return null
+  const failures = readTestRows(rest[0], failureRow)
+  const files = readTestRows(rest[1], testFileRow)
+  if (failures === null || files === null) return null
+  const failureCounts = new Map<string, number>()
+  for (const failure of failures) failureCounts.set(failure.file, (failureCounts.get(failure.file) ?? 0) + 1)
+  const byFile = files.map((file): TestRunFile => {
+    const count = failureCounts.get(file.file) ?? 0
+    return count === 0 ? file : { ...file, status: 'failed', failed: Math.min(file.tests, count) }
+  })
+  return {
+    files: null,
+    tests: { passed, failed, skipped, total: passed + failed + skipped },
+    duration,
+    failures,
+    byFile,
+  }
+}
+
+const changeStatus = (value: Value): FileChange['status'] | null | undefined => {
+  if (value === null) return undefined
+  if (value === 'added' || value === 'modified' || value === 'deleted' || value === 'renamed') return value
+  return null
+}
+
+const changeRow = (value: Value): FileChange | null => {
+  const row = unbind(value)
+  if (!isList(row) || row.length < 1 || row.length > 4) return null
+  const pathValue = unbind(row[0])
+  const additionsValue = unbind(row[1])
+  const deletionsValue = unbind(row[2])
+  const statusValue = changeStatus(unbind(row[3]))
+  if (typeof pathValue !== 'string' || pathValue.trim() === '') return null
+  if (additionsValue !== null && !isCount(additionsValue)) return null
+  if (deletionsValue !== null && !isCount(deletionsValue)) return null
+  if (statusValue === null) return null
+  return {
+    path: pathValue,
+    ...(isCount(additionsValue) ? { additions: additionsValue } : {}),
+    ...(isCount(deletionsValue) ? { deletions: deletionsValue } : {}),
+    ...(statusValue === undefined ? {} : { status: statusValue }),
+  }
+}
+
+const changesOf = (value: Value | undefined): ReadonlyArray<FileChange> | null => rowsOf(value, changeRow)
+
 /** The readers as one namespace: importers destructure what they read (`const { pairsOf } = Shapes`). */
 export class Shapes {
+  static readonly reference = (row: Value) => {
+    if (!Coerce.isList(row) || row.length < 2 || row.length > 3) return null
+    const [label, reference, detail = ''] = row
+    if (typeof label !== 'string' || typeof reference !== 'string' || typeof detail !== 'string') return null
+    return label.trim() && reference.trim() ? { label, reference, detail } : null
+  }
+
+  static readonly testRun = testRunOf
+  static readonly changes = changesOf
   static readonly grouped = grouped
   static readonly toneNamed = toneNamed
   static readonly field = field

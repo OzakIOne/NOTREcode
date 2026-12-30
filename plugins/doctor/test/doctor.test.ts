@@ -765,3 +765,31 @@ describe('installation.doctor', () => {
     15_000,
   )
 })
+
+describe('installation.doctor: a leftover plugins.builtin id', () => {
+  it.live(
+    'is one config warning naming the plugin, the file it is written in, a did-you-mean and the unset command',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        yield* dirs.writeJson(dirs.installationFile, { plugins: { builtin: { 'gone-plugin': { enabled: true }, budget: { enabled: true } } } })
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project, pluginLoad: 'off' },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const report = Schema.decodeUnknownSync(DoctorReport)(yield* kernel.invokeEncoded('installation.doctor', {}))
+            const config = report.findings.filter(finding => finding.check === 'config')
+            assert.strictEqual(config.length, 1, 'one config finding')
+            const [finding] = config
+            assert.strictEqual(finding?.status, 'warn')
+            for (const id of ['gone-plugin', 'budget']) assert.include(finding?.summary ?? '', id)
+            assert.include(finding?.summary ?? '', `${dirs.installationFile}`)
+            assert.include(finding?.summary ?? '', 'Did you mean budgets?')
+            assert.include(finding?.hint ?? '', 'notre config unset plugins.builtin.gone-plugin --scope installation')
+          }),
+        })
+      }).pipe(Effect.scoped, Effect.provide(platform)),
+    30_000,
+  )
+})

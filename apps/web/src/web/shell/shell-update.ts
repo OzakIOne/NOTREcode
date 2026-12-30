@@ -56,6 +56,7 @@ import { SearchPins } from '../views/search-pins.ts'
 import { railToOffer, readRailOffered, RememberRailOffered } from '@notrecode/web-plugin/rail-offers'
 import { pageOperations } from '@notrecode/web-plugin/page-sources'
 import { SettingsSectionsMessage, SettingsSectionsPart } from '@notrecode/web-plugin/settings-sections-part'
+import { ShareIntent } from '@notrecode/web-plugin/share-intent'
 import { type ShellBodyRequirements, ShellLayout, shellKinds } from './shell-layout.ts'
 import { askedOf, RunAsked, RunAskedEvent, ShellMessage, type PageRunPlace, type ShellModel } from './shell-model.ts'
 import { ShellToast } from './shell-toast.ts'
@@ -259,6 +260,9 @@ const PromptInstall = Command.make('PromptInstall', { args: {} }, () => Effect.m
 
 const toPanels = (message: LayoutMessage) => ShellMessage.GotPanelsMessage({ message })
 
+/** A tab menu's commands that open a field in the thread in front: its tab is shown first, and the field keeps the caret. */
+const threadFieldCommands: ReadonlySet<string> = new Set([pageCommandId('thread.find'), pageCommandId('thread.messages')])
+
 /** Keeps a walkthrough on the panel it started on, and closes it once that panel is gone. */
 const withWalkthroughPanel = (model: ShellModel): ShellModel => {
   const walkthrough = model.walkthrough
@@ -450,9 +454,13 @@ const LocateUiItem = Command.make('LocateUiItem', { args: { slot: Schema.String,
 )
 
 const DispatchPageEvent = Command.make('DispatchPageEvent', { args: { event: Schema.String, input: Schema.Record(Schema.String, Schema.Json) } }, args =>
-  Effect.sync(() => {
+  Effect.gen(function* () {
+    // A Share still loading would miss the event: it opens for the kept thread once it draws.
+    const shared = args.event === ShareIntent.event ? ShareIntent.threadOf(args.input) : undefined
+    if (shared !== undefined) yield* ShareIntent.ask(shared)
     document.documentElement.setAttribute(PageCommandRuns.pageEventAttribute(args.event), JSON.stringify(args.input))
     document.dispatchEvent(new CustomEvent(args.event, { detail: args.input }))
+
     return Component.noop
   }),
 )
@@ -739,6 +747,14 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
   /** A tab's title as it draws: the thread's, the panel's own, else its kind's under the person's name. */
   const shownTitle = (model: ShellModel, panel: Panel): string =>
     ShellRead.panelTitle(model, panel) ?? panel.title ?? options.registry.kind(panel.kind)?.title ?? model.knownKinds[panel.kind]?.title ?? panel.kind
+
+  /** Brings a thread's tab to the front as the thread the page acts on, before a command that acts on that one runs. */
+  const threadToFront = (model: ShellModel, panel: string): ShellStep => {
+    const front = update(model, toPanels(LayoutMessage.ShowedTab({ panel })))
+    const synced = ShellRead.threadSyncDue(front.model) === '' ? step(front.model) : syncThreads(front.model)
+    // With the focus in the side chat beside it, the thread takes it back.
+    return step({ ...synced.model, currentPanel: panel }, [...front.commands, ...synced.commands])
+  }
 
   /**
    * Matches the live thread panels to the layout's thread tabs: a new tab gets a panel, a closed one loses it, and a
@@ -1949,11 +1965,16 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       RanTabMenu: (message): ShellStep => {
         // The caret goes back to the tab first; a command that moves it (a closed tab, an edited title) runs after.
         const closed = layout.layoutUpdate(model.panels, LayoutMessage.ToggledMenu({ menu: null }))
-        const ran = runCommand({ ...model, panels: closed.model, tabSubmenu: '' }, message.command)
-        // A title field it opened takes the caret itself: handing it to a rail item after would blur and close the field.
-        const fieldOpened = ran.model.tabTitle !== null && model.tabTitle === null
+        const inThread = threadFieldCommands.has(message.command.id)
+        const shown = inThread
+          ? threadToFront({ ...model, panels: closed.model, tabSubmenu: '' }, message.panel)
+          : step({ ...model, panels: closed.model, tabSubmenu: '' })
+        const ran = runCommand(shown.model, message.command)
+        // A field it opened (the title's, the find bar's, the list's) takes the caret itself: handing it to the tab after
+        // would blur it, and close the title's.
+        const fieldOpened = inThread || (ran.model.tabTitle !== null && model.tabTitle === null)
         const back = fieldOpened ? [] : [MoveFocus.make({ selector: `#wb-tab-${message.panel}` })]
-        return step(ran.model, [...lifted(closed.commands, toPanels), ...back, ...ran.commands])
+        return step(ran.model, [...lifted(closed.commands, toPanels), ...shown.commands, ...back, ...ran.commands])
       },
       ClosedTabMenu: (message): ShellStep => {
         if (TabMenu.openFor(model.panels.menu) !== message.panel) return step(model)

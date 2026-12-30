@@ -37,26 +37,29 @@ const makeProject = Effect.gen(function* () {
   const remote = path.join(parent, 'remote.git')
   const now = yield* Clock.currentTimeMillis
   const atAge = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
-  const commit = (options: { readonly file: string; readonly message: string; readonly minutes: number }) =>
+  // A second, invented author on a few revisions, so the avatars show that they tell people apart.
+  const other = 'Mira Okafor <mira@example.invalid>'
+  const commit = (options: { readonly file: string; readonly message: string; readonly minutes: number; readonly author?: string }) =>
     Effect.gen(function* () {
       yield* fs.writeFileString(path.join(project, options.file), `${options.message}\n`)
       yield* jj({ args: ['describe', '-m', options.message], cwd: project })
-      yield* jj({ args: ['metaedit', '--author-timestamp', atAge(options.minutes)], cwd: project })
+      const author = options.author === undefined ? [] : ['--author', options.author]
+      yield* jj({ args: ['metaedit', '--author-timestamp', atAge(options.minutes), ...author], cwd: project })
       yield* jj({ args: ['new'], cwd: project })
     })
   yield* fs.makeDirectory(path.join(project, 'src'), { recursive: true })
   yield* runChild({ command: 'git', args: ['init', '--bare', '-b', 'main', remote], cwd: parent })
   yield* jj({ args: ['git', 'init'], cwd: project })
   yield* commit({ file: 'README.md', message: 'docs: the project readme', minutes: 3_720 })
-  yield* commit({ file: 'src/app.ts', message: 'feat(app): the first screen', minutes: 1_620 })
-  yield* commit({ file: 'src/list.ts', message: 'feat(list): rows with lanes and badges', minutes: 330 })
+  yield* commit({ file: 'src/app.ts', message: 'feat(app): the first screen', minutes: 1_620, author: other })
+  yield* commit({ file: 'src/list.ts', message: 'feat(list): rows with lanes and badges', minutes: 330, author: other })
   // A side branch off `feat(app)`, merged back into the trunk.
   yield* jj({ args: ['new', 'description(substring:"feat(app)")', '-m', 'fix(list): keep rows one line'], cwd: project, env: { JJ_TIMESTAMP: atAge(210) } })
   yield* fs.writeFileString(path.join(project, 'src/row.ts'), 'row\n')
   yield* jj({ args: ['bookmark', 'create', 'r3-c7-rail', '-r', '@'], cwd: project })
   yield* jj({ args: ['new', 'r3-c7-rail', 'description(substring:"feat(list)")', '-m', 'merge: the rail fix'], cwd: project, env: { JJ_TIMESTAMP: atAge(90) } })
   yield* jj({ args: ['new'], cwd: project })
-  yield* commit({ file: 'src/graph.ts', message: 'feat(graph): lanes that turn once', minutes: 38 })
+  yield* commit({ file: 'src/graph.ts', message: 'feat(graph): lanes that turn once', minutes: 38, author: other })
   yield* jj({ args: ['bookmark', 'create', 'main', '-r', '@-'], cwd: project })
   yield* jj({ args: ['git', 'remote', 'add', 'origin', remote], cwd: project })
   yield* jj({ args: ['git', 'export'], cwd: project })
@@ -135,6 +138,10 @@ describe('VCS graph on jj', () => {
               // Match the reference graph's ~630 px dock without resizing the browser viewport.
               const splitter = page.getByRole('separator', { name: 'Resize the left sidebar' })
               for (let step = 0; step < 6; step += 1) yield* Effect.promise(() => splitter.press('Shift+ArrowRight'))
+              // The panel is drawn a press or two after the dock's width changes: read it once the last press is drawn.
+              yield* Effect.promise(() =>
+                page.waitForFunction(selector => (document.querySelector(selector)?.getBoundingClientRect().width ?? 0) >= 600, graphPanel, { timeout: 5_000 }),
+              )
               assert.isAtLeast(yield* Effect.promise(() => panel.evaluate(node => node.getBoundingClientRect().width)), 600)
             }
 
@@ -317,6 +324,22 @@ describe('VCS graph on jj', () => {
             )
             assert.isAtLeast(widest, 2)
             yield* paths.shoot(page, `vcs-history/${viewport.name}-01-rows.png`)
+
+            // Who wrote each revision (ask00075, owner: "make that easy to toggle off if needed, from this panel"): the
+            // chips row's person button says what the next press does, and a press hides every mark without a read.
+            const person = panel.locator('[data-vcs-action="avatars"]')
+            assert.strictEqual(yield* Effect.promise(() => person.getAttribute('aria-pressed')), 'true')
+            assert.strictEqual(yield* Effect.promise(() => person.getAttribute('aria-label')), 'Hide contributor avatars')
+            assert.strictEqual(yield* Effect.promise(() => panel.locator('[data-vcs-author]').count()), rows)
+            yield* Effect.promise(() => person.click())
+            yield* seeAttached(page, `${graphPanel} [data-vcs-action="avatars"][aria-pressed="false"][aria-label="Show contributor avatars"]`)
+            assert.strictEqual(yield* Effect.promise(() => panel.locator('[data-vcs-author]').count()), 0)
+            if (!phone) yield* Effect.promise(() => page.mouse.move(400, 800))
+            yield* paths.shoot(page, `vcs-history/${viewport.name}-01-rows-avatars-off.png`)
+            yield* Effect.promise(() => person.click())
+            yield* seeAttached(page, `${graphPanel} [data-vcs-action="avatars"][aria-pressed="true"]`)
+            assert.strictEqual(yield* Effect.promise(() => panel.locator('[data-vcs-author]').count()), rows)
+            if (!phone) yield* Effect.promise(() => page.mouse.move(400, 800))
 
             // Arrow keys move focus within the history, then Enter opens only the focused revision.
             const options = panel.getByRole('option')
@@ -573,6 +596,30 @@ describe('VCS graph on jj', () => {
               assert.isAtLeast(Math.min(...heights), 44)
               const overflow = yield* Effect.promise(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
               assert.isAtMost(overflow, 0)
+              // The chips row's three controls keep their one line and their 44 px targets at 390 px and at 360 px.
+              for (const width of [390, 360]) {
+                if (width !== 390) yield* Effect.promise(() => page.setViewportSize({ width, height: 800 }))
+                // The frame the resize painted in.
+                yield* Effect.promise(() => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(undefined))))))
+                const line = yield* Effect.promise(() =>
+                  panel.locator('[data-vcs-action="filter"], [data-vcs-action="avatars"], [data-vcs-action="search"]').evaluateAll(buttons =>
+                    buttons.map(button => {
+                      const box = button.getBoundingClientRect()
+                      return { top: box.top, width: box.width, height: box.height }
+                    }),
+                  ),
+                )
+                assert.lengthOf(line, 3)
+                assert.isAtMost(
+                  Math.max(...line.map(button => button.top)) - Math.min(...line.map(button => button.top)),
+                  1,
+                  `the chips row fits one line at ${width} px`,
+                )
+                assert.isAtLeast(Math.min(...line.map(button => button.width)), 44)
+                assert.isAtLeast(Math.min(...line.map(button => button.height)), 44)
+                const panned = yield* Effect.promise(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+                assert.isAtMost(panned, 0, `the panel never pans sideways at ${width} px`)
+              }
             }
             yield* Effect.promise(() => page.close())
           }

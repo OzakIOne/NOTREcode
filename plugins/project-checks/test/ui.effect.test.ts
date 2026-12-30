@@ -1,10 +1,12 @@
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { css } from '@notrecode/design/css'
 import { IslandEvents } from '@notrecode/web-plugin'
+import { cardTabsChild } from '@notrecode/web-plugin/card-tabs'
 import { pagePathOpeners } from '@notrecode/web-plugin/path-openers'
-import { Effect } from 'effect'
-import type { CheckResult, CheckRun, TestFailure } from '../src/contracts.ts'
+import { Effect, Schema } from 'effect'
+import type { CheckResult, CheckRun, TestFailure, TestSummary } from '../src/contracts.ts'
 import resultsCardIsland, {
   AskRerun,
   AskToFix,
@@ -12,6 +14,7 @@ import resultsCardIsland, {
   ChecksCardEvents,
   ChecksCardMessage,
   ChecksCardNoDeps,
+  CopyText,
   LoadCard,
   RerunChecks,
 } from '../src/ui/results-card.ts'
@@ -100,6 +103,56 @@ const receipt = (over: Partial<CheckRun> = {}): CheckRun => ({
 
 const loaded = (over: Partial<CheckRun> = {}) => ChecksCardMessage.Loaded({ receipt: receipt(over) })
 
+/** A report with one failing file, its failing test and a passing one beside it: what a filter and a file row act on. */
+const listedReport = (file: string, name: string): TestSummary => ({
+  reporter: 'vitest',
+  files: { passed: 0, failed: 1, skipped: 0, total: 1 },
+  tests: { passed: 1, failed: 1, skipped: 0, total: 2 },
+  failures: [{ ...failure, file, name, location: `${file}:7` }],
+  byFile: [
+    {
+      file,
+      status: 'failed',
+      tests: 2,
+      failed: 1,
+      skipped: 0,
+      durationMs: 20,
+      cases: [
+        { name, suites: [], status: 'failed', durationMs: 12 },
+        { name: 'holds', suites: [], status: 'passed', durationMs: 8 },
+      ],
+    },
+  ],
+})
+
+/** A check that reports a failing file with its tests. */
+const tested = (checkId: string, label: string, file: string, name: string): CheckResult => ({
+  ...failed({ checkId, label }),
+  tests: listedReport(file, name),
+})
+
+/** A check that reports a passing file with its tests: a file row a person unfolds themselves. */
+const greenReport: TestSummary = {
+  reporter: 'vitest',
+  files: { passed: 1, failed: 0, skipped: 0, total: 1 },
+  tests: { passed: 2, failed: 0, skipped: 0, total: 2 },
+  failures: [],
+  byFile: [
+    {
+      file: 'src/green.test.ts',
+      status: 'passed',
+      tests: 2,
+      failed: 0,
+      skipped: 0,
+      durationMs: 12,
+      cases: [
+        { name: 'one', suites: ['green'], status: 'passed', durationMs: 6 },
+        { name: 'two', suites: ['green'], status: 'passed', durationMs: 6 },
+      ],
+    },
+  ],
+}
+
 /** The card as the timeline mounts it: its one read at mount answered with the receipt. */
 const opened = (message: typeof ChecksCardMessage.Type = loaded()) =>
   Effect.gen(function* () {
@@ -109,6 +162,7 @@ const opened = (message: typeof ChecksCardMessage.Type = loaded()) =>
   })
 
 const inCheck = (checkId: string, locator: Parameters<typeof Locator.inside>[1]) => Locator.inside(Locator.attr('data-check', checkId), locator)
+const inFile = (file: string, locator: Parameters<typeof Locator.inside>[1]) => Locator.inside(Locator.attr('data-test-file', file), locator)
 
 describe('the checks card on Effect UI', () => {
   it.effect('the card the timeline draws is this package’s own island, exporting a component and its events', () =>
@@ -135,7 +189,7 @@ describe('the checks card on Effect UI', () => {
         .expect(Locator.attr('data-project-checks', 'card'))
         .toHaveAccessibleName('Check results')
         .expect(Locator.attr('data-checks-summary', ''))
-        .toHaveText('✗ 1/2 passed · Tests failed (exit 1) · 4.2s')
+        .toHaveText('1/2 passed · Tests failed (exit 1) · 4.2s')
         .expect(Locator.attr('data-check'))
         .toHaveCount(2)
         // The failing check opens itself; the passing one above it stays shut.
@@ -144,21 +198,50 @@ describe('the checks card on Effect UI', () => {
         .expect(inCheck('lint', Locator.attr('aria-expanded', 'false')))
         .toExist()
         .expect(inCheck('lint', Locator.attr('data-check-head', '')))
-        .toHaveText(/^✓\s*Lint\s*900ms$/u)
+        .toHaveText(/^Lint\s*900ms$/u)
         .expect(inCheck('test', Locator.attr('data-check-head', '')))
-        .toHaveText(/^✗\s*Tests \(exit 1\) · tests 4\/5\s*3\.3s$/u)
-        .expect(Locator.attr('data-file', 'src/add.test.ts'))
-        .toHaveText(/src\/add\.test\.ts\s*1\/5\s*120ms/u)
-        .expect(Locator.attr('data-failure', '0'))
+        .toHaveText(/^Tests · 4\/5\s*3\.3s$/u)
+        // The shared drawing's own file row: the file, its tally and how long it took.
+        .expect(Locator.attr('data-test-file', 'src/add.test.ts'))
+        .toExist()
+        .expect(inFile('src/add.test.ts', Locator.text('add.test.ts')))
+        .toExist()
+        .expect(inFile('src/add.test.ts', Locator.text('1/5 failed')))
+        .toExist()
+        .expect(inFile('src/add.test.ts', Locator.text('120ms')))
         .toExist()
         .expect(Locator.attr('data-failure', '0'))
-        .toHaveText(/✗ adds\s+src\/add\.test\.ts · src\/add\.test\.ts:7/u)
+        .toExist()
+        .expect(inCheck('test', Locator.text('adds')))
+        .toExist()
+        .expect(inCheck('test', Locator.text('expected 3 to be 4')))
+        .toExist()
         .expect(Locator.attr('data-diff', 'expected'))
         .toHaveText('- 4')
         .expect(Locator.attr('data-diff', 'actual'))
         .toHaveText('+ 3')
-        .expect(Locator.attr('data-excerpt', '7'))
+        .expect(Locator.attr('data-excerpt-line', '7'))
         .toHaveText(/❯ 7\| expect\(add\(1, 2\)\)\.toBe\(4\)/u)
+    }),
+  )
+
+  it.effect('scene: a row names its exit code only when the summary does not, while the head keeps its words', () =>
+    Effect.gen(function* () {
+      const s = yield* opened(
+        loaded({
+          summary: '1/3 passed · Tests failed (exit 1)',
+          results: [
+            passed({ checkId: 'types', label: 'Types' }),
+            failed({ exitCode: 1 }),
+            failed({ checkId: 'lint', label: 'Lint', exitCode: 2, durationMs: 900, tests: null }),
+          ],
+        }),
+      )
+      s.expect(Locator.attr('data-checks-summary', '')).toHaveText('1/3 passed · Tests failed (exit 1) · 4.2s')
+      // The exit code stays with its word: the summary is one line on a desktop and wraps on a phone.
+      assert.include(Locator.textOf(s.get(Locator.attr('data-checks-summary', ''))) ?? '', 'Tests failed (exit\u00a01)')
+      s.expect(inCheck('test', Locator.attr('data-check-head', ''))).toHaveText(/^Tests · 4\/5\s*3\.3s$/u)
+      s.expect(inCheck('lint', Locator.attr('data-check-head', ''))).toHaveText(/^Lint \(exit 2\)\s*900ms$/u)
     }),
   )
 
@@ -226,7 +309,7 @@ describe('the checks card on Effect UI', () => {
         .toHaveText('Running…')
         .resolve(RerunChecks, loaded({ id: 'rc-2', status: 'passed', summary: '2/2 passed', results: [passed(), passed({ checkId: 'test', label: 'Tests' })] }))
         .expect(Locator.attr('data-checks-summary', ''))
-        .toHaveText('✓ 2/2 passed · 4.2s')
+        .toHaveText('2/2 passed · 4.2s')
         .expect(Locator.attr('data-checks-action', 'rerun'))
         .toHaveText('Run again')
     }),
@@ -241,7 +324,7 @@ describe('the checks card on Effect UI', () => {
         .expect(Locator.attr('data-checks-error', ''))
         .toHaveText('NoChecksDeclared: this project declares no checks — declare them.')
         .expect(Locator.attr('data-checks-summary', ''))
-        .toHaveText('✗ 1/2 passed · Tests failed (exit 1) · 4.2s')
+        .toHaveText('1/2 passed · Tests failed (exit 1) · 4.2s')
         .expect(Locator.attr('data-checks-action', 'rerun'))
         .toHaveText('Run again')
     }),
@@ -289,6 +372,128 @@ describe('the checks card on Effect UI', () => {
     }),
   )
 
+  // The shared drawing keeps its filters and folds under the keys a card hands it: each check hands its own.
+  it.effect('scene: a test filter pressed in one check leaves the other check’s filter alone', () =>
+    Effect.gen(function* () {
+      const s = yield* opened(
+        loaded({
+          results: [tested('unit', 'Unit tests', 'src/add.test.ts', 'adds'), tested('web', 'Web tests', 'src/web.test.ts', 'renders')],
+        }),
+      )
+      // The check that failed is the one open first, its failing file unfolded: both of its tests show.
+      s.expect(inCheck('unit', Locator.attr('data-test-case'))).toHaveCount(2)
+      s.childEmit(cardTabsChild.component, 'checks-rc-1-unit-tests', cardTabsChild.selected('failed'))
+        .expect(inCheck('unit', Locator.attr('data-card-tab', 'failed')))
+        .toHaveAttribute('aria-selected', 'true')
+        .expect(inCheck('unit', Locator.attr('data-test-case')))
+        .toHaveCount(1)
+      // One check is open at a time, never one filter: the next check starts on All.
+      s.click(inCheck('web', Locator.attr('data-check-toggle', '')))
+        .expect(inCheck('web', Locator.attr('data-card-tab', 'all')))
+        .toHaveAttribute('aria-selected', 'true')
+        .expect(inCheck('web', Locator.attr('data-test-case')))
+        .toHaveCount(2)
+      // Back on the first check, the filter it was left on is still its own.
+      s.click(inCheck('unit', Locator.attr('data-check-toggle', '')))
+        .expect(inCheck('unit', Locator.attr('data-card-tab', 'failed')))
+        .toHaveAttribute('aria-selected', 'true')
+        .expect(inCheck('unit', Locator.attr('data-test-case')))
+        .toHaveCount(1)
+    }),
+  )
+
+  it.effect('scene: a passing file row unfolds its own tests on a press, and folds them on the next', () =>
+    Effect.gen(function* () {
+      const s = yield* opened(loaded({ results: [{ ...failed(), tests: greenReport }] }))
+      const row = inCheck('test', Locator.attr('data-test-file-toggle'))
+      s.expect(inCheck('test', Locator.attr('data-test-case'))).toBeAbsent()
+      s.click(row)
+        .expect(inCheck('test', Locator.attr('data-test-case')))
+        .toHaveCount(2)
+      s.click(row)
+        .expect(inCheck('test', Locator.attr('data-test-case')))
+        .toBeAbsent()
+    }),
+  )
+
+  // A check can fail with no failing test — a crash outside one, a coverage limit — and its output is then the only
+  // explanation a person has: folding it away would hide the reason.
+  it.effect('scene: a failed check whose report names no failure keeps its output unfolded', () =>
+    Effect.gen(function* () {
+      const crashed = failed({
+        tests: {
+          reporter: 'vitest',
+          files: { passed: 1, failed: 0, skipped: 0, total: 1 },
+          tests: { passed: 3, failed: 0, skipped: 0, total: 3 },
+          failures: [],
+          byFile: [],
+        },
+      })
+      const unfolded = yield* opened(loaded({ results: [crashed] }))
+      unfolded
+        .expect(inCheck('test', Locator.attr('data-checks-output', 'test')))
+        .toExist()
+        .expect(Locator.inside(Locator.tag('details'), Locator.attr('data-checks-output', 'test')))
+        .toBeAbsent()
+        .expect(Locator.tag('details'))
+        .toBeAbsent()
+      // One named failure is a report a person folds: there, the output is the tail and not the explanation.
+      const folded = yield* opened()
+      folded.expect(Locator.inside(Locator.tag('details'), Locator.attr('data-checks-output', 'test'))).toExist()
+    }),
+  )
+
+  it.effect('scene: a check with tests folds its output in a details, and one without tests draws it as before', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.expect(Locator.inside(Locator.tag('details'), Locator.attr('data-checks-output', 'test'))).toExist()
+      s.expect(Locator.inside(Locator.tag('details'), Locator.text('Output'))).toExist()
+      s.expect(Locator.inside(Locator.tag('details'), Locator.attr('aria-hidden', 'true'))).toExist()
+      // Opening the check that has no report: its output is not a fold, because there is nothing to fold it under.
+      s.click(inCheck('lint', Locator.attr('data-check-toggle', '')))
+        .expect(inCheck('lint', Locator.attr('data-checks-output', 'lint')))
+        .toHaveText('no findings')
+      s.expect(Locator.inside(Locator.tag('details'), Locator.attr('data-checks-output', 'lint'))).toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: only what failed is red, so the summary line keeps the normal ink', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      const summary = s.get(Locator.attr('data-checks-summary', '')).attrs?.['class'] ?? ''
+      assert.notInclude(summary, css.class({ color: 'danger-ink' }))
+      assert.notInclude(summary, css.class({ color: 'success-ink' }))
+      // The red is the failing row's own mark.
+      const mark = s.get(Locator.inside(inCheck('test', Locator.attr('aria-label', 'failed')), Locator.attr('aria-hidden', 'true')))
+      assert.include(mark.attrs?.['class'] ?? '', css.class({ color: 'danger-ink' }))
+      // A span's label is only read out when it says it is an image: the header's mark and each row's.
+      assert.strictEqual(s.all(Locator.attr('role', 'img')).length, 3, 'the header mark and the mark of each of the two checks')
+    }),
+  )
+
+  it.effect('scene: Copy on a failure copies the test and what it said, and a page without a clipboard says so', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.click(Locator.attr('data-failure-copy'))
+      const [pending] = s.current.pending
+      if (pending === undefined) throw new Error('Copy pressed issued no command')
+      const args = pending.command.args
+      const text = Schema.is(Schema.Struct({ text: Schema.String }))(args) ? args.text : ''
+      assert.include(text, 'adds', 'the copied text names the test')
+      assert.include(text, 'expected 3 to be 4', 'and what it said')
+      s.resolve(CopyText, ChecksCardMessage.Copied({ ok: true }))
+        .expect(Locator.attr('data-checks-error', ''))
+        .toBeAbsent()
+      // A page whose clipboard refuses says so, rather than pretending it copied.
+      s.click(Locator.attr('data-failure-copy'))
+      const [refused] = s.current.pending
+      if (refused === undefined) throw new Error('Copy pressed issued no command')
+      s.resolve(CopyText, ChecksCardMessage.Copied({ ok: false }))
+        .expect(Locator.attr('data-checks-error', ''))
+        .toHaveText('The clipboard is not available on this page.')
+    }),
+  )
+
   // dshfiles' test-runs `LocationLink`: where a test failed is a press that opens the file at that line.
   it.effect('scene: a failure\u2019s location opens the file at its line through the opener a plugin declares, else stays text', () =>
     Effect.gen(function* () {
@@ -314,7 +519,7 @@ describe('the checks card on Effect UI', () => {
       } as const
       const s = yield* opened(loaded({ results: [passed(), failed({ tests })] }))
       s.expect(Locator.attr('data-failure-open'))
-        .toHaveAttribute('aria-label', 'Open in editor: src/add.ts:12')
+        .toHaveAttribute('aria-label', 'Open in editor: src/add.ts:12:5')
         .expect(Locator.attr('data-failure-open'))
         .toHaveText('src/add.ts:12:5')
         .click(Locator.attr('data-failure-open'))

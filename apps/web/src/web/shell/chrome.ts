@@ -56,6 +56,10 @@ export const shellStyles = {
     height: '100dvh',
     // The insets sit inside the 100dvh, never on top of it: added to it they made the whole page scroll on an iPhone.
     boxSizing: 'border-box',
+    // A thread view with no thread focused: No thread is focused over Choose a thread (`unbound`), lower on a wide screen.
+    // The layout's boot chunk has a size budget, so the host that adds the chooser lays it out.
+    '& [data-wb-panel-unbound]': { flexDirection: 'column', gap: 1.5 },
+    '& [data-wb-root]:not([data-phone]) [data-wb-panel-unbound]': { paddingTop: 2 },
     phone: {
       position: 'relative',
       $raw: {

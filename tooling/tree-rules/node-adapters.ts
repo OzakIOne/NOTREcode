@@ -104,12 +104,6 @@ export const adapters: ReadonlyArray<string> = [
   // 'net'`, each handed to the wrapper as the thing it must refuse.
   "plugins/codemode/test/sandbox.system.test.ts: import('fs",
   "plugins/codemode/test/sandbox.system.test.ts: from 'net",
-  // The confinement probe: the `require('net')` / `require('fs')` lines are the program whose OS policy is measured
-  // (dsh-compat, run twice: once under the prefix and once without it).
-  "plugins/dsh-compat/test/policy-linux.system.test.ts: require('net",
-  "plugins/dsh-compat/test/policy-linux.system.test.ts: require('fs",
-  "plugins/dsh-compat/test/policy-linux.system.test.ts: require('net",
-  "plugins/dsh-compat/test/policy-linux.system.test.ts: require('fs",
   // The worker's `-e` program counts the entries of the workspace it runs in: `require("fs")` is the child's import.
   'plugins/fleet/test/exec.test.ts: require("fs',
   // The unwritable-directory test's `-e` program holds its run open until the test writes the release file, which it polls
@@ -253,6 +247,54 @@ export const adapters: ReadonlyArray<string> = [
   "packages/web-testing/test/page-socket-cut.test.ts: from 'node:crypto",
   "packages/web-testing/test/page-socket-cut.test.ts: from 'node:http",
   "packages/web-testing/test/page-socket-cut.test.ts: from 'node:net",
+  // The Device Cockpit helper guard is a child script the plugin writes into its installed agent tool: its own code
+  // imports Node's crypto and fs, with no Effect runtime in that process.
+  "plugins/device-cockpit/src/server/agent-ios-helper-guard.ts: from 'node:crypto",
+  "plugins/device-cockpit/src/server/agent-ios-helper-guard.ts: from 'node:fs",
+  // The Device Cockpit launcher is another child script written for the agent tool, spawning the installed program and
+  // checking its local files.
+  "plugins/device-cockpit/src/server/agent-launcher-script.ts: from 'node:child_process",
+  "plugins/device-cockpit/src/server/agent-launcher-script.ts: from 'node:fs",
+  "plugins/device-cockpit/src/server/agent-launcher-script.ts: from 'node:net",
+  // The Device Cockpit tests' one synchronous adapter covers fixture setup, generated child scripts and module
+  // constants, where Effect's promise-based platform services cannot answer.
+  "plugins/device-cockpit/test/support/node-sync.ts: from 'node:fs",
+  "plugins/device-cockpit/test/support/node-sync.ts: from 'node:fs/promises",
+  "plugins/device-cockpit/test/support/node-sync.ts: from 'node:child_process",
+  "plugins/device-cockpit/test/support/node-sync.ts: from 'node:path",
+  "plugins/device-cockpit/test/support/node-sync.ts: from 'node:os",
+  "plugins/device-cockpit/test/support/node-sync.ts: from 'node:url",
+  "plugins/device-cockpit/test/support/node-sync.ts: from 'node:crypto",
+  // The Device Cockpit fake hubs and platform tests write child scripts: the imports belong to the programs those
+  // tests spawn, not to this repository's process.
+  "plugins/device-cockpit/test/server/android-command-runner.system.test.ts: require('node:child_process",
+  "plugins/device-cockpit/test/server/android-command-runner.system.test.ts: require('node:fs",
+  "plugins/device-cockpit/test/server/android-sdk.system.test.ts: require('node:fs",
+  "plugins/device-cockpit/test/server/android-sdk.system.test.ts: require('node:fs",
+  "plugins/device-cockpit/test/server/android-sdk.system.test.ts: require('node:fs",
+  "plugins/device-cockpit/test/server/device-flow.system.test.ts: from 'node:http",
+  "plugins/device-cockpit/test/server/device-flow.system.test.ts: from 'node:fs",
+  "plugins/device-cockpit/test/server/device-flow.system.test.ts: from 'node:path",
+  "plugins/device-cockpit/test/server/device-flow.system.test.ts: from 'node:url",
+  "plugins/device-cockpit/test/server/device-hub-real.system.test.ts: from 'node:http",
+  "plugins/device-cockpit/test/server/device-hub-real.system.test.ts: from 'node:fs",
+  "plugins/device-cockpit/test/server/device-hub-real.system.test.ts: from 'node:child_process",
+  "plugins/device-cockpit/test/server/device-hub-real.system.test.ts: from 'node:url",
+  "plugins/device-cockpit/test/server/device-hub-real.system.test.ts: from 'node:path",
+  "plugins/device-cockpit/test/server/device-hub-real.system.test.ts: from 'node:fs",
+  "plugins/device-cockpit/test/server/device-hub-real.system.test.ts: from 'node:http",
+  "plugins/device-cockpit/test/server/device-hub-real.system.test.ts: from 'node:http",
+  "plugins/device-cockpit/test/server/device-hub-real.system.test.ts: from 'node:fs",
+  "plugins/device-cockpit/test/server/device-hub-real.system.test.ts: from 'node:fs",
+  "plugins/device-cockpit/test/server/device-hub-real.system.test.ts: from 'node:fs",
+  "plugins/device-cockpit/test/server/device-platform-android.system.test.ts: require('node:fs",
+  "plugins/device-cockpit/test/server/device-platform-android.system.test.ts: require('node:path",
+  "plugins/device-cockpit/test/server/device-platform-ios.system.test.ts: require('node:fs",
+  "plugins/device-cockpit/test/server/device-platform-ios.system.test.ts: require('node:path",
+  // The fake agent program the platform tests spawn: it writes its daemon registration and reads its log, with no
+  // Effect runtime in that process.
+  "plugins/device-cockpit/test/support/fixtures/fake-agent-device.mjs: from 'node:fs",
+  "plugins/device-cockpit/test/support/fixtures/fake-agent-device.mjs: from 'node:path",
 ]
 
 /**
@@ -314,8 +356,6 @@ export const processReaders: ReadonlyArray<string> = [
   // The agent-browser sidecar child reads its profile directory from argv and talks over stdin/stdout, before any Effect
   // runtime exists; the supervisor that spawns it is a normal Effect service.
   'plugins/agent-browser/src/sidecar.ts',
-  // The DSH compatibility child: reads its spec path from argv and exits after `--describe`, before any Effect runtime exists.
-  'plugins/dsh-compat/src/runner.ts',
   // The leak globalSetup points TMPDIR at this run's own temporary root in vitest's main process, before any worker or
   // child exists to inherit it: Effect reads the environment (`Config`) but has no way to set it.
   'tooling/test-leaks/global.ts',
@@ -342,6 +382,10 @@ export const processReaders: ReadonlyArray<string> = [
   // Tests run a tool's program in the test worker as its own start would run: the environment a start inherits, and the
   // exit code a program sets for its process, which is the worker's and is put back after each run.
   'tooling/vitest/run-program.ts',
+  // The system tests' Node children inherit the worker's environment: a setup file names the shared V8 compile cache there
+  // before a test starts one, and the global setup reads a caller's own `NODE_COMPILE_CACHE`; neither runs inside an Effect runtime.
+  'tooling/vitest/compile-cache.ts',
+  'tooling/vitest/compile-cache-global.ts',
   // The test config hands the acceptance run's bundle stamp to its `globalSetup`, which runs in the config's own process
   // (a worker's `env` never reaches it); no Effect runtime exists when the config is evaluated.
   'vitest.config.ts',
@@ -451,6 +495,12 @@ export const processReaders: ReadonlyArray<string> = [
   'tooling/test-remote/main.ts',
   // Started again by hold.pl: when the client itself does not load, no Effect runtime is there to set the exit code.
   'tooling/test-remote/again.ts',
+  // The Device Cockpit helper guard is text written into a child script: the child reads `process.env` and its own
+  // argv, with no Effect runtime in that process.
+  'plugins/device-cockpit/src/server/agent-ios-helper-guard.ts',
+  // The Device Cockpit launcher is another child script text: the child reads `process.env`, `process.argv` and its own
+  // pid, with no Effect runtime in that process.
+  'plugins/device-cockpit/src/server/agent-launcher-script.ts',
 ]
 
 /**

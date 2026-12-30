@@ -36,10 +36,10 @@ The program installed on the owner's Mac speaks protocol 3. Once a server with t
 new sessions run under the built-in keeper, with one notice a day, until a new build is put in its place.
 The week of real use starts again from then.
 
-- [ ] Run protocol 5 on m1 in the sandbox, then put it in place of the installed program (built and compared on Linux, see below). The run on m1 waits for the lead's word; the install also waits until the owner's server runs a version that speaks protocol 5. Until then new sessions use the built-in keeper ^nkpr4mac
+- [ ] Install protocol 5 on the Mac. The m1 round ended on 2026-12-28 with a CLI still running. Keep the built-in keeper until the failure is explained, the owner agrees and the server speaks protocol 5. ^nkpr4mac
 - [x] A native keeper that does not match this server is recognised once per server start: one warning that names the next step, then the built-in keeper without a failed start on every turn (the lead, 2026-12-28; one server log held 557 identical refusals). `native/README.md` says who rebuilds the program when the format changes. Proof: `keeper-native.system.test.ts` red on the old code (`7939a4aa9560c3dc`), green on the new (`d6b05fe85210cab6`). ^nkrfsd1c
 
-## Protocol 5 (2026-12-28): built and compared on Linux only
+## Protocol 5 on Linux and m1 (2026-12-28)
 
 Built from main `b05079aab322` on Linux, the Mac program twice, byte for byte the same: 574,736 bytes, sha256
 `60d86168a51d526f41d11085e5274f0cee1d7ecf18f8a15ed2559e1cf16c1c2f`. Against the installed protocol 3 program the one new
@@ -64,14 +64,32 @@ two parts, 23:25 and 23:27, because its script took another thread's test for a 
   re-armed here", "a tool the killed CLI left running is ended before the session is resumed" and "a wake re-armed after its
   keeper died stops the CLI its record left running".
 - Red with the native keeper only: KLV1, at its second wait. Ten seconds after the keeper was killed its CLI still ran, and
-  the session's record was gone. The likely cause is in the server (`nkrphnc7`).
+  the session's record was gone. The log does not show when the watcher connected or whether it could check the CLI's
+  start time. See `nkrphnc7` below.
 
-The steps left. Steps 2 to 4 wait for `nkrphnc7` and for the owner:
+Steps 2 to 4 stay on hold pending review of the Mac failure and the owner's agreement.
 
 1. Done on 2026-12-28, with the result above.
 2. Copy the program into `~/.local/share/notrecode-native-keeper/60d86168a51d526f/`, check its hash there, and leave the protocol 3 folder where it is.
 3. When the server speaks protocol 5: `notre config set agent-runtimes.keeperProgram <that path>`. The way back is `notre config unset agent-runtimes.keeperProgram`, the built-in keeper; the protocol 3 path is refused by such a server.
 4. Start one new session and look at `notre health list`: no entry about the native keeper. The week of real use starts then.
+
+## When the keeper dies during a connection (KLV1, 2026-12-29)
+
+**DECIDED** for `nkrphnc7`. A background watcher that loses its first connection before `Welcome` follows the same
+reconnect path as a reader that lost an established connection. While the OS still reports the keeper pid, the
+watcher keeps trying. Once the keeper is gone, the watcher checks the recorded CLI's start time before stopping it.
+A concurrent spool release keeps the record while either process still exists.
+
+On cachyos a scratch parent delayed reaping the killed keeper until the first probe. With each keeper the connection
+failed before `Welcome`, the first probe saw the pid and the next one did not. The CLI's start time was readable.
+Before the repair both keepers lost the record with the CLI still alive and failed the second wait in
+`claude-live.system.test.ts` (run `6023896677dc0135`). After the repair both passed the same case, including wake
+removal and the message about the lost task (run `a5a5de694d642ab4`). The original Mac log cannot establish
+whether the same sequence occurred there.
+
+**Resume here** for `nkwkf5r9`. The third wait starts after the CLI has ended. If the wake file remains, trace the
+pending job through settlement and wake removal. Keep installation on hold.
 
 ## Runs on a Mac so far
 
@@ -184,8 +202,7 @@ server, not in it.
 - [ ] The native keeper goes on right after somebody cut its log short; the built-in one writes the lost lines again from memory. It does not write the starts of its readers again either, which a cleanup needs. Nothing cuts a log today; start it before the native keeper becomes the default ^nkct8fsh
 - [ ] A keeper that cannot run `ps` at all says so in its log and in the error: today, when a CLI dies, it leaves that CLI's command running and says nothing. Seen with the native one in a sandbox that refuses `ps`; the built-in one does the same by its code. Waits because a normal machine has `ps`; start it before the native keeper becomes the default ^nkps8mte
 - [ ] The five keeper tests that need `ps` are proven on a Mac with the native keeper (the lead, 2026-12-28: list them "as 'not proven on m1', not as passed"). They are named above. Waits because the sandbox stays as it is and refuses `ps`; starts again when a Mac run without that limit is agreed. ^nkpsm1gp
-- [ ] A keeper that dies while a server first connects to it never leaves its CLI running (KLV1 in [plans/17](../17-verification-debt.md)). Seen once on m1 with the native keeper, 2026-12-28. Waits for the lead's word on who writes it. ^nkrphnc7
-
-  Read in the code, not proven: `attach` in `keeper/client.ts` looks once whether the keeper still lives (`stopIfKeeperGone`). A process just killed can still count as alive then, so nothing stops the CLI; the server removes the record and waits for a CLI nobody stops. First a test that kills the keeper at that moment, with both keepers. The red on Linux that day was another wait (the CLI had ended, the wake file stayed) and is not explained by this.
+- [x] A background watcher stops the CLI when its keeper dies during the first connection (KLV1 in [plans/17](../17-verification-debt.md), second wait; on 2026-12-29 it also ran out on plain main with the default keeper, in 2 of 4 runs on m1). The gated case on cachyos failed with both keepers in `6023896677dc0135` and passed with both in `a5a5de694d642ab4`. ^nkrphnc7
+- [ ] Explain the KLV1 third wait on cachyos (lead, 2026-12-28, “the Linux red with the leftover wake file stays its own open point”). The CLI had ended and the wake file remained for 15 s. It failed once in a whole-file run. Resume with the job and wake diagnostics above when it recurs. ^nkwkf5r9
 - [x] Check where Blood runs for ag8e7ebp. The session helper ships. YumCSS and JSON sizing have experiments in poc/native-cores. The secret CLI checkout uses Swift. The TypeScript import experiment matched 9,833 scripts in fleet run 14b1d324b6a3213c ^b6sc4n7a
 - [ ] Compare Blood with ModuleCut.outline for ag8e7ebp using poc/native-cores/outline.ts. Resume when test:remote can pin a networkless, homeless, secret-free sandbox on cachyos with one Blood job and a cutoff above 80 °C. Its unit runner chose m1 and the existing Blood gate measures CSS eligibility ^b6sc4n7b

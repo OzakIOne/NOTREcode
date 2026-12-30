@@ -135,9 +135,9 @@ const stubForge = () => {
   return { client, requests, bodies, posts: () => requests.filter(entry => entry.startsWith('POST')).length }
 }
 
-// The landing queue ships on and requires `workspace`, which requires `tools`: this screen mounts its own workspace
-// plugin and tools stand-in, so the built-in entries stay off in this home.
-const config = { plugins: { builtin: { inbox: { enabled: false }, 'integration-queue': { enabled: false } } } }
+// The landing queue ships on and requires `workspace`, which requires `tools`, and the REPL ships on and requires `tools`:
+// this screen mounts its own workspace plugin and tools stand-in, so the built-in entries stay off in this home.
+const config = { plugins: { builtin: { inbox: { enabled: false }, 'integration-queue': { enabled: false }, 'cli-repl': { enabled: false } } } }
 
 /**
  * A plugin whose setup gets services the runtime does not own, the way the `tools` entry wires

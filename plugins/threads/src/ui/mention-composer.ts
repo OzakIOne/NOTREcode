@@ -172,9 +172,20 @@ const styles = {
     borderRadius: 'lg',
     backgroundColor: 'bg-raised',
     boxShadow: 'popover',
+    // A phone's list grows up from the field, as its Search does: the best match sits next to the thumb.
+    phone: { flexDirection: 'column-reverse' },
   }),
   /** The `+` menu's filter (Raycast's and Linear's command menus) and its search glyph: pinned above the rows while they scroll. */
-  filterBox: css.class({ position: 'sticky', top: 0, zIndex: 1, flex: 'none', marginBottom: 0.5, backgroundColor: 'bg-raised', color: 'fg-subtle' }),
+  filterBox: css.class({
+    position: 'sticky',
+    top: 0,
+    zIndex: 1,
+    flex: 'none',
+    marginBottom: 0.5,
+    backgroundColor: 'bg-raised',
+    color: 'fg-subtle',
+    phone: { top: 'auto', bottom: 0, marginBottom: 0, marginTop: 0.5 },
+  }),
   filterIcon: css.class({ position: 'absolute', top: 0, bottom: 0, left: '10px', display: 'flex', alignItems: 'center', pointerEvents: 'none' }),
   filter: css.class({
     boxSizing: 'border-box',
@@ -310,17 +321,23 @@ const announce = (field: Element, list: { readonly id: string; readonly active: 
   else field.setAttribute('aria-activedescendant', rowId(list.id, list.active))
 }
 
+/** Whether the list grows up from the field, its first row the lowest: `styles.menu` turns it over at the same width. */
+const upward = (): boolean => globalThis.matchMedia?.('(max-width: 767px)').matches ?? false
+
 /** What the list draws for a state: one group head per kind, a row per offer, and the notes a read left behind. */
 const drawn = (state: MentionList, pick: (key: string) => void, listId: string): ReadonlyArray<Node> => {
   const built: Array<Node> = []
-  let group = ''
+  const up = upward()
+  const headOf = (group: string): ReadonlyArray<Node> => {
+    const hinted = group === 'Threads and files' && Mentions.typedKind(state.query) === null
+    const head = [paragraph(group, styles.group), ...(hinted ? [paragraph(narrowHint, styles.hint)] : [])]
+    return up ? head.toReversed() : head
+  }
   for (const [index, row] of state.rows.entries()) {
-    if (row.group !== group) {
-      group = row.group
-      built.push(paragraph(row.group, styles.group))
-      if (row.group === 'Threads and files' && Mentions.typedKind(state.query) === null) built.push(paragraph(narrowHint, styles.hint))
-    }
+    if (!up && row.group !== state.rows[index - 1]?.group) built.push(...headOf(row.group))
     built.push(rowButton({ id: rowId(listId, index), row, active: index === state.active, pick: () => pick(row.key) }))
+    // Drawn bottom up, a head comes after its rows to stand over them.
+    if (up && row.group !== state.rows[index + 1]?.group) built.push(...headOf(row.group))
   }
   if (state.loading === true) built.push(paragraph('Searching…', styles.empty))
   else if (state.rows.length === 0 && state.error === '') built.push(paragraph('No match', styles.empty))
@@ -713,7 +730,8 @@ export const compose = (host: Host) =>
             continue
           }
           if (event.key !== 'Enter' && event.key !== 'Tab') {
-            const active = MentionCompletion.moved({ active: current.active, count: current.rows.length, delta: event.key === 'ArrowDown' ? 1 : -1 })
+            const forward = upward() ? 'ArrowUp' : 'ArrowDown'
+            const active = MentionCompletion.moved({ active: current.active, count: current.rows.length, delta: event.key === forward ? 1 : -1 })
             list = { ...current, active }
             paint(list, generation)
             continue

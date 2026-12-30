@@ -472,6 +472,8 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
     Effect.gen(function* () {
       const exact = registry.find(key)
       if (exact !== undefined) return { definition: exact, field: [] }
+      const leftover = SettingsCatalog.leftover(registry, key)
+      if (leftover !== undefined) return { definition: leftover, field: [] }
       const holder = registry.settings
         .filter(definition => key.startsWith(`${definition.info.key}.`))
         .toSorted((left, right) => right.info.key.length - left.info.key.length)[0]

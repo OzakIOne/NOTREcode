@@ -9,6 +9,7 @@ import { Effect, type FileSystem, type Layer, type Path, Record, Result, Schema 
 import type { ChildProcessSpawner } from 'effect/process'
 import type { SqlClient } from 'effect/sql'
 import { distributionProfile, invalidConfig, type NotrecodeConfig } from './config.ts'
+import { type BuiltinSource, LeftoverBuiltins } from './builtin-leftovers.ts'
 import { type PluginManifest, requiredPlugins } from './manifest.ts'
 import type { ServerConnections } from '@notrecode/server-clients'
 import type { Secrets } from './secrets.ts'
@@ -320,32 +321,26 @@ export const enabledBuiltinIds = (options: {
 }
 
 /**
- * The enabled built-ins' plugins, in list order. Unknown ids and invalid plugin configs fail with a recovery hint; an id
- * only the user profile names is skipped, since one profile serves entry points that ship different built-ins.
+ * The enabled built-ins' plugins, in list order. An id this build does not ship is skipped and logged once per start
+ * (`unknownBuiltins`): a setting left for a removed plugin does not stop the start. An invalid plugin config still fails.
  */
 export const resolveBuiltins = Effect.fn('builtins resolve')(function* (options: {
   readonly builtins: ReadonlyArray<BuiltinPlugin>
   readonly config: NotrecodeConfig
+  /** Where each document names its built-in ids, for the warning about the ones this build does not ship. */
+  readonly sources: ReadonlyArray<BuiltinSource>
   /**
    * Keep only these of the enabled entries, plus what they require: the CLI's one-shot query boot. An id the config
    * leaves off stays off; the catalog itself is unchanged, so config validation and the settings registry see every entry.
    */
   readonly only?: ReadonlyArray<string>
-  readonly readOnly?: boolean
   /** The profile booting: an entry whose `profiles` leave it out stays declared and never loads. Absent: every entry. */
   readonly profile?: BuiltinProfile
 }) {
-  const known = new Set(options.builtins.map(entry => entry.id))
   const profile = options.profile
   const hosted = options.builtins.filter(entry => profile === undefined || entry.profiles === undefined || entry.profiles.includes(profile))
-  const fromProfile = new Set(options.config.profile?.builtinIds ?? [])
-  const unknown = Object.keys(options.config.plugins.builtin).filter(id => !known.has(id) && !fromProfile.has(id))
-  if (unknown.length > 0 && !(profile === 'local' && options.readOnly === true))
-    return yield* invalidConfig({
-      file: null,
-      problem: `plugins.builtin names unknown plugins: ${unknown.join(', ')}`,
-      hint: `Use one of ${[...known].join(', ')}; hot plugins go in a plugin directory instead.`,
-    })
+  for (const entry of LeftoverBuiltins.unknownBuiltins({ builtins: options.builtins, sources: options.sources }))
+    yield* Effect.logWarning(LeftoverBuiltins.unknownBuiltinMessage(entry))
   const { withRequirements, withoutOrphans } = builtinClosure({ hosted, config: options.config })
   const enabledIds = enabledBuiltinIds({ builtins: hosted, config: options.config })
   const only = options.only

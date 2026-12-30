@@ -67,7 +67,7 @@ import type { FindSteps } from './find-steps.ts'
 import { addedFilesNotice, Arriving, Attachments, earlyDrops, maxPending, Pending, PickedFile } from '@notrecode/threads/web/attachments'
 import type { ComposerEvents } from '@notrecode/threads/web/composer-component'
 import type { ComposerTrayEvents } from '@notrecode/threads/web/composer-tray-component'
-import { DraftNames, drawComposerFacts } from '@notrecode/threads/web/composer-facts'
+import { drawComposerFacts } from '@notrecode/threads/web/composer-facts'
 import { composerAnswers } from '@notrecode/web-plugin/composer-answers'
 import { composerFieldIn } from '@notrecode/threads/web/composer-field'
 import { DraftCaret, DraftEdit, DraftSelection, DraftStep, ImageDraft, RemovedImage } from '@notrecode/threads/web/image-draft'
@@ -86,7 +86,7 @@ import { MessageWindow, windowLimit } from './message-window.ts'
 import { scrollMotion } from './scroll-motion.ts'
 import { QueueEntry, QueueOutbox } from './queue-outbox.ts'
 import type { OwnCount } from './thread-line.ts'
-import { PageEdge, type TimelineFacts, timelineChannels } from '@notrecode/threads/web/timeline-facts'
+import { LinkedFile, PageEdge, type TimelineFacts, timelineChannels } from '@notrecode/threads/web/timeline-facts'
 import { pageSettings } from '@notrecode/web-plugin/page-settings'
 import { ScrollPlace } from '@notrecode/web-plugin/scroll-place'
 import { pageUrl } from '@notrecode/web-plugin/page-url'
@@ -591,8 +591,6 @@ export const ThreadViewModel = Schema.Struct({
   foldsOpen: Schema.Boolean,
   /** What Enter does while a turn runs (`web.busyEnter`). */
   busyEnter: Schema.Literals(['queue', 'steer']),
-  /** Whether the message box offers what a draft names, and whether it asks by itself (`web.draftNames`). */
-  draftNames: DraftNames,
   tintOwnMessages: Schema.Boolean,
   /** Where a send leaves a reader who is further up (`web.afterSend`). */
   afterSend: AfterSend,
@@ -708,6 +706,8 @@ export const ThreadViewModel = Schema.Struct({
   full: Schema.Record(Schema.String, Schema.String),
   /** Images messages name that could not be read, by uri: why, in the page's words. */
   unreadable: Schema.Record(Schema.String, Schema.String),
+  /** What an `artifact:` link names when its read found a stored file that is not a picture (a page, a PDF): opened, never drawn. */
+  files: Schema.Record(Schema.String, LinkedFile),
   /** The images the messages name, in order, read when the gallery opens: the gallery walks them after the attachments. */
   named: Schema.Array(NamedImage),
   /** Threads this panel showed, newest first: a reopened one draws them at once (`recent-threads.ts`). */
@@ -1137,7 +1137,6 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   ReceivedPreferences: {
     foldsOpen: Schema.Boolean,
     busyEnter: Schema.Literals(['queue', 'steer']),
-    draftNames: DraftNames,
     tintOwnMessages: Schema.Boolean,
     afterSend: AfterSend,
     fontSize: Schema.Number,
@@ -1363,6 +1362,7 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
    * them), and its files are read back into the tray as the copied message names them.
    */
   PastedCopy: { message: CopiedMessage },
+  DeviceDraft: { key: Schema.String, id: Schema.String, pending: Schema.Array(Pending), notice: Schema.String },
   AddedFiles: {
     /** The read these files came from (`arriving`); absent for files a copied message brought back. */
     read: Schema.optionalKey(Schema.Number),
@@ -1391,6 +1391,8 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   ReceivedEmbeds: { uris: Schema.Array(Schema.String) },
   /** An image a message names could not be read (outside the workspace, missing, too large). */
   UnreadableImage: { uri: Schema.String, reason: Schema.String },
+  /** An `artifact:` link a message names is a stored file that is not a picture: it is drawn as a file to open. */
+  FoundFile: { uri: Schema.String, file: LinkedFile },
   /** Try again on a picture that is not shown: it is read once more, whatever refused it before. */
   RetriedImage: { uri: Schema.String },
   /** The named image paths the server says cannot be read, checked in one call when their messages arrived. */
@@ -2043,6 +2045,12 @@ class ReadFiles extends Command.Service<ReadFiles>()('ReadFiles', {
   )
 }
 
+/** Why a picture's read gave none: a stored file that is not a picture opens as a file; anything else says why it failed. */
+const unloaded = (uri: string, error: unknown) =>
+  Predicate.isTagged(error, 'NotAPicture') && Schema.is(LinkedFile)(error)
+    ? ThreadViewMessage.FoundFile({ uri, file: { id: error.id, mediaType: error.mediaType, name: error.name } })
+    : ThreadViewMessage.UnreadableImage({ uri, reason: explainError(error).said })
+
 /**
  * One image as a data URL: a sent attachment's thumbnail or an image a message names, read with `artifacts.get` or, for a
  * path, `fs.readImage` in the thread's workspace (nothing outside it). An http(s) image needs no read: the page draws its
@@ -2066,7 +2074,7 @@ class LoadThumb extends Command.Service<LoadThumb>()('LoadThumb', {
               ? ThreadViewMessage.UnreadableImage({ uri, reason: 'The server no longer holds this picture.' })
               : ThreadViewMessage.LoadedThumb({ uri, dataUrl }),
           ),
-          Effect.catch(error => Effect.succeed(ThreadViewMessage.UnreadableImage({ uri, reason: explainError(error).said }))),
+          Effect.catch(error => Effect.succeed(unloaded(uri, error))),
         )
     }),
   )
@@ -2094,7 +2102,7 @@ class RefreshImage extends Command.Service<RefreshImage>()('RefreshImage', {
           const dataUrl = yield* io.loadImage(client, { uri, threadId, size: 'thumbnail', fresh: true })
 
           return ThreadViewMessage.LoadedThumb({ uri, dataUrl })
-        }).pipe(Effect.catch(error => Effect.succeed(ThreadViewMessage.UnreadableImage({ uri, reason: explainError(error).said }))))
+        }).pipe(Effect.catch(error => Effect.succeed(unloaded(uri, error))))
     }),
   )
 }
@@ -4830,6 +4838,13 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         ? only(model)
         : { model: { ...model, preparing: model.preparing + 1 }, commands: [RestoreCopied.make({ files, threadId: model.threadId })] }
     },
+    DeviceDraft: (message): ThreadViewStep => {
+      if (message.key !== (model.threadId || (model.draftKey ?? ''))) return only(model)
+      if (message.notice) return only({ ...model, notice: message.notice })
+      if (model.pending.length || !Drafts.current(message.key, message.id)) return only(model)
+      const restored = Drafts.rebind({ draft: model.draft, pending: message.pending, place: model.queuePlace, sent: null })
+      return only({ ...model, draft: restored.draft, pending: restored.pending })
+    },
     AddedFiles: (message): ThreadViewStep => {
       const { read: id } = message
       if (id !== undefined && model.arriving.some(entry => entry.read < id)) return only({ ...model, early: [...model.early, { ...message, read: id }] })
@@ -4912,7 +4927,12 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     FetchedAhead: (message): ThreadViewStep => readAhead({ ...model, ahead: without(model.ahead, message.uri) }),
     NearedImage: (message): ThreadViewStep => {
       const others = without(model.near, message.uri)
-      return readAhead({ ...model, near: message.near ? [...others, message.uri] : others })
+      const next = { ...model, near: message.near ? [...others, message.uri] : others }
+      // A stored file a message links is asked what it is as it comes near: only a picture is drawn as one, the rest open as files.
+      if (!message.near || !message.uri.startsWith('artifact:') || message.uri in model.thumbs || message.uri in model.unreadable) return readAhead(next)
+      const asked = readNamed(next, [message.uri])
+      const ahead = readAhead(asked.model)
+      return { model: ahead.model, commands: [...asked.commands, ...ahead.commands] }
     },
     LoadedFull: (message): ThreadViewStep => {
       if (message.after === 'ahead') {
@@ -5057,7 +5077,6 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         ...model,
         foldsOpen: message.foldsOpen,
         busyEnter: message.busyEnter,
-        draftNames: message.draftNames,
         tintOwnMessages: message.tintOwnMessages,
         afterSend: message.afterSend,
         fontSize: message.fontSize,
@@ -5095,6 +5114,11 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     },
     PreviewedImage: (message): ThreadViewStep => readNamed(model, [message.uri]),
     ReceivedEmbeds: (message): ThreadViewStep => readNamed(model, message.uris),
+    FoundFile: (message): ThreadViewStep => {
+      // Its thumbnail stays empty, so nothing reads it again; the timeline draws it as a file.
+      const next = { ...model, files: { ...model.files, [message.uri]: message.file }, ahead: without(model.ahead, message.uri) }
+      return readAhead(next)
+    },
     UnreadableImage: (message): ThreadViewStep => {
       const next = { ...model, unreadable: { ...model.unreadable, [message.uri]: message.reason }, ahead: without(model.ahead, message.uri) }
       return message.uri === next.gallery ? readGallery(next) : readAhead(next)
@@ -6097,7 +6121,6 @@ type SettingValue = Schema.Json | undefined
 const preferencesOf = (values: {
   readonly toolCalls: SettingValue
   readonly busyEnter: SettingValue
-  readonly draftNames?: SettingValue
   readonly tintOwnMessages?: SettingValue
   readonly afterSend?: SettingValue
   readonly fontSize: SettingValue
@@ -6109,7 +6132,6 @@ const preferencesOf = (values: {
   ThreadViewMessage.ReceivedPreferences({
     foldsOpen: values.toolCalls === 'open',
     busyEnter: values.busyEnter === 'steer' ? 'steer' : 'queue',
-    draftNames: values.draftNames === 'press' ? 'press' : values.draftNames === 'off' ? 'off' : 'auto',
     tintOwnMessages: values.tintOwnMessages !== false,
     afterSend: values.afterSend === 'stay' ? 'stay' : 'go',
     fontSize:
@@ -6130,8 +6152,7 @@ const preferencesOf = (values: {
 
 /**
  * The web settings the view follows, now and after each change: `web.toolCalls` (folded or open), `web.busyEnter` (what
- * Enter does while a turn runs), `web.draftNames` (whether the message box offers what the draft names, and whether it
- * asks by itself), `web.afterSend` (stay, or go to the message sent), `web.fontSize` (the conversation's text size), `web.forceStopAfter` (when Stop becomes
+ * Enter does while a turn runs), `web.afterSend` (stay, or go to the message sent), `web.fontSize` (the conversation's text size), `web.forceStopAfter` (when Stop becomes
  * Force stop) and `web.threadMarks` (the marks beside the thread, the Your messages button, or both). A page without the config
  * plugin keeps the defaults.
  */
@@ -6143,7 +6164,6 @@ const preferences: Stream.Stream<ThreadViewMessage, never, KernelClient> = Strea
     .follow([
       'web.toolCalls',
       'web.busyEnter',
-      'web.draftNames',
       'web.afterSend',
       'web.tintOwnMessages',
       'web.fontSize',
@@ -6153,8 +6173,8 @@ const preferences: Stream.Stream<ThreadViewMessage, never, KernelClient> = Strea
       'web.threadMarksPlace',
     ])
     .pipe(
-      Stream.map(([toolCalls, busyEnter, draftNames, afterSend, tintOwnMessages, fontSize, forceStopAfter, threadMarks, recentThreads, threadMarksPlace]) =>
-        preferencesOf({ toolCalls, busyEnter, draftNames, afterSend, tintOwnMessages, fontSize, forceStopAfter, threadMarks, recentThreads, threadMarksPlace }),
+      Stream.map(([toolCalls, busyEnter, afterSend, tintOwnMessages, fontSize, forceStopAfter, threadMarks, recentThreads, threadMarksPlace]) =>
+        preferencesOf({ toolCalls, busyEnter, afterSend, tintOwnMessages, fontSize, forceStopAfter, threadMarks, recentThreads, threadMarksPlace }),
       ),
     ),
 )
@@ -6261,6 +6281,13 @@ const subscriptions = <M>(
           ),
         ]
       : []),
+    ...(model.replay
+      ? []
+      : [
+          Subscription.make(`${prefix}deviceDraft`, [model.threadId || (model.draftKey ?? ''), model.opened], ([key]) =>
+            Drafts.follow(key).pipe(Stream.map(result => wrap(ThreadViewMessage.DeviceDraft({ key, ...result })))),
+          ),
+        ]),
     ...(first?.state === 'sending' && uploadOf(model, first) === null
       ? [
           Subscription.make(`${prefix}late`, first.id, key =>
@@ -6423,7 +6450,6 @@ const emptyModel: ThreadViewModel = {
   queued: 0,
   foldsOpen: false,
   busyEnter: 'queue',
-  draftNames: 'off',
   tintOwnMessages: true,
   afterSend: 'go',
   threadMarks: null,
@@ -6464,6 +6490,7 @@ const emptyModel: ThreadViewModel = {
   thumbs: {},
   full: {},
   unreadable: {},
+  files: {},
   named: [],
   recent: [],
   opened: 0,
@@ -6660,7 +6687,6 @@ export const openThread = (
     // The settings are the page's: their stream says them once and stays quiet when only the thread changes.
     foldsOpen: current.foldsOpen,
     busyEnter: current.busyEnter,
-    draftNames: current.draftNames,
     fontSize: current.fontSize,
     forceStopAfterMillis: current.forceStopAfterMillis,
     threadMarks: current.threadMarks,
@@ -6789,6 +6815,7 @@ const timelineFactsOf = (model: ThreadViewModel): TimelineFacts => {
     expanded: model.expanded,
     thumbs: model.thumbs,
     unreadable: model.unreadable,
+    files: model.files,
   }
 }
 
@@ -7036,7 +7063,11 @@ const imagesOf = (model: ThreadViewModel) => {
   const refused = new Set(model.messages.flatMap(message => TimelineRead.unshown(message).map(item => item.path)))
   const named = model.named
     .filter(
-      image => !attached.some(sent => sent.uri === image.uri) && !copied.has(image.uri) && (!refused.has(image.uri) || (model.thumbs[image.uri] ?? '') !== ''),
+      image =>
+        !(image.uri in model.files) &&
+        !attached.some(sent => sent.uri === image.uri) &&
+        !copied.has(image.uri) &&
+        (!refused.has(image.uri) || (model.thumbs[image.uri] ?? '') !== ''),
     )
     .map(image => ({
       uri: image.uri,
@@ -7317,7 +7348,6 @@ const composerView = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadVie
     preparing: model.preparing,
     arriving: model.arriving,
     busyEnter: model.busyEnter,
-    draftNames: model.draftNames,
     ...(model.threadId === '' ? { draftProject: model.project, draftHost: model.start.host } : {}),
     sendsQueued: emptyOverTurn(model) && model.sendingAll === null && model.queueSendable > 1 ? model.queueSendable : 0,
   }

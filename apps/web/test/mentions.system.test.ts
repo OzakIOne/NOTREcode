@@ -96,6 +96,14 @@ describe('web: the composer @ mentions', () => {
             assert.isTrue(list.painted, 'the list paints its own background: the field behind it never shows through')
             assert.isAtLeast(list.top, 0, `the list starts inside the visible viewport (${viewport.name})`)
             assert.isAtMost(list.bottom, viewport.height, `the list ends inside the visible viewport (${viewport.name})`)
+            const firstBelowSecond = yield* Effect.promise(() =>
+              page.locator(`${menu} [role="option"]`).evaluateAll(rows => {
+                const [first, second] = rows
+                if (first === undefined || second === undefined) throw new Error('Two suggestions must be present')
+                return first.getBoundingClientRect().top > second.getBoundingClientRect().top
+              }),
+            )
+            assert.strictEqual(firstBelowSecond, viewport.touch === true, 'the first suggestion is nearest the phone field')
             const row = yield* geometry(page, `${menu} [role="option"]`)
             assert.isAtLeast(row.top, 0, `the first row starts inside the visible viewport (${viewport.name})`)
             assert.isAtMost(row.bottom, viewport.height, `the whole first row stays inside the visible viewport (${viewport.name})`)

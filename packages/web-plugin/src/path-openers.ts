@@ -7,6 +7,12 @@ import { Option, Record, type Schema } from 'effect'
  * (`page-registry.ts`); with none, a path stays code.
  */
 
+/** A reporter's `file:line[:column]`: its path and line, or null. */
+export const fileLocation = (location: string): { readonly path: string; readonly line: number } | null => {
+  const parts = /^(.+?):(\d+)(?::\d+)?$/u.exec(location)
+  return parts === null ? null : { path: parts[1] ?? '', line: Number(parts[2]) }
+}
+
 /** The opener that runs for a path: its words and the page command it runs with `input`. */
 export interface PathOpening {
   readonly title: string
@@ -28,6 +34,8 @@ interface PathFacts {
   readonly threadId: string
   readonly revision?: string | undefined
   readonly unversioned?: boolean | undefined
+  /** The link names a file a surface lists as changed: an opener with `change` wins. */
+  readonly change?: boolean | undefined
 }
 
 const factOf = (facts: PathFacts, name: string): string | number | undefined => {
@@ -84,11 +92,17 @@ const hrefOf = (address: Record.ReadonlyRecord<string, string>, facts: PathFacts
 /** The opener `openers` run for a link, or undefined when none claims its path and has the facts it needs. */
 export const pathOpening = (options: { readonly openers: ReadonlyArray<PathOpener>; readonly facts: PathFacts }): PathOpening | undefined => {
   const extension = extensionOf(options.facts.path)
-  const winner = options.openers
+  const fitting = options.openers
     .filter(opener => opener.extensions === undefined || opener.extensions.some(each => each.toLowerCase() === extension))
     .filter(opener => options.facts.unversioned !== true || opener.unversioned === true)
     .filter(opener => (opener.needs ?? []).every(name => factOf(options.facts, name) !== undefined))
-    .toSorted((left, right) => (right.priority ?? 0) - (left.priority ?? 0) || `${left.plugin}:${left.id}`.localeCompare(`${right.plugin}:${right.id}`))[0]
+  const ranked = (openers: ReadonlyArray<PathOpener>) =>
+    openers.toSorted(
+      (left, right) => (right.priority ?? 0) - (left.priority ?? 0) || `${left.plugin}:${left.id}`.localeCompare(`${right.plugin}:${right.id}`),
+    )[0]
+  const ordinary = fitting.filter(opener => opener.change !== true)
+  const changes = fitting.filter(opener => opener.change === true)
+  const winner = ranked(options.facts.change === true && changes.length > 0 ? changes : ordinary)
   if (winner === undefined) return undefined
   return {
     title: winner.title,

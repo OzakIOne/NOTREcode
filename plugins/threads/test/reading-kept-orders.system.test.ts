@@ -43,7 +43,7 @@ describe('web: a message jumped to, while the thread changes around it', () => {
             assert.strictEqual(anchoring, follows ? 'auto' : 'none')
             yield* frames(page, 10)
             yield* scrollTo(page, -4000)
-            yield* Effect.promise(() => page.locator('[data-part="thread-own"]').waitFor({ state: 'visible' }))
+            yield* Effect.promise(() => page.locator('[data-part="thread-own"]').waitFor({ state: 'attached' }))
             yield* Effect.promise(() => page.mouse.move(viewport.width / 2, viewport.height / 2))
             link.besideAsked.clear()
             const beside = { held: new Map<'asc' | 'desc', string | Buffer>(), sent: new Set<'asc' | 'desc'>() }

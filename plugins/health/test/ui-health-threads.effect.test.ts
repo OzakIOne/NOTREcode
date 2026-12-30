@@ -58,6 +58,24 @@ const startButton = HtmlLocator.role('button', { name: 'Start a thread' })
 const openButton = HtmlLocator.role('button', { name: 'Open thread' })
 
 describe('Health start a thread', () => {
+  it.effect('one toolbar action covers failures and doctor findings, even when only warnings remain', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(HealthNoDeps, {})
+      const all = HtmlLocator.role('button', { name: 'Start one thread for all' })
+      s.resolve(LoadHealth, HealthMessage.Loaded({ entries: [recovered], now: at }))
+        .expect(all)
+        .toBeAbsent()
+        .click(HtmlLocator.role('button', { name: 'Run doctor' }))
+        .resolve(RunDoctor, HealthMessage.LoadedDoctor({ report, now: at }))
+        .click(all)
+        .expectExact(StartThread.make({ target: 'all' }))
+        .resolve(StartThread, HealthMessage.StartedThread({ target: 'all', threadId: 'combined', title: 'Health', text: 'All findings', existed: false }))
+        .emitted(IslandEvents.RunCommand({ command: 'thread.open', input: { threadId: 'combined', newTab: true, draft: 'All findings' } }))
+        .click(HtmlLocator.role('button', { name: 'Open thread for all' }))
+        .emitted(IslandEvents.RunCommand({ command: 'thread.open', input: { threadId: 'combined', newTab: true } }))
+    }),
+  )
+
   it.effect('a failure not seen since restart stays visible with its own count and a thread action', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(HealthNoDeps, {})

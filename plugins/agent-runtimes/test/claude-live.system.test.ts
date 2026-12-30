@@ -24,6 +24,7 @@ import { approvalsPlugin } from '@notrecode/tools-core'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
 import { Deferred, Effect, Fiber, FileSystem, Option, Path, Ref, Schedule, Schema, type Scope, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
+import { sessionMarkerKind } from '@notrecode/agent-runtime-contracts/ids'
 import { ExternalTurnInput, ExternalTurnOutput } from '@notrecode/agent-runtime-contracts/turn'
 import { KeeperClient } from '../src/keeper/client.ts'
 import { KeeperTurns } from '../src/keeper/turns.ts'
@@ -32,11 +33,15 @@ import { Host } from '@notrecode/host'
 import { ClaudeSessions } from '../src/claude-session.ts'
 import { SessionLines } from '../src/session-lines.ts'
 import { heldContinuation } from '../src/process.ts'
+import { cacheWarmStep } from '../src/external-receipt.ts'
+import { readCacheWarm } from '../src/cache-warm-facts.ts'
+import { McpGatewayServers } from '../src/index.ts'
 import { steeredPartKind } from '../src/history.ts'
 import { agentExternalSessionsUnposted, agentExternalSessionsWake, WarmSpool } from '../src/warm-unposted.ts'
 import {
   filesOf,
   messagesOf,
+  partsOf,
   reapedAtEnd,
   scratch,
   session,
@@ -1228,6 +1233,77 @@ describe('background tasks of a warm Claude Code session', () => {
     }),
   )
 
+  // A code-mode turn that joins the CLI another launch of its thread started (here one still holding a background task) runs
+  // that CLI's launch, so it records no keep-warm facts; once the task ended, the next code-mode turn starts its own CLI with
+  // the one-tool list and records its facts with `codeMode`.
+  live('a code-mode turn that joins the busy CLI of its thread records no keep-warm facts; the turn after the task ended does', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* reapedAtEnd(dirs.home)
+      const fs = yield* FileSystem.FileSystem
+      const files = yield* filesOf(dirs)
+      const claude = yield* shim(dirs, 'warm', { FAKE_CLI_SPAWNS: files.spawns, FAKE_WARM_TASK_GATE: files.tasks })
+      yield* session(
+        {
+          ...dirs,
+          mode: 'claude',
+          keepers: true,
+          claudeBinary: claude,
+          runtimeOptions: { claudeSessions: true },
+          config: true,
+          mcpGateway: McpGatewayServers.for({ home: dirs.home, host: { execPath: '/opt/notre/bin/notre', script: undefined } }),
+        },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'a code-mode turn joins a busy CLI' })
+          const setThread = (key: string, value: unknown) => kernel.invokeEncoded('config.set', { key, value, scope: 'thread', thread: thread.id })
+          // Every turn names Opus 5.6 itself, so the measured pair never depends on a route.
+          const turnOn = (text: string) =>
+            Effect.gen(function* () {
+              yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text }] })
+              return yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', model: 'claude-code/claude-opus-5-6', wait: true })
+            })
+          // Turn 1: normal list, and a background task that stays open until the gate file exists.
+          yield* setThread('codemode.cliTurns', 'off')
+          const first = yield* turnOn('start BACKGROUND task')
+          assert.strictEqual(first.state, 'completed')
+          const firstEntry = (yield* kernel.invoke(runsRecord, { runId: first.runId })).entries.find(entry => entry.name === cacheWarmStep)
+          assert.isDefined(firstEntry, 'turn 1 keeps its keep-warm facts')
+          assert.isUndefined(Option.getOrThrow(readCacheWarm(firstEntry?.data ?? null)).codeMode, 'turn 1 has the normal list')
+
+          // Turn 2: code mode on, its launch differs and the CLI of turn 1 is busy: it joins that CLI, records no facts.
+          yield* setThread('codemode.cliTurns', 'measured')
+          const joined = yield* turnOn('say hello while the task runs')
+          assert.strictEqual(joined.state, 'completed')
+          assert.lengthOf(yield* spawnsOf(files.spawns), 1, 'turn 2 joins the CLI that holds the task: still one start')
+          const joinedRecord = yield* kernel.invoke(runsRecord, { runId: joined.runId })
+          assert.isUndefined(
+            joinedRecord.entries.find(entry => entry.name === cacheWarmStep),
+            'a code-mode turn that joined the busy CLI records no keep-warm facts',
+          )
+
+          // The task ends: the CLI reports it, and the thread says so once its own turn has noted it.
+          yield* fs.writeFileString(files.tasks, '')
+          yield* messagesOf(thread.id).pipe(
+            Effect.map(messages => textOf(messages)),
+            Effect.repeat({ schedule: Schedule.spaced('100 millis'), until: posted => posted.includes('noted the background result') }),
+            Effect.timeout('20 seconds'),
+          )
+
+          // Turn 3: no CLI is busy any more, so this turn starts its own, with the one-tool list, and records its facts.
+          const third = yield* turnOn('say hello once the task ended')
+          assert.strictEqual(third.state, 'completed')
+          const spawns = yield* spawnsOf(files.spawns)
+          assert.lengthOf(spawns, 2, 'turn 3 starts a new CLI')
+          // The gateway's arguments sit in the --mcp-config JSON, where the pair is two quoted strings.
+          assert.isTrue((spawns[1] ?? '').includes('"--only","codemode.run"'), 'the new CLI lists the one code tool')
+          const thirdEntry = (yield* kernel.invoke(runsRecord, { runId: third.runId })).entries.find(entry => entry.name === cacheWarmStep)
+          assert.strictEqual(Option.getOrThrow(readCacheWarm(thirdEntry?.data ?? null)).codeMode, true, 'turn 3 records its facts with codeMode')
+        }),
+      )
+    }),
+  )
+
   // Thread ae2be877 (2026-12-17): a wake run read the session from the line its watcher was armed at, so a turn the person
   // sent while the task ran was posted again, and its result's usage recorded again (1,476M stored against 1,249M spent).
   live('a wake run never posts or counts again a turn that ran while its task was running', () =>
@@ -1893,13 +1969,16 @@ describe('a message that arrives as a warm Claude Code turn ends', () => {
  * A server that dies mid-turn: the drive stops with the turn handed over (as a draining or killed server leaves it), the
  * run stays running and the warm session's keeper keeps its CLI.
  */
-const serverDiesMidTurn = (threadTitle: string, text: string) =>
+const serverDiesMidTurn = (threadTitle: string, text: string, fresh = false, markedFirst = false) =>
   Effect.gen(function* () {
     const kernel = yield* Kernel
     const thread = yield* kernel.invoke(threadsCreate, { title: threadTitle })
     yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text }] })
     const runId = globalThis.crypto.randomUUID()
-    const drive = yield* Effect.forkChild(kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', runId, wait: true }))
+    // A fresh turn opens its session: its input names no session, the way a turn the drive replays names none.
+    const drive = yield* Effect.forkChild(
+      kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', runId, wait: true, ...(fresh ? { freshSession: true } : {}) }),
+    )
     yield* Effect.sync(() => ClaudeSessions.turnOf(runId)).pipe(
       Effect.repeat({ schedule: Schedule.spaced('20 millis'), until: turn => turn !== undefined }),
       Effect.timeout('15 seconds'),
@@ -1907,6 +1986,12 @@ const serverDiesMidTurn = (threadTitle: string, text: string) =>
     // The draining server waits on the runs it drives that were not handed over: a warm turn is named by its run, not by
     // its session's keeper, or the drain waits out its cap (incident 2026-12-12-stuck-warm).
     assert.include(KeeperTurns.handOver(), runId)
+    // The restart comes once the session's init line wrote its marker, when the case asks for a marked session.
+    if (markedFirst)
+      yield* sessionMarkerCount(thread.id).pipe(
+        Effect.repeat({ schedule: Schedule.spaced('20 millis'), until: count => count > 0 }),
+        Effect.timeout('15 seconds'),
+      )
     yield* Fiber.interrupt(drive)
 
     return { threadId: thread.id, runId }
@@ -4695,6 +4780,119 @@ describe('a warm Claude Code session whose run a restart ended', () => {
       assert.lengthOf(after.spawns, 2, 'the refused session was stopped and one fresh claude answered')
       assert.include(after.accounts, 'claude-second')
     }),
+  )
+})
+
+/** The session markers a thread holds. */
+const sessionMarkerCount = (thread: string) =>
+  Effect.map(messagesOf(thread), messages => partsOf(messages).filter(part => part._tag === 'Extension' && part.kind === sessionMarkerKind).length)
+
+/** The skill-names flag of each session marker a thread holds, in order: false for a marker that says none. */
+const skillNamesOfMarkers = (thread: string) =>
+  Effect.map(messagesOf(thread), messages =>
+    partsOf(messages).flatMap(part =>
+      part._tag === 'Extension' && part.kind === sessionMarkerKind
+        ? [
+            Option.getOrElse(
+              Option.map(
+                Schema.decodeUnknownOption(Schema.Struct({ skillNamesOnly: Schema.optional(Schema.Boolean) }))(part.data),
+                marker => marker.skillNamesOnly === true,
+              ),
+              () => false,
+            ),
+          ]
+        : [],
+    ),
+  )
+
+/** Stops the keepers of a home and waits until their CLIs are gone: the restart lost the keeper and its session. */
+const keepersStopped = (home: string) =>
+  Effect.gen(function* () {
+    const names = yield* sessionsOf(home)
+    yield* Effect.forEach(
+      names,
+      name =>
+        Effect.gen(function* () {
+          const record = yield* KeeperClient.find({ home, runId: name.replace(/\.json$/, '') })
+          if (Option.isNone(record)) return
+          yield* KeeperClient.stop(record.value).pipe(Effect.timeout('15 seconds'), Effect.ignore)
+          yield* KeeperClient.waitLeft(record.value)
+        }),
+      { discard: true },
+    )
+  })
+
+describe('a restart in the middle of a turn that opened a fresh session', () => {
+  live('the replayed turn joins the live keeper and writes no second session marker', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* reapedAtEnd(dirs.home)
+      const files = yield* filesOf(dirs)
+      const claude = yield* shim(dirs, 'warm', { FAKE_CLI_SPAWNS: files.spawns, FAKE_WARM_GATE: files.gate })
+      const options = { ...dirs, mode: 'claude' as const, keepers: true, claudeBinary: claude, runtimeOptions: { claudeSessions: true } }
+      const crashed = yield* session(options, serverDiesMidTurn('fresh turn, live keeper', 'first message', true))
+      yield* spawnsOf(files.spawns).pipe(
+        Effect.repeat({ schedule: Schedule.spaced('20 millis'), until: spawns => spawns.length === 1 }),
+        Effect.timeout('15 seconds'),
+      )
+      const replayed = yield* session(
+        options,
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          yield* openGate(files.gate)
+          const run = yield* kernel.invoke(runsResume, { runId: crashed.runId })
+
+          return { run, markers: yield* sessionMarkerCount(crashed.threadId) }
+        }),
+      )
+      assert.strictEqual(replayed.run.state, 'completed', replayed.run.reason ?? '')
+      assert.strictEqual(replayed.markers, 1, 'the fresh turn’s one marker: the replayed turn wrote no second one')
+      assert.lengthOf(yield* spawnsOf(files.spawns), 1, 'one claude answered both drives')
+    }),
+  )
+
+  /**
+   * A fresh turn the restart cut, its keeper and CLI then stopped, and the replay: the session resumes on a new launch. The
+   * cut comes before the session's marker (`markedFirst` false) or after it (true).
+   */
+  const lostKeeperReplay = (title: string, markedFirst: boolean) =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      yield* reapedAtEnd(dirs.home)
+      const files = yield* filesOf(dirs)
+      const claude = yield* shim(dirs, 'warm', { FAKE_CLI_SPAWNS: files.spawns, FAKE_WARM_GATE: files.gate })
+      const options = { ...dirs, mode: 'claude' as const, keepers: true, claudeBinary: claude, runtimeOptions: { claudeSessions: true } }
+      const crashed = yield* session(options, serverDiesMidTurn(title, 'first message', true, markedFirst))
+      yield* spawnsOf(files.spawns).pipe(
+        Effect.repeat({ schedule: Schedule.spaced('20 millis'), until: spawns => spawns.length === 1 }),
+        Effect.timeout('15 seconds'),
+      )
+      const replayed = yield* session(
+        options,
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          yield* keepersStopped(dirs.home)
+          yield* openGate(files.gate)
+          const run = yield* kernel.invoke(runsResume, { runId: crashed.runId })
+
+          return { run, flags: yield* skillNamesOfMarkers(crashed.threadId) }
+        }),
+      )
+      assert.strictEqual(replayed.run.state, 'completed', replayed.run.reason ?? '')
+      const starts = yield* spawnsOf(files.spawns)
+      assert.lengthOf(starts, 2, 'the replay launched one claude for the session its lost keeper held')
+      assert.include(starts[1] ?? '', '--resume warm-1', 'the new launch resumes the session')
+      assert.include(starts[1] ?? '', 'skillOverrides', 'the resumed launch keeps the skill names the session was opened with')
+      assert.isNotEmpty(replayed.flags, 'the thread holds a session marker')
+      assert.isTrue(replayed.flags.every(Boolean), 'every marker of the thread says the skill names are on')
+    })
+
+  live('a lost keeper before its session wrote a marker: the replay resumes it on a new launch that lists the skills by name', () =>
+    lostKeeperReplay('fresh turn, lost keeper', false),
+  )
+
+  live('a lost keeper after its session wrote a marker: the replay resumes it on a new launch that lists the skills by name', () =>
+    lostKeeperReplay('fresh turn, marked', true),
   )
 })
 

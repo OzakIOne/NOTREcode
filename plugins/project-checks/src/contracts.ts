@@ -113,6 +113,10 @@ export const maxExcerptLines = 7
 export const maxLineChars = 200
 /** Most per-file result lines one summary keeps. */
 export const maxFileResults = 200
+/** Most tests one file result keeps. */
+export const maxCasesPerFile = 200
+/** Most further stack frames one failure keeps. */
+export const maxFrames = 8
 
 /** One line of an expected/actual diff: `expected` (`-`), `actual` (`+`) or unchanged `context`. */
 export const DiffLine = Schema.Struct({ kind: Schema.Literals(['expected', 'actual', 'context']), text: Schema.String })
@@ -122,6 +126,17 @@ export type DiffLine = typeof DiffLine.Type
 export const ExcerptLine = Schema.Struct({ line: Count, text: Schema.String, failing: Schema.Boolean })
 export type ExcerptLine = typeof ExcerptLine.Type
 
+/** One test of a file as a reporter listed it: the suites it sits under, its status and its own duration. */
+export const TestCaseResult = Schema.Struct({
+  name: Schema.String,
+  /** The `describe` blocks the test sits under, outermost first; empty when the reporter named none. */
+  suites: Schema.Array(Schema.String),
+  status: Schema.Literals(['passed', 'failed', 'skipped', 'timeout']),
+  /** The test's own duration; null when the reporter printed none (a skipped test, or a failure with no timing). */
+  durationMs: Schema.NullOr(Count),
+})
+export type TestCaseResult = typeof TestCaseResult.Type
+
 /** One file line the reporter printed (`✓ src/x.test.ts (4 tests | 1 failed) 33ms`), with its own tallies and duration. */
 export const TestFileResult = Schema.Struct({
   file: Schema.String,
@@ -130,6 +145,8 @@ export const TestFileResult = Schema.Struct({
   failed: Count,
   skipped: Count,
   durationMs: Schema.NullOr(Count),
+  /** The tests the reporter listed for this file, redacted and cut to `maxCasesPerFile`; absent when it listed none. */
+  cases: Schema.optionalKey(Schema.Array(TestCaseResult)),
 })
 export type TestFileResult = typeof TestFileResult.Type
 
@@ -143,6 +160,10 @@ export const TestFailure = Schema.Struct({
   diff: Schema.Array(DiffLine).pipe(Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<DiffLine>>([]))),
   /** The code excerpt around the failing line, redacted and cut to `maxExcerptLines`; older receipts decode as none. */
   excerpt: Schema.Array(ExcerptLine).pipe(Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<ExcerptLine>>([]))),
+  /** The message lines after the error's first line, redacted and cut to 500 characters; absent when there are none. */
+  hint: Schema.optionalKey(Schema.String),
+  /** Further stack frames (`path:line:col`) beyond the failing location, redacted and cut to `maxFrames`; absent when none. */
+  frames: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 export type TestFailure = typeof TestFailure.Type
 
@@ -391,7 +412,7 @@ const ThreadId = Schema.optionalKey(
   }),
 )
 
-export const DeclaredCheck = Schema.Struct({
+const DeclaredCheck = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
   command: Schema.String,

@@ -26,7 +26,8 @@ import { SelectField } from '@notrecode/web-plugin/select-field'
 import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import { Context, Effect, Match as EffectMatch, Option, Schema, Stream } from 'effect'
 import { AnyEntry, FsEntry, fsBrowseRoots, fsDownload, fsList, fsMentions, fsOpen, fsReveal, fsReadImage, fsReadText, fsWatch, fsWrite } from '../contracts.ts'
-import { FileIcons } from './file-icons.ts'
+import { fileChangeCells } from '@notrecode/web-plugin/file-change-row'
+import { FileIcons } from '@notrecode/web-plugin/file-icons'
 import { FilesPackage } from './files-package.ts'
 import { type ChangeBlock, type ChangedFolder, type DeletedLine, FilesText, type Match } from './files-text.ts'
 
@@ -1954,7 +1955,6 @@ const styles = {
     phone: { display: 'none' },
   }),
   resultName: css.class({ flex: 'none', maxWidth: '70%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
-  changeName: css.class({ flex: '1 1 0px', minWidth: 0 }),
   changes: css.class({ display: 'flex', flexDirection: 'column', flex: '1 1 0px', minHeight: 0 }),
   changesBar: css.class({ display: 'flex', alignItems: 'center', flex: 'none', paddingInline: 1, paddingTop: 1 }),
   resultFolder: css.class({ flex: '1 1 0px', minWidth: 0, fontSize: 'sm', color: 'fg-subtle' }),
@@ -3066,16 +3066,7 @@ const changedFileRow = (
           .style({ paddingInlineStart: `${options.indent}px` })
           .disabled(file.status === 'deleted')
           .on('click', FilesMessage.PickedChange({ path: file.path }))
-          .children(
-            !options.folder && h.span.class(styles.spacer),
-            typedIcon(h, FileIcons.file({ path: file.path, ignored: false })),
-            h.span.class(classes(options.folder ? styles.resultName : styles.changeName, truncate, nameTone(file.status))).children(nameOf(file.path)),
-            options.folder && h.span.class(classes(styles.resultFolder, truncate)).children(folderOf(file.path)),
-            h.span
-              .class(styles.changeCounts)
-              .children(h.span.class(styles.additions).children(`+${file.additions}`), h.span.class(styles.deletions).children(`−${file.deletions}`)),
-            h.span.attr('aria-label', statusLabel[file.status]).class(letterClass(file.status)).children(statusLetter[file.status]),
-          ),
+          .children(!options.folder && h.span.class(styles.spacer), ...fileChangeCells(h, { change: file, folder: options.folder })),
         file.status !== 'deleted',
       ),
     )

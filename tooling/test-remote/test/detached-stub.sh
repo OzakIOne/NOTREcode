@@ -725,6 +725,16 @@ check "a run that waits on a closed host goes to an open one with room, and its 
 echo '// again' >t/one.test.ts; remote unit t/one.test.ts t/two.test.ts >/dev/null; rc=$?
 check "and a new one gets no part there" '[ $rc = 0 ] && [ -z "$(grep -lx waiting "$T"/a/d/runs/*/state)" ] && grep -q "of a is $at: it gets no part" "$T/err"'
 fi
+if want hold-note; then
+# hold.sh (fleet scratch) keeps drain.lock and names itself in `hold` while it lives: the stub's own shell stands in for it.
+hosts a=a; mkdir -p "$T/a/d"; echo "$$ test-heat since 18:03:23 fj held" >"$T/a/d/hold"
+at='closed (held by test-heat since 18:03:23)'
+check "a held host says so in the list of runs, not that it has room" 'remote ls | grep -q "$at: nothing starts here"'
+hosts a=a,b=b; remote unit t/one.test.ts >/dev/null; rc=$?
+check "a run sent there goes to an open host with room" '[ $rc = 0 ] && grep -q "of a is $at" "$T/err" && [ -z "$(grep -lx waiting "$T"/a/d/runs/*/state 2>/dev/null)" ]'
+true & gone=$!; wait "$gone"; echo "$gone test-heat since 18:03:23 fj held" >"$T/a/d/hold"; hosts a=a
+check "the note of a hold that ended closes nothing" '! remote ls | grep -q "closed"'
+fi
 if want opening; then
 # Whether the lines `hours` and `free-disk` of `host-limits` close a host, asked of the function itself with a clock and a disk of our own.
 mkdir -p "$T/a/d"; limits=$T/a/d/host-limits

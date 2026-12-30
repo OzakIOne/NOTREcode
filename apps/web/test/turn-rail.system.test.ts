@@ -63,18 +63,7 @@ describe('web: the turn rail (minimap)', () => {
 
           const phone = yield* openAt({ name: 'phone', width: 390, height: 844, touch: true }, `${location.pathname}${location.search}`)
           yield* seeText(phone, '#messages', 'Draft the release checklist')
-          // A phone's rail is its marks alone, 44 px each: the scope the address carries still holds, with no filter drawn.
-          yield* Effect.promise(() => phone.locator(active).waitFor({ state: 'attached', timeout: 5_000 }))
-          assert.isFalse(yield* Effect.promise(() => phone.locator(active).isVisible()))
-          assert.isAtLeast(
-            yield* Effect.promise(() =>
-              phone
-                .locator('[data-turn-mark]')
-                .first()
-                .evaluate(node => node.getBoundingClientRect().height),
-            ),
-            44,
-          )
+          assert.strictEqual(yield* Effect.promise(() => phone.locator('[data-part="turn-rail"]').count()), 0, 'no rail on a phone')
           assert.deepStrictEqual(pageErrors, [])
         }).pipe(Effect.scoped),
       120_000,

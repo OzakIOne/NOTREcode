@@ -45,7 +45,7 @@ export interface CardTab {
   readonly failed?: number | undefined
 }
 
-export const cardTabs = <Msg>(
+export const cardTabs = <Msg, R = never>(
   h: Html.H<Msg>,
   input: {
     readonly key: string
@@ -54,7 +54,7 @@ export const cardTabs = <Msg>(
     readonly value: string
     readonly tabs: ReadonlyArray<CardTab>
     readonly onSelect: (value: string) => Msg
-    readonly body: View.Children<Msg>
+    readonly body: View.Children<Msg, R>
   },
 ) =>
   Tabs(h, {

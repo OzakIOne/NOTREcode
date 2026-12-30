@@ -134,7 +134,11 @@ const Revision = Schema.Struct({ commitId: Schema.String })
 const decodeRevision = Schema.decodeUnknownOption(Revision)
 const Root = Schema.Struct({ root: Schema.String })
 const decodeRoot = Schema.decodeUnknownEffect(Root)
-const ReceiptRef = Schema.Struct({ id: Schema.String })
+/** The receipt itself, or the `{ result, toolDescription }` wrapper the agent loop stores for a tool's first result (turn.ts). */
+const ReceiptRef = Schema.Union([
+  Schema.Struct({ id: Schema.String }),
+  Schema.Struct({ result: Schema.Struct({ id: Schema.String }), toolDescription: Schema.String }),
+])
 const decodeReceiptRef = Schema.decodeUnknownOption(ReceiptRef)
 const ThreadField = Schema.Struct({ threadId: Schema.optionalKey(Schema.String), thread: Schema.optionalKey(Schema.String) })
 const decodeThreadField = Schema.decodeUnknownOption(ThreadField)
@@ -348,7 +352,8 @@ export const projectChecksPlugin = (options: ProjectChecksOptions = {}) =>
 
           for (const message of page.messages)
             for (const part of message.parts)
-              if (part._tag === 'ToolResult' && part.callId === callId) return Option.map(decodeReceiptRef(part.output), ref => ref.id)
+              if (part._tag === 'ToolResult' && part.callId === callId)
+                return Option.map(decodeReceiptRef(part.output), ref => ('id' in ref ? ref.id : ref.result.id))
           return Option.none<string>()
         }).pipe(Effect.orElseSucceed(() => Option.none<string>()))
 

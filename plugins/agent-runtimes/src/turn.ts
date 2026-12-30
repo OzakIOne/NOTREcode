@@ -94,8 +94,10 @@ import { SubagentLaunches, SubagentThreads } from './subagent-threads.ts'
 import { callsAhead } from './calls-ahead.ts'
 import { gatewayCalls } from './gateway-calls.ts'
 import { McpGatewayServers } from './mcp-gateway.ts'
-import { cannotHold, planningNote } from './reading-hold.ts'
 import { cannotHoldToolList, heldToolList, warmSessionSignature } from './tool-list.ts'
+import { resolveSetting } from '@notrecode/runtime-contracts/config-resolve'
+import { CodemodeCliTurns, codemodeRunId, codemodeTurnFor, measuredCodemodeTurn } from '@notrecode/runtime-contracts/codemode-turn'
+import { cannotHold, planningNote, planningNoteInProgram } from './reading-hold.ts'
 import { publishAgentOsc } from './notification.ts'
 import { KeeperClient, type Spooled } from './keeper/client.ts'
 import { type CliCacheWarmer, type PingUsage } from './cli-cache-warm.ts'
@@ -299,14 +301,15 @@ const planStopHint = (input: SpentTurn & { readonly goesOn: boolean }) =>
 
 /**
  * The way out of a turn whose CLI moved its own session onto a model this installation does not allow its account. The
- * move is the CLI's (Claude Code's fast mode switches a model that takes no fast mode to one that does), so the turn ends
- * on it: turn the switch off, or bless the model in the installation's list for that CLI. The session is kept, so running
- * the turn again resumes it on the model the thread asked for.
+ * move is the CLI's (Claude Code's fast mode switches a model that takes no fast mode to one that does, and its
+ * `switchModelsOnFlag` moves a turn its safety check flags onto an older fallback model), so the turn ends on it: turn
+ * the switch off, or bless the model in the installation's list for that CLI. The session is kept, so running the turn
+ * again resumes it on the model the thread asked for.
  */
 const modelStopHint = (input: SpentTurn & { readonly account: string | null }) =>
-  `Nothing here picked that model, and the thread keeps the one it runs on. The switch is the CLI's own: turn it off in ${
-    input.account === null ? 'the CLI’s' : `${input.account}'s`
-  } own settings (Claude Code's \`/fast\`), or name the model in the installation's allow-list for that CLI (\`ai-accounts.cli.<kind>.only\`) if it should be allowed. The work so far is kept; ${switchRoute(input)}`
+  `Nothing here picked that model, and the thread keeps the one it runs on. The switch is the CLI's own: Claude Code moves a turn to another model when fast mode is on, or when its safety check flags a request and \`switchModelsOnFlag\` lets it fall back to an older model. Both are off in every Claude profile NOTREcode manages unless \`ai-accounts.cli.claude.fastMode\` or \`ai-accounts.cli.claude.switchModelsOnFlag\` is true: set it back to false${
+    input.account === null ? '' : `, which covers ${input.account} too`
+  }. Or name the model in the installation's allow-list for that CLI (\`ai-accounts.cli.<kind>.only\`) if it should be allowed. The work so far is kept; ${switchRoute(input)}`
 
 /**
  * The way out of a turn whose account is no longer signed in. It never names a limit: a parent that reads one starts the
@@ -505,7 +508,12 @@ const admissionText = (failure: ExternalAccountUnavailable | InvokeError) => {
 }
 
 /** A CLI's end, with what its warm session still has to answer when it ended by itself mid-turn. */
-type RanProcess = ExternalProcessResult & { readonly cut?: CutTurn | undefined; readonly notCarried?: true | undefined }
+type RanProcess = ExternalProcessResult & {
+  readonly cut?: CutTurn | undefined
+  readonly notCarried?: true | undefined
+  /** The turn attached to a live CLI of its thread that another launch started (`process.ts`). */
+  readonly otherLaunch?: true | undefined
+}
 
 /** What one account attempt did: an outcome, or the refusal that proves the worker never started it. */
 type AttemptOutcome = { readonly _tag: 'Ran'; readonly result: RanProcess } | { readonly _tag: 'Absent'; readonly refusal: RemoteTurnNotDispatched }
@@ -668,6 +676,12 @@ const goalsBrief = (threadId: string, as: Invocation) =>
     return Option.getOrNull(Option.flatMap(decodeGoalsBrief(answer), brief => Option.fromNullishOr(brief.text)))
   }).pipe(Effect.catchCause(cause => Effect.as(Effect.logDebug(`thread ${threadId}: goals.brief failed; the prompt carries no goals`, cause), null)))
 
+/** `codemode.cliTurns`: whether Claude Code turns of Claude Opus 5.6 get the one-tool code mode, `measured` unless turned off. */
+const cliTurns = (threadId: string) =>
+  resolveSetting({ key: 'codemode.cliTurns', threadId, schema: CodemodeCliTurns }).pipe(
+    Effect.map(setting => Option.getOrElse(setting, (): CodemodeCliTurns => 'measured')),
+  )
+
 /**
  * One `agent.external` run: spawn the CLI in the thread's workspace on the pending messages, journal the turn as one
  * activity, post its text/tool messages as the external agent, record reported usage, and store its session id.
@@ -715,6 +729,26 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     // `let`: a turn that names no model on a provider whose list is set runs one the list keeps, and the lease answers it
     // (below). The CLI's `--model`, the session marker and the usage rows all read it, so what ran is always nameable.
     let runModel = (asked === undefined ? (input.sessionModel ?? deps.model) : Option.getOrUndefined(cli)) ?? null
+    const codemodeLoaded = Option.isSome(yield* Effect.option(kernel.operation(codemodeRunId)))
+    /** The one-tool code mode for this runtime, model and thread setting, when the turn reaches its gateway locally. */
+    const codeModeFor = (local: boolean, model: string | null) =>
+      deps.mcpGateway !== undefined && codemodeLoaded && measuredCodemodeTurn({ runtime: deps.protocol.id, model })
+        ? cliTurns(input.threadId).pipe(
+            Effect.map(setting =>
+              codemodeTurnFor({
+                runtime: deps.protocol.id,
+                model,
+                setting,
+                loaded: codemodeLoaded,
+                local,
+                isolated: isolation !== undefined,
+                gateway: deps.mcpGateway !== undefined,
+              }),
+            ),
+          )
+        : Effect.succeed(false)
+    // Also what the prompt texts read before a lease answers the final model; the attempt decides the gateway's list.
+    const codeModeHint = yield* codeModeFor(true, runModel)
     // Only what the prompt reads: a turn's closures outlive it in a warm session's registration, and a whole thread held
     // there per turn grew the serve by hundreds of MB.
     // The agent's own messages since then are its last turn, tool results whole, and no prompt holds them.
@@ -733,7 +767,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     const wholeRange = from === input.after ? Effect.succeed(history) : othersSince(input.after)
     const liveHistory = yield* liveGoalRounds(history)
     const range = { after: input.after, through: input.through, agent: input.agent }
-    let prompt = ExternalThreadHistory.promptOf(liveHistory, range)
+    let prompt = ExternalThreadHistory.promptOf(liveHistory, { ...range, codeMode: codeModeHint })
     /** The pictures this CLI receives itself; a text-only CLI is told about each one in the prompt instead. */
     const pictures = deps.protocol.images === true ? ExternalThreadHistory.imagesOf(liveHistory, range) : []
     if (input.wake === undefined && prompt.trim() === '')
@@ -1094,17 +1128,28 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     // of a session carried to another account is still on the account its marker names).
     const kept: KeptSession | null = yield* ExternalThreadHistory.latestSession({ threadId: input.threadId, read: [], agent: input.agent })
     const starting = SessionKept.startOf({ kept, sessionId: input.sessionId ?? null, sessionAccount: input.sessionAccount ?? null })
-    /** The session and account the turn last marked (its input's, until a marker is written): a change of either is marked again. */
-    const markedSession = yield* Ref.make<string | null>(starting.session)
-    const markedAccount = yield* Ref.make<string | null>(starting.account)
+    /**
+     * The session and account the turn last marked (its input's, until a marker is written): a change of either is marked again.
+     * A turn that opens a new CLI session (a freshness cause) has marked none yet: the session it starts is not the stored one,
+     * even when the CLI names it the same, so its first session line writes its own marker. A wake carries the input of the
+     * turn that armed it, freshness cause included, but it goes on with the session its marker names: it marks what that is.
+     */
+    const opensFresh = input.freshCause !== undefined && input.wake === undefined
+    const markedSession = yield* Ref.make<string | null>(opensFresh ? null : starting.session)
+    const markedAccount = yield* Ref.make<string | null>(opensFresh ? null : starting.account)
     /**
      * The window a trial gave a session: the stored one's own, or the one drawn for a session this turn opens. The turn's
      * input holds both, so a resume, a wake and a replay after a restart all read the same one.
      */
     // The output cap a session keeps: the one it was opened with (its marker), a new session's is the one drawn for it.
     // SAFETY: a fresh record has no cap yet; `undefined` is the value a session that is not opened in this turn keeps.
-    const opened = { cap: undefined as number | undefined, skillNames: undefined as boolean | undefined }
-    const capOf = (session: string | null) => (session !== null && session === input.sessionId ? input.sessionOutputCap : opened.cap)
+    // A session that neither the input nor a marker names was opened by an earlier drive of this run: the run's input holds its value.
+    const opened = {
+      cap: undefined as number | undefined,
+      skillNames: (input.sessionId ?? null) === null ? input.skillNamesOnly : input.sessionSkillNamesOnly,
+    }
+    const capOf = (session: string | null) =>
+      SessionKept.capFor({ kept, session, sessionId: input.sessionId ?? null, sessionCap: input.sessionOutputCap, opened: opened.cap })
     /**
      * Whether a launch lists the claude.ai skills by name: the thread's value for a session this turn opens, else the value
      * the session was opened with (its marker). Changing it on an existing session would write its whole prompt cache again.
@@ -1115,7 +1160,13 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
       return skillNamesOnlyFor({
         opening,
         asked: input.skillNamesOnly,
-        kept: resumed === input.sessionId ? input.sessionSkillNamesOnly : opened.skillNames,
+        kept: SessionKept.skillNamesFor({
+          kept,
+          session: resumed,
+          sessionId: input.sessionId ?? null,
+          sessionSkillNamesOnly: input.sessionSkillNamesOnly,
+          opened: opened.skillNames,
+        }),
       })
     }
     /**
@@ -1133,7 +1184,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
             ? yield* OutputCapTrials.draw(input.outputCapTrial)
             : undefined
         if (resumed === null) opened.cap = drawn
-        const stored = resumed === null ? undefined : resumed === input.sessionId ? input.sessionOutputCap : opened.cap
+        const stored = resumed === null ? undefined : capOf(resumed)
         const cap = launchOutputCap({ thread: input.outputCap, trial, stored, drawn, installation: input.installationOutputCap })
         if (cap === 0 || !folderAllowed || deps.keeperHome === null) return { cap, folder: undefined }
         const folder = deps.path.join(deps.keeperHome, 'output-cap', input.threadId)
@@ -1710,11 +1761,12 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
             continue
           }
           if (event._tag === 'Model') {
-            yield* Ref.set(model, event.model)
-            // Asked once per report, and only while nobody refused one yet: a model this installation does not allow the
-            // account is never adopted, and the turn ends on it (modelsAllowed is off in a test or an installation whose
-            // account plugin registers nothing).
-            if (modelsAllowed && (yield* Ref.get(modelStop)) === null) {
+            // A CLI names its model on every answer: only a model it had not named yet is asked about.
+            const named = yield* Ref.getAndSet(model, event.model)
+            // Asked once per new model, and only while nobody refused one yet: a model this installation does not allow
+            // the account is never adopted, and the turn ends on it (modelsAllowed is off in a test or an installation
+            // whose account plugin registers nothing).
+            if (modelsAllowed && named !== event.model && (yield* Ref.get(modelStop)) === null) {
               const account = yield* Ref.get(currentAccount)
               const answer = yield* kernel.invoke(agentExternalModelAllowed, { agent: input.agent, account, model: event.model }).pipe(
                 withInvocation(as),
@@ -1776,6 +1828,33 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
           if (event._tag === 'Compacting') {
             const now = yield* Ref.get(compacting)
             if (event.active === (now.key !== null)) continue
+            // A summary that had started and ended without failing took the messages the session had read: the marker empties
+            // them, so the next message tells the session the documents again. It keeps the system text, the window and the cap.
+            // A status line that is not a summary's end (`requesting`) never gets here.
+            if (!event.active) {
+              const session = yield* Ref.get(sessionId)
+              // A wake launches nothing, so the state of this attempt is null there: the session's documents are the ones its
+              // marker keeps (the Session branch reads them the same way), and a summary in a wake empties those.
+              const told = (yield* Ref.get(sessionInstructions)).state
+              const emptied = SessionKept.afterCompaction({
+                state: session === null ? told : SessionKept.keptInstructions({ kept, session, state: told }),
+                failed: event.failed === true,
+              })
+              if (session !== null && emptied !== null) {
+                const account = yield* Ref.get(currentAccount)
+                yield* Ref.set(sessionInstructions, { state: emptied, marked: true })
+                yield* effect(
+                  Effect.asVoid(
+                    postKeyed(
+                      [{ _tag: 'Extension', kind: sessionMarkerKind, data: markerData(session, account, emptied) }],
+                      `compacted/${account ?? ''}/${Object.values(emptied.told)
+                        .map(hash => hash.slice(0, 12))
+                        .join('+')}`,
+                    ),
+                  ),
+                )
+              }
+            }
             const key = now.key ?? `${compactionTool}:${String(now.count + 1)}`
             yield* Ref.set(compacting, event.active ? { key, count: now.count + 1 } : { ...now, key: null })
             yield* effect(
@@ -2370,6 +2449,8 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
       /** Another account's CLI had this turn first: the session carried from it may hold the message already. */
       readonly again: boolean
       readonly beforeStart: KeeperOptions['beforeStart']
+      /** The turn's gateway lists only `codemode.run`, so texts name calls inside a program. */
+      readonly codeMode: boolean
     }): KeeperOptions | undefined => {
       if (deps.keeperHome === null || !keptLocally(options.local)) return undefined
       const cleanup = [
@@ -2384,7 +2465,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         options.images.length === options.pictures.length ? options.pictures.map((picture, index) => [picture.uri, options.images[index]]) : [],
       )
       const wake = options.cut === null ? input.wake : undefined
-      const asked = options.cut?.lines ?? (wake === undefined ? ExternalThreadHistory.linesOf(history, range) : [])
+      const asked = options.cut?.lines ?? (wake === undefined ? ExternalThreadHistory.linesOf(history, { ...range, codeMode: options.codeMode }) : [])
       const messages = (warmSessions === null ? [] : asked).map((line, index) => ({
         uuid: line.uuid,
         text: index === 0 ? options.withContinuation(line.text) : line.text,
@@ -2702,7 +2783,13 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 // A resumed turn's messages were written by the drive that started it: none goes out again. A wake turn
                 // wrote none at all.
                 messages:
-                  wake === undefined ? ExternalThreadHistory.linesOf(others, range).map(line => ({ uuid: line.uuid, text: line.text, images: [] })) : [],
+                  wake === undefined
+                    ? ExternalThreadHistory.linesOf(others, { ...range, codeMode: codeModeHint }).map(line => ({
+                        uuid: line.uuid,
+                        text: line.text,
+                        images: [],
+                      }))
+                    : [],
                 ...limits,
                 asksAgain: input.asksAgain,
                 resume,
@@ -2716,7 +2803,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 },
                 withdrawn: others
                   .filter(message => withdrawn.includes(message.id))
-                  .map(message => ({ uuid: message.id, text: ExternalThreadHistory.steerLine(message, false) })),
+                  .map(message => ({ uuid: message.id, text: ExternalThreadHistory.steerLine(message, false, { codeMode: codeModeHint }) })),
                 onStart: recordWarm,
                 storeLeft: storeLeftHere(home),
                 onUnread,
@@ -2826,7 +2913,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
       let cut = ended
       /** What the resumed session is sent: the messages left unanswered, or to go on when the thread has none of them. */
       const cutLines = (turn: CutTurn) =>
-        Effect.map(ExternalThreadHistory.linesNamed({ threadId: input.threadId, ids: turn.uuids }), lines =>
+        Effect.map(ExternalThreadHistory.linesNamed({ threadId: input.threadId, ids: turn.uuids, codeMode: codeModeHint }), lines =>
           lines.length > 0 ? lines : [{ uuid: `${globalThis.crypto.randomUUID()}`, text: heldContinuation, pictures: [] }],
         )
       const failed: Array<string> = []
@@ -2919,6 +3006,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         // A lease naming a worker means the profile (and its quota) lives there: the CLI runs in that worker's snapshot.
         const host = leased.host
         const local = host === undefined || host === 'local'
+        const codeMode = yield* codeModeFor(local, runModel)
         /** The session whose CLI ended by itself, and the lines that ask it to go on. */
         const resumes = cut?.cut === undefined ? null : { keeper: cut.cut.keeper, lines: yield* cutLines(cut.cut) }
         // Only a warm session can be asked to go on. Without one (`claudeSessions` or keepers turned off across a restart)
@@ -2950,6 +3038,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 threadId: input.threadId,
                 // A worker's run gets no gateway (see `mcpGateway` below), and its home holds no copy of the thread.
                 reach: !local ? 'none' : deps.mcpGateway === undefined ? 'cli' : 'tools',
+                codeMode,
                 cause: freshSessionCause({ lost: sessionLost, to: leased.account }),
               })
             : null
@@ -2985,7 +3074,8 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         yield* Ref.set(sessionInstructions, { state: handedOver.state, marked: !handedOver.changed })
         const opening = [handedOver.message, continuation].filter(text => text !== null)
         // After the message, so one that starts with a command of the CLI still does. A wake turn sends nothing.
-        const closing = held && hold.why === 'plan' && hold.state === 'held' && input.wake === undefined ? [planningNote] : []
+        const closing =
+          held && hold.why === 'plan' && hold.state === 'held' && input.wake === undefined ? [codeMode ? planningNoteInProgram : planningNote] : []
         const withContinuation = (text: string) => [...opening, text, ...closing].join('\n\n')
         const appended = [input.instructions ?? '', handedOver.system ?? ''].filter(text => text !== '').join('\n\n---\n\n')
         yield* runOn(leased.account)
@@ -3016,7 +3106,13 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
             countedSession = resumable
             const leasedEnvironment = deps.protocol.id === vibeProtocolId ? vibeTurnEnvironment(leased.environment, deps.auth) : leased.environment
             const added = local ? yield* deps.localLaunch : plainLaunch
-            const whole = withContinuation(images.length === 0 ? prompt : ExternalThreadHistory.promptOf(history, { ...range, images: true }))
+            const whole = withContinuation(
+              codeMode === codeModeHint
+                ? images.length === 0
+                  ? prompt
+                  : ExternalThreadHistory.promptOf(history, { ...range, images: true, codeMode })
+                : `${goals === null ? '' : `${goals}\n\n`}${ExternalThreadHistory.promptOf(history, { ...range, images: images.length > 0, codeMode })}`,
+            )
             const promptInFile = !runsOnAppServer({ local }) && LongPrompt.tooLongFor(deps.protocol, whole)
             if (promptInFile && !local)
               return yield* new ExternalAgentFailure({
@@ -3069,6 +3165,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                         threadId: input.threadId,
                         agent: input.agent,
                         ...(input.agentPreset === undefined ? {} : { preset: input.agentPreset }),
+                        ...(codeMode ? { codeMode: true } : {}),
                         ...(warmSessions === null ? { runId } : {}),
                       }),
                       {
@@ -3115,6 +3212,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 cut: resumes,
                 again: failed.length > 0,
                 beforeStart,
+                codeMode,
               }),
             }
             const unheld = held ? cannotHold({ held: hold, protocol: request.protocol, local, isolated: isolation !== undefined }) : undefined
@@ -3216,7 +3314,18 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
             // A temporary instructions directory is gone after this attempt: a ping without it would miss the cache.
             const warm = deps.cacheWarm
             const warmSession = yield* Ref.get(sessionId)
-            if (warm !== null && local && outcome.exitCode === 0 && outcome.signal === null && instructionsDirectory === null && warmSession !== null) {
+            // A turn that joined another live session's CLI reads that CLI's launch, which may name another tool list: a code-mode
+            // turn of the measured pair then records no facts and arms no ping. The session's older facts stay for a later wake.
+            const joinedOther = outcome.otherLaunch === true && measuredCodemodeTurn({ runtime: deps.protocol.id, model: runModel })
+            if (
+              warm !== null &&
+              local &&
+              !joinedOther &&
+              outcome.exitCode === 0 &&
+              outcome.signal === null &&
+              instructionsDirectory === null &&
+              warmSession !== null
+            ) {
               const session = yield* Ref.get(lastReported)
               const cachedAt = yield* Clock.currentTimeMillis
               const size = yield* Ref.get(context)
@@ -3237,6 +3346,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 directories: local ? projectDirectories : [],
                 onlyReads: held ? hold : null,
                 toolList: toolList ?? null,
+                ...(codeMode ? { codeMode: true } : {}),
                 presetSignature: presetSignature ?? null,
                 agentPreset: input.agentPreset ?? null,
                 model: runModel ?? null,

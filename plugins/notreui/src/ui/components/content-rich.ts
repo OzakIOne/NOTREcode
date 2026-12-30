@@ -24,7 +24,7 @@ export type Child<M> = View.Content<M> | string
 export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'accent'
 
 const aliasGroups: ReadonlyArray<readonly [Tone, ReadonlyArray<string>]> = [
-  ['success', ['success', 'done', 'ok', 'pass', 'good', 'positive', 'green', 'live', 'complete', 'completed']],
+  ['success', ['success', 'done', 'ok', 'pass', 'passed', 'good', 'positive', 'green', 'live', 'complete', 'completed']],
   ['warning', ['warning', 'warn', 'pending', 'review', 'hold', 'amber', 'yellow', 'draft', 'todo', 'caution']],
   ['danger', ['danger', 'error', 'fail', 'failed', 'risk', 'blocked', 'bad', 'negative', 'red', 'critical']],
   ['info', ['info', 'note']],

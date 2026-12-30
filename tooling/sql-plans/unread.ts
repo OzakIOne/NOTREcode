@@ -40,7 +40,63 @@ const searchFilter =
   'The filter comes from the store, which knows the project and the people a search asks for. These are its forms; a new one gets its text here.'
 const sharing = 'It counts the tables that hold other people, when somebody asks whether the server can go back to one user.'
 
+/** The questions board: the scope of a read is the recipient or one thread, with the threads the reader may not read left out. */
+const boardScopes = ['recipient = ?', '(thread_id = ? OR relay_thread_id = ?)']
+const boardHidden = ['', ' AND (thread_id IS NULL OR thread_id NOT IN (?))']
+const boardSpots = boardScopes.flatMap(scope => boardHidden.map(hidden => `${scope}${hidden}`))
+const boardGroup =
+  "CASE WHEN status = 'open' THEN 'open' WHEN status IN ('skipped', 'withdrawn', 'expired', 'closed', 'declined') THEN 'history' ELSE 'answered' END"
+const boardGroups = [
+  '',
+  "status = 'open'",
+  "status IN ('skipped', 'withdrawn', 'expired', 'closed', 'declined')",
+  "status NOT IN ('open', 'skipped', 'withdrawn', 'expired', 'closed', 'declined')",
+]
+const boardRank = "CASE WHEN status = 'open' THEN 0 ELSE 1 END"
+const boardUpdated =
+  "MAX(json_extract(question, '$.createdAt'), COALESCE(json_extract(question, '$.answer.at'), 0), COALESCE(json_extract(question, '$.proposal.at'), 0))"
+const boardCursor = `(${boardRank} > ? OR (${boardRank} = ? AND (${boardUpdated} < ? OR (${boardUpdated} = ? AND ('q:' || id) < ?))))`
+
 export const unread: ReadonlyArray<Unread> = [
+  {
+    file: 'plugins/agent-loop/src/questions.ts',
+    begins: "SELECT CASE WHEN status = 'open' THEN 'open' WHEN status IN (?)",
+    why: 'The history statuses are one list in question-board.ts, written into the group expression as its literals.',
+    sent: boardSpots.map(spot => `SELECT ${boardGroup} AS grp, COUNT(*) AS n FROM inbox_questions WHERE ${spot} GROUP BY grp`),
+  },
+  {
+    file: 'plugins/agent-loop/src/questions.ts',
+    begins: 'SELECT DISTINCT thread_id AS threadId FROM inbox_questions WHERE',
+    why: 'The scope is written by the caller of the board: one person or one thread, and the threads the reader may not read are not in it.',
+    sent: boardScopes.map(scope => `SELECT DISTINCT thread_id AS threadId FROM inbox_questions WHERE ${scope} AND thread_id IS NOT NULL`),
+  },
+  {
+    file: 'plugins/agent-loop/src/questions.ts',
+    begins: 'SELECT question FROM inbox_questions WHERE ?',
+    why: 'The scope, the group and the cursor come from the caller of the board: a page of one group, from its cursor on or from its start.',
+    sent: boardSpots
+      .flatMap(spot =>
+        boardGroups.map(
+          group =>
+            `SELECT question FROM inbox_questions WHERE ${spot}${group === '' ? '' : ` AND ${group}`} ORDER BY ${boardRank} ASC, ${boardUpdated} DESC, 'q:' || id DESC LIMIT ?`,
+        ),
+      )
+      .concat(
+        boardSpots.map(
+          spot =>
+            `SELECT question FROM inbox_questions WHERE ${spot} AND ${boardCursor} ORDER BY ${boardRank} ASC, ${boardUpdated} DESC, 'q:' || id DESC LIMIT ?`,
+        ),
+      ),
+  },
+  {
+    file: 'plugins/agent-loop/src/questions.ts',
+    begins: "SELECT thread_id AS threadId, json_extract(question, '$.answer.at') AS at FROM inbox_questions",
+    why: 'The answers by other people, with the scope of the board; it is read once, on the first page of the open group.',
+    sent: boardSpots.map(
+      spot =>
+        `SELECT thread_id AS threadId, json_extract(question, '$.answer.at') AS at FROM inbox_questions WHERE ${spot} AND status = 'answered' AND COALESCE(json_extract(question, '$.answer.by'), '') <> ? ORDER BY at DESC LIMIT 100`,
+    ),
+  },
   {
     file: 'plugins/threads/src/thread-turns.ts',
     begins: 'SELECT id, seq, at, json_extract(author',

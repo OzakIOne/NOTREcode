@@ -17,7 +17,7 @@ const report = Schema.Struct({
 })
 const decode = Schema.decodeUnknownOption(report)
 
-/** Read only the fields the worker saves. No page command or server call carries the report. */
+/** Read only the fields the worker saves. The local notice does not depend on server delivery. */
 export const stallDetails = (value: Schema.Json | undefined) => {
   const decoded = decode(value)
   if (Option.isNone(decoded)) return null

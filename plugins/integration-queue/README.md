@@ -224,12 +224,7 @@ seconds, and the line then queues unstamped with the same warning.
    the entries go back in line and are stacked and gated again on the new base, and a push the remote refused settles them
    `failed` with the `jj git push` recovery rather than a landed entry nobody could check out. Each gate run leaves
    one span (`integration queue gate`, with `batch` and `depth`), and `workspaces.stackDrop` deletes the bookmark as the
-   run ends, success or failure. Before running anything the gate asks the shared result cache (`cache.get`) whether a
-   pass covers **every** check it would run for that tree (`workspaces.stack`'s `topCommit`, the only content id the queue
-   is given): a pass signed by a key the project enrols in `tooling/cache/trusted-keys.json` skips the run, and the landed
-   entry's note says `cached from <machine>`. A pass for another tree, one signed by a key the project does not enrol, a
-   tree the stack did not report (`topCommit: ''`), a cache that cannot answer and a queue without a cache plugin all run
-   the checks; a partial hit does too, because a receipt of a subset is not a landing's proof.
+   run ends, success or failure. Every gate runs the checks: the queue keeps no saved pass and asks no cache.
 5. **Only a proven watchdog red is rerun, once, on its own argv.** A red gate is rerun exactly when every failed required
    check's receipt carries `tests.timeoutOnly` — the reporter proved the whole failed tally was the runner's own per-test
    watchdog — and the project gave those checks a `timeoutRerunArgs`. The rerun runs the **same** full selection with
@@ -238,7 +233,7 @@ seconds, and the line then queues unstamped with the same warning.
    activity) — both receipts must describe the same candidate, or the landing refuses with the reason the rerun proves
    nothing about the gated tree. A rerun that is red too refuses and keeps the gate's own receipt as the evidence; a
    mixed red, a killed run (no report at all), an unknown receipt and a check with no `timeoutRerunArgs` are never rerun,
-   and no cached pass stands in for a rerun.
+   and nothing stands in for a rerun.
 
 6. **Bisection finds the culprit in O(log N) gate runs.** A red batch is probed by prefix: gate the first half; pass, and
    that half lands and the search moves right; fail, and it moves left. Three probes name one bad entry in a batch of

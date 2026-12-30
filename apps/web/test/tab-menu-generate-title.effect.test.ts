@@ -33,7 +33,7 @@ describe("a thread tab's menu generates a title", () => {
         sectionsOf(facts({}), false)[0]?.map(entry => entry.value),
         ['pin', 'rename', 'generate-title'],
       )
-      const s = yield* HtmlScene.make(TabMenuView, { facts: facts({}), submenu: '', header: false, point: null })
+      const s = yield* HtmlScene.make(TabMenuView, { facts: facts({}), submenu: '', header: false, phone: false, point: null })
       s.expect(Locator.attr('data-tab-menu-item', 'rename')).toHaveText('Edit title')
       s.expect(Locator.attr('data-tab-menu-item', 'generate-title'))
         .toHaveText('Generate title')
@@ -44,9 +44,9 @@ describe("a thread tab's menu generates a title", () => {
 
   it.effect('leaves the entry out while the operation is not served and on a tab that is not a thread', () =>
     Effect.gen(function* () {
-      const unserved = yield* HtmlScene.make(TabMenuView, { facts: facts({ generateTitle: false }), submenu: '', header: false, point: null })
+      const unserved = yield* HtmlScene.make(TabMenuView, { facts: facts({ generateTitle: false }), submenu: '', header: false, phone: false, point: null })
       unserved.expect(Locator.attr('data-tab-menu-item', 'generate-title')).toBeAbsent()
-      const other = yield* HtmlScene.make(TabMenuView, { facts: facts({ threadId: '' }), submenu: '', header: false, point: null })
+      const other = yield* HtmlScene.make(TabMenuView, { facts: facts({ threadId: '' }), submenu: '', header: false, phone: false, point: null })
       other.expect(Locator.attr('data-tab-menu-item', 'generate-title')).toBeAbsent()
     }),
   )

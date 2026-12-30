@@ -15,7 +15,7 @@ its own directories, without talking to each other. Integration branch: `feat/co
 | 2   | `code.definition`, `code.references`, `code.hover`, `code.outline`; snapshot server pool capped by count and memory; trust gate | code-intel | integrated on `feat/code-viewer` (2026-12-20); `navigation.system`, `lsp.system` and the other code-intel system files green locally (2026-12-20, `cv/system-tests`), fleet run pending; CLI recording and screenshots are debt L4 |
 | 3   | Viewer panel (CM6 lazy island, Shiki decorations, merge view, tree + token filter, keys, phone bar and sheet, URL state); `viewer.open`, `viewer.goto`, `viewer.watch`; "Open in viewer" on every channel | viewer    | integrated on `feat/code-viewer` (2026-12-20), in the standard profile; open-in-viewer entry points built on `cv/entry-points` (2026-12-20: revision and range menus, PR rows, thread header, palette, pinned path opener, `notre viewer open <text>`), Review card action left to slice 4; `viewer-watch.system` drives open, goto and watch across a real `notre serve` (2026-12-20, `cv/system-tests`) |
 | 4   | Review panel draws with the viewer's renderer; viewed marks keyed by hunk hash and comment anchors migrate                   | viewer (after 3) | done on `cv/review-renderer`: shared `code-view` kit entry, hunk-hash viewed marks, anchored comments with Outdated, viewer `c`, off-thread Shiki with `code-viewer.highlightMaxBytes`; screenshots not refreshed |
-| 5   | `vcs.pullRequest.refs` in the GitHub plugin (refs under `refs/pr/N/{head,base}`, owner, sweep, merge base, fork error)        | github-pr | integrated on `feat/code-viewer` (2026-12-20); the exposure row lives in workspace only; fetches through `@notrecode/workspace/git`; `pull-request-refs.system` green locally (2026-12-20, `cv/system-tests`), fleet run pending |
+| 5   | `vcs.pullRequest.refs` in the GitHub pull requests plugin, `pull-requests-github` (refs under `refs/pr/N/{head,base}`, owner, sweep, merge base, fork error)        | github-pr | integrated on `feat/code-viewer` (2026-12-20); the exposure row lives in workspace only; fetches through `@notrecode/workspace/git`; `pull-request-refs.system` green locally (2026-12-20, `cv/system-tests`), fleet run pending |
 | 6   | `replicate-best` §4–§5 captures at 1280 and 390, visual council median ≥ 8                                                   | lead      | three rounds run (2026-12-20/21, single-provider Claude council): medians 6, 7, 7, below the bar of 8; captures and scores in `.tmp/code-viewer/2026-12-20/visual-r{1,2,3}` |
 
 Resume here: the review findings pass on `feat/code-viewer` (2026-12-21) is committed: commit trust is decided by
@@ -74,10 +74,10 @@ the lead at integration, from the builders' notes: a builder lists the rows it n
 
 ### github-pr (slice 5)
 
-- Owns: `plugins/workstream-github/**` (new modules `src/pull-request-refs.ts`, its tests, its leftovers kind, README,
-  features.json, `package.json` dependency on `@notrecode/workspace`).
+- Owns: `plugins/pull-requests-github/**` (modules `src/pull-request-refs.ts`, its tests, its leftovers kind, README,
+  features.json, `package.json` dependency on `@notrecode/workspace`). It moved out of `workstream-github` with the pull requests.
 - Must not touch: `plugins/workspace/**` (the default `vcs.pullRequest.refs` impl is the vcs builder's),
-  `plugins/backlog/**` and `plugins/pr-steward/**` (reuse `makeGithubGh` from backlog by import, do not copy it).
+  `plugins/backlog/**` and `plugins/pr-steward/**` (reuse the shared `gh` runner from `@notrecode/host/github-cli` by import, do not copy it).
 
 ### viewer (slice 3)
 
@@ -101,7 +101,7 @@ the lead at integration, from the builders' notes: a builder lists the rows it n
 | A multi-repo change set is read one repository at a time: `VcsSourceMultiRepo` lists each `root` to pass                         | DECIDED |
 | `vcs.snapshot` is a mutation (idempotent) that writes only notrecode's cache; `vcs.snapshot.release` drops one owner              | DECIDED |
 | A fork's head is trusted per head commit with `vcs.source.trust { confirm: true }`; a new push needs trusting again              | DECIDED |
-| `vcs.pullRequest.refs` writes only `refs/pr/*`; the workspace's default impl reads GitHub and GitLab with the installation's token (this machine's own git access first), and the GitHub plugin answers GitHub remotes through `gh` (2026-12-27) | DECIDED |
+| `vcs.pullRequest.refs` writes only `refs/pr/*`; the workspace's default impl reads GitHub and GitLab with the installation's token (this machine's own git access first), and the GitHub pull requests plugin (`pull-requests-github`) answers GitHub remotes through `gh` (2026-12-27) | DECIDED |
 | A narrow viewer nobody gave a file starts on the whole file tree; a wide one shows the tree beside the first unviewed file (owner, 2026-12-27) | DECIDED |
 | Navigation answers report (`note`, `hint`) instead of failing for a missing or untrusted server; source errors still fail         | DECIDED |
 | Viewer plugin id `code-viewer`, operations `viewer.*`, page commands `page.codeviewer.*`; a panel counts as open while its `viewer.watch` lives | DECIDED |

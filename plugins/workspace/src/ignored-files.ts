@@ -33,10 +33,23 @@ const isRegenerable = (prefix: string, name: string) => (prefix.split('/').inclu
 
 const relative = (prefix: string, name: string) => (prefix.length === 0 ? name : `${prefix}/${name}`)
 
-/** Folders a build fills, where agents also put a page or a picture to look at: a file a person reads there is not passed by. */
-const builtFolders: ReadonlySet<string> = new Set(['build', 'dist', 'coverage'])
+/**
+ * What a person may read in a regenerable folder: a picture, a page, a report, and a note or a log. JSON is not taken:
+ * every build writes it, so a `.json` measurement left in such a folder still goes with the folder.
+ */
+const isRead = (name: string) => ReadingFiles.is(name) || /\.(?:txt|log)$/iu.test(name)
 
-/** One page, picture or report in a build folder: the folder's own parent, and the file's path inside the folder. */
+/** Files the tools themselves write into their folders under a readable name, by where they lie: the next build puts them back. */
+const toolWritten: ReadonlyArray<RegExp> = [
+  /(?:^|\/)\.turbo\/turbo-[^/]+\.log$/u,
+  /(?:^|\/)\.next\/(?:cache|server|static|types)\//u,
+  /(?:^|\/)target\/doc\//u,
+  /\.LICENSE\.txt$/u,
+  /(?:^|\/)CMakeCache\.txt$/u,
+  /(?:^|\/)CMakeFiles\//u,
+]
+
+/** One page, picture, report or note in a regenerable folder: the folder's own parent, and the file's path inside the folder. */
 interface InBuild {
   readonly parent: string
   readonly inside: string
@@ -49,7 +62,7 @@ const bundled = /-[\w-]{8}(?=\.[a-z\d]+$)/iu
 const baseName = (file: string) => file.slice(file.lastIndexOf('/') + 1)
 
 /**
- * Whether the project's own build puts this file back: a tracked file has to be its source. A page's source has the same
+ * Whether the project's own build puts this file back: a tool writes it at that place, or a tracked file is its source. A page's source has the same
  * path beside the build folder; a coverage page is named after the file it covers; a picture is copied under its own
  * name, or under a bundled one from anywhere in the project. Everything else may be somebody's only copy, and is kept.
  */
@@ -58,6 +71,7 @@ const buildSources = (tracked: ReadonlySet<string>) => {
   for (const file of tracked) byName.set(baseName(file), [...(byName.get(baseName(file)) ?? []), file])
 
   return ({ parent, inside, file }: InBuild) => {
+    if (toolWritten.some(place => place.test(file))) return true
     if (ReadingFiles.isPage(file))
       return (
         ['', 'public/', 'src/', 'static/'].some(folder => tracked.has(relative(parent, `${folder}${inside}`))) ||
@@ -104,8 +118,8 @@ export type IgnoredFiles =
   | { readonly _tag: 'Doubt'; readonly reason: string }
 
 /**
- * Every file in a workspace folder, skipping the regenerable folders and stopping on a folder it cannot read or once it
- * holds `maxFiles` paths. Of a build folder it takes only what a person reads, and says so apart. A doubt is returned as one, never as "holds no file": this walk decides what deleting the
+ * Every file in a workspace folder, skipping installed packages and stopping on a folder it cannot read or once it
+ * holds `maxFiles` paths. Of any other regenerable folder it takes only what a person reads, and says so apart. A doubt is returned as one, never as "holds no file": this walk decides what deleting the
  * folder would lose.
  */
 const walk = Effect.fn('workspace walk')(function* (
@@ -124,7 +138,7 @@ const walk = Effect.fn('workspace walk')(function* (
         return
       }
       const entries = listed.success.filter(entry => !jjInternals.has(entry.name))
-      const files = entries.filter(entry => entry.type !== 'Directory' && (build === undefined || ReadingFiles.is(entry.name)))
+      const files = entries.filter(entry => entry.type !== 'Directory' && (build === undefined || isRead(entry.name)))
       if (paths.length + inBuild.length + files.length > input.maxFiles) {
         stopped ??= { _tag: 'TooMany', limit: input.maxFiles }
         return
@@ -139,7 +153,7 @@ const walk = Effect.fn('workspace walk')(function* (
           const inside = deps.path.join(directory, entry.name)
           if (build !== undefined) return installedFolders.has(entry.name) ? Effect.void : visit(inside, folder, build)
           if (!input.passesBy(prefix, entry.name)) return visit(inside, folder)
-          return builtFolders.has(entry.name) ? visit(inside, folder, { parent: prefix, folder }) : Effect.void
+          return installedFolders.has(entry.name) ? Effect.void : visit(inside, folder, { parent: prefix, folder })
         },
         { concurrency: 8, discard: true },
       )
@@ -192,7 +206,7 @@ interface Listing {
 /**
  * The files of a folder that none of its repositories accounts for. A repository inside another (a submodule, or the
  * members of a multi-repository workspace) lists its own files. Regenerable folders never count, except for a page, a
- * picture or a report in a build folder that no tracked file is the source of, and anything the walk or
+ * picture, a report or a note in one that no build puts back, and anything the walk or
  * a file list cannot settle is a doubt, never "no ignored file".
  */
 const unaccounted = Effect.fn('ignored files in')(function* (

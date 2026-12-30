@@ -307,11 +307,17 @@ describe('web: the reading place while a thread moves', () => {
             yield* Console.log(`B ${viewport.name}: thread imported`)
             const page = yield* openAt(viewport, `/?panel=p1&view=thread&thread=${encodeURIComponent(imported.id)}`)
             yield* seeVisible(page, '#messages [data-turn="agent"]:has-text("Answer 200:")', 20_000)
-            yield* seeVisible(page, '[data-part="turn-rail"] [data-turn-seq="1"]', 20_000)
+            const first = viewport.name === 'phone' ? '[data-message-row="message"]:has-text("Question 1:")' : '[data-part="turn-rail"] [data-turn-seq="1"]'
+            if (viewport.name === 'phone') {
+              yield* Effect.promise(() => page.locator('#composer-more').click())
+              yield* Effect.promise(() => page.locator('[data-more-entry="page:messages"]').click())
+              yield* Effect.promise(() => page.locator('[data-part="message-search"]').fill('Question 1:'))
+            }
+            yield* seeVisible(page, first, 20_000)
             yield* Console.log(`B ${viewport.name}: page open and text visible`)
 
             yield* startRecorder(page)
-            yield* Effect.promise(() => page.locator('[data-part="turn-rail"] [data-turn-seq="1"]').click())
+            yield* Effect.promise(() => page.locator(first).click())
             yield* Console.log(`B ${viewport.name}: clicked`)
             yield* Effect.promise(() =>
               page.waitForFunction(

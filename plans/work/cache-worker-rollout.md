@@ -1,5 +1,7 @@
 # Trusted remote workers on the shared result cache
 
+> **Status: plugin removed 28 December 2026, owner's choice, ask f5t7tjn4.** The `plugins/cache` plugin and its routes are gone. The Worker (`deploy/src/cache-worker.ts`), the `tooling/cache` CLI and the wire API stay; this plan's history is kept.
+
 Status: provisioned plan + verifier landed 2026-12-01 on `ga7-1-worker-cache-rollout`. 2026-12-04: the R2 Worker is
 deployed and two darwin machines are enrolled; cross-machine hits and the cold/warm numbers are in §8b (does not pay
 on a first landing). The receipt pair (§6) was still not recorded. Base:

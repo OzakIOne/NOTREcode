@@ -51,10 +51,12 @@ describe('web: the boxes of the agent menu, and the files WebMCP fetches', () =>
           yield* placedTop(first, '[data-agent-option="default"]')
           const detail = yield* boxOf(first, '[data-agent-detail]')
           const small = yield* open(phone)
+          yield* seeAttached(small, trigger)
+          yield* Effect.promise(() => small.locator('#composer-more').click())
           yield* everyClaim({
             'the tile is tinted, never a colourless outline': Effect.sync(() => assert.notStrictEqual(tint, 'rgba(0, 0, 0, 0)')),
             'the default profile’s one-line brief and policy fit one tight block': Effect.sync(() => assert.isAtMost(detail.height, 64)),
-            'a thumb can open it': isSquareTarget(small, trigger),
+            'a thumb can open it': isSquareTarget(small, '[data-more-entry="page:agent"]'),
           })
           yield* closing(small)
           yield* closing(first)

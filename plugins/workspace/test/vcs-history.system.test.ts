@@ -62,7 +62,7 @@ describe('vcs history', () => {
         yield* jj.text(['bookmark', 'create', 'feat-a', '-r', '@'], { cwd: root })
         yield* jj.text(['new', 'main', '-m', 'b'], { cwd: root })
         yield* fs.writeFileString(path.join(root, 'b.txt'), 'b\n')
-        yield* jj.text(['new', 'feat-a', '@', '-m', 'merge'], { cwd: root })
+        yield* jj.text(['new', 'feat-a', '@', '-m', 'merge', '--config', 'user.name="ada@example.test"'], { cwd: root })
         yield* jj.text(['new'], { cwd: root })
         const second = `${root}-second`
         yield* Effect.addFinalizer(() => fs.remove(second, { recursive: true, force: true }).pipe(Effect.ignore))
@@ -104,6 +104,8 @@ describe('vcs history', () => {
         assert.isFalse(a.empty)
         assert.isFalse(b.empty)
         assert.strictEqual(a.author, 'Notrecode Test')
+        // A name that is an email address never leaves the server.
+        assert.strictEqual(byDescription(log.revisions, 'merge').author, '')
         assert.isAbove(a.timestamp, 0)
         assert.notStrictEqual(a.changeId, a.commitId)
         assert.isTrue(a.changeId.startsWith(a.shortId))
@@ -717,8 +719,11 @@ describe('vcs history', () => {
 
         // Revert needs a clean tree: commit the rest, then revert that commit as a new one on HEAD.
         yield* git.text(['add', '-A'], { cwd: root })
-        yield* git.text(['-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'more'], { cwd: root })
+        yield* git.text(['-c', 'commit.gpgsign=false', 'commit', '--no-verify', '--author', 'ada@example.test <ada@example.test>', '-m', 'more'], { cwd: root })
         const more = byDescription((yield* kernel.invoke(vcsLog, { root })).revisions, 'more')
+        // A name that is an email address never leaves the server.
+        assert.strictEqual(more.author, '')
+        assert.notStrictEqual(byDescription(dirty.revisions, 'add a').author, '')
         yield* kernel.invoke(vcsRevert, { root, revision: more.commitId })
         const reverted = yield* kernel.invoke(vcsLog, { root, limit: 1 })
         assert.match(reverted.revisions[0]?.description ?? '', /^Revert "more"/)

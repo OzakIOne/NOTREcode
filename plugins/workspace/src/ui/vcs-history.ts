@@ -17,6 +17,7 @@ import { describeError } from '@notrecode/web-plugin/errors'
 import { SelectField } from '@notrecode/web-plugin/select-field'
 import { toasts } from '@notrecode/web-plugin/toast'
 import { headerChip } from '@notrecode/web-plugin/header-chip'
+import { Identity } from '@notrecode/web-plugin/identity'
 import { Clock, Effect, Layer, Match, Option, Schema, Stream } from 'effect'
 import { projectsList } from '@notrecode/threads/projects'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
@@ -71,22 +72,23 @@ import { pullRequestNumberOf } from './revision-pull-requests.ts'
  * Which repository (owner 2026-12-04): the one picked in the picker, which sticks until "Follow focused thread" clears
  * it; else the panel's own thread (`threadId`); else the page's focused thread (`FocusedThread`), followed as it
  * changes; else the project the server was started with (`runtime.info`'s `project`, set only by an explicit
- * `--project`), labelled "Server project"; with none, nothing, never a guess. The pick, the search and Show landed are the
- * panel's URL state (`p.vcs-history.<panel>.root`, `.q`, `.landed`), so a reload, a phone redraw and Back keep them and
- * two panels keep their own.
+ * `--project`), labelled "Server project"; with none, nothing, never a guess. The pick, the search, Show landed and
+ * the avatars are the panel's URL state (`p.vcs-history.<panel>.root`, `.q`, `.landed`, `.avatars`), so a reload, a phone
+ * redraw and Back keep them and two panels keep their own.
  */
 
 /** The panel's link parameters: the thread and the revision a link opens it on. */
 const urlParams = PluginUrl.declare({ threadId: Schema.String, revision: Schema.String })
 
 /**
- * This panel's shareable state: its picked repository (`''`: none), its search over the revisions and whether the landed
- * ones are shown (`'show'`: the trunk's ancestors listed; `''`: hidden, the default).
+ * This panel's shareable state: its picked repository (`''`: none), its search over the revisions, whether the landed
+ * ones are shown (`'show'`: the trunk's ancestors listed; `''`: hidden, the default) and whether the contributor avatars
+ * are hidden (`'hide'`; `''`: shown, the default).
  */
 export const vcsUrl = PanelUrl.make({
   plugin: 'vcs-history',
-  fields: { root: Schema.String, q: Schema.String, landed: Schema.String },
-  defaults: { root: '', q: '', landed: '' },
+  fields: { root: Schema.String, q: Schema.String, landed: Schema.String, avatars: Schema.String },
+  defaults: { root: '', q: '', landed: '', avatars: '' },
 })
 
 /** The picker's value that clears a pick: roots are absolute paths, so it names none. */
@@ -154,8 +156,8 @@ export const VcsHistoryMessage = UiSchema.TaggedEnum({
   ClickedRefresh: {},
   /** A pick in the repository picker: a root, or `follow` to follow the thread again. */
   PickedRoot: { root: Schema.String },
-  /** Back or Forward changed the address bar: this panel's pick there (`''` for none), its search and whether it shows the landed revisions. */
-  PickedByUrl: { root: Schema.String, q: Schema.String, landed: Schema.String },
+  /** Back or Forward changed the address bar: this panel's pick there (`''` for none), its search and whether it shows the landed revisions and the avatars. */
+  PickedByUrl: { root: Schema.String, q: Schema.String, landed: Schema.String, avatars: Schema.String },
   /** The page's focused thread now (`''` for none). */
   FollowedThread: { threadId: Schema.String },
   /**
@@ -194,8 +196,8 @@ export const VcsHistoryMessage = UiSchema.TaggedEnum({
   AppliedRevset: {},
   /**
    * What the panel opened with: the revision a revision chip's click asked for (`''` for none), its own thread
-   * (`IslandParams['threadId']`), its pick, its search and whether it shows the landed revisions in the address bar, and
-   * the page's focused thread, each `''` for none.
+   * (`IslandParams['threadId']`), its pick, its search and whether it shows the landed revisions and the avatars in the
+   * address bar, and the page's focused thread, each `''` for none.
    */
   Opened: {
     revision: Schema.String,
@@ -203,6 +205,7 @@ export const VcsHistoryMessage = UiSchema.TaggedEnum({
     pick: Schema.String,
     query: Schema.String,
     landed: Schema.String,
+    avatars: Schema.String,
     focused: Schema.String,
     /** The page's project scope as the panel opened (`ScopedProject`): absent while it is off. */
     scoped: Schema.optionalKey(Schema.String),
@@ -213,6 +216,8 @@ export const VcsHistoryMessage = UiSchema.TaggedEnum({
   },
   /** Hide or show the revisions that change nothing (owner round 8: hidden by default, the current one kept). */
   ToggledEmpty: {},
+  /** Show or hide who wrote each revision (shown by default); nothing is read again. */
+  ToggledAvatars: {},
   /**
    * Show or hide the revisions the trunk already holds (hidden by default, VisualJJ's work-in-progress view): the view
    * reads again with the other `hideLanded`, and the choice is this panel's URL state.
@@ -384,6 +389,7 @@ export class ReadOpening extends Command.Service<ReadOpening>()('vcs-history/Rea
             pick: project === '' ? url.root : project,
             query: url.q,
             landed: url.landed,
+            avatars: url.avatars,
             focused: focused.current(),
             ...(project === '' ? { ...scopedField(scope.current()), ...viewField(pageScope.layoutProjects()) } : { pinned: true }),
           }),
@@ -615,6 +621,10 @@ const glyphs = {
     width: '12px',
     height: '12px',
     maskImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6'/%3E%3C/svg%3E")`,
+  }),
+  /** Who wrote each revision: the kit's glyph set has only the crowd (`icons.ts`'s `users`), so its single person joins this bar's set. */
+  person: css.class(mask, {
+    maskImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E")`,
   }),
 }
 
@@ -901,6 +911,7 @@ const styles = {
     phone: { minHeight: '44px' },
     touch: { minHeight: '44px' },
   }),
+  avatar: css.class({ alignSelf: 'center' }),
   body: css.class({
     display: 'flex',
     alignItems: 'center',
@@ -1100,6 +1111,7 @@ const VcsHistoryModel = Schema.Struct({
   /** The revision the panel was opened on, until a log that holds it selects it; `''` once done or for none. */
   focus: Schema.String,
   hideEmpty: Schema.Boolean,
+  showAvatars: Schema.Boolean,
   /** The trunk's landed revisions are shown, not the default: VisualJJ's work-in-progress view hides everything the trunk holds. */
   showLanded: Schema.Boolean,
   /** How many revisions the view reads: grows a page at a time as the list's end comes into view. */
@@ -1571,6 +1583,7 @@ const rowView = VcsHistoryDef.fragment((h, model: VcsHistoryModel, revision: Vcs
         .children(
           // With the landed revisions left out, a lane into one would trail off into nothing: the lanes end at the last row.
           RevisionRow.graph(h, revision, { stubs: model.showLanded || model.revset.trim() !== '' }),
+          model.showAvatars && authorAvatar(h, revision.author),
           h.span.class(styles.body).children(
             // Local bookmarks (git: branches) and tags drag onto another row on either tool.
             RevisionRow.badges(h, revision, {
@@ -1592,6 +1605,19 @@ const rowView = VcsHistoryDef.fragment((h, model: VcsHistoryModel, revision: Vcs
       pendingCard(h, model, revision.changeId),
       selected ? detailView(h, model, revision) : [],
     )
+})
+
+/** Who wrote a revision: their initial in the tint of their name, the name on hover and to a screen reader. Nothing without a name. */
+const authorAvatar = VcsHistoryDef.fragment((h, author: string) => {
+  if (author === '') return []
+  const who = Identity.of(author)
+  return h.span
+    .attr('role', 'img')
+    .attr('aria-label', author)
+    .attr('data-vcs-author', '')
+    .attr('data-tip', author)
+    .class(who.className, styles.avatar)
+    .children(who.initial)
 })
 
 /** jj's bookmark is git's branch: the word every label and tooltip uses for a ref. */
@@ -2062,6 +2088,16 @@ const chipsRow = VcsHistoryDef.fragment((h, model: VcsHistoryModel) =>
           .attr('data-tip-side', 'bottom')
           .class(buttonClasses.ghostSm)
           .children(h.span.class(glyphs.filter).attr('aria-hidden', 'true'), 'Filter'),
+        // Who wrote each revision, a press away (owner, 2026-12-27): the same square as the search beside it, its label
+        // saying what the next press does.
+        Button(h, { props: { type: 'button' }, onPress: VcsHistoryMessage.ToggledAvatars() })
+          .attr('data-vcs-action', 'avatars')
+          .attr('aria-pressed', String(model.showAvatars))
+          .attr('aria-label', model.showAvatars ? 'Hide contributor avatars' : 'Show contributor avatars')
+          .attr('data-tip', model.showAvatars ? 'Hide contributor avatars' : 'Show contributor avatars')
+          .attr('data-tip-side', 'bottom')
+          .class(buttonClasses.iconSm)
+          .children(h.span.class(glyphs.person).attr('aria-hidden', 'true')),
         Button(h, { props: { type: 'button' }, onPress: VcsHistoryMessage.ToggledSearch() })
           .ref(searchButtonRef)
           .attr('data-vcs-action', 'search')
@@ -2280,6 +2316,7 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
       notice: '',
       focus: '',
       hideEmpty: true,
+      showAvatars: true,
       showLanded: false,
       limit: pageSize,
       patches: [],
@@ -2317,7 +2354,7 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
     LastFetchFailed: $ => $.evolve({}),
     PullRequestsLoaded: ($, { root, rows }) => (root === $.model.log?.root ? $.evolve({ pulls: [...rows] }) : $.evolve({})),
     PullRequestsFailed: $ => $.evolve({}),
-    Opened: ($, { revision, thread, pick, query, landed, focused, scoped, pinned, view }) =>
+    Opened: ($, { revision, thread, pick, query, landed, avatars, focused, scoped, pinned, view }) =>
       reading(
         $.evolve({
           opened: true,
@@ -2331,6 +2368,7 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
           query,
           searching: query !== '',
           showLanded: landed === 'show',
+          showAvatars: avatars !== 'hide',
         }),
       ),
     FollowedThread: ($, { threadId }) => {
@@ -2361,11 +2399,11 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
       // A history entry, so Back returns to the last pick.
       return reading($.evolve({ ...moved, root: picked }).run(vcsUrl.save({ root: picked ?? '' }, 'push')))
     },
-    PickedByUrl: ($, { root, q, landed }) => {
+    PickedByUrl: ($, { root, q, landed, avatars }) => {
       const picked = root === '' ? null : root
       const showLanded = landed === 'show'
       const landedChanged = showLanded !== $.model.showLanded
-      const searched = $.evolve({ query: q, searching: q !== '' || $.model.searching, showLanded })
+      const searched = $.evolve({ query: q, searching: q !== '' || $.model.searching, showLanded, showAvatars: avatars !== 'hide' })
       if (!$.model.opened) return searched
       if ($.model.pinned) return landedChanged ? reading(searched) : searched
       if (picked !== $.model.root) return reading(searched.evolve({ ...moved, root: picked }))
@@ -2563,6 +2601,10 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
         return $.evolve({ notice: '' })
       }
       return $.evolve({ problem: { message: 'The browser refused the clipboard here.', hint: id } })
+    },
+    ToggledAvatars: $ => {
+      const showAvatars = !$.model.showAvatars
+      return $.evolve({ showAvatars }).run(vcsUrl.save({ avatars: showAvatars ? '' : 'hide' }))
     },
     ToggledEmpty: $ => {
       return reading($.evolve({ hideEmpty: !$.model.hideEmpty }))

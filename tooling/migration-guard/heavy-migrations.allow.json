@@ -3,7 +3,6 @@
   "plugins/agent-loop/src/questions.ts#004-questions-batch",
   "plugins/agent-loop/src/queue.ts#002-durable-rows",
   "plugins/agent-mail/src/store.ts#005-agent-mail-thread-pair",
-  "plugins/cache/src/store.ts#002-cache-entries-sequence",
   "plugins/delegation/src/plugin.ts#003-delegations-parent-run",
   "plugins/delegation/src/plugin.ts#007-delegations-run-m43",
   "plugins/docklayout/src/plugin.ts#002-docklayout-from-layout",

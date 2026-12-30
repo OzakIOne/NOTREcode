@@ -2,15 +2,16 @@ import { Mount, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Menu, type MenuParts } from './menu.ts'
 import { Array, Effect, Schema } from 'effect'
-import { classes, popupHeight, truncate } from './design.ts'
+import { classes, menuSheet, popupHeight, truncate } from './design.ts'
 import { css } from '@notrecode/design/css'
 import { iconMasks, isMask } from './icons.ts'
 import { PaletteCommand, pageCommandId } from './palette-command.ts'
 
 /**
- * A tab's menu as drawn (DSH's, owner round 4): Pin tab and Edit title, a thread's Mention thread, Change status › and
- * Copy ›, then Close tab, Close other tabs, Close tabs to the right, and Layout ›, each with its icon. Every entry runs a
- * typed page command (`page.tab.*`, `page.thread.*`): the palette, WebMCP and a test run the same ones without a mouse.
+ * A tab's menu as drawn (DSH's, owner round 4): Pin tab and Edit title, a thread's Find in thread, Jump to a turn,
+ * Mention thread, Change status › and Copy ›, then Close tab, Close other tabs, Close tabs to the right, and Layout ›, each
+ * with its icon. Every entry runs a typed page command (`page.tab.*`, `page.thread.*`): the palette, WebMCP and a test run
+ * the same ones without a mouse.
  *
  * A main-area tab also offers Add to left sidebar and Add to right sidebar before Close: the same `page.tab.layout`
  * `toLeft` / `toRight` that Layout › and the panel's own Move to … menu run, so the panel lands in that rail's dock (as a
@@ -65,6 +66,10 @@ const TabFacts = Schema.Struct({
   ),
   /** The views of this thread (`PanelOffers.ofThread`), `icon` the mask class the registry resolved: the menus of views leave them to the thread's Views ›. */
   threadViews: Schema.Array(Schema.Struct({ kind: Schema.String, title: Schema.String, icon: Schema.UndefinedOr(Schema.String) })),
+  /** The keys of the entries that have some, as this keyboard prints them (`WebKeys.bindingLabel`). */
+  keys: Schema.optionalKey(Schema.Struct({ find: Schema.String, turns: Schema.String })),
+  /** The thread has no turn to jump to yet. */
+  noTurns: Schema.optionalKey(Schema.Boolean),
 })
 export type TabFacts = typeof TabFacts.Type
 
@@ -74,6 +79,8 @@ const TabMenuProps = Schema.Struct({
   submenu: Schema.String,
   /** Opened from the thread's ⋯ in its header, with the header chips that did not fit (the `chips` slot). */
   header: Schema.Boolean,
+  /** A phone shows one panel at a time: no sidebar, split or strip of tabs for an entry to act on. */
+  phone: Schema.Boolean,
   /** Where a right click opened it (client px): it opens at the pointer; `null` hangs it off `facts.anchor`. */
   point: Schema.NullOr(Schema.Struct({ x: Schema.Number, y: Schema.Number })),
 })
@@ -118,6 +125,8 @@ interface Entry {
   /** The mask class a registered view resolved its icon to, drawn instead of `icon`. */
   readonly mask?: string | undefined
   readonly disabled?: boolean
+  /** The keys that run the same command, drawn at the row's end. */
+  readonly keys?: string | undefined
   /** A submenu's own row has entries. */
   readonly entries?: ReadonlyArray<Entry>
 }
@@ -182,8 +191,13 @@ const rail = (facts: TabFacts): boolean => facts.place === 'left' || facts.place
  * What the menu offers for the tab, section by section (a separator between two). The thread's own ⋯ also offers Replay:
  * a phone's header has no room for its button beside the title (`thread-panel-part.ts`), so the ⋯ carries it.
  */
-export const sectionsOf = (facts: TabFacts, header: boolean): ReadonlyArray<ReadonlyArray<Entry>> =>
-  allSectionsOf(facts, header).filter(Array.isReadonlyArrayNonEmpty)
+export const sectionsOf = (facts: TabFacts, header: boolean, phone = false): ReadonlyArray<ReadonlyArray<Entry>> =>
+  allSectionsOf(facts, header)
+    .map(section => (phone ? section.filter(entry => !wideOnly.has(entry.value)) : section))
+    .filter(Array.isReadonlyArrayNonEmpty)
+
+/** Entries about sidebars, splits and a strip of tabs, which a phone does not have. */
+const wideOnly: ReadonlySet<string> = new Set(['sidebar:left', 'sidebar:right', 'close-others', 'close-right', 'layout'])
 
 const allSectionsOf = (facts: TabFacts, header: boolean): ReadonlyArray<ReadonlyArray<Entry>> => [
   [
@@ -210,6 +224,8 @@ const allSectionsOf = (facts: TabFacts, header: boolean): ReadonlyArray<Readonly
     ? []
     : [
         [
+          { value: 'find', label: 'Find in thread', icon: 'search', keys: facts.keys?.find },
+          { value: 'turns', label: 'Jump to a turn…', icon: 'list', keys: facts.keys?.turns, disabled: facts.noTurns === true },
           { value: 'mention', label: 'Mention thread', icon: 'at' },
           { value: 'status', label: 'Change status', icon: 'circleCheck', entries: statusEntries },
           { value: 'copy', label: 'Copy', icon: 'copy', entries: copyEntries },
@@ -274,6 +290,11 @@ const commandOf = (facts: TabFacts, value: string): PaletteCommand | undefined =
       return run('thread.generatetitle', thread)
     case 'bind':
       return run('tab.bind', { ...tab, follow: option === 'follow' })
+    // Both act on the thread in front: the shell shows this tab first (`RanTabMenu`).
+    case 'find':
+      return run('thread.find', {})
+    case 'turns':
+      return run('thread.messages', { open: true })
     case 'mention':
       return run('thread.mention', thread)
     case 'replay':
@@ -327,7 +348,8 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     gap: 'px',
-    minWidth: '220px',
+    // Room for `Jump to a turn…`, its keys and the scrollbar of a menu taller than the page.
+    minWidth: '240px',
     padding: 0.5,
     borderWidth: '1px',
     borderStyle: 'solid',
@@ -354,6 +376,7 @@ const styles = {
     phone: { minHeight: '44px' },
   }),
   label: css.class({ flex: 1, minWidth: 0 }),
+  keys: css.class({ flex: 'none', fontFamily: 'inherit', fontSize: 'xs', color: 'fg-muted' }),
   separator: css.class({ height: '1px', marginBlock: 0.5, backgroundColor: 'border' }),
   // The header's folded chips as they draw in the bar, wrapped, over a separator; none folded draws nothing.
   chips: css.class({
@@ -368,6 +391,8 @@ const styles = {
     borderBottomStyle: 'solid',
     borderBottomColor: 'border',
     '&:not(:has(:is(button, a, p, li, [role])))': { display: 'none' },
+    // A phone's sheet starts at its grab bar: a chip that draws nothing would leave a rule alone at the top.
+    phone: { paddingBlock: 0, marginBottom: 0, borderBottomWidth: 0 },
   }),
 }
 
@@ -405,6 +430,7 @@ export const TabMenuView = TabMenuDef.make({
     const body = (entry: Entry) => [
       h.span.class(entry.mask ?? iconMasks[entry.icon]).attr('aria-hidden', 'true'),
       h.span.class(classes(styles.label, truncate)).children(entry.label),
+      entry.keys === undefined ? null : h.kbd.class(styles.keys).children(entry.keys),
     ]
     const item = (menu: MenuParts, entry: Entry) =>
       menu
@@ -430,11 +456,11 @@ export const TabMenuView = TabMenuDef.make({
               .children(...body(row), h.span.class(iconMasks.chevron).attr('aria-hidden', 'true')),
             inner
               .positioner(h.div.class(styles.positioner))
-              .children(inner.popup(h.div.class(classes(styles.popup, popupHeight))).children(...entries.map(entry => item(inner, entry)))),
+              .children(inner.popup(h.div.class(classes(styles.popup, popupHeight, menuSheet))).children(...entries.map(entry => item(inner, entry)))),
           ),
       })
     const row = (menu: MenuParts, entry: Entry) => (entry.entries === undefined ? item(menu, entry) : submenu(menu, entry, entry.entries))
-    const sections = sectionsOf(props.facts, props.header)
+    const sections = sectionsOf(props.facts, props.header, props.phone)
     const anchor = props.facts.anchor
     const chipRow = h.div.class(styles.chips).attr('data-tab-menu-chips', '')
     return Menu(h, {
@@ -462,7 +488,7 @@ export const TabMenuView = TabMenuDef.make({
       view: (menu: MenuParts) =>
         menu.positioner(h.div.class(styles.positioner)).children(
           menu
-            .popup(h.div.class(classes(styles.popup, popupHeight)))
+            .popup(h.div.class(classes(styles.popup, popupHeight, menuSheet)))
             .attr('aria-label', 'Tab actions')
             .attr('data-tab-menu', props.facts.panel)
             // Where a right click opened it, readable as state: `x,y` at the pointer, absent when it hangs off its tab.

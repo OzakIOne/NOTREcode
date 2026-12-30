@@ -135,10 +135,10 @@ describe('connectLocal', () => {
     it.effect('a broken installation config rejects the first call with its hint', () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
-        yield* dirs.writeInstallation({ plugins: { builtin: { nope: { enabled: true } } } })
+        yield* dirs.writeInstallation({ plugins: { builtin: { goals: { config: { defaultMaxRounds: 'many' } } } } })
         const client = yield* scoped(() => connectLocal({ home: dirs.home, project: null, capabilities: [] }))
         const failure = yield* Effect.flip(attempt(() => client.threads.list({})))
-        assert.include(errorHint({ error: failure, channel: 'sdk' }), 'Use one of')
+        assert.include(errorHint({ error: failure, channel: 'sdk' }), 'notre plugins configure goals')
       }).pipe(Effect.scoped),
     )
   })

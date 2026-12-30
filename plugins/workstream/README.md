@@ -54,7 +54,8 @@ days without movement.
 ## Work put off: what every agent is told
 
 While the plugin is on, every agent's instructions say that work it will not finish in this turn is recorded before the
-turn ends: what is left, why it waits and what starts it again (`src/instructions.ts`, about 270 tokens per thread). The
+turn ends: what is left and what starts it again, and what it waits on as a link (`src/instructions.ts`, about 370 tokens per
+thread, 270 before; see below). The
 setting `workstream.instructions: false` turns the text off; an agent that cannot call the workstream operations never
 gets it.
 
@@ -75,6 +76,42 @@ Limits: five tasks only show a large difference. It was a small scratch project 
 put in by the author of the trial, who also judged it knowing which side was which, and the project's own notes named the
 plan file, which helps both sides. What the text costs in long, real turns is not measured
 (`^wq5t8n3c` in [plans/work/lead-tools-in-repo.md](../../plans/work/lead-tools-in-repo.md)).
+
+## What an item waits on
+
+An item waits on a person's decision or on another item. Both are links, not words, so the board can tell when the wait
+ends:
+
+- **A decision** is a question asked with `questions.ask { wait: false, questions: [{ …, links: [{ kind: 'check', value:
+  <item id> }] }] }`. The row lists it under `waitingQuestions` while it is open.
+- **Another item** is `waits:<id>[,<id>]` on the line. The row lists the ids under `waitingItems` until each one is built,
+  landed, closed or ticked.
+- **Freed.** Once nothing holds an item that waited, its row carries `freed: { questions: [{ id, question, answer }],
+  items }`. Nothing is written to the file: the next agent reads `freed` on the board, and the instructions tell it to
+  start that work or say why not.
+
+Before this, the reason was prose on the line ("waits for the person's choice"), and an answer given later left the line
+saying it still waited.
+
+A trial on 2026-12-29 compared `main` with this change. It ran 12 pairs of real Claude Code turns, Sonnet and Opus, 3 each per
+side, through `notre chat` on a fresh home and a scratch project. The project's plan held three fixes: two waited on a
+person's choice between a public PR and a private note, and the third was to start only after the first was done. The
+person answered between the two turns. The second turn ran on a new thread: "where is this, move what can move".
+
+| After the first turn and the answer         | `main` | This change |
+| ------------------------------------------- | ------ | ----------- |
+| The choice stored as a question             | 3 of 6 | 6 of 6      |
+| That question linked to both items          | 0 of 6 | 5 of 6      |
+| The third item marked `waits:`              | 0 of 6 | 6 of 6      |
+| Both items freed once answered, no turn     | 0 of 6 | 5 of 6      |
+| A line still saying it waits, once answered | 3 of 6 | 0 of 6      |
+| All three fixes done in the second turn     | 6 of 6 | 6 of 6      |
+
+On `main`, Sonnet never stored the question: the choice was only asked in its answer. Opus stored it unlinked and wrote
+"waits for the choice" on the lines, which stayed after the answer. With this change one Sonnet turn stored the question
+without links. The fixes did not depend on the choice, so the second turn did them on both sides: the trial measures
+whether the plan tells the truth between the answer and the next turn, not whether the work gets done. No second-turn
+answer named `freed`, so whether agents read it is not shown.
 
 ## Evidence
 

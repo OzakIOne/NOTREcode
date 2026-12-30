@@ -27,6 +27,9 @@ export const openLiveSession = openLive({
   // The phone's drawer is drawn closed by the shell's media query alone (`chrome.ts`).
   undrawn: '[data-sidebar="closed"] #sidebar',
   server: ({ home, args }) => {
+    // The server runs in this worker, so its host reads the worker's own variables: name the machine as every test's child
+    // process does (`Host.hostname`), or a page that shows it carries the real name and its picture is refused.
+    globalThis.process.env['NOTRECODE_TEST_MACHINE_NAME'] ??= 'my-machine'
     const flags = flagsOf(args)
     const accounts = flags.value('--models-accounts')
     return Effect.gen(function* () {

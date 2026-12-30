@@ -6,7 +6,7 @@ import { Output, render } from '../output.ts'
 import type { RemoteTarget } from '../remote-flags.ts'
 import { exposedManifest } from '../exposed/manifest.ts'
 import { readInput } from '../stdin.ts'
-import { closestIds } from './ops.ts'
+import { closestIds } from '@notrecode/runtime-contracts/closest-ids'
 
 const JsonValue = Schema.fromJsonString(Schema.Json)
 

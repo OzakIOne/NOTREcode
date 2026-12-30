@@ -39,6 +39,8 @@ describe('Health thread access', { timeout: 30_000 }, () => {
         assert.strictEqual(yield* said(dave, 'health.list'), 'OperationDenied')
         assert.strictEqual(yield* said(dave, 'health.startThread', { key: entry.key }), 'OperationDenied')
         assert.strictEqual(yield* said(dave, 'health.startThread', { check: 'health' }), 'OperationDenied')
+        assert.strictEqual(yield* said(dave, 'health.startThread', { all: true }), 'OperationDenied')
+        assert.strictEqual(yield* said(bob, 'health.startThread', { all: true }), 'OperationDenied')
         yield* read(bob, 'health.list')
         assert.strictEqual(yield* said(bob, 'health.startThread', { key: entry.key }), 'OperationDenied')
         const started = yield* kernel.invoke(healthStartThread, { key: entry.key }).pipe(withInvocation(alice))

@@ -4,8 +4,8 @@ const tickSteps = [5, 10, 20, 25, 50]
 const maxTicks = 6
 
 /**
- * The cache hit chart's scale: where it starts, its round labels, and the line that says it does not start at 0 %. Pure:
- * the chart passes the values it draws.
+ * The cache hit chart's scale: where it starts and its round labels. Pure: the chart passes the values it draws. The labels
+ * alone say where it starts (owner, 2026-12-29: "no need for the additional text").
  */
 export class CacheScale {
   /**
@@ -28,10 +28,5 @@ export class CacheScale {
       return Array.from({ length: Math.max(0, Math.floor((top - first) / step) + 1) }, (_, index) => first + index * step)
     }
     return ticksAt(tickSteps.find(step => ticksAt(step).length <= maxTicks) ?? 50)
-  }
-
-  /** The one line under the cache hit card that says the scale does not start at 0 %; `null` when it does. */
-  static line(floor: number): string | null {
-    return floor > 0 ? `The scale starts at ${floor}%, not at 0%.` : null
   }
 }

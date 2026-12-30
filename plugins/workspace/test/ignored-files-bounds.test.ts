@@ -107,4 +107,56 @@ describe('ignored files of a stale workspace', () => {
       assert.include(Ignored.loss(root, found)?.reason ?? '', '6 ignored files no commit carries (2 pictures, 1 page, 2 reports): app/coverage/council.pdf')
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
+
+  /** A scratch repository whose `.gitignore` lists the given folders, with the given files written under it. */
+  const scratchWith = (ignored: ReadonlyArray<string>, files: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-ignored-named-' })
+      const jj = yield* makeJj({ environment: { JJ_CONFIG: '/dev/null', JJ_USER: 'Notrecode Test', JJ_EMAIL: 'test@notrecode.local' } })
+      yield* jj.text(['git', 'init'], { cwd: root })
+      yield* fs.writeFileString(path.join(root, '.gitignore'), ignored.map(folder => `${folder}/\n`).join(''))
+      yield* Effect.forEach(
+        files,
+        file => fs.makeDirectory(path.join(root, path.dirname(file)), { recursive: true }).pipe(Effect.andThen(fs.writeFileString(path.join(root, file), 'x'))),
+        { discard: true },
+      )
+
+      return { root, jj, fs, path }
+    })
+
+  it.live('a picture in .cache, a page in target, a note in .turbo, a text and a log in build are named as ignored files', () =>
+    Effect.gen(function* () {
+      const { root, jj, fs, path } = yield* scratchWith(
+        ['.cache', 'target', '.turbo', 'build'],
+        ['.cache/shot.png', 'target/criterion/report/index.html', '.turbo/notes.md', 'build/notes.txt', 'build/run.log'],
+      )
+
+      const found = yield* Ignored.inFolder({ jj, fs, path }, root)
+      assert.deepStrictEqual(found, {
+        _tag: 'Checked',
+        ignored: ['.cache/shot.png', '.turbo/notes.md', 'build/notes.txt', 'build/run.log', 'target/criterion/report/index.html'],
+      })
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.live('the files a build or a tool writes into its folders are not named, and neither is a package under .cache', () =>
+    Effect.gen(function* () {
+      const { root, jj, fs, path } = yield* scratchWith(
+        ['.turbo', '.next', 'target', 'dist', 'build', '.cache'],
+        [
+          '.turbo/turbo-build.log',
+          '.next/server/app/index.html',
+          'target/doc/index.html',
+          'dist/main.LICENSE.txt',
+          'build/CMakeCache.txt',
+          '.cache/node_modules/pkg/shot.png',
+        ],
+      )
+
+      const found = yield* Ignored.inFolder({ jj, fs, path }, root)
+      assert.deepStrictEqual(found, { _tag: 'Checked', ignored: [] })
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
 })

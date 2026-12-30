@@ -1,7 +1,9 @@
 # 22 — Native ports of the DSH plugins
 
+> **Removed: the DSH plugin loader is gone (removed 28 December 2026, owner's choice, ask f5t7tjn4).** The ports listed here were built on the loader; the rows below are kept as history.
+
 User decision 2026-11-25 ([02 §Compatibility](02-kernel-plugins.md#compatibility-decided) item 2): keep
-[dsh-compat](../plugins/dsh-compat/README.md) as the on-ramp, and long term port the DSH plugins that matter as native
+dsh-compat as the on-ramp (removed 28 December 2026), and long term port the DSH plugins that matter as native
 notrecode plugins: typed operation contracts on every channel, Foldkit UI, no embedded Cordis, no isolation cost for
 first-party code. This plan ranks every package under `~/dev/dshfiles/plugins/@dshfiles` (read-only, 123 directories:
 121 packages and 2 empty folders) by **value for notrecode users × porting cost** and gives each one a verdict:
@@ -14,7 +16,7 @@ first-party code. This plan ranks every package under `~/dev/dshfiles/plugins/@d
 
 Porting reimplements the package against notrecode operations and contributions (AGENTS.md "Adopt, port or build"). A port keeps
 provenance (package, version, MIT) and must not clash with its compat import: imports are `dsh-<package>.*`, ports use
-their own ids ([plugins/dsh-compat/test/native-ports.test.ts](../plugins/dsh-compat/test/native-ports.test.ts)).
+their own ids (`dsh-compat (removed)`, removed).
 
 ## Usage signals (2026-11-25)
 
@@ -161,10 +163,10 @@ shared streams, resource packs).
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Ranking of all packages                                                                                                                                             | done (this file)                                                                                                                                                                               |
 | policies, references, agent-plan ported, built-ins off by default (agent-plan on by default since 2026-11-25, like the todo tool of Claude Code and Codex)          | done: each plugin's `src/builtin.ts`, tests in each plugin, CLI recordings                                                                                                                     |
-| Compat and ports coexist (ids, one kernel)                                                                                                                          | done: `plugins/dsh-compat/test/native-ports.test.ts`                                                                                                                                           |
+| Compat and ports coexist (ids, one kernel)                                                                                                                          | done: `dsh-compat (removed)`                                                                                                                                                                   |
 | Pinned-step screenshots (desktop + phone)                                                                                                                           | open: plans/17 DP1                                                                                                                                                                             |
 | `mcp-servers` quick panel: `/mcp-servers` hangs dshfiles' popover above the composer (`thread.composer.popover`), add/edit in place, `mcp.servers.disable`/`enable` | `DECIDED` 2026-12-06 by council (C with changes), done: plugins/mcp/README.md, `apps/web/artifacts/mcp-servers/`; follow-ups in plans/31                                                       |
-| Profile policy rules → native policies (`dsh.policies`, `dsh.import` `nativePort` preview)                                                                          | done 2026-11-25: `plugins/dsh-compat/src/policies.ts`, `plugins/dsh-compat/artifacts/dsh-policies.txt`; the user's web profile has no rules (plans/17 UP5)                                     |
+| Profile policy rules → native policies (`dsh.policies`, `dsh.import` `nativePort` preview)                                                                          | done 2026-11-25 (loader removed 28 December 2026, ask f5t7tjn4): `dsh-compat (removed)`, `dsh-compat (removed)`; the user's web profile has no rules (plans/17 UP5)                            |
 | #4 goal-stall-guard, #5 project-checks, #6 turn-summary, #9 test-runs, #15 mermaid, #16 html-render, #19 tool-meta, tool-ask-user                                   | done 2026-11-25: goals rules, `plugins/project-checks`, agent-loop `turns.*` and `questions.*`, artifacts card ([23 §9](23-dshfiles-review.md#9-built-top-10-items-4-6-7-9-2026-11-25-wave-3)) |
 
 Resume here: #7 `git-worktrees`, then #10 `diffs-review`. `tool-ask-user` moved from covered to ported (agent-loop `questions.*`): inbox and approvals carried no choices back to the call.

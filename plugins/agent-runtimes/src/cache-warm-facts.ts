@@ -50,6 +50,8 @@ export const CacheWarmFacts = Schema.Struct({
   /** The thread's lock, when it held the turn to reads (`--tools` through the lock's own list). */
   onlyReads: Schema.NullOr(CacheWarmHold),
   toolList: Schema.NullOr(CacheWarmToolList),
+  /** Whether the turn ran in code mode, so its gateway names the one listed tool: the ping rebuilds that list, or its prompt misses the cache. Absent: the normal list. */
+  codeMode: Schema.optionalKey(Schema.Boolean),
   presetSignature: Schema.NullOr(Schema.String),
   agentPreset: Schema.NullOr(Schema.String),
   model: Schema.NullOr(Schema.String),

@@ -225,7 +225,7 @@ How (T:1832): lazy plugin activation, precompiled manifests, lazy imports. The m
 3. Every harness behavior used by the CLI and UI goes through operations; one plugin replaces `threads.list` and another decorates `threads.create` without touching callers; `explain` shows the plan.
 4. Hot-reload a native plugin during an active run without breaking it.
 5. Kill and restart the harness without losing committed progress.
-6. Load one existing DSH plugin unmodified, or migrate it with the migration skill.
+6. Load one existing DSH plugin unmodified, or migrate it with the migration skill. Removed 28 December 2026, owner's choice, ask f5t7tjn4.
 7. Two users (or a user and a remote agent) in the same thread.
 8. Run a thread on an external agent CLI (Claude Code or Codex) through `agent.run`, with the same thread, workspace isolation and run control as the native loop.
 9. Spike: execute a tool on a second machine and recover from a disconnected worker at a safe checkpoint.

@@ -3,7 +3,17 @@ import { chromium, devices, type Page } from '@playwright/test'
 import { Clock, Context, Effect, FileSystem, Layer, Path, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
-import { openMenu, platform, seeAttached, seeVisible, servedBundle, setupLeft, startServe, type Viewport } from '@notrecode/web-plugin/testing'
+import {
+  openMenu,
+  platform,
+  seeAttached,
+  seeVisible,
+  servedBundle,
+  setupLeft,
+  startServe,
+  unfoldSettingsTo,
+  type Viewport,
+} from '@notrecode/web-plugin/testing'
 import { makeWebStore } from '../src/store.ts'
 
 /**
@@ -44,8 +54,10 @@ const openPhoneLock = (page: Page, viewport: Viewport) =>
   Effect.gen(function* () {
     yield* openMenu(page, viewport)
     yield* Effect.promise(() => page.getByRole('button', { name: 'Settings', exact: true }).click())
-    yield* seeVisible(page, '[role="tablist"][aria-label="Settings sections"]', 20_000)
-    yield* Effect.promise(() => page.getByRole('tab', { name: 'Phone lock' }).click())
+    yield* seeVisible(page, '[aria-label="Settings sections"]', 20_000)
+    const section = page.getByRole('tab', { name: 'Phone lock' })
+    yield* Effect.promise(() => unfoldSettingsTo(page, section))
+    yield* Effect.promise(() => section.click())
     yield* seeVisible(page, '#phone-lock-form', 20_000)
   })
 

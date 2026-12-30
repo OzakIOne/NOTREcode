@@ -24,7 +24,7 @@ import { toolsCorePlugin } from '@notrecode/tools-core'
 import { Clock, Deferred, type Duration, Effect, FileSystem, Logger, Option, Path, Queue, Schema, Stream } from 'effect'
 import { integrationsWatch, isSettled } from '../../integration-queue/src/contracts.ts'
 import { integrationQueuePlugin } from '../../integration-queue/src/index.ts'
-import { ChildProcess } from 'effect/process'
+import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { SqlClient } from 'effect/sql'
 import { workspacesCreate, workspacesGet } from '../src/contracts.ts'
 import { workspacePlugin } from '../src/index.ts'
@@ -1491,5 +1491,134 @@ describe.concurrent('leftovers kind jj-workspace sees ignored files', () => {
         assert.isTrue(yield* fs.exists(blocked))
       }).pipe(Effect.provide(services)),
     30_000,
+  )
+})
+
+/**
+ * The real jj, with one change of its own: at the second file listing of a run (the scan's is the first, the recheck
+ * before the forget is the second), it first does what `arm` asked: writes an ignored file into the folder, or starts a
+ * process working in it. `listings()` says how many listings ran since the last `arm`.
+ */
+const recheckedJj = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const jj = yield* executable('jj')
+  const sleep = yield* executable('sleep')
+  const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-recheck-' })
+  const command = path.join(directory, 'jj')
+  const armed = path.join(directory, 'armed')
+  const counter = path.join(directory, 'listings')
+  const pidFile = path.join(directory, 'pid')
+  const calls = path.join(directory, 'calls')
+  yield* fs.writeFileString(
+    command,
+    String.raw`#!/bin/sh
+here=$(pwd -P)
+printf '%s %s\n' "$here" "$*" >> "${calls}"
+case " $* " in
+  *" file list "*)
+    [ -s "${armed}" ] || exec "${jj}" "$@"
+    { read -r mode; read -r folder; } < "${armed}"
+    # Only the armed folder's own listings count: the second one is the recheck, after the scan's.
+    [ "$here" = "$(cd "$folder" 2>/dev/null && pwd -P)" ] || exec "${jj}" "$@"
+    count=$(cat "${counter}" 2>/dev/null || echo 0)
+    count=$((count + 1))
+    printf '%s' "$count" > "${counter}"
+    if [ "$count" = 2 ]; then
+      if [ "$mode" = file ]; then
+        mkdir -p "$folder/.tmp" && printf 'late\n' > "$folder/.tmp/late.md"
+      else
+        # Own process group (job control), so the spawner that ends this wrapper cannot take the sleep down with it.
+        set -m
+        (cd "$folder" && exec "${sleep}" 30) >/dev/null 2>&1 &
+        printf '%s' "$!" > "${pidFile}"
+      fi
+    fi
+    ;;
+esac
+exec "${jj}" "$@"
+`,
+  )
+  yield* fs.chmod(command, 0o755)
+
+  const arm = (mode: 'file' | 'process', folder: string) =>
+    fs.writeFileString(counter, '0').pipe(Effect.andThen(fs.writeFileString(armed, `${mode}\n${folder}\n`)))
+  const listings = fs.readFileString(counter).pipe(Effect.orElseSucceed(() => '0'))
+  const pid = fs.readFileString(pidFile).pipe(Effect.orElseSucceed(() => ''))
+  /** Every jj the wrapper ran, one line each, for a failure message. */
+  const log = fs.readFileString(calls).pipe(
+    Effect.map(text => text.trim().split('\n').join(' | ')),
+    Effect.orElseSucceed(() => '(no jj call)'),
+  )
+
+  return { command, arm, listings, pid, log }
+})
+
+describe('leftovers kind jj-workspace rechecks a workspace before it forgets it', () => {
+  it.live(
+    'a file jj ignores that appears between the scan and the recheck keeps the workspace, and the message names the file',
+    () =>
+      Effect.gen(function* () {
+        const { root, jj } = yield* initRepo
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        yield* fs.writeFileString(path.join(root, '.gitignore'), '.tmp/\n')
+        yield* jj.text(['describe', '-m', 'ignore notes'], { cwd: root })
+        yield* jj.text(['bookmark', 'set', 'main', '-r', '@'], { cwd: root })
+        yield* jj.text(['new'], { cwd: root })
+        const recheck = yield* recheckedJj
+        const kernel = yield* kernelWith({ jj: recheck.command })
+        // The scan reads the projects a thread workspace was recorded in: one makes this repository one of them.
+        yield* kernel.invoke(workspacesCreate, { thread: 't-known', project: root })
+        const folder = yield* addAgentWorkspace(jj, root, 'agent-late')
+        yield* recheck.arm('file', folder)
+
+        const removed = yield* kernel.invoke(leftoversRemove, { ids: [`jj-workspace:${root}|agent-late`], confirm: true, olderThanDays: 0 })
+        const context = `outcomes ${JSON.stringify(removed.outcomes)}; jj calls: ${yield* recheck.log}`
+        assert.isAtLeast(Number(yield* recheck.listings), 2, `the recheck listed the folder after the scan; ${context}`)
+        assert.isFalse(removed.outcomes[0]?.removed, context)
+        assert.include(removed.outcomes[0]?.message ?? '', 'late.md')
+        assert.isTrue(yield* fs.exists(folder))
+        assert.include(yield* jj.text(['workspace', 'list'], { cwd: root }), 'agent-late')
+      }).pipe(Effect.scoped, Effect.provide(services)),
+    30_000,
+  )
+
+  it.live('a process that works in the folder between the scan and the recheck keeps the workspace', () =>
+    Effect.gen(function* () {
+      const { root, jj } = yield* initRepo
+      const fs = yield* FileSystem.FileSystem
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+      const kill = yield* executable('kill')
+      const recheck = yield* recheckedJj
+      const kernel = yield* kernelWith({ jj: recheck.command })
+      yield* kernel.invoke(workspacesCreate, { thread: 't-known', project: root })
+      const folder = yield* addAgentWorkspace(jj, root, 'agent-busy')
+      yield* recheck.arm('process', folder)
+
+      yield* Effect.gen(function* () {
+        const removed = yield* kernel.invoke(leftoversRemove, { ids: [`jj-workspace:${root}|agent-busy`], confirm: true, olderThanDays: 0 })
+        const pid = yield* recheck.pid
+        const alive =
+          pid === ''
+            ? 'no pid'
+            : yield* spawner.exitCode(ChildProcess.make(kill, ['-0', pid], {})).pipe(
+                Effect.map(code => `kill -0 exit ${code}`),
+                Effect.orElseSucceed(() => 'kill -0 failed'),
+              )
+        const context = `outcomes ${JSON.stringify(removed.outcomes)}; pid ${pid} ${alive}; jj calls: ${yield* recheck.log}`
+        assert.isAtLeast(Number(yield* recheck.listings), 2, `the recheck listed the folder after the scan; ${context}`)
+        assert.isFalse(removed.outcomes[0]?.removed, context)
+        assert.include(removed.outcomes[0]?.message ?? '', 'in use')
+        assert.include(removed.outcomes[0]?.message ?? '', 'sleep')
+        assert.isTrue(yield* fs.exists(folder))
+        assert.include(yield* jj.text(['workspace', 'list'], { cwd: root }), 'agent-busy')
+      }).pipe(
+        // The process this test started ends with the test, whatever the assertions said.
+        Effect.ensuring(
+          recheck.pid.pipe(Effect.flatMap(pid => (pid === '' ? Effect.void : spawner.exitCode(ChildProcess.make(kill, [pid], {})).pipe(Effect.ignore)))),
+        ),
+      )
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

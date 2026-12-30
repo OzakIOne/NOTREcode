@@ -1365,7 +1365,7 @@ export const catalog: ReadonlyArray<CatalogFeature> = [
     patterns: [/\bcode ?mode\b/i],
     operations: ['codemode.'],
     curated: {
-      notrecode: yes('`codemode.run`/`codemode.api` through the opt-in codemode built-in; its host sandbox is a child process, so no Workers sandbox'),
+      notrecode: yes('`codemode.run`/`codemode.api` through the codemode built-in, on by default; its host sandbox is a child process, so no Workers sandbox'),
       opencode: yes('packages/codemode, core/src/codemode'),
       dsh: partial('workflow scripts orchestrate subagents'),
       pi: yes('packages/codemode: QuickJS, tools only'),
@@ -1633,7 +1633,7 @@ export const catalog: ReadonlyArray<CatalogFeature> = [
       notrecode: yes(
         'plugins/config: `profiles.list/get/diff/create/use/export/import/remove`; defaults→installation→profile→project→thread, `minimal`/`full` built-ins, `notre --profile` (plans/14 §1.25)',
       ),
-      dsh: yes('`cordis.yml` + `cordis.patch.yml` profile layers (plugins/dsh-compat/README.md)'),
+      dsh: yes('`cordis.yml` + `cordis.patch.yml` profile layers'),
       dshfiles: yes('checked-in profile directories (`profiles/web`, README.md)'),
     },
   },
@@ -1750,11 +1750,8 @@ export const catalog: ReadonlyArray<CatalogFeature> = [
     name: 'Run another harness’s plugins unmodified (host compatibility)',
     priority: 39,
     patterns: [/\bhost compatibility\b/i, /\bunmodified plugins?\b/i, /\bcordis plugins?\b/i],
-    operations: ['dsh.'],
     curated: {
-      notrecode: partial(
-        'plugins/dsh-compat: `dsh.inspect/import/sync/profile`; each plugin isolated in its own Cordis child; tools→operations, settings→config Schema, guards→`admit`; client halves reported, not mounted (VT14 partial)',
-      ),
+      notrecode: no("not there: the DSH import was removed on 28 December 2026 (owner's choice); no `dsh.*` operation exists"),
       dsh: yes('runs dshfiles’ ~150 Cordis plugins natively'),
       dshfiles: yes('~150 plugins written for DSH/Cordis'),
     },

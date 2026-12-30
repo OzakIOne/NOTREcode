@@ -70,6 +70,8 @@ describe('web: Publish a range of a thread as a public page', () => {
           yield* connected(sam)
           yield* openThread(sam, desktop, title, thread)
           const message = sam.locator(`[data-message-id="${first.id}"]`)
+          // Share listens for the message menu's page event once its header island has mounted.
+          yield* Effect.promise(() => sam.locator('[data-share="open"]').waitFor({ state: 'visible' }))
           yield* Effect.promise(() => message.hover())
           yield* Effect.promise(() => message.locator('[data-message-menu]').click())
           yield* Effect.promise(() => sam.locator('[data-message-menu-item]', { hasText: 'Share from here' }).click())
@@ -130,7 +132,8 @@ describe('web: Publish a range of a thread as a public page', () => {
           yield* Effect.promise(async () => samPhone.goto(await Effect.runPromise(loginLink('owner'))))
           yield* connected(samPhone)
           yield* openThread(samPhone, phone, title, thread)
-          yield* Effect.promise(() => samPhone.locator('[data-share="open"]').click())
+          yield* Effect.promise(() => samPhone.locator('#thread-menu').click())
+          yield* Effect.promise(() => samPhone.locator('[data-tab-menu-item="plugin:plugin-manager/share-thread"]').click())
           yield* Effect.promise(() => samPhone.locator('[data-share-tab="publish"]').click())
           const pageRow = samPhone.locator('[data-publish-page]')
           yield* waitStep({ page: samPhone, step: 'the page in the phone’s list', locator: pageRow, state: 'visible' })

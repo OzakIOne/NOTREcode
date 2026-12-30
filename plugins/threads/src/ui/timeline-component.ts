@@ -54,7 +54,7 @@ import { type MailText, MailTexts } from './mail-text.ts'
 import { laterPart, MessageWindow } from './message-window.ts'
 import { type MarkdownRefs, markdownNodes, refNodes } from '@notrecode/web-plugin/markdown'
 import { type Embed, InlineRefs } from '@notrecode/web-plugin/inline-refs'
-import { PageEdge, TimelineFacts, timelineChannels } from './timeline-facts.ts'
+import { type LinkedFile, PageEdge, TimelineFacts, timelineChannels } from './timeline-facts.ts'
 import { OwnCount, ThreadLine } from './thread-line.ts'
 import { uploadingWords } from './uploading.ts'
 import { TextKit, wallSeconds } from '@notrecode/runtime-contracts/text'
@@ -407,14 +407,20 @@ export const HistoryReserve = Mount.makeStream('TimelineHistoryReserve', { args:
               const row = MessageWindow.rowAt(column, pane.top + pane.height / 2)
               anchor = row === undefined ? undefined : { row, offset: column.getBoundingClientRect().bottom - row.getBoundingClientRect().top }
             }
-            const setSpace = (value: number) => {
+            /**
+             * Sets the block's height, unanchored by default: the browser would follow the change. A write `anchored` leaves
+             * the browser's own anchoring alone, for a pane that changed in the same frame.
+             */
+            const setSpace = (value: number, anchored = false) => {
               const next = Math.max(0, value)
               const height = `${String(next)}px`
               space = next
               if (node.style.height === height) return
-              unanchored(box, () => {
-                node.style.height = height
-              })
+              if (anchored) node.style.height = height
+              else
+                unanchored(box, () => {
+                  node.style.height = height
+                })
             }
             const report = (page: number, landed: boolean) => {
               Queue.offerUnsafe(queue, TimelineMessage.HistoryMeasured({ room: space, capacity: capacity(), page, landed }))
@@ -456,7 +462,7 @@ export const HistoryReserve = Mount.makeStream('TimelineHistoryReserve', { args:
               known = columnHeight()
               return true
             }
-            const fillAtRest = (cut: boolean) => {
+            const fillAtRest = (cut: boolean, anchored = false) => {
               const target = capacity()
               if (cut && space > 0) {
                 setSpace(0)
@@ -466,7 +472,7 @@ export const HistoryReserve = Mount.makeStream('TimelineHistoryReserve', { args:
                 if (box.scrollTop < minTop) box.scrollTop = minTop
                 settleAnchor()
               }
-              if (Math.abs(space - target) > 0.01) setSpace(target)
+              if (Math.abs(space - target) > 0.01) setSpace(target, anchored)
               known = columnHeight()
               settleAnchor()
               report(0, false)
@@ -541,7 +547,9 @@ export const HistoryReserve = Mount.makeStream('TimelineHistoryReserve', { args:
             const paned = new ResizeObserver(() => {
               if (scrollMotion.isMoving()) return
               if (inside()) trimInside()
-              else fillAtRest(false)
+              // Anchored: when the message box grows, WebKit keeps the text in place by its own anchoring, and an unanchored
+              // write with its layout in the same frame drops that move, so the text would climb a line at a time.
+              else fillAtRest(false, true)
             })
             paned.observe(box)
             // Asked once per page and open of the thread, not once per entry: an open drops what the one before asked for.
@@ -662,10 +670,14 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
             /** The pane's and the page's height the offset was read at. */
             let pane = box.clientHeight
             let page = pageHeight()
+            /** What stands below the column inside the scroller: a run card drawn under the messages sits here. */
+            const beneath = () => box.getBoundingClientRect().bottom - box.scrollTop - column.getBoundingClientRect().bottom
+            let below = beneath()
             const read = () => {
               offset = box.scrollTop
               pane = box.clientHeight
               page = pageHeight()
+              below = beneath()
             }
             /**
              * What the message box gave the pane since, as it shrinks once a long draft is sent: the offset counts from the
@@ -709,7 +721,8 @@ export const LaterReserve = Mount.makeStream('TimelineLaterReserve', { args: { s
              */
             const keep = (by: number) => {
               if (scrollMotion.isMoving()) return
-              const to = offset + by + grown()
+              // What came to stand under the column since is not in `by`, which counts from the column's end.
+              const to = offset + by + grown() - (beneath() - below)
               if (Math.abs(to - box.scrollTop) > 1) box.scrollTop = to
             }
             /**
@@ -1591,6 +1604,7 @@ const styles = {
     textDecorationStyle: 'dotted',
     textUnderlineOffset: '3px',
     cursor: 'zoom-in',
+    '&[data-file-ref]': { cursor: 'pointer' },
     '&[data-broken]': { color: 'fg-muted', cursor: 'help' },
     '& code': { color: 'inherit' },
     '& > [data-part="image-ref-icon"]': { alignSelf: 'center', width: '14px', height: '14px' },
@@ -2854,6 +2868,8 @@ export const Timeline = TimelineDef.make({
           if (refused !== undefined && TimelineRead.isNoFile({ path: image.uri, reason: refused })) return label
           index += 1
           const uri = resolved(image.uri)
+          const file = facts.files[uri]
+          if (file !== undefined) return [fileRef(uri, file, label)]
           // A read that already failed shows on the link itself; its card still says why.
           const broken = problemOf(uri, refused) !== undefined
           const trigger = domId(`${id('image-ref')}-${itemKey}-${index}`)
@@ -2884,6 +2900,24 @@ export const Timeline = TimelineDef.make({
         },
         embed: embed => [embedView(embed, resolved(embed.uri), named)],
       }
+    }
+
+    /**
+     * An `artifact:` link to a stored file that is not a picture (an HTML page, a PDF, a text): a press opens it in File
+     * preview, which draws a page in its sandboxed frame and offers the download; it is never drawn as a picture.
+     */
+    const fileRef = (uri: string, file: LinkedFile, label: View.Children<typeof TimelineMessage.Type>) => {
+      const open = TimelineMessage.RanCommand({ command: 'artifacts.preview', input: { threadId: facts.threadId, id: file.id, name: file.name } })
+      return h.span
+        .attr('role', 'button')
+        .attr('tabindex', '0')
+        .attr('data-file-ref', uri)
+        .attr('data-media-type', file.mediaType)
+        .attr('aria-label', `Open ${file.name}`)
+        .class(styles.imageRef)
+        .on('click', open)
+        .on('keydown', ({ key }) => (key === 'Enter' || key === ' ' ? open : undefined))
+        .children(h.span.class(iconMasks.file).attr('data-part', 'image-ref-icon').attr('aria-hidden', 'true'), ...label)
     }
 
     /**
@@ -2921,6 +2955,8 @@ export const Timeline = TimelineDef.make({
       const name = embed.alt === '' ? embed.name : embed.alt
       const size = named.sizes[uri]
       const box = size === undefined && embed.kind === 'video' ? reservedBox(videoRatio, false) : reservedBox(size, true)
+      const file = facts.files[uri]
+      if (file !== undefined) return fileRef(uri, file, [name])
       const problem = problemOf(uri, named.unshown[embed.uri])
       if (problem !== undefined)
         return h.span

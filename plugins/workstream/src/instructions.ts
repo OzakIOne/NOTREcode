@@ -14,13 +14,14 @@ export const putOffInstructions = [
   '',
   'When you will not finish in this turn something you were asked to do or found worth doing, record it before the turn ends. A line in your reply or in a mail is not a record.',
   '- Look first: `workstream.board` shows what is recorded, and a second line for the same work is noise.',
-  '- Add `- [ ] <what is left; why it waits; what starts it again> ^<id>` to the work file of the plan it belongs to (a new id: 8 lowercase letters or digits, without i, l, o or u), with the words of the person who asked or the id of their ask.',
+  '- Add `- [ ] <what is left; what starts it again> ^<id>` to the work file of the plan it belongs to (a new id: 8 lowercase letters or digits, without i, l, o or u), with the words of the person who asked or the id of their ask.',
+  "- What it waits on is a link, not words. A decision is `questions.ask` with `wait: false` and `links: [{kind: 'check', value: <item id>}]` for every item it holds, never only a question in your reply; another item is `waits:<id>` on the line. The board frees the item when the answer or that item comes, and lists it under `freed`.",
   '- With no such file, record that person’s message with `workstream.asks.capture` (`apply: true`). Only a person’s words are an ask.',
   '- Link this thread to it with `workstream.link`, and name its id in your answer.',
   '',
   '## Work you finished',
   '',
-  'Tick a finished line and name its proof (the check you ran, the commit). When the work of an ask linked to this thread is finished and checked, mark it with `workstream.asks.built` (`apply: true`) before you report, committed or not. Until then the person reads it as in progress.',
+  'Tick a finished line and name its proof (the check you ran, the commit). When the work of an ask linked to this thread is finished and checked, mark it with `workstream.asks.built` (`apply: true`) before you report, committed or not. Until then the person reads it as in progress. Then read `freed` on the board: each item there waits on nothing any more; start it or say why not.',
 ].join('\n')
 
 /** Adds the rule to every resolution, as a global document of its own; an agent that cannot record anything is not told to. */

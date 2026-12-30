@@ -2,6 +2,9 @@ import { askCardKit } from './ask-card.kit.ts'
 import { boardLaneKit } from './board-lane.kit.ts'
 import { buttonKit } from './button-classes.kit.ts'
 import { cardTabsKit } from './card-tabs.kit.ts'
+import { foldLineKit } from './fold-line.kit.ts'
+import { testRunKit } from './test-run.kit.ts'
+import { fileChangeRowKit } from './file-change-row.kit.ts'
 import { checkboxKit } from './checkbox.kit.ts'
 import { codeViewKit } from './code-view.kit.ts'
 import { choiceMarkKit } from './choice-mark.kit.ts'
@@ -58,6 +61,9 @@ export const kitEntries: ReadonlyArray<KitEntry> = [
   switchKit,
   sliderKit,
   cardTabsKit,
+  foldLineKit,
+  testRunKit,
+  fileChangeRowKit,
   checkboxKit,
   codeViewKit,
   choiceMarkKit,

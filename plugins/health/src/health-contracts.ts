@@ -1,4 +1,6 @@
 export {
+  pageStall,
+  pageStalls,
   HealthEntry,
   healthDismiss,
   HealthStartError,

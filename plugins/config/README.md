@@ -197,7 +197,7 @@ previous one serving if the edit is rejected). Recorded: [`apps/cli/artifacts/pr
 
 `full` turns on tracing, budgets, backlog, task-collab, prompt-stash, policies, references and agent-plan. Left out on
 purpose: plugins that open the installation to others or the network (relay, members, discovery, pools, drafts), run
-foreign code (external-hooks, dsh-compat), act on remote services by themselves (pr-steward, watchtower), read other
+foreign code (external-hooks), act on remote services by themselves (pr-steward, watchtower), read other
 tools' files (sessions), and the capability built-ins every `notre` command already turns on when it needs them (models,
 tools, agent-loop…): forcing those on would slow every one-shot command.
 

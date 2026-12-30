@@ -111,7 +111,7 @@ it.layer(platform, { excludeTestServices: true })(it => {
   )
 
   it.effect(
-    'a phone keeps its 44 px rail beside the messages, and the composer in the window',
+    'a phone gives the messages the full width and keeps the composer in the window',
     () =>
       Effect.gen(function* () {
         const { open, paths } = yield* openSession(JSON.stringify(turnsOf(18)), { artifacts })
@@ -121,8 +121,8 @@ it.layer(platform, { excludeTestServices: true })(it => {
           yield* Effect.promise(() => page.setViewportSize({ width: 390, height }))
           const at = yield* measure(page)
           assert.deepStrictEqual(faults(at, 314), [], `390x${String(height)}`)
-          assert.strictEqual(at.rail?.width, 44)
-          assert.isAbove(at.marks, 0)
+          assert.isNull(at.rail)
+          assert.strictEqual(at.marks, 0)
         }
         yield* paths.shoot(page, 'thread-room/390.png')
       }).pipe(Effect.scoped),

@@ -417,7 +417,6 @@ export const withCliRuntime = Effect.fn('with cli runtime')(function* <A, E>(
   const baseOptions = {
     project,
     recoverRuns: recoversRuns,
-    readOnly: options.readOnly === true,
     scripted,
     ...pinned,
     ...(capabilityList === undefined ? {} : { capabilities: capabilityList }),

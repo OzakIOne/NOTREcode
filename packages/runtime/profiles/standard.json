@@ -111,13 +111,13 @@
         "agent-browser": {
           "source": "notrecode:standard"
         },
+        "device-cockpit": {
+          "source": "notrecode:standard"
+        },
         "browser-use": {
           "source": "notrecode:standard"
         },
         "integration-queue": {
-          "source": "notrecode:standard"
-        },
-        "cache": {
           "source": "notrecode:standard"
         },
         "agent-mail": {
@@ -141,6 +141,9 @@
           "source": "notrecode:standard"
         },
         "workstream-github": {
+          "source": "notrecode:standard"
+        },
+        "pull-requests-github": {
           "source": "notrecode:standard"
         },
         "approved-command": {
@@ -208,6 +211,9 @@
         "share-links": {
           "source": "notrecode:standard"
         },
+        "shared-work": {
+          "source": "notrecode:standard"
+        },
         "portals": {
           "source": "notrecode:standard"
         },
@@ -247,11 +253,19 @@
         "pr-steward": {
           "source": "notrecode:standard"
         },
+        "pr-cockpit": {
+          "source": "notrecode:standard",
+          "enabled": false
+        },
         "pools": {
           "source": "notrecode:standard"
         },
         "federation-discovery": {
           "source": "notrecode:standard"
+        },
+        "draft-names": {
+          "source": "notrecode:standard",
+          "enabled": false
         },
         "drafts": {
           "source": "notrecode:standard"
@@ -325,9 +339,6 @@
           "source": "notrecode:standard"
         },
         "external-hooks": {
-          "source": "notrecode:standard"
-        },
-        "dsh-compat": {
           "source": "notrecode:standard"
         },
         "policies": {
@@ -466,8 +477,7 @@
           "enabled": false
         },
         "codemode": {
-          "source": "notrecode:standard",
-          "enabled": false
+          "source": "notrecode:standard"
         },
         "watchtower": {
           "source": "notrecode:standard",

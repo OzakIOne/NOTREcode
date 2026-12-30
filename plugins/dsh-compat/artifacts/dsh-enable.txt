@@ -1,4 +1,0 @@
-$ notre plugins enable dsh-compat
-enabled dsh-compat
-  <tmp>/home/config.json: plugins.builtin.dsh-compat.enabled = true
-  generation 3: +dsh-compat

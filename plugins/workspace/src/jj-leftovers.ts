@@ -9,6 +9,7 @@ import type { ChildProcessSpawner } from 'effect/process'
 import type { Workspace } from './contracts.ts'
 import { workspacesList, workspaceRepos } from './contracts.ts'
 import { removeFolder } from './folder-removal.ts'
+import { FolderProcesses } from './folder-processes.ts'
 import { type FolderDeps, Ignored, type IgnoredFiles } from './ignored-files.ts'
 import { commandText, type Jj } from './jj.ts'
 import type { PoolStore } from './pool-store.ts'
@@ -264,6 +265,24 @@ const scanStale = Effect.fn('stale scan')(function* (deps: ScanDeps, criteria: C
   )
 })
 
+/**
+ * Why a workspace the scan called removable stays after all, or null. A scan of many folders takes minutes, so each one is
+ * read again right before it goes: a commit, a file or a process that came since keeps it.
+ */
+const keptSince = Effect.fn('workspace recheck')(function* (
+  deps: ScanDeps & { readonly spawner: ChildProcessSpawner.ChildProcessSpawner['Service'] },
+  entry: StaleWorkspace,
+) {
+  const now = yield* inspect(deps, entry.project, { name: entry.name, root: entry.root, at: undefined })
+  if (now._tag === 'Doubt') return now.reason
+  if (now.held.length > 0)
+    return `It now holds ${TextKit.plural({ count: now.held.length, one: 'change' })} nothing else keeps: ${now.held.join('; ')}. Run leftovers.list again.`
+  if (now.ignored.length > 0) return Ignored.blocker(now.ignored).blocker
+  const holders = now.present ? yield* FolderProcesses.workingIn(deps, entry.root) : []
+
+  return holders.length === 0 ? null : `Its folder is in use: ${holders.join('; ')}. End that first, then run leftovers.list again.`
+})
+
 /** Deletes a workspace folder only when it really is one: a path recorded by hand is forgotten, never deleted. */
 const deleteFolder = Effect.fn('folder delete')(function* (
   deps: { readonly fs: FileSystem.FileSystem; readonly path: Path.Path; readonly spawner: ChildProcessSpawner.ChildProcessSpawner['Service'] },
@@ -302,13 +321,14 @@ export const jjWorkspaceLeftovers = (deps: ScanDeps & { readonly spawner: ChildP
           if (entry === undefined) return Effect.succeed({ id, removed: false, message: 'Not a current leftover: run leftovers.list again.' })
           if (!entry.leftover.removable)
             return Effect.succeed({ id, removed: false, message: entry.leftover.blocker ?? 'Not a current leftover: run leftovers.list again.' })
-          return deps.jj.text(['workspace', 'forget', entry.name], { cwd: entry.project }).pipe(
-            Effect.andThen(deleteFolder(deps, entry.root)),
-            Effect.map((deleted): Outcome => ({
-              id,
-              removed: true,
-              message: deleted ? 'Workspace forgotten and its folder deleted.' : 'Workspace forgotten.',
-            })),
+          return Effect.gen(function* () {
+            const kept = yield* keptSince(deps, entry)
+            if (kept !== null) return { id, removed: false, message: kept }
+            yield* deps.jj.text(['workspace', 'forget', entry.name], { cwd: entry.project })
+            const deleted = yield* deleteFolder(deps, entry.root)
+
+            return { id, removed: true, message: deleted ? 'Workspace forgotten and its folder deleted.' : 'Workspace forgotten.' }
+          }).pipe(
             Effect.catch((error): Effect.Effect<Outcome> =>
               Effect.succeed({ id, removed: false, message: `Forgetting the workspace failed: ${leftoverFailure(error).message}` }),
             ),

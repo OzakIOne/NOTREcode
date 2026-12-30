@@ -1,5 +1,6 @@
 import type { WireError } from '@notrecode/kernel/errors'
 import { type AnyOperation } from '@notrecode/kernel/operation'
+import { closestIds } from '@notrecode/runtime-contracts/closest-ids'
 import { kebab } from '@notrecode/runtime-contracts/kebab'
 import { Config, Effect, Option, Schema, Stream } from 'effect'
 import { type Caller, withCaller } from '../caller.ts'
@@ -63,38 +64,6 @@ const list = Effect.fn('cli list')(function* (options: OpsListOptions) {
     Effect.forEach(listed, operation => out.line(`${operation.id}\t${operation.kind}\t${operation.description}`), { discard: true }),
   )
 })
-
-/** Edit distance, the typo's own measure: `threads.lst` is one edit from `threads.list`. */
-const editDistance = (left: string, right: string): number => {
-  let previous = Array.from({ length: right.length + 1 }, (_, index) => index)
-  for (let row = 1; row <= left.length; row++) {
-    const current = [row]
-    for (let column = 1; column <= right.length; column++) {
-      const cost = left[row - 1] === right[column - 1] ? 0 : 1
-      current.push(Math.min((previous[column] ?? 0) + 1, (current[column - 1] ?? 0) + 1, (previous[column - 1] ?? 0) + cost))
-    }
-    previous = current
-  }
-  return previous[right.length] ?? left.length
-}
-
-/**
- * Closest ids first, so an unknown id says what was probably meant: at most three edits, then the typo's own group.
- * One helper for `ops run`, `ops describe` and `notre tool` (BB's nearest-command hint).
- */
-export const closestIds = (wanted: string, ids: ReadonlyArray<string>, limit = 3): ReadonlyArray<string> => {
-  const near = ids
-    .map(id => ({ id, distance: editDistance(wanted, id) }))
-    .filter(candidate => candidate.distance <= 3)
-    .sort((left, right) => left.distance - right.distance || left.id.localeCompare(right.id))
-    .slice(0, limit)
-    .map(candidate => candidate.id)
-  if (near.length > 0) return near
-  const [group] = wanted.split('.')
-  const sameGroup = ids.filter(id => id.startsWith(`${group}.`))
-  const containing = ids.filter(id => id.includes(wanted) || wanted.includes(id))
-  return [...new Set([...sameGroup, ...containing])].slice(0, limit)
-}
 
 /**
  * The plugin this installation has off that serves an operation id, read from the build's declarations the same way the

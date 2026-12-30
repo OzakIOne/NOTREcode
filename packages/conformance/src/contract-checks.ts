@@ -1,7 +1,7 @@
 import type { AnyOperation } from '@notrecode/kernel/operation'
 import type { Exposure } from '@notrecode/runtime-contracts/exposure'
 import { optInsOf } from '@notrecode/runtime-contracts/schema-fields'
-import { Option, Schema } from 'effect'
+import { Option, Predicate, Schema, SchemaAST } from 'effect'
 import { type CheckResult, type Finding, Results } from './report.ts'
 
 const JsonObject = Schema.Record(Schema.String, Schema.Unknown)
@@ -140,13 +140,33 @@ const checkWritesSayWhen = (operations: ReadonlyArray<AnyOperation>, exposures: 
 
 const destructiveVerb = /^(?:remove|delete|purge|drop|reset|wipe|destroy|clear|prune|uninstall|discard|forget)/iu
 
+/** A Boolean the caller sets or leaves out: no default when it is decoded or built, and none announced in its JSON Schema. */
+const isBareBoolean = ({ type }: SchemaAST.PropertySignature) =>
+  SchemaAST.isBoolean(type) &&
+  type.encoding === undefined &&
+  type.context?.constructorDefault === undefined &&
+  type.annotations?.['default'] === undefined &&
+  type.context?.annotations?.['default'] === undefined
+
+/**
+ * Whether the operation asks a person exactly when one of its own fields is true, and leaving that field out never means
+ * yes: `device.close` powers a device off only with `shutdown: true`, and takes it off the panel without. Every field it
+ * names has to hold, since each of them alone sets off the question.
+ */
+const asksOnlyOptedIn = ({ asksAs, input: { ast } }: AnyOperation) => {
+  if (asksAs === undefined || Predicate.isString(asksAs) || !('onlyWith' in asksAs) || !SchemaAST.isObjects(ast)) return false
+  const { propertySignatures } = ast
+  return asksAs.onlyWith.length > 0 && asksAs.onlyWith.every(name => propertySignatures.some(field => field.name === name && isBareBoolean(field)))
+}
+
 /**
  * A destructive operation takes an explicit opt-in field with no default (`confirm: true`), so neither an agent nor a
  * script destroys anything by leaving a field out. An exposure marked `destructive` without it is an error; a
  * destructive-sounding verb without it is a warning for the reviewer. Since M72 (D170) `--yes` sets only a field named
  * `confirm`/`yes` or declared `ConfirmOptIn`: an undeclared `true`-only field still counts as the opt-in (a plugin written
  * before it keeps passing), with a warning that `--yes` no longer sets it; a declared plain opt-in (`unredacted`) is no
- * confirmation and does not count.
+ * confirmation and does not count. An operation that destroys something only with a named field true may name that field
+ * in `asksAs.onlyWith` instead (`asksOnlyOptedIn`).
  */
 const checkDestructiveConfirm = (operations: ReadonlyArray<AnyOperation>, exposures: ReadonlyArray<Exposure>): CheckResult => {
   const tools = toolExposures(exposures)
@@ -165,13 +185,13 @@ const checkDestructiveConfirm = (operations: ReadonlyArray<AnyOperation>, exposu
     const marked = tools.get(operation.id)?.destructive === true
     const verb = operation.id.split('.').at(-1) ?? ''
     if (!marked && !destructiveVerb.test(verb)) return undeclared
-    if (optIns.some(each => each.role !== 'opt-in')) return undeclared
+    if (optIns.some(each => each.role !== 'opt-in') || asksOnlyOptedIn(operation)) return undeclared
     return marked
       ? [
           error(
             operation.id,
             'it is marked destructive but takes no opt-in',
-            'Add `confirm: Schema.Literal(true)` (required, no default) to its input, or declare its opt-in `ConfirmOptIn`; `notre` sets it with --yes.',
+            'Add `confirm: Schema.Literal(true)` (required, no default) to its input, or declare its opt-in `ConfirmOptIn`; `notre` sets it with --yes. If only one Boolean field makes it destructive, name that field in `asksAs.onlyWith` and give it no default.',
           ),
         ]
       : [

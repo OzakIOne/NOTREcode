@@ -2,17 +2,6 @@
 
 Threads, messages, search, fork and export/import as a plugin over SQLite. Replaces the retired `poc/multiplayer` (provenance, snapshot + delta watch, presence actor, agent redaction), `poc/deploy-cloudflare` (threads on `SqlClient`) and `poc/startup` (threads operations) spikes for its part; [`packages/transport`](../../packages/transport/README.md) carries the socket, [`deploy/`](../../deploy/README.md) the deployment profiles and [`apps/cli`](../../apps/cli/README.md) the CLI operations.
 
-## Names in drafts
-
-The web composer can ask which file or recent thread you mean. Yes turns the words into an editable
-`@file:` or `@thread:` reference. No shows the next match if there is one. Escape dismisses the suggestion.
-Enter sends immediately, leaving unconfirmed words alone.
-
-**Names in drafts** (`web.draftNames`) asks automatically by default. Choose **Only when I press** to use
-**Check names**, or **Off** to skip indexing. On first use the composer reads up to 20,000 paths from
-`fs.mentions` once for that editor and uses the shell's recent titles. Typing searches those names locally.
-No draft goes to a model for matching.
-
 ## What it provides
 
 | Entry                          | Exports                                                                                                                                                            |
@@ -180,6 +169,9 @@ Threads are listed by how many of their messages match when the query is one wor
 3. **Measures** (`src/ui/header-measures.ts`): on a phone the header keeps the pinned chips that fit its one line and
    moves the rest into the `⋯` (GitHub's and Linear's priority+ bars); the context column's measured place feeds the
    `context` slot param.
+4. **Find and jump from the menu.** The `⋯` and the tab's right click offer Find in thread (`page.thread.find`) and Jump
+   to a turn (`page.thread.messages`), each with its keys. Both act on the thread in front, so the shell shows that tab
+   first (`RanTabMenu` in `apps/web/src/web/shell/shell-update.ts`). Jump to a turn is greyed while the thread has none.
 
 ## Tests
 

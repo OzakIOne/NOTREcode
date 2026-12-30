@@ -112,6 +112,18 @@ describe('a GitHub pull request read with the token', () => {
     }),
   )
 
+  it.effect('without a token, a GitHub remote also names the GitHub pull requests plugin; a GitLab remote names only its token', () =>
+    Effect.gen(function* () {
+      const github = yield* tokenForge('git@github.com:acme/widget.git', undefined).pipe(Effect.flip)
+      assert.strictEqual(github._tag, 'PullRequestProviderMissing')
+      assert.include(github.hint, 'secret:GITHUB')
+      assert.include(github.hint, '`notre plugins enable pull-requests-github`')
+      const gitlab = yield* tokenForge('git@gitlab.com:acme/widget.git', undefined).pipe(Effect.flip)
+      assert.include(gitlab.hint, 'workspace.pullRequests.gitlab.secret')
+      assert.notInclude(gitlab.hint, 'pull-requests-github')
+    }),
+  )
+
   it.effect('a remote on another host is refused before any token is read', () =>
     Effect.gen(function* () {
       const { client, requests } = fakeHttp(() => ({ status: 200, body: githubPull }))

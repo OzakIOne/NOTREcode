@@ -209,7 +209,7 @@ export const updateChip = {
 
 /**
  * Share on a solo home (multiplayer M34): stands where the invitations plugin draws Share while sharing is off, and turns
- * it on at the person's press. Pinned like that Share, so a phone keeps it; once the home shares the header leaves it out
+ * it on at the person's press. Pinned like that Share, so a phone keeps it mounted for its row in the ⋯; once the home shares the header leaves it out
  * before it loads (`unlessServed`, M36), so a shared home's thread page pays no `sharing.status` read for it.
  */
 export const shareEntry = {
@@ -237,11 +237,24 @@ export const shareThreadCommand = {
   title: 'Share this thread',
   description:
     'Open Share for the focused thread. On an installation only the user uses it first lists what sharing turns on; nothing changes until the user presses Turn on sharing. Run only when the user asked.',
-  input: PageCommands.input(Schema.Struct({})),
+  input: PageCommands.input(Schema.Struct({ threadId: Schema.optionalKey(Schema.NonEmptyString) })),
   authority: 'human',
   needsThread: true,
-  run: { _tag: 'PageEvent', event: 'notre:share-thread', input: { threadId: '{threadId}' } },
+  run: { _tag: 'PageEvent', event: 'notre:share-thread', input: { threadId: '{threadId}', chosen: '{input.threadId}' } },
   palette: [{ label: 'Share this thread', icon: 'users', keywords: 'share invite people collaborate sharing solo', input: {}, tone: 'thread' }],
+} satisfies UiContribution
+
+/** Share in a phone thread's ⋯. The wide header keeps its Share button. */
+export const shareThreadMenuItem = {
+  _tag: 'MenuItem',
+  plugin: 'plugin-manager',
+  id: 'share-thread',
+  menu: 'tab',
+  title: 'Share…',
+  icon: 'users',
+  group: 'open',
+  command: 'page.pluginmanager.share',
+  input: { threadId: '{phoneThreadId}' },
 } satisfies UiContribution
 
 /**

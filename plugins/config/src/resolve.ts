@@ -248,6 +248,9 @@ export const validateDocument = Effect.fn('config validate')(function* (options:
   if (!isObject(builtin)) return
   const known = new Set(registry.builtins.map(entry => entry.id))
   for (const [id, entry] of Object.entries(builtin)) {
+    // An entry the file already held as it is (a plugin this build no longer has) is not a new write: saving another
+    // setting keeps it, and `config unset plugins.builtin.<id>` removes it.
+    if (!known.has(id) && options.before !== undefined && sameJson(getAt(options.before, ['plugins', 'builtin', id]), entry)) continue
     if (!known.has(id))
       return yield* invalid({
         key: `plugins.builtin.${id}`,

@@ -45,6 +45,7 @@ const drawnRow = (page: Page) =>
         .map(button => {
           const { left, right, top, bottom, width, height } = button.getBoundingClientRect()
           const word = [...button.querySelectorAll('[data-word]')].find(each => each.getClientRects().length > 0)
+          const round = Number.parseFloat(getComputedStyle(button).borderTopLeftRadius) >= height / 2
           const line = word?.parentElement
           const count = button.querySelector('[data-part="needs-count"]')
           const at = count?.getBoundingClientRect()
@@ -68,7 +69,13 @@ const drawnRow = (page: Page) =>
                 overlaps(button.querySelector('[aria-hidden]')?.getBoundingClientRect())),
             name: button.getAttribute('aria-label') ?? '',
             word: word?.textContent ?? '',
-            cut: line === null || line === undefined || line.scrollWidth > line.clientWidth + 1,
+            round,
+            cut: !round && (line === null || line === undefined || line.scrollWidth > line.clientWidth + 1),
+            target: [-21, 21].every(
+              by =>
+                button.contains(document.elementFromPoint((left + right) / 2 + by, (top + bottom) / 2)) &&
+                button.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2 + by)),
+            ),
             solid: !seeThrough(button),
             edge:
               button.matches(':focus-visible') || getComputedStyle(button).outlineStyle === 'none'
@@ -88,7 +95,7 @@ const drawnRow = (page: Page) =>
       const wrong = buttons.flatMap((button, index) => {
         const next = buttons[index + 1]
         return [
-          button.word === '' && `${button.name} has no word`,
+          button.word === '' && !button.round && `${button.name} has no word`,
           button.cut && `${button.name} is cut`,
           button.countAstray && `${button.name} has its number over something or outside`,
           !button.hit && `${button.name} is under something`,
@@ -189,13 +196,25 @@ describe("web: the composer's edge", () => {
           yield* seeVisible(page, `${edge} [data-band="goals.goal"][aria-label="Needs you: Goal at its round limit"]`)
 
           // Newest becomes a count as messages arrive: the button beside it stays where it is.
-          const ownLeft = Effect.promise(() => page.locator(own).evaluate(button => button.getBoundingClientRect().left))
+          const phone = viewport.touch === true
+          assert.strictEqual(yield* Effect.promise(() => page.locator(own).isVisible()), !phone)
+          const beside = phone ? `${edge} [data-band="goals.goal"]` : own
+          const ownLeft = Effect.promise(() => page.locator(beside).evaluate(button => button.getBoundingClientRect().left))
           const before = yield* ownLeft
           yield* call('messages.send', { thread, parts: [{ _tag: 'Text', text: 'Run the check again' }] })
           yield* call('agent.run', { threadId: thread, wait: true })
           const back = page.locator(`${edge} button[aria-label$="back to the newest message"]`)
           yield* Effect.promise(() => back.and(page.locator('[aria-label*="2 new since"]')).waitFor({ timeout: 20_000 }))
-          assert.match((yield* Effect.promise(() => back.getAttribute('aria-label'))) ?? '', /^Newest, [1-9]\d* messages? below, 2 new since/u)
+          const spoken = (yield* Effect.promise(() => back.getAttribute('aria-label'))) ?? ''
+          assert.match(spoken, /^Newest, [1-9]\d* messages? below, 2 new since/u)
+          if (phone) {
+            // Read in one go: a message still drawn between two reads moved the count from one to the other (3 against 4).
+            const [said, count] = yield* Effect.promise(() =>
+              back.evaluate(button => [button.getAttribute('aria-label') ?? '', button instanceof HTMLElement ? button.innerText.trim() : ''] as const),
+            )
+            assert.match(count, /^[1-9]\d*$/u, 'the phone arrow shows how many messages are below')
+            assert.include(said, `Newest, ${count} message`)
+          }
           const [drawn, card] = yield* Effect.promise(() =>
             Promise.all([page.locator(edge).boundingBox(), page.locator('[data-part="composer-card"]').boundingBox()]),
           )
@@ -240,7 +259,7 @@ describe("web: the composer's edge", () => {
           yield* Effect.promise(() => messages.waitFor({ state: 'attached', timeout: 20_000 }))
           const four = yield* drawnRow(page)
           assert.deepStrictEqual(four.wrong, [], 'three buttons, each whole')
-          assert.lengthOf(four.buttons, 3)
+          assert.lengthOf(four.buttons, phone ? 2 : 3)
           // Between two of the buttons the wheel turns the messages.
           const [first, second] = four.buttons
           if (first === undefined || second === undefined) return assert.fail('two buttons to point between')
@@ -260,12 +279,11 @@ describe("web: the composer's edge", () => {
           yield* Effect.promise(() => page.locator('[data-part="thread-going"]').waitFor({ state: 'detached', timeout: 20_000 }))
           // The list hangs in the row's own markup: while it closes, its Close button would be measured as one of the row's.
           yield* seeGone(page, '[data-part="messages"]')
-          const phone = viewport.touch === true
           const five = yield* drawnRow(page)
           assert.deepStrictEqual(five.wrong, [], 'four buttons, each whole')
           assert.deepStrictEqual(
             five.buttons.map(({ word }) => word.replace(/ · \d+$/u, '')),
-            phone ? ['Needs you', 'Go back', 'Last sent', 'Newest'] : ['Go back', 'Needs you', 'Last sent', 'Newest'],
+            phone ? ['Needs you', 'Go back', ''] : ['Go back', 'Needs you', 'Last sent', 'Newest'],
           )
           assert.deepStrictEqual(
             five.buttons.map(({ count }) => count).filter(count => count !== ''),
@@ -291,8 +309,8 @@ describe("web: the composer's edge", () => {
             )
             const { buttons, wrong } = yield* drawnRow(page)
             assert.deepStrictEqual(wrong, [], `four buttons, each whole in ${String(width)} px`)
-            assert.lengthOf(buttons, 4)
-            if (phone) for (const { name, width: wide, height } of buttons) assert.isAtLeast(Math.min(wide, height), 44, `${name}: a 44 px target`)
+            assert.lengthOf(buttons, phone ? 3 : 4)
+            if (phone) for (const { name, target } of buttons) assert.isTrue(target, `${name}: a 44 px target`)
             if (width === 400) yield* paths.shoot(page, 'thread-edge/desktop-03-narrow-pane.png')
           }
 

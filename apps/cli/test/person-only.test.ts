@@ -11,6 +11,13 @@ const aboutAsking = /approv|trust|unasked|standing|^profiles\.|^config\.|preset|
 
 /** The operations that talk about it and stay open to agents, by why. */
 const open = {
+  'the person chooses whether Browser use may act on NOTREcode pages in their Chrome (plans/09, 0hwt2zrw)': [
+    'chrome.open',
+    'chrome.click',
+    'chrome.fill',
+    'chrome.choose',
+    'chrome.press',
+  ],
   'asks a person by fingerprint in the window, which is the decision: the call only asks and nothing runs until a person touches it': [
     'approvedCommand.restart',
   ],
@@ -70,7 +77,7 @@ const open = {
     'accounts.provision.approve',
     'prSteward.merge',
   ],
-  'can only make the asking stricter': ['runs.reject', 'mcp.approvals.revoke'],
+  'can only make the asking stricter': ['mcp.approvals.revoke'],
   // It says "untrusted data" of the page, not "trust": a download changes nothing about what a person is asked.
   'downloads and stores a file a public page already shows': ['animations.save'],
   'runs another operation as the caller, behind that one’s own mark and guards': [
@@ -81,7 +88,6 @@ const open = {
     'code.applyAction',
     'improve.apply',
     'codemode.run',
-    'dsh.policies',
     'peers.thread.act',
     'peers.thread.approve',
     'peers.thread.manage',
@@ -115,7 +121,6 @@ const open = {
     'invites.admit',
     'invites.askLink',
     'multiplayer.revokeAll',
-    'cache.enroll',
   ],
   'acts only in a project a person already trusts, asks that itself, and trusts none': ['runs.hostHeld'],
   'only mentions it': [

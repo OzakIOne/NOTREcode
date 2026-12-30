@@ -1,3 +1,4 @@
+import { RunStates } from '@notrecode/runs/follow-contracts'
 import type { ThreadFacts } from './facts-contracts.ts'
 
 /** DSH's sections, plus Waiting and Failed, in the order the list draws them. */
@@ -266,17 +267,6 @@ const subagentCounts = (facts: ReadonlyArray<WorkFacts & Pick<ThreadFacts, 'wait
   })
 }
 
-/** The run states a run has ended in: its thread's row no longer works or waits for it. */
-const ended: ReadonlyArray<string> = ['completed', 'failed', 'cancelled']
-
-/**
- * The row state a run's lifecycle state means while it goes on: waiting on a person (an approval, a pause) or to start
- * (`queued`: in line for a slot) waits, anything else not ended works, also a run parked on work that still goes on
- * (`waiting`: a CLI session's background tasks, a timer). `null` once it ended.
- */
-const rowStateOfRun = (state: string): 'working' | 'waiting' | null =>
-  ended.includes(state) ? null : state === 'waitingApproval' || state === 'paused' || state === 'queued' ? 'waiting' : 'working'
-
 /**
  * Whether the list follows a run of this kind live through its turn steps (`agent.events`): the agent loop's turns and
  * each external CLI's (`agent.external.<agent>`), not a CLI session's background work, which only its lifecycle moves.
@@ -292,10 +282,9 @@ const isTurnKind = (kind: string) => kind === 'agent.turn' || (kind.startsWith('
  * `null`: the run does not move the row.
  */
 const runRowState = (run: { readonly kind: string; readonly state: string; readonly held?: object | undefined }): 'working' | 'waiting' | null => {
-  if (run.kind.endsWith('.background')) return run.state === 'waiting' ? 'waiting' : null
-  // Held back for its project's own settings (`RunSummary.held`): queued or running by its journal, and nothing of it works.
-  if (run.held !== undefined && isTurnKind(run.kind)) return 'waiting'
-  if (isTurnKind(run.kind) || run.state === 'waiting') return rowStateOfRun(run.state)
+  const background = run.kind.endsWith('.background')
+  const turn = isTurnKind(run.kind)
+  if (background || turn || run.state === 'waiting') return RunStates.activity(run.state, turn && run.held !== undefined, background)
 
   return null
 }
@@ -330,7 +319,6 @@ export class ThreadSections {
   static readonly throughSubagents = throughSubagents
   static readonly subagentCounts = subagentCounts
   static readonly workOf = workOf
-  static readonly rowStateOfRun = rowStateOfRun
   static readonly runRowState = runRowState
   static readonly isTurnKind = isTurnKind
   static readonly settledNow = settledNow

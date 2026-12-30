@@ -207,9 +207,9 @@ const styles = {
     // A phone draws the wrench alone, a 44 px square: the row's words were cut to "Al" (dogfood 2026-12-05 d-phone #11).
     phone: { height: '44px', minWidth: '44px', justifyContent: 'center' },
     touch: { height: '44px', composerBare: { minWidth: '44px', justifyContent: 'center', paddingInline: 0 } },
-    // Under either phone setting the default profile's chip says nothing: folded out of the row, its menu stays reachable
-    // from the composer's ⋯ (`composer-more-component.ts`).
-    ':is([data-phone-header="project"], [data-new-page-choosers]) &': {
+    // On a phone the default profile's chip says nothing: folded out of the row, its menu stays reachable from the
+    // composer's ⋯ (`composer-more-component.ts`).
+    phoneLayout: {
       '&[data-agent-default]': {
         display: 'block',
         position: 'absolute',
@@ -417,6 +417,8 @@ export const ThreadToolsNoDeps = ToolsDef.make({
             .attr('id', `thread-tools${suffix}`)
             .attr('data-thread-tools', '')
             .attr('data-agent-default', defaultProfile ? '' : undefined)
+            // The profile's own name, which the chip's "Agent" leaves out: the composer's ⋯ names it when the chip folds away.
+            .attr('data-agent-name', current?.name)
             .attr('aria-label', model.error === null ? `Agent for this thread: ${label}` : `Agent for this thread: ${label}. ${model.error}`)
             .attr('data-tip', model.error ?? label)
             .class(styles.trigger)

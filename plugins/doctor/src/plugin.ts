@@ -11,7 +11,9 @@ import { Cause, Config, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { Dns, NetAddress } from 'effect/net'
 import { ChildProcessSpawner } from 'effect/process'
 import { SqlClient } from 'effect/sql'
-import { InvalidConfig, loadConfig, RuntimeProfile } from '@notrecode/runtime/config'
+import { ConfigLayers, InvalidConfig, RuntimeProfile } from '@notrecode/runtime/config'
+import { distributionBuiltins } from '@notrecode/runtime/builtins'
+import { LeftoverBuiltins } from '@notrecode/runtime/builtin-leftovers'
 import { type DoctorFinding, installationDoctor } from '@notrecode/runtime-contracts/doctor'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { Toolchain } from '@notrecode/toolchain/toolchain'
@@ -247,7 +249,7 @@ export const doctorPlugin = definePlugin({
       const runtime = yield* runtimeOf
       // A hand-edited file is not applied to the running process: the settings it booted with stay, so the next boot is
       // the first to see the edit. Load the saved documents the way a boot does and report what would fail there.
-      const saved = yield* Effect.result(loadConfig({ project: config.project, includeProject: runtime.trust?.status === 'trusted' }))
+      const saved = yield* Effect.result(ConfigLayers.load({ project: config.project, includeProject: runtime.trust?.status === 'trusted' }))
 
       if (saved._tag === 'Failure') {
         const error = saved.failure
@@ -256,6 +258,25 @@ export const doctorPlugin = definePlugin({
           : 'Check that the home and project config files are readable, then run `notre doctor` again.'
         return fail('config', `the saved config would not boot: ${failureText(error)}`, hint)
       }
+      // The same facts the boot warning logs (`unknownBuiltins`): a leftover id is skipped, so it is a warning, not a failure.
+      const layers = saved.success
+      const catalog = yield* distributionBuiltins({ home: config.home })
+      const leftover = LeftoverBuiltins.unknownBuiltins({
+        builtins: catalog,
+        sources: LeftoverBuiltins.builtinSources({
+          installation: layers.installation,
+          project: layers.project,
+          profiles: layers.profile?.builtinDocuments ?? [],
+          active: layers.profile?.active.name ?? null,
+        }),
+      })
+      if (leftover.length > 0)
+        return warn(
+          'config',
+          `${leftover.length} saved plugins.builtin id(s) name a plugin this build does not have, and the start skips them: ${leftover.map(LeftoverBuiltins.unknownBuiltinMessage).join(' ')}`,
+          `Remove each with the command it names: ${leftover.map(entry => entry.unset).join(' ; ')}`,
+        )
+
       const keys = runtime.pendingRestart.map(each => each.key)
       if (keys.length === 0) return ok('config', `every saved setting applies (${config.home} config decoded)`)
       return warn('config', `${keys.length} saved setting(s) wait for a restart: ${keys.join(', ')}`, `Restart \`notre serve\` so ${keys.join(', ')} apply.`)

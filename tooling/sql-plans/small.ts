@@ -3,6 +3,7 @@
  * default. When in doubt leave it out, and list its statements in `today.ts` with the row that repairs them.
  */
 export const smallTables: ReadonlyArray<{ readonly why: string; readonly tables: ReadonlyArray<string> }> = [
+  { why: 'Each freeze write prunes to the newest 50 incidents in the same transaction.', tables: ['health_page_stalls'] },
   {
     why: 'One row per account, model, machine or program a person connected.',
     tables: [
@@ -91,7 +92,6 @@ export const smallTables: ReadonlyArray<{ readonly why: string; readonly tables:
       'ai_harness_fleet_plans',
       'ai_harness_probes',
       'ai_harness_update_plans',
-      'cache_entries',
       'codemode_paused',
       'discovery_entries',
       'drop_events',

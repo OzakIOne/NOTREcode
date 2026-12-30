@@ -153,8 +153,8 @@ const thread = 'thread-1'
 const follows = { root: '', thread }
 
 /** What a panel opens with: no thread of its own, no pick in the address bar, `thread-1` focused. */
-const opening = (fields: Partial<{ revision: string; thread: string; pick: string; query: string; landed: string; focused: string }> = {}) =>
-  VcsHistoryMessage.Opened({ revision: '', thread: '', pick: '', query: '', landed: '', focused: thread, ...fields })
+const opening = (fields: Partial<{ revision: string; thread: string; pick: string; query: string; landed: string; avatars: string; focused: string }> = {}) =>
+  VcsHistoryMessage.Opened({ revision: '', thread: '', pick: '', query: '', landed: '', avatars: '', focused: thread, ...fields })
 
 /** The panel as it opens: its reads resolved, so each scene drives only the interaction it is about. */
 const opened = (vcs: VcsKind = 'jj', log = logOf(vcs)) =>
@@ -210,6 +210,23 @@ describe('VCS graph on Effect UI', () => {
       s.expect(Locator.attr('data-vcs-kind', 'jj')).toHaveText('jj')
       s.expect(Locator.attr('data-vcs-rows', '6')).toExist()
       s.expect(Locator.attr('data-vcs-revision')).toHaveCount(6)
+      s.expect(Locator.attr('aria-label', 'Ada')).toHaveCount(6)
+      // The chips row's person button (owner, 2026-12-27): pressed while the avatars show, its label and tip saying what
+      // the next press does, the choice kept as this panel's URL state.
+      s.expect(Locator.attr('data-vcs-action', 'avatars')).toHaveAttribute('aria-pressed', 'true')
+      s.expect(Locator.attr('data-vcs-action', 'avatars')).toHaveAttribute('aria-label', 'Hide contributor avatars')
+      s.click(Locator.attr('data-vcs-action', 'avatars'))
+      s.expectExact(vcsUrl.save({ avatars: 'hide' })).resolve(vcsUrl.writing, undefined)
+      s.expect(Locator.attr('aria-label', 'Ada')).toHaveCount(0)
+      s.expect(Locator.attr('data-vcs-action', 'avatars')).toHaveAttribute('aria-pressed', 'false')
+      s.expect(Locator.attr('data-vcs-action', 'avatars')).toHaveAttribute('aria-label', 'Show contributor avatars')
+      s.expect(Locator.attr('data-vcs-action', 'avatars')).toHaveAttribute('data-tip', 'Show contributor avatars')
+      s.click(Locator.attr('data-vcs-action', 'avatars'))
+      s.expectExact(vcsUrl.save({ avatars: '' })).resolve(vcsUrl.writing, undefined)
+      s.expect(Locator.attr('data-tip', 'Ada')).toHaveCount(6)
+      s.expect(Locator.attr('data-vcs-action', 'avatars')).toHaveAttribute('aria-pressed', 'true')
+      // One switch, not two: ⋯ keeps the empty revisions' setting alone.
+      s.expect(Locator.attr('data-vcs-menu-action', 'avatars')).toBeAbsent()
       // The working copy: its workspace chip, jj log's "(empty) (no description)", the age from when the log was read, then
       // the change id with its unique prefix marked (DSH's row end).
       s.expect(Locator.attr('data-working-copy', 'true')).toHaveAttribute('data-empty', 'true')
@@ -1396,9 +1413,9 @@ describe('which repository the VCS graph reads', () => {
     Effect.gen(function* () {
       const s = yield* story({ pick: other }, LoadLog.make({ root: other, thread: '', revset: '', hideEmpty: true, hideLanded: true, limit: 200 }))
       assert.strictEqual(s.model.root, other)
-      s.send(VcsHistoryMessage.PickedByUrl({ root: other, q: '', landed: '' }))
+      s.send(VcsHistoryMessage.PickedByUrl({ root: other, q: '', landed: '', avatars: '' }))
       s.expectNone()
-      s.send(VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '' })).expectExact(
+      s.send(VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '', avatars: '' })).expectExact(
         LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
       assert.isNull(s.model.root)
@@ -1412,7 +1429,7 @@ describe('which repository the VCS graph reads', () => {
     Effect.gen(function* () {
       const s = yield* story({ landed: 'show' }, LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: false, limit: 200 }))
       assert.isTrue(s.model.showLanded)
-      s.send(VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '' })).expectExact(
+      s.send(VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '', avatars: '' })).expectExact(
         LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
       )
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: logOf('jj'), now }))
@@ -1430,14 +1447,38 @@ describe('which repository the VCS graph reads', () => {
     }),
   )
 
-  it('two panels keep their own pick, search and Show landed, each under its own panel id', () => {
+  it.effect('story: avatars turned off stay off when the panel is opened again, and only in that panel', () =>
+    Effect.gen(function* () {
+      const read = LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 })
+      const first = yield* story({}, read)
+      assert.isTrue(first.model.showAvatars)
+      first
+        .send(VcsHistoryMessage.ToggledAvatars())
+        .expectExact(vcsUrl.save({ avatars: 'hide' }))
+        .resolve(vcsUrl.writing, undefined)
+      const search = PanelUrl.apply({ search: '', patch: vcsUrl.patch({ instance: 'p0', values: { avatars: 'hide' } }) })
+      const again = yield* story({ avatars: vcsUrl.decode({ instance: 'p0', search }).avatars }, read)
+      assert.isFalse(again.model.showAvatars)
+      const beside = yield* story({ avatars: vcsUrl.decode({ instance: 'p4', search }).avatars }, read)
+      assert.isTrue(beside.model.showAvatars)
+      // Back over the choice shows them again without a read; the default leaves the address bar.
+      again.send(VcsHistoryMessage.PickedByUrl({ root: '', q: '', landed: '', avatars: '' })).expectNone()
+      assert.isTrue(again.model.showAvatars)
+      assert.notInclude(PanelUrl.apply({ search, patch: vcsUrl.patch({ instance: 'p0', values: { avatars: '' } }) }), 'avatars')
+    }),
+  )
+
+  it('two panels keep their own pick, search, Show landed and avatars, each under its own panel id', () => {
     const one = PanelUrl.apply({ search: '', patch: vcsUrl.patch({ instance: 'p0', values: { root: other } }) })
-    const both = PanelUrl.apply({ search: one, patch: vcsUrl.patch({ instance: 'p4', values: { root: 'C:/work/win', q: 'fix', landed: 'show' } }) })
-    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p0', search: both }), { root: other, q: '', landed: '' })
-    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p4', search: both }), { root: 'C:/work/win', q: 'fix', landed: 'show' })
+    const both = PanelUrl.apply({
+      search: one,
+      patch: vcsUrl.patch({ instance: 'p4', values: { root: 'C:/work/win', q: 'fix', landed: 'show', avatars: 'hide' } }),
+    })
+    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p0', search: both }), { root: other, q: '', landed: '', avatars: '' })
+    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p4', search: both }), { root: 'C:/work/win', q: 'fix', landed: 'show', avatars: 'hide' })
     const cleared = PanelUrl.apply({ search: both, patch: vcsUrl.patch({ instance: 'p0', values: { root: '' } }) })
-    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p0', search: cleared }), { root: '', q: '', landed: '' })
-    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p4', search: cleared }), { root: 'C:/work/win', q: 'fix', landed: 'show' })
+    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p0', search: cleared }), { root: '', q: '', landed: '', avatars: '' })
+    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p4', search: cleared }), { root: 'C:/work/win', q: 'fix', landed: 'show', avatars: 'hide' })
   })
 
   it.effect('scene: a copied revision id reports through the page toast, not a line in the graph', () =>

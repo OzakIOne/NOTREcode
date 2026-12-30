@@ -221,6 +221,7 @@ describe('built-in plugins', () => {
               'assist',
               'launcher',
               'web-tools',
+              'shared-work',
               'backup',
               'doctor',
               'toolchain',
@@ -263,6 +264,7 @@ describe('built-in plugins', () => {
               // Distributed last: it reads thread titles and publishes the low-space notice, so it loads once every plugin
               // it reads is up.
               'disk',
+              'codemode',
             ])
             assert.isAbove(ids.indexOf('inbox'), ids.indexOf('threads'))
             assert.isAbove(ids.indexOf('inbox'), ids.indexOf('runs'))

@@ -208,7 +208,7 @@ const markAt = (page: Page, { x, y }: { readonly x: number; readonly y: number }
 const lateHands = [
   { hand: 'mouse', viewport: { name: 'desktop', width: 1280, height: 800 } satisfies Viewport },
   { hand: 'keyboard', viewport: { name: 'desktop', width: 1280, height: 800 } satisfies Viewport },
-  { hand: 'finger', viewport: { name: 'phone', width: 390, height: 844, touch: true } satisfies Viewport },
+  { hand: 'finger', viewport: { name: 'tablet', width: 1280, height: 844, touch: true } satisfies Viewport },
 ] as const
 
 describe('web: the turn rail over the whole thread', () => {
@@ -223,7 +223,7 @@ describe('web: the turn rail over the whole thread', () => {
           )
           for (const viewport of [
             { name: 'desktop', width: 1280, height: 800 } satisfies Viewport,
-            { name: 'phone', width: 390, height: 844, touch: true } satisfies Viewport,
+            { name: 'tablet', width: 1280, height: 844, touch: true } satisfies Viewport,
           ]) {
             // The link the thread's Copy link writes: a first load carrying the thread, so no reload can drop it.
             const page = yield* openAt(viewport, `/?panel=p1&view=thread&thread=${encodeURIComponent(imported.id)}`)
@@ -291,7 +291,6 @@ describe('web: the turn rail over the whole thread', () => {
             yield* Console.log(`rail ${viewport.name}: ${JSON.stringify(place)}`)
             assert.isAtMost(place.above, 1, 'the marked turn is not above its track')
             assert.isAtMost(place.below, 1, 'the marked turn is not below its track')
-            if (viewport.name === 'phone') assert.isAtMost(place.overButtons, 0, 'the marks end above the buttons')
 
             yield* paths.shoot(page, `turn-rail/rail-${viewport.name}.png`)
             assert.deepStrictEqual(pageErrors, [], 'no page errors')

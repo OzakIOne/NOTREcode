@@ -20,14 +20,14 @@ const isDrawnList = <M>(drawn: Drawn<M>): drawn is ReadonlyArray<View.Content<M>
 
 const flatten = <M>(drawn: Drawn<M>): ReadonlyArray<View.Content<M> | string> => (drawn === null ? [] : isDrawnList(drawn) ? drawn : [drawn])
 
-export const renderValue = <M>(host: Host<M>, value: Value | undefined, path: string): ReadonlyArray<View.Content<M> | string> => {
+export const renderValue = <M>(host: Host<M>, value: Value | undefined, path: string, soleCardBody = false): ReadonlyArray<View.Content<M> | string> => {
   if (value === undefined || value === null) return []
-  if (isList(value)) return value.flatMap((item, index) => renderValue(host, item, `${path}/${String(index)}`))
+  if (isList(value)) return value.flatMap((item, index) => renderValue(host, item, `${path}/${String(index)}`, soleCardBody && value.length === 1))
   if (typeof value === 'string' || typeof value === 'number') return [text(value)]
   if (!isComponent(value)) return []
   const renderer = rendererOf(value.name)
   if (renderer === null) return []
-  const ctx: RenderContext<M> = { ...host, path, render: (child, key) => renderValue(host, child, `${path}/${key}`) }
+  const ctx: RenderContext<M> = { ...host, path, soleCardBody, render: (child, key, sole) => renderValue(host, child, `${path}/${key}`, sole) }
   try {
     return flatten(renderer(ctx, value.args))
   } catch {

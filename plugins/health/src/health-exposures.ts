@@ -2,6 +2,25 @@ import type { Exposure } from '@notrecode/runtime-contracts/exposure'
 
 /** The harness catalog's health rows, moved next to the plugin that owns them (composition wave 6c). */
 export const entries: ReadonlyArray<Exposure> = [
+  { _tag: 'View', operation: 'health.pageStall', reason: 'Only the enabled browser recorder submits a freeze.' },
+  {
+    _tag: 'Tool',
+    operation: 'health.pageStalls',
+    cli: { capabilities: [] },
+    render: {
+      _tag: 'Text',
+      lines: [
+        {
+          each: 'reports',
+          empty: 'No page freezes recorded.',
+          lines: [
+            '{at|time} · {durationMs} ms · {build} · {view} · {command} · {panels} panels · {actions} actions',
+            '[[  {frame.script} {frame.fn} {frame.ms} ms]]',
+          ],
+        },
+      ],
+    },
+  },
   {
     _tag: 'Tool',
     operation: 'health.list',

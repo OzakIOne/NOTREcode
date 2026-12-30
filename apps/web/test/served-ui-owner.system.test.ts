@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Browser, type Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { openMenu, openThreads, platform, servedBundle } from '@notrecode/web-testing'
+import { openMenu, openThreads, platform, servedBundle, unfoldSettingsTo } from '@notrecode/web-testing'
 
 /**
  * The owner's browser on the real thing: a built CLI bundle, a zero-config `notre serve` (a fresh home, no
@@ -231,9 +231,9 @@ describe('web: the owner’s browser on `notre serve`', () => {
             // Settings › Profiles: the active profile, named, with no refusal.
             yield* openMenu(page, viewport)
             yield* Effect.promise(() => page.getByRole('button', { name: 'Settings', exact: true }).click())
-            yield* Effect.promise(() =>
-              page.locator('[role="tablist"][aria-label="Settings sections"]').getByRole('tab', { name: 'Profiles', exact: true }).click(),
-            )
+            const profiles = page.locator('[aria-label="Settings sections"]').getByRole('tab', { name: 'Profiles', exact: true })
+            yield* Effect.promise(() => unfoldSettingsTo(page, profiles))
+            yield* Effect.promise(() => profiles.click())
             yield* seen(page, '#profiles')
             yield* Effect.promise(() => page.locator('#profile-active[data-active-profile="mine"]').waitFor({ timeout: 30_000 }))
             assert.isTrue(

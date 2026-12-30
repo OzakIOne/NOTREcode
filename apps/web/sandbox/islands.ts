@@ -1,6 +1,8 @@
 import { css } from '@notrecode/design/css'
 import { ContextColumnBounds } from '@notrecode/web-plugin/context-column'
 import { IslandEvents } from '@notrecode/web-plugin'
+import { composerEditorTag } from '@notrecode/web-plugin/composer'
+import { sceneDraft } from '@notrecode/draft-names/scene-draft'
 import { Context, Effect, Layer, Schema, type Scope } from 'effect'
 import { IslandParams, mountIsland } from '../src/web/effect-ui/island.ts'
 import { KernelClient } from '../src/web/kernel-client.ts'
@@ -132,6 +134,9 @@ const railColumn = css.class({
   borderRightStyle: 'solid',
   borderColor: 'border',
 })
+
+/** The last line of a positioned box, for an island that opens above what it is anchored to. */
+const boxFoot = css.class({ position: 'absolute', insetInline: '8px', bottom: '4px', height: '1px' })
 
 const railBox = (element: Element): HTMLElement => {
   const box = document.createElement('div')
@@ -494,6 +499,47 @@ const drawn = {
         })
       }),
   },
+  'device-cockpit': {
+    draw: ({ element, client, scene, state }: SceneDraw) =>
+      Effect.gen(function* () {
+        if (scene.startsWith('device-cockpit-settings')) {
+          const settings = yield* loading(() => import('@notrecode/device-cockpit/ui/settings'))
+          const box = panelBox(element, state === 'phone' ? '100dvh' : '640px')
+          yield* mountIsland({
+            component: settings.default.component,
+            events: settings.default.events,
+            props: {},
+            element: box,
+            layer: kernelLayer(client),
+            onEvent: () => {},
+          })
+          if (state !== 'loading' && state !== 'error') yield* whenDrawn(box, '[data-settings-devices]', 'show')
+          return
+        }
+        const panel = yield* loading(() => import('@notrecode/device-cockpit/ui/device-panel'))
+        const live = scene === 'device-cockpit-live'
+        if (live) {
+          const picture = yield* loading(() => import('@notrecode/device-cockpit/live-picture'))
+          yield* picture.liveTestPictureStandIn
+        }
+        const box = panelBox(element, state === 'phone' ? '100dvh' : '800px')
+        const deviceId = '00000000-0000-4000-8000-000000000001'
+        const params = live ? { threadId: 't1', panelKey: `device:t1:ios:${deviceId}`, platform: 'ios', deviceId } : { threadId: 't1', panelKey: 'list:t1:all' }
+        yield* mountIsland({
+          component: panel.default.component,
+          events: panel.default.events,
+          props: {},
+          element: box,
+          layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, params)),
+          onEvent: () => {},
+        })
+        if (live) yield* whenDrawn(box, '[data-live-has-picture="true"]', 'show')
+        if (scene === 'device-cockpit-populated' || scene === 'device-cockpit-phone' || scene === 'device-cockpit-empty')
+          yield* whenDrawn(box, '[data-device-list]', 'show')
+        if (scene === 'device-cockpit-setup' || scene === 'device-cockpit-loading') yield* whenDrawn(box, '[data-device-setup]', 'show')
+        if (scene === 'device-cockpit-error') yield* whenDrawn(box, '[data-device-failed]', 'show')
+      }),
+  },
   // The Leftovers panel, the Clean-up card beside a thread for the `-cleanup-card` scenes, and Settings › Leftovers for the `-settings` ones (`plugins/leftovers/ui/scenes.ts`).
   leftovers: {
     draw: ({ element, client, scene, state }: SceneDraw) =>
@@ -725,9 +771,15 @@ const drawn = {
         })
       }),
   },
+  // The notice row, and the Subscriptions and Subscribers cards beside a thread for the `-cards` scenes (`plugins/thread-notify/ui/scenes.ts`).
   'thread-notify': {
-    draw: ({ element, client, scene }: SceneDraw) =>
+    draw: ({ element, client, scene, state }: SceneDraw) =>
       Effect.gen(function* () {
+        if (scene.startsWith('thread-notify-cards'))
+          return yield* drawContextColumn(
+            { element, client, scene, state },
+            { 'thread-notify.subscriptions': { open: true, attention: null }, 'thread-notify.subscribers': { open: true, attention: null } },
+          )
         const [module, scenes] = yield* Effect.all([
           loading(() => import('@notrecode/thread-notify/ui/thread-notice')),
           loading(() => import('@notrecode/thread-notify/scenes')),
@@ -741,6 +793,74 @@ const drawn = {
           layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, scenes.noticeSceneParams(scene))),
           onEvent: () => {},
         })
+      }),
+  },
+  // PR Cockpit's four islands: the Pull requests list, the Pull request detail (its Summary, Discussion and Files
+  // changed tabs), a thread's Linked pull requests, and the thread row badge (`plugins/pr-cockpit/ui/scenes.ts`).
+  'pr-cockpit': {
+    draw: ({ element, client, scene, state }: SceneDraw) =>
+      Effect.gen(function* () {
+        const layerOf = (params: Readonly<Record<string, string>>) => Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, params))
+        if (scene.startsWith('pr-cockpit-list-')) {
+          const list = yield* loading(() => import('@notrecode/pr-cockpit/ui/pull-request-list'))
+          const box = panelBox(element, state === 'phone' ? '100dvh' : '720px')
+          return yield* mountIsland({
+            component: list.default.component,
+            events: list.default.events,
+            props: {},
+            element: box,
+            layer: layerOf({ state: 'open' }),
+            onEvent: () => {},
+          })
+        }
+        if (scene.startsWith('pr-cockpit-detail-')) {
+          const detail = yield* loading(() => import('@notrecode/pr-cockpit/ui/pull-request-detail'))
+          const box = panelBox(element, state === 'phone' ? '100dvh' : '800px')
+          yield* mountIsland({
+            component: detail.default.component,
+            events: detail.default.events,
+            props: {},
+            element: box,
+            layer: layerOf({
+              host: 'github.com',
+              repository: 'example/billing',
+              number: '42',
+              pullRequest: 'github.com/example/billing#42',
+            }),
+            onEvent: () => {},
+          })
+          if (scene === 'pr-cockpit-detail-files') {
+            yield* pressUntilShown(box, { press: '[data-pr-view="files"]', shows: '[data-diff-file]' })
+          } else {
+            yield* pressUntilShown(box, { press: '[data-pr-view="conversation"]', shows: '[data-pr-conversation-entry]' })
+          }
+          return
+        }
+        if (scene.startsWith('pr-cockpit-thread-links')) {
+          const links = yield* loading(() => import('@notrecode/pr-cockpit/ui/thread-pull-requests'))
+          const box = panelBox(element, state === 'phone' ? '100dvh' : '640px')
+          return yield* mountIsland({
+            component: links.default.component,
+            events: links.default.events,
+            props: {},
+            element: box,
+            layer: layerOf({ threadId: 'thread-1' }),
+            onEvent: () => {},
+          })
+        }
+        if (scene.startsWith('pr-cockpit-badge')) {
+          const badge = yield* loading(() => import('@notrecode/pr-cockpit/ui/thread-pull-request-badge'))
+          const box = panelBox(element, '120px')
+          box.style.padding = '16px'
+          return yield* mountIsland({
+            component: badge.default.component,
+            events: badge.default.events,
+            props: {},
+            element: box,
+            layer: layerOf({ threadId: 'thread-1' }),
+            onEvent: () => {},
+          })
+        }
       }),
   },
   processes: {
@@ -853,6 +973,14 @@ const drawn = {
           layer: kernelLayer(client),
           onEvent: () => {},
         })
+      }),
+  },
+  // Settings › Backup, for its database sizes (`plugins/backup/ui/scenes.ts`).
+  backup: {
+    draw: ({ element, client }: SceneDraw) =>
+      Effect.gen(function* () {
+        const module = yield* loading(() => import('@notrecode/backup/ui/backup'))
+        yield* mountIsland({ component: module.Backup, events: module.BackupEvents, props: {}, element, layer: kernelLayer(client), onEvent: () => {} })
       }),
   },
   disk: {
@@ -987,6 +1115,27 @@ const drawn = {
         })
       }),
   },
+  'prompt-stash': {
+    draw: ({ element, client, state }: SceneDraw) =>
+      Effect.gen(function* () {
+        const module = yield* loading(() => import('@notrecode/prompt-stash/ui/history'))
+        const box = panelBox(element, state === 'phone' ? '100dvh' : '560px')
+        box.style.position = 'relative'
+        // The popover hangs above the composer card its slot names: here, an empty line at the foot of the box.
+        const card = document.createElement('div')
+        card.id = 'scene-composer-card'
+        card.className = boxFoot
+        yield* mountIsland({
+          component: module.default.component,
+          events: module.default.events,
+          props: {},
+          element: box,
+          layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, { threadId: sceneThread, popover: 'prompts.history', anchor: card.id })),
+          onEvent: () => {},
+        })
+        box.append(card)
+      }),
+  },
   relay: {
     draw: ({ element, client, state }: SceneDraw) =>
       Effect.gen(function* () {
@@ -1065,12 +1214,12 @@ const drawn = {
         }
         if (scene.startsWith('artifacts-preview-')) {
           const panel = yield* loading(() => import('@notrecode/artifacts/ui/file-preview'))
-          const name = scene === 'artifacts-preview-none' ? 'header-screens.zip' : 'README.md'
+          const name = scene === 'artifacts-preview-none' ? 'header-screens.zip' : scene.startsWith('artifacts-preview-table') ? 'tarifs-2026.csv' : 'README.md'
           return yield* mountIsland({
             component: panel.FilePreview,
             events: panel.default.events,
             props: {},
-            element: panelBox(element, scene === 'artifacts-preview-phone' ? '100dvh' : '640px'),
+            element: panelBox(element, scene.endsWith('-phone') ? '100dvh' : '640px'),
             layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, { threadId: sceneThread, id: stored, name })),
             onEvent: () => {},
           })
@@ -1113,6 +1262,33 @@ const drawn = {
           ),
           onEvent: () => {},
         })
+      }),
+  },
+  'draft-names': {
+    draw: ({ element, client }: SceneDraw) =>
+      Effect.gen(function* () {
+        const [files, editor] = yield* Effect.all([
+          loading(() => import('@notrecode/draft-names/ui/files')),
+          loading(() => import('@notrecode/threads/web/composer-editor')),
+        ])
+        editor.defineComposerEditor()
+        // The composer's card: its one editor holds the draft, and the drawer's host sits beside it in the same card.
+        const card = document.createElement('div')
+        card.dataset.part = 'composer-card'
+        const field = Object.assign(document.createElement(composerEditorTag), { value: sceneDraft.text })
+        const host = document.createElement('div')
+        card.append(field, host)
+        element.append(card)
+        yield* mountIsland({
+          component: files.default.component,
+          events: files.default.events,
+          props: {},
+          element: host,
+          layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, { threadId: sceneThread })),
+          onEvent: () => {},
+        })
+        // The drawer binds the field once it is focused or typed in: focus is what the person does first.
+        field.focus()
       }),
   },
   notreui: {

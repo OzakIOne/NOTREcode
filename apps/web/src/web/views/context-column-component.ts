@@ -495,7 +495,8 @@ const marks = {
   running: css.class(markBase, { backgroundColor: 'accent' }),
   // DESIGN's check for done: the answered glyph, never a dot.
   done: classes(iconMasks.check, css.class({ color: 'success' })),
-  failed: css.class(markBase, { backgroundColor: 'danger' }),
+  // A failed row takes the cross the checks card draws, the counterpart of done's check (a red dot read as "running").
+  failed: classes(iconMasks.close, css.class({ color: 'danger' })),
   waiting: css.class(markBase, { width: '7px', height: '7px', borderRadius: 'px', backgroundColor: 'warning', transform: 'rotate(45deg)' }),
   idle: css.class(markBase, { borderWidth: '1px', borderStyle: 'solid', borderColor: 'border-strong' }),
 }

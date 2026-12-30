@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { PathOpener } from '@notrecode/runtime-contracts/ui'
-import { pathOpening } from '../src/path-openers.ts'
+import { fileLocation, pathOpening } from '../src/path-openers.ts'
 
 /** Which opener a linked path runs: extensions claim it, the highest priority wins, the input is filled from the link. */
 
@@ -71,5 +71,70 @@ describe('pathOpening', () => {
     const opening = (path: string) => pathOpening({ openers: [files, download], facts: { path, line: undefined, threadId: 't1', unversioned: true } })?.title
     assert.strictEqual(opening('dist/site.zip'), 'Download')
     assert.isUndefined(opening('src/later.ts'))
+  })
+
+  it('ignores a change opener for an ordinary link, even at a higher priority', () => {
+    const files = opener({ plugin: 'tools-core', id: 'files', title: 'Open in Files', command: 'page.files.open' })
+    const change = opener({
+      plugin: 'code-viewer',
+      id: 'change',
+      title: 'Open the change',
+      command: 'page.codeviewer.open',
+      input: { source: { _tag: 'ChangeSet', thread: '{threadId}' }, path: '{path}' },
+      needs: ['path', 'threadId'],
+      priority: 99,
+      change: true,
+    })
+    assert.strictEqual(pathOpening({ openers: [files, change], facts: { path: 'src/a.ts', line: 3, threadId: 't1' } })?.title, 'Open in Files')
+    assert.isUndefined(pathOpening({ openers: [change], facts: { path: 'src/a.ts', line: undefined, threadId: 't1' } }))
+  })
+
+  it('runs a change opener for a changed file even at a lower priority, its nested source thread filled', () => {
+    const files = opener({ plugin: 'tools-core', id: 'files', title: 'Open in Files', command: 'page.files.open', priority: 90 })
+    const change = opener({
+      plugin: 'code-viewer',
+      id: 'change',
+      title: 'Open the change',
+      command: 'page.codeviewer.open',
+      input: { source: { _tag: 'ChangeSet', thread: '{threadId}' }, path: '{path}' },
+      needs: ['path', 'threadId'],
+      priority: 1,
+      change: true,
+    })
+    assert.deepStrictEqual(pathOpening({ openers: [files, change], facts: { path: 'src/a.ts', line: 3, threadId: 't1', change: true } }), {
+      title: 'Open the change',
+      command: 'page.codeviewer.open',
+      input: { source: { _tag: 'ChangeSet', thread: 't1' }, path: 'src/a.ts' },
+    })
+  })
+
+  it('falls back to the ordinary opener for a changed file when no change opener fits', () => {
+    const files = opener({ plugin: 'tools-core', id: 'files', title: 'Open in Files', command: 'page.files.open' })
+    const change = opener({
+      plugin: 'code-viewer',
+      id: 'change',
+      title: 'Open the change',
+      command: 'page.codeviewer.open',
+      input: { source: { _tag: 'ChangeSet', thread: '{threadId}' }, path: '{path}' },
+      needs: ['path', 'threadId'],
+      extensions: ['md'],
+      change: true,
+    })
+    assert.strictEqual(
+      pathOpening({ openers: [files, change], facts: { path: 'src/a.ts', line: undefined, threadId: 't1', change: true } })?.title,
+      'Open in Files',
+    )
+    assert.strictEqual(
+      pathOpening({ openers: [files, change], facts: { path: 'README.md', line: undefined, threadId: 't1', change: true } })?.title,
+      'Open the change',
+    )
+  })
+})
+
+describe('fileLocation', () => {
+  it('reads a reporter location with its optional column', () => {
+    assert.deepStrictEqual(fileLocation('src/a.ts:12'), { path: 'src/a.ts', line: 12 })
+    assert.deepStrictEqual(fileLocation('src/a.ts:12:3'), { path: 'src/a.ts', line: 12 })
+    assert.strictEqual(fileLocation('src/a.ts'), null)
   })
 })

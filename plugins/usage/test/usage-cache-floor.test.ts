@@ -10,11 +10,6 @@ describe('the cache hit chart scale labels', () => {
     assert.deepStrictEqual(CacheScale.ticks(80), [80, 85, 90, 95, 100])
     assert.deepStrictEqual(CacheScale.ticks(0), [0, 20, 40, 60, 80, 100])
   })
-
-  it('says in one short line that the scale does not start at 0 %, and says nothing when it does', () => {
-    assert.strictEqual(CacheScale.line(75), 'The scale starts at 75%, not at 0%.')
-    assert.strictEqual(CacheScale.line(0), null)
-  })
 })
 
 describe('the cache hit chart axis', () => {

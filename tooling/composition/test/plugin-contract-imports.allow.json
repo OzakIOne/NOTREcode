@@ -157,17 +157,15 @@
     "plugins/workflows/src/plugin.ts → @notrecode/runs",
     "plugins/workflows/src/plugin.ts → @notrecode/triggers",
     "plugins/workstream-github/src/backend.ts → @notrecode/backlog/trackers/github",
-    "plugins/workstream-github/src/plugin.ts → @notrecode/backlog/trackers/github",
-    "plugins/workstream-github/src/plugin.ts → @notrecode/workspace/pull-request-fetch",
     "plugins/workstream-github/src/plugin.ts → @notrecode/workstream",
-    "plugins/workstream-github/src/pull-request-refs.ts → @notrecode/backlog/trackers/github",
-    "plugins/workstream-github/src/pull-request-refs.ts → @notrecode/workspace/pull-request-fetch",
-    "plugins/workstream-github/src/pull-request-refs.ts → @notrecode/workspace/vcs-source-contracts",
     "plugins/workstream/src/plugin.ts → @notrecode/agent-loop/question-board",
     "plugins/workstream/src/plugin.ts → @notrecode/runs/authoring",
     "plugins/agent-loop/src/contributions/sources.ts → @notrecode/runs/authoring",
     "plugins/agent-runtimes/src/contributions/sources.ts → @notrecode/runs/authoring",
     "plugins/tweet-context/src/builtin.ts → @notrecode/artifacts/node",
-    "plugins/approved-command/src/ssh.ts → @notrecode/compute/ssh"
+    "plugins/approved-command/src/ssh.ts → @notrecode/compute/ssh",
+    "plugins/pull-requests-github/src/plugin.ts → @notrecode/workspace/pull-request-fetch",
+    "plugins/pull-requests-github/src/pull-request-refs.ts → @notrecode/workspace/pull-request-fetch",
+    "plugins/pull-requests-github/src/pull-request-refs.ts → @notrecode/workspace/vcs-source-contracts"
   ]
 }

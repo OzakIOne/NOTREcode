@@ -34,6 +34,7 @@ import { makeRegion, type RegionOptions, Regions, ShellRegions } from './regions
 import { PanelPage } from './panel-page.ts'
 import { SettingsSectionsPart } from '@notrecode/web-plugin/settings-sections-part'
 import { StatusItems } from './status-items.ts'
+import { UnboundPanelChild } from './unbound-panel-part.ts'
 import { TabMenu } from './tab-menu.ts'
 import { type OpenSideChat, SideChatColumnStore, SideChatKey, sideChatLabel, sideChatPlugin, sideChatWidth } from './side-chat-state.ts'
 import { type ShellBodyRequirements, ShellLayout, type ShellRegistry, shellKinds, shellSlots, slotBudget } from './shell-layout.ts'
@@ -1212,6 +1213,15 @@ export const makeShellView = (options: ShellViewOptions) => {
                 // An invitation's guest may not start a thread nor read the side views: no `+` the server would refuse (M8, M9).
                 newTab: !viewer.guest(),
                 focusedThreadId: ShellRead.tabThreadId(model),
+                unbound: panel =>
+                  UnboundPanelChild(h, {
+                    key: `unbound:${panel.id}`,
+                    props: { panel: panel.id },
+                    onEmit: {
+                      Chosen: ({ threadId }) =>
+                        toPanels(LayoutMessage.OpenedPanel({ kind: panel.kind, params: { ...panel.params, threadId }, panel: panel.id })),
+                    },
+                  }),
                 // Everything moved into the sidebars or closed: the main area offers a new thread instead of a blank.
                 emptyMain: () =>
                   region(h, model, {

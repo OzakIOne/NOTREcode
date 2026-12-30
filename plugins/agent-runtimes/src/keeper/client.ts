@@ -441,6 +441,10 @@ const attach = Effect.fn('keeper attach')(function* <E, F>(options: {
   let child: number | null = options.record.childPid
   // A pid heard from a live keeper on this connection is its CLI; one read from the record needs its start time checked.
   let childHeard = false
+  /** Until when a watcher whose first connection could not open dials again; set by the first such failure. */
+  let retryUntil: number | null = null
+  /** Whether this pass's socket opened: a keeper that took the connection and then refused it is not dialed again. */
+  let opened = false
   let cursor: number | null = options.after === undefined ? 0 : options.after
   /** The last line of the unbroken row a server stored: one Ack covers every line before it, so a gap must not be passed. */
   let marked = 0
@@ -459,14 +463,16 @@ const attach = Effect.fn('keeper attach')(function* <E, F>(options: {
     yield* orphaned
   })
   while (true) {
+    opened = false
     const outcome = yield* Effect.scoped(
       Effect.gen(function* () {
         const socket = yield* dialKeeper(options.record.port)
         // A killed keeper refuses the reconnect a moment before its pid is gone: that is a closed connection too, so the
         // look at its pid below decides, and stops the CLI it left.
-        const opened = yield* socketLines(socket).pipe(started || options.mayLeave === true ? Effect.option : Effect.map(Option.some))
-        if (Option.isNone(opened)) return started ? { _tag: 'closed' as const } : leftBefore
-        const conn = opened.value
+        const lines = yield* socketLines(socket).pipe(started || options.mayLeave === true ? Effect.option : Effect.map(Option.some))
+        if (Option.isNone(lines)) return started ? { _tag: 'closed' as const } : leftBefore
+        opened = true
+        const conn = lines.value
         const frames = yield* Queue.unbounded<string, Cause.Done>()
         const closed = yield* Deferred.make<void>()
         yield* conn.lines.pipe(
@@ -607,7 +613,23 @@ const attach = Effect.fn('keeper attach')(function* <E, F>(options: {
           }
         }
       }),
-    ).pipe(Effect.onError(() => stopIfKeeperGone))
+    ).pipe(
+      // The listener can disappear before the OS reaps the keeper. A watcher that has yet to hear
+      // Welcome must keep its record and retry like a disconnected reader until it can tell which happened.
+      // Only a connection that could not open is retried, and only for `lostMs`: a keeper that took it and then
+      // refused (another token, another protocol) fails at once, and a reused pid behind a refusing port fails as before.
+      Effect.catch(error =>
+        Effect.gen(function* () {
+          if (options.watch === undefined || started || opened || child === null) return yield* Effect.fail(error)
+          const now = yield* Clock.currentTimeMillis
+          retryUntil ??= now + (options.lostMs ?? 5_000)
+          if (now > retryUntil) return yield* Effect.fail(error)
+
+          return { _tag: 'closed' as const }
+        }),
+      ),
+      Effect.onError(() => stopIfKeeperGone),
+    )
     if (outcome._tag === 'done') return outcome.result
     // A closed connection while the keeper lives is a hiccup, not the turn's failure: reconnect from the last line
     // handled. Only a dead keeper ends this attach, and its CLI has no owner left: stop it here by its process group.
@@ -783,7 +805,13 @@ const finish = Effect.fn('keeper finish')(function* (options: { readonly home: s
   }
   yield* fs.remove(spoolOf({ path, home: options.home, runId: options.runId })).pipe(Effect.ignore)
   yield* fs.remove(reportOf({ path, home: options.home, runId: options.runId }), { recursive: true }).pipe(Effect.ignore)
-  if (Option.isNone(yield* find(options))) yield* fs.remove(recordOf({ path, home: options.home, runId: options.runId })).pipe(Effect.ignore)
+  // A watcher that lost the keeper before Welcome still needs the record's write time to check the CLI pid.
+  const left = yield* recorded(options)
+  if (Option.isNone(left)) return
+  const host = yield* Host
+  if (yield* host.isAlive(left.value.pid)) return
+  if (left.value.childPid !== null && (yield* host.isAlive(left.value.childPid))) return
+  yield* fs.remove(recordOf({ path, home: options.home, runId: options.runId })).pipe(Effect.ignore)
 })
 
 /** Waits, at most `within`, until this very keeper left: its record is gone, or names another one. */

@@ -1,3 +1,4 @@
+import { openComposerAgent } from './fixtures/composer-agent.ts'
 import { assert, describe, it } from '@effect/vitest'
 import type { Page, WebSocketRoute } from '@playwright/test'
 import { makeNodeHttpServer } from '@notrecode/transport'
@@ -149,7 +150,7 @@ const openGraph = (page: Page) =>
 /** The agent menu's details follow the pointer without moving its rows. */
 const agentMenuKeepsItsHeight = (page: Page) =>
   Effect.gen(function* () {
-    yield* clickOn(page, '[data-thread-tools]:not([disabled])')
+    yield* openComposerAgent(page)
     const heightOver = (agent: string) =>
       Effect.gen(function* () {
         yield* seeVisible(page, `[data-agent-option="${agent}"]`, 20_000)
@@ -195,25 +196,30 @@ const threadMenuHangsFromItsButton = (page: Page) =>
     yield* Effect.promise(() => page.locator('[data-tab-menu]').waitFor({ state: 'detached', timeout: 5_000 }))
   })
 
-/**
- * The agent chip's words are drawn whole on a desk, and left to its label on a phone, where its mark is a 44 px target:
- * never cut to a stub (dogfood 2026-12-05: "All tools" read "Al").
- */
+/** A phone names the agent and Status in More. A desktop keeps the full agent name. */
 const agentChipIsWhole = (page: Page, viewport: Viewport) =>
   Effect.gen(function* () {
     // The row settles once the model chip names its model: the agent chip shares what is left.
     yield* seeText(page, '#model-chip', 'default')
     yield* seeAttached(page, 'button[data-meter="stats"]')
+    if (viewport.name === 'phone') {
+      yield* seeAttached(page, '[data-thread-tools]:not([disabled])')
+      yield* clickOn(page, '#composer-more')
+      // The chip says "Agent"; the entry names the default profile it stands for.
+      yield* seeText(page, '[data-more-entry="page:agent"]', 'Agent: ')
+      yield* seeText(page, '[data-more-entry="page:status"]', 'Status')
+      yield* isTall(page, '[data-more-entry="page:agent"]', 44)
+      yield* Effect.promise(() => page.keyboard.press('Escape'))
+      return
+    }
     yield* seeVisible(page, '[data-thread-agent="default"] [data-thread-tools]:not([disabled]) [data-agent-glyph]')
     const chip = yield* Effect.promise(() =>
       page.getByRole('button', { name: 'Agent for this thread: Agent', exact: true }).evaluate(node => {
         const words = node.querySelector('[data-part="tools-label"]')
-        const { width, height } = node.getBoundingClientRect()
         return {
           shown: (words?.getBoundingClientRect().width ?? 0) > 1,
           // Words left to the label are moved out of the flow on purpose; words in the flow narrower than they are, cut.
           cut: words instanceof HTMLElement && getComputedStyle(words).position !== 'absolute' && words.scrollWidth > words.clientWidth + 1,
-          least: Math.round(Math.min(width, height)),
           tip: node.getAttribute('data-tip'),
           text: words?.textContent,
         }
@@ -221,8 +227,7 @@ const agentChipIsWhole = (page: Page, viewport: Viewport) =>
     )
     assert.isFalse(chip.cut, `${viewport.name}: the chip's words are not cut`)
     assert.deepStrictEqual([chip.text, chip.tip], ['Agent', 'Agent'])
-    assert.strictEqual(chip.shown, viewport.name !== 'phone', 'a desk shows the words, a phone the mark alone')
-    if (viewport.name === 'phone') assert.isAtLeast(chip.least, 44, 'the mark is a 44 px target')
+    assert.isTrue(chip.shown, 'a desk shows the words')
   })
 
 /** What the composer's button row draws past its card's edges. */
@@ -720,6 +725,8 @@ describe('web: the boxes of menus checked in process', () => {
             // A command ends with a plain Stop; Force stop shows on a turn that has to finish its call first.
             ['agent-loop.steering', { interruptibleTools: [] }],
             ['web.forceStopAfter', 1],
+            // The phone's row below is read on the landing list, which is off by default.
+            ['threads.phoneLanding', true],
           ] as const)
             yield* invoke('config.set', { key, value })
           // A command needs a folder: the held turns run in a thread of the project.

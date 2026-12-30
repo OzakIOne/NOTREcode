@@ -86,13 +86,12 @@ it.live('with a web shell loaded, the same loop declares its timeline islands', 
     assert.deepStrictEqual(
       entries.flatMap(entry => (entry._tag === 'ComposerCommand' || entry._tag === 'MentionSource' ? [] : [entry.id])),
       [
-        // The threads plugin's thread list panel and its phone landing item (moved from apps/web, PP8 stage (a)).
+        // The threads plugin's thread list panel (moved from apps/web, PP8 stage (a)); its phone landing item is off by default.
         'threads',
         // Its row kind: Mod+. on a thread row lists the operations that take a thread.
         'threads.thread',
         // Its Threads tab on a project's page.
         'threads.project',
-        'threads:landing',
         // Its threads that run or need the person, on the folded sidebar.
         'threads:rail',
         // Its setup-project command: start a thread in a fresh project folder.
@@ -161,9 +160,12 @@ it.live('with a web shell loaded, the same loop declares its timeline islands', 
         'questions.dock',
         // The questions of finished runs, in Status, and what they say while folded into the thread's one line.
         'questions.status',
+        // What waits for an answer, here and in other threads, and what it says folded: the other threads' count.
+        'questions.waiting',
         'questions',
         // The waiting visual reviews, counted on their own.
         'reviews',
+        'waiting',
         // The answers a person gave, drawn as one record.
         'questions.answers',
         'questions.subagent',

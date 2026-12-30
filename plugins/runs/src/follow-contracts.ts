@@ -196,6 +196,14 @@ const restingSet: ReadonlySet<string> = new Set(restingStates)
  * something outside answers (an approval, a signal, a resume) or it is over. One list, so a new state is classified once.
  */
 export class RunStates {
+  /** A parked turn still works. A separate background run only moves the row while waiting for its jobs. */
+  static readonly activity = (state: string, held = false, background = false): 'working' | 'waiting' | null => {
+    if (background) return state === 'waiting' ? 'waiting' : null
+    if (held) return 'waiting'
+    if (terminalSet.has(state)) return null
+    return state === 'waitingApproval' || state === 'paused' || state === 'queued' ? 'waiting' : 'working'
+  }
+
   static readonly terminal = terminalStates
   static readonly resting = restingStates
   static readonly isTerminal = (state: string): state is TerminalRunState => terminalSet.has(state)
@@ -264,6 +272,7 @@ export const runsApprove = defineOperation({
 export const runsReject = defineOperation({
   id: 'runs.reject',
   kind: 'mutation',
+  personOnly: 'decide in the thread or use `notre runs reject` to reject it',
   exposure: ['default', 'guest'],
   description:
     'Rejects the approval a run waits for. A body that asked to handle rejections gets `{ _tag: "Rejected", by, reason? }` and continues; otherwise the run fails with the reason and runs.retry asks again. `request` binds it to the call with that digest: another one is refused with ApprovalChanged, nothing recorded. Idempotent. Runs only when the user asked.',

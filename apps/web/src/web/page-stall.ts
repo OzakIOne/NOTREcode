@@ -29,7 +29,7 @@ export const frameOf = (entry: { readonly duration: number; readonly scripts?: R
   for (const candidate of entry.scripts ?? []) if (!top || candidate.duration > top.duration) top = candidate
   const prefix = origin + '/assets/'
   const source = top?.sourceURL ?? ''
-  const script = source.startsWith(prefix) ? (/^([\w-]+\.js)(?:[?#]|$)/u.exec(source.slice(prefix.length))?.[1] ?? '') : ''
+  const script = source.startsWith(prefix) ? (/^([\w-]{1,76}\.js)(?:[?#]|$)/u.exec(source.slice(prefix.length))?.[1] ?? '') : ''
   const name = top?.sourceFunctionName ?? ''
   return { ms: Math.round(entry.duration), script, fn: script !== '' && /^[\w$]{1,80}$/u.test(name) ? name : '' }
 }

@@ -434,6 +434,7 @@ processes.stop
 processes.watch
 projects.clone
 projects.cloneProgress
+prompts.history
 prompts.list
 prompts.remove
 prompts.save
@@ -668,6 +669,7 @@ whiteboard.read
 whiteboard.remove
 whiteboard.restore
 whiteboard.update
+workspace.fileAt
 workspace.readRoots
 workspace.root
 workspaces.autoLand

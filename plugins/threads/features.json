@@ -139,7 +139,7 @@
     {
       "id": "messages",
       "title": "Post and read messages, live",
-      "summary": "messages.send stamps author, on-behalf-of, delegation chain and correlation from the invocation, and fields smuggled into the input are ignored. messages.list pages by seq oldest or newest; messages.find finds any part of a word in one slice of a thread's text and tool calls, counts occurrences, and gives the cursor to go on, never loading the whole thread; messages.watch sends a snapshot then one delta per message with a cursor, resumes after a reconnect without gaps or repeats, and a lagging watcher reads what it missed instead of losing it. A message sent from a composer others typed in names them after its author, \"Sam · with Lee\" (M41). The web composer can recognise a file or recent thread locally. Confirm to insert a mention, dismiss with Escape or send the words unchanged. Names in drafts can wait for a press or stay off.",
+      "summary": "messages.send stamps author, on-behalf-of, delegation chain and correlation from the invocation, and fields smuggled into the input are ignored. messages.list pages by seq oldest or newest; messages.find finds any part of a word in one slice of a thread's text and tool calls, counts occurrences, and gives the cursor to go on, never loading the whole thread; messages.watch sends a snapshot then one delta per message with a cursor, resumes after a reconnect without gaps or repeats, and a lagging watcher reads what it missed instead of losing it. A message sent from a composer others typed in names them after its author, \"Sam · with Lee\" (M41).",
       "surfaces": ["web", "cli", "agent"],
       "operations": ["messages.send", "messages.list", "messages.find", "messages.watch", "presence.get"],
       "proof": [
@@ -221,29 +221,9 @@
           "kind": "screenshot",
           "desktop": "plugins/threads/artifacts/desktop-02-conversation.png",
           "phone": "plugins/threads/artifacts/phone-02-conversation.png"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/threads/test/draft-name-index.test.ts",
-          "test": "makes no request and calls no model while letters arrive"
-        },
-        {
-          "kind": "system",
-          "file": "plugins/threads/test/draft-names.system.test.ts",
-          "test": "the drawer asks which thread the words mean, Escape silences it, Enter sends"
-        },
-        {
-          "kind": "screenshot",
-          "desktop": "plugins/threads/artifacts/draft-names/desktop-01-asking.webp",
-          "phone": "plugins/threads/artifacts/draft-names/phone-01-asking.webp"
-        },
-        {
-          "kind": "screenshot",
-          "desktop": "plugins/threads/artifacts/draft-names/desktop-05-file.webp",
-          "phone": "plugins/threads/artifacts/draft-names/phone-05-file.webp"
         }
       ],
-      "settings": ["web.draftNames"]
+      "settings": []
     },
     {
       "id": "branches",
@@ -777,7 +757,7 @@
     {
       "id": "message-list",
       "title": "A list of the person's messages beside the turn rail",
-      "summary": "G then M, the palette or the rail's filter opens what the person wrote over the whole thread, newest first and by day, with a line for work of half an hour or more, a search field and Back after a jump. web.threadMarks shows the rail, a Your messages button or both; left alone it is the rail, on a phone too; a mark's card says how long the agent worked and its last words.",
+      "summary": "G then M, the palette, the rail's filter or Jump to a turn in the thread's menu opens what the person wrote over the whole thread, newest first and by day, with a line for work of half an hour or more, a search field and Back after a jump. web.threadMarks shows the rail, a Your messages button or both; left alone it is the rail, on a phone too; a mark's card says how long the agent worked and its last words. Find in thread stands beside Jump to a turn in the ⋯ and the tab's right click, each with its keys and in that menu's own thread, whichever tab is in front.",
       "surfaces": ["web"],
       "operations": ["threads.turns"],
       "proof": [
@@ -795,6 +775,16 @@
           "kind": "screenshot",
           "desktop": "plugins/threads/artifacts/message-list/desktop-02-list.webp",
           "phone": "plugins/threads/artifacts/message-list/phone-02-list.webp"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/threads/test/thread-menu-find.system.test.ts",
+          "test": "both rows show their keys and open in their own thread, from ⋯ and from the menu of a tab behind another"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/threads/artifacts/thread-menu/desktop-01-menu.webp",
+          "phone": "plugins/threads/artifacts/thread-menu/phone-01-menu.webp"
         }
       ]
     },

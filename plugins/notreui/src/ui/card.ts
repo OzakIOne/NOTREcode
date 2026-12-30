@@ -5,6 +5,7 @@ import { copyText } from '@notrecode/web-plugin/clipboard'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { openLink } from '@notrecode/web-plugin/open-link'
+import { pagePathOpeners } from '@notrecode/web-plugin/path-openers'
 import { Effect, Match, Schema, Stream } from 'effect'
 import {
   notreuiClosedWatch,
@@ -58,6 +59,8 @@ export const CardMessage = UiSchema.TaggedEnum({
   ClosedChanged: { closed: Schema.Boolean },
   LoadFailed: { message: Schema.String },
   SetUi: { key: Schema.String, value: Schema.Json },
+  /** A failure's location or a changed file pressed: runs the page command of the opener a plugin declares for its path. */
+  OpenedFile: { command: Schema.String, input: Schema.Record(Schema.String, Schema.Json) },
   Act: { action: Schema.NullOr(Schema.Json), fallback: Schema.NullOr(Schema.String), label: Schema.NullOr(Schema.String) },
   Bind: { binding: Schema.Json, value: Schema.Json },
   Persisted: { state: CardStateSchema },
@@ -366,6 +369,24 @@ const cardBody = CardDef.fragment((h, model: CardModel, input: { readonly evalua
       act: act => CardMessage.Act({ action: act.action === null ? null : { ...act.action }, fallback: act.fallback ?? null, label: act.label ?? null }),
       bind: (binding, value) => CardMessage.Bind({ binding: { ...binding }, value }),
       copy: text => CardMessage.CopyRequested({ text }),
+      ...(model.threadId === ''
+        ? {}
+        : {
+            openFile: (facts: { readonly path: string; readonly line?: number; readonly change?: boolean }) => {
+              const opening = pagePathOpeners.opening({
+                path: facts.path,
+                line: facts.line,
+                threadId: model.threadId,
+                ...(facts.change === true ? { change: true } : {}),
+              })
+              return opening === undefined
+                ? null
+                : {
+                    title: opening.title,
+                    message: CardMessage.OpenedFile({ command: opening.command.replace(/^page\./u, ''), input: opening.input }),
+                  }
+            },
+          }),
       effects: action => runAction(input.program, input.evaluation.state, action).effects,
     },
     input.evaluation.root,
@@ -444,6 +465,7 @@ export const NotreUiCard = CardDef.make({
       // The card still draws from its program; it only cannot remember what was typed or answered.
       $.set({ ...$.model, loading: false, threadId: '', state: fresh('', $.model.cardKey), error: `The card's saved state could not be read: ${message}` }),
     SetUi: ($, { key, value }) => $.set({ ...$.model, ui: { ...$.model.ui, [key]: value } }),
+    OpenedFile: ($, { command, input }) => $.evolve({}).emit(IslandEvents.RunCommand({ command, input })),
     Bind: ($, { binding, value }) => {
       const model = $.model
       const stored = model.state ?? fresh(model.threadId, model.cardKey)

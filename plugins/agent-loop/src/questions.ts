@@ -18,7 +18,7 @@ import { CurrentRunScope } from '@notrecode/runs/scope'
 import { actingForTurn } from '@notrecode/runs/turn-user'
 import { type Migration, migrate, transaction } from '@notrecode/storage'
 import { type MessagePart, messagesList, messagesSend, threadsArchiveHolds, threadsGet, threadsTree } from '@notrecode/threads/contracts'
-import { threadsReadable } from '@notrecode/threads/facts'
+import { type AnswerFile, maxAnswerFiles } from '@notrecode/threads/contracts/answer-files'
 import { Cause, Clock, Context, Deferred, Duration, Effect, Option, PubSub, Result, Schedule, Schema, Scope, Semaphore, Stream, Struct } from 'effect'
 import { agentRun } from './contracts.ts'
 import { LastTurn, nextTurnOf } from './last-turn.ts'
@@ -33,8 +33,10 @@ import {
   subagentQuestionItem,
   questionBand,
   reviewBand,
+  waitingBand,
   questionDockItem,
   questionStatusItem,
+  questionWaitingItem,
   questionsPanel,
   reviewsPanel,
   questionTimelineCard,
@@ -63,10 +65,13 @@ import {
   questionsBoard,
   questionsGet,
   questionsLink,
+  questionsMarkMockup,
   questionsReviewed,
   questionsMark,
+  questionsSendMockup,
   questionsSendReview,
   questionsReplacePicture,
+  questionsWaiting,
   type ReviewChange,
   VisualReviews,
   questionsList,
@@ -83,11 +88,14 @@ import {
   recommendedLabels,
   type WorkLink,
 } from './question-contracts.ts'
+import { type Mockup, Mockups } from './mockup-contracts.ts'
 import { QuestionPictures } from './question-pictures.ts'
 import { partKinds } from './history.ts'
 import { QuestionAnswers } from './question-answers.ts'
 import { SubagentQuestions } from './subagent-question.ts'
-import { questionBoardOf, questionRowOf } from './question-board.ts'
+import { historyStatuses, QuestionBoardRows, questionBoardOf, questionRowOf } from './question-board.ts'
+import { threadsInProject, unreadableThreadsOf } from './question-readable.ts'
+import { questionsWaitingImpl } from './question-waiting.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /**
@@ -208,6 +216,21 @@ const migrations: ReadonlyArray<Migration> = [
       Effect.asVoid(sql`CREATE INDEX inbox_questions_reviews ON inbox_questions (status) WHERE instr(question, '"review":') > 0`),
     ),
   },
+  {
+    // The questions board counts and pages one person's rows (`recipient`) or one thread's (`thread_id`, `relay_thread_id`)
+    // by status: these three let those reads answer from the index, without opening the stored questions.
+    // migration-guard-allow: building the three over 20,000 made-up questions takes 43 ms in memory (2026-12-28), once
+    id: '009-questions-board-scopes',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(
+        Effect.all([
+          sql`CREATE INDEX inbox_questions_recipient_status ON inbox_questions (recipient, status, thread_id)`,
+          sql`CREATE INDEX inbox_questions_thread_status ON inbox_questions (thread_id, status)`,
+          sql`CREATE INDEX inbox_questions_relay_status ON inbox_questions (relay_thread_id, status)`,
+        ]),
+      ),
+    ),
+  },
 ]
 
 /** How long an answer waits to be heard before the sweep tells it again, and for how long it keeps trying. */
@@ -247,6 +270,20 @@ const encodeQuestion = Schema.encodeEffect(QuestionJson)
 const AskedQuestionText = Schema.Struct({
   question: Schema.String,
   /** A visual review's changes: they tell its call from another one with the same words (`callKey`). */
+  /** A mockup set's page and decisions, for the same reason. */
+  mockup: Schema.optionalKey(
+    Schema.Struct({
+      page: Schema.optionalKey(Schema.String),
+      follows: Schema.optionalKey(Schema.String),
+      decisions: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          title: Schema.String,
+          options: Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String, page: Schema.optionalKey(Schema.String) })),
+        }),
+      ),
+    }),
+  ),
   review: Schema.optionalKey(
     Schema.Struct({
       changes: Schema.Array(
@@ -301,12 +338,26 @@ const askedPicture = (title: string, base64: string): Option.Option<AskedPicture
 }
 const decodePicture = Schema.decodeUnknownEffect(Schema.Struct({ artifact: Schema.Struct({ id: Schema.String, mediaType: Schema.String }) }))
 
+/** A question's words, with what tells a visual review or a mockup set from another one of the same words. */
+const shownParts = ({ question, review, mockup }: AskedText) => {
+  if (review !== undefined) return [question.trim(), ...review.changes.map(each => [each.title, each.after, each.before ?? '', each.note ?? ''])]
+  if (mockup !== undefined)
+    return [
+      question.trim(),
+      mockup.page ?? '',
+      mockup.follows ?? '',
+      ...mockup.decisions.map(each => [each.id, each.title, ...each.options.map(option => [option.id, option.label, option.page ?? ''])]),
+    ]
+
+  return question.trim()
+}
+
 /**
  * The same tool call asked again (a turn resumed after a restart re-runs its unfinished call) finds its question by this
  * key instead of asking twice: the call's run, its thread and the question text.
  */
 const callKey = (input: { readonly runId: string; readonly threadId: string | null; readonly questions: ReadonlyArray<AskedText> }) =>
-  `${input.runId}:${input.threadId ?? '-'}:${fnv1a(JSON.stringify(input.questions.map(({ question, review }) => (review === undefined ? question.trim() : [question.trim(), ...review.changes.map(each => [each.title, each.after, each.before ?? '', each.note ?? ''])]))))}`
+  `${input.runId}:${input.threadId ?? '-'}:${fnv1a(JSON.stringify(input.questions.map(shownParts)))}`
 /** The key of the questions a CLI asked for its own tool call (`AskedForCall`): that call's row reads them by its id. */
 const cliCallKey = (threadId: string, callId: string) => `call:${threadId}:${callId}`
 /** The key older single-question rows were stored under, so a resumed call still finds its question after the change. */
@@ -374,6 +425,18 @@ const exposures = exposeTools({
     {
       _tag: 'Tool',
       operation: questionsSendReview.id,
+      cli: { positional: ['id'] },
+      render: { _tag: 'Text', lines: ['{status}: {question|firstLine|head:80}'] },
+    },
+    {
+      _tag: 'Tool',
+      operation: questionsMarkMockup.id,
+      cli: { positional: ['id'] },
+      render: { _tag: 'Text', lines: ['{status}: {question|firstLine|head:80}'] },
+    },
+    {
+      _tag: 'Tool',
+      operation: questionsSendMockup.id,
       cli: { positional: ['id'] },
       render: { _tag: 'Text', lines: ['{status}: {question|firstLine|head:80}'] },
     },
@@ -488,6 +551,11 @@ const exposures = exposeTools({
     },
     {
       _tag: 'Internal',
+      operation: questionsWaiting.id,
+      reason: 'the count the Status row of a thread draws; questions.pending and questions.board are the exposed reads of what waits',
+    },
+    {
+      _tag: 'Internal',
       operation: questionsReviewed.id,
       reason: 'a clean-up asks it before it deletes pictures; questions.get is the exposed read of one review and its answer',
     },
@@ -563,7 +631,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
       if (found.length > 0 || input.questions.length !== 1) return found
       const first = input.questions[0]
 
-      return first === undefined || first.review !== undefined
+      return first === undefined || first.review !== undefined || first.mockup !== undefined
         ? found
         : yield* byKey(legacyCallKey({ runId: input.runId, threadId: input.threadId, question: first.question }))
     })
@@ -589,17 +657,19 @@ export const questionContributions = Effect.fn('question contributions')(functio
    * whose asking call already stopped leaves nothing open behind. With `send`, the agent is owed the answer until `told`.
    */
   /**
-   * What a rewrite of a whole record stores: everything of `json` but a review's answers, which only the review's own
-   * operations write. A link or a proposal read before the person marked a change would otherwise put the older answers back.
+   * What a rewrite of a whole record stores: everything of `json` but the answers of a review or a mockup set, which only their
+   * own operations write. A link or a proposal read before the person marked a change would otherwise put the older answers back.
    */
-  const keepingReview = (json: string) =>
-    sql`CASE WHEN json_type(question, '$.review') IS NULL THEN ${json} ELSE json_set(${json}, '$.review', json_extract(question, '$.review')) END`
+  const keepingAnswers = (json: string) =>
+    sql`CASE WHEN json_type(question, '$.review') IS NOT NULL THEN json_set(${json}, '$.review', json_extract(question, '$.review'))
+             WHEN json_type(question, '$.mockup') IS NOT NULL THEN json_set(${json}, '$.mockup', json_extract(question, '$.mockup'))
+             ELSE ${json} END`
   const settle = (question: Question, from: 'open' | 'expired' | 'held' = 'open', fromMessageId?: string, send?: Send) =>
     Effect.flatMap(
       encodeQuestion(question),
       // `held`: still open and still with the parent agent, so a parent's answer never overtakes a pass-up to the person.
       json =>
-        sql<{ readonly id: string }>`UPDATE inbox_questions SET status = ${question.status}, question = ${keepingReview(json)},
+        sql<{ readonly id: string }>`UPDATE inbox_questions SET status = ${question.status}, question = ${keepingAnswers(json)},
               answered_from_message_id = ${fromMessageId ?? null}, tell_at = ${send?.tellAt ?? null}, tell_send = ${send?.id ?? null}
             WHERE id = ${question.id} AND status = ${from === 'held' ? 'open' : from}
               AND (${from === 'held' ? 1 : 0} = 0 OR json_extract(question, '$.heldBy') IS NOT NULL) RETURNING id`,
@@ -617,7 +687,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
   const save = (question: Question) =>
     Effect.flatMap(
       encodeQuestion(question),
-      json => sql<{ readonly id: string }>`UPDATE inbox_questions SET question = ${keepingReview(json)} WHERE id = ${question.id} RETURNING id`,
+      json => sql<{ readonly id: string }>`UPDATE inbox_questions SET question = ${keepingAnswers(json)} WHERE id = ${question.id} RETURNING id`,
     ).pipe(
       Effect.map(updated => updated.length > 0),
       Effect.mapError(storageFailure),
@@ -627,7 +697,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
     Effect.flatMap(
       encodeQuestion(question),
       json =>
-        sql<{ readonly id: string }>`UPDATE inbox_questions SET question = ${keepingReview(json)}
+        sql<{ readonly id: string }>`UPDATE inbox_questions SET question = ${keepingAnswers(json)}
             WHERE id = ${question.id} AND status = 'open' AND json_extract(question, '$.heldBy') IS NOT NULL RETURNING id`,
     ).pipe(
       Effect.map(updated => updated.length > 0),
@@ -639,7 +709,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
     Effect.flatMap(
       encodeQuestion(question),
       json =>
-        sql<{ readonly id: string }>`UPDATE inbox_questions SET question = ${keepingReview(json)}
+        sql<{ readonly id: string }>`UPDATE inbox_questions SET question = ${keepingAnswers(json)}
             WHERE id = ${question.id} AND status = 'open' RETURNING id`,
     ).pipe(
       Effect.map(updated => updated.length > 0),
@@ -1473,6 +1543,19 @@ export const questionContributions = Effect.fn('question contributions')(functio
       Effect.map(read => read.flatMap(Option.toArray)),
     )
 
+  /** The earlier set a new one updates: only one asked in the same thread for the same person carries its picks over. */
+  const followedSet = (input: { readonly id: string; readonly threadId: string | null; readonly recipient: string }) =>
+    Effect.gen(function* () {
+      const question = Option.getOrUndefined(yield* byId(yield* resolveId(input.id)))
+      if (question?.mockup === undefined || question.threadId !== input.threadId || question.recipient !== input.recipient)
+        return yield* new QuestionRefused({
+          message: `${input.id} is no mockup set asked in this thread, so nothing can be carried over from it`,
+          hint: 'Pass the question id the earlier questions.ask returned here, or leave `follows` out.',
+        })
+
+      return { question, mockup: question.mockup }
+    })
+
   const reviewed = (input: typeof questionsReviewed.input.Type) =>
     Effect.gen(function* () {
       const answered = yield* readableReviews(
@@ -1498,8 +1581,15 @@ export const questionContributions = Effect.fn('question contributions')(functio
           message: 'a visual review is asked on its own: it can stay open for days, and the other questions would wait with it',
           hint: 'Ask it in a questions.ask call of its own.',
         })
-      // A review waits as long as its person needs, so no call waits on it.
-      const detached = input.wait === false || shown !== undefined
+      const drawn = input.questions.find(question => question.mockup !== undefined)?.mockup
+      if (drawn !== undefined && input.questions.length > 1)
+        return yield* new QuestionRefused({
+          message: 'a mockup set is asked on its own: it holds its own decisions and can stay open for days',
+          hint: 'Ask it in a questions.ask call of its own; another design choice of the same screen is one more decision of the set.',
+        })
+      // A review and a mockup set wait as long as their person needs, so no call waits on them and no timeout ends them.
+      const personOnly = shown !== undefined || drawn !== undefined
+      const detached = input.wait === false || personOnly
       const threadId = input.threadId ?? invocation.scope.thread ?? null
       if (input.threadId !== undefined && (yield* threadPresence(input.threadId)) === 'missing') {
         const bare = input.threadId.replace(/^thread-/u, '')
@@ -1546,18 +1636,19 @@ export const questionContributions = Effect.fn('question contributions')(functio
       const now = yield* Clock.currentTimeMillis
       const batchId = WallClock.randomId()
       // A subagent asks the agent that delegated its thread first: the person is asked only when that agent cannot answer.
-      const expiresAt = detached && input.timeoutSeconds === undefined ? null : now + (input.timeoutSeconds ?? defaultTimeout) * 1_000
+      const expiresAt = drawn !== undefined || (detached && input.timeoutSeconds === undefined) ? null : now + (input.timeoutSeconds ?? defaultTimeout) * 1_000
       const onRunCard = yield* AskedOnRunCard
       const heldBy =
-        parent === null || shown !== undefined
-          ? undefined
-          : { threadId: parent, until: Math.min(now + parentWindow * 1_000, climbEnds({ createdAt: now, expiresAt })) }
+        parent === null || personOnly ? undefined : { threadId: parent, until: Math.min(now + parentWindow * 1_000, climbEnds({ createdAt: now, expiresAt })) }
+      const recipient = humanBehind(invocation.participant)
+      const followed = drawn?.follows === undefined ? undefined : yield* followedSet({ id: drawn.follows, threadId, recipient })
+      const mockup = drawn === undefined ? undefined : Mockups.stored(drawn, followed?.mockup)
       const review = shown === undefined ? undefined : yield* holdReview({ id: batchId, changes: shown.changes })
       const questions: ReadonlyArray<Question> = input.questions.map((asked, index) => ({
         id: index === 0 ? batchId : WallClock.randomId(),
         askedBy: invocation.participant.id,
         runId: invocation.correlationId,
-        recipient: humanBehind(invocation.participant),
+        recipient,
         threadId,
         ...(relay === null ? {} : { relayThreadId: relay }),
         ...(relay === null || title === null ? {} : { threadTitle: title }),
@@ -1566,14 +1657,15 @@ export const questionContributions = Effect.fn('question contributions')(functio
         ...(asked.header === undefined ? {} : { header: asked.header }),
         options: review === undefined ? recommendedFirst(asked.options ?? []) : Object.values(VisualReviews.answers).map(label => ({ label })),
         multiSelect: asked.multiSelect ?? false,
-        allowCustom: asked.allowCustom ?? true,
+        allowCustom: mockup === undefined && (asked.allowCustom ?? true),
         preview: asked.preview ?? null,
         ...(input.questions.length > 1 ? { batch: { id: batchId, index, total: input.questions.length } } : {}),
         status: 'open',
         answer: null,
-        links: [],
+        links: (asked.links ?? []).map(link => ({ ...link, by: invocation.participant.id, at: now })),
         ...(detached ? { detached: true } : {}),
         ...(review === undefined ? {} : { review }),
+        ...(mockup === undefined ? {} : { mockup }),
         ...(onRunCard ? { onRunCard: true } : {}),
         createdAt: now,
         expiresAt,
@@ -1609,6 +1701,8 @@ export const questionContributions = Effect.fn('question contributions')(functio
           Effect.onError(() => (review === undefined ? Effect.void : Effect.ignore(releaseHeld(batchId)))),
         )
         yield* announce(questions)
+        // The newer set carries the picks over, so the earlier one leaves the person's list.
+        if (followed?.question.status === 'open') yield* withdrawOpen(followed.question, 'asked again')
         for (const question of questions) yield* (yield* QuestionStored)(question)
         if (heldBy === undefined) yield* reachPerson(questions)
         else if (!(yield* tellParent(questions))) yield* passUp(questions, { by: 'agent-loop', reason: 'the agent above could not be reached' })
@@ -1794,6 +1888,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
   /** Asked before questions climbed: no relay, no holder, never passed up, not yet kept for the person. */
   const isEarlier = (question: Question) =>
     question.review === undefined &&
+    question.mockup === undefined &&
     question.relayThreadId === undefined &&
     question.heldBy === undefined &&
     question.escalation === undefined &&
@@ -1935,7 +2030,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
       { discard: true },
     )
     const moot = yield* Effect.forEach(
-      open.filter(question => question.review === undefined && !abandoned.includes(question) && now < deadline(question)),
+      open.filter(question => question.review === undefined && question.mockup === undefined && !abandoned.includes(question) && now < deadline(question)),
       question => Effect.map(mootReason(question, now), reason => Option.map(reason, why => ({ question, why }))),
     )
     yield* Effect.forEach(
@@ -2162,6 +2257,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
                 each.question === question.question &&
                 // The same words about another page are another review.
                 each.review === undefined &&
+                each.mockup === undefined &&
                 each.createdAt <= question.createdAt &&
                 // Two questions of one batch may share a prompt: they are one ask, not a repeat of each other.
                 (question.batch === undefined || each.batch?.id !== question.batch.id),
@@ -2220,6 +2316,12 @@ export const questionContributions = Effect.fn('question contributions')(functio
       })
     })
 
+  /** Refuses a file that is not in the artifact store: an answer names only what its agent can open. */
+  const uploaded = (files: ReadonlyArray<AnswerFile>) =>
+    files.every(file => /^artifact:sha256:[a-f0-9]{64}$/u.test(file.uri))
+      ? Effect.void
+      : Effect.fail(new QuestionRefused({ message: 'This file has no uploaded artifact.', hint: 'Attach the file again.' }))
+
   /** Stores one answer; `tell`: no call returns it, so the asking thread still has to be told. `sentReview`: the answer is what a sent review's own marks say. */
   const recordAnswer = (input: typeof questionsAnswer.input.Type, send: Send, sentReview = false) =>
     Effect.gen(function* () {
@@ -2274,6 +2376,11 @@ export const questionContributions = Effect.fn('question contributions')(functio
             ? proposal.custom
             : null
           : input.custom
+      if (question.mockup !== undefined && !sentReview)
+        return yield* new QuestionRefused({
+          message: 'a mockup set is answered decision by decision, on its drawn page',
+          hint: 'Open it in the Questions panel, choose there, then send it.',
+        })
       if (!sentReview) yield* checkChoice(question, picked, custom)
       // "Later" is not an answer: the review stays open and its pictures stay safe.
       if (question.review !== undefined && picked.includes(VisualReviews.answers.later)) return { question, tell: false }
@@ -2284,8 +2391,7 @@ export const questionContributions = Effect.fn('question contributions')(functio
         })
       if (!late) yield* answerJoins(question, participant)
       const attachments = input.attachments ?? []
-      if (attachments.some(file => !/^artifact:sha256:[a-f0-9]{64}$/u.test(file.uri)))
-        return yield* new QuestionRefused({ message: 'This file has no uploaded artifact.', hint: 'Attach the file again.' })
+      yield* uploaded(attachments)
       if (attachments.length > 0 && !question.allowCustom && picked.length === 0)
         return yield* new QuestionRefused({ message: 'This question requires a choice.', hint: 'Choose an option to send with the files.' })
       const recorded = {
@@ -2481,6 +2587,113 @@ export const questionContributions = Effect.fn('question contributions')(functio
         }),
       )
       .pipe(Effect.withSpan('visual review replace picture', { attributes: { change: input.change } }))
+
+  const openMockup = (id: string) =>
+    Effect.gen(function* () {
+      const found = yield* byId(yield* resolveId(id))
+      if (Option.isNone(found)) return yield* notFound(id)
+      const question = found.value
+      yield* readable(question)
+      if (question.mockup === undefined)
+        return yield* new QuestionRefused({ message: `question ${question.id} is not a mockup set`, hint: 'Answer it with its choices.' })
+      if (question.status !== 'open')
+        return yield* new QuestionRefused({ message: `this mockup set is already ${question.status}`, hint: 'Nothing more to answer here.' })
+
+      return { question, mockup: question.mockup }
+    })
+
+  /** Stores an open set's answers: the one writer of `$.mockup`. */
+  const saveMockup = (question: Question, mockup: Mockup) =>
+    Effect.gen(function* () {
+      const saved = yield* Effect.mapError(
+        sql<{ readonly id: string }>`UPDATE inbox_questions SET question = json_set(question, '$.mockup', json(${JSON.stringify(mockup)}))
+            WHERE id = ${question.id} AND status = 'open' RETURNING id`,
+        storageFailure,
+      )
+      if (saved.length === 0)
+        return yield* new QuestionRefused({ message: 'this mockup set was settled meanwhile', hint: 'Read it with `notre questions get`.' })
+      const next: Question = { ...question, mockup }
+      yield* announce([next])
+
+      return next
+    })
+
+  const markMockup = (input: typeof questionsMarkMockup.input.Type) =>
+    reviewing
+      .withPermits(1)(
+        Effect.gen(function* () {
+          const participant = yield* reviewerCalling
+          const { question, mockup } = yield* openMockup(input.id)
+          const index = mockup.decisions.findIndex(decision => decision.id === input.decision)
+          const decision = mockup.decisions[index]
+          if (decision === undefined)
+            return yield* new QuestionRefused({
+              message: `this mockup set has no decision ${input.decision}`,
+              hint: `Its decisions are ${mockup.decisions.map(each => each.id).join(', ')}.`,
+            })
+          const problem = Mockups.answerProblem(decision, input.answer)
+          if (problem !== undefined)
+            return yield* new QuestionRefused({ message: problem, hint: `Its options are ${decision.options.map(option => option.id).join(', ')}.` })
+          // The same answer again (a retry, or both windows agree) is saved already.
+          if (Mockups.sameAnswer(decision.mark, input.answer)) return question
+          yield* uploaded(input.answer.attachments)
+          if ((decision.mark?.at ?? null) !== input.seen)
+            return yield* new QuestionRefused({
+              message: 'another window saved a different answer for this decision, so yours was not saved over it',
+              hint: 'It shows the saved answer now; answer again to change it.',
+            })
+          const at = Math.max(yield* Clock.currentTimeMillis, (decision.mark?.at ?? 0) + 1)
+          const mark = { ...input.answer, note: input.answer.note.trim(), by: participant.id, at }
+
+          return yield* saveMockup(question, { ...mockup, decisions: mockup.decisions.with(index, { ...decision, mark }) })
+        }),
+      )
+      .pipe(Effect.withSpan('mockup mark'))
+
+  const sendMockup = (input: typeof questionsSendMockup.input.Type) =>
+    reviewing
+      .withPermits(1)(
+        Effect.gen(function* () {
+          yield* reviewerCalling
+          const { question, mockup } = yield* openMockup(input.id)
+          const comment = (input.comment ?? '').trim()
+          const attachments = input.attachments ?? []
+          yield* uploaded(attachments)
+          if (comment === '' && attachments.length === 0 && mockup.decisions.every(decision => Mockups.sameAnswer(decision.mark, null)))
+            return yield* new QuestionRefused({
+              message: 'nothing is answered in this mockup set yet',
+              hint: 'Choose an option, ask for a change, write a comment or attach a file, then send it.',
+            })
+          if (mockup.decisions.length !== input.seen.length || mockup.decisions.some((decision, index) => (decision.mark?.at ?? null) !== input.seen[index]))
+            return yield* new QuestionRefused({
+              message: 'another window changed an answer meanwhile, so nothing was sent',
+              hint: 'It shows the saved answers now; look at them, then send again.',
+            })
+          const said = Mockups.summary(mockup.decisions, comment, attachments)
+          if (said.files.length > maxAnswerFiles)
+            return yield* new QuestionRefused({
+              message: `this mockup set has ${said.files.length} files, and one answer takes ${maxAnswerFiles}`,
+              hint: 'Remove some files, then send it.',
+            })
+          // Kept with the set before the answer is: a send that failed half way is written again by the next one.
+          const { comment: _, attachments: __, ...rest } = mockup
+          const kept: Mockup = { ...rest, ...(comment === '' ? {} : { comment }), ...(attachments.length === 0 ? {} : { attachments }) }
+          if (JSON.stringify([kept.comment, kept.attachments]) !== JSON.stringify([mockup.comment, mockup.attachments])) yield* saveMockup(question, kept)
+          const send = yield* newSend
+          const recorded = yield* recordAnswer(
+            { id: question.id, selected: [said.selected], custom: said.custom, ...(said.files.length === 0 ? {} : { attachments: said.files }) },
+            send,
+            true,
+          )
+
+          return { ...recorded, send }
+        }),
+      )
+      .pipe(
+        Effect.tap(({ question, tell, send }) => (tell ? deliver(send.id, [question]) : Effect.void)),
+        Effect.map(({ question }) => question),
+        Effect.withSpan('mockup send', { attributes: { decisions: input.seen.length } }),
+      )
 
   /** Every answer is stored before any thread is told, so what was sent together arrives together. */
   const answerMany = (input: typeof questionsAnswerMany.input.Type) =>
@@ -2733,6 +2946,32 @@ export const questionContributions = Effect.fn('question contributions')(functio
     }).pipe(Effect.orElseSucceed((): ReadonlyArray<Question> => []))
 
   /**
+   * The threads of the given rows the reader may not read, asked by `threads.readable` the way `readable-threads` asks it;
+   * none without the threads plugin. A decision that fails ends the read (`orDie`): it never shows the rows whole.
+   */
+  const unreadableThreads = (where: string, params: ReadonlyArray<string | number>) =>
+    Effect.gen(function* () {
+      const found = yield* sql
+        .unsafe<{ readonly threadId: string }>(`SELECT DISTINCT thread_id AS threadId FROM inbox_questions WHERE ${where} AND thread_id IS NOT NULL`, params)
+        .pipe(Effect.mapError(storageFailure))
+
+      return [...(yield* unreadableThreadsOf(found.map(row => row.threadId)))]
+    })
+
+  /** The threads of the given rows that belong to `project`; none without the threads plugin. */
+  const projectThreads = (where: string, params: ReadonlyArray<string | number>, project: string) =>
+    Effect.gen(function* () {
+      const found = yield* sql
+        .unsafe<{ readonly threadId: string }>(`SELECT DISTINCT thread_id AS threadId FROM inbox_questions WHERE ${where} AND thread_id IS NOT NULL`, params)
+        .pipe(Effect.mapError(storageFailure))
+
+      return yield* threadsInProject(
+        found.map(row => row.threadId),
+        project,
+      )
+    })
+
+  /**
    * The one list (`plugins/agent-loop/README.md` op 7): this plugin's questions only, because the
    * workstream plugin appends its ask rows through `contribute(questions.board)` — its own ledger, one place to read,
    * and the list is the questions alone when that plugin is off.
@@ -2741,21 +2980,138 @@ export const questionContributions = Effect.fn('question contributions')(functio
     Effect.gen(function* () {
       const invocation = yield* CurrentInvocation
       const recipient = humanBehind(invocation.participant)
-      const status = input.status ?? 'all'
-      const limit = input.limit ?? 100
+      const now = yield* Clock.currentTimeMillis
       const threadId = input.threadId ?? null
-      const found = yield* rows(
-        sql<{ readonly question: string }>`SELECT question FROM inbox_questions
-            WHERE (${threadId} IS NULL OR thread_id = ${threadId} OR relay_thread_id = ${threadId})
-              AND (${status} = 'all' OR status = ${status})
-              AND (${threadId} IS NOT NULL OR recipient = ${recipient})
-            ORDER BY created_at DESC, rowid DESC LIMIT ${limit}`,
-      )
+      const direction = input.direction ?? 'all'
+      const group = input.group ?? null
+      const limit = input.limit ?? QuestionBoardRows.boardLimit(group)
+      const cursor = input.after === undefined ? undefined : Option.getOrUndefined(QuestionBoardRows.readCursor(input.after))
+      if (input.after !== undefined && cursor === undefined)
+        return yield* new QuestionRefused({
+          message: 'the page cursor is not one this list gave',
+          hint: 'Read the list from its start: leave out `after`.',
+        })
       const places = threadId === null ? new Map<string, { readonly messageId: string; readonly callId: string }>() : yield* anchorsOfThread(threadId)
 
-      const direction = input.direction ?? 'all'
-      const asked = direction === 'me-asked' ? [] : found.map(question => ({ ...questionRowOf(question), anchor: places.get(question.id) ?? null }))
-      return questionBoardOf(asked, { now: yield* Clock.currentTimeMillis, viewer: recipient })
+      // The thread (or the recipient) the rows of this read belong to: `opened` honours it too, not only the tabs.
+      const threadScope: Array<string> = threadId === null ? ['recipient = ?'] : ['(thread_id = ? OR relay_thread_id = ?)']
+      const threadParams: Array<string | number> = threadId === null ? [recipient] : [threadId, threadId]
+      // A thread the reader may not read is left out of the counts, the pages and `opened`, before any of them is read:
+      // the `readable-threads` finalize keeps the same rule for the rows other plugins add.
+      const unreadable = yield* unreadableThreads(threadScope.join(' AND '), threadParams)
+      const hidden = unreadable.length === 0 ? [] : [`(thread_id IS NULL OR thread_id NOT IN (${unreadable.map(() => '?').join(', ')}))`]
+      // One project's rows, across threads: those asked in its threads (`threads.titles` says whose a thread is).
+      const project = threadId === null && input.project !== undefined && input.project !== '' ? input.project : null
+      const inProject = project === null ? [] : [...(yield* projectThreads(threadScope.join(' AND '), threadParams, project))]
+      const projectScope = project === null ? [] : [inProject.length === 0 ? '0' : `thread_id IN (${inProject.map(() => '?').join(', ')})`]
+
+      // The rows the thread, the recipient and the direction match: the pages, the tab counts and "answered since" share it.
+      const scope: Array<string> = [...threadScope, ...hidden, ...projectScope]
+      const params: Array<string | number> = [...threadParams, ...unreadable, ...inProject]
+      // Questions are all asked to the person: `me-asked` is the asks' side, so it matches none here.
+      if (direction === 'me-asked') scope.push('0')
+      if (direction === 'reviews') scope.push("json_type(question, '$.review') IS NOT NULL")
+      const scoped = scope.join(' AND ')
+      // The search words all have to be in the fields `rowHaystack` searches: id, question, answer picks and own words, links.
+      const words = QuestionBoardRows.searchWords(input.search ?? '')
+      const haystack = `lower(id || ' ' || coalesce(json_extract(question, '$.question'), '') || ' ' || coalesce((SELECT group_concat(value, ' ') FROM json_each(question, '$.answer.selected')), '') || ' ' || coalesce(json_extract(question, '$.answer.custom'), '') || ' ' || coalesce((SELECT group_concat(json_extract(value, '$.kind') || ' ' || json_extract(value, '$.value') || ' ' || coalesce(json_extract(value, '$.label'), ''), ' ') FROM json_each(question, '$.links')), ''))`
+      // Each word matches either spelling: SQLite's `lower()` leaves a non-ASCII letter's case as it was written.
+      const searchClauses = words.map(
+        word =>
+          `(${QuestionBoardRows.searchSpellings(word)
+            .map(() => `instr(${haystack}, ?) > 0`)
+            .join(' OR ')})`,
+      )
+      const where = [scoped, ...searchClauses].join(' AND ')
+      const whereParams = [...params, ...words.flatMap(word => QuestionBoardRows.searchSpellings(word))]
+      // The same values `questionRowOf` and `keyOf` compute, so the page, the groups and the cursor agree. `needsPerson`
+      // is `status = 'open'` there, the rank's own condition; the order's last key is the row id `q:<id>`, as `compareKeys` sorts it.
+      const historyList = historyStatuses.map(status => `'${status}'`).join(', ')
+      const groupSql = `CASE WHEN status = 'open' THEN 'open' WHEN status IN (${historyList}) THEN 'history' ELSE 'answered' END`
+      const groupWhere = {
+        open: "status = 'open'",
+        history: `status IN (${historyList})`,
+        answered: `status NOT IN ('open', ${historyList})`,
+      }
+      const rankSql = `CASE WHEN status = 'open' THEN 0 ELSE 1 END`
+      const updatedSql = `MAX(json_extract(question, '$.createdAt'), COALESCE(json_extract(question, '$.answer.at'), 0), COALESCE(json_extract(question, '$.proposal.at'), 0))`
+
+      const counted = yield* sql
+        .unsafe<{ readonly grp: string; readonly n: number }>(
+          `SELECT ${groupSql} AS grp, COUNT(*) AS n FROM inbox_questions WHERE ${where} GROUP BY grp`,
+          whereParams,
+        )
+        .pipe(Effect.mapError(storageFailure))
+      const countOf = (name: string) => counted.find(each => each.grp === name)?.n ?? 0
+      const groups = { open: countOf('open'), answered: countOf('answered'), history: countOf('history'), needs: countOf('open') }
+
+      const pageClauses = [where]
+      const pageParams: Array<string | number> = [...whereParams]
+      // The group as plain `status` conditions, the same rows `groupSql` names, so an index can serve the page.
+      if (group !== null) pageClauses.push(groupWhere[group])
+      if (cursor !== undefined) {
+        pageClauses.push(`(${rankSql} > ? OR (${rankSql} = ? AND (${updatedSql} < ? OR (${updatedSql} = ? AND ('q:' || id) < ?))))`)
+        pageParams.push(cursor.rank, cursor.rank, cursor.at, cursor.at, cursor.id)
+      }
+      pageParams.push(limit + 1)
+      const found = yield* rows(
+        sql.unsafe<{ readonly question: string }>(
+          `SELECT question FROM inbox_questions WHERE ${pageClauses.join(' AND ')} ORDER BY ${rankSql} ASC, ${updatedSql} DESC, 'q:' || id DESC LIMIT ?`,
+          pageParams,
+        ),
+      )
+      // One more row than the page holds says there is a next page; `pageOf` cuts it with the same order the workstream's asks merge in.
+      const page = QuestionBoardRows.pageOf(
+        found.map(question => ({ ...questionRowOf(question), anchor: places.get(question.id) ?? null })),
+        limit,
+        false,
+      )
+      const pageRows = page.rows
+      const next = page.next
+
+      const othersAnswered =
+        group === 'open' && cursor === undefined
+          ? yield* sql
+              .unsafe<{ readonly threadId: string | null; readonly at: number }>(
+                `SELECT thread_id AS threadId, json_extract(question, '$.answer.at') AS at FROM inbox_questions
+                  WHERE ${scoped} AND status = 'answered' AND COALESCE(json_extract(question, '$.answer.by'), '') <> ?
+                  ORDER BY at DESC LIMIT 100`,
+                [...params, recipient],
+              )
+              .pipe(Effect.mapError(storageFailure))
+          : []
+
+      // `opened` is the one row asked for, whatever its group or page, in the thread asked for and only where the reader may read it.
+      const opened =
+        input.row === undefined || !input.row.startsWith('q:')
+          ? null
+          : yield* rows(
+              sql.unsafe<{ readonly question: string }>(`SELECT question FROM inbox_questions WHERE id = ? AND ${[...threadScope, ...hidden].join(' AND ')}`, [
+                input.row.slice(2),
+                ...threadParams,
+                ...unreadable,
+              ]),
+            ).pipe(
+              Effect.map(found =>
+                found[0] === undefined
+                  ? null
+                  : QuestionBoardRows.boardRowOf({ ...questionRowOf(found[0]), anchor: places.get(found[0].id) ?? null }, { now, viewer: recipient }),
+              ),
+            )
+
+      const listed = questionBoardOf(pageRows, { now, viewer: recipient })
+
+      return {
+        ...listed,
+        card: group === null ? listed.card : [],
+        listed: group === null ? listed.listed : [],
+        unanswered: group === null ? listed.unanswered : [],
+        answered: group === null ? listed.answered : [],
+        groups,
+        next,
+        opened,
+        othersAnswered,
+      }
     })
 
   const get = (input: typeof questionsGet.input.Type) =>
@@ -2880,24 +3236,45 @@ export const questionContributions = Effect.fn('question contributions')(functio
     contribute(questionsEscalate).impl({ name: 'sqlite', strength: 'default', run: escalate }),
     contribute(questionsWatch).impl({ name: 'pubsub', run: watch }),
     contribute(questionsList).impl({ name: 'sqlite', strength: 'default', run: list }),
+    questionsWaitingImpl({ sql, recipientOf: humanBehind }),
     contribute(questionsBoard).impl({ name: 'sqlite', strength: 'default', run: board }),
     whenLoaded(
       contribute(questionsBoard).finalize({
         name: 'readable-threads',
         // After every plugin that adds rows of its own.
         band: 'policy',
-        map: output =>
+        map: (output, input) =>
           Effect.gen(function* () {
-            const kernel = yield* Kernel
-            const threads = [...new Set(output.rows.flatMap(row => (row.threadId === null ? [] : [row.threadId])))]
-            if (threads.length === 0 || !(yield* isLoaded(kernel, threadsReadable.id))) return output
-            const read = new Set((yield* kernel.invoke(threadsReadable, { threads })).threads)
-            if (threads.every(thread => read.has(thread))) return output
+            const threads = [
+              ...new Set([
+                ...output.rows.flatMap(row => (row.threadId === null ? [] : [row.threadId])),
+                ...(output.opened === null || output.opened.threadId === null ? [] : [output.opened.threadId]),
+                ...output.othersAnswered.flatMap(row => (row.threadId === null ? [] : [row.threadId])),
+              ]),
+            ]
+            const unreadable = yield* unreadableThreadsOf(threads)
+            if (unreadable.size === 0) return output
 
-            return questionBoardOf(
-              output.rows.filter(row => row.threadId === null || read.has(row.threadId)),
-              { now: yield* Clock.currentTimeMillis, viewer: output.viewer },
+            const visible = (threadId: string | null) => threadId === null || !unreadable.has(threadId)
+            const opened = output.opened !== null && !visible(output.opened.threadId) ? null : output.opened
+            // A tab's read carries no lists: they stay empty, as `questions.board` answers them.
+            const now = yield* Clock.currentTimeMillis
+            const listed = questionBoardOf(
+              output.rows.filter(row => visible(row.threadId)),
+              { now, viewer: output.viewer },
             )
+
+            return {
+              ...listed,
+              card: input.group === undefined ? listed.card : [],
+              listed: input.group === undefined ? listed.listed : [],
+              unanswered: input.group === undefined ? listed.unanswered : [],
+              answered: input.group === undefined ? listed.answered : [],
+              groups: output.groups,
+              next: output.next,
+              opened,
+              othersAnswered: output.othersAnswered.filter(row => visible(row.threadId)),
+            }
             // Threads that cannot be decided end the call rather than leave the rows whole.
           }).pipe(Effect.orDie),
       }),
@@ -2906,6 +3283,8 @@ export const questionContributions = Effect.fn('question contributions')(functio
     contribute(questionsMark).impl({ name: 'sqlite', strength: 'default', run: mark }),
     contribute(questionsSendReview).impl({ name: 'sqlite', strength: 'default', run: sendReview }),
     contribute(questionsReplacePicture).impl({ name: 'sqlite', strength: 'default', run: replacePicture }),
+    contribute(questionsMarkMockup).impl({ name: 'sqlite', strength: 'default', run: markMockup }),
+    contribute(questionsSendMockup).impl({ name: 'sqlite', strength: 'default', run: sendMockup }),
     whenLoaded(pendingHold),
     DecisionCallers.declare({
       plugin: 'agent-loop',
@@ -2932,8 +3311,10 @@ export const questionContributions = Effect.fn('question contributions')(functio
         askUserQuestionTimelineCard,
         questionDockItem,
         questionStatusItem,
+        questionWaitingItem,
         questionBand,
         reviewBand,
+        waitingBand,
         answersRecordItem,
         subagentQuestionItem,
       ],

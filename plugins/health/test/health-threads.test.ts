@@ -172,11 +172,31 @@ describe('health.startThread', () => {
     ),
   )
 
-  it.effect('the start names exactly one of a row key or a check', () =>
+  it.effect('all combines unresolved failures once, even without doctor, and reuses a separate thread', () =>
+    withKernel(
+      Effect.fn(function* (kernel) {
+        const start = kernel.invoke(healthStartThread, { all: true }).pipe(withInvocation(alice))
+        assert.instanceOf(yield* Effect.flip(start), HealthStartError)
+        yield* kernel.invoke(healthReport, failure).pipe(withInvocation(alice))
+        yield* kernel.invoke(healthReport, { ...failure, problem: 'second failure' }).pipe(withInvocation(alice))
+        const individual = yield* kernel.invoke(healthStartThread, { key }).pipe(withInvocation(alice))
+        const combined = yield* start
+        assert.notStrictEqual(combined.threadId, individual.threadId)
+        assert.include(combined.text, failure.problem)
+        assert.include(combined.text, 'second failure')
+        assert.include(combined.text, 'Doctor is unavailable')
+        assert.strictEqual((yield* start).threadId, combined.threadId)
+      }),
+    ),
+  )
+
+  it.effect('the start names exactly one of all, a row key or a check', () =>
     withKernel(
       Effect.fn(function* (kernel) {
         const error = yield* kernel.invoke(healthStartThread, {}).pipe(withInvocation(alice), Effect.flip)
         assert.instanceOf(error, HealthStartError)
+        yield* kernel.invoke(healthReport, failure).pipe(withInvocation(alice))
+        assert.instanceOf(yield* kernel.invoke(healthStartThread, { all: true, key }).pipe(withInvocation(alice), Effect.flip), HealthStartError)
       }),
     ),
   )

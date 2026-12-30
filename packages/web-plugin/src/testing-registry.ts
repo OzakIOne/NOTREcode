@@ -49,7 +49,12 @@ interface WebSession {
   readonly openAt: (
     viewport: Viewport,
     path: string,
-    options?: { readonly serviceWorkers?: 'allow' | 'block'; readonly navigationTimeout?: number },
+    options?: {
+      readonly serviceWorkers?: 'allow' | 'block'
+      readonly navigationTimeout?: number
+      /** Listeners a test attaches before the first request of the page: a request made while it loads is seen too. */
+      readonly beforeLoad?: (page: Page) => void
+    },
   ) => WebEffect<Page>
   readonly pageErrors: ReadonlyArray<string>
   readonly home: string
@@ -165,6 +170,10 @@ export interface WebBoot {
   readonly openRowMenu: (page: Page, row: Locator) => WebEffect<void>
   readonly listOption: (page: Page, value: string) => WebEffect<void>
   readonly settingsTab: (page: Page, name: string) => WebEffect<void>
+  /** Every folded group of a phone's section list opened. */
+  readonly unfoldSettings: (page: Page) => Promise<void>
+  /** The groups opened until `row` is drawn. */
+  readonly unfoldSettingsTo: (page: Page, row: ReturnType<Page['locator']>) => Promise<void>
   readonly pickOption: (page: Page, id: string, value: string) => WebEffect<void>
   readonly fill: (page: Page, selector: string, value: string) => WebEffect<void>
   readonly press: (page: Page, selector: string, key: string) => WebEffect<void>

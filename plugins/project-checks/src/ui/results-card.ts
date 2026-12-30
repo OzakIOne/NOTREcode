@@ -4,20 +4,26 @@ import { Button } from '@effect/ui-kit'
 import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
+import { copyText } from '@notrecode/web-plugin/clipboard'
 import { KernelClient } from '@notrecode/web-plugin/client'
-import { inlineError } from '@notrecode/web-plugin/design'
+import { classes, inlineError } from '@notrecode/web-plugin/design'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { Effect, Layer, Schema } from 'effect'
 import { askPerson } from '@notrecode/web-plugin/ask-person'
 import { PageDialog } from '@notrecode/web-plugin/dialog'
-import { pagePathOpeners } from '@notrecode/web-plugin/path-openers'
-import { type CheckResult, CheckRun, type TestFailure, type TestFileResult, checksGet, checksRun } from '../contracts.ts'
+import { foldLine } from '@notrecode/web-plugin/fold-line'
+import { iconMasks } from '@notrecode/web-plugin/icons'
+import { fileLocation, pagePathOpeners } from '@notrecode/web-plugin/path-openers'
+import { crossGlyph, tickGlyph } from '@notrecode/web-plugin/status-glyph'
+import { testRun, type TestRunFailure } from '@notrecode/web-plugin/test-run'
+import { type CheckResult, CheckRun, type TestFailure, checksGet, checksRun } from '../contracts.ts'
 
 /**
  * The check results card under a `checks.run` tool row (`timeline.card:checks.run`), reimplementing the Vitest results
  * card of `@dshfiles/test-runs` (MIT, React): the summary, one row per check with its status, exit code, test tally and
- * duration, and the check that did not pass open first — with its per-file results, each failure's expected/actual diff
- * and code excerpt, and its trimmed output tail folded inside.
+ * duration, and the check that did not pass open first — its report drawn by the shared `testRun` drawing (its filters,
+ * its per-file rows with their tests, each failure's diff, excerpt, frames and location), its trimmed output tail
+ * folded under an Output summary.
  *
  * It replaces `ui/results-card.js`, a v1 module the deprecation host evaluated from the plugin's `ui/` folder. The slot
  * passes the tool call (`threadId` + `callId` through `IslandParams`), the receipt comes from `checks.get` — one read at
@@ -27,6 +33,8 @@ import { type CheckResult, CheckRun, type TestFailure, type TestFileResult, chec
  *   run and waits for a second press; nothing runs on the first.
  * - **Ask to fix** posts the failure (its message, diff and excerpt) to the thread with `messages.send` and starts a turn
  *   with `agent.run`, once: it reads Asking…, then Sent, disabled, and a refused post shows its message.
+ * - **Copy** puts a failure's text on the page's clipboard, and a page without a clipboard says so rather than claiming
+ *   it copied.
  *
  * A failed check names the one command a person can run to have it again — `notre checks run --checks <id>`, on the run's
  * own thread — because a page that folded the output away must not be the end of the road.
@@ -46,10 +54,24 @@ const styles = {
     maxWidth: '100%',
     overflow: 'hidden',
   }),
-  bar: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }),
-  summary: css.class({ flex: '1 1 12rem', minWidth: 0, fontSize: 'sm', fontWeight: 'medium', overflowWrap: 'anywhere' }),
-  passed: css.class({ color: 'success-ink' }),
-  failed: css.class({ color: 'danger-ink' }),
+  // One line: the summary takes the rest, and Run again keeps the right end at every width.
+  bar: css.class({ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: 1, paddingInline: 0.5 }),
+  summary: css.class({ flex: '1 1 0', minWidth: 0, fontSize: 'sm', fontWeight: 'medium', overflowWrap: 'anywhere' }),
+  // On a phone the button is a 44 px square with the refresh icon alone; on the desktop it keeps its words.
+  rerun: css.class({
+    flex: 'none',
+    phone: { width: '44px', minWidth: '44px', height: '44px', minHeight: '44px', paddingInline: 0, justifyContent: 'center' },
+  }),
+  rerunIcon: css.class({
+    display: 'none',
+    flex: 'none',
+    alignItems: 'center',
+    justifyContent: 'center',
+    phone: { display: 'inline-flex' },
+  }),
+  rerunLabel: css.class({ phone: { display: 'none' } }),
+  /** A status mark's box: a 16 px flex box, so the glyph centres on the text line instead of hanging on its baseline. */
+  mark: css.class({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '16px', flex: 'none' }),
   quiet: css.class({ color: 'fg-muted' }),
   list: css.class({ margin: 0, padding: 0, listStyle: 'none' }),
   check: css.class({ '& + &': { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' } }),
@@ -73,28 +95,12 @@ const styles = {
   }),
   label: css.class({ flex: '1 1 0px', minWidth: 0, overflowWrap: 'anywhere' }),
   duration: css.class({ flex: '0 0 auto', fontFamily: 'mono', fontSize: '2xs', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
+  // The total line's time keeps its dot and the word before it (a no-break space): when the line wraps, "(exit 1) · 4.2s"
+  // moves to the next line as one piece, so the time never stands alone on a phone.
+  durationTime: css.class({ whiteSpace: 'nowrap' }),
   body: css.class({ display: 'flex', flexDirection: 'column', gap: 1, paddingBlock: 0.5, paddingInline: 0.5 }),
-  files: css.class({ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 0.5 }),
-  file: css.class({ display: 'flex', alignItems: 'baseline', gap: 1, fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
-  failure: css.class({ display: 'block', marginBlock: 0.5 }),
-  failureName: css.class({ color: 'danger-ink', fontWeight: 'medium', fontSize: 'sm' }),
-  failureWhere: css.class({ color: 'fg-muted', fontSize: '2xs', overflowWrap: 'anywhere' }),
-  // A location a plugin opens, as the timeline draws a linked path: the link colour, underlined on hover.
-  location: css.class({
-    padding: 0,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-    color: 'accent-ink',
-    fontFamily: 'mono',
-    fontSize: '2xs',
-    lineHeight: 'inherit',
-    textAlign: 'start',
-    overflowWrap: 'anywhere',
-    cursor: 'pointer',
-    textUnderlineOffset: '2px',
-    _hover: { textDecoration: 'underline' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-  }),
+  /** The report's own output tail, folded: the summary is the target a person presses to read it. */
+  outputFold: css.class({ minWidth: 0 }),
   pre: css.class({
     marginBlock: 0.5,
     marginInline: 0,
@@ -109,20 +115,14 @@ const styles = {
     backgroundColor: 'bg-code',
     borderRadius: 'sm',
   }),
-  /** A diff and a code excerpt keep their own line breaks: a folded one is unreadable. */
+  /** A folded output keeps its own line breaks: a re-wrapped report is unreadable. */
   fixed: css.class({ whiteSpace: 'pre' }),
-  expected: css.class({ color: 'success-ink' }),
-  actual: css.class({ color: 'danger-ink' }),
-  context: css.class({ color: 'fg-muted' }),
-  excerptFailing: css.class({ fontWeight: 'medium' }),
   recovery: css.class({ margin: 0, fontSize: '2xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
   recoveryCommand: css.class({ fontFamily: 'mono', color: 'fg' }),
 }
 
-const glyph = { passed: '✓', failed: '✗', 'timed-out': '⏱', error: '!' } as const
-const fileGlyph = { passed: '✓', failed: '✗', skipped: '↓' } as const
-const diffPrefix = { expected: '- ', actual: '+ ', context: '  ' } as const
-const diffClass = { expected: styles.expected, actual: styles.actual, context: styles.context } as const
+/** The mark of the two check statuses the shared drawing has no glyph for; the other two are a cross and a tick. */
+const glyph = { 'timed-out': '⏱', error: '!' } as const
 
 /** How long something took, in the words the CLI prints: `999ms` below a second, `1.2s` above it. */
 const seconds = (ms: number): string => (ms < 1000 ? `${String(ms)}ms` : `${(ms / 1000).toFixed(1)}s`)
@@ -174,6 +174,12 @@ export const ChecksCardMessage = UiSchema.TaggedEnum({
   FixAsked: { checkId: Schema.String, index: Schema.Number },
   Fixed: { key: Schema.String },
   FixFailed: { key: Schema.String, message: Schema.String },
+  /** A test filter, a folded file or the folded frames, keyed by the check that owns them: the shared drawing's state. */
+  SetUi: { key: Schema.String, value: Schema.String },
+  /** Copy pressed on a failure: the text to put on the page's clipboard. */
+  CopyRequested: { text: Schema.String },
+  /** The clipboard answered: `false` when this page has none the card can write to. */
+  Copied: { ok: Schema.Boolean },
   /** A failure's location pressed: the page runs the opener a plugin declares for its file (`PathOpener`), at its line. */
   OpenedLocation: { command: Schema.String, input: Schema.Record(Schema.String, Schema.Json) },
 })
@@ -263,6 +269,13 @@ export class AskToFix extends Command.Service<AskToFix>()('checks-card/AskToFix'
   )
 }
 
+/** A failure's text onto the page's clipboard, through the same path the rest of the app copies with. */
+export class CopyText extends Command.Service<CopyText>()('checks-card/Copy', { args: { text: Schema.String }, success: ChecksCardMessage }) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ text }: { readonly text: string }) => Effect.map(copyText(text), ok => ChecksCardMessage.Copied({ ok }))),
+  )
+}
+
 const ChecksCardModel = Schema.Struct({
   receipt: Schema.NullOr(CheckRun),
   /** The check whose body is unfolded; one at a time, so two long outputs never fight for the column. */
@@ -275,6 +288,11 @@ const ChecksCardModel = Schema.Struct({
   error: Schema.String,
   asking: Schema.NullOr(Schema.String),
   asked: Schema.Array(Schema.String),
+  /**
+   * The shared test drawing's own state, one key per filter, folded file and folded frames, prefixed with the check that
+   * owns them (`test/file:src/a.test.ts`), so two checks on one receipt never share a filter or an open file.
+   */
+  ui: Schema.Record(Schema.String, Schema.String),
 })
 
 const initial = {
@@ -286,127 +304,58 @@ const initial = {
   error: '',
   asking: null,
   asked: [],
+  ui: {},
 } as const
 
-/** What the header says: the summary and how long the run took, or that there is no receipt to show. */
-const summaryText = (model: typeof ChecksCardModel.Type): string =>
-  model.receipt === null
-    ? model.loading
-      ? 'Checks…'
-      : 'Checks unavailable'
-    : `${glyph[model.receipt.status]} ${model.receipt.summary} · ${seconds(model.receipt.durationMs)}`
+/**
+ * What the header says: the summary and how long the run took, or that there is no receipt to show. An exit code keeps
+ * its word (a no-break space), so a phone never breaks "(exit 1)" across two lines.
+ */
+const summaryText = (model: typeof ChecksCardModel.Type): string => {
+  if (model.receipt === null) return model.loading ? 'Checks…' : 'Checks unavailable'
+  return model.receipt.summary.replace(/\(exit (-?\d+)\)/gu, '(exit\u00a0$1)')
+}
 
 const ChecksCardDef = Html.component({ name: 'ChecksCard', model: ChecksCardModel, message: ChecksCardMessage, events: IslandEvents })
 
-/** One file's result: its glyph, path, its own tally and how long it took. */
-const fileView = ChecksCardDef.fragment((h, _model: typeof ChecksCardModel.Type, file: TestFileResult) =>
-  h.li
-    .attr('data-file', file.file)
-    .class(styles.file)
-    .children(
-      h.span.attr('aria-label', file.status).children(`${fileGlyph[file.status]} `),
-      h.span.class(styles.label).children(`${file.file} `),
-      h.span.children(`${String(file.failed)}/${String(file.tests)} `),
-      h.span.children(file.durationMs === null ? '' : seconds(file.durationMs)),
-    ),
-)
-
-/** The reporter's `file:line[:column]`, split into what an opener needs; null when it names no line. */
-const locationParts = (location: string): { readonly path: string; readonly line: number } | null => {
-  const parts = /^(.+?):(\d+)(?::\d+)?$/u.exec(location)
-  return parts === null ? null : { path: parts[1] ?? '', line: Number(parts[2]) }
-}
-
-/**
- * Where a test failed, dshfiles' `LocationLink`: a press that opens the file at that line through the opener a plugin
- * declares for its path (`PathOpener`, the one a linked path in an answer runs); text while none opens it.
- */
-const locationView = ChecksCardDef.fragment((h, input: { readonly location: string; readonly threadId: string }) => {
-  const parts = locationParts(input.location)
-  const opening = parts === null ? undefined : pagePathOpeners.opening({ path: parts.path, line: parts.line, threadId: input.threadId })
-  if (parts === null || opening === undefined) return [input.location]
-  return [
-    h.button
-      .attr('type', 'button')
-      .attr('data-failure-open', parts.path)
-      .attr('data-tip', opening.title)
-      .attr('aria-label', `${opening.title}: ${parts.path}:${String(parts.line)}`)
-      .class(styles.location)
-      .on('click', () => ChecksCardMessage.OpenedLocation({ command: opening.command.replace(/^page\./u, ''), input: opening.input }))
-      .children(input.location),
-  ]
-})
-
-/** One failing test: where it failed, what it said, its diff, the code around it, and the one press that asks for a fix. */
-const failureView = ChecksCardDef.fragment(
-  (
-    h,
-    model: typeof ChecksCardModel.Type,
-    input: { readonly receiptId: string; readonly threadId: string; readonly result: CheckResult; readonly failure: TestFailure; readonly index: number },
-  ) => {
-    const key = `${input.receiptId}:${input.result.checkId}:${String(input.index)}`
-    const asking = model.asking === key
-    const asked = model.asked.includes(key)
-    return h.article
-      .attr('data-failure', String(input.index))
-      .class(styles.failure)
-      .children(
-        h.div.children(
-          h.div.class(styles.failureName).children(`✗ ${input.failure.name} `),
-          h.div
-            .class(styles.failureWhere)
-            .children(
-              ...(input.failure.location === null
-                ? [input.failure.file]
-                : [`${input.failure.file} · `, ...locationView(h, { location: input.failure.location, threadId: input.threadId })]),
-            ),
-        ),
-        input.failure.message === '' ? [] : h.pre.class(styles.pre).children(input.failure.message),
-        input.failure.diff.length === 0
-          ? []
-          : h.pre
-              .attr('aria-label', 'Expected and actual diff')
-              .class(styles.pre, styles.fixed)
-              .children(
-                ...input.failure.diff.map(line =>
-                  h.div.attr('data-diff', line.kind).class(diffClass[line.kind]).children(`${diffPrefix[line.kind]}${line.text}`),
-                ),
-              ),
-        input.failure.excerpt.length === 0
-          ? []
-          : h.pre
-              .attr('aria-label', 'Code excerpt')
-              .class(styles.pre, styles.fixed)
-              .children(
-                ...input.failure.excerpt.map(line =>
-                  h.div
-                    .attr('data-excerpt', String(line.line))
-                    .class(line.failing ? styles.excerptFailing : styles.quiet)
-                    .children(`${line.failing ? '❯' : ' '} ${String(line.line)}| ${line.text}`),
-                ),
-              ),
-        Button(h, {
-          props: { type: 'button', disabled: asking || asked },
-          onPress: ChecksCardMessage.FixAsked({ checkId: input.result.checkId, index: input.index }),
-        })
-          .attr('data-failure-action', 'ask')
-          .class(buttonClasses.secondarySm)
-          .children(asking ? 'Asking…' : asked ? 'Sent' : 'Ask to fix'),
-      )
-  },
-)
-
-/** One check: the row a person unfolds, and — unfolded — its files, its failures, its output and its recovery command. */
+/** One check: the row a person unfolds, and — unfolded — its report, its folded output and its recovery command. */
 const checkView = ChecksCardDef.fragment((h, model: typeof ChecksCardModel.Type, receipt: CheckRun, result: CheckResult) => {
   const open = model.open === result.checkId
-  const tests = result.tests === null ? '' : ` · tests ${String(result.tests.tests.passed)}/${String(result.tests.tests.total)}`
-  const exit = result.exitCode === null || result.exitCode === 0 ? '' : ` (exit ${String(result.exitCode)})`
+  const report = result.tests
+  const tests = report === null ? '' : ` · ${String(report.tests.passed)}/${String(report.tests.total)}`
+  const exitCode = result.exitCode === null || result.exitCode === 0 ? '' : ` (exit ${String(result.exitCode)})`
+  // The row names its exit code only when the summary line does not already name that one.
+  const exit = receipt.summary.includes(exitCode) ? '' : exitCode
   const threadId = receipt.threadId ?? ''
-  const files = result.tests?.byFile ?? []
-  const failures = result.tests?.failures ?? []
-  // A failing file is what a person reads first; a run with every file failing keeps the reporter's order.
-  const ordered = [...files.filter(file => file.status === 'failed'), ...files.filter(file => file.status !== 'failed')]
   const output = result.output.trim()
+  // The shared drawing reads and writes its state through this card, one namespace per check.
+  const state = {
+    ui: (key: string) => model.ui[`${result.checkId}/${key}`],
+    set: (key: string, value: string) => ChecksCardMessage.SetUi({ key: `${result.checkId}/${key}`, value }),
+  }
+  // dshfiles' `LocationLink`: where a test failed is a press that opens the file at that line, when a plugin opens it.
+  const openLocation = (location: string) => {
+    const parts = fileLocation(location)
+    const opening = parts === null ? undefined : pagePathOpeners.opening({ path: parts.path, line: parts.line, threadId })
+    if (opening === undefined) return null
+    return {
+      title: opening.title,
+      message: ChecksCardMessage.OpenedLocation({ command: opening.command.replace(/^page\./u, ''), input: opening.input }),
+    }
+  }
+  // The one press a failure offers besides Copy: ask the thread to fix it, once per failure of this receipt.
+  const actions = (_failure: TestRunFailure, index: number) => {
+    const key = `${receipt.id}:${result.checkId}:${String(index)}`
+    const asking = model.asking === key
+    const asked = model.asked.includes(key)
+    return [
+      Button(h, { props: { type: 'button', disabled: asking || asked }, onPress: ChecksCardMessage.FixAsked({ checkId: result.checkId, index }) })
+        .attr('data-failure-action', 'ask')
+        .class(buttonClasses.secondarySm)
+        .children(asking ? 'Asking…' : asked ? 'Sent' : 'Ask to fix'),
+    ]
+  }
+  const outputNode = output === '' ? [] : h.pre.attr('data-checks-output', result.checkId).class(styles.pre, styles.fixed).children(output)
   return h.li
     .attr('data-check', result.checkId)
     .attr('data-status', result.status)
@@ -420,16 +369,36 @@ const checkView = ChecksCardDef.fragment((h, model: typeof ChecksCardModel.Type,
         .children(
           h.span
             .attr('aria-label', result.status)
-            .class(result.status === 'passed' ? styles.passed : result.status === 'failed' ? styles.failed : styles.quiet)
-            .children(`${glyph[result.status]} `),
+            .attr('role', 'img')
+            .class(styles.mark)
+            .children(
+              result.status === 'failed'
+                ? crossGlyph(h)
+                : result.status === 'passed'
+                  ? tickGlyph(h)
+                  : h.span.class(styles.quiet).children(glyph[result.status]),
+            ),
           h.span.class(styles.label).children(`${result.label}${exit}${tests}`),
           h.span.class(styles.duration).children(` ${seconds(result.durationMs)}`),
         ),
       open
         ? h.div.class(styles.body).children(
-            ordered.length === 0 ? [] : h.ul.class(styles.files).children(...ordered.map(file => fileView(h, model, file))),
-            ...failures.map((failure, index) => failureView(h, model, { receiptId: receipt.id, threadId: receipt.threadId ?? '', result, failure, index })),
-            output === '' ? [] : h.pre.attr('data-checks-output', result.checkId).class(styles.pre, styles.fixed).children(output),
+            report === null
+              ? []
+              : testRun(h, {
+                  id: `checks-${receipt.id}-${result.checkId}`,
+                  data: { files: report.files, tests: report.tests, failures: report.failures, byFile: report.byFile, duration: null },
+                  state,
+                  headline: false,
+                  openLocation,
+                  actions,
+                  copy: text => ChecksCardMessage.CopyRequested({ text }),
+                }),
+            // A check can fail with no failing test (a crash outside one, a coverage limit): its output is then the only
+            // explanation, so only a pass or a report that names a failure folds it away.
+            report !== null && output !== '' && (result.status === 'passed' || report.failures.length > 0)
+              ? h.details.class(styles.outputFold).children(foldLine(h, 'Output'), outputNode)
+              : outputNode,
             result.status === 'passed'
               ? []
               : h.p
@@ -459,6 +428,8 @@ export const ChecksCardNoDeps = ChecksCardDef.make({
         error: '',
         // A new receipt's failures are new questions: a press still in flight was about the receipt it replaced.
         asking: $.model.receipt?.id === receipt.id ? $.model.asking : null,
+        // Its tests are new rows too: a filter or a folded file was about the receipt that replaced them.
+        ui: $.model.receipt?.id === receipt.id ? $.model.ui : {},
       }),
     Failed: ($, { message }) => $.evolve({ busy: false, loading: false, confirming: false, error: message }),
     Toggled: ($, { checkId }) => $.evolve({ open: $.model.open === checkId ? null : checkId }),
@@ -483,6 +454,10 @@ export const ChecksCardNoDeps = ChecksCardDef.make({
         error: key === $.model.asking ? '' : $.model.error,
       }),
     FixFailed: ($, { key, message }) => (key === $.model.asking ? $.evolve({ asking: null, error: message }) : $.evolve({})),
+    // The shared drawing's own state: one key per filter, folded file and folded frames, already namespaced by its check.
+    SetUi: ($, { key, value }) => $.evolve({ ui: { ...$.model.ui, [key]: value } }),
+    CopyRequested: ($, { text }) => $.evolve({ error: '' }).run(CopyText.make({ text })),
+    Copied: ($, { ok }) => $.evolve({ error: ok ? '' : 'The clipboard is not available on this page.' }),
   },
   view: (h, model) => {
     const receipt = model.receipt
@@ -493,14 +468,40 @@ export const ChecksCardNoDeps = ChecksCardDef.make({
       .class(styles.card)
       .children(
         h.div.class(styles.bar).children(
+          // Only what failed is red: the mark is the colour, and the summary line stays in the normal ink.
+          receipt === null
+            ? []
+            : h.span
+                .attr('aria-label', receipt.status)
+                .attr('role', 'img')
+                .class(styles.mark)
+                .children(receipt.status === 'passed' ? tickGlyph(h) : crossGlyph(h)),
           h.strong
             .attr('data-checks-summary', '')
-            .class(receipt === null ? styles.quiet : receipt.status === 'passed' ? styles.passed : styles.failed)
-            .children(summaryText(model)),
+            .class(styles.summary)
+            .children(
+              summaryText(model),
+              receipt === null
+                ? []
+                : [
+                    '\u00a0',
+                    h.span
+                      .attr('data-checks-duration', '')
+                      .class(classes(styles.duration, styles.durationTime))
+                      .children(`· ${seconds(receipt.durationMs)}`),
+                  ],
+            ),
           Button(h, { props: { type: 'button', disabled: model.busy }, onPress: ChecksCardMessage.RerunAsked() })
             .attr('data-checks-action', 'rerun')
-            .class(buttonClasses.secondarySm)
-            .children(model.busy ? 'Running…' : 'Run again'),
+            .attr('aria-label', model.busy ? 'Running…' : 'Run again')
+            .class(classes(buttonClasses.secondarySm, styles.rerun))
+            .children(
+              h.span.attr('data-checks-rerun-icon', '').attr('aria-hidden', 'true').class(styles.rerunIcon).children(h.span.class(iconMasks.refresh)),
+              h.span
+                .attr('data-checks-rerun-label', '')
+                .class(styles.rerunLabel)
+                .children(model.busy ? 'Running…' : 'Run again'),
+            ),
         ),
         model.error === '' ? [] : h.p.attr('data-checks-error', '').attr('role', 'alert').class(inlineError).children(model.error),
         receipt === null ? [] : h.ul.class(styles.list).children(...receipt.results.map(result => checkView(h, model, receipt, result))),
@@ -514,7 +515,9 @@ export const ChecksCardEvents = IslandEvents
 /** The card on Effect UI: its one read and its two writes run through the page's own connection. */
 // Per instance: each card reads its own tool call's params (a shared layer would read the first card's for all).
 export const ChecksCard = ChecksCardNoDeps.pipe(
-  Component.provide([LoadCard.layer, RerunChecks.layer, AskToFix.layer, AskRerun.layer.pipe(Layer.provide(PageDialog.layer))], { local: true }),
+  Component.provide([LoadCard.layer, RerunChecks.layer, AskToFix.layer, CopyText.layer, AskRerun.layer.pipe(Layer.provide(PageDialog.layer))], {
+    local: true,
+  }),
 )
 
 export default { component: ChecksCard, events: ChecksCardEvents } satisfies IslandModule

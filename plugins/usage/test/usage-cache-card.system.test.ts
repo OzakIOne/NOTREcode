@@ -24,6 +24,8 @@ interface Seen {
   readonly lines: number
   /** The warning names the model whose hit fell, in the scene's text. */
   readonly warned: boolean
+  /** The card says in words where its scale starts: the owner wants the labels alone to say it. */
+  readonly scaleSentence: boolean
   /** Each round label's `top`, in label order: where the label sits on the plot. */
   readonly ticks: ReadonlyArray<string>
   /** Each grid line's `top`, in line order: a line at each label's height, behind the data. */
@@ -38,6 +40,7 @@ const seenOf = (page: Page, area: string): Effect.Effect<Seen> =>
   Effect.promise(async () => ({
     lines: await page.locator(`${area} [data-part="chart-legend"] > li`).count(),
     warned: (await page.locator('#scene-frame').innerText()).includes('The cache hit of example-ai/atlas-1 fell'),
+    scaleSentence: (await page.locator(area).innerText()).includes('scale starts'),
     ticks: await tops(page, `${area} [data-part="chart-ticks"] > span`),
     gridLines: await tops(page, `${area} [data-part="chart-grid"]`),
   }))
@@ -75,8 +78,8 @@ describe('web: the cache hit card and its warning', () => {
             found[card.scene] = yield* seenOf(page, card.area)
             wanted[card.scene] =
               card.area === '#usage-cache'
-                ? { lines: 3, warned: false, ticks: cardTops, gridLines: cardTops }
-                : { lines: 0, warned: true, ticks: [], gridLines: [] }
+                ? { lines: 3, warned: false, scaleSentence: false, ticks: cardTops, gridLines: cardTops }
+                : { lines: 0, warned: true, scaleSentence: false, ticks: [], gridLines: [] }
             yield* shoot(page, card.file, card.area)
             yield* Effect.promise(() => page.close())
           }

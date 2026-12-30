@@ -1,10 +1,11 @@
 import { assert, describe, it } from '@effect/vitest'
-import { messagesList } from '@notrecode/threads/contracts'
+import { messagesList, threadsTitles } from '@notrecode/threads/contracts'
+import { threadsSeenMany } from '@notrecode/threads/seen'
 import { Option, Schema } from 'effect'
 import { SceneIndex } from '@notrecode/ui-scenes/discovery'
 import { agentOnlyReads } from '../src/only-reads-contracts.ts'
 import { QuestionAnswers } from '../src/question-answers.ts'
-import { Question } from '../src/question-contracts.ts'
+import { Question, questionsBoard } from '../src/question-contracts.ts'
 import { turnsSummary, turnsTiming } from '../src/turn-summary-contracts.ts'
 import scenes from '../ui/scenes.ts'
 
@@ -13,6 +14,7 @@ describe('the agent loop timeline scenes', () => {
   it('declares the entry states plus a phone viewport, each named for the plugin', () => {
     assert.deepStrictEqual(SceneIndex.ids([{ file: 'plugins/agent-loop/ui/scenes.ts', scenes }]), [
       'agent-loop-answers-record-populated',
+      'agent-loop-mockup-card',
       'agent-loop-only-reads-pending',
       'agent-loop-question-card-answered',
       'agent-loop-question-card-error',
@@ -20,6 +22,8 @@ describe('the agent loop timeline scenes', () => {
       'agent-loop-question-card-phone',
       'agent-loop-question-card-populated',
       'agent-loop-question-card-several',
+      'agent-loop-questions-panel-phone',
+      'agent-loop-questions-panel-populated',
       'agent-loop-subagent-question-populated',
       'agent-loop-visual-review-card',
     ])
@@ -35,6 +39,9 @@ describe('the agent loop timeline scenes', () => {
         'messages.list': Schema.decodeUnknownSync(messagesList.output),
         'questions.get': Schema.decodeUnknownSync(Question),
         'questions.batch': Schema.decodeUnknownSync(Schema.Array(Question)),
+        'questions.board': Schema.decodeUnknownSync(questionsBoard.output),
+        'threads.seenMany': Schema.decodeUnknownSync(threadsSeenMany.output),
+        'threads.titles': Schema.decodeUnknownSync(threadsTitles.output),
         'turns.summary': Schema.decodeUnknownSync(turnsSummary.output),
         'turns.timing': Schema.decodeUnknownSync(turnsTiming.output),
       }),

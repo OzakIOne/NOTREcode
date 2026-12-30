@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
-import { describe, it } from '@effect/vitest'
+import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import type { ActionValue, BindingValue, ComponentValue, Json, Value } from '../src/lang/types.ts'
 import { layoutChildren } from '../src/ui/components/layout.ts'
@@ -464,6 +464,171 @@ describe('content', () => {
         {},
       )
       s.expect(exact('still here')).toExist().expect(HtmlLocator.role('tab')).toHaveCount(0).expect(Locator.tag('img')).toHaveCount(0)
+    }),
+  )
+})
+
+it.effect('Runs keeps the result visible and copies the full reference alone; Changes lists the changed files', () =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(
+      previewOf(
+        c('Card', 'Report', [
+          c('Runs', [
+            ['Unit', '1234567890abcdef', 'Failed'],
+            ['Build', '000123', 'Passed'],
+          ]),
+          c('Changes', [['src/a.ts', 12, 3, 'modified'], ['src/b.ts']]),
+        ]),
+      ),
+      {},
+    )
+    s.expect(exact('Runs')).toExist()
+    s.expect(exact('Copy')).toBeAbsent()
+    s.expect(Locator.attr('data-tone', 'success')).toExist()
+    s.expect(Locator.attr('data-tone', 'danger')).toExist()
+    s.expect(exact('Failed')).toExist()
+    s.click(button('Copy Unit reference'))
+      .expect(logged({ copy: '1234567890abcdef' }))
+      .toExist()
+    s.expect(Locator.attr('data-file-change-total')).toHaveText(/^2 files changed/u)
+    s.expect(Locator.inside(Locator.attr('data-file-change-total'), Locator.text('+12', { exact: true }))).toExist()
+    s.expect(Locator.inside(Locator.attr('data-file-change-total'), Locator.text('−3', { exact: true }))).toExist()
+    s.expect(Locator.attr('data-file-change', 'src/a.ts')).toExist()
+    s.expect(Locator.attr('data-file-change', 'src/b.ts')).toExist()
+  }),
+)
+
+it.effect('empty reports say what is empty and long reports disclose every remaining reference', () =>
+  Effect.gen(function* () {
+    const rows = Array.from({ length: 7 }, (_, index) => ['Unit', String(index)])
+    const s = yield* HtmlScene.make(previewOf(c('Card', 'Report', [c('Runs', []), c('Changes', []), c('Runs', rows)])), {})
+    s.expect(exact('No runs')).toExist().expect(exact('No changes')).toExist().expect(exact('3 more runs')).toExist().expect(Locator.tag('li')).toHaveCount(7)
+  }),
+)
+
+it.effect('a single report uses the card title and keeps even the fifth failure ahead of folded rows', () =>
+  Effect.gen(function* () {
+    const failures = Array.from({ length: 5 }, (_, i) => ['Check', String(i), 'Failed'])
+    const rows = [['Build', 'abc', 'Passed'], ...failures, ['Test', 'def', 'Passed']]
+    const s = yield* HtmlScene.make(previewOf(c('Card', 'Report', [c('Runs', rows)])), {})
+    s.expect(exact('Runs'))
+      .toBeAbsent()
+      .expect(Locator.tag('details'))
+      .toHaveText(/2 more runsBuildPassedabcTestPasseddef/u)
+  }),
+)
+
+describe('TestRun and Changes', () => {
+  it.effect('a failing TestRun draws its failure open with location, message and diff; a green one starts closed and opens', () =>
+    Effect.gen(function* () {
+      const failing = yield* HtmlScene.make(
+        previewOf(c('TestRun', [14, 1, 2], '6.3s', [['src/a.test.ts:18', 'suite > test name', 'AssertionError: expected 3 to be 4', '3', '4']])),
+        {},
+      )
+      failing.expect(Locator.attr('data-test-run-toggle')).toHaveAttribute('aria-expanded', 'true')
+      failing.expect(Locator.attr('data-failure-open', 'src/a.test.ts:18')).toHaveText('src/a.test.ts:18')
+      failing.expect(exact('AssertionError')).toExist()
+      failing.expect(exact('expected 3 to be 4')).toExist()
+      failing.expect(Locator.attr('data-diff', 'expected')).toHaveText('- 3')
+      failing.expect(Locator.attr('data-diff', 'actual')).toHaveText('+ 4')
+      failing
+        .click(Locator.attr('data-failure-open', 'src/a.test.ts:18'))
+        .expect(logged({ open: { path: 'src/a.test.ts', line: 18 } }))
+        .toExist()
+
+      const green = yield* HtmlScene.make(previewOf(c('TestRun', [14, 0], '6.3s', [], [['src/a.test.ts', 14, 120]])), {})
+      green.expect(Locator.attr('data-test-run-toggle')).toHaveAttribute('aria-expanded', 'false')
+      green.expect(Locator.attr('data-test-file')).toBeAbsent()
+      green.click(Locator.attr('data-test-run-toggle'))
+      green.expect(Locator.attr('data-test-run-toggle')).toHaveAttribute('aria-expanded', 'true')
+      green.expect(Locator.attr('data-test-file', 'src/a.test.ts')).toExist()
+    }),
+  )
+
+  it.effect('two TestRun in one card keep their open state apart', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(
+        previewOf(
+          c('Card', 'Runs', [c('TestRun', [0, 1], '1s', [['src/a.test.ts:18', 'a', 'boom']]), c('TestRun', [0, 1], '1s', [['src/b.test.ts:20', 'b', 'bang']])]),
+        ),
+        {},
+      )
+      s.expect(Locator.attr('data-test-file')).toHaveCount(2)
+      const first = Locator.inside(Locator.attr('data-test-file', 'src/a.test.ts'), Locator.attr('data-test-file-toggle'))
+      const second = Locator.inside(Locator.attr('data-test-file', 'src/b.test.ts'), Locator.attr('data-test-file-toggle'))
+      s.expect(first).toHaveAttribute('aria-expanded', 'true')
+      s.expect(second).toHaveAttribute('aria-expanded', 'true')
+      s.click(first)
+      s.expect(first).toHaveAttribute('aria-expanded', 'false')
+      s.expect(second).toHaveAttribute('aria-expanded', 'true')
+      s.expect(Locator.inside(Locator.attr('data-test-file', 'src/a.test.ts'), Locator.attr('data-failure'))).toBeAbsent()
+      s.expect(Locator.inside(Locator.attr('data-test-file', 'src/b.test.ts'), Locator.attr('data-failure'))).toExist()
+      s.click(Locator.attr('id', 'root-1-0-headline'))
+      s.expect(Locator.attr('id', 'root-1-0-headline')).toHaveAttribute('aria-expanded', 'false')
+      s.expect(Locator.attr('data-test-file', 'src/a.test.ts')).toBeAbsent()
+      s.expect(Locator.attr('data-test-file', 'src/b.test.ts')).toExist()
+      s.click(Locator.attr('id', 'root-1-0-headline'))
+      s.expect(Locator.attr('data-test-file', 'src/a.test.ts')).toExist()
+    }),
+  )
+
+  it.effect('Changes shows the total line, four rows and folds the rest; pressing a row opens it as a change; a row without counts shows none', () =>
+    Effect.gen(function* () {
+      const changes: ReadonlyArray<Value> = [['src/f1.ts', 12, 3, 'added'], ...Array.from({ length: 6 }, (_, index): Value => [`src/f${String(index + 2)}.ts`])]
+      const s = yield* HtmlScene.make(previewOf(c('Changes', changes)), {})
+      s.expect(Locator.attr('data-file-change-total')).toHaveText(/^7 files changed/u)
+      s.expect(Locator.inside(Locator.attr('data-file-change-total'), Locator.text('+12', { exact: true }))).toExist()
+      s.expect(Locator.inside(Locator.attr('data-file-change-total'), Locator.text('−3', { exact: true }))).toExist()
+      s.expect(Locator.attr('data-file-change')).toHaveCount(7)
+      s.expect(exact('3 more files')).toExist()
+      const fold = Locator.inside(Locator.tag('details'), Locator.tag('summary'))
+      s.expect(fold).toHaveText('3 more files')
+      s.expect(Locator.inside(fold, Locator.attr('aria-hidden', 'true'))).toExist()
+      s.expect(Locator.inside(Locator.tag('details'), Locator.attr('data-file-change'))).toHaveCount(3)
+      const first = Locator.attr('data-file-change', 'src/f1.ts')
+      s.expect(first).toHaveAttribute('data-tip', 'Open src/f1.ts')
+      s.click(first)
+        .expect(logged({ open: { path: 'src/f1.ts', change: true } }))
+        .toExist()
+      const plain = Locator.attr('data-file-change', 'src/f2.ts')
+      s.expect(Locator.inside(plain, Locator.text('+', { exact: true }))).toBeAbsent()
+      s.expect(Locator.inside(plain, Locator.text('−', { exact: true }))).toBeAbsent()
+    }),
+  )
+
+  it.effect('TestRun draws shared lines as context, removed as expected and added as actual', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(
+        previewOf(c('TestRun', [1, 1], '1s', [['src/a.test.ts:5', 'suite > diff', 'boom', '{\n  "a": 1\n}', '{\n  "a": 2\n}']])),
+        {},
+      )
+      assert.deepStrictEqual(
+        s.all(Locator.attr('data-diff')).map(node => `${node.attrs?.['data-diff'] ?? ''}:${Locator.textOf(node)}`),
+        ['context:  {', 'expected:-   "a": 1', 'actual:+   "a": 2', 'context:  }'],
+      )
+    }),
+  )
+
+  it.effect('TestRun marks a listed file with failures as failed and counts its failures without exceeding its tests', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(previewOf(c('TestRun', [3, 1], '1s', [['src/a.test.ts:4', 'suite > fails', 'boom']], [['src/a.test.ts', 4]])), {})
+      const row = Locator.attr('data-test-file', 'src/a.test.ts')
+      s.expect(row).toExist()
+      s.expect(Locator.inside(row, Locator.text('1/4 failed', { exact: true }))).toExist()
+      s.expect(Locator.inside(row, Locator.text('passed', { exact: true }))).toBeAbsent()
+    }),
+  )
+
+  it.effect('a locked card still opens changed files and folds a TestRun', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(previewOf(c('Changes', [['src/a.ts', 1, 2]]), { locked: true }), {})
+      s.click(Locator.attr('data-file-change', 'src/a.ts'))
+        .expect(logged({ open: { path: 'src/a.ts', change: true } }))
+        .toExist()
+      const run = yield* HtmlScene.make(previewOf(c('TestRun', [0, 1], '1s', [['src/a.test.ts:18', 'a', 'boom']]), { locked: true }), {})
+      run.click(Locator.attr('id', 'root-headline'))
+      run.expect(Locator.attr('id', 'root-headline')).toHaveAttribute('aria-expanded', 'false')
+      run.expect(Locator.attr('data-test-file')).toBeAbsent()
     }),
   )
 })

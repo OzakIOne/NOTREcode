@@ -193,6 +193,8 @@ export const InboxItem = Schema.Struct({
   ...CenterFields,
   /** `inbox.list` only: the declared answers of the tool a `needsApproval` row waits on (`waitingOn`), when one is declared. */
   answers: Schema.optionalKey(Schema.Array(InboxAnswer)),
+  /** A complete single request the person can answer here. Echo the key and digest the row showed. */
+  decision: Schema.optionalKey(Schema.Struct({ approval: Schema.String, request: Schema.String, details: Schema.String })),
   /** `inbox.list` only: who asks, on a notice that is the one row of a run's question (`codex asked you`). */
   reason: Schema.optionalKey(Schema.String),
   /** `inbox.list` only: the agent that asks (`codex`), drawn as the row's avatar. */

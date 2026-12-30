@@ -1,16 +1,18 @@
-import { Effect, Option, Schema } from 'effect'
+import { viewer } from '@notrecode/web-plugin/viewer'
+import { Effect, Option, Queue, Schema, Stream } from 'effect'
 import { Pending } from '@notrecode/threads/web/attachments'
 import { ImageDraft } from '@notrecode/threads/web/image-draft'
 
 /**
  * A thread's unsent draft and attached files, kept in this browser (DSH: a draft survives a thread switch and a reload).
  * One entry per thread, `new` for the New thread page; an empty draft removes its entry. A browser that refuses
- * storage, or runs out of it, keeps the draft for this page only; files that do not fit are dropped before the text.
+ * storage, or runs out of it, keeps the draft for this page only; oversized files use a separate device record.
  */
 
 const prefix = 'notrecode.draft.'
 
 const Saved = Schema.Struct({
+  files: Schema.optionalKey(Schema.String),
   draft: Schema.String,
   pending: Schema.Array(Pending),
   /** Where the queued message this draft edits stood, so queuing it again puts it back there; null for any other draft. */
@@ -39,56 +41,224 @@ const rebind = (saved: Saved): Saved => {
   return { ...saved, draft: added.draft, pending: added.pending }
 }
 
-/** The draft a thread left in this browser, or `null`. */
+/**
+ * The draft a thread left in this browser, or `null`. An entry whose files wait in device storage lists none of them, so
+ * the draw of what it read is a first draw again (`keepDraft`): compared with the earlier visit's write, it would write
+ * the entry again without its device record, and its files would be cleaned away.
+ */
 const readDraft = (threadId: string): Saved | null => {
   const unwritten = waiting.get(threadId) ?? volatile.get(threadId)
   if (unwritten !== undefined) return unwritten
   try {
     const text = globalThis.localStorage?.getItem(keyOf(threadId)) ?? null
-    return text === null ? null : Option.getOrNull(Option.map(decode(text), rebind))
+    const saved = text === null ? null : Option.getOrNull(Option.map(decode(text), rebind))
+    if (saved?.files !== undefined) written.delete(threadId)
+    return saved
   } catch {
     return null
   }
 }
 
-/**
- * More than any browser keeps for a page (5 to 10 million characters): files past it are not even encoded, because the
- * draft is written on each key press and encoding a 200 MB file takes far longer than the press.
- */
-const storableChars = 10 * 1024 * 1024
+// Keep the synchronous copy small enough for the closed-tab index (2 MiB shared by all tabs).
+const storableChars = 512 * 1024
 const storable = (saved: Saved) => saved.pending.reduce((total, file) => total + file.dataUrl.length, 0) <= storableChars
 
-/** The words alone, without the names of the files that are not kept with them. */
-const wordsOf = (saved: Saved): Saved => ({
-  draft: saved.pending.reduce((text, file) => ImageDraft.remove({ draft: text, imageRef: file.imageRef }), saved.draft),
-  pending: [],
-  place: saved.place,
-  // Without its files it is another message.
-  sent: saved.pending.length === 0 ? saved.sent : null,
-})
-
-/** The drafts storage refused or could not hold whole: kept for this page only, so a closed tab still reopens with them. */
 const volatile = new Map<string, Saved>()
+/** The device record's module did not load; `cause` keeps what the import threw. */
+class DeviceStorageClosed extends Schema.TaggedError<DeviceStorageClosed>()('DeviceStorageClosed', {
+  message: Schema.String,
+  hint: Schema.String,
+  cause: Schema.String,
+}) {}
+const device = Effect.tryPromise({
+  try: () => import('./device-files.ts'),
+  catch: cause =>
+    new DeviceStorageClosed({
+      message: 'Device storage could not open.',
+      hint: 'You can still send now or reload and reattach the files.',
+      cause: String(cause),
+    }),
+}).pipe(
+  Effect.mapError(error => `${error.message} ${error.hint}`),
+  Effect.map(module => module.DeviceFiles.browser),
+)
+const owner = () => Option.getOrElse(viewer.participant, () => '')
+const restoring = new Map<string, string>()
+const generations = new Map<string, { id: string; pending: Saved['pending'] }>()
+const notices = new Map<string, string>()
+const listeners = new Map<string, Set<(message: string) => void>>()
+const warn = (key: string, message: string) => {
+  notices.set(key, message)
+  for (const listener of listeners.get(key) ?? []) listener(message)
+}
 
-/** Keeps `saved` for `threadId`, or forgets it when it holds nothing. */
-const writeDraft = (threadId: string, saved: Saved) => {
-  volatile.delete(threadId)
-  const key = keyOf(threadId)
+const reference = (key: string) => {
   try {
-    if (saved.draft === '' && saved.pending.length === 0) {
-      globalThis.localStorage?.removeItem(key)
+    const raw = globalThis.localStorage?.getItem(key)
+    return raw ? Option.getOrNull(decode(raw))?.files : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const current = (id: string) => {
+  const key = id.slice(0, id.lastIndexOf('#'))
+  try {
+    const raw = globalThis.localStorage.getItem(key)
+    return raw !== null && Option.getOrNull(decode(raw))?.files === id
+  } catch {
+    // Refused storage is not evidence that a draft is gone.
+    return true
+  }
+}
+const clean = () =>
+  Effect.runFork(
+    device.pipe(
+      Effect.flatMap(store => store.clean(current)),
+      Effect.ignore,
+    ),
+  )
+
+/** Drops the entry's reference to the device record `id`, keeping its words; an entry with no words goes. */
+const forget = (key: string, id: string) => {
+  try {
+    const raw = globalThis.localStorage.getItem(key)
+    const saved = raw === null ? null : Option.getOrNull(decode(raw))
+    if (saved?.files !== id) return
+    const { files: _files, ...words } = saved
+    if (words.draft === '' && !words.pending.length) globalThis.localStorage.removeItem(key)
+    else globalThis.localStorage.setItem(key, encode(words))
+  } catch {
+    // Refused storage keeps the reference: the next read says the same.
+  }
+}
+
+type Restored = { readonly id: string; readonly pending: Saved['pending']; readonly notice: string }
+const follow = (threadId: string) =>
+  Stream.callback<Restored>(queue =>
+    Effect.gen(function* () {
+      const notify = (notice: string) => {
+        Queue.offerUnsafe(queue, { id: '', pending: [], notice })
+      }
+      const group = listeners.get(threadId) ?? new Set()
+      listeners.set(threadId, group)
+      group.add(notify)
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          group.delete(notify)
+          if (!group.size) listeners.delete(threadId)
+        }),
+      )
+      const warning = notices.get(threadId)
+      if (warning) notify(warning)
+      const key = keyOf(threadId)
+      const id = reference(key)
+      if (id && !volatile.has(threadId) && id.startsWith(`${key}#${encodeURIComponent(owner())}:`)) {
+        restoring.set(threadId, id)
+        const valid = () => reference(key) === id
+        yield* device.pipe(
+          Effect.flatMap(store => store.read(id, valid)),
+          Effect.catchTag('DraftFilesGone', gone =>
+            Effect.sync(() => {
+              if (!valid()) return []
+              // Found nothing: the notice shows once and the entry stops naming the record, so a reload does not repeat it.
+              notify(`${gone.message} ${gone.hint}`)
+              forget(key, id)
+              return []
+            }),
+          ),
+          Effect.match({
+            onFailure: message => {
+              if (valid()) notify(message)
+            },
+            onSuccess: pending => {
+              if (!pending.length || !valid()) return
+              generations.set(threadId, { id, pending })
+              Queue.offerUnsafe(queue, { id, pending, notice: '' })
+            },
+          }),
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (restoring.get(threadId) === id) restoring.delete(threadId)
+            }),
+          ),
+        )
+      }
+      return yield* Effect.never
+    }),
+  )
+
+const writeDraft = (threadId: string, saved: Saved) => {
+  const key = keyOf(threadId)
+  // Server-side views have no browser lifetime. Never share a page-only draft between their renders.
+  if (typeof window === 'undefined') return
+  const previous = generations.get(threadId)
+  const old = restoring.get(threadId) ?? previous?.id ?? (saved.pending.length || saved.draft === '' ? reference(key) : undefined)
+  if (!saved.pending.length || previous?.pending !== saved.pending) notices.delete(threadId)
+  try {
+    const storage = globalThis.localStorage
+    if (!saved.pending.length) {
+      // Text can change while the initial device read is in flight.
+      if (saved.draft === '') {
+        restoring.delete(threadId)
+        storage.removeItem(key)
+      } else if (old && restoring.get(threadId) === old) {
+        storage.setItem(key, encode({ ...saved, files: old }))
+        return
+      } else {
+        // This page has not shown the entry's files yet (a draw before device storage gives them back after a reload):
+        // they are still the draft's. Only removing files the page showed, or sending the draft, lets go of the record.
+        const unshown = previous === undefined ? reference(key) : undefined
+        storage.setItem(key, encode(unshown === undefined ? saved : { ...saved, files: unshown }))
+        if (unshown !== undefined) return
+      }
+      volatile.delete(threadId)
+      generations.delete(threadId)
+      if (old) clean()
       return
     }
-    if (!storable(saved)) volatile.set(threadId, saved)
-    globalThis.localStorage?.setItem(key, encode(storable(saved) ? saved : wordsOf(saved)))
+    if (previous && previous.pending === saved.pending) {
+      if (reference(key) !== previous.id) return
+      storage.setItem(key, encode({ ...saved, pending: [], files: previous.id }))
+      if (volatile.has(threadId)) volatile.set(threadId, saved)
+      return
+    }
+    if (storable(saved)) {
+      try {
+        storage.setItem(key, encode(saved))
+        volatile.delete(threadId)
+        generations.delete(threadId)
+        if (old) clean()
+        return
+      } catch {
+        // The small record can still fit even when the data URLs cannot.
+      }
+    }
+    const token = globalThis.crypto.getRandomValues(new Uint32Array(4)).join('-')
+    const id = `${key}#${encodeURIComponent(owner())}:${token}`
+    storage.setItem(key, encode({ ...saved, pending: [], files: id }))
+    generations.set(threadId, { id, pending: saved.pending })
+    volatile.set(threadId, saved)
+    Effect.runFork(
+      device.pipe(
+        Effect.flatMap(store => store.save(id, saved.pending)),
+        Effect.match({
+          onSuccess: () => {
+            if (generations.get(threadId)?.id === id) volatile.delete(threadId)
+            clean()
+          },
+          onFailure: message => {
+            if (generations.get(threadId)?.id === id) {
+              warn(threadId, message)
+              clean()
+            }
+          },
+        }),
+      ),
+    )
   } catch {
     volatile.set(threadId, saved)
-    // Over the browser's quota: the text alone still fits.
-    try {
-      globalThis.localStorage?.setItem(key, encode(wordsOf(saved)))
-    } catch {
-      // Storage refused outright: the draft lives as long as this page.
-    }
+    if (saved.pending.length) warn(threadId, 'Device storage is full or unavailable. You can still send now or free space and reattach the files.')
   }
 }
 
@@ -115,7 +285,7 @@ const keepWaiting = () => {
 
 /** Keeps `saved` now, or at the next pause when it is large. */
 const keepSoon = (threadId: string, saved: Saved) => {
-  if (saved.draft.length <= largeDraft) {
+  if (saved.draft.length <= largeDraft || saved.pending.length || generations.has(threadId)) {
     waiting.delete(threadId)
     writeDraft(threadId, saved)
     return
@@ -162,10 +332,18 @@ const storedBytes = (threadId: string) => {
     waiting.delete(threadId)
     writeDraft(threadId, draft)
   }
-  if (volatile.has(threadId)) return Infinity
+  if (volatile.has(threadId) && !reference(keyOf(threadId))) return Infinity
   const raw = globalThis.localStorage.getItem(keyOf(threadId))
   return raw === null ? Infinity : new TextEncoder().encode(raw).length
 }
 
 /** This browser's kept drafts: read one when a page opens, save each edit, and keep it as each draw shows it. */
-export const Drafts = { storedBytes, read: readDraft, save: saveDraft, keep: keepDraft }
+export const Drafts = {
+  follow,
+  rebind,
+  current: (threadId: string, id: string) => reference(keyOf(threadId)) === id,
+  storedBytes,
+  read: readDraft,
+  save: saveDraft,
+  keep: keepDraft,
+}

@@ -1,6 +1,20 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { click, count, fill, openMenu, openPhonePanel, platform, press, pressKey, seeAttached, seeText, text, type Viewport } from '@notrecode/web-testing'
+import {
+  click,
+  count,
+  fill,
+  openMenu,
+  openPhonePanel,
+  platform,
+  press,
+  pressKey,
+  seeAttached,
+  seeText,
+  text,
+  type Viewport,
+  unfoldSettingsTo,
+} from '@notrecode/web-testing'
 import { liveTimeout } from '@notrecode/web-testing/live'
 import { openLiveSession } from './fixtures/live-app.ts'
 import { openFolds } from '@notrecode/web-testing/folds'
@@ -138,6 +152,7 @@ describe('NOTREcode web app', () => {
             yield* seeText(page, '#plugin-segments', 'Installed')
             // A phone pushes the picked section's panel over the list: Back returns to the list before the next section.
             if (phone(viewport)) yield* Effect.promise(() => page.locator('#settings-section-back').click())
+            yield* Effect.promise(() => unfoldSettingsTo(page, page.getByRole('tab', { name: 'Usage', exact: true })))
             yield* click(page, 'tab', 'Usage')
             // Settings › Usage opens the Usage panel under the dialog, which Escape puts away. The panel's overview draws
             // the rows the turns recorded, by model, and its request log lists each call.

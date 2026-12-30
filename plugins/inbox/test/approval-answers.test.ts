@@ -54,7 +54,12 @@ const asker = definePlugin({
       run: input =>
         Effect.as(
           awaitApproval(`codex asks: ${input.question ?? 'Which style?'}`, {
-            request: { tool: input.tool, input: { question: input.question ?? 'Which style?' }, cwd: null, agent: 'codex' },
+            request: {
+              tool: input.tool,
+              input: input.tool === 'demo.refresh' ? {} : { question: input.question ?? 'Which style?' },
+              cwd: null,
+              agent: 'codex',
+            },
           }),
           {},
         ),
@@ -157,6 +162,20 @@ describe('a row waiting on a tool that declares its answers', () => {
     }).pipe(Effect.provide(database)),
   )
 
+  it.live('a single request with no hidden arguments binds its row to the pending approval', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus(plugins())
+      const thread = yield* createThread(kernel)
+      const inbox = yield* watchInbox(kernel, {})
+      yield* startRun(kernel, { kind: 'fixture.asks', input: { tool: 'demo.refresh' }, threadId: thread.id })
+      yield* takeUntil(inbox.next, upsertedByKind('needsApproval'))
+      const [row] = (yield* listInbox(kernel, {})).items
+      assert.strictEqual(row?.decision?.details, 'demo.refresh · Agent: codex')
+      assert.isString(row?.decision?.approval)
+      assert.isString(row?.decision?.request)
+    }).pipe(Effect.provide(database)),
+  )
+
   it.live('a tool nobody declares keeps a row with no answers', () =>
     Effect.gen(function* () {
       const kernel = yield* makeKernelWithBus(plugins())
@@ -166,6 +185,7 @@ describe('a row waiting on a tool that declares its answers', () => {
       yield* takeUntil(inbox.next, upsertedByKind('needsApproval'))
       const [row] = (yield* listInbox(kernel, {})).items
       assert.strictEqual(row?.waitingOn, 'fs.write')
+      assert.isUndefined(row?.decision)
       assert.isUndefined(row?.answers)
     }).pipe(Effect.provide(database)),
   )

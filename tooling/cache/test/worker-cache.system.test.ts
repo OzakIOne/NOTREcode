@@ -1,13 +1,13 @@
+import * as NodeHttpServer from '@effect/platform-node/NodeHttpServer'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Host, layerNode } from '@notrecode/host'
-import { Kernel } from '@notrecode/kernel/kernel-service'
 import { assert, describe, it } from '@effect/vitest'
-import { ConfigProvider, Effect, FileSystem, Layer, Option, Path, type PlatformError, Schema, Stream } from 'effect'
+import { Effect, FileSystem, Layer, Option, Path, type PlatformError, Schema, Stream } from 'effect'
 import { Digest, SecureRandom, Signature } from 'effect/crypto'
-import { FetchHttpClient } from 'effect/http'
+import { FetchHttpClient, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { Runtime, server } from '../../../packages/runtime/src/index.ts'
 import { type CacheContext } from '../cache.ts'
+import { type CacheWorkerOptions, makeCacheHandler } from '../../../deploy/src/cache-worker.ts'
 import { generateMachineKey, readSignerFile, signerOf, trustedKeysJson, writeSignerFile } from '../keys.ts'
 import { type Signer, Stores, TrustedKeys } from '../store.ts'
 import { type Gate } from '../../land/gates.ts'
@@ -38,6 +38,74 @@ const layer = Layer.mergeAll(
   Digest.layerWebCrypto,
   Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 )
+
+/**
+ * The coordinator the tests talk to: the cache Worker's own handler (`deploy/src/cache-worker.ts`) served on a loopback
+ * port, so the wire API under test is the one a deployment serves. The bucket is an in-memory stand-in for the three R2
+ * calls the handler makes (`head`, `get`, `put`); it keeps each body's bytes and metadata exactly as written.
+ */
+interface StoredObject {
+  readonly bytes: Uint8Array<ArrayBuffer>
+  readonly contentType: string
+  readonly custom: Record<string, string>
+}
+
+const memoryBucket = () => {
+  const objects = new Map<string, StoredObject>()
+  const described = (object: StoredObject) => ({
+    size: object.bytes.byteLength,
+    httpMetadata: { contentType: object.contentType },
+    customMetadata: object.custom,
+  })
+  return {
+    /** The objects the worker stored, under its `cache/` prefix: the cache's entries, nothing else lives in this bucket. */
+    count: () => objects.size,
+    head: async (key: string) => {
+      const object = objects.get(key)
+      return object === undefined ? null : described(object)
+    },
+    get: async (key: string) => {
+      const object = objects.get(key)
+      return object === undefined ? null : { ...described(object), body: new Response(object.bytes).body }
+    },
+    put: async (
+      key: string,
+      body: ReadableStream<Uint8Array>,
+      options?: { readonly httpMetadata?: { readonly contentType?: string }; readonly customMetadata?: Record<string, string> },
+    ) => {
+      const bytes = new Uint8Array(await new Response(body).arrayBuffer())
+      objects.set(key, { bytes, contentType: options?.httpMetadata?.contentType ?? 'application/octet-stream', custom: options?.customMetadata ?? {} })
+    },
+  }
+}
+
+/** A coordinator on a loopback port that answers `token` for reads and writes; closing the scope stops it. */
+const coordinatorOf = (token: string) =>
+  Effect.gen(function* () {
+    const bucket = memoryBucket()
+    // SAFETY: the in-memory bucket implements the get, put and head calls the handler makes; it stands in for the R2 binding.
+    // oxlint-disable-next-line antislop/no-chained-type-assertions -- a real R2Bucket is a Workers binding this test does not build
+    const handle = makeCacheHandler({ bucket: bucket as unknown as CacheWorkerOptions['bucket'], readToken: token, writeToken: token })
+    const context = yield* Layer.build(NodeHttpServer.layerTest)
+    const url = yield* Effect.gen(function* () {
+      yield* HttpServer.serveEffect(
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest
+          const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : yield* request.arrayBuffer
+          const init = { method: request.method, headers: request.headers, body: body ?? null }
+          const cacheRequest = new Request(new URL(request.url, 'http://coordinator'), init)
+          // SAFETY: a `Request` satisfies every field the handler's `CacheRequest` reads, as the Worker entry in deploy/src/cache-worker.ts passes it.
+          const answer = yield* Effect.promise(() => handle(cacheRequest as Parameters<typeof handle>[0]))
+
+          return HttpServerResponse.fromWeb(answer)
+        }).pipe(Effect.orDie),
+      )
+
+      return yield* HttpServer.addressFormattedWith(address => Effect.succeed(address))
+    }).pipe(Effect.provideContext(context))
+
+    return { url, entries: Effect.sync(() => bucket.count()) }
+  })
 
 /** `tooling/cache/test` → `tooling/cache` → `tooling` → the repository root, as `tooling/test-leaks` reads it. */
 const repository = [import.meta.dirname, '..', '..', '..'].join('/')
@@ -348,13 +416,6 @@ const entriesIn = (store: string) =>
     return count
   })
 
-const cachedEntries = Effect.gen(function* () {
-  const kernel = yield* Kernel
-  const stats = yield* Schema.decodeUnknownEffect(Schema.Struct({ entries: Schema.Number }))(yield* kernel.invokeEncoded('cache.stats', {}))
-
-  return stats.entries
-})
-
 /** The one JSON line a launcher reads back: what the lane earned and what the verdict rests on. */
 const Receipt = Schema.Struct({
   task: Schema.String,
@@ -437,37 +498,8 @@ describe.concurrent('a worker holding a reviewed checkout', () => {
           const path = yield* Path.Path
           const base = yield* (yield* Host).env
           const writeToken = 'worker-token-91bd'
-          const ownerToken = 'owner-token-5c02'
-          const installation = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-worker-cache-' })
-          const home = path.join(installation, 'home')
-          yield* fs.makeDirectory(home, { recursive: true })
-          yield* fs.writeFileString(
-            path.join(home, 'config.json'),
-            JSON.stringify({
-              server: { port: 0, tokens: [{ token: 'secret:ALICE', participant: { id: 'alice', kind: 'human' } }] },
-              plugins: { builtin: { cache: { enabled: true, config: { writeToken: 'secret:CACHE_WRITE' } } } },
-            }),
-          )
-          const provided = server({ project: null, pluginLoad: 'off' }).pipe(
-            Layer.provide(
-              Layer.mergeAll(
-                NodeServices.layer,
-                ConfigProvider.layer(
-                  ConfigProvider.fromEnv({
-                    env: {
-                      NOTRECODE_HOME: home,
-                      NOTRECODE_SECRET_CACHE_WRITE: writeToken,
-                      NOTRECODE_SECRET_ALICE: ownerToken,
-                      NOTRECODE_SECRET_SERVER_OWNER: ownerToken,
-                    },
-                  }),
-                ),
-              ),
-            ),
-          )
           yield* Effect.gen(function* () {
-            const runtime = yield* Runtime
-            const running = Option.getOrThrow(runtime.server)
+            const running = yield* coordinatorOf(writeToken)
             // Two machines, one reviewed pin, two enrolled scratch keys, two local stores, one coordinator.
             const homeA = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-vibe-linux-a-' })
             const homeB = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-vibe-linux-b-' })
@@ -509,7 +541,7 @@ describe.concurrent('a worker holding a reviewed checkout', () => {
             assert.isTrue(unit.ok)
             assert.strictEqual(unit.detail, 'hits:0,ran:1', 'the unit lane runs the file and earns its pass')
             assert.strictEqual(yield* runsOf(marker), 2, 'each check ran once')
-            assert.strictEqual(yield* cachedEntries, 4, 'two checks and the unit file, manifest plus result')
+            assert.strictEqual(yield* running.entries, 4, 'two checks and the unit file, manifest plus result')
             // B is the same bytes at the same pin: it names A on both checks and runs no test file.
             const reused = yield* Effect.forEach(['typecheck', 'fmt'] as const, task =>
               workerRun({ root: beta.root, sha: beta.sha, task, gates, cache: landContext(beta) }),
@@ -520,7 +552,7 @@ describe.concurrent('a worker holding a reviewed checkout', () => {
             assert.isTrue(unitReused.ok)
             assert.strictEqual(unitReused.detail, 'hits:1,ran:0', "B's unit run reads the pass and runs nothing")
             assert.strictEqual(yield* runsOf(marker), 2, 'a cached pass skips the process, not just prints a hit')
-            assert.strictEqual(yield* cachedEntries, 4, 'a reuse writes nothing new')
+            assert.strictEqual(yield* running.entries, 4, 'a reuse writes nothing new')
             assert.strictEqual(yield* entriesIn(beta.store), 4, 'the remote hits were copied into B own store')
             // B earns its own pass for a new reviewed SHA, and a checkout at that SHA names B.
             yield* fs.writeFileString(path.join(beta.root, 'src/a.ts'), 'export const a = 2\n')
@@ -540,8 +572,8 @@ describe.concurrent('a worker holding a reviewed checkout', () => {
             })
             assert.match(named.detail, /^cached [0-9a-f]{12} from vibe-linux-b$/u, 'the pass B earned is the one this checkout reads')
             assert.strictEqual(yield* runsOf(marker), 3, 'and it started no process of its own')
-            assert.strictEqual(yield* cachedEntries, 5, 'the store holds the pass B earned')
-          }).pipe(Effect.provide(provided))
+            assert.strictEqual(yield* running.entries, 5, 'the store holds the pass B earned')
+          })
         }).pipe(Effect.provide(layer)),
       ),
     240_000,
@@ -553,34 +585,10 @@ describe.concurrent('a worker holding a reviewed checkout', () => {
       Effect.scoped(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
-          const path = yield* Path.Path
           const base = yield* (yield* Host).env
           const writeToken = 'worker-token-4e17'
-          const installation = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-worker-gate-' })
-          const home = path.join(installation, 'home')
-          yield* fs.makeDirectory(home, { recursive: true })
-          yield* fs.writeFileString(
-            path.join(home, 'config.json'),
-            JSON.stringify({
-              server: { port: 0, tokens: [{ token: 'secret:ALICE', participant: { id: 'alice', kind: 'human' } }] },
-              plugins: { builtin: { cache: { enabled: true, config: { writeToken: 'secret:CACHE_WRITE' } } } },
-            }),
-          )
-          const provided = server({ project: null, pluginLoad: 'off' }).pipe(
-            Layer.provide(
-              Layer.mergeAll(
-                NodeServices.layer,
-                ConfigProvider.layer(
-                  ConfigProvider.fromEnv({
-                    env: { NOTRECODE_HOME: home, NOTRECODE_SECRET_CACHE_WRITE: writeToken, NOTRECODE_SECRET_ALICE: 'owner-token-3f81' },
-                  }),
-                ),
-              ),
-            ),
-          )
           yield* Effect.gen(function* () {
-            const runtime = yield* Runtime
-            const running = Option.getOrThrow(runtime.server)
+            const running = yield* coordinatorOf(writeToken)
             const homeA = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-vibe-linux-a-' })
             const homeB = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-vibe-linux-b-' })
             const keyA = yield* machineKey({ name: 'vibe-linux-a', home: homeA })
@@ -615,13 +623,13 @@ describe.concurrent('a worker holding a reviewed checkout', () => {
             assert.strictEqual(earned.sha, alpha.sha)
             assert.isTrue(earned.ok)
             assert.strictEqual(earned.detail, 'earned', "the repository's own fmt:check ran here")
-            assert.strictEqual(yield* cachedEntries, 1, 'the pass is a signed entry in the shared store')
+            assert.strictEqual(yield* running.entries, 1, 'the pass is a signed entry in the shared store')
             const second = yield* run(beta)
             assert.strictEqual(second.code, 0, `a reused pass exits 0:\n${second.stdout}\n${second.stderr}`)
             const reused = receiptOf(second.stdout)
             assert.match(reused.detail, /^cached [0-9a-f]{12} from vibe-linux-a$/u, 'the second machine names the first')
-            assert.strictEqual(yield* cachedEntries, 1, 'and writes nothing new')
-          }).pipe(Effect.provide(provided))
+            assert.strictEqual(yield* running.entries, 1, 'and writes nothing new')
+          })
         }).pipe(Effect.provide(layer)),
       ),
     240_000,

@@ -28,7 +28,7 @@ const openSettings = (page: Page, viewport: Viewport) =>
   Effect.gen(function* () {
     yield* openMenu(page, viewport)
     yield* Effect.promise(() => page.getByRole('button', { name: 'Settings', exact: true }).click())
-    yield* seeVisible(page, `${panel} [role="tablist"][aria-label="Settings sections"]`, 20_000)
+    yield* seeVisible(page, `${panel} [aria-label="Settings sections"]`, 20_000)
   })
 
 describe('Settings as a tab', () => {
@@ -113,6 +113,11 @@ describe('Settings as a tab', () => {
           const shootPhone = (name: string) => paths.shoot(small, `settings-r13/settings-phone-${name}.png`)
           yield* openSettings(small, phone)
           yield* shootPhone('01-list')
+          // New floats beside Modified on the tab. A tap must still reach the filter.
+          for (const pressed of ['true', 'false']) {
+            yield* Effect.promise(() => small.locator('#config-modified').tap())
+            yield* seeAttached(small, `#config-modified[aria-pressed="${pressed}"]`)
+          }
           yield* Effect.promise(() => small.locator(`${panel} [data-settings-section="general"]`).click())
           yield* seeVisible(small, `${panel} [data-general-topic="Appearance"]`, 20_000)
           yield* shootPhone('02-general')

@@ -4,7 +4,7 @@ import { Shapes } from './lang/shapes.ts'
 import type { Value } from './lang/types.ts'
 
 const { isComponent, isList, isOptions, list, readNumber, text, unbind } = Coerce
-const { field, heatOf, levelOf, pairsOf, scatterOf, seriesOf, tableData, titled } = Shapes
+const { changes, field, heatOf, levelOf, pairsOf, scatterOf, seriesOf, tableData, testRun, titled } = Shapes
 
 /**
  * The values a component would draw wrong without a word: a figure that reads as no number (`"48K"`, drawn as 0) and
@@ -101,7 +101,35 @@ const table =
     return (tableData(rest)?.head.length ?? 0) > 0 ? [] : shapeless(name, rest[0], `${name}(["Column", …], [[cell, …], …])`)
   }
 
+const references =
+  (name: string) =>
+  (args: Args): ReadonlyArray<string> => {
+    const data = args[0]
+    return args.length === 1 && isList(data) && data.every(row => Shapes.reference(row) !== null)
+      ? []
+      : [`${name}: use ${name}([["Label", "Reference", "Detail"]]). Quote identifiers to keep every digit.`]
+  }
+
+const testRunShape = 'TestRun([passed, failed, skipped?], "6.3s"?, [failures]?, [files]?)'
+
+const testRunRule = (args: Args): ReadonlyArray<string> => {
+  const data = testRun(args)
+  if (data === null) return [`TestRun: use ${testRunShape}.`]
+  const listed = data.failures.length
+  return listed > data.tests.failed
+    ? [`TestRun: ${listed} failure${listed === 1 ? ' is' : 's are'} listed but the count says ${data.tests.failed} failed.`]
+    : []
+}
+
+const changesRule = (args: Args): ReadonlyArray<string> =>
+  args.length === 1 && changes(args[0]) !== null
+    ? []
+    : ['Changes: use Changes([["src/file.ts", 12, 3, "added"]]). Path, added lines, removed lines, status. Revisions go in a List.']
+
 const rules = new Map<ComponentName, (args: Args) => ReadonlyArray<string>>([
+  ['Runs', references('Runs')],
+  ['Changes', changesRule],
+  ['TestRun', testRunRule],
   ['Metric', metric],
   // A metric may be a bare `[label, value]`; a `Metric(…)` in the list is checked on its own.
   ['Metrics', args => (isOptions(unbind(args[0])) ? [] : list(args[0]).flatMap(item => (isList(unbind(item)) ? metric(list(item)) : [])))],

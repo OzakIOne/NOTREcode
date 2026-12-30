@@ -77,7 +77,7 @@ describe('web: the slash menu', () => {
             yield* fill(page, '#message-draft', '')
             yield* Effect.promise(() => page.locator('[data-context-island="plus"] button').click())
             yield* seeText(page, `${menu} [data-active="true"]`, 'File/file')
-            yield* Effect.promise(() => page.keyboard.press('ArrowDown'))
+            yield* Effect.promise(() => page.keyboard.press(viewport.touch ? 'ArrowUp' : 'ArrowDown'))
             yield* seeText(page, `${menu} [data-active="true"]`, 'Model/model')
             yield* Effect.promise(() => page.keyboard.type('release'))
             // The shipped skills whose description speaks of a release stay below it, so the first row is the claim.

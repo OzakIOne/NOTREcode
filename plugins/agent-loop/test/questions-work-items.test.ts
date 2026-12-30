@@ -48,13 +48,24 @@ const repository = Effect.gen(function* () {
   yield* fs.writeFileString(path.join(root, 'plans', 'work', 'web.md'), ['---', 'work: workstream', 'id: wsqt0001', '---', '# Questions on items'].join('\n'))
   yield* fs.writeFileString(
     path.join(root, 'plans', 'work', 'files.md'),
-    ['---', 'work: plan', 'id: pnqt0001', 'workstream: wsqt0001', '---', '# Files panel', '- [ ] Highlight the lines ^aaaa0001'].join('\n'),
+    [
+      '---',
+      'work: plan',
+      'id: pnqt0001',
+      'workstream: wsqt0001',
+      '---',
+      '# Files panel',
+      '- [ ] Highlight the lines ^aaaa0001',
+      '- [ ] Publish the fix; starts on the answer ^aaaa0002',
+      '- [ ] Fix the other holes; starts on the answer ^aaaa0003',
+      '- [ ] Fix the slot race once the fix is out waits:aaaa0002 ^aaaa0004',
+    ].join('\n'),
   )
 
   return root
 })
 
-const withKernel = <A, E>(body: (kernel: KernelShape, root: string) => Effect.Effect<A, E, Scope.Scope>) =>
+const withKernel = <A, E>(body: (kernel: KernelShape, root: string) => Effect.Effect<A, E, Scope.Scope | FileSystem.FileSystem | Path.Path>) =>
   Effect.gen(function* () {
     const root = yield* repository
     const kernel = yield* makeKernelWithBus([threadsPlugin, questionsUnderTest({}), workstreamPlugin({ roots: ['plans'] })])
@@ -76,6 +87,15 @@ const asked = (kernel: KernelShape, thread: string, question: string, runId: str
     }
 
     return { asking, question: found }
+  })
+
+const rowOf = (kernel: KernelShape, root: string, id: string) =>
+  Effect.gen(function* () {
+    const board = yield* kernel.invoke(workstreamBoard, { roots: [root], now: 1_000 }).pipe(withInvocation(alice))
+    const row = board.rows.find(each => each.id === id)
+    assert.ok(row !== undefined, `the plan holds ${id}`)
+
+    return row
   })
 
 const itemIn = (kernel: KernelShape, root: string) =>
@@ -124,6 +144,90 @@ describe('workstream items: the questions they wait on', () => {
         yield* kernel.invoke(questionsAnswer, { id: question.id, selected: ['yes'] }).pipe(withInvocation(alice))
         yield* Fiber.join(asking)
         assert.deepStrictEqual(yield* itemIn(kernel, root), [], 'answered, the question stops waiting: the link stays, the wait does not')
+      }),
+    ),
+  )
+
+  it.live('one answer frees every item its question holds, and an item that waits on another stays held until that one is built', () =>
+    withKernel((kernel, root) =>
+      Effect.gen(function* () {
+        const thread = yield* kernel.invoke(threadsCreate, { title: 'Disclosure', project: root }).pipe(withInvocation(alice))
+        const outcome = yield* kernel
+          .invoke(questionsAsk, {
+            wait: false,
+            questions: [
+              {
+                question: 'Public PR or a private note?',
+                options: [{ label: 'public PR' }, { label: 'private note' }],
+                links: [
+                  { kind: 'check', value: 'aaaa0002' },
+                  { kind: 'check', value: 'aaaa0003' },
+                ],
+              },
+            ],
+          })
+          .pipe(withInvocation(agentIn(thread.id, 'run-disclosure')))
+        assert.strictEqual(outcome.status, 'open', 'the ask returns at once, the question still open')
+
+        const held = yield* rowOf(kernel, root, 'aaaa0003')
+        assert.deepStrictEqual(
+          held.waitingQuestions.map(each => each.question),
+          ['Public PR or a private note?'],
+          'linked as it was asked',
+        )
+        assert.strictEqual(held.freed, undefined, 'an open question still holds it')
+        assert.deepStrictEqual((yield* rowOf(kernel, root, 'aaaa0004')).waitingItems, ['aaaa0002'])
+
+        yield* kernel.invoke(questionsAnswer, { id: outcome.questionId, selected: ['public PR'] }).pipe(withInvocation(alice))
+        for (const id of ['aaaa0002', 'aaaa0003']) {
+          const row = yield* rowOf(kernel, root, id)
+          assert.deepStrictEqual(row.waitingQuestions, [], `${id} waits on nothing`)
+          assert.deepStrictEqual(
+            row.freed?.questions.map(each => each.answer),
+            ['public PR'],
+            `${id} says what freed it`,
+          )
+        }
+        const blocked = yield* rowOf(kernel, root, 'aaaa0004')
+        assert.deepStrictEqual(blocked.waitingItems, ['aaaa0002'], 'the answer does not free an item that waits on another item')
+        assert.strictEqual(blocked.freed, undefined)
+        assert.strictEqual((yield* rowOf(kernel, root, 'aaaa0001')).freed, undefined, 'an item that never waited is never freed')
+
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const file = path.join(root, 'plans', 'work', 'files.md')
+        yield* fs.writeFileString(file, (yield* fs.readFileString(file)).replace('- [ ] Publish the fix', '- [x] Publish the fix'))
+        const released = yield* rowOf(kernel, root, 'aaaa0004')
+        assert.strictEqual(released.waitingItems, undefined, 'the item it waited on is done')
+        assert.deepStrictEqual(released.freed, { questions: [], items: ['aaaa0002'] }, 'and the board says which one freed it')
+      }),
+    ),
+  )
+
+  it.live('an open question still holds its item after 200 newer ones were answered', () =>
+    withKernel((kernel, root) =>
+      Effect.gen(function* () {
+        const thread = yield* kernel.invoke(threadsCreate, { title: 'An old decision', project: root }).pipe(withInvocation(alice))
+        const ask = (question: string, links: ReadonlyArray<{ readonly kind: 'check'; readonly value: string }>) =>
+          kernel
+            .invoke(questionsAsk, { wait: false, questions: [{ question, options: [{ label: 'yes' }, { label: 'no' }], links }] })
+            .pipe(withInvocation(agentIn(thread.id, 'run-old')))
+        const old = yield* ask('Ship on Friday?', [{ kind: 'check', value: 'aaaa0001' }])
+        // As many as one read of `questions.list` answers, so the open one is no longer among the newest.
+        yield* Effect.forEach(
+          Array.from({ length: 200 }, (_, index) => `Newer ${index}?`),
+          question =>
+            Effect.flatMap(ask(question, []), newer => kernel.invoke(questionsAnswer, { id: newer.questionId, selected: ['yes'] }).pipe(withInvocation(alice))),
+          { discard: true },
+        )
+
+        const row = yield* rowOf(kernel, root, 'aaaa0001')
+        assert.deepStrictEqual(
+          row.waitingQuestions.map(each => each.id),
+          [old.questionId],
+          'the open question still holds it',
+        )
+        assert.strictEqual(row.freed, undefined, 'and nothing says it was freed')
       }),
     ),
   )

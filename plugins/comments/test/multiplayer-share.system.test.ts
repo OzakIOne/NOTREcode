@@ -314,9 +314,9 @@ describe('web: the commenter role and Share', () => {
           yield* Effect.promise(() => sam.keyboard.press('Escape'))
           yield* Effect.promise(() => sheet.waitFor({ state: 'detached', timeout: 30_000 }))
           yield* Effect.promise(() => sam.setViewportSize({ width: phone.width, height: phone.height }))
-          // The phone header keeps Share beside the title: with the bottom bar it no longer carries the drawer's button, so
-          // the chip fits and stays out of the thread's ⋯.
-          yield* Effect.promise(() => sam.locator('[data-thread-panel] header [data-share="open"]').first().click())
+          // The phone header draws no Share button: the thread's ⋯ has its row.
+          yield* Effect.promise(() => sam.locator('#thread-menu').click())
+          yield* Effect.promise(() => sam.locator('[data-tab-menu-item="plugin:plugin-manager/share-thread"]').click())
           yield* Effect.promise(() => leeRow.waitFor({ state: 'visible', timeout: 30_000 }))
           const sheetBox = yield* Effect.promise(() => sheet.boundingBox())
           assert.closeTo(Math.round((sheetBox?.y ?? 0) + (sheetBox?.height ?? 0)), phone.height, 2, 'a phone draws Share as a bottom sheet')
@@ -390,7 +390,8 @@ describe('web: the commenter role and Share', () => {
           if (screenshots) {
             yield* Effect.promise(() => sam.keyboard.press('Escape'))
             yield* Effect.promise(() => sam.setViewportSize({ width: phone.width, height: phone.height }))
-            yield* Effect.promise(() => sam.locator('[data-share="open"]').click())
+            yield* Effect.promise(() => sam.locator('#thread-menu').click())
+            yield* Effect.promise(() => sam.locator('[data-tab-menu-item="plugin:plugin-manager/share-thread"]').click())
             yield* Effect.promise(() => sam.locator('[data-share="reset-link"]').waitFor({ state: 'visible', timeout: 30_000 }))
             yield* shoot(sam, 'phone-03-kept-link.png')
             yield* Effect.promise(() => sam.keyboard.press('Escape'))

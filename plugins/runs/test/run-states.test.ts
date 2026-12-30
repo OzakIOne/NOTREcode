@@ -10,6 +10,25 @@ const lifecycle = (cursor: number, state: RunState): RunEvent => ({
 })
 
 describe('run states', () => {
+  it('maps run snapshots and live states to the same activity', () => {
+    for (const [state, held, activity, background] of [
+      ['running', false, 'working'],
+      ['waiting', false, 'working'], // Background jobs and timers still work.
+      ['waiting', false, 'waiting', true],
+      ['running', false, null, true],
+      ['running', true, 'waiting'],
+      ['queued', true, 'waiting'],
+      ['queued', false, 'waiting'],
+      ['paused', false, 'waiting'],
+      ['waitingApproval', false, 'waiting'],
+      ['completed', false, null],
+      ['failed', false, null],
+      ['cancelled', false, null],
+    ] as const) {
+      assert.strictEqual(RunStates.activity(state, held, background), activity, state)
+    }
+  })
+
   it('classifies every state: terminal is a subset of resting, an active run is in neither', () => {
     for (const state of RunState.literals) {
       if (RunStates.isTerminal(state)) assert.isTrue(RunStates.isResting(state), `${state} is terminal but not resting`)

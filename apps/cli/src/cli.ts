@@ -1131,7 +1131,7 @@ const cachedGenerated = Effect.gen(function* () {
   // renders its own failure where it happens and the printer cannot add it afterwards. No manifest, no claim.
   cliErrors.printWith({ owners: cliErrors.ownersOf(manifest.operations) })
   // The built-in snapshot lists a default installation's commands, so it lacks the group a project's config enables
-  // (`dsh`, from `dsh-compat`). It may condemn a word only where it is this installation's table: elsewhere it judges none,
+  // (a command a plugin adds). It may condemn a word only where it is this installation's table: elsewhere it judges none,
   // and the words it plans are not typos.
   // One plan for all four: every `notre` start reads its words and letters before it parses, so deriving them once keeps
   // that read cheap.
@@ -1473,9 +1473,9 @@ const refuseMistypedCommand = Effect.fn('refuse mistyped command')(function* <Kn
         'unknown_command',
       ),
     )
-  // A snapshot-sourced list speaks for a default installation only, and this one names plugins of its own in its config:
-  // the word may be a command they add once they load (`dsh`, from `dsh-compat`), so the snapshot's silence proves
-  // nothing here and the parser answers instead of a refusal.
+  // A snapshot-sourced list speaks for a default installation only. This one names plugins of its own in its config, so
+  // the word may be a command they add when they load: the snapshot's silence proves nothing here, and the parser
+  // answers instead of a refusal.
   if (generated.fromSnapshot) {
     const named = yield* configNamesPlugins
     if (named) return generated

@@ -1029,6 +1029,8 @@ export interface LayoutViewInputs<M, RV = never> {
    * draws it, so it follows the focus.
    */
   readonly focusedThreadId?: string | undefined
+  /** What a thread view offers under `No thread is focused` (the host's way to choose one); the host lays the two out (`[data-wb-panel-unbound]`). */
+  readonly unbound?: (panel: Panel) => LayoutChild<M, RV>
   /** Drawn instead of a tab's title when it answers one: the host's field that edits a title in place. */
   readonly tabLabel?: (panel: Panel) => LayoutChild<M, RV> | null | undefined
   /** Draws a panel whose kind has no body (the shell's own views). */
@@ -1394,7 +1396,8 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
         const pinned = panel.params['threadId']
         const follows = kind.params?.includes('threadId') === true && (typeof pinned !== 'string' || pinned === '')
         const focused = inputs.focusedThreadId ?? ''
-        if (follows && focused === '') return h.p.class(styles.empty).attr('data-wb-panel-unbound', panel.kind).children('No thread is focused')
+        if (follows && focused === '')
+          return h.div.class(styles.empty).attr('data-wb-panel-unbound', panel.kind).children('No thread is focused', inputs.unbound?.(panel))
         const mount = mountOf(model.mounts, panel)
         const input = follows ? { ...mount.params, threadId: focused } : mount.params
         const hosted = hostedBody({ key: kind.id, instance: panel.id, input, panel: true, turn: mount.turn })

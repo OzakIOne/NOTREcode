@@ -188,8 +188,8 @@ Tests that fail first:
       Proof: `plugins/goals/test/waits.test.ts`, on main as 1dd092e62ea3, 2026-12-28.
 - [ ] The copied title, kind and path leave `workstream_thread_links`. ^5k3xpz2m
 - [ ] The GitHub adapter moves to `packages/outside-sync`. ^9y4859s2
-- [ ] The shared list gets its own plugin and adds rows. The plugin and the moved calls are ^shwpkgn2 in
-      `plans/work/workstream-backends.md`; its rows in the joined list come after the first slice. ^y29ppdzb
+- [ ] Add shared rows to the joined list after the first slice. The plugin and its operations are tracked
+      under `shwpkgn2` in `plans/work/workstream-backends.md`. ^y29ppdzb
 - [ ] Rows from elsewhere on the Board view of Workstreams, and actions on them. ^mak4temx
 - [ ] A repository the board could not read is named in the joined list. ^7pv568ve
       Today `workstream.rows` leaves out `projects[].error` of the board, so the source says it answered in full.
@@ -221,6 +221,9 @@ Decisions: WH43 to WH45 in [work-hierarchy.md](work-hierarchy.md). Seat answers 
 
 - [x] The design is reconsidered with Opus 5.6 seats and the owner's words of 2026-12-27. ^pr7f6x3k
 - [ ] Bring the request-list counting rule onto main as a new branch from `fix/request-stages-2-c298` (three revisions, head 8b87ba2c87e3; the old branch stays). "It lands on its own" (orchestrator, mail 8840ab0d, which holds the rules to check; owner ask `^djc8xmrp`). It waits because it conflicts with main in nine files; it starts again when f952511a6b04, b156d638bbe2 and 99409a1312f7 are on main. Once it is live: the totals before and after ^rqcntw8k
+
+- [x] Repair the stale Questions page for 8f99xdm8. On main the fleet test answered-asks.system.test.ts failed in bd1b5c97aa06e375 and passed in 2fe4970c48ac91ee at desktop and phone widths. ^qst4rfsh
+- [x] Show “No date” for undated answers in 8f99xdm8. The Questions scene failed in e90bb2b285dbce03 and passed in 3dbde768de51472f. Desktop and phone passed in c14489a78bc77887. ^qst4date
 
 ## Every overlap
 

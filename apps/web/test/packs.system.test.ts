@@ -36,7 +36,7 @@ const openPacks = (page: Page, viewport: Viewport) =>
     yield* clickOn(page, '#plugin-packs-open')
     // The panel opens in the dock and the dialog stays over it, so a person closes the dialog to reach it.
     yield* pressKey(page, 'Escape')
-    yield* Effect.promise(() => page.locator('[role="tablist"][aria-label="Settings sections"]').waitFor({ state: 'detached', timeout: 5_000 }))
+    yield* Effect.promise(() => page.locator('[aria-label="Settings sections"]').waitFor({ state: 'detached', timeout: 5_000 }))
     yield* seeAttached(page, '#packs-panel')
   })
 

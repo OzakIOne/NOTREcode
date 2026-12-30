@@ -21,9 +21,11 @@ export const tokenForge = Effect.fn('pull-request forge')(function* (remote: str
   const secret = reads?.forges[target.forge]?.secret
   if (reads === undefined || secret === undefined || secret.length === 0) {
     const off = ForgeSelection.off(target.forge)
+    // A GitHub remote also has the other way in: the GitHub pull requests plugin reads it through `gh`, with no token here.
+    const hint = target.forge === 'github' ? `${off.hint} Or enable the GitHub pull requests plugin: \`notre plugins enable pull-requests-github\`.` : off.hint
     return yield* new PullRequestProviderMissing({
       message: `This installation configures no ${off.name} token reference, so the pull request cannot be read.`,
-      hint: off.hint,
+      hint,
     })
   }
   const client = reads.http

@@ -61,6 +61,7 @@ export class CacheWarmLaunch {
               agent: facts.agent,
               ...(facts.agentPreset === null ? {} : { preset: facts.agentPreset }),
               ...(facts.gatewayRunId ? { runId: facts.runId } : {}),
+              ...(facts.codeMode === true ? { codeMode: true } : {}),
             }),
             {
               project: facts.cwd,

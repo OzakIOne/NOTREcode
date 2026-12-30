@@ -131,6 +131,7 @@ describe('user profiles: layering', () => {
     const selected: ResolvedProfile = {
       active: { name: 'mine', selectedBy: 'invocation', source: 'home', file: '/p/mine.json', chain: [], builtinIds: [] },
       config: { plugins: { builtin: { pools: { enabled: false }, drafts: { enabled: true } } } },
+      builtinDocuments: [],
       document: profile('mine'),
       layers: [
         { source: 'distribution', file: distribution.file },

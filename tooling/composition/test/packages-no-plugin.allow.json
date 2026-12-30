@@ -7,7 +7,6 @@
     "packages/runtime → @notrecode/activity",
     "packages/runtime → @notrecode/agent-runtimes",
     "packages/runtime → @notrecode/artifacts",
-    "packages/runtime → @notrecode/cache",
     "packages/runtime → @notrecode/chat-bridge",
     "packages/runtime → @notrecode/comments",
     "packages/runtime → @notrecode/compute",

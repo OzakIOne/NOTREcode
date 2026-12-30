@@ -289,6 +289,10 @@
       "spawns": 0,
       "bytes": 0
     },
+    "health page-stalls": {
+      "spawns": 0,
+      "bytes": 0
+    },
     "health threads": {
       "spawns": 0,
       "bytes": 0
@@ -857,6 +861,10 @@
       "spawns": 0,
       "bytes": 0
     },
+    "shared-work list": {
+      "spawns": 0,
+      "bytes": 0
+    },
     "workstream sources": {
       "spawns": 0,
       "bytes": 0
@@ -1275,6 +1283,7 @@
     "workspaces project": "the fixture cannot answer the workspaces.project operation (not registered in this boot)",
     "workstream asks get": "the fixture cannot answer id",
     "workstream changelog": "the fixture cannot answer from",
+    "shared-work preview": "the fixture cannot answer ids",
     "workstream recap": "the fixture cannot answer from",
     "accounts model-settings": "the fixture cannot answer the accounts.modelSettings operation (not registered in this boot)",
     "accounts recovery": "the fixture cannot answer the accounts.recovery operation (not registered in this boot)",

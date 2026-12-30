@@ -103,6 +103,7 @@ const foldedAgent = () =>
           h.button
             .attr('data-thread-tools', '')
             .attr('data-agent-default', '')
+            .attr('data-agent-name', 'Builder')
             .attr('data-control', 'p1-agent')
             .attr('hidden', '')
             .children(h.span.attr('data-part', 'tools-label').children('Agent')),
@@ -295,7 +296,7 @@ describe('the composer ⋯ menu in two panels', () => {
       yield* settled(element, () => element.querySelector('[data-more-entry="page:agent"]') !== null).pipe(Effect.timeoutOption('2 seconds'))
       const entry = element.querySelector<HTMLElement>('[data-more-entry="page:agent"]')
       assert.instanceOf(entry, HTMLElement, 'the folded default agent chip is listed in ⋯')
-      assert.strictEqual(entry.textContent?.trim(), 'Agent')
+      assert.strictEqual(entry.textContent?.trim(), 'Agent: Builder', 'the entry names the profile the chip leaves out')
       entry.click()
       yield* settled(element, () => element.querySelector('[data-clicked]') !== null).pipe(Effect.timeoutOption('2 seconds'))
       assert.strictEqual(element.querySelector('[data-clicked]')?.getAttribute('data-clicked'), 'p1', 'the entry presses the chip in its own panel')

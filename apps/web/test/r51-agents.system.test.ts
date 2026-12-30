@@ -1,3 +1,4 @@
+import { openComposerAgent } from './fixtures/composer-agent.ts'
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
@@ -67,7 +68,7 @@ describe('web: owner round 51, agent profiles', () => {
             const page = yield* open(viewport)
             const size = viewport === desktop ? '1280' : '390'
             yield* seeAttached(page, '[data-thread-tools]:not([disabled])')
-            yield* click(page, '[data-thread-tools]')
+            yield* openComposerAgent(page)
             yield* seeVisible(page, '[data-agent-option="designer"]', 20_000)
             yield* seeAttached(page, '[data-agent-option="executor"]')
             yield* seeAttached(page, '[data-agent-option="planner"]')

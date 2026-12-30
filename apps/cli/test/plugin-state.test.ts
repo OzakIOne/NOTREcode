@@ -3,7 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { isBuiltinEnabled } from '@notrecode/runtime'
 import { ConfigProvider, Effect, FileSystem, Path, type Schema } from 'effect'
 import { builtinPlacements } from '../src/exposed/builtin-operations.gen.ts'
-import { pluginState } from '../src/exposed/plugin-state.ts'
+import { offOwnerOf, pluginState } from '../src/exposed/plugin-state.ts'
 import { capabilities, cliCatalog } from '../src/profile.ts'
 
 /** The CLI profile's own entries: what the pre-boot guard answers for. */
@@ -88,6 +88,21 @@ describe('the pre-boot plugin state', () => {
       assert.deepStrictEqual(yield* inScratch({ plugins: { builtin: { members: { enabled: true } } } }, pluginState('members')), { state: 'enabled' })
       // A built-in that is not a people one never asks about sharing.
       assert.deepStrictEqual(yield* inScratch(undefined, pluginState('threads')), { state: 'absent' })
+    }),
+  )
+
+  it.effect('the pull-request lines name the GitHub pull requests plugin as off, whatever GitHub Issues is set to', () =>
+    Effect.gen(function* () {
+      const line = ['vcs', 'pull-request', 'list']
+      // Nothing recorded: the off plugin that owns `vcs pullRequest list` is the pull-requests one, named.
+      assert.deepStrictEqual(yield* inScratch(undefined, offOwnerOf(line)), { plugin: 'pull-requests-github', state: 'builtin-off' })
+      // GitHub Issues on does not switch pull requests on: the line is still refused, by the same plugin.
+      const issuesOn = { plugins: { builtin: { 'workstream-github': { enabled: true, config: { command: '/usr/local/bin/gh' } } } } }
+      assert.deepStrictEqual(yield* inScratch(issuesOn, offOwnerOf(line)), { plugin: 'pull-requests-github', state: 'builtin-off' })
+      // Its own switch on serves the line: nothing is off.
+      const prOn = { plugins: { builtin: { 'pull-requests-github': { enabled: true } } } }
+      assert.strictEqual(yield* inScratch(prOn, offOwnerOf(line)), undefined)
+      assert.deepStrictEqual(yield* inScratch(prOn, pluginState('pull-requests-github')), { state: 'enabled' })
     }),
   )
 })

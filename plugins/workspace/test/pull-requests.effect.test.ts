@@ -8,7 +8,7 @@ import type { PullRequestListItem } from '../src/vcs-source-contracts.ts'
 
 /**
  * The Pull requests page (idea from #136): which repository it reads, what a row and its button do, and what it says when
- * the list cannot be read. Its reads through a real `gh` stand-in are `workstream-github`'s `pull-request-refs.system.test.ts`.
+ * the list cannot be read. Its reads through a real `gh` stand-in are `pull-requests-github`'s `pull-request-refs.system.test.ts`.
  */
 
 const now = 1_796_490_000_000
@@ -109,16 +109,21 @@ describe('the Pull requests page', () => {
     }),
   )
 
-  it.effect('the GitHub plugin off is a step to take, with its button, and not a fault', () =>
+  it.effect('the GitHub pull requests plugin off is a step to take, with its button, and not a fault', () =>
     Effect.gen(function* () {
       const s = yield* opened()
       s.resolve(
         LoadPullRequests,
-        failed('The GitHub plugin is off, so pull requests cannot be listed.', 'Enable the GitHub plugin: `notre plugins enable workstream-github`', true),
+        failed(
+          'The GitHub pull requests plugin is off, so pull requests cannot be listed.',
+          'Enable the GitHub pull requests plugin: `notre plugins enable pull-requests-github`',
+          true,
+        ),
       )
       const setup = Locator.attr('data-pull-requests-setup')
-      s.expect(setup).toHaveText(/The GitHub plugin is off/u)
-      s.expect(Locator.inside(setup, HtmlLocator.role('button', { name: /enable/iu }))).toExist()
+      s.expect(setup).toHaveText(/GitHub pull requests are off/u)
+      s.expect(Locator.text('notre plugins enable')).toBeAbsent()
+      s.expect(Locator.inside(setup, HtmlLocator.role('button', { name: 'Enable GitHub pull requests' }))).toExist()
       s.expect(HtmlLocator.role('alert')).toBeAbsent()
     }),
   )

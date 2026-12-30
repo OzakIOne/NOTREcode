@@ -188,7 +188,12 @@ export class StartThread extends Command.Service<StartThread>()('health-island/S
       const client = yield* KernelClient
 
       return ({ target }: { readonly target: string }) => {
-        const subject = target.startsWith('row:') ? { key: target.slice('row:'.length) } : { check: target.slice('check:'.length) }
+        const subject =
+          target === HealthTarget.all
+            ? { all: true }
+            : target.startsWith('row:')
+              ? { key: target.slice('row:'.length) }
+              : { check: target.slice('check:'.length) }
         return client.invoke(healthStartThread, subject).pipe(
           Effect.map(started =>
             HealthMessage.StartedThread({ target, threadId: started.threadId, title: started.title, text: started.text, existed: started.existed }),
@@ -359,7 +364,7 @@ const threadAction = (h: H, model: HealthModel, target: string) => {
         .attr('data-health-action', 'open-thread')
         .attr('data-thread-target', target)
         .class(classes(buttonClasses.secondarySm, styles.tap))
-        .children('Open thread'),
+        .children(target === HealthTarget.all ? 'Open thread for all' : 'Open thread'),
     ]
   }
   const starting = model.starting === target
@@ -369,7 +374,7 @@ const threadAction = (h: H, model: HealthModel, target: string) => {
       .attr('data-thread-target', target)
       .attr('aria-busy', String(starting))
       .class(classes(buttonClasses.secondarySm, styles.tap))
-      .children(starting ? 'Starting…' : 'Start a thread'),
+      .children(starting ? 'Starting…' : target === HealthTarget.all ? 'Start one thread for all' : 'Start a thread'),
   ]
 }
 
@@ -779,7 +784,7 @@ export const HealthNoDeps = HealthDef.make({
       .attr('aria-busy', String(model.busy))
       .class(settingsPanel)
       .children(
-        // The page's two actions, once: Sentry's and GitHub's toolbar over the list, never a button row per item.
+        // Keep actions that cover the whole list together.
         h.div.class(styles.bar).children(
           h.p
             .attr('id', 'health-summary')
@@ -795,8 +800,15 @@ export const HealthNoDeps = HealthDef.make({
               .attr('aria-busy', String(model.doctorState === 'running'))
               .class(classes(buttonClasses.secondarySm, styles.tap))
               .children(model.doctorState === 'running' ? 'Running doctor…' : 'Run doctor'),
+            ...(model.entries.some(entry => entry.state !== 'recovered') ||
+            model.doctor?.report.findings.some(finding => finding.status === 'warn' || finding.status === 'fail') ||
+            model.threads.some(link => link.target === HealthTarget.all)
+              ? threadAction(h, model, HealthTarget.all)
+              : []),
           ),
         ),
+        ...startAlert(h, model, HealthTarget.all),
+        ...keptText(h, model, HealthTarget.all),
         // The doctor's section sits right under the toolbar, above the list: its report is what a person reads first.
         model.doctorState === 'running' || model.doctor !== null || model.doctorFailure !== null ? doctorSection(h, model) : [],
         model.error === '' ? h.p.attr('id', 'health-error') : PanelParts.error(h, { id: 'health-error', message: model.error }),

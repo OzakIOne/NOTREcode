@@ -4,7 +4,7 @@
  * R2 Worker in `deploy/` all answer Turborepo's `/v8/artifacts/:hash` API, so a key one of them accepts the others must
  * too. This module imports nothing, so the Worker bundles it without the workspace behind it.
  */
-export const cacheKeyPattern = /^[A-Za-z0-9._-]{1,200}$/u
+const cacheKeyPattern = /^[A-Za-z0-9._-]{1,200}$/u
 
 /** Whether a key is one this API serves: the shape, minus the two names that would name a directory. */
 export const isCacheKey = (key: string): boolean => cacheKeyPattern.test(key) && key !== '.' && key !== '..'

@@ -9,7 +9,7 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import type { Participant } from '@notrecode/kernel/invocation'
 import { eventsPublish } from '@notrecode/mcp/contracts/events'
-import { type CheckRun, CheckIsolationUnavailable, checksDone, checksList, checksRun, NoChecksDeclared } from '@notrecode/project-checks/contracts'
+import { type CheckRun, CheckIsolationUnavailable, checksDone, checksRun, NoChecksDeclared } from '@notrecode/project-checks/contracts'
 import { activity, type RunControl, RunScope, runKind } from '@notrecode/runs/authoring'
 import { type ActivityTimedOut, runsCancel, runsGet, runsReconcile, runsStart, type RunSummary, type SkipRejected } from '@notrecode/runs/contracts'
 import { migrate } from '@notrecode/storage'
@@ -52,7 +52,6 @@ import {
   LandingSourceInvalid,
   operations,
 } from './contracts.ts'
-import { type TrustedPassKey, consultChecks, readTrustedPassKeys } from './cache-consult.ts'
 import { exposures } from './exposures.ts'
 import { failureLine } from './failure-line.ts'
 import { withHostLock } from './host-lock.ts'
@@ -120,8 +119,8 @@ type SettledRunStatus = Exclude<BatchResult['status'], 'requeued'>
 const BatchRunOutput = Schema.Struct({ results: Schema.Array(BatchResult) })
 type BatchRunOutput = typeof BatchRunOutput.Type
 
-/** The gate's answer, turned into data so no failure escapes an activity. */
-const ChecksOutput = Schema.Struct({
+/** The gate's answer, turned into data so no failure escapes an activity; exported so a stored answer from an earlier build is tested against it. */
+export const ChecksOutput = Schema.Struct({
   verdict: Schema.Literals(['passed', 'skipped', 'refused']),
   checkRunId: Schema.NullOr(Schema.String),
   reason: Schema.String,
@@ -144,11 +143,6 @@ const ChecksOutput = Schema.Struct({
   rerun: Schema.NullOr(Schema.Struct({ of: Schema.String, receipt: Schema.String, isolated: Schema.Array(Schema.String) })).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed<{ readonly of: string; readonly receipt: string; readonly isolated: ReadonlyArray<string> } | null>(null)),
   ),
-  /**
-   * The machine whose signed pass the gate accepted instead of running the checks, and null when the gate ran them. The
-   * entry's note says `cached from <machine>`, so a landing nobody rechecked is never silent about it.
-   */
-  cachedFrom: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed<string | null>(null))),
 })
 type ChecksOutput = typeof ChecksOutput.Type
 
@@ -158,8 +152,6 @@ const StackOutput = Schema.Struct({
   /** The target cannot hold a stack at all (a git base, a multi-repo project): it lands one entry at a time instead. */
   unsupported: Schema.Boolean,
   baseCommit: Schema.String,
-  /** The commit the top of the stack is at: the gate's cache key for this tree. Empty when no unit could stack. */
-  topCommit: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
   units: Schema.Array(
     Schema.Struct({
       entryId: Schema.String,
@@ -283,10 +275,9 @@ const queuedTopic = EventTopic.make({ name: 'integrations.queued', schema: Schem
 const flakyText = (entry: IntegrationEntry, flaky: ReadonlyArray<string>) =>
   `Integration ${entry.id.slice(0, 8)} onto ${entry.base} landed with a flake: ${flaky.join(', ')} failed in the batch and passed alone. Read the receipt with \`notre checks get\` if it fails again.`
 
-/** What a landed entry carries: the cache's line when it skipped the checks, or the flake line when it accepted one. */
+/** What a landed entry carries: the checks' skip reason when the project declared none, or the flake line when the gate accepted one. */
 const landedNote = (entry: IntegrationEntry, gateResult: ChecksOutput) => {
-  const cached = gateResult.cachedFrom === null ? null : `cached from ${gateResult.cachedFrom}`
-  if (gateResult.flaky.length === 0) return gateResult.verdict === 'skipped' ? gateResult.reason : cached
+  if (gateResult.flaky.length === 0) return gateResult.verdict === 'skipped' ? gateResult.reason : null
   const flake = flakyText(entry, gateResult.flaky)
   return gateResult.advice === null ? flake : `${flake} ${FlakeAdvice.text(gateResult.advice)}`
 }
@@ -512,7 +503,6 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
         failed: [],
         firstLine: '',
         advice: null,
-        cachedFrom: null,
         rerun: null,
       })
 
@@ -525,7 +515,6 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
         failed: [],
         firstLine: '',
         advice: null,
-        cachedFrom: null,
         rerun: null,
       })
 
@@ -540,49 +529,6 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
         }
         return ''
       }
-
-      /** The check ids a gate on `thread` would run: the queue's own list when it names one, else the declared ones. */
-      const gatedChecks = (kernel: KernelShape, thread: string) =>
-        Effect.gen(function* () {
-          if (settings.checks !== undefined) return [...settings.checks]
-          if (Option.isNone(yield* Effect.option(kernel.operation(checksList.id)))) return []
-          const listed = yield* Effect.result(kernel.invoke(checksList, { threadId: thread }))
-
-          return listed._tag === 'Success' ? listed.success.checks.map(check => check.id) : []
-        })
-
-      /**
-       * What the shared result cache says about a gate on `tree` in `thread`: the gate's `passed` answer when a pass a
-       * trusted key signed covers every check it would run, and `None` when anything is left to prove. A partial hit runs
-       * the whole gate: a receipt of a subset would fail `checks.done`, and half a receipt is not a landing's proof.
-       */
-      const cachedGate = (kernel: KernelShape, thread: string, tree: string, trusted: Effect.Effect<ReadonlyArray<TrustedPassKey>>) =>
-        Effect.gen(function* () {
-          // No tree to ask about (a target no stack holds), no cache loaded, or no declared checks: run them.
-          if (tree === '' || Option.isNone(yield* Effect.option(kernel.operation('cache.get')))) return Option.none<ChecksOutput>()
-          const checks = yield* gatedChecks(kernel, thread)
-          if (checks.length === 0) return Option.none<ChecksOutput>()
-          const consulted = yield* Effect.result(consultChecks({ kernel, treeHash: tree, checks, trusted: yield* trusted }))
-          // A refusal is `CacheConsultUnavailable`, which the two guards above already exclude: run the checks rather
-          // than fail a landing over a cache that could not answer.
-          if (consulted._tag === 'Failure') return Option.none<ChecksOutput>()
-          const answer = consulted.success
-          if (answer.trouble !== null) yield* Effect.logWarning(`integration queue: ${answer.trouble}; every check runs for ${tree}`)
-
-          if (answer.run.length > 0 || answer.cached.length === 0) return Option.none<ChecksOutput>()
-          const signers = [...new Set(answer.cached.map(pass => pass.signer))].join(', ')
-          return Option.some({
-            verdict: 'passed' as const,
-            checkRunId: null,
-            reason: answer.note ?? `cached from ${signers}`,
-            flaky: [],
-            failed: [],
-            firstLine: '',
-            advice: null,
-            cachedFrom: signers,
-            rerun: null,
-          } satisfies ChecksOutput)
-        })
 
       /**
        * Whether the receipt proves its red was nothing but the runner's own per-test watchdog: every failed required
@@ -599,11 +545,10 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
        * second look: the gate reruns once, on the same candidate and the same full selection, with the project's own
        * `timeoutRerunArgs` for the checks that failed (`checks.run`'s `isolatedTimeoutChecks`) — and only when the
        * receipt proves every failed required check was the runner's watchdog. A passing rerun is a flake the landing
-       * accepts and names; a red rerun refuses. A mixed, killed, unknown or moved-candidate red is never rerun, and no
-       * cached pass stands in for the rerun. `tree` is the stacked tip the checks would run on: a signed pass for
-       * exactly it skips the run, and its absence proves nothing.
+       * accepts and names; a red rerun refuses. A mixed, killed, unknown or moved-candidate red is never rerun. Every
+       * gate runs its checks: nothing stands in for a run.
        */
-      const runChecks = (kernel: KernelShape, thread: string, tree: string, trusted: Effect.Effect<ReadonlyArray<TrustedPassKey>>) => {
+      const runChecks = (kernel: KernelShape, thread: string) => {
         /** One `checks.run` over `checkIds` (the whole selection when undefined), plus the verdict it leaves. */
         const attempt = (checkIds: ReadonlyArray<string> | undefined, isolated?: ReadonlyArray<string>) =>
           Effect.gen(function* () {
@@ -631,13 +576,10 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
           failed: [...failedChecks],
           firstLine,
           advice: null,
-          cachedFrom: null,
           rerun,
         })
         return Effect.gen(function* () {
           if (Option.isNone(yield* Effect.option(kernel.operation(checksRun.id)))) return checksUnavailable('no project-checks plugin is loaded')
-          const cached = yield* cachedGate(kernel, thread, tree, trusted)
-          if (Option.isSome(cached)) return cached.value
           const selection = settings.checks === undefined ? undefined : [...settings.checks]
           return yield* attempt(selection).pipe(
             Effect.flatMap(first => {
@@ -651,7 +593,6 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
                   failed: [],
                   firstLine: '',
                   advice: null,
-                  cachedFrom: null,
                   rerun: null,
                 } satisfies ChecksOutput)
               // A receipt that is not done without a failed check (a stale revision, a skipped required check) has nothing
@@ -681,7 +622,6 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
                       failed: [],
                       firstLine: '',
                       advice: null,
-                      cachedFrom: null,
                       rerun,
                     } satisfies ChecksOutput
                   // The second look saw the same red: the gate's own receipt stays the evidence, the rerun is recorded.
@@ -1496,16 +1436,6 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
               const results = new Map<string, BatchResult>()
               /** The commit a landing must still find: the stack's base, then each commit this batch landed. */
               let expected: string | null = null
-              /**
-               * The tree the last stack produced, as the commit id at its tip: what a gate asks the shared result cache
-               * about. Empty until a stack holds a unit, so a target that lands one entry at a time never consults.
-               */
-              let tree = ''
-              /**
-               * The keys the gated project enrols (`tooling/cache/trusted-keys.json`), read once per batch: a project
-               * that enrols none trusts no signed pass, and every check runs.
-               */
-              const trustedKeys = yield* Effect.cached(readTrustedPassKeys(units[0]?.entry.project ?? ''))
               let step = 0
               /** A stable, unique activity name across a replay: the body is deterministic, so the order repeats. */
               const key = (kind: string) => {
@@ -1697,19 +1627,15 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
                             error: describeFailure(called.failure),
                             unsupported: isStackUnsupported(called.failure),
                             baseCommit: '',
-                            topCommit: '',
                             units: [],
                           } satisfies StackOutput
                         // Every pin this stack was given has now been compared: what the batch does to those working copies
                         // from here on is its own rewrite, never a source changing under the landing.
                         for (const member of members) if (member.expectedSource !== undefined) sourceChecked.add(member.entryId)
-                        // A gate over this stack keys its cache lookup on exactly the tree the stack produced.
-                        if (called.success.topCommit !== '') tree = called.success.topCommit
                         return {
                           error: null,
                           unsupported: false,
                           baseCommit: called.success.baseCommit,
-                          topCommit: called.success.topCommit,
                           units: called.success.units.map(unit => ({
                             entryId: members.find(member => member.thread === unit.thread)?.entryId ?? '',
                             thread: unit.thread,
@@ -1744,7 +1670,7 @@ export const integrationQueuePlugin = (options: IntegrationQueueOptions = {}) =>
                           took,
                         ),
                       Effect.gen(function* () {
-                        const result = yield* runChecks(kernel, last.thread, tree, trustedKeys)
+                        const result = yield* runChecks(kernel, last.thread)
                         if (!FlakeAdvice.due({ advice: flakeAdvice, size: batch.length, flaky: result.flaky })) return result
                         const advice = yield* FlakeAdvice.ask(kernel, { checks: result.flaky, size: batch.length, firstLine: result.firstLine })
 

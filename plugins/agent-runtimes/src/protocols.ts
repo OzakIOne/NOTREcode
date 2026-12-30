@@ -378,6 +378,9 @@ const claudeEvents = (line: string): Option.Option<ReadonlyArray<ExternalEvent>>
     // that call, as its own transcript. Its thinking is left out, as the CLI prints it redacted.
     const parent = value.parent_tool_use_id ?? null
     const usage = value.message.usage
+    // Every answer names the model it ran on, and the session line only the first: a CLI that moves its session in the
+    // middle of a turn (`switchModelsOnFlag` on a flagged request) says so only here. A subagent's model is its own.
+    const answeredOn = parent === null && value.message.model !== undefined ? [{ _tag: 'Model' as const, model: value.message.model }] : []
     const events: Array<ExternalEvent> =
       parent === null && usage !== undefined
         ? [
@@ -416,7 +419,7 @@ const claudeEvents = (line: string): Option.Option<ReadonlyArray<ExternalEvent>>
       if (block.type === 'thinking') events.push({ _tag: 'Reasoning', text: block.thinking })
       if (block.type === 'tool_use') events.push({ _tag: 'ToolCall', callId: block.id, tool: block.name, input: block.input }, ...claudeSubagentStart(block))
     }
-    return Option.some([...events, ...claudeReached(value.uuid, events)])
+    return Option.some([...answeredOn, ...events, ...claudeReached(value.uuid, events)])
   }
   if (value.type === 'user') {
     const sent = crossSessionText(value.message.content)

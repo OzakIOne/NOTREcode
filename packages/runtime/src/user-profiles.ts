@@ -89,7 +89,7 @@ const minimal: UserProfileFile = {
 /**
  * Every first-party built-in that is safe to turn on for one person on one machine. Left out on purpose: plugins that
  * open the installation to others or the network (relay, members, discovery, pools, drafts), run foreign code
- * (external-hooks, dsh-compat), watch remote services on their own (pr-steward, watchtower), read other tools' files
+ * (external-hooks), watch remote services on their own (pr-steward, watchtower), read other tools' files
  * (sessions), and the capability built-ins each `notre` command already turns on when it needs them (models, tools, agent-loop…).
  */
 const fullBuiltins = ['tracing', 'budgets', 'backlog', 'task-collab', 'prompt-stash', 'policies', 'references', 'agent-plan'] as const
@@ -197,6 +197,15 @@ export interface ResolvedProfile {
    * shows a composition.
    */
   readonly contributions: ReadonlyArray<ProfileContribution>
+  /** The documents of the chain that name built-in plugin ids, base first: where a leftover built-in entry is stored. */
+  readonly builtinDocuments: ReadonlyArray<ProfileBuiltinDocument>
+}
+
+/** One profile document of the chain and the built-in plugin ids it names under `plugins.builtin`. */
+interface ProfileBuiltinDocument {
+  readonly profile: string
+  readonly file: string | null
+  readonly ids: ReadonlyArray<string>
 }
 
 /** Which settings one `use` entry asked for: all three parts, or the ones in brackets. */
@@ -533,6 +542,7 @@ const resolve = Effect.fn('runtime resolve')(function* <E, R>(options: {
       layers: [{ source: 'distribution', file: options.distributionFile }],
       accounts: [],
       contributions: [],
+      builtinDocuments: [],
     }
     return missing
   }
@@ -586,6 +596,10 @@ const resolve = Effect.fn('runtime resolve')(function* <E, R>(options: {
       ...applied.map(each => ({ source: each.document.source, file: each.document.file })),
     ].filter((layer, index, all) => all.findIndex(other => other.source === layer.source && other.file === layer.file) === index),
     contributions,
+    builtinDocuments: applied.flatMap(each => {
+      const ids = Object.keys(each.document.document.config?.plugins?.builtin ?? {})
+      return ids.length === 0 ? [] : [{ profile: keyOf(each.document), file: each.document.file, ids }]
+    }),
     accounts: declaredIn(applied.map(each => ({ document: each.document.document, parts: each.parts }))),
   }
   return resolved

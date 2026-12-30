@@ -400,7 +400,7 @@ recursive field, and a `Schema.suspend`.
 
 What makes AOT not worth it here, beyond the bytes:
 
-- **It cannot cover the contracts built at runtime.** `packages/language-host/src/bind.ts` and `plugins/dsh-compat`
+- **It cannot cover the contracts built at runtime.** `packages/language-host/src/bind.ts` and the stdio plugins
   build an Effect Schema from a JSON Schema document when a plugin starts. No build-time target list can name those.
 - **Its installation is positional and unchecked.** `install(asts)` trusts the array to have the same length, order and
   AST identity as at generation time. A schema reordered or re-created at runtime mis-installs decoders silently —
