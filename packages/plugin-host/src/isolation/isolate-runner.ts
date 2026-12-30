@@ -120,9 +120,13 @@ const describeImportError = (error: unknown) => {
   if (!(error instanceof Error)) return String(error)
   const code = 'code' in error && typeof error.code === 'string' ? error.code : undefined
   const missing = code === undefined ? undefined : missingModule(code, error.message)
-  if (missing !== undefined) return `it imports ${missing}, which the host does not provide (${code}): ${error.message}`
+  if (missing !== undefined)
+    return `it imports ${missing}, ${isPath(missing) ? 'which is not in the plugin' : 'which the host does not provide'} (${code}): ${error.message}`
   return `${code === undefined ? '' : `${code}: `}${error.message}`
 }
+
+/** Node names a missing file of the plugin's own by its absolute path or URL: the plugin's mistake, not the host's. */
+const isPath = (module: string) => module.startsWith('/') || module.startsWith('file:') || /^[A-Za-z]:[\\/]/.test(module)
 
 /**
  * The module a failed import named, as the plugin wrote it. Node names a missing package as written, but a part of a

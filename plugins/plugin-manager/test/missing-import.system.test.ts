@@ -6,7 +6,7 @@ import { ConfigProvider, Effect, FileSystem, Layer, Path } from 'effect'
 import { pluginsInstall } from '../src/contracts.ts'
 import { allowUnenforcedNetwork, managerBuiltins, scratch } from './harness.ts'
 
-/** An installed plugin whose entry imports `specifier`, which the host does not provide. */
+/** An installed plugin whose entry imports `specifier`, which is missing. */
 const writeLost = (directory: string, specifier: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
@@ -39,13 +39,20 @@ const session = <A, E>(home: string, use: Effect.Effect<A, E, Kernel | FileSyste
 // Boots a runtime (SQLite, built-ins, the plugin host) and starts an isolated Node child: seconds, not milliseconds.
 const boots = 30_000
 
-describe('an installed plugin that imports what the host does not provide', () => {
-  for (const [what, specifier, code] of [
-    ['a part of a lent package that is not lent', '@notrecode/web-plugin/not-lent', 'ERR_PACKAGE_PATH_NOT_EXPORTED'],
-    ['a package nobody lends', 'left-pad-nowhere', 'ERR_MODULE_NOT_FOUND'],
+describe('an installed plugin that imports what is missing', () => {
+  for (const [what, specifier, told, code] of [
+    [
+      'a part of a lent package that is not lent',
+      '@notrecode/web-plugin/not-lent',
+      'imports @notrecode/web-plugin/not-lent, which the host does not provide',
+      'ERR_PACKAGE_PATH_NOT_EXPORTED',
+    ],
+    ['a package nobody lends', 'left-pad-nowhere', 'imports left-pad-nowhere, which the host does not provide', 'ERR_MODULE_NOT_FOUND'],
+    // Node names the plugin's own missing file by its absolute path: the person fixes the plugin, not the host.
+    ['a file of its own that is not there', './typo.ts', 'typo.ts, which is not in the plugin', 'ERR_MODULE_NOT_FOUND'],
   ] as const) {
     it.live(
-      `is refused with the module it imports named: ${what}`,
+      `is refused with what it imports named: ${what}`,
       () =>
         Effect.gen(function* () {
           const dirs = yield* scratch
@@ -59,7 +66,7 @@ describe('an installed plugin that imports what the host does not provide', () =
               const kernel = yield* Kernel
               const refused = yield* Effect.flip(kernel.invoke(pluginsInstall, { source }))
               const said = `${refused.message} ${'hint' in refused ? String(refused.hint) : ''}`
-              assert.include(said, `imports ${specifier}, which the host does not provide`, `names the module: ${said}`)
+              assert.include(said, told, `names the module: ${said}`)
               assert.include(said, code, `says why it is missing: ${said}`)
             }),
           )
