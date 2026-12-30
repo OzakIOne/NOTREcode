@@ -3006,6 +3006,13 @@ const styles = {
     paddingInline: 1.5,
     phone: { minHeight: '64px' },
   }),
+  /** The state line's row: the large row's two lines at a compact row's padding. */
+  stateLineSelect: css.class(selectBase, {
+    alignItems: 'center',
+    gap: 1.25,
+    paddingBlock: 0.75,
+    paddingInline: 1.25,
+  }),
   largePicture: css.class({ flex: 'none', display: 'inline-flex' }),
   largeBody: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, flex: 1, minWidth: 0 }),
   largeTitle: css.class({ fontSize: 'base', fontWeight: 'medium', lineHeight: 'snug' }),
@@ -4163,6 +4170,8 @@ const ThreadListDef = Html.component({
     largeIcon: Schema.Boolean,
     /** On a phone, the calm head: the title, the sort row and the toolbar's slot items, everything else in the view menu. */
     quietHead: Schema.Boolean,
+    /** A top row's state in words under its title, beside a 28 px project picture, instead of the glyph before it. */
+    stateLine: Schema.Boolean,
     /** Whether the installation offers the board (`threads.listDisplay.board`): off, the list never draws as one. */
     boardOffered: Schema.Boolean,
     /** Each project's picture by path (`projects.list`'s `image`): absent while unread, `null` when it has none. */
@@ -4393,6 +4402,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         filterRow: display.filterRow,
         largeIcon: display.largeIcon,
         quietHead: display.quietHead,
+        stateLine: display.stateLine,
         boardOffered: true,
         icons: {},
         projects: pinnedMode ? [] : [...ListScope.projects(opening.project)].sort(),
@@ -4914,6 +4924,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           filterRow: $.model.filterRow,
           largeIcon: $.model.largeIcon,
           quietHead: $.model.quietHead,
+          stateLine: $.model.stateLine,
           [option]: value,
         }
         // A new default for every parent: the rows opened or folded against the old one follow it again.
@@ -5883,6 +5894,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
       const liveRows = read.held === null ? undefined : new Map(knownThreads(model).map(row => [row.id, row]))
       const quietHead = model.quietHead && !model.compact && phoneScreen()
       const largeIcon = model.largeIcon && !model.dense
+      const stateLine = model.stateLine && !model.compact && !largeIcon
       // The pinned tab waits for its `project` island param before it reads any list: never an empty "All threads" first.
       if (pinnedMode && model.pinned === '' && model.error === '')
         return h.div
@@ -6539,6 +6551,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
             switches: [
               { value: 'dense', label: 'Compact rows', on: model.dense },
               { value: 'largeIcon', label: 'Large project icon', on: model.largeIcon },
+              { value: 'stateLine', label: 'State under title', on: model.stateLine },
               { value: 'projectIcon', label: 'Project icon', on: model.projectIcon },
               { value: 'projectName', label: 'Project name', on: model.projectName },
               { value: 'quietHead', label: 'Quiet head', on: model.quietHead },
@@ -7590,7 +7603,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           ? ThreadListMessage.PressedRow({ threadId: thread.id, title: thread.title, x: pointer.x, y: pointer.y })
           : undefined
 
-      /** One row beside its 36 px project picture: the title and the state in words, with the age at the right. */
+      /** One row beside its project picture (36 px, or 28 px for the state line): the title and the state in words, with the age at the right. */
       const largeRowContent = (thread: Thread) => {
         const project = rowProject(thread)
         const label = project === null ? 'No project' : rowProjectLabel(project)
@@ -7602,14 +7615,14 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
           h.span
             .class(styles.largePicture)
             .attr('data-part', 'row-project-picture')
-            .children(ProjectMark.draw(h, { name: label, icon: project === null ? null : model.icons[project], size: 'list' })),
+            .children(ProjectMark.draw(h, { name: label, icon: project === null ? null : model.icons[project], size: largeIcon ? 'list' : 'row' })),
           h.span.class(styles.largeBody).children(
             h.span.class(classes(styles.largeTitle, truncate)).attr('data-part', 'row-title').children(thread.title),
             h.span
               .class(classes(styles.largeState, asks ? styles.detailAsks : failed ? styles.largeStateFailed : false))
               .attr('data-part', 'row-state')
               .children(
-                ...(quietHead ? quietGlyphOf(thread) : glyphOf(thread, true)),
+                ...(quietHead || !largeIcon ? quietGlyphOf(thread) : glyphOf(thread, true)),
                 h.span.class(classes(styles.largeStateText, truncate)).attr('data-part', 'row-state-words').children(stateWordsOf(thread)),
                 ...(offline(thread.id) ? [h.span.class(styles.hostOffline).attr('data-part', 'row-offline').children('offline')] : []),
               ),
@@ -7618,7 +7631,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         ]
       }
 
-      const rowBody = (thread: Thread, rowKey: string) => {
+      const rowBody = (thread: Thread, rowKey: string, stacked: boolean) => {
         const generating = model.generatingTitles.includes(thread.id)
         if (model.renaming?.threadId === rowKey)
           return [
@@ -7683,7 +7696,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
             .attr('id', domId(`select-${rowKey}`))
             .ref(rowSelectRef(rowKey))
             .attr('tabindex', rowKey === rover ? '0' : '-1')
-            .class(largeIcon ? styles.largeSelect : styles.select)
+            .class(largeIcon ? styles.largeSelect : stacked ? styles.stateLineSelect : styles.select)
             // The row's own drag handle: a press here drags the thread into the layout, and in selection mode the band a
             // mouse draws instead (`drag-select.ts`, `pressedRow`).
             .attr('data-row-select', '')
@@ -7749,7 +7762,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
               { preventDefault: true },
             )
             .children(
-              ...(largeIcon
+              ...(stacked
                 ? largeRowContent(thread)
                 : [
                     h.span.class(styles.lines).children(
@@ -7904,6 +7917,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         // The place this row holds in the stack a finished archive folds it into: the first one stays, the next rises a
         // row's height onto it, and so on (`fold` in the design preset).
         const foldAt = model.folding === null ? -1 : model.folding.ids.indexOf(thread.id)
+        const stacked = largeIcon || (stateLine && parent === undefined)
         return (
           (
             boardDrawn
@@ -7920,7 +7934,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
                 styles.row,
                 parent === undefined ? false : styles.nested,
                 offline(thread.id) ? styles.rowOffline : false,
-                largeIcon ? styles.rowLarge : model.dense ? false : styles.rowRegular,
+                stacked ? styles.rowLarge : model.dense ? false : styles.rowRegular,
                 foldAt === -1 ? false : styles.rowFolding,
               ),
             )
@@ -7954,7 +7968,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
               // The row's own block is the hover target, not the item: the subagent lines a plugin draws under it
               // (`thread.row.children`) are other threads, and pointing at one opened this row's card (owner 2026-12-17).
               h.div
-                .class(classes(styles.rowMain, parent === undefined ? false : styles.elbow, largeIcon ? styles.rowMainLarge : false))
+                .class(classes(styles.rowMain, parent === undefined ? false : styles.elbow, stacked ? styles.rowMainLarge : false))
                 .attr('data-row-hover', rowKey)
                 .on('mouseenter', ThreadListMessage.PointedRow({ thread: rowKey }))
                 .on('mouseleave', payload => ThreadListMessage.LeftRow({ thread: rowKey, at: hoverIntent.at(payload) }))
@@ -7977,13 +7991,13 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
                           ),
                       ]
                     : []),
-                  ...rowBody(thread, rowKey),
+                  ...rowBody(thread, rowKey, stacked),
                   ...(model.renaming?.threadId === rowKey
                     ? []
                     : [
                         // Outside the trail, which ignores the pointer and hides under the hover actions: the chevron stays pressable.
                         ...childToggle(thread, rowKey),
-                        ...(largeIcon
+                        ...(stacked
                           ? []
                           : [
                               h.div.class(styles.trail).children(

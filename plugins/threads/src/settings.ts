@@ -16,6 +16,10 @@ const ListDisplaySetting = Schema.Struct({
     description:
       'Draw the project’s picture at 36 px beside a two-line row and put the thread’s state under its title; `phone` does so on phones only. Does nothing while Compact rows is on. Default false.',
   }),
+  stateLine: Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Literal('phone')])).annotate({
+    description:
+      'A top row puts its state in words under its title, beside a 28 px project picture, instead of the state glyph before the title; `phone` does so on phones only. Large project icon wins over it. Default `phone`.',
+  }),
   board: Schema.optionalKey(Schema.Boolean).annotate({
     description:
       'Offer the board layout: the head’s List/Board switch and the Layout row of Display. Off, every list draws as a list, and a link that asks for the board opens the list. Default true.',
