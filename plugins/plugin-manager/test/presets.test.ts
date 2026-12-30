@@ -656,4 +656,3 @@ describe('presets exposure, active and leave', () => {
     15_000,
   )
 })
-

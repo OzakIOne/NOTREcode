@@ -64,7 +64,10 @@ const sizeOf = (size: 'small' | 'large' | 'list' | 'row' | undefined) =>
  * The mark for one project: `icon` is its data URL from `projects.list`'s `image`, `null` when it has none and `undefined` while
  * it is being read (the badge stands in until then, so the header never jumps from nothing to something).
  */
-const draw = <M>(h: Html.H<M>, input: { readonly name: string; readonly icon: string | null | undefined; readonly size?: 'small' | 'large' | 'list' | 'row' }) =>
+const draw = <M>(
+  h: Html.H<M>,
+  input: { readonly name: string; readonly icon: string | null | undefined; readonly size?: 'small' | 'large' | 'list' | 'row' },
+) =>
   typeof input.icon === 'string'
     ? h.span
         .class(classes(styles.mark, sizeOf(input.size)))

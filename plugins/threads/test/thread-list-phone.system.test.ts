@@ -93,7 +93,10 @@ describe('web: the project Threads header and the New page on a phone', () => {
           yield* session.invoke('config.set', { key: 'starters.screens', value: 'none' })
           yield* session.invoke('config.set', { key: 'threads.newPageHeading', value: true })
           yield* session.invoke('config.set', { key: 'threads.newPageTint', value: true })
-          yield* session.invoke('config.set', { key: 'threads.listDisplay', value: { dense: false, creators: false, projectIcon: true, largeIcon: 'phone', quietHead: true, filterRow: false, modelLogos: false } })
+          yield* session.invoke('config.set', {
+            key: 'threads.listDisplay',
+            value: { dense: false, creators: false, projectIcon: true, largeIcon: 'phone', quietHead: true, filterRow: false, modelLogos: false },
+          })
           yield* session.invoke('config.set', { key: 'web.phoneBar', value: { places: ['threads', 'new', 'projects', 'search'] } })
           yield* session.invoke('projects.add', { path: workspace })
           yield* session.invoke('projects.add', { path: long })

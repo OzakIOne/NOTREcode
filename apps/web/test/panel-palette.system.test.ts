@@ -120,9 +120,7 @@ describe('web: contributed panel discovery and shell slot budgets', () => {
             yield* seeText(page, '#messages', 'Done.')
             // A wide page lists its open panels as tabs; a phone draws one panel and lists the open ones on its Search screen.
             const openPanels = (title: RegExp) =>
-              viewport.width < 768
-                ? page.locator('#search-screen [data-wb-tab-list-item]', { hasText: title })
-                : page.getByRole('tab', { name: title })
+              viewport.width < 768 ? page.locator('#search-screen [data-wb-tab-list-item]', { hasText: title }) : page.getByRole('tab', { name: title })
             /** Goes to the first open panel of that title, once `count` of them are listed. */
             const goTo = (title: RegExp, count: number) =>
               Effect.gen(function* () {

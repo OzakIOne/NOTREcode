@@ -83,8 +83,7 @@ const viewOf = (
   return { ...extra, badge: extra.badge ?? word, type: 'panel', panel: word, id: `phone-nav-${word}` }
 }
 
-const dedupeKey = (view: PhonePlaceView): string =>
-  view.type === 'new' || view.type === 'search' ? `builtin:${view.place}` : `panel:${view.panel ?? ''}`
+const dedupeKey = (view: PhonePlaceView): string => (view.type === 'new' || view.type === 'search' ? `builtin:${view.place}` : `panel:${view.panel ?? ''}`)
 
 /**
  * The bar's places as the view draws them: a configured bar's places in order (unknown kinds left out, `inbox` as the

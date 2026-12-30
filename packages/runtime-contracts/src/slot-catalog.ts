@@ -20,7 +20,11 @@ export interface SlotCatalogEntry {
 export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
   { name: 'shell.notices', params: [], what: 'Banners across the top of the page (connection, WebMCP, undo).' },
   { name: 'shell.empty-main', params: [], what: 'What the main area shows with no panel open.' },
-  { name: 'shell.rail-foot', params: ['compact'], what: "The left rail's foot: one 30 px square each; the rows of the phone Search screen's App group. Takes Command items." },
+  {
+    name: 'shell.rail-foot',
+    params: ['compact'],
+    what: "The left rail's foot: one 30 px square each; the rows of the phone Search screen's App group. Takes Command items.",
+  },
   {
     name: 'shell.rail-projects',
     params: ['compact'],
