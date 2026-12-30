@@ -44,6 +44,26 @@ const counters = (page: Page) =>
     .filter({ has: page.locator('output[aria-label="Seats to book"]') })
     .filter({ visible: true })
 
+/**
+ * Waits until the server holds the page's layout with `copies` counters. A page saves its layout 400 ms after the last
+ * change and keeps its own copy once the server took it (`drawn-layout.ts`); this test arranges and reloads within a
+ * second, so a reload before that save would draw the older layout (ctrcpy7m).
+ */
+const savedWith = (page: Page, step: string, copies: number) =>
+  Effect.tryPromise({
+    try: () =>
+      page.waitForFunction(
+        wanted =>
+          // Each panel of the kept copy names its kind once.
+          Object.entries(localStorage).some(
+            ([key, value]) => key.startsWith('notrecode.layout.drawn.') && (value.match(/"kind":"counter"/gu) ?? []).length === wanted,
+          ),
+        copies,
+        { timeout: 45_000 },
+      ),
+    catch: cause => new Error(`${step}: the layout with ${String(copies)} counters is not saved`, { cause }),
+  }).pipe(Effect.orDie)
+
 /** Waits until the page shows exactly `copies` counters and each of them says `count`. */
 const shows = Effect.fn('counter shows')(function* (page: Page, step: string, copies: number, count: number) {
   for (let copy = 0; copy < copies; copy++)
@@ -187,6 +207,7 @@ describe('web: a counter from an installed plugin, in two browsers', () => {
             const page = viewport === desktop ? wide : small
             for (const colorScheme of schemes) {
               yield* Effect.promise(() => page.emulateMedia({ colorScheme }))
+              yield* savedWith(page, `step 3, ${viewport.name} before a reload`, viewport === desktop ? 2 : 1)
               yield* Effect.promise(() => page.reload())
               yield* connected(page, `step 3, ${viewport.name} after a reload`)
               yield* shows(page, `step 3, ${viewport.name} after a reload`, viewport === desktop ? 2 : 1, 2)
