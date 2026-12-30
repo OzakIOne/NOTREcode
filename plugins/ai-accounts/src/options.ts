@@ -152,15 +152,6 @@ export const AiAccountsOptions = Schema.Struct({
     default: 'show',
   }),
   /**
-   * Show the limit card above the composer when a message is held by a usage limit: which account has no quota left,
-   * when it resets, the other account with its room left, and one press to continue there or wait.
-   */
-  limitCard: Schema.optionalKey(Schema.Boolean).annotate({
-    description:
-      'Show a card above the composer when a message is held by a usage limit: which account has no quota left, when it resets, the other account with its room left, and one press to continue there or wait. Off by default: the queue keeps its one-line limit note.',
-    default: false,
-  }),
-  /**
    * The accounts left out of the usage popover, by id. Hiding one there changes only that list: the account stays on,
    * keeps its place in routing and its chip in the status bar. The popover says how many are hidden and shows them again.
    */

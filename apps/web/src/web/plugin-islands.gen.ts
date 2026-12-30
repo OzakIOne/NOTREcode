@@ -25,7 +25,6 @@ export const pluginIslands = {
   '@notrecode/agents/ui/agents': () => import('@notrecode/agents/ui/agents'),
   '@notrecode/ai-accounts/ui/accounts': () => import('@notrecode/ai-accounts/ui/accounts'),
   '@notrecode/ai-accounts/ui/harnesses': () => import('@notrecode/ai-accounts/ui/harnesses'),
-  '@notrecode/ai-accounts/ui/limit-card': () => import('@notrecode/ai-accounts/ui/limit-card'),
   '@notrecode/ai-accounts/ui/panel': () => import('@notrecode/ai-accounts/ui/panel'),
   '@notrecode/ai-accounts/ui/quota-view': () => import('@notrecode/ai-accounts/ui/quota-view'),
   '@notrecode/ai-accounts/ui/route-chip': () => import('@notrecode/ai-accounts/ui/route-chip'),
