@@ -19,7 +19,7 @@ const style = css.class({
   lineHeight: 'none',
   // The mark is drawn, the words are the element's text: a screen reader reads them, the eye reads the mark.
   fontSize: 0,
-  '&::before': { content: 'attr(data-mark)', fontWeight: 'semibold', $raw: { fontSize: '12px' } },
+  '&::before': { content: 'attr(data-mark)', fontWeight: 'semibold', fontSize: 'xs' },
   '&[data-state="running"]::before, &[data-state="working"]::before': {
     content: '""',
     width: '8px',

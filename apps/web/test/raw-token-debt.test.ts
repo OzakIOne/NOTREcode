@@ -712,9 +712,6 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   },
   // The project search keeps room for its key hint drawn over the field's right edge; the scale stops at 48 px.
   { file: '../../plugins/threads/src/ui/project-picker.ts', recipe: 'styles.searchHinted', property: 'paddingRight', value: '96px', count: 1 },
-  // A thread's glyph: the host sets `font-size: 0` so its words stay for a screen reader, and the drawn mark sets its
-  // own size again; the halo of a run waiting on the person is a ring no shadow token draws.
-  { file: '../../plugins/threads/src/ui/thread-glyph.ts', recipe: 'style.&::before', property: 'fontSize', value: '12px', count: 1 },
   // The messages run on behind the row of buttons above the message box, by that row's own height (`jumps`: 32 px, and 52 px
   // where a finger presses it), which is no spacing step.
   { file: '../../plugins/threads/src/ui/thread-panel-part.ts', recipe: 'styles.underJumps', property: 'marginBottom', value: '-32px', count: 1 },
@@ -736,6 +733,7 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     value: '0 -2px 0 0 var(--notre-color-bg), -2px 0 0 0 var(--notre-color-bg), 2px 0 0 0 var(--notre-color-bg)',
     count: 1,
   },
+  // A thread's glyph: the halo of a run waiting on the person is a ring no shadow token draws.
   {
     file: '../../plugins/threads/src/ui/thread-glyph.ts',
     recipe: 'style.&[data-state="waiting"]::before',
@@ -782,8 +780,6 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   { file: '../../plugins/threads/src/ui/thread-list.ts', recipe: 'styles.menuEntry.phone', property: 'fontSize', value: '15px', count: 1 },
   // The quiet thread head's page title is 20 px, between the 18 px and 22 px type steps.
   { file: '../../plugins/threads/src/ui/thread-list.ts', recipe: 'styles.quietTitle', property: 'fontSize', value: '20px', count: 1 },
-  // A subagent's tree elbow turns into its row with a 6 px corner.
-  { file: '../../plugins/threads/src/ui/thread-list.ts', recipe: 'styles.elbow.&::before', property: 'borderBottomLeftRadius', value: '6px', count: 1 },
   // The filters sheet on a phone clears the home indicator, which no token spells.
   {
     file: '../../plugins/threads/src/ui/thread-list.ts',

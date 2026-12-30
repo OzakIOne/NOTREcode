@@ -3195,7 +3195,7 @@ const styles = {
       pointerEvents: 'none',
       top: '-17px',
       bottom: '50%',
-      $raw: { borderBottomLeftRadius: '6px' },
+      borderBottomLeftRadius: 'lg',
     },
     // A phone's row is 44 px high: the line starts from the middle of the one above there too.
     phone: { '&::before': { top: '-23px' } },
