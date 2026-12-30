@@ -6,6 +6,7 @@ import { pageCode, pagePart } from '@notrecode/web-plugin/page-part'
 import { IslandEvents, IslandInstance } from '@notrecode/web-plugin'
 import { type TurnRef, turnList } from '@notrecode/web-plugin/turn-list'
 import type { TurnSummary } from '@notrecode/threads/contracts'
+import { ModelChanges } from '../model-changes.ts'
 import { ThreadTitles } from '../titles.ts'
 import { turnKind } from './turn-kind.ts'
 import { ProjectMark } from './project-mark.ts'
@@ -1520,6 +1521,10 @@ const styles = {
     // Spelled whole: nested under `phoneLayout`, the panel's selector would land before `[data-phone]`, not inside it.
     '[data-phone] [data-thread-panel]:not([data-thread-panel=""]) &': { flex: '1 0 160px' },
   }),
+  /** The title over the first answer's receipt: two lines in the bar's row. */
+  titleWithReceipt: css.class({ phoneLayout: { flexDirection: 'column', alignItems: 'stretch', justifyContent: 'center' } }),
+  titleText: css.class({ minWidth: 0, margin: 0, fontSize: 'inherit', fontWeight: 'inherit', lineHeight: 'snug' }),
+  titleReceipt: css.class({ minWidth: 0, color: 'fg-subtle', fontSize: 'xs', fontWeight: 'normal', lineHeight: 'snug' }),
   /** A phone header's Back button: a 44 px target at the bar's start. */
   phoneBack: css.class({
     display: 'inline-grid',
@@ -2381,7 +2386,21 @@ const headerView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thread
                   h.h2.attr('id', scopedId('thread-title')).class(classes(styles.sideTitle, truncate)).children(inputs.title),
                   inputs.label !== '' && h.span.class(classes(styles.sideLabel, truncate)).attr('data-part', 'side-label').children(inputs.label),
                 )
-            const heading = h.h1.attr('id', scopedId('thread-title')).class(styles.title).children(h.span.class(truncate).children(inputs.title))
+            // A phone reads where and on what the first answer ran under the title, not under that answer (owner 2026-12-30).
+            const receipt = inputs.phone
+              ? ModelChanges.changesOf(threadView.messages)
+                  .map(ModelChanges.receipt)
+                  .find(text => text !== undefined)
+              : undefined
+            const heading =
+              receipt === undefined
+                ? h.h1.attr('id', scopedId('thread-title')).class(styles.title).children(h.span.class(truncate).children(inputs.title))
+                : h.div
+                    .class(classes(styles.title, styles.titleWithReceipt))
+                    .children(
+                      h.h1.attr('id', scopedId('thread-title')).class(classes(styles.titleText, truncate)).children(inputs.title),
+                      h.span.class(classes(styles.titleReceipt, truncate)).attr('data-part', 'header-receipt').children(receipt),
+                    )
             // A phone's bar names the thread itself (its strip tab is not drawn there): the title is the field's door, as
             // Notion's and Linear's titles are. The ⋯'s Edit title opens the same field from the keyboard.
             return inputs.phone && threadView.threadId !== ''
