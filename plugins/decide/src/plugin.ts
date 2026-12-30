@@ -153,13 +153,13 @@ const gateContributions = (gates: ReadonlyArray<DecisionGate>) => {
 
 /** What this plugin contributes: the default judge implementation and the seam's exposure. */
 const decideEntriesOf = (options: DecideOptions) => {
-  /** A model to judge with: the caller's, the configured one, else the cheapest this installation can call. */
-  const modelFor = (requested: string | undefined) =>
+  /** A model to judge with: the caller's, the configured one, else the cheapest this installation can call (one with vision when the call has images). */
+  const modelFor = (requested: { readonly model: string | undefined; readonly vision: boolean }) =>
     Effect.gen(function* () {
-      if (requested !== undefined) return requested
+      if (requested.model !== undefined) return requested.model
       if (options.model !== undefined) return options.model
       const kernel = yield* Kernel
-      const recommendation = yield* kernel.invoke(modelsRecommend, {})
+      const recommendation = yield* kernel.invoke(modelsRecommend, requested.vision ? { vision: true } : {})
       if (!recommendation.usable || recommendation.recommended === null)
         return yield* new DecideNotConfigured({
           message: 'no model can answer a judge question on this installation',
@@ -172,12 +172,20 @@ const decideEntriesOf = (options: DecideOptions) => {
   const ask = (input: typeof decideAsk.input.Type) =>
     Effect.gen(function* () {
       const kernel = yield* Kernel
-      const model = yield* modelFor(input.model)
+      const model = yield* modelFor({ model: input.model, vision: input.images !== undefined })
       const parts = yield* kernel
         .stream(modelsInvoke, {
           model,
           system: judgeSystem,
-          messages: [{ role: 'user', content: judgePrompt(input) }],
+          messages: [
+            input.images === undefined
+              ? { role: 'user', content: judgePrompt(input) }
+              : {
+                  role: 'user',
+                  content: judgePrompt(input),
+                  attachments: input.images.map(image => ({ _tag: 'File', mediaType: image.mediaType, data: image.base64 }) as const),
+                },
+          ],
           maxOutputTokens: options.maxOutputTokens ?? defaultMaxOutputTokens,
         })
         .pipe(Stream.runCollect)

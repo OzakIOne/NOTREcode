@@ -4,12 +4,12 @@ import { makeKernel } from '@notrecode/kernel/kernel'
 import { type KernelShape } from '@notrecode/kernel/kernel-service'
 import { modelsPlugin, type ScriptedTurn, scriptedModels } from '@notrecode/models'
 import { SecretNotFound, Secrets } from '@notrecode/runtime-contracts/secrets'
-import { Deferred, Effect, Fiber, Redacted, type Scope } from 'effect'
+import { Deferred, Effect, Fiber, Redacted, Schema, type Scope } from 'effect'
 import type { Prompt } from 'effect/ai'
 import { FetchHttpClient } from 'effect/http'
 import { decideAsk } from '../src/contracts.ts'
 import { decidePlugin, type DecideOptions, makeJevClassifier, type ResolveSecret } from '../src/index.ts'
-import { jevSite, testKey } from './fixtures/jev.ts'
+import { jevSite, type RecordedRequest, testKey } from './fixtures/jev.ts'
 
 const alice: Invocation = { participant: { id: 'alice', kind: 'human' }, scope: {}, correlationId: 'test' }
 
@@ -32,6 +32,16 @@ const asked = {
   criteria: 'typecheck, lint and the touched tests pass',
   evidence: 'checks.run receipt c0ffee: typecheck 0, lint 0, 41 tests passed',
 }
+
+/** Two distinct images: what is sent is never decoded, so short base64 stands in for the bytes. */
+const red = { mediaType: 'image/png', base64: 'cmVkLXBpeGVscw==' } as const
+const blue = { mediaType: 'image/jpeg', base64: 'Ymx1ZS1waXhlbHM=' } as const
+
+/** The `assets` a recorded Jev request carried, keyed by placeholder; a request without images has none. */
+const SentAssets = Schema.Struct({
+  assets: Schema.optionalKey(Schema.Record(Schema.String, Schema.Struct({ type: Schema.String, format: Schema.String, data_base64: Schema.String }))),
+})
+const assetsOf = (request: RecordedRequest | undefined) => Object.entries(Schema.decodeUnknownSync(SentAssets)(request?.body).assets ?? {})
 
 const failingTurn = (text: string): ScriptedTurn => ({ text: [text] })
 
@@ -65,6 +75,59 @@ describe('Jev classifier', () => {
       assert.notInclude(recorded, testKey, 'the audit ledger never holds the key')
       assert.notInclude(recorded, 'receipt c0ffee', 'the audit ledger never holds the text')
       assert.notInclude(JSON.stringify(attempt), testKey)
+    }),
+  )
+
+  live('sends images as assets named in the text, with the images header, and a call without images sends neither', () =>
+    Effect.gen(function* () {
+      const server = yield* jevSite
+      const classifier = yield* makeJevClassifier({ config: { enabled: true, endpoint: `${server.baseUrl}/jev/pass` }, resolveSecret: resolveKey })
+      const attempt = yield* classifier.ask({ ...asked, images: [red, blue] }).pipe(Effect.provide(FetchHttpClient.layer))
+      assert.strictEqual(attempt._tag, 'Classified')
+      yield* classifier.ask(asked).pipe(Effect.provide(FetchHttpClient.layer))
+
+      const [withImages, textOnly] = server.requests
+      assert.strictEqual(withImages?.imagesHeader, 'true')
+      const assets = assetsOf(withImages)
+      assert.deepStrictEqual(
+        assets.map(([, asset]) => asset),
+        [
+          { type: 'image', format: 'png', data_base64: red.base64 },
+          { type: 'image', format: 'jpeg', data_base64: blue.base64 },
+        ],
+      )
+      const sent = JSON.stringify(withImages?.body)
+      for (const [placeholder] of assets) assert.include(sent, `: ${placeholder}`, 'each placeholder sits in the text Jev reads')
+      assert.include(sent, 'checks.run receipt c0ffee')
+
+      assert.isUndefined(textOnly?.imagesHeader)
+      assert.lengthOf(assetsOf(textOnly), 0)
+      assert.notInclude(JSON.stringify(classifier.calls()), red.base64, 'the audit ledger never holds the image')
+    }),
+  )
+
+  live('a different image is a different input: the verdict cache does not answer it', () =>
+    Effect.gen(function* () {
+      const server = yield* jevSite
+      const classifier = yield* makeJevClassifier({ config: { enabled: true, endpoint: `${server.baseUrl}/jev/pass` }, resolveSecret: resolveKey })
+      yield* classifier.ask({ ...asked, images: [red] }).pipe(Effect.provide(FetchHttpClient.layer))
+      yield* classifier.ask({ ...asked, images: [blue] }).pipe(Effect.provide(FetchHttpClient.layer))
+      const again = yield* classifier.ask({ ...asked, images: [red] }).pipe(Effect.provide(FetchHttpClient.layer))
+      assert.lengthOf(server.requests, 2)
+      assert.isTrue(again._tag === 'Classified' && again.cached)
+    }),
+  )
+
+  live('a request refused with its images names the image limits and the vision model', () =>
+    Effect.gen(function* () {
+      const server = yield* jevSite
+      const classifier = yield* makeJevClassifier({ config: { enabled: true, endpoint: `${server.baseUrl}/jev/bad-request` }, resolveSecret: resolveKey })
+      const attempt = yield* classifier.ask({ ...asked, images: [red] }).pipe(Effect.provide(FetchHttpClient.layer))
+      assert.strictEqual(attempt._tag, 'Abstained')
+      if (attempt._tag !== 'Abstained') return
+      assert.strictEqual(attempt.reason, 'status')
+      assert.include(attempt.hint, '1568 px')
+      assert.include(attempt.hint, 'jev-latest')
     }),
   )
 
@@ -220,12 +283,21 @@ describe('decide.ask with Jev', () => {
     readonly jev: DecideOptions['jev']
     /** Leave the resolver out and provide the runtime's `Secrets` service instead, as a booted runtime does. */
     readonly throughSecretsService?: boolean
+    /** The scripted judge reads images, so attachments reach it as file parts. */
+    readonly vision?: boolean
     readonly use: (kernel: KernelShape) => Effect.Effect<void, unknown, Scope.Scope>
   }) =>
     Effect.gen(function* () {
       const kernel = yield* makeKernel([
         modelsPlugin(),
-        scriptedModels({ provider: 'scripted', models: ['judge'], price: fakePrice, turns: options.turns, onPrompt: prompt => options.prompts.push(prompt) }),
+        scriptedModels({
+          provider: 'scripted',
+          models: ['judge'],
+          price: fakePrice,
+          vision: options.vision === true,
+          turns: options.turns,
+          onPrompt: prompt => options.prompts.push(prompt),
+        }),
         decidePlugin(
           options.throughSecretsService === true
             ? { model: 'scripted/judge', jev: options.jev }
@@ -301,6 +373,28 @@ describe('decide.ask with Jev', () => {
             assert.deepInclude(outcome, { verdict: 'fail', decidedBy: 'decide/judge-turn', reason: 'the receipt is missing', model: 'scripted/judge' })
             assert.lengthOf(prompts, 1, 'the judge turn decided, as it would without the classifier')
             yield* server.release
+          }),
+      })
+    }),
+  )
+
+  live('the judge turn sees the images when the classifier abstains', () =>
+    Effect.gen(function* () {
+      const server = yield* jevSite
+      const prompts: Array<Prompt.Prompt> = []
+      yield* withKernel({
+        turns: [failingTurn('{"verdict":"pass","reason":"the screenshot shows the banner"}')],
+        prompts,
+        vision: true,
+        jev: { enabled: true, endpoint: `${server.baseUrl}/jev/refused` },
+        use: kernel =>
+          Effect.gen(function* () {
+            const outcome = yield* kernel.invoke(decideAsk, { ...asked, images: [red] }).pipe(withInvocation(alice))
+            assert.deepInclude(outcome, { verdict: 'pass', decidedBy: 'decide/judge-turn' })
+            const files = (prompts[0]?.content ?? []).flatMap(message =>
+              message.role === 'user' ? message.content.flatMap(part => (part.type === 'file' ? [part.mediaType] : [])) : [],
+            )
+            assert.deepStrictEqual(files, ['image/png'])
           }),
       })
     }),

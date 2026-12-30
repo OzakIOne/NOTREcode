@@ -8,6 +8,8 @@ export const testKey = 'sk-jev-test'
 export interface RecordedRequest {
   readonly path: string
   readonly authorization: string | undefined
+  /** The `TypeSafe-Danger-Zone-Images` header, which Jev requires before it reads an asset. */
+  readonly imagesHeader: string | undefined
   readonly body: unknown
 }
 
@@ -33,7 +35,12 @@ export const jevSite = Effect.gen(function* () {
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
         const url = new URL(request.url, 'http://fixture')
-        requests.push({ path: url.pathname, authorization: request.headers['authorization'], body: yield* request.json })
+        requests.push({
+          path: url.pathname,
+          authorization: request.headers['authorization'],
+          imagesHeader: request.headers['typesafe-danger-zone-images'],
+          body: yield* request.json,
+        })
         switch (url.pathname) {
           case '/jev/pass':
             return HttpServerResponse.text(JSON.stringify(answer(0.92)), { contentType: 'application/json' })
@@ -41,6 +48,8 @@ export const jevSite = Effect.gen(function* () {
             return HttpServerResponse.text(JSON.stringify(answer(0.08)), { contentType: 'application/json' })
           case '/jev/refused':
             return HttpServerResponse.text('{"error":"bad key"}', { status: 401, contentType: 'application/json' })
+          case '/jev/bad-request':
+            return HttpServerResponse.text('{"error":"image too small"}', { status: 400, contentType: 'application/json' })
           case '/jev/garbage':
             return HttpServerResponse.text('{"answers":{}}', { contentType: 'application/json' })
           case '/jev/slow-body':

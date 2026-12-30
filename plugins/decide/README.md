@@ -81,9 +81,20 @@ writes the `plugins.builtin.decide.config.jev` section whole, so a partial write
 6. `decide.jev.budget` — `calls` per rolling `windowMillis` for this installation (500 per day by default), so an
    opt-in classifier cannot run away on a shared key.
 
+### Images
+
+`decide.ask` takes up to 8 `images` (`{ mediaType: 'image/png' | 'image/jpeg', base64 }`, at most 16 MiB each) next
+to the evidence: a screenshot of the page a step had to fix, a rendered chart. Jev reads them as `assets`: each image
+gets a placeholder named by its content, the placeholder is appended to the text Jev classifies, and the request carries
+the `TypeSafe-Danger-Zone-Images: true` header the endpoint requires (without it, Jev answers 400). `jev-latest` reads
+images since Jev 1.14; Jev wants 280 to 1568 px per side, and a request it refuses for its images abstains with a hint
+that says so. The same image is the same input for the verdict cache, a different one is not. When Jev abstains, the
+judge turn gets the images as attachments and, with no `model` named and no `decide.model`, picks the cheapest model
+with vision; a judge model without vision reads a note about each image instead.
+
 Every call leaves one `jev classify` span and one record in the adapter's audit ledger — when it finished, how long it
 took, the verdict, Jev's probability, the tokens the endpoint reported and a content address of the inputs. The key,
-the question, the criteria and the text are never recorded.
+the question, the criteria, the text and the images are never recorded.
 
 ## Who asks the judge, and adding a judge from config
 
