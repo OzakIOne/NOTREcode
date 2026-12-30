@@ -4163,6 +4163,8 @@ const ThreadListDef = Html.component({
     largeIcon: Schema.Boolean,
     /** On a phone, the calm head: the title, the sort row and the toolbar's slot items, everything else in the view menu. */
     quietHead: Schema.Boolean,
+    /** Whether the installation offers the board (`threads.listDisplay.board`): off, the list never draws as one. */
+    boardOffered: Schema.Boolean,
     /** Each project's picture by path (`projects.list`'s `image`): absent while unread, `null` when it has none. */
     icons: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
     /**
@@ -4391,6 +4393,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         filterRow: display.filterRow,
         largeIcon: display.largeIcon,
         quietHead: display.quietHead,
+        boardOffered: true,
         icons: {},
         projects: pinnedMode ? [] : [...ListScope.projects(opening.project)].sort(),
         known: [],
@@ -5399,8 +5402,9 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
             )
           : evolved
       },
-      ChoseLayout: ($, { layout }) => $.evolve({ layout, displayOpen: false }).run(layoutUrl.save({ layout })),
-      LayoutOpened: ($, { layout }) => $.evolve({ layout }),
+      ChoseLayout: ($, { layout }) =>
+        layout === 'board' && !$.model.boardOffered ? $ : $.evolve({ layout, displayOpen: false }).run(layoutUrl.save({ layout })),
+      LayoutOpened: ($, { layout }) => $.evolve({ layout: $.model.boardOffered ? layout : 'list' }),
       Dragged: ($, { threadId }) => $.evolve({ dragging: threadId }),
       Dropped: $ => $.evolve({ dragging: '' }),
       /**
@@ -5673,7 +5677,16 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
       },
       // The configured order only fills the address's `''`: a named order, picked before or after this arrives, stays.
       LoadedListSort: ($, { sort }) => $.evolve({ listSort: sort, listSortLoaded: true }),
-      LoadedListDisplay: ($, { display }) => $.evolve({ ...resolveListDisplay(display, $.model.displayChoice, phoneScreen()), listDisplayLoaded: true }),
+      LoadedListDisplay: ($, { display }) => {
+        const boardOffered = display.board !== false
+        const leavesBoard = !boardOffered && $.model.layout === 'board'
+        return $.evolve({
+          ...resolveListDisplay(display, $.model.displayChoice, phoneScreen()),
+          listDisplayLoaded: true,
+          boardOffered,
+          ...(leavesBoard ? { layout: 'list' as const } : {}),
+        }).run(...(leavesBoard ? [layoutUrl.save({ layout: 'list' })] : []))
+      },
       ChoseFilter: ($, { filter }) => {
         if (!pinnedMode) {
           ListUrl.pick({ filter })
@@ -7203,18 +7216,22 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
                   .children(
                     sheetHead('Display', ThreadListMessage.ToggledDisplayMenu({ open: false })),
                     // Linear's Display puts the layout first: the list or the board, before how it is sorted and grouped.
-                    h.div.class(styles.sortRow).children(
-                      submenu(
-                        menu,
-                        'layout',
-                        'Layout',
-                        layoutWords[model.layout],
-                        layouts.map(each => ({ value: `layout:${each.value}`, label: each.label })),
-                        `layout:${model.layout}`,
-                        true,
-                      ),
-                      h.span.class(styles.sortSpacer).attr('aria-hidden', 'true'),
-                    ),
+                    ...(model.boardOffered
+                      ? [
+                          h.div.class(styles.sortRow).children(
+                            submenu(
+                              menu,
+                              'layout',
+                              'Layout',
+                              layoutWords[model.layout],
+                              layouts.map(each => ({ value: `layout:${each.value}`, label: each.label })),
+                              `layout:${model.layout}`,
+                              true,
+                            ),
+                            h.span.class(styles.sortSpacer).attr('aria-hidden', 'true'),
+                          ),
+                        ]
+                      : []),
                     h.div.class(styles.sortRow).children(
                       submenu(
                         menu,
@@ -7288,7 +7305,7 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         // Display's Layout row writes, so the two ways read one setting. Its label names the press, not the state now.
         const nextLayout: ThreadLayout = model.layout === 'board' ? 'list' : 'board'
         const shape =
-          pinnedMode || model.compact || ListScope.onlyArchived(model.filter)
+          pinnedMode || model.compact || !model.boardOffered || ListScope.onlyArchived(model.filter)
             ? null
             : h.span
                 .key('layout')

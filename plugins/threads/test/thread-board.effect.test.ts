@@ -117,6 +117,7 @@ const scene = (
     readonly next?: string | null
     readonly counts?: ReturnType<typeof counts>
     readonly unread?: boolean
+    readonly display?: { readonly board?: boolean }
   } = {},
 ) => {
   const rows = options.threads ?? [thread('a', 5_000), thread('b', 4_000)]
@@ -130,7 +131,7 @@ const scene = (
     laid.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
     // What this panel reads of the address: its own name first, then what a panel-less link names (`PanelUrl.read`).
     const layout = yield* Effect.provideService(layoutUrl.read, IslandInstance, instance)
-    laid.subscription('list-display', ThreadListMessage.LoadedListDisplay({ display: {} }))
+    laid.subscription('list-display', ThreadListMessage.LoadedListDisplay({ display: options.display ?? {} }))
     laid.subscription('layout', ThreadListMessage.LayoutOpened({ layout: layout.layout }))
     // The address's own grouping and Show states are what the panel's init reads (`ListUrl.read`), before any Command.
     if (options.counts !== undefined) laid.subscription(Subscription.keyOf('counts', ['', '', '']), ThreadListMessage.LoadedCounts({ counts: options.counts }))
@@ -277,6 +278,18 @@ describe('the thread list as a board', () => {
       s.expect(toggle).toHaveAttribute('aria-label', 'Show as board')
       s.expect(groupRow).toHaveText(/Project/)
     }),
+  )
+  it.effect(
+    'an installation that turns the board off (`threads.listDisplay.board: false`) draws no switch, no Layout row, and opens a board link as the list',
+    () =>
+      Effect.gen(function* () {
+        const s = yield* scene({ search: '/?p.threads.p1.layout=board', display: { board: false } })
+        s.expect(Locator.attr('data-layout', 'list')).toExist()
+        s.expect(Locator.attr('data-board', '')).toBeAbsent()
+        s.expect(Locator.attr('id', 'thread-layout-toggle')).toBeAbsent()
+        s.expect(Locator.inside(Locator.attr('id', 'thread-display-menu'), Locator.attr('data-list-option', 'view:layout'))).toBeAbsent()
+        s.expect(Locator.inside(Locator.attr('id', 'thread-display-menu'), Locator.attr('data-list-option', 'view:group'))).toExist()
+      }),
   )
 })
 const dragType = 'application/x-notrecode-thread'
