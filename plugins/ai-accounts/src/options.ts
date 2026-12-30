@@ -152,15 +152,6 @@ export const AiAccountsOptions = Schema.Struct({
     default: 'show',
   }),
   /**
-   * Show a small quota ring at the end of the thread list's toolbar: the account the next turn would use and the share
-   * of its window already used, from recorded readings only (no CLI start). A press opens the Quota panel.
-   */
-  quotaRing: Schema.optionalKey(Schema.Boolean).annotate({
-    description:
-      "Show a small quota ring at the end of the thread list's toolbar: the account the next turn would use and the share of its reading window already used, from recorded readings only (no CLI start). A press opens the Quota panel. Off by default: the toolbar is unchanged.",
-    default: false,
-  }),
-  /**
    * Show the limit card above the composer when a message is held by a usage limit: which account has no quota left,
    * when it resets, the other account with its room left, and one press to continue there or wait.
    */

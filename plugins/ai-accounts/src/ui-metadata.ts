@@ -99,16 +99,6 @@ export const harnessesSettingsSection = {
   source: { _tag: 'Island', module: '@notrecode/ai-accounts/ui/harnesses' },
 } satisfies UiContribution
 
-/** The thread list's quota ring: which account the next turn uses, from recorded readings, and the quota panel on a press. */
-export const quotaRing = {
-  _tag: 'SlotItem',
-  plugin: 'ai-accounts',
-  slot: 'threads.list-toolbar',
-  id: 'ai-accounts.quota-ring',
-  title: 'Quota ring',
-  source: { _tag: 'Island', module: '@notrecode/ai-accounts/ui/quota-ring' },
-} satisfies UiContribution
-
 /** The limit card above the composer while a message waits behind a spent usage limit: which account is out, when it resets, and one press to continue on another account or wait. */
 export const limitCard = {
   _tag: 'SlotItem',

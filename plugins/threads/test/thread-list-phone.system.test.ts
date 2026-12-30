@@ -73,7 +73,7 @@ const pickerLabel = (page: Page) =>
 describe('web: the project Threads header and the New page on a phone', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
-      'the header fits 390 px with the ring, and the New page wraps its chips',
+      'the header fits 390 px, and the New page wraps its chips',
       () =>
         Effect.gen(function* () {
           const path = yield* Path.Path
@@ -94,7 +94,6 @@ describe('web: the project Threads header and the New page on a phone', () => {
           yield* session.invoke('config.set', { key: 'threads.newPageHeading', value: true })
           yield* session.invoke('config.set', { key: 'threads.newPageTint', value: true })
           yield* session.invoke('config.set', { key: 'threads.listDisplay', value: { dense: false, creators: false, projectIcon: true, largeIcon: 'phone', quietHead: true, filterRow: false, modelLogos: false } })
-          yield* session.invoke('config.set', { key: 'ai-accounts.quotaRing', value: true })
           yield* session.invoke('config.set', { key: 'web.phoneBar', value: { places: ['threads', 'new', 'projects', 'search'] } })
           yield* session.invoke('projects.add', { path: workspace })
           yield* session.invoke('projects.add', { path: long })
@@ -108,7 +107,6 @@ describe('web: the project Threads header and the New page on a phone', () => {
           yield* openThreads(page, phone)
           yield* seeVisible(page, '#thread-list-toolbar', 20_000)
           yield* seeVisible(page, '#thread-list [data-thread]', 20_000)
-          yield* seeVisible(page, '[data-quota-ring]', 20_000)
           yield* session.paths.shoot(page, 'thread-list-phone/phone-threads-header.png')
 
           assert.deepStrictEqual(yield* headerProblems(page), [])
@@ -143,25 +141,6 @@ describe('web: the project Threads header and the New page on a phone', () => {
             assert.notStrictEqual(label.overflow, 'clip')
           }
 
-          const ring = yield* Effect.promise(() =>
-            page.evaluate(() => {
-              const button = document.querySelector('button[data-quota-ring]')
-              if (!(button instanceof HTMLElement)) return null
-              const box = button.getBoundingClientRect()
-              return {
-                width: box.width,
-                height: box.height,
-                label: button.getAttribute('aria-label') ?? '',
-              }
-            }),
-          )
-          assert.isNotNull(ring)
-          if (ring !== null) {
-            assert.isAtLeast(ring.width, 44)
-            assert.isAtLeast(ring.height, 44)
-            assert.isAbove(ring.label.length, 0)
-          }
-
           // The title names the project the list is narrowed to; a long name is the one thing it cuts, with an ellipsis.
           yield* Effect.promise(() => page.locator('#thread-filters').click())
           yield* seeVisible(page, '[data-list-option="view:project"]', 10_000)
@@ -194,7 +173,6 @@ describe('web: the project Threads header and the New page on a phone', () => {
             0,
             'the New page draws no landing list',
           )
-          assert.strictEqual(yield* Effect.promise(() => page.locator('[data-thread-empty="true"] [data-quota-ring]').count()), 0)
 
           const startProblems = yield* Effect.promise(() =>
             page.evaluate(() => {
@@ -314,17 +292,16 @@ describe('web: the project Threads header and the New page on a phone', () => {
           // The desktop list is a narrow column too: a control past its edge is out of reach.
           const wide = yield* session.open(desktop)
           yield* seeVisible(wide, '#thread-filters', 20_000)
-          yield* seeVisible(wide, 'button[data-quota-ring]', 20_000)
           const cut = yield* Effect.promise(() =>
             wide.evaluate(() => {
               const list = document.querySelector('#thread-list')?.getBoundingClientRect()
-              return ['button[data-quota-ring]'].filter(name => {
+              return ['#thread-filters'].filter(name => {
                 const box = document.querySelector(name)?.getBoundingClientRect()
                 return list === undefined || box === undefined || box.width < 24 || box.left < list.left - 0.5 || box.right > list.right + 0.5
               })
             }),
           )
-          assert.deepStrictEqual(cut, [], 'the ring is whole inside the desktop list')
+          assert.deepStrictEqual(cut, [], 'the filters are whole inside the desktop list')
           assert.deepStrictEqual(session.pageErrors, [])
         }).pipe(Effect.scoped),
       240_000,

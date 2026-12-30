@@ -25,7 +25,6 @@
     "./ui/status": "./src/ui/status.ts",
     "./ui/route-chip": "./src/ui/route-chip.ts",
     "./ui/panel": "./src/ui/panel.ts",
-    "./ui/quota-ring": "./src/ui/quota-ring.ts",
     "./ui/quota-view": "./src/ui/quota-view.ts",
     "./ui/limit-card": "./src/ui/limit-card.ts",
     "./ui-parts": "./src/ui/parts.ts",
