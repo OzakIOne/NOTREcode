@@ -28,11 +28,12 @@ import {
 import { threadsPlugin } from '@notrecode/threads'
 import { threadsCreate } from '@notrecode/threads/contracts'
 import { Deferred, Effect, Exit, Fiber, Layer, Queue, Ref, Schema, Stream } from 'effect'
-import type { SqlClient } from 'effect/sql'
+import { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
 import { sharedPanelsGet } from '../src/contracts.ts'
 import { entries } from '../src/exposures.ts'
 import { sharedPanelsPlugin } from '../src/index.ts'
+import { makeSharedPanelStore } from '../src/store.ts'
 
 const database = temporaryDatabase('shared-panels.db')
 const alice = human('alice')
@@ -1170,6 +1171,130 @@ describe('who looks at a panel', () => {
       const alices = yield* look(kernel, 'alice-laptop')
       assert.deepStrictEqual(read(yield* alices.next), [])
       assert.deepStrictEqual(yield* show(kernel, 'alice-laptop', { item: 'title' }), { shown: false })
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+})
+
+describe('the change log', () => {
+  /** The panel `one` of thread `t1`, the one every test here writes. */
+  const logged = { scope: 'thread', owner: 't1', kind: 'board', panel: 'one' } as const
+  /** The store over the connection the kernel writes through: the same database, read directly. */
+  const storeOf = Effect.map(Effect.service(SqlClient.SqlClient), makeSharedPanelStore)
+  const logOf = Effect.flatMap(storeOf, store => store.changes({ ...logged, after: 0 }))
+
+  it.effect('keeps one row per accepted change, numbered by the panel revision, with the value and revision it replaced', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      yield* set(kernel, { client: 'laptop', count: 1, changes: [{ key: 'a', value: 1 }] })
+      yield* set(kernel, { client: 'laptop', count: 2, changes: [{ key: 'b', value: 2 }] })
+      yield* set(kernel, { client: 'laptop', count: 3, changes: [{ key: 'a', value: 3 }] })
+
+      const log = yield* logOf
+      assert.deepStrictEqual(
+        log.map(row => [row.revision, row.key, row.value]),
+        [
+          [1, 'a', 1],
+          [2, 'b', 2],
+          [3, 'a', 3],
+        ],
+      )
+      assert.isUndefined(log[0]?.before)
+      assert.strictEqual(log[0]?.beforeRevision, 0)
+      assert.strictEqual(log[2]?.before, 1)
+      assert.strictEqual(log[2]?.beforeRevision, 1)
+      assert.strictEqual(log[2]?.count, 3)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('applying each inverse in reverse order gives back the first state, which holds no key', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      yield* set(kernel, { client: 'laptop', count: 1, changes: [{ key: 'a', value: 1 }] })
+      yield* set(kernel, { client: 'laptop', count: 2, changes: [{ key: 'b', value: 2 }] })
+      yield* set(kernel, { client: 'laptop', count: 3, changes: [{ key: 'a', value: 3 }] })
+
+      let count = 3
+      for (const row of [...(yield* logOf)].reverse()) {
+        count += 1
+        const change = row.before === undefined ? { key: row.key } : { key: row.key, value: row.before }
+        yield* set(kernel, { client: 'undo', count, changes: [change] })
+      }
+      assert.deepStrictEqual((yield* get(kernel)).panels, [])
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('a key that gave way, a call refused by a condition and a call sent again each write no row', () =>
+    Effect.gen(function* () {
+      // Once `answered` holds a value, nothing but `answered` itself changes.
+      const card = owner({
+        admit: input =>
+          Effect.succeed({
+            conditions: input.changes.some(change => change.key !== 'answered')
+              ? [{ _tag: 'Unset' as const, key: 'answered', or: [], refused: 'This card was answered.' }]
+              : [],
+          }),
+      })
+      const kernel = yield* start([card])
+      yield* set(kernel, { client: 'laptop', count: 1, changes: [{ key: 'a', value: 1 }] })
+      yield* set(kernel, { client: 'phone', count: 1, changes: [{ key: 'a', value: 2 }] })
+      // Made on revision 1 while the laptop was away: `a` was changed since, so it gives way; `b` is new and is saved.
+      const held = yield* set(kernel, {
+        client: 'laptop',
+        count: 2,
+        changes: [
+          { key: 'a', value: 3, held: 1 },
+          { key: 'b', value: 3 },
+        ],
+      })
+      assert.deepStrictEqual(
+        held.changes.map(change => change.saved),
+        [false, true],
+      )
+      yield* set(kernel, { client: 'laptop', count: 3, changes: [{ key: 'answered', value: ['Send'] }] })
+      const before = (yield* logOf).length
+
+      const refused = yield* refusal(kernel, { client: 'phone', count: 2, changes: [{ key: 'name', value: 'Grace' }] })
+      assert.strictEqual(refused.reason, 'condition')
+      assert.strictEqual((yield* logOf).length, before)
+
+      yield* set(kernel, { client: 'laptop', count: 3, changes: [{ key: 'answered', value: ['Send'] }] })
+      const log = yield* logOf
+      assert.deepStrictEqual(
+        log.map(row => [row.revision, row.key]),
+        [
+          [1, 'a'],
+          [2, 'a'],
+          [3, 'b'],
+          [4, 'answered'],
+        ],
+      )
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('a removed key past the limit on keys loses its value row and keeps every row of the log', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start([owner({ limits: { keys: 1 } })])
+      yield* set(kernel, { client: 'laptop', count: 1, changes: [{ key: 'a', value: 1 }] })
+      yield* set(kernel, { client: 'laptop', count: 2, changes: [{ key: 'a' }, { key: 'b', value: 1 }] })
+      yield* set(kernel, { client: 'laptop', count: 3, changes: [{ key: 'b' }] })
+
+      const log = yield* logOf
+      assert.deepStrictEqual(
+        log.map(row => [row.revision, row.key]),
+        [
+          [1, 'a'],
+          [2, 'a'],
+          [3, 'b'],
+          [4, 'b'],
+        ],
+      )
+      assert.isUndefined(log[1]?.value)
+      assert.strictEqual(log[1]?.before, 1)
+      const kept = yield* Effect.flatMap(storeOf, store => store.entries({ ...logged, after: 0 }))
+      assert.deepStrictEqual(
+        kept.map(entry => entry.key),
+        ['b'],
+      )
     }).pipe(Effect.scoped, Effect.provide(database)),
   )
 })

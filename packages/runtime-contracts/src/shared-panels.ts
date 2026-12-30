@@ -48,7 +48,11 @@ const SharedPanelKind = Schema.Struct({
   limits: PanelLimits,
   /** The start of the keys whose changes name the revision they were made on (`from`); null when no key does. */
   startsFrom: Schema.NullOr(Schema.NonEmptyString),
-  /** What becomes of a thread's panels when the thread is deleted for good: `removed`, or moved to the installation. */
+  /**
+   * What becomes of a thread's panels when the thread is deleted for good: `removed`, or moved to the installation. A kind
+   * that moves gives each panel an id no other thread uses (the whiteboard uses the board's id): two threads' panels of
+   * one id would meet under the installation, and their keys and change log clash.
+   */
   whenThreadGoes: Schema.Literals(['removed', 'installation']),
   /** Each person keeps their own values under `me/`, stored as `person/<id>/`. */
   personal: Schema.Boolean,
