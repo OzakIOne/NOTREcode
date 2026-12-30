@@ -4,9 +4,10 @@ import { Effect, FileSystem, Path, Schema } from 'effect'
 import { openSession, openThreads, platform, seeVisible, type Viewport } from '@notrecode/web-plugin/testing'
 
 /**
- * Zen mode on a 390 px phone: the Threads header keeps every control in the screen and apart from the others, its
- * name whole unless a project's name is long, the slot items are 44 px targets with no words, the zen New page draws no
- * landing, and the start bar under the composer wraps its chips whole instead of cutting them.
+ * The calm phone options on a 390 px phone (the project header, no landing on the New page): the Threads header keeps
+ * every control in the screen and apart from the others, its name whole unless a project's name is long, the slot items
+ * are 44 px targets with no words, the New page draws no landing, and the start bar under the composer wraps its chips
+ * whole instead of cutting them.
  */
 
 const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }
@@ -69,7 +70,7 @@ const pickerLabel = (page: Page) =>
     }),
   )
 
-describe('web: the zen Threads header and New page on a phone', () => {
+describe('web: the project Threads header and the New page on a phone', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
       'the header fits 390 px with the ring, and the New page wraps its chips',
@@ -87,7 +88,14 @@ describe('web: the zen Threads header and New page on a phone', () => {
             env: { NOTRECODE_TRUST_ALL: '1' },
             lastFolder: workspace,
           })
-          yield* session.invoke('presets.apply', { name: 'zen', confirm: true })
+          yield* session.invoke('config.set', { key: 'threads.phoneHeader', value: 'project' })
+          yield* session.invoke('config.set', { key: 'threads.phoneLanding', value: false })
+          yield* session.invoke('config.set', { key: 'starters.screens', value: 'none' })
+          yield* session.invoke('config.set', { key: 'threads.newPageHeading', value: true })
+          yield* session.invoke('config.set', { key: 'threads.newPageTint', value: true })
+          yield* session.invoke('config.set', { key: 'threads.listDisplay', value: { dense: false, creators: false, projectIcon: true, largeIcon: 'phone', quietHead: true, filterRow: false, modelLogos: false } })
+          yield* session.invoke('config.set', { key: 'ai-accounts.quotaRing', value: true })
+          yield* session.invoke('config.set', { key: 'web.phoneBar', value: { places: ['threads', 'new', 'projects', 'search'] } })
           yield* session.invoke('projects.add', { path: workspace })
           yield* session.invoke('projects.add', { path: long })
           const created = yield* Effect.flatMap(
@@ -175,7 +183,7 @@ describe('web: the zen Threads header and New page on a phone', () => {
           assert.deepStrictEqual(yield* headerProblems(page), [])
           yield* session.paths.shoot(page, 'thread-list-phone/phone-threads-long-project.png')
 
-          // The New page under zen: no landing, no toolbar items, and two whole choosers on one line (the default works choice is in ⋯).
+          // The New page with no landing: no landing, no toolbar items, and two whole choosers on one line (the default works choice is in ⋯).
           yield* Effect.promise(() => page.locator('#phone-nav-new').click())
           yield* seeVisible(page, '[data-thread-empty="true"]', 15_000)
           yield* seeVisible(page, '[data-part="start-bar-row"] [data-project-chip]', 20_000)
@@ -184,7 +192,7 @@ describe('web: the zen Threads header and New page on a phone', () => {
           assert.strictEqual(
             yield* Effect.promise(() => page.locator('[data-landing-threads] #thread-list-island').count()),
             0,
-            'the zen New page draws no landing list',
+            'the New page draws no landing list',
           )
           assert.strictEqual(yield* Effect.promise(() => page.locator('[data-thread-empty="true"] [data-quota-ring]').count()), 0)
 

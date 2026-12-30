@@ -23,7 +23,7 @@ import { ShellMessage, type ShellModel } from './shell-model.ts'
  * screen lists every view, then the app's own rows. Threads, Inbox and a plugin's panel are places (`aria-current`); the
  * rest are actions.
  *
- * `web.phoneBar` replaces that bar as a whole (zen mode does): the places it names, in its order, each drawn by its panel
+ * `web.phoneBar` replaces that bar as a whole: the places it names, in its order, each drawn by its panel
  * kind's own title, icon and badge, with New as an ordinary item when it names it. Its `hides` works on both.
  */
 const styles = {

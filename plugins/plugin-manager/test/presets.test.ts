@@ -5,7 +5,6 @@ import { Kernel } from '@notrecode/kernel/kernel-service'
 import { definePlugin } from '@notrecode/kernel/plugin'
 import { toolsList } from '@notrecode/runtime-contracts/exposure'
 import { exposureOf } from '@notrecode/runtime-contracts/exposure-groups'
-import { uiContributions } from '@notrecode/runtime-contracts/ui-contribution'
 import { builtin } from '@notrecode/runtime'
 import { Deferred, Effect, Fiber, FileSystem, Path, Schedule } from 'effect'
 import {
@@ -16,7 +15,6 @@ import {
   packsRemove,
   pluginsConfigure,
   pluginsDisable,
-  pluginsEnable,
   pluginsInfo,
   pluginsInstall,
   operations,
@@ -64,7 +62,7 @@ describe('presets', () => {
             const listed = yield* kernel.invoke(presetsList, {})
             assert.deepStrictEqual(
               listed.map(preset => preset.name),
-              ['essentials', 'daily', 'team', 'review-first', 'offline', 'zen'],
+              ['essentials', 'daily', 'team', 'review-first', 'offline'],
             )
             assert.deepStrictEqual(listed.find(preset => preset.name === 'essentials')?.plugins, ['agent-loop'])
             assert.deepStrictEqual(listed.find(preset => preset.name === 'team')?.plugins, ['agent-loop', 'threads', 'runs', 'inbox'])
@@ -304,7 +302,7 @@ describe('presets', () => {
             const listed = yield* kernel.invoke(presetsList, {})
             assert.deepStrictEqual(
               listed.map(preset => preset.name),
-              ['essentials', 'daily', 'team', 'review-first', 'offline', 'zen'],
+              ['essentials', 'daily', 'team', 'review-first', 'offline'],
             )
             // The trap: a recipe that switched every plugin would switch back ones the user turned off by hand.
             assert.isFalse(Presets.has('everything'), 'everything is a pack, never a preset')
@@ -421,7 +419,7 @@ describe('presets exposure, active and leave', () => {
             // A preset of a person's own switches one plugin on from off (tracing) and names one already on (reviews).
             yield* kernel.invoke(presetsApply, { name: 'on-and-off', confirm: true })
             assert.deepStrictEqual(yield* kernel.invoke(presetsActive, {}), ['on-and-off'])
-            assert.deepStrictEqual(yield* kernel.invoke(presetsActive, { name: 'zen' }), [], 'a name asks about that one alone')
+            assert.deepStrictEqual(yield* kernel.invoke(presetsActive, { name: 'review-first' }), [], 'a name asks about that one alone')
             assert.strictEqual((yield* kernel.invoke(pluginsInfo, { id: 'tracing' })).status, 'enabled')
             assert.strictEqual((yield* kernel.invoke(pluginsInfo, { id: 'reviews' })).status, 'enabled')
 
@@ -637,57 +635,6 @@ describe('presets exposure, active and leave', () => {
   )
 
   it.live(
-    'zen sets the options of the plugins that draw it, keeps the ones a person set, and leaving puts the page back',
-    () =>
-      Effect.gen(function* () {
-        const dirs = yield* scratch
-        yield* session({
-          home: dirs.home,
-          // `ai-accounts` finds the signed-in CLIs from the user's home: here an empty one.
-          env: { HOME: dirs.home },
-          profile,
-          use: Effect.gen(function* () {
-            const kernel = yield* Kernel
-            const ids = Presets.pluginsOf('zen')
-            const settings = Effect.forEach(ids, id => Effect.map(kernel.invoke(pluginsInfo, { id }), info => [id, info.settings.installation] as const))
-            yield* kernel.invoke(pluginsConfigure, { id: 'web', config: { subagentsMore: 7 } })
-            // Someone who uses the project bubbles: zen turns them off, leaving brings them back.
-            yield* kernel.invoke(pluginsEnable, { id: 'bubblify' })
-            const before = yield* settings
-
-            yield* kernel.invoke(presetsApply, { name: 'zen', confirm: true })
-            assert.deepStrictEqual(yield* kernel.invoke(presetsActive, { name: 'zen' }), ['zen'])
-            const web = (yield* kernel.invoke(pluginsInfo, { id: 'web' })).settings.installation.config
-            assert.deepInclude(web, { subagentsMore: 7, searchOpensIn: 'screen', threadMarks: 'list' })
-            const threads = (yield* kernel.invoke(pluginsInfo, { id: 'threads' })).settings.installation.config
-            assert.deepInclude(threads, {
-              listSort: 'needs-you',
-              newPageHeading: true,
-              newPageTint: true,
-              projectTiles: true,
-              phoneLanding: false,
-              phoneHeader: 'project',
-              edgeBands: ['delegation.subagents'],
-              listDisplay: { dense: false, creators: false, projectIcon: true, largeIcon: 'phone', quietHead: true, filterRow: false, modelLogos: false },
-            })
-            // Running subagents stand in the jump row; their lists stay out of the messages.
-            assert.deepInclude((yield* kernel.invoke(pluginsInfo, { id: 'delegation' })).settings.installation.config, { inMessages: false })
-            // The viewer gets definitions and references; what an agent writes is not touched.
-            assert.deepStrictEqual((yield* kernel.invoke(pluginsInfo, { id: 'code-intel' })).settings.installation.config, { fileMutations: false })
-            assert.strictEqual((yield* kernel.invoke(pluginsInfo, { id: 'bubblify' })).settings.installation.enabled, false)
-            for (const id of ids.filter(each => each !== 'bubblify'))
-              assert.include(['enabled', 'settings-only'], (yield* kernel.invoke(pluginsInfo, { id })).status, `${id} is on in zen`)
-
-            yield* kernel.invoke(presetsLeave, { name: 'zen', confirm: true })
-            assert.deepStrictEqual(yield* settings, before)
-          }),
-        })
-      }).pipe(Effect.provide(NodeServices.layer)),
-    // One runtime boot, an apply over nine plugins and a leave.
-    30_000,
-  )
-
-  it.live(
     'presets.leave and presets.active sit beside notre presets catalog on the CLI',
     () =>
       Effect.gen(function* () {
@@ -710,27 +657,3 @@ describe('presets exposure, active and leave', () => {
   )
 })
 
-describe('zen mode contribution', () => {
-  it.live(
-    'zen is switched in Settings alone: no toolbar item and no palette command names it',
-    () =>
-      Effect.gen(function* () {
-        const dirs = yield* scratch
-        yield* session({
-          home: dirs.home,
-          profile,
-          use: Effect.gen(function* () {
-            const kernel = yield* Kernel
-            const entries = yield* kernel.invoke(uiContributions, {})
-            const zen = entries.filter(entry => 'title' in entry && /zen/i.test(entry.title))
-            assert.deepStrictEqual(
-              zen.map(entry => entry._tag),
-              ['SettingsSection'],
-            )
-          }),
-        })
-      }).pipe(Effect.provide(NodeServices.layer)),
-    // One runtime boot.
-    15_000,
-  )
-})

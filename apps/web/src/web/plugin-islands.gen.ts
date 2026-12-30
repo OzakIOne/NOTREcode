@@ -144,7 +144,6 @@ export const pluginIslands = {
   '@notrecode/plugin-manager/ui/update': () => import('@notrecode/plugin-manager/ui/update'),
   '@notrecode/plugin-manager/ui/update-chip': () => import('@notrecode/plugin-manager/ui/update-chip'),
   '@notrecode/plugin-manager/ui/whats-new': () => import('@notrecode/plugin-manager/ui/whats-new'),
-  '@notrecode/plugin-manager/ui/zen-mode': () => import('@notrecode/plugin-manager/ui/zen-mode'),
   '@notrecode/policies/ui/policies': () => import('@notrecode/policies/ui/policies'),
   '@notrecode/pools/ui/pools': () => import('@notrecode/pools/ui/pools'),
   '@notrecode/portals/ui/portals': () => import('@notrecode/portals/ui/portals'),
