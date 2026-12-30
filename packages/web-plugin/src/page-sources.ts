@@ -38,6 +38,12 @@ export interface SlotSource {
    * none answers `ordered`. Optional params, as `ordered`. Default `{}`.
    */
   readonly declared?: ((slot: string, params: Readonly<Record<string, string>>) => ReadonlyArray<SlotEntry>) | undefined
+  /**
+   * The ids of the slot's own items (the slot catalog's `items`, which the view draws itself) that a plugin item drawing
+   * for `params` stands in for (`replace`): the view leaves each out, and the plugin's item draws among the slot's items.
+   * A page that names none answers none.
+   */
+  readonly replaced?: ((slot: string, params: Readonly<Record<string, string>>) => ReadonlyArray<string>) | undefined
   readonly load: (slot: string, id: string) => Promise<IslandModule<unknown, KernelClient | IslandParams> | undefined>
   /** Increments on every registration change; `subscribe` calls back after each. */
   readonly version: () => number
@@ -50,6 +56,8 @@ export const pageSlots = {
   ordered: (slot: string, params: Readonly<Record<string, string>>) => slots.ordered(slot, params),
   /** Every item of the slot whether or not its `requires` is served (the declarations); `ordered` when the page names none. */
   declared: (slot: string, params: Readonly<Record<string, string>>): ReadonlyArray<SlotEntry> => (slots.declared ?? slots.ordered)(slot, params),
+  /** The slot's own items a plugin item stands in for (`replace`): a view leaves them out. */
+  replaced: (slot: string, params: Readonly<Record<string, string>>): ReadonlyArray<string> => slots.replaced?.(slot, params) ?? [],
   /** Starts loading one item's body: an intent prefetch, the same load its first draw would start. */
   load: (slot: string, id: string) => slots.load(slot, id),
   version: () => slots.version(),

@@ -9157,6 +9157,9 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
       }
       const headItems = listSlot('threads.list-head')
       const toolbarItems = listSlot('threads.list-toolbar')
+      /** The toolbar's own controls a plugin's toolbar item stands in for (`replace`, the slot catalog's ids): left out. */
+      const standIns = new Set(pageSlots.replaced('threads.list-toolbar', { project: soleProject(model.project) }))
+      const ownControl = (id: string) => !standIns.has(id)
 
       /** The saved view's name, over the search while it is renamed (owner 2026-12-18): Enter keeps it, Escape leaves it. */
       const sections = sidebarSections()
@@ -9191,26 +9194,27 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
                   h.div
                     .attr('id', domId('thread-list-toolbar'))
                     .class(classes(styles.toolbar, styles.quietToolbar))
-                    .children(filters, ...toolbarItems),
-                  shape,
-                  display,
+                    .children(ownControl('threads:filters') && filters, ...toolbarItems),
+                  ownControl('threads:layout') && shape,
+                  ownControl('threads:display') && display,
                 ]
               return h.div
                 .attr('id', domId('thread-list-toolbar'))
                 .class(styles.toolbar)
                 .children(
                   !!model.startsThreads &&
+                    ownControl('threads:new') &&
                     Button(h, { props: { type: 'button' }, onPress: ThreadListMessage.StartedNew() })
                       .attr('id', domId('new-thread'))
                       .attr('aria-label', 'New thread')
                       .attr('data-tip', 'New thread')
                       .class(classes(styles.headButton, styles.headGhost, styles.newThread))
                       .children(h.span.class(iconMasks.plus).attr('aria-hidden', 'true'), h.span.class(styles.newWord).children('New')),
-                  model.scoped === null && addProject(),
-                  shape,
-                  display,
-                  select,
-                  filters,
+                  model.scoped === null && ownControl('threads:add-project') && addProject(),
+                  ownControl('threads:layout') && shape,
+                  ownControl('threads:display') && display,
+                  ownControl('threads:select') && select,
+                  ownControl('threads:filters') && filters,
                   ...toolbarItems,
                 )
             })(),

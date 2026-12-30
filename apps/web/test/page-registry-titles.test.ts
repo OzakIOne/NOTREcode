@@ -30,4 +30,18 @@ describe('the page slot source', () => {
       { id: 'workspace.history', title: 'History', requires: undefined, fallback: undefined },
     ])
   })
+
+  it('keeps an item that stands in for a control the view draws itself, and names that control as replaced', () => {
+    const registry = createRegistry<ShellBodyRequirements>()
+    registry.registerSlotItem({ slot: 'threads.list-toolbar', id: 'mine.filters', replace: 'threads:filters', body: () => Promise.resolve(body) })
+    registry.registerSlotItem({ slot: 'threads.list-toolbar', id: 'mine.nothing', replace: 'threads:nothing', body: () => Promise.resolve(body) })
+    const source = pageSlotSource(registry)
+    assert.deepStrictEqual(
+      source.ordered('threads.list-toolbar', { project: '' }).map(item => item.id),
+      ['mine.filters'],
+      'a claim on an id the view does not draw names nothing and is dropped',
+    )
+    assert.deepStrictEqual(source.replaced?.('threads.list-toolbar', { project: '' }), ['threads:filters'])
+    assert.deepStrictEqual(source.replaced?.('project.tabs', {}), [])
+  })
 })

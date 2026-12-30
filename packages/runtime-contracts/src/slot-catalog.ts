@@ -70,7 +70,15 @@ export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
   {
     name: 'threads.list-toolbar',
     params: ['project'],
-    what: "Inline at the end of the thread list's toolbar row: a small status (the quota ring), for the list's project (`''` for every project); on a phone's compact landing the only thing in the toolbar.",
+    what: "Inline at the end of the thread list's toolbar row: a small status (the quota ring), for the list's project (`''` for every project); on a phone's compact landing the only thing in the toolbar. An item that `replace`s one of the list's own controls stands in for it: the list leaves that control out.",
+    items: [
+      { id: 'threads:new', title: 'New thread', rank: 100 },
+      { id: 'threads:add-project', title: 'Add project', rank: 200 },
+      { id: 'threads:layout', title: 'List or board', rank: 300 },
+      { id: 'threads:display', title: 'Display', rank: 400 },
+      { id: 'threads:select', title: 'Select threads', rank: 500 },
+      { id: 'threads:filters', title: 'Filters', rank: 600 },
+    ],
   },
   { name: 'threads.list-foot', params: ['project'], what: "Under the thread list's rows, for the list's project (`''` for every project)." },
   { name: 'statusbar.items', params: ['threadId'], what: "The status row's chips (accounts, keep-awake, portals); the row wraps." },

@@ -1,5 +1,6 @@
 import { pageCode } from '@notrecode/web-plugin/page-part'
 import { resolveSlot } from '@notrecode/runtime-contracts/slot-order'
+import { slotCatalog } from '@notrecode/runtime-contracts/slot-catalog'
 import { createRegistry, slotItemKey } from '@notrecode/docklayout/ui/body'
 import { slotWhenHolds } from '@notrecode/runtime-contracts/slot-when'
 import { pageMenuItems } from '@notrecode/web-plugin/menu-items'
@@ -39,6 +40,9 @@ pagePanels.provide(() =>
   ),
 )
 
+/** The items a view draws itself in each slot, by slot: a plugin item may stand in for one of them (`replace`). */
+const catalogItems = new Map(slotCatalog.flatMap(entry => (entry.items === undefined ? [] : [[entry.name, entry.items] as const])))
+
 /**
  * The page's slots as a view reads them, built over one registry: an item draws for `params` when its `when` holds and an
  * enabled plugin serves every operation it `requires`; `declared` answers them all, so a view that supplies its own
@@ -48,11 +52,21 @@ pagePanels.provide(() =>
 export const pageSlotSource = (registry: ShellRegistry): SlotSource => {
   /** The order of each list of items the registry handed out: it hands out the same one until something registers. */
   const orders = new WeakMap<ReturnType<ShellRegistry['slotItems']>, ReturnType<ShellRegistry['slotItems']>>()
+  /**
+   * The slot's settled items. A view's own items (the slot catalog's `items`) settle with them, so a plugin item that
+   * `replace`s one stands in for it instead of being dropped as naming nothing; the view's own are left out of the answer,
+   * which `replaced` reports.
+   */
   const ordered = (slot: string) => {
     const items = registry.slotItems(slot)
     const known = orders.get(items)
     if (known !== undefined) return known
-    const made = resolveSlot(items).ordered
+    const own = (catalogItems.get(slot) ?? []).map(item => ({ id: item.id, rank: item.rank }))
+    const plugins = new Map(items.map(item => [item.id, item]))
+    const made = resolveSlot([...own, ...items]).ordered.flatMap(item => {
+      const plugin = plugins.get(item.id)
+      return plugin === undefined ? [] : [plugin]
+    })
     orders.set(items, made)
     return made
   }
@@ -63,6 +77,14 @@ export const pageSlotSource = (registry: ShellRegistry): SlotSource => {
       .map(item => ({ id: item.id, title: item.title, requires: item.requires, fallback: item.fallback, ...(item.silent === true ? { silent: true } : {}) }))
   return {
     ordered: (slot, params) => settled(slot, params).filter(item => pageOperations.serves(item.requires)),
+    replaced: (slot, params) => {
+      const own = new Set((catalogItems.get(slot) ?? []).map(item => item.id))
+      return ordered(slot).flatMap(item =>
+        item.replace !== undefined && own.has(item.replace) && slotWhenHolds({ when: item.when, params }) && pageOperations.serves(item.requires)
+          ? [item.replace]
+          : [],
+      )
+    },
     declared: settled,
     load: (slot, id) => registry.load(slotItemKey({ slot, id })),
     version: registry.version,

@@ -91,4 +91,32 @@ describe("an item in the list's toolbar", () => {
       landing.expect(toolbar('demo-ring')).toBeAbsent()
     }).pipe(Effect.scoped),
   )
+
+  it.effect('that stands in for one of the toolbar’s own controls leaves that control out', () =>
+    Effect.gen(function* () {
+      globalThis.history.replaceState(null, '', '/')
+      const before = slotSource()
+      const own = Locator.inside(Locator.attr('id', 'thread-list-toolbar'), Locator.attr('id', 'thread-display'))
+      const scene = function* (replaced: ReadonlyArray<string>) {
+        pageSlots.provide({
+          ordered: slot => (slot === 'threads.list-toolbar' ? [{ id: 'my-display' }] : []),
+          replaced: slot => (slot === 'threads.list-toolbar' ? replaced : []),
+          load: () => new Promise(() => {}),
+          version: () => 1,
+          subscribe: () => () => undefined,
+        })
+        const s = (yield* HtmlScene.make(ThreadListNoDeps, {})).emitted(IslandEvents.TitleChanged({ title: '' })).expectMount(RowPrefetch())
+        s.resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads: [], next: null, append: false, empty: [] }))
+        s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+        s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+
+        return s
+      }
+      yield* Effect.addFinalizer(() => Effect.sync(() => pageSlots.provide(before)))
+      ;(yield* scene([])).expect(own).toExist()
+      const replaced = yield* scene(['threads:display'])
+      replaced.expect(own).toBeAbsent()
+      replaced.expect(toolbar('my-display')).toExist()
+    }).pipe(Effect.scoped),
+  )
 })
