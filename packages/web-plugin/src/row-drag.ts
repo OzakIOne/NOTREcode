@@ -265,8 +265,8 @@ export const rowGrip = css.class({
   _active: { cursor: 'grabbing' },
   phone: {
     width: '32px',
-    height: '44px',
+    height: 'tap',
     '&::before': { content: '""', position: 'absolute', insetBlock: 0, insetInline: '-6px' },
   },
-  touch: { height: '44px' },
+  touch: { height: 'tap' },
 })

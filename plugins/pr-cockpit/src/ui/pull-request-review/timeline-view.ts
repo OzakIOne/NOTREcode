@@ -99,7 +99,7 @@ const styles = {
     overflowWrap: 'anywhere',
     cursor: 'pointer',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px', borderRadius: 'sm' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   sha: css.class({ flex: 'none', color: 'fg-muted', fontFamily: 'mono', fontSize: 'xs' }),
   commitTitle: css.class({ minWidth: 0, overflowWrap: 'anywhere' }),
@@ -111,7 +111,7 @@ const styles = {
     cursor: 'pointer',
     overflowWrap: 'anywhere',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px', borderRadius: 'sm' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   notice: css.class({
     display: 'flex',

@@ -49,7 +49,7 @@ const styles = {
     cursor: 'grab',
     '&[data-dragging="true"]': { cursor: 'grabbing' },
     // A finger's targets on the phone, as the bar's own chips are.
-    touch: { '& button': { minWidth: '44px', minHeight: '44px' } },
+    touch: { '& button': { minWidth: 'tap', minHeight: 'tap' } },
   }),
   // Figma's name tab, stood on the page's bottom edge until a person moves it: square at the bottom, 6 px at the top, as
   // tall as the status bar it stands on so its top edge clears the page above (visual council, round 44).

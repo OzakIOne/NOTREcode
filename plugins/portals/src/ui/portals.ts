@@ -401,7 +401,7 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     gap: 1,
-    '& > summary': { cursor: 'pointer', color: 'fg-muted', fontSize: 'sm', minHeight: '28px', phone: { minHeight: '44px' } },
+    '& > summary': { cursor: 'pointer', color: 'fg-muted', fontSize: 'sm', minHeight: '28px', phone: { minHeight: 'tap' } },
   }),
   auditLine: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1 }),

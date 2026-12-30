@@ -289,7 +289,7 @@ const styles = {
   underTitle: css.class({ phone: { flex: '0 0 100%', boxSizing: 'border-box', $raw: { paddingInlineStart: '22px' } } }),
   /** The shortcut beside Send all's words, where a keyboard and the room for it are. */
   keys: css.class({ marginInlineStart: '4px', color: 'fg-muted', phone: { display: 'none' }, touch: { display: 'none' }, paneNarrow: { display: 'none' } }),
-  playback: css.class({ justifyContent: 'center', phone: { minWidth: '44px' }, touch: { minWidth: '44px' } }),
+  playback: css.class({ justifyContent: 'center', phone: { minWidth: 'tap' }, touch: { minWidth: 'tap' } }),
   headerState: css.class({ flex: 'none', color: 'fg-muted', '&[data-needs]': { color: 'warning', fontWeight: 'semibold' } }),
   /** What runs next, cut to one line. */
   next: css.class({ minWidth: 0, flex: 1, color: 'fg-muted', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
@@ -363,7 +363,7 @@ const styles = {
     '&[data-dragging="true"]': { opacity: 0.5 },
     '&[data-drop="before"]': { borderTopColor: 'accent' },
     '&[data-drop="after"]': { borderBottomColor: 'accent' },
-    phone: { minHeight: '44px', gap: 0.5, paddingInline: 0.5, paddingBlock: 0, lineHeight: 3.385 },
+    phone: { minHeight: 'tap', gap: 0.5, paddingInline: 0.5, paddingBlock: 0, lineHeight: 3.385 },
   }),
   text: css.class({ minWidth: 0, flex: 1 }),
   /** Who wrote a row that is not the reader's own; the words keep the room a long name would take. */
@@ -394,7 +394,7 @@ const styles = {
     alignItems: 'center',
     height: '28px',
     marginInlineEnd: 'auto',
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
     gap: '2',
     fontSize: 'xs',
     color: 'fg-muted',
@@ -432,7 +432,7 @@ const styles = {
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     // The height of the actions it stands in for, so the row keeps its box.
-    phone: { height: '44px', $raw: { lineHeight: '44px' } },
+    phone: { height: 'tap', $raw: { lineHeight: '44px' } },
   }),
   /** A row that says why it did not go: the reason takes the line under the words, whole. */
   explained: css.class({ flexWrap: 'wrap' }),
@@ -502,8 +502,8 @@ const styles = {
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
     '&[data-disabled]': { color: 'fg-subtle', cursor: 'default' },
-    phone: { minHeight: '44px' },
-    touch: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
+    touch: { minHeight: 'tap' },
   }),
   menuIcon: css.class({ flex: 'none', color: 'fg-muted' }),
 }

@@ -72,7 +72,7 @@ export const askCard = {
     // The composer's field holds words: a send answers with them, so the choices step back.
     '&[data-behind]': { opacity: 0.5 },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   number: css.class({
     boxSizing: 'border-box',
@@ -109,7 +109,7 @@ export const askCard = {
     hoverable: { '&:hover:enabled': { color: 'fg' } },
     '&[disabled]': { opacity: 0.5, cursor: 'default' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { minWidth: '44px', minHeight: '44px', textAlign: 'start' },
+    phone: { minWidth: 'tap', minHeight: 'tap', textAlign: 'start' },
   }),
 }
 

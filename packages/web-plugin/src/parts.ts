@@ -93,7 +93,7 @@ const controlBase = {
   _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '0', borderColor: 'accent' },
   _disabled: { opacity: 0.5, cursor: 'not-allowed' },
   '&[aria-invalid="true"]': { borderColor: 'danger' },
-  phone: { minHeight: '44px' },
+  phone: { minHeight: 'tap' },
 } as const
 
 const input = css.class(controlBase)
@@ -120,7 +120,7 @@ const listRow = css.class({
   _hover: { backgroundColor: 'bg-hover', color: 'fg' },
   '&[aria-current="true"], &[aria-selected="true"]': { backgroundColor: 'bg-active', color: 'fg' },
   _focusVisible: { outlineOffset: '-2px' },
-  phone: { minHeight: '44px' },
+  phone: { minHeight: 'tap' },
 })
 
 const stateBox = css.class({

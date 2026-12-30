@@ -82,7 +82,7 @@ const trigger = {
   cursor: 'pointer',
   _hover: { backgroundColor: 'bg-hover' },
   _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-  phone: { minWidth: '44px', minHeight: '44px' },
+  phone: { minWidth: 'tap', minHeight: 'tap' },
 } as const
 
 const styles = {

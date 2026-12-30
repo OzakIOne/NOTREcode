@@ -85,7 +85,7 @@ const styles = {
     borderRadius: 'sm',
     color: 'fg',
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   guests: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, flexBasis: '100%', justifyContent: 'space-between' }),
   muted: css.class({ color: 'fg-muted' }),

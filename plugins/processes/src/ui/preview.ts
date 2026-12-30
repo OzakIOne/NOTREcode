@@ -196,7 +196,7 @@ const styles = {
     borderColor: 'border',
     borderRadius: 'sm',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-1px' },
-    phone: { height: '44px', fontSize: 'base' },
+    phone: { height: 'tap', fontSize: 'base' },
   }),
   pressed: css.class({ backgroundColor: 'bg-hover', color: 'accent' }),
   // A phone already is the narrow width: the toggle would only take the address bar's room.
@@ -218,7 +218,7 @@ const styles = {
   owner: css.class({ color: 'fg-muted', fontSize: 'sm', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }),
   // A link is not a control `phoneTargets` reaches: it takes the 44 px target itself.
-  tab: css.class({ textDecoration: 'none', phone: { minWidth: '44px', minHeight: '44px' } }),
+  tab: css.class({ textDecoration: 'none', phone: { minWidth: 'tap', minHeight: 'tap' } }),
   loading: css.class({ position: 'absolute', insetInline: 0, top: 0, height: '2px', backgroundColor: 'accent' }),
   backIcon: iconMasks.arrowLeft,
   forwardIcon: iconMasks.arrowRight,

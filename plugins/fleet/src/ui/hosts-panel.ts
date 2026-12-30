@@ -792,7 +792,7 @@ const settingLine = {
   paddingBlock: 0.25,
   fontSize: 'base',
   lineHeight: 'snug',
-  phone: { minHeight: '44px' },
+  phone: { minHeight: 'tap' },
 } as const
 
 /** One tool's line: one row on a wide pane; on a phone the name and version over what it needs. */
@@ -819,7 +819,7 @@ const toolLine = {
   phone: {
     gridTemplateColumns: '14px 5rem minmax(0, 1fr) 14px',
     gridTemplateAreas: '"mark name version fold" ". need need fold"',
-    minHeight: '44px',
+    minHeight: 'tap',
     paddingBlock: 0.5,
   },
   paneNarrow: { gridTemplateColumns: '14px 5rem minmax(0, 1fr) 14px', gridTemplateAreas: '"mark name version fold" ". need need fold"', paddingBlock: 0.5 },
@@ -952,7 +952,7 @@ const styles = {
     alignItems: 'center',
     gap: 0.75,
     minWidth: 0,
-    phone: { $raw: { minHeight: '44px', paddingRight: '8.75rem' } },
+    phone: { $raw: { minHeight: 'var(--notre-size-tap)', paddingRight: '8.75rem' } },
     paneNarrow: { $raw: { minHeight: '44px', paddingRight: '8.75rem' } },
   }),
   name: css.class({ minWidth: 0, fontWeight: 'semibold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }),
@@ -1062,7 +1062,7 @@ const styles = {
     color: 'fg',
     fontFamily: 'sans',
     fontSize: 'sm',
-    phone: { height: '44px', fontSize: 'field' },
+    phone: { height: 'tap', fontSize: 'field' },
   }),
   time: css.class({
     flex: '0 0 auto',
@@ -1079,7 +1079,7 @@ const styles = {
     color: 'fg',
     fontFamily: 'sans',
     fontSize: 'sm',
-    phone: { height: '44px', fontSize: 'field' },
+    phone: { height: 'tap', fontSize: 'field' },
   }),
   // Two columns where both have room, one under the other in a narrow pane and on a phone.
   columns: css.class(columnsLayout),
@@ -1098,7 +1098,7 @@ const styles = {
     paddingBottom: 0.5,
     color: 'fg-muted',
     fontSize: 'base',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   partTitle: css.class({ color: 'fg', fontWeight: 'medium' }),
   push: css.class(pushed),
@@ -1110,7 +1110,7 @@ const styles = {
     gridTemplateColumns: '14px 6rem minmax(0, 1fr) 16px',
     paddingInline: 0,
     // The pencil's column is 2 px wider than its picture: on a phone it stands at the row's end, in line with the chevrons.
-    phone: { minHeight: '44px', '& > :last-child': { justifySelf: 'end' } },
+    phone: { minHeight: 'tap', '& > :last-child': { justifySelf: 'end' } },
     borderWidth: 0,
     backgroundColor: 'transparent',
     color: 'fg',
@@ -1177,7 +1177,7 @@ const styles = {
     gridTemplateColumns: '14px minmax(0, 1fr) 14px',
     gridTemplateAreas: '"mark name fold"',
     color: 'fg-muted',
-    phone: { gridTemplateColumns: '14px minmax(0, 1fr) 14px', gridTemplateAreas: '"mark name fold"', minHeight: '44px' },
+    phone: { gridTemplateColumns: '14px minmax(0, 1fr) 14px', gridTemplateAreas: '"mark name fold"', minHeight: 'tap' },
     paneNarrow: { gridTemplateColumns: '14px minmax(0, 1fr) 14px', gridTemplateAreas: '"mark name fold"' },
   }),
   // The step under a pressed line starts where the tool's name does.
@@ -1248,8 +1248,8 @@ const styles = {
     color: 'fg-muted',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    phone: { top: 0, right: 0, width: '44px', height: '44px' },
-    touch: { top: 0, right: 0, width: '44px', height: '44px' },
+    phone: { top: 0, right: 0, width: 'tap', height: 'tap' },
+    touch: { top: 0, right: 0, width: 'tap', height: 'tap' },
   }),
   copyGlyph: css.class(glyph, { maskImage: copyIcon }),
   checkGlyph: css.class(glyph, { maskImage: checkIcon }),

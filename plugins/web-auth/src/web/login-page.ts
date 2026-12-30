@@ -301,7 +301,7 @@ const styles = {
     font: 'none',
     fontSize: 'md',
     _focus: { borderColor: 'accent' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   request: css.class({
     display: 'flex',
@@ -358,7 +358,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
     '&[data-checked]': { borderColor: 'border' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   mark: css.class({ marginTop: 0.25 }),
   choiceBody: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0 }),

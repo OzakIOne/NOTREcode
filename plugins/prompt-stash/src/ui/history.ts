@@ -162,7 +162,7 @@ const styles = {
     backgroundColor: 'bg',
     color: 'fg-muted',
     _focusWithin: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   searchInput: css.class({
     flex: '1 1 auto',
@@ -173,7 +173,7 @@ const styles = {
     color: 'fg',
     font: 'inherit',
     fontSize: 'sm',
-    phone: { minHeight: '44px', fontSize: 'lg' },
+    phone: { minHeight: 'tap', fontSize: 'lg' },
   }),
   body: css.class({ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', padding: 0.5 }),
   row: css.class({
@@ -189,7 +189,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     // The row Enter takes, darker than the one under the mouse.
     '&[data-highlighted]': { backgroundColor: 'bg-active' },
-    phone: { minHeight: '44px', justifyContent: 'center', paddingBlock: 1 },
+    phone: { minHeight: 'tap', justifyContent: 'center', paddingBlock: 1 },
   }),
   text: css.class({
     display: '-webkit-box',

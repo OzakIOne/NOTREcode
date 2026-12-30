@@ -475,8 +475,8 @@ const workStyles = {
     '&[data-work-kind="command"] [data-part="work-name"], &[data-work-kind="test"] [data-part="work-name"]': {
       fontFamily: 'mono',
     },
-    touch: { minHeight: '44px' },
-    phone: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
+    phone: { minHeight: 'tap' },
   }),
   /** One that opens nothing: the same line, with nothing to press. */
   still: css.class({ cursor: 'default', _hover: { backgroundColor: 'transparent', color: 'fg-muted' }, _active: { backgroundColor: 'transparent' } }),

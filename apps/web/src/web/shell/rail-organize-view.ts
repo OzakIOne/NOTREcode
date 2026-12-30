@@ -80,7 +80,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     '&[data-hidden="true"]': { color: 'fg-subtle' },
     '&[data-unavailable]': { color: 'fg-subtle' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   // A row that cannot open: its title over the reason, which wraps on a phone instead of being cut.
   stack: css.class({ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, paddingBlock: 0.5 }),
@@ -105,7 +105,7 @@ const styles = {
     fontSize: 'md',
     _hover: { borderColor: 'border-strong' },
     '&:focus': { borderColor: 'border-strong', backgroundColor: 'bg' },
-    phone: { minHeight: '44px', fontSize: 'base' },
+    phone: { minHeight: 'tap', fontSize: 'base' },
   }),
   count: css.class({ color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums' }),
   picker: css.class({ flex: 'none', width: '144px', phone: { width: '120px' } }),

@@ -78,8 +78,8 @@ describe('the phone Search page measures', () => {
       'a one-line tile is 48 icon + 8 gap + 16 line: 72 px high, so two rows stand 96 px apart',
     )
     assert.isTrue(
-      objectsIn(styles).some(style => style['minHeight'] === '72px' && style['minWidth'] === '44px'),
-      'the tile stays at least 44 px wide on a phone',
+      objectsIn(styles).some(style => style['minHeight'] === '72px' && style['minWidth'] === 'tap'),
+      'the tile stays at least a touch seat wide on a phone',
     )
   })
 

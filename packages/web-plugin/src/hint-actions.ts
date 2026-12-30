@@ -84,7 +84,7 @@ const decodeAction = Schema.decodeUnknownOption(Schema.fromJsonString(HintAction
 /** The step a hint's button carries in its `data-hint-action`, decoded: none for anything else. */
 const decode = (value: string | null): Option.Option<HintAction> => (value === null ? Option.none() : decodeAction(value))
 
-const touchTarget = { minHeight: '44px' } as const
+const touchTarget = { minHeight: 'tap' } as const
 const row = css.class({
   display: 'flex',
   flexWrap: 'wrap',

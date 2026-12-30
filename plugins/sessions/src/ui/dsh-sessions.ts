@@ -69,7 +69,7 @@ const styles = {
     textAlign: 'left',
     cursor: 'pointer',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   chevron: css.class({ flex: 'none', transitionProperty: 'transform', transitionDuration: 'fast', transitionTimingFunction: 'out' }),
   chevronOpen: css.class({ transform: 'rotate(90deg)' }),
@@ -107,7 +107,7 @@ const styles = {
     _focusVisible: { backgroundColor: 'bg-hover', outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
     // The open thread is outlined, not filled (the thread list's own rule).
     '&[aria-current="true"]': { outlineWidth: '1px', outlineStyle: 'solid', outlineColor: 'border-strong', outlineOffset: '-1px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   lines: css.class({ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, lineHeight: 'snug' }),
   line: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }),

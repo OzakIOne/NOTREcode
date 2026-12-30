@@ -70,7 +70,7 @@ const styles = {
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
     '& > [data-part="context-chevron"]': { flex: 'none', width: '14px', height: '14px', transform: 'rotate(90deg)' },
     '&[aria-expanded="true"] > [data-part="context-chevron"]': { transform: 'rotate(-90deg)' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   title: css.class({ minWidth: 0 }),
   body: css.class({

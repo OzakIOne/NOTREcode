@@ -109,7 +109,7 @@ const styles = {
     appearance: 'none',
     outline: 'none',
     _focusVisible: { borderColor: 'focus' },
-    phone: { height: '44px', fontSize: 'lg' },
+    phone: { height: 'tap', fontSize: 'lg' },
   }),
   list: css.class({ display: 'flex', flexDirection: 'column', gap: 'px', minHeight: 0, maxHeight: 'min(360px, 50dvh)', overflowY: 'auto' }),
   entry: css.class({
@@ -124,7 +124,7 @@ const styles = {
     userSelect: 'none',
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   label: css.class({ flex: 1, minWidth: 0 }),
   detail: css.class({ flex: 'none', maxWidth: '45%', color: 'fg-subtle', fontSize: 'xs' }),

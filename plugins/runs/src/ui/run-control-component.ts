@@ -198,16 +198,16 @@ const answersRow = {
   },
 } as const
 /** The phone seat of one answer: the shared button recipe lifts every size to 44 px, and the finger needs it here too. */
-const answerSeat = { phone: { minHeight: '44px', minWidth: '44px', width: '100%' } } as const
+const answerSeat = { phone: { minHeight: 'tap', minWidth: 'tap', width: '100%' } } as const
 
 /**
  * A question wait's answers (Answer or Open in Questions, then Skip): no write to guard, so on a phone they share one
  * row, the main one first, each half the card and 44 px tall, as GitHub's and Slack's mobile prompts put them.
  */
 const declaredRow = { display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 1, marginTop: 0.5 } as const
-const declaredSeat = { phone: { flex: '1 1 0', minHeight: '44px', minWidth: '44px' } } as const
+const declaredSeat = { phone: { flex: '1 1 0', minHeight: 'tap', minWidth: 'tap' } } as const
 /** A held run's ways out on a phone: the main one takes a row of its own, the others share the one under it. */
-const heldMainSeat = { phone: { flex: '1 1 100%', minHeight: '44px', minWidth: '44px' } } as const
+const heldMainSeat = { phone: { flex: '1 1 100%', minHeight: 'tap', minWidth: 'tap' } } as const
 
 const detailsFold = (h: Html.H<typeof RunControlMessage.Type>, ...content: ReadonlyArray<View.Content<typeof RunControlMessage.Type>>) =>
   h.details
@@ -461,10 +461,10 @@ const styles = {
     fontSize: 'sm',
     _placeholder: { color: 'fg-subtle' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { height: '44px', fontSize: 'field' },
+    phone: { height: 'tap', fontSize: 'field' },
   }),
   answer: css.class(answerSeat),
-  waitAnswer: css.class({ phone: { minHeight: '44px', minWidth: '44px' } }),
+  waitAnswer: css.class({ phone: { minHeight: 'tap', minWidth: 'tap' } }),
   declaredActions: css.class(declaredRow),
   declaredAnswer: css.class(declaredSeat),
   heldMain: css.class(heldMainSeat),

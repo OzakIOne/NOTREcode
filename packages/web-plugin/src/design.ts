@@ -26,10 +26,10 @@ export const truncate = css.class({ overflow: 'hidden', textOverflow: 'ellipsis'
  */
 export const idText = css.class({ fontFamily: 'mono', whiteSpace: 'nowrap' })
 
-/** The element and every control inside grow to a 44 px touch target on a phone (DESIGN.md, "Phone"). */
+/** The element and every control inside grow to the `tap` touch seat (44 px) on a phone (DESIGN.md, "Phone"). */
 export const phoneTargets = css.class({
   phone: {
-    '&:is(button, select), & :is(button, select), & input:not([type="checkbox"], [type="radio"], [type="hidden"])': { minWidth: '44px', minHeight: '44px' },
+    '&:is(button, select), & :is(button, select), & input:not([type="checkbox"], [type="radio"], [type="hidden"])': { minWidth: 'tap', minHeight: 'tap' },
   },
 })
 

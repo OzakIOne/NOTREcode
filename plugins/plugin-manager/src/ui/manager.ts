@@ -560,7 +560,7 @@ const fieldBase = {
   font: 'inherit',
   fontSize: 'md',
   _focus: { borderColor: 'border-strong' },
-  phone: { minHeight: '44px' },
+  phone: { minHeight: 'tap' },
 } as const
 
 const dots = {
@@ -644,13 +644,13 @@ const styles = {
     font: 'inherit',
     textAlign: 'left',
     cursor: 'pointer',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   text: css.class({ display: 'flex', flexDirection: 'column', minWidth: 0, gap: 0.25 }),
   name: css.class({ fontSize: 'md', fontWeight: 'medium' }),
   meta: css.class({ color: 'fg-muted', fontSize: 'xs' }),
   // The phone's 44 px thumb target around the 32 px square (DESIGN.md, Phone 2).
-  rowAction: css.class({ flex: 'none', phone: { minWidth: '44px', minHeight: '44px' } }),
+  rowAction: css.class({ flex: 'none', phone: { minWidth: 'tap', minHeight: 'tap' } }),
   // Linear's and Raycast's filter bar: the two segmented switches side by side at their own height, the tag chips on a
   // row of their own under them (owner round 28: the switches stretched to the chips' height as two grey slabs).
   filters: css.class({ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 1 }),
@@ -683,7 +683,7 @@ const styles = {
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
     '&[aria-pressed="true"]': { borderColor: 'fg', color: 'fg', backgroundColor: 'bg-muted' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   groups: css.class({ display: 'flex', flexDirection: 'column', gap: 2 }),
   group: css.class({ display: 'flex', flexDirection: 'column', gap: 0.75, margin: 0 }),

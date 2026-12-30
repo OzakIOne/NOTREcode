@@ -324,7 +324,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
     '&[aria-expanded="true"]': { backgroundColor: 'bg-muted' },
-    phone: { minHeight: '44px', flexWrap: 'wrap', rowGap: 0.25 },
+    phone: { minHeight: 'tap', flexWrap: 'wrap', rowGap: 0.25 },
   }),
   name: css.class({ flex: 'none', fontWeight: 'medium', whiteSpace: 'nowrap' }),
   summary: css.class({
@@ -421,7 +421,7 @@ const styles = {
     _hover: { color: 'fg' },
     _focusVisible: { outline: '2px solid', outlineColor: 'accent', outlineOffset: '-2px' },
     '&[aria-pressed="true"]': { color: 'fg', fontWeight: 'medium', borderBottomColor: 'accent' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   /** A file that is not Markdown, as its text. */
   text: css.class({ margin: 0, fontFamily: 'mono', fontSize: 'xs', lineHeight: 'code', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }),

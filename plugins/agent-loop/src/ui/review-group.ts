@@ -51,8 +51,8 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
     '&[aria-current="true"]': { backgroundColor: 'bg-hover', fontWeight: 'semibold' },
-    touch: { minHeight: '44px' },
-    phone: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
+    phone: { minHeight: 'tap' },
     // In Status the words start where every other row's do; the fill keeps its own small inset.
     '[data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': { paddingInlineStart: '36px' },
   }),

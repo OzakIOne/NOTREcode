@@ -37,7 +37,7 @@ const styles = {
     alignItems: 'center',
     height: '32px',
     marginLeft: '-1.5',
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   pencilWrap: css.class({
     display: 'inline-flex',

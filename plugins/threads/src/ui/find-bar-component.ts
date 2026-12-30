@@ -103,7 +103,7 @@ const styles = {
     outline: 'none',
     // The browser's search decorations duplicate our close button.
     '&::-webkit-search-cancel-button, &::-webkit-search-decoration': { display: 'none' },
-    phone: { height: '44px', fontSize: 'field' },
+    phone: { height: 'tap', fontSize: 'field' },
   }),
   count: css.class({
     flex: 'none',
@@ -147,9 +147,9 @@ const styles = {
     whiteSpace: 'nowrap',
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { minWidth: '44px', minHeight: '44px', paddingInline: 1.5 },
+    phone: { minWidth: 'tap', minHeight: 'tap', paddingInline: 1.5 },
   }),
-  button: css.class({ display: 'inline-flex', flex: 'none', alignItems: 'center', justifyContent: 'center', phone: { minWidth: '44px', minHeight: '44px' } }),
+  button: css.class({ display: 'inline-flex', flex: 'none', alignItems: 'center', justifyContent: 'center', phone: { minWidth: 'tap', minHeight: 'tap' } }),
   flip: css.class({ transform: 'rotate(180deg)' }),
   /** DSH's All / User / Agent / Tools scope: a quiet chip per kind, the searched ones filled and bold. */
   segments: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, paddingInlineStart: '26px', phone: { paddingInlineStart: '8px' } }),
@@ -170,7 +170,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     '&[aria-pressed="true"]': { backgroundColor: 'bg-hover', borderColor: 'border-strong', color: 'fg', fontWeight: 'semibold' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { minWidth: '44px', minHeight: '44px', paddingInline: 1.5 },
+    phone: { minWidth: 'tap', minHeight: 'tap', paddingInline: 1.5 },
   }),
   /** Closed, the bar leaves one invisible element behind so its marks are cleared once, without a redraw per keystroke. */
   cleared: css.class({ display: 'none' }),

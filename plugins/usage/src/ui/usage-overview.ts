@@ -39,7 +39,7 @@ const styles = {
     fontSize: 'sm',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   scroll: css.class({ overflowX: 'auto', minWidth: 0 }),
   table: css.class({ width: '100%', borderCollapse: 'collapse', fontSize: 'sm' }),

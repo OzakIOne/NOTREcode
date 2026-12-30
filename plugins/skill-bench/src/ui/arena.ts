@@ -542,7 +542,7 @@ const styles = {
     color: 'fg-muted',
     gap: 0.75,
     cursor: 'pointer',
-    touch: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
     _hover: { color: 'fg' },
     // A flex summary loses its marker: draw one, turned down while the section is open.
     '&::before': { content: '"▸"', transition: 'transform 160ms ease-out' },

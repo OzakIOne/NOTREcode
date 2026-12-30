@@ -75,7 +75,7 @@ const styles = {
     minHeight: '32px',
     fontSize: 'xs',
     cursor: 'pointer',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   checklist: css.class({ display: 'flex', flexDirection: 'column', gap: 0, margin: 0, padding: 0, listStyle: 'none' }),
   check: css.class({
@@ -85,7 +85,7 @@ const styles = {
     minHeight: '32px',
     fontSize: 'xs',
     cursor: 'pointer',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   checkId: css.class({ fontFamily: 'mono', fontSize: '2xs', overflowWrap: 'anywhere' }),
   also: css.class({ fontSize: '2xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
@@ -104,7 +104,7 @@ const styles = {
     textAlign: 'left',
     cursor: 'pointer',
     _hover: { color: 'fg' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   actions: css.class({ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }),
 }

@@ -161,7 +161,7 @@ const styles = {
     color: 'fg',
     fontSize: 'md',
     _focus: { borderColor: 'accent' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   state: css.class({ margin: 0, fontSize: 'md' }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1 }),

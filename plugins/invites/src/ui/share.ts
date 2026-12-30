@@ -775,7 +775,7 @@ const styles = {
   // One line at every width (visual council, round 44): the name takes what the role and Invite leave.
   invite: css.class({ display: 'flex', alignItems: 'center', gap: 1 }),
   // Invite stands as tall as the name field beside it.
-  inviteButton: css.class({ height: '32px', phone: { height: '44px' } }),
+  inviteButton: css.class({ height: '32px', phone: { height: 'tap' } }),
   field: css.class({
     flex: '1 1 auto',
     minWidth: 0,
@@ -791,7 +791,7 @@ const styles = {
     font: 'inherit',
     fontSize: 'sm',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   // The header's end: Copy link, its QR code, then the close.
   headActions: css.class({ display: 'flex', alignItems: 'center', gap: 0.5 }),
@@ -811,12 +811,12 @@ const styles = {
   accessRow: css.class({
     fontSize: 'sm',
     minHeight: '36px',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
     '& [data-select-field]:not([data-popup-open])': { borderColor: 'transparent', backgroundColor: 'transparent' },
     hoverable: { '& [data-select-field]:hover:not([data-popup-open])': { borderColor: 'border', backgroundColor: 'bg-hover' } },
     '& [data-select-field]:focus-visible': { borderColor: 'field-edge' },
   }),
-  create: css.class({ marginTop: 1, alignSelf: 'flex-end', phone: { width: '100%', height: '44px', justifyContent: 'center' } }),
+  create: css.class({ marginTop: 1, alignSelf: 'flex-end', phone: { width: '100%', height: 'tap', justifyContent: 'center' } }),
   generalFacts: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0 }),
   // A phone's row keeps the two choices side by side: the icon goes, the words wrap under them.
   generalIcon: css.class({ borderRadius: 'md', phone: { display: 'none' } }),
@@ -873,7 +873,7 @@ const styles = {
     textAlign: 'start',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
-    touch: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
   }),
   // A row's end: Needs approval with the role, so a wrap moves the two together and keeps them at the right (M61 review).
   trail: css.class({
@@ -933,7 +933,7 @@ const styles = {
   phoneTitle: css.class({ margin: 0, fontWeight: 'semibold' }),
   phoneLink: css.class({ margin: 0, fontFamily: 'mono', fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere', userSelect: 'all' }),
   // A row's text action stands as tall as a finger on a phone.
-  rowAction: css.class({ phone: { minHeight: '44px' } }),
+  rowAction: css.class({ phone: { minHeight: 'tap' } }),
   // Phone requests (M63): its Show link and Close sit together at the row's end, wrapping under the words on a phone.
   requestActions: css.class({ display: 'flex', gap: 0.5, flex: 'none', alignItems: 'center', phone: { flexWrap: 'wrap' } }),
 }

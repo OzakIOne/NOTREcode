@@ -191,6 +191,7 @@ A plugin's view is the plugin's own code, built by the plugin's own toolchain, s
    - colors: `--notre-color-{bg,bg-sidebar,bg-raised,bg-muted,bg-code,bg-hover,bg-active,border,border-strong,fg,fg-muted,fg-subtle,backdrop,accent,success,success-subtle,success-ink,warning,danger,danger-ink,focus}`
    - spacing (8 px scale, quarter steps): `--notre-space-{px,0,0-25,0-5,0-75,1,1-25,1-5,1-75,2,3,4}` and the negative pulls `--notre-space-{neg-1,neg-1-5}` (a token's `0.5` becomes `0-5`, `-1` becomes `neg-1`)
    - radii: `--notre-radius-{px,xs,sm,md,lg,xl,full,round}`; fonts: `--notre-font-{sans,mono}`
+   - sizes (added 2026-12-30): `--notre-size-tap`, the 44 px touch seat; a plugin that sets it on `:root` makes every phone and touch control follow
    - more colors (added 2026-11-25): `--notre-color-{bg-inverse,fg-inverse,accent-fg,accent-subtle,accent-ink,warning-subtle,warning-ink,danger-subtle}`
    - spacing also `--notre-space-{2-5,5,6}`
    - type: `--notre-text-{3xs,2xs,xs,sm,md,base,lg,xl,code,heading}`, `--notre-weight-{normal,medium,semibold}`, `--notre-leading-{none,snug,tight,code,base}`, `--notre-tracking-{normal,open,display}`

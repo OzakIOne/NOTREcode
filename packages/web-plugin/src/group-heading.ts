@@ -59,7 +59,7 @@ export const groupHeading = {
     _hover: { color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
     '&[aria-expanded="false"] > [data-group-chevron]': { transform: 'rotate(-90deg)' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   chevron: css.class({
     width: '14px',

@@ -21,6 +21,11 @@ const tokens = define.tokens({
    * are separated by space and hairlines, not boxed.
    */
   radii: { px: '1px', xs: '2px', sm: '3px', md: '4px', lg: '6px', xl: '6px', full: '999px', round: '50%' },
+  /**
+   * `tap` is the seat a finger presses on a phone or a touch screen (Apple's 44 pt). Every touch target names it instead
+   * of `44px`, so a plugin or a person can make the phone denser by setting `--notre-size-tap` on the root.
+   */
+  sizes: { tap: '44px' },
   fonts: {
     /** DSH's pair, self-hosted by the web app (`apps/web/src/web/fonts`); the system faces cover other scripts. */
     sans: "Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif",
@@ -139,6 +144,7 @@ const tokenVariables = {
   colors: authoredNames('notre-color', tokens.colors),
   spacing: authoredNames('notre-space', tokens.spacing),
   radii: authoredNames('notre-radius', tokens.radii),
+  sizes: authoredNames('notre-size', tokens.sizes),
   fonts: authoredNames('notre-font', tokens.fonts),
   fontSizes: authoredNames('notre-text', tokens.fontSizes),
   fontWeights: authoredNames('notre-weight', tokens.fontWeights),
@@ -157,6 +163,8 @@ const config: CsstypePreset['_config'] = {}
 const color = { $tokens: 'semantic' } as const
 const space = { $tokens: 'spacing' } as const
 const radius = { $tokens: 'radii' } as const
+/** A box size takes the touch seat (`tap`) by name and any other length raw. */
+const size = { $tokens: 'sizes', $strict: false } as const
 
 export const notrecodePreset = define.preset(
   define.theme({ config, tokens: themed }),
@@ -171,7 +179,7 @@ export const notrecodePreset = define.preset(
       _hover: ['@media (hover: hover)', '&:is(:hover, [data-hover])'],
       _groupHover: ['@media (hover: hover)', '.group:is(:hover, [data-hover]) &'],
       _peerHover: ['@media (hover: hover)', '.peer:is(:hover, [data-hover]) ~ &'],
-      /** The phone layout: the sidebar is a drawer and every control is a 44 px target. */
+      /** The phone layout: the sidebar is a drawer and every control is a `tap` target (44 px). */
       phone: '@media (max-width: 767px)',
       /** Everything wider than a phone: the sidebar is a column and rows reveal their actions on hover. */
       wide: '@media (min-width: 768px)',
@@ -327,6 +335,15 @@ export const notrecodePreset = define.preset(
       gap: space,
       rowGap: space,
       columnGap: space,
+      width: size,
+      height: size,
+      minWidth: size,
+      minHeight: size,
+      inlineSize: size,
+      blockSize: size,
+      minInlineSize: size,
+      minBlockSize: size,
+      flexBasis: size,
       borderRadius: radius,
       borderTopLeftRadius: radius,
       borderTopRightRadius: radius,

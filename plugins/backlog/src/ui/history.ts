@@ -111,7 +111,7 @@ const styles = {
     color: 'fg-muted',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    phone: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
   }),
   back: css.class({
     display: 'none',

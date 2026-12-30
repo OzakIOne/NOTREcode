@@ -927,7 +927,7 @@ const styles = {
     _hover: { opacity: 0.9 },
     _disabled: { backgroundColor: 'bg-muted', color: 'fg-subtle', cursor: 'default' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   field: css.class({
     boxSizing: 'border-box',

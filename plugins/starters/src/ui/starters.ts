@@ -63,7 +63,7 @@ const styles = {
     transitionTimingFunction: 'hover',
     _hover: { backgroundColor: 'bg-hover', color: 'fg', borderColor: 'border-strong' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
 }
 

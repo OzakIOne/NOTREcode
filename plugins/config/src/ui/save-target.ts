@@ -53,7 +53,7 @@ const styles = {
     backgroundColor: 'bg-raised',
     color: 'fg',
     fontSize: 'sm',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
 }
 

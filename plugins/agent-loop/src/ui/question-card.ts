@@ -457,7 +457,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    phone: { minWidth: '44px', minHeight: '44px' },
+    phone: { minWidth: 'tap', minHeight: 'tap' },
   }),
   eyebrow: css.class({ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 1, minWidth: 0 }),
   header: css.class({ fontSize: 'xs', fontWeight: 'medium', color: 'fg-muted', minWidth: 0, overflowWrap: 'anywhere' }),
@@ -473,7 +473,7 @@ const styles = {
   /** One line per visual review: what it shows, then the button that opens it. */
   review: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0 }),
   reviewLine: css.class({ flex: 1, minWidth: 0, fontSize: 'sm', overflowWrap: 'anywhere' }),
-  footer: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '32px', phone: { minHeight: '44px' } }),
+  footer: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '32px', phone: { minHeight: 'tap' } }),
   /** The whole form's Submit stays in sight while its questions scroll under it on the composer. */
   alert: css.class({ margin: 0, color: 'danger', fontSize: 'sm' }),
   action: css.class({
@@ -492,7 +492,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     '&[disabled]': { opacity: 0.5, cursor: 'default' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    phone: { minHeight: '44px', minWidth: '44px', fontSize: 'sm' },
+    phone: { minHeight: 'tap', minWidth: 'tap', fontSize: 'sm' },
   }),
 }
 

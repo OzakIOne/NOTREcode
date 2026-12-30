@@ -4,7 +4,7 @@ import { glyphs, maskNames, masksFile } from './rules/glyphs.ts'
 import { drawnBy, notices, textOnly } from './rules/notices.ts'
 import { ownerNames } from './rules/owner-names.ts'
 import { pagePolls, plainTimers } from './rules/page-polls.ts'
-import { hoverRules, pageWideHasRules, paneBaseline, paneRecipes } from './rules/styles.ts'
+import { hoverRules, pageWideHasRules, paneBaseline, paneRecipes, tapSeats } from './rules/styles.ts'
 import { urlState } from './rules/url-state.ts'
 import type { TreeReading } from './tree.ts'
 import { type Finding, lineVerdict, type TreeVerdict } from './verdict.ts'
@@ -214,6 +214,11 @@ export const pageVerdicts: ReadonlyArray<TreeVerdict> = [
     pageWideHasRules,
     'no style rule restyles the whole page for each node put in it',
     'write an attribute on the ancestor and key on that, or name the ancestor in front: `[data-row]:has(…) &`',
+  ),
+  lineVerdict(
+    tapSeats,
+    'every scanned recipe names its touch seats with the tap token',
+    "write `'tap'` (raw CSS: `var(--notre-size-tap)`) instead of `'44px'`",
   ),
   verdict(pagePolls.id, 'a page in a hidden tab reads nothing on a timer', pollFindings),
   verdict(paneRecipes.id, 'the ported pane recipes hold at their measured debt', paneFindings),

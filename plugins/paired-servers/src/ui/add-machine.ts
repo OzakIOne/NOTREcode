@@ -182,7 +182,7 @@ const rowBase = {
   _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-1px' },
   '&[aria-pressed="true"]': { backgroundColor: 'bg-active' },
   '&:disabled': { cursor: 'default', opacity: 0.6 },
-  phone: { minHeight: '44px' },
+  phone: { minHeight: 'tap' },
 } as const
 
 const styles = {
@@ -225,7 +225,7 @@ const styles = {
     color: 'fg',
     fontSize: 'md',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-1px' },
-    phone: { minHeight: '44px', fontSize: 'lg' },
+    phone: { minHeight: 'tap', fontSize: 'lg' },
   }),
   test: css.class({ flex: 'none' }),
   /** The test's checks, one per line (JetBrains Gateway's connection steps): a mark, then what it found. */

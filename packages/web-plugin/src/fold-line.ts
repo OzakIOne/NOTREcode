@@ -24,8 +24,8 @@ const styles = {
     '&::-webkit-details-marker': { display: 'none' },
     _hover: { color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
-    phone: { minHeight: '44px' },
-    touch: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
+    touch: { minHeight: 'tap' },
   }),
   chevron: css.class({
     width: '12px',

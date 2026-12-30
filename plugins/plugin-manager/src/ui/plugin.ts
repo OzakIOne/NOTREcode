@@ -383,7 +383,7 @@ const styles = {
     borderTopStyle: 'solid',
     borderTopColor: 'border',
     '&:first-child': { borderTopWidth: 0 },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   reachTitle: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', justifySelf: 'start' }),
   area: css.class({ alignSelf: 'flex-start', gap: 1 }),

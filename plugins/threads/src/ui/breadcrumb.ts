@@ -213,7 +213,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** A crumb that is a name alone: it shortens to nothing. */
   parentCrumb: css.class({ display: 'inline-flex', minWidth: 0 }),
@@ -258,7 +258,7 @@ const styles = {
   // The count's words give way to its numbers on a phone and in a pane as narrow (the trigger's label says them whole).
   wideWords: css.class({ phone: { display: 'none' }, '@container (inline-size < 768px)': { display: 'none' } }),
   narrowCount: css.class({ display: 'none', phone: { display: 'inline' }, '@container (inline-size < 768px)': { display: 'inline' } }),
-  back: css.class({ display: 'none', phone: { display: 'inline-flex', minWidth: '44px', justifyContent: 'center' } }),
+  back: css.class({ display: 'none', phone: { display: 'inline-flex', minWidth: 'tap', justifyContent: 'center' } }),
   /** A monitor: the machine a thread runs on. */
   machineIcon: css.class({
     maskImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='12' rx='2'/%3E%3Cpath d='M8 20h8M12 16v4'/%3E%3C/svg%3E")`,

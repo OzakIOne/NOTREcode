@@ -1147,7 +1147,7 @@ const guideBand = {
     marginLeft: '-0.5px',
     backgroundColor: 'border',
   },
-  phone: { width: '44px' },
+  phone: { width: 'tap' },
 } as const
 
 const styles = {
@@ -1303,7 +1303,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   turnAgent: css.class({ minWidth: 0, ...metaEdgeHost }),
   quotes: css.class({ display: 'flex', flexDirection: 'column', gap: 1, margin: 0, padding: 0, listStyle: 'none' }),
@@ -1327,7 +1327,7 @@ const styles = {
     // A link back into the thread: the passage underlines under the pointer, so the quote lines up with the words below.
     _hover: { '& > [data-part="message-quote-text"]': { textDecoration: 'underline' } },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   quoteMark: css.class({ color: 'accent-ink', fontFamily: 'mono', fontSize: 'lg', lineHeight: 'none', transform: 'translateY(2px)' }),
   quoteText: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'accent-ink' }),
@@ -1458,7 +1458,7 @@ const styles = {
     marginTop: 0.5,
     color: 'fg-subtle',
     fontSize: 'xs',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** Most sends are confirmed within a second: what can be done with one comes in after that, in room it already has. */
   sendingActions: css.class({ display: 'flex', alignItems: 'center', animation: 'fade 150ms linear 1s backwards' }),
@@ -1615,7 +1615,7 @@ const styles = {
     backgroundColor: 'bg-raised',
     fontSize: 'xs',
     color: 'fg-muted',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   chipName: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'fg' }),
   /** An image a message names (DSH's r5-img2): link-coloured, a dotted underline, its glyph before the label. */
@@ -1700,8 +1700,8 @@ const styles = {
     flexWrap: 'wrap',
     gap: 1,
     marginTop: 0.5,
-    phone: { '& button': { minHeight: '44px' } },
-    touch: { '& button': { minHeight: '44px' } },
+    phone: { '& button': { minHeight: 'tap' } },
+    touch: { '& button': { minHeight: 'tap' } },
   }),
   embedProblemName: css.class({ color: 'fg', fontFamily: 'mono', fontSize: 'xs' }),
   previewPositioner: css.class({ margin: 0, padding: 0, border: 0, backgroundColor: 'transparent', overflow: 'visible', outline: 'none' }),
@@ -1815,7 +1815,7 @@ const styles = {
     userSelect: 'none',
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   menuLabel: css.class({ flex: 1, minWidth: 0 }),
   // A linked file a plugin opens: code, in the link colour, underlined on hover, as VS Code's terminal draws a path.
@@ -1856,7 +1856,7 @@ const styles = {
     _hover: { color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
     // A finger's target reaches past the line without spreading it; the icon stays where the line leaves room for it.
-    phone: { width: '44px', height: '44px', right: '-10px', paddingRight: 1.25 },
+    phone: { width: 'tap', height: 'tap', right: '-10px', paddingRight: 1.25 },
   }),
   action: css.class({
     display: 'inline-flex',
@@ -1871,7 +1871,7 @@ const styles = {
     font: 'inherit',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    phone: { minHeight: '44px', minWidth: '44px', justifyContent: 'center' },
+    phone: { minHeight: 'tap', minWidth: 'tap', justifyContent: 'center' },
   }),
   divider: css.class({
     display: 'flex',
@@ -1916,7 +1916,7 @@ const styles = {
   // that comes or goes never moves the text.
   lane: css.class({
     height: '32px',
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
     // Under the project header the line is often empty, since the review card says its own state: an empty one takes no room.
     '[data-phone-header="project"] &': { '&:has(> [hidden]:only-child)': { height: 0 } },
   }),
@@ -1991,7 +1991,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
     '& > [data-part="fold-chevron"]': { transform: 'rotate(-90deg)' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   foldHead: css.class({ ...foldLine, alignSelf: 'flex-start', backgroundColor: 'transparent' }),
   /** A Thought row is a process line like a tool row: its glyph, "Thought", and the thinking's first line. */

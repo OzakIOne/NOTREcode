@@ -217,7 +217,7 @@ const styles = {
   }),
   heading: css.class({ margin: 0, fontSize: 'md', fontWeight: 'semibold' }),
   parts: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, margin: 0, padding: 0, border: 0 }),
-  part: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '28px', fontSize: 'md', phone: { minHeight: '44px' } }),
+  part: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '28px', fontSize: 'md', phone: { minHeight: 'tap' } }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }),
   drop: css.class({
     display: 'flex',

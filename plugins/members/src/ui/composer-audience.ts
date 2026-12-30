@@ -88,7 +88,7 @@ const styles = {
     minHeight: '32px',
     color: 'fg-muted',
     fontSize: 'sm',
-    phone: { marginInline: 0, paddingInline: 1, minHeight: '44px' },
+    phone: { marginInline: 0, paddingInline: 1, minHeight: 'tap' },
   }),
   glyph: css.class({ color: 'fg-subtle' }),
   label: css.class({ color: 'fg' }),
@@ -105,7 +105,7 @@ const styles = {
     fontSize: 'sm',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
-    touch: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
   }),
   error: css.class({ color: 'danger-ink', fontSize: 'xs' }),
 }

@@ -41,7 +41,7 @@ const rowsOf = (item: StatusItem, answer: Schema.Json): ReadonlyArray<string> =>
 
 const styles = {
   // A declared item lifts itself to a finger's 44 px: it can stand alone, outside a chip row that does it.
-  item: css.class({ phone: { height: 'auto', minHeight: '44px' }, touch: { height: 'auto', minHeight: '44px' } }),
+  item: css.class({ phone: { height: 'auto', minHeight: 'tap' }, touch: { height: 'auto', minHeight: 'tap' } }),
   card: css.class({ width: '360px' }),
   row: css.class({ display: 'block', paddingBlock: 0.5, paddingInline: 1, fontSize: 'xs', color: 'fg' }),
 }

@@ -132,7 +132,7 @@ const styles = {
     textAlign: 'start',
     cursor: 'pointer',
     _hover: { color: 'fg' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
     // Focus panel keeps the messages and the composer (RM-7): what failed or needs the person is on the composer's edge
     // (`thread-edge.ts`), which reads the facts this line goes on reading.
     '[data-wb-focus] &': { display: 'none' },

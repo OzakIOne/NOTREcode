@@ -249,7 +249,7 @@ const styles = {
     backgroundColor: 'bg-code',
   }),
   commandText: css.class({ flex: '1 1 0', minWidth: 0, fontFamily: 'mono', fontSize: 'xs', whiteSpace: 'nowrap', overflowX: 'auto' }),
-  tap: css.class({ flex: 'none', phone: { minWidth: '44px', minHeight: '44px' } }),
+  tap: css.class({ flex: 'none', phone: { minWidth: 'tap', minHeight: 'tap' } }),
   /** A doctor check's row: its text may shrink and wrap inside the section, a long word or inline code breaks anywhere, the status stays whole. */
   checkHead: css.class({ width: '100%', maxWidth: '100%', minWidth: 0 }),
   checkMain: css.class({ minWidth: 0, overflowWrap: 'anywhere' }),
@@ -276,7 +276,7 @@ const styles = {
     font: 'inherit',
     textAlign: 'start',
     cursor: 'pointer',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px', borderRadius: 'sm' },
   }),
   lastError: css.class({

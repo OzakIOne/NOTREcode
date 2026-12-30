@@ -139,7 +139,7 @@ const styles = {
     _hover: { color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
     _motionReduce: { transitionProperty: 'none' },
-    phone: { minWidth: '44px', minHeight: '44px' },
+    phone: { minWidth: 'tap', minHeight: 'tap' },
   }),
   layoutIcon: css.class({ position: 'relative', display: 'block', width: '14px', height: '12px' }),
   layoutUnifiedIcon: css.class({

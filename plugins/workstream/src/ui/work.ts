@@ -848,7 +848,7 @@ const rowFrame = {
   '&[aria-current="true"]': { backgroundColor: 'bg-active', $raw: { boxShadow: 'inset 2px 0 0 var(--notre-color-accent)' } },
   // A narrow pane or a phone: the glyph, the title on one line, the rail; every row one height (council round 20).
   paneCompact: { height: '40px', paddingInlineStart: '12px', paddingInlineEnd: '12px' },
-  phone: { height: '44px', minHeight: '44px', paddingInlineStart: '12px', paddingInlineEnd: '12px' },
+  phone: { height: 'tap', minHeight: 'tap', paddingInlineStart: '12px', paddingInlineEnd: '12px' },
 } as const
 
 /**
@@ -910,7 +910,7 @@ const styles = {
     _focus: { borderColor: 'field-edge', backgroundColor: 'bg-raised' },
     // A phone draws the field's edge (council round 14), so the search reads as a field and not as a second button; its
     // end keeps room for the filter button inside it (council round 16).
-    phone: { height: '44px', paddingInlineEnd: '48px', borderColor: 'border', backgroundColor: 'bg-raised' },
+    phone: { height: 'tap', paddingInlineEnd: '48px', borderColor: 'border', backgroundColor: 'bg-raised' },
     // An empty field keeps the browser's hidden clear button's room, which cuts the placeholder in a narrow field.
     '&:placeholder-shown::-webkit-search-cancel-button': { display: 'none' },
   }),
@@ -931,7 +931,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: focusRing,
     '&[data-work-filters]:not([data-work-filters="0"])': { color: 'accent-ink' },
-    phone: { display: 'inline-flex', position: 'absolute', right: 0, top: 0, alignItems: 'center', justifyContent: 'center', width: '44px', height: '44px' },
+    phone: { display: 'inline-flex', position: 'absolute', right: 0, top: 0, alignItems: 'center', justifyContent: 'center', width: 'tap', height: 'tap' },
     '& > [aria-hidden="true"]': { marginInlineEnd: '6px' },
   }),
   /** The set filters' count clears the icon's right edge (council round 17): a 14 px badge in the target's corner. */
@@ -946,7 +946,7 @@ const styles = {
     lineHeight: 'none',
   }),
   /** The phone's Filters button: as tall as the Filter field, no taller than the view switch, with the number set as a badge. */
-  filtersButton: css.class({ display: 'none', phone: { display: 'inline-flex', alignItems: 'center', gap: 0.75, height: '44px', flex: 'none' } }),
+  filtersButton: css.class({ display: 'none', phone: { display: 'inline-flex', alignItems: 'center', gap: 0.75, height: 'tap', flex: 'none' } }),
   /** On a desktop the filters sit in the toolbar's own row; on a phone they wait behind the Filters button. */
   filtersClosed: css.class({ display: 'contents', phone: { display: 'none' } }),
   needsToggle: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.75, '&[aria-pressed="true"]': { borderColor: 'accent', color: 'accent-ink' } }),
@@ -1026,7 +1026,7 @@ const styles = {
     '&[aria-expanded="false"] > [data-work-chevron]': { transform: 'rotate(-90deg)' },
     // The chevron starts where the rows' glyph does, so the header and its rows share one glyph column.
     paneCompact: { paddingInline: 0 },
-    phone: { minHeight: '44px', paddingInline: 0 },
+    phone: { minHeight: 'tap', paddingInline: 0 },
   }),
   groupChevron: css.class({ width: '14px', height: '14px', color: 'fg-subtle' }),
   /** A group's or a lane's count: plain muted text after its name, no pill (council round 17, Linear's group header). */
@@ -1124,10 +1124,10 @@ const styles = {
     paddingInline: 2,
     color: 'fg-muted',
     fontSize: 'xs',
-    phone: { minHeight: '44px', paddingInline: 1.5 },
+    phone: { minHeight: 'tap', paddingInline: 1.5 },
   }),
   /** The phone's Needs you beside the Filter field, while the list is the joined one. */
-  needsBeside: css.class({ display: 'none', phone: { display: 'inline-flex', height: '44px', flex: 'none', paddingInline: 1 } }),
+  needsBeside: css.class({ display: 'none', phone: { display: 'inline-flex', height: 'tap', flex: 'none', paddingInline: 1 } }),
   /** The row's overflow `…`: shown on hover or focus, at the row's right end; a narrow pane or a phone opens the sheet instead. */
   rowMore: css.class({
     position: 'absolute',
@@ -1257,7 +1257,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: focusRing,
-    phone: { minHeight: '44px', paddingInlineStart: '38px' },
+    phone: { minHeight: 'tap', paddingInlineStart: '38px' },
   }),
   /** A lane's `N more below`, under its cards and outside their fade: a quiet hint, not a control (the lane scrolls). */
   laneRest: css.class({ flex: 'none', margin: 0, paddingInline: 1.5, paddingBlock: 0.75, color: 'fg-subtle', fontSize: 'xs', textAlign: 'center' }),
@@ -1441,7 +1441,7 @@ const styles = {
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
     '&[data-disabled]': { color: 'fg-subtle', cursor: 'default' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** An empty lane folds to a 44 px strip that still reads as a lane: glyph, count, then its name turned to read upward. */
   columnEmpty: css.class({
@@ -1655,7 +1655,7 @@ const styles = {
     marginInline: -1,
     borderRadius: 'sm',
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   relatedOpen: css.class({
     display: 'flex',
@@ -1673,7 +1673,7 @@ const styles = {
     textAlign: 'start',
     cursor: 'pointer',
     _focusVisible: focusRing,
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   relatedGlyph: css.class({ flex: 'none', width: '12px', height: '12px' }),
   /** A Related title keeps its words: two lines at most, wrapped between words (council round 17), the whole in its tip. */
@@ -1715,7 +1715,7 @@ const styles = {
     borderBottomWidth: '1px',
     borderBottomStyle: 'solid',
     borderBottomColor: 'border',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   propLabel: css.class({ color: 'fg-subtle', fontSize: 'sm' }),
   /** The id and the ledger shorthand: quiet mono, as the agent's own text. */
@@ -1804,7 +1804,7 @@ const styles = {
     cursor: 'pointer',
     _focusVisible: focusRing,
     '&[aria-expanded="false"] > [data-work-chevron]': { transform: 'rotate(-90deg)' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   sectionCount: css.class({ color: 'fg-subtle', fontSize: 'xs', fontWeight: 'normal', fontVariantNumeric: 'tabular-nums' }),
   peekSectionTitle: css.class({ margin: 0, fontSize: 'sm', fontWeight: 'medium', color: 'fg' }),
@@ -1827,7 +1827,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: focusRing,
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   linkButton: css.class({
     padding: 0,
@@ -1838,7 +1838,7 @@ const styles = {
     cursor: 'pointer',
     textAlign: 'start',
     _hover: { textDecoration: 'underline' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   mono: css.class({ fontFamily: 'mono', fontSize: 'xs' }),
   /** One change in the Activity timeline (Linear's activity row): glyph, who and what in muted words, the values, the age. */
@@ -2087,7 +2087,7 @@ const styles = {
   /** The view switch: three icon segments, 44 px wide targets on a phone. */
   views: css.class({ display: 'inline-flex', flex: 'none' }),
   // As tall as the Filter field beside it: the segmented control lost its track, which used to make up the difference.
-  viewSegment: css.class({ minWidth: '32px', minHeight: '32px', paddingInline: 0.75, phone: { minWidth: '44px', minHeight: '44px' } }),
+  viewSegment: css.class({ minWidth: '32px', minHeight: '32px', paddingInline: 0.75, phone: { minWidth: 'tap', minHeight: 'tap' } }),
   /** The toolbar stays one row on a phone: the switch, the Filter field and the Filters button. */
   toolbar: css.class({ phone: { flexWrap: 'nowrap', gap: 1 } }),
 }

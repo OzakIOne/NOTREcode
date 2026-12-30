@@ -324,7 +324,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     '&[aria-pressed="true"]': { borderColor: 'accent', backgroundColor: 'accent-subtle' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   machineKind: css.class({ color: 'fg-muted', fontSize: 'xs' }),
   dot: css.class({

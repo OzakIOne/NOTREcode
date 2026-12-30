@@ -35,8 +35,8 @@ const roundBase = {
   _active: { transform: 'scale(0.96)' },
   _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
   '&:disabled': { cursor: 'default', transform: 'none' },
-  phone: { width: '44px', height: '44px' },
-  touch: { width: '44px', height: '44px' },
+  phone: { width: 'tap', height: 'tap' },
+  touch: { width: 'tap', height: 'tap' },
   // Under either phone setting Send and Stop draw a 36 px square centred in their 44 px target; the ::after keeps the
   // whole 44 px as the hit area and the states keep the tone's own colours.
   ':is([data-phone-header="project"], [data-new-page-choosers]) &': {
@@ -86,8 +86,8 @@ const styles = {
     fontWeight: 'medium',
     // A phone, a touch screen and a narrow pane keep the round arrow (the row has no room for the word), 44 px where a finger
     // presses it; the label stays for screen readers.
-    phone: { width: '44px', paddingInline: 0 },
-    touch: { width: '44px', paddingInline: 0, composerCramped: { width: '44px' }, composerPaneCramped: { width: '44px' } },
+    phone: { width: 'tap', paddingInline: 0 },
+    touch: { width: 'tap', paddingInline: 0, composerCramped: { width: 'tap' }, composerPaneCramped: { width: 'tap' } },
     composerCramped: { width: '32px', paddingInline: 0 },
     composerPaneCramped: { width: '32px', paddingInline: 0 },
   }),

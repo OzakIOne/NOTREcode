@@ -198,7 +198,7 @@ const visible = (page: Page, selector: string) =>
     return box !== null && box.width > 0 && box.height > 0
   })
 
-/** A phone lifts every control to the 44 px touch target (`phone: { minHeight: '44px' }` on the panel's own rows). */
+/** A phone lifts every control to the 44 px touch target (`phone: { minHeight: 'tap' }` on the panel's own rows). */
 const seeTouchTarget = (page: Page, selector: string) =>
   Effect.gen(function* () {
     const box = yield* Effect.promise(() => page.locator(selector).first().boundingBox())

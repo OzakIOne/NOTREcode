@@ -240,7 +240,7 @@ const styles = {
     marginInline: -1,
     borderRadius: 'sm',
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   open: css.class({
     display: 'flex',
@@ -258,7 +258,7 @@ const styles = {
     textAlign: 'start',
     cursor: 'pointer',
     _focusVisible: focusRing,
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   mark: css.class({ display: 'inline-flex', flex: 'none', alignItems: 'center', justifyContent: 'center', width: '14px', color: 'fg-subtle' }),
   /** Title, then who and how it runs under it: a sheet is about 320 px wide, and on one line the name was cut to "own…". */

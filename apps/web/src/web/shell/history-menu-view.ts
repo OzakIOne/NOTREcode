@@ -68,7 +68,7 @@ const styles = {
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
     // The place on screen: a quiet marker at its left, as a browser's own history menu marks the current page.
     '&[aria-current="true"]': { color: 'fg' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   mark: css.class({ width: '14px', height: '14px', '[aria-current="false"] > &': { visibility: 'hidden' } }),
   label: css.class({ flex: 1, minWidth: 0 }),

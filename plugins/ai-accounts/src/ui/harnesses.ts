@@ -88,7 +88,7 @@ const styles = {
     paddingInline: 1.5,
     '& + &': { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' },
   }),
-  rowHead: css.class({ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', minHeight: '32px', phone: { minHeight: '44px' } }),
+  rowHead: css.class({ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', minHeight: '32px', phone: { minHeight: 'tap' } }),
   name: css.class({ display: 'flex', alignItems: 'baseline', gap: 1, flex: '1 1 auto', minWidth: 0, flexWrap: 'wrap' }),
   end: css.class({ display: 'flex', alignItems: 'center', gap: 1, marginInlineStart: 'auto', flexWrap: 'wrap', justifyContent: 'flex-end' }),
   /** The command a refusal names, as a block to copy: GitHub's and Vercel's copyable snippet. */
@@ -106,7 +106,7 @@ const styles = {
     textAlign: 'start',
   }),
   commandText: css.class({ flex: '1 1 0', minWidth: 0, fontFamily: 'mono', fontSize: 'xs', whiteSpace: 'nowrap', overflowX: 'auto' }),
-  tap: css.class({ flex: 'none', phone: { minWidth: '44px', minHeight: '44px' } }),
+  tap: css.class({ flex: 'none', phone: { minWidth: 'tap', minHeight: 'tap' } }),
   title: css.class({ fontSize: 'md', fontWeight: 'medium' }),
   version: css.class({ color: 'fg-muted', fontFamily: 'mono', fontSize: 'xs', fontVariantNumeric: 'tabular-nums' }),
   owner: css.class({ paddingInline: 0.75, borderRadius: 'xs', backgroundColor: 'bg-muted', color: 'fg-muted', fontSize: 'xs' }),

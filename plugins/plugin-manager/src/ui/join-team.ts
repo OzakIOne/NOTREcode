@@ -75,7 +75,7 @@ const styles = {
     fontFamily: 'mono',
     fontSize: 'sm',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '0', borderColor: 'accent' },
-    phone: { minHeight: '44px', fontSize: 'base' },
+    phone: { minHeight: 'tap', fontSize: 'base' },
   }),
   done: css.class({ display: 'flex', flexDirection: 'column', gap: 1, alignItems: 'flex-start' }),
 }

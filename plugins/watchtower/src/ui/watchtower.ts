@@ -193,7 +193,7 @@ const styles = {
     color: 'fg',
     width: 'fit-content',
     minHeight: '28px',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   chip: css.class({
     display: 'inline-flex',
@@ -213,7 +213,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     '&[aria-pressed="true"]': { backgroundColor: 'bg-active', color: 'fg', borderColor: 'border-strong' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   chipCount: css.class({ color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
   link: css.class({

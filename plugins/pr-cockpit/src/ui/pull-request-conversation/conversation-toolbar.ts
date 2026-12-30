@@ -24,7 +24,7 @@ const styles = {
     flexWrap: 'nowrap',
     gap: 0.75,
     minWidth: 0,
-    phone: { height: '44px', minHeight: '44px' },
+    phone: { height: 'tap', minHeight: 'tap' },
   }),
   anchor: css.class({ position: 'relative', flex: 'none', minWidth: 0 }),
   orderButton: css.class({ flex: 'none' }),

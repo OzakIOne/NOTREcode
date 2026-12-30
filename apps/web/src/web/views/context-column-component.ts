@@ -643,7 +643,7 @@ const styles = {
     paddingInline: 1,
     fontSize: 'sm',
     // A card with a fact to press gives each of its facts a touch target's height; words alone keep the line's height.
-    phone: { '[data-part]:has(> [data-context-fact] button) > &': { minHeight: '44px' } },
+    phone: { '[data-part]:has(> [data-context-fact] button) > &': { minHeight: 'tap' } },
     // Above rows led by a verb, the labels take the verbs' column, so every value starts on one edge.
     '&[data-lead]': { gridTemplateColumns: '60px minmax(0, 1fr) auto' },
   }),
@@ -673,7 +673,7 @@ const styles = {
     font: 'inherit',
     textAlign: 'left',
     cursor: 'pointer',
-    phone: { minHeight: '44px', lineHeight: 3.143 },
+    phone: { minHeight: 'tap', lineHeight: 3.143 },
     _hover: { backgroundColor: 'bg-hover' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
   }),
@@ -694,7 +694,7 @@ const styles = {
     _groupHover: { opacity: 1 },
     '&:focus-visible': { opacity: 1 },
     touch: { opacity: 1 },
-    phone: { width: '44px', height: '44px', opacity: 1 },
+    phone: { width: 'tap', height: 'tap', opacity: 1 },
   }),
   factActions: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.25 }),
   factAction: css.class({
@@ -711,7 +711,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    phone: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
   }),
   rule: css.class({ height: '1px', marginBlock: 0.5, marginInline: 1, backgroundColor: 'border' }),
   arrange: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
@@ -726,7 +726,7 @@ const styles = {
     borderRadius: 'sm',
     color: 'fg',
     fontSize: 'sm',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
     _hover: { backgroundColor: 'bg-hover' },
     '&[data-hidden]': { color: 'fg-muted' },
     '& button[disabled]': { opacity: 0.4, cursor: 'default' },
@@ -845,7 +845,7 @@ const styles = {
     _hover: { textDecorationLine: 'underline' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '2px' },
     // The 44 px target reaches over its neighbours without spacing the line: it sits tight under the answer.
-    phone: { minHeight: '44px', minWidth: '44px', marginTop: '-1.5', marginBottom: '-1.5' },
+    phone: { minHeight: 'tap', minWidth: 'tap', marginTop: '-1.5', marginBottom: '-1.5' },
   }),
   // A narrow right column (`40m`, `2d`): the words keep the width and show whole in their tip when cut.
   rowValue: css.class({
@@ -873,7 +873,7 @@ const styles = {
     textAlign: 'left',
     cursor: 'pointer',
     // Its own touch target on a phone: the row around it takes no press.
-    phone: { minHeight: '44px', justifyContent: 'center' },
+    phone: { minHeight: 'tap', justifyContent: 'center' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '2px' },
   }),
   /** Unfolded words: every line, wrapped wherever it must. */
@@ -898,7 +898,7 @@ const styles = {
     '&[aria-disabled="true"]': { cursor: 'default', color: 'fg-subtle', backgroundColor: 'transparent' },
   }),
   /** A row action with an icon is the icon alone (Raycast's accessories): its name is its label and its tip. */
-  rowActionIcon: css.class({ justifyContent: 'center', width: '24px', paddingInline: 0, phone: { width: '44px' } }),
+  rowActionIcon: css.class({ justifyContent: 'center', width: '24px', paddingInline: 0, phone: { width: 'tap' } }),
   rowValueInline: css.class({ fontVariantNumeric: 'tabular-nums' }),
   /** Who and when under a row's words ("coder · 40m"), as the panel's meta line: the name in ink, the rest quiet. */
   rowMeta: css.class({ display: 'flex', alignItems: 'baseline', minWidth: 0, color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums' }),
@@ -1041,7 +1041,7 @@ const styles = {
     cursor: 'pointer',
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   folded: css.class({
     display: 'flex',
@@ -1135,7 +1135,7 @@ const styles = {
     },
     '[data-phone] [data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': {
       gap: 0.75,
-      minHeight: '44px',
+      minHeight: 'tap',
       paddingInlineEnd: '22px',
       backgroundColor: 'transparent',
     },

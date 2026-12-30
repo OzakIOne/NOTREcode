@@ -142,6 +142,28 @@ export const paneBaseline: ReadonlyMap<string, PaneStyleDebt> = new Map([
   ['apps/web/src/web/views/status-marks.ts', { duration: 0, viewport: 0 }],
 ])
 
+/** The conditions a finger is the pointer under: a box size there is a touch seat. */
+const touchConditions: ReadonlyArray<string> = ['phone', 'touch', 'phoneLayout']
+
+/** A literal 44 px box size: the touch seat written by hand instead of the `tap` token. */
+const literalSeat = /(?:^|[{,\s])(width|height|minWidth|minHeight|inlineSize|blockSize|minInlineSize|minBlockSize|flexBasis)\s*:\s*['"]44px['"]/gu
+
+/**
+ * The touch seats a recipe writes by hand, one line each: under `phone`, `touch` or `phoneLayout` a 44 px box is the seat a
+ * finger presses, and it names the `tap` token (`--notre-size-tap`), so one variable makes every phone control denser.
+ */
+const tapSeatOffenders = ({ path, text: source }: TreeFile): ReadonlyArray<string> => {
+  if (!source.includes('44px')) return []
+  const text = withoutComments(source)
+  const line = (offset: number) => text.slice(0, offset).split('\n').length
+  const bodies = touchConditions.flatMap(name => bodiesOf(text, name))
+  const found = new Set<string>()
+  for (const body of bodies)
+    for (const match of text.slice(body.start, body.end).matchAll(literalSeat))
+      found.add(`${path}:${line(body.start + match.index)}: ${match[1] ?? ''}: '44px' is a touch seat: write 'tap'`)
+  return [...found]
+}
+
 /** Hover rules a tap would leave stuck, or that can never match. */
 export const hoverRules = treeRule({
   id: 'hover-rules',
@@ -162,6 +184,16 @@ export const pageWideHasRules = treeRule({
   },
 })
 
+/** Touch seats written as a literal 44 px instead of the `tap` token. */
+export const tapSeats = treeRule({
+  id: 'tap-seats',
+  reads: path => scanned.test(path) && path.endsWith('.ts') && !path.endsWith('.d.ts'),
+  scan: file => {
+    const found = tapSeatOffenders(file)
+    return found.length === 0 ? undefined : found
+  },
+})
+
 /** The literal durations and viewport layouts of the ported pane recipes. */
 export const paneRecipes = treeRule({ id: 'pane-recipes', reads: path => paneBaseline.has(path), scan: file => paneStyleDebt(file.text) })
 
@@ -170,4 +202,5 @@ export class StyleScan {
   static readonly hoverOffenders = hoverOffenders
   static readonly pageWideHasOffenders = pageWideHasOffenders
   static readonly paneStyleDebt = paneStyleDebt
+  static readonly tapSeatOffenders = tapSeatOffenders
 }

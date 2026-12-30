@@ -394,7 +394,7 @@ const mapStyles = {
     borderColor: 'border',
     borderRadius: 'md',
     fontSize: 'sm',
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   name: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 'medium' }),
   track: css.class({ height: '8px', borderRadius: 'sm', backgroundColor: 'bg-muted', overflow: 'hidden' }),

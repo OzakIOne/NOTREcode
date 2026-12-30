@@ -83,7 +83,7 @@ const styles = {
     textDecoration: 'none',
     _hover: { textDecoration: 'underline' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
 }
 

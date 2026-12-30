@@ -412,23 +412,23 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover', color: 'fg', '&[aria-expanded="true"]': { backgroundColor: 'bg-active' } },
     '&[aria-expanded="true"]': { backgroundColor: 'bg-active', color: 'fg' },
     phone: {
-      height: '44px',
+      height: 'tap',
       maxWidth: '148px',
       minWidth: '96px !important',
       // Beside Stop, Steer and Queue, or plan mode's chip, the row has no room for a name: the mark alone, still 44 px.
-      composerFull: { minWidth: '44px !important', width: '44px', flex: 'none', justifyContent: 'center', paddingInline: 0 },
+      composerFull: { minWidth: '44px !important', width: 'tap', flex: 'none', justifyContent: 'center', paddingInline: 0 },
     },
     touch: {
       minWidth: '96px !important',
       composerBare: {
         minWidth: '44px !important',
-        width: '44px',
+        width: 'tap',
         flex: 'none',
         justifyContent: 'center',
         paddingInline: 0,
         '& [data-part="chip-account"], & [data-part="chip-effort"], & [data-part="chip-words"] > i': { display: 'none' },
       },
-      composerMark: { minWidth: '44px !important', width: '44px', flex: 'none', justifyContent: 'center', paddingInline: 0 },
+      composerMark: { minWidth: '44px !important', width: 'tap', flex: 'none', justifyContent: 'center', paddingInline: 0 },
     },
     paneNarrow: { maxWidth: '148px' },
     paneCompact: { maxWidth: '128px' },
@@ -441,11 +441,11 @@ const styles = {
       justifyContent: 'center',
       minWidth: '32px',
       '&::before': { content: '""', width: 0, height: '32px', marginInlineEnd: '-6px' },
-      touch: { '&::before': { height: '44px' } },
+      touch: { '&::before': { height: 'tap' } },
     },
     // In the widest row it gives way down to its mark before the running tool beside it does, whose word is cut only by what is left.
     composerWordsWide: { flexShrink: 1000, minWidth: '28px', paddingInline: 0.75 },
-    composerTouchFull: { minWidth: '44px !important', width: '44px', flex: 'none', justifyContent: 'center', paddingInline: 0 },
+    composerTouchFull: { minWidth: '44px !important', width: 'tap', flex: 'none', justifyContent: 'center', paddingInline: 0 },
     composerPaneSends: { minWidth: '32px', width: '32px', flex: 'none', justifyContent: 'center', paddingInline: 0 },
     composerPaneBare: { minWidth: '32px', width: '32px', flex: 'none', justifyContent: 'center', paddingInline: 0 },
     composerMark: {
@@ -488,7 +488,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg', '&[aria-expanded="true"]': { backgroundColor: 'bg-active' } },
     '&[aria-expanded="true"]': { backgroundColor: 'bg-active', color: 'fg' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   fullLabel: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'fg' }),
   fullAccount: css.class({
@@ -521,7 +521,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg', '&[aria-expanded="true"]': { backgroundColor: 'bg-active' } },
     '&[aria-expanded="true"]': { backgroundColor: 'bg-active', color: 'fg' },
-    phone: { minHeight: '44px', maxWidth: '100%', minWidth: '96px !important' },
+    phone: { minHeight: 'tap', maxWidth: '100%', minWidth: '96px !important' },
     touch: { minWidth: '96px !important' },
     paneNarrow: { maxWidth: '100%' },
     paneCompact: { maxWidth: '100%' },
@@ -549,7 +549,7 @@ const styles = {
       maxWidth: 'max-content',
       height: '32px',
       overflow: 'hidden',
-      touch: { flexBasis: '48px', height: '44px' },
+      touch: { flexBasis: '48px', height: 'tap' },
     },
     composerWordsWide: { '&:has([data-part="chip-effort"])': { flexBasis: '112px' } },
     // The mark alone by width: no box of no words beside it.
@@ -714,7 +714,7 @@ const styles = {
     fontSize: 'md',
     outline: 'none',
     _focus: { borderColor: 'accent' },
-    phone: { height: '44px', fontSize: 'field' },
+    phone: { height: 'tap', fontSize: 'field' },
   }),
   close: css.class({
     display: 'none',
@@ -778,7 +778,7 @@ const styles = {
     // DSH's highlighted row: a ring as well as the fill, so the keyboard's place reads without colour alone.
     '&[data-active="true"]': { backgroundColor: 'bg-active', outlineWidth: '1px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-1px' },
     _disabled: { color: 'fg-subtle', cursor: 'default' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   name: css.class({ flex: 1, minWidth: 0, fontWeight: 'medium' }),
   // The model's name gives way last: the account tag shrinks first.
@@ -820,7 +820,7 @@ const styles = {
     '&[data-spent]': { color: 'fg-muted' },
     // The second press runs it: the chip reads as the action it now is.
     '&[data-confirm]': { borderColor: 'warning', color: 'fg', backgroundColor: 'warning-subtle' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   chipName: css.class({ flex: '1 1 auto', minWidth: 0, overflowWrap: 'anywhere' }),
   // The phone's details, under the picked row inside the list.
@@ -869,8 +869,8 @@ const styles = {
     transitionTimingFunction: 'out',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _disabled: { opacity: 0.5, cursor: 'not-allowed' },
-    phone: { minHeight: '44px' },
-    touch: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
+    touch: { minHeight: 'tap' },
   }),
   startDone: css.class({
     display: 'inline-flex',
@@ -880,8 +880,8 @@ const styles = {
     margin: 0,
     color: 'fg',
     fontSize: 'sm',
-    phone: { minHeight: '44px' },
-    touch: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
+    touch: { minHeight: 'tap' },
   }),
   section: css.class({ display: 'flex', flexDirection: 'column', gap: 0.75 }),
   sectionHead: css.class({
@@ -909,7 +909,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg' },
     '&[aria-checked="true"]': { backgroundColor: 'bg-raised', color: 'fg', fontWeight: 'medium', boxShadow: 'control' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   fix: css.class({ alignSelf: 'flex-start', marginInline: 1, marginBottom: 1.25 }),
   addFallback: css.class({
@@ -926,7 +926,7 @@ const styles = {
     fontSize: 'md',
     cursor: 'pointer',
     _hover: { color: 'fg' },
-    phone: { minHeight: '44px', paddingInline: 1 },
+    phone: { minHeight: 'tap', paddingInline: 1 },
   }),
   fallbackRow: css.class({ display: 'flex', alignItems: 'center', gap: 1, fontSize: 'md' }),
   remove: css.class({
@@ -939,7 +939,7 @@ const styles = {
     color: 'fg-muted',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    phone: { minWidth: '44px', minHeight: '44px' },
+    phone: { minWidth: 'tap', minHeight: 'tap' },
   }),
   empty: css.class({ marginBlock: 1.25, marginInline: 1, color: 'fg-subtle', fontSize: 'sm' }),
 }

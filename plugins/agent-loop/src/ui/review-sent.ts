@@ -80,8 +80,8 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    touch: { minHeight: '44px' },
-    phone: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
+    phone: { minHeight: 'tap' },
     ':has(> [data-slot-item] [data-review-sent]) + :has(> [data-slot-item] [data-review-sent]) > [data-slot-item] &': {
       borderTopWidth: '1px',
       borderTopStyle: 'solid',

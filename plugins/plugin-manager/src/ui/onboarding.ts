@@ -558,7 +558,7 @@ const styles = {
     scrollbarWidth: 'thin',
     maxWidth: '100%',
   }),
-  prompts: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', phone: { '& button': { minHeight: '44px' } } }),
+  prompts: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', phone: { '& button': { minHeight: 'tap' } } }),
   choice: css.class({ flex: 1, minWidth: '140px', phone: { flexBasis: '100%' } }),
   field: css.class({
     boxSizing: 'border-box',
@@ -577,7 +577,7 @@ const styles = {
     fontSize: 'md',
     _focus: { borderColor: 'border-strong' },
     // A phone gives each field its own line, so a select or a key name is never cut to four letters.
-    phone: { minHeight: '44px', flexBasis: '100%' },
+    phone: { minHeight: 'tap', flexBasis: '100%' },
   }),
   shortcut: css.class({ margin: 0, color: 'fg-subtle', fontSize: 'xs' }),
   // Linear's one question per screen: the step count small, the question large, the button a size up.
@@ -614,7 +614,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     '& + &': { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   manyBox: css.class({ flex: 'none', marginBlock: 0.25, marginInline: 0, width: '16px', height: '16px' }),
   manyText: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0 }),
@@ -674,7 +674,7 @@ const page = {
     borderWidth: 0,
     backgroundColor: 'transparent',
     cursor: 'pointer',
-    touch: { height: '44px' },
+    touch: { height: 'tap' },
     '& > span': { display: 'block', width: '100%', height: '3px', borderRadius: 'xs', backgroundColor: 'border' },
     '&[data-state="past"] > span': { backgroundColor: 'fg-subtle' },
     '&[aria-current="step"] > span': { backgroundColor: 'fg' },

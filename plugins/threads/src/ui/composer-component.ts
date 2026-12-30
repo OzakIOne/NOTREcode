@@ -187,7 +187,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { minHeight: '44px', paddingInline: 1.5 },
+    phone: { minHeight: 'tap', paddingInline: 1.5 },
     touch: { '&::after': { content: '""', position: 'absolute', inset: 'min(0px, calc((100% - 44px) / 2))' } },
   }),
   answeringName: css.class({ color: 'fg', fontWeight: 'medium' }),
@@ -212,7 +212,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { width: '44px', height: '44px', borderWidth: '1px', borderStyle: 'solid', borderColor: 'border', backgroundColor: 'bg' },
+    phone: { width: 'tap', height: 'tap', borderWidth: '1px', borderStyle: 'solid', borderColor: 'border', backgroundColor: 'bg' },
     // Grows the hit box to 44 px from whatever the drawn box is (none once it is drawn at 44).
     touch: { '&::after': { content: '""', position: 'absolute', inset: 'min(0px, calc((100% - 44px) / 2))' } },
   }),

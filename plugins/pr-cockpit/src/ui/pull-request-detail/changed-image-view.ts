@@ -66,7 +66,7 @@ const styles = {
     minHeight: '28px',
     color: 'fg-muted',
     fontSize: 'sm',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   problem: css.class({ margin: 0, color: 'danger-ink', fontSize: 'sm', overflowWrap: 'anywhere' }),
   actions: css.class({ display: 'flex', alignItems: 'center', gap: 1 }),

@@ -49,7 +49,7 @@ const styles = {
     '&[aria-pressed="true"]': { borderColor: 'accent', backgroundColor: 'accent-subtle', color: 'accent-ink' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
     '@media (prefers-reduced-motion: reduce)': { transitionProperty: 'none' },
-    phone: { minHeight: '44px', minWidth: '44px', paddingInline: 1.25 },
+    phone: { minHeight: 'tap', minWidth: 'tap', paddingInline: 1.25 },
   }),
   anchor: css.class({ position: 'relative', display: 'inline-flex', minWidth: 0 }),
   srOnly: css.class({
@@ -108,7 +108,7 @@ const styles = {
   whoButton: css.class({
     color: 'fg-muted',
     fontWeight: 'normal',
-    phone: { minHeight: '44px', minWidth: '44px' },
+    phone: { minHeight: 'tap', minWidth: 'tap' },
   }),
 }
 

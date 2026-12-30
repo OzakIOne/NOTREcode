@@ -276,7 +276,7 @@ const styles = {
     cursor: 'pointer',
     animation: 'enter 120ms cubic-bezier(0.23, 1, 0.32, 1)',
   }),
-  annotateTouch: css.class({ height: '44px', paddingInline: 2 }),
+  annotateTouch: css.class({ height: 'tap', paddingInline: 2 }),
   card: css.class({
     position: 'fixed',
     zIndex: '30',

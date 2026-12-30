@@ -120,7 +120,7 @@ const splitStyles = {
     cursor: 'pointer',
     _hover: { textDecoration: 'underline' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
 }
 

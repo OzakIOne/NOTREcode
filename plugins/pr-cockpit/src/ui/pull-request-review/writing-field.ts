@@ -167,7 +167,7 @@ const styles = {
     '&[aria-selected="true"]': { backgroundColor: 'bg-raised', color: 'fg', $raw: { boxShadow: '0 1px 2px rgb(0 0 0 / 0.12)' } },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
     _motionReduce: { transitionProperty: 'none' },
-    phone: { minHeight: '44px', paddingInline: 1 },
+    phone: { minHeight: 'tap', paddingInline: 1 },
   }),
   stack: css.class({ display: 'grid', minWidth: 0 }),
   panel: css.class({ gridArea: '1 / 1', minWidth: 0 }),
@@ -255,7 +255,7 @@ const styles = {
     paddingInline: 0.75,
     borderRadius: 'sm',
     cursor: 'pointer',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   optionSelected: css.class({ backgroundColor: 'accent-subtle', color: 'accent-ink', '& span': { color: 'inherit' } }),
   optionAvatar: css.class({

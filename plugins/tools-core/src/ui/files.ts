@@ -1418,7 +1418,7 @@ const rowBase = {
   cursor: 'pointer',
   _hover: { backgroundColor: 'bg-hover' },
   _focusVisible: { outline: '2px solid', outlineColor: 'accent', outlineOffset: '-2px' },
-  phone: { height: '44px' },
+  phone: { height: 'tap' },
 } as const
 
 const column = { display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 } as const
@@ -1899,7 +1899,7 @@ const styles = {
     _placeholder: { color: 'fg-subtle' },
     _focusVisible: { outline: '2px solid', outlineColor: 'accent', outlineOffset: '-1px' },
     paneCompact: { flex: '1 1 0px', width: 'auto', minWidth: 0 },
-    phone: { height: '44px', fontSize: 'base' },
+    phone: { height: 'tap', fontSize: 'base' },
   }),
   findCount: css.class({
     flex: 'none',
@@ -1936,7 +1936,7 @@ const styles = {
     fontSize: 'md',
     _placeholder: { color: 'fg-subtle' },
     _focusVisible: { outline: '2px solid', outlineColor: 'accent', outlineOffset: '-1px' },
-    phone: { height: '44px', fontSize: 'base' },
+    phone: { height: 'tap', fontSize: 'base' },
   }),
   kbd: css.class({
     position: 'absolute',

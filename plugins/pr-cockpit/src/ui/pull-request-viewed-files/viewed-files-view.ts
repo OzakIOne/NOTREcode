@@ -30,7 +30,7 @@ const styles = {
     cursor: 'pointer',
     '&[aria-pressed="true"]': { borderColor: 'accent', backgroundColor: 'accent-subtle', color: 'accent-ink' },
     '&[aria-busy="true"]': { cursor: 'progress' },
-    phone: { minHeight: '44px', paddingInline: 1.25 },
+    phone: { minHeight: 'tap', paddingInline: 1.25 },
   }),
   aside: css.class({ display: 'flex', flexDirection: 'column', minWidth: 0 }),
   changed: css.class({

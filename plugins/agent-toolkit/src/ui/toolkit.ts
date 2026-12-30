@@ -277,7 +277,7 @@ const styles = {
     _hover: { textDecoration: 'underline' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
     '& + &': { marginInlineStart: '6px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** The gear beside an owner: its Settings section, a 28 px icon button. */
   gear: css.class({
@@ -296,7 +296,7 @@ const styles = {
     verticalAlign: 'middle',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
   }),
   /** A header that folds its rows: the heading's own type, a chevron, a 44 px target on a phone. */
   fold: css.class({
@@ -313,7 +313,7 @@ const styles = {
     borderRadius: 'sm',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
     '&[aria-expanded="false"] > span': { transform: 'rotate(-45deg)' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** Down when open, right when folded: two borders of a square, turned. */
   chevron: css.class({

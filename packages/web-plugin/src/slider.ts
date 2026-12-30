@@ -35,8 +35,8 @@ const styles = {
   }),
   single: css.class({
     height: '24px',
-    phone: { height: '44px' },
-    touch: { height: '44px' },
+    phone: { height: 'tap' },
+    touch: { height: 'tap' },
   }),
   track: css.class({
     position: 'absolute',
@@ -67,8 +67,8 @@ const styles = {
     height: '18px',
     left: 'var(--slider-thumb-position)',
     transform: 'translateX(-50%)',
-    phone: { width: '44px', height: '44px' },
-    touch: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
+    touch: { width: 'tap', height: 'tap' },
   }),
   dot: css.class({
     width: '14px',

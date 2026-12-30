@@ -219,7 +219,7 @@ const styles = {
     phoneLayout: stackedButton,
     '[data-crowded] &': { paneCompact: { gap: 0.5, paddingInline: 0.5 }, paneNarrow: { paddingInline: 0 }, phoneLayout: { paddingInline: 0 } },
     // A finger's 44 px on a wide touch screen reaches up over the messages' end, not down over the message box.
-    touch: { '&::after': { content: '""', position: 'absolute', insetInline: 0, bottom: 0, height: '44px' } },
+    touch: { '&::after': { content: '""', position: 'absolute', insetInline: 0, bottom: 0, height: 'tap' } },
     // What a jump waits for takes the first two places.
     '&[data-gives-way]': { paneNarrow: { display: 'none' }, phoneLayout: { display: 'none' } },
   }),

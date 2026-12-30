@@ -5,7 +5,7 @@ import { buttonClasses } from './button-classes.ts'
 import { HintActions } from './hint-actions.ts'
 import { PanelParts } from './panel.ts'
 
-const touchTarget = { minHeight: '44px' } as const
+const touchTarget = { minHeight: 'tap' } as const
 
 const styles = {
   base: css.class({

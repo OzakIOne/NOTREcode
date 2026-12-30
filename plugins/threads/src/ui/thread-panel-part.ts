@@ -1480,7 +1480,7 @@ const styles = {
         alignItems: 'center',
         gap: 0.5,
         minWidth: 0,
-        height: '44px',
+        height: 'tap',
         overflow: 'hidden',
       },
       '& [data-header-chip-label]': { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' },
@@ -1524,8 +1524,8 @@ const styles = {
   phoneBack: css.class({
     display: 'inline-grid',
     placeItems: 'center',
-    width: '44px',
-    height: '44px',
+    width: 'tap',
+    height: 'tap',
     flex: 'none',
     marginLeft: -1.5,
     padding: 0,
@@ -1615,7 +1615,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     '&[aria-pressed="true"]': { backgroundColor: 'bg-hover', borderColor: 'border', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { minWidth: '44px', minHeight: '44px' },
+    phone: { minWidth: 'tap', minHeight: 'tap' },
   }),
   replayNote: css.class({ margin: 0, paddingBlock: 0.75, color: 'fg-muted', fontSize: 'sm' }),
   runState: css.class({
@@ -1849,7 +1849,7 @@ const styles = {
   /** t3code's toolbar under the composer: the folder, where it works, the machine; aligned with the card's controls. */
   // A narrow pane (a phone) wraps the chips instead of cutting them at the edge.
   // A phone's row has its chips' 44 px from the first frame: they load a moment later, and pushed the composer up.
-  startBar: css.class(startBarBase, { phoneLayout: { minHeight: '44px' } }),
+  startBar: css.class(startBarBase, { phoneLayout: { minHeight: 'tap' } }),
   /** A phone's New page with the heading on: the two choosers centred on one line, 8 px apart. */
   startBarNewPage: css.class(startBarNewPageBase, { minHeight: '44px' }),
   bar: css.class({
@@ -1910,7 +1910,7 @@ const styles = {
       clipPath: 'inset(50%)',
       whiteSpace: 'nowrap',
     },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /**
    * What moves the reader, on the message box's top edge (`ThreadEdge`): buttons that float over the messages, with nothing
@@ -2072,7 +2072,7 @@ const styles = {
     minHeight: '32px',
     // A phone's busy row holds Stop, Steer and the seat at 44 px each: the model chip gives way, never the seat.
     // The gaps fold a step tighter there so the running-tool chip fits beside them.
-    phone: { gap: 0.25, minHeight: '44px' },
+    phone: { gap: 0.25, minHeight: 'tap' },
     // ⋯ sits left of the model chip, which comes with its plugin: until then a phone drew ⋯ beside Send and moved it.
     phoneLayout: {
       '&:is(:has([data-region-awaits]), :has([data-wb-body-loading])) [id^="composer-more"]': { visibility: 'hidden' },

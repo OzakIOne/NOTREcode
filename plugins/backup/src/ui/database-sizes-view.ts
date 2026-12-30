@@ -55,7 +55,7 @@ const styles = {
     'summary&': { cursor: 'pointer', _hover: { backgroundColor: 'bg-hover' } },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
     '@container (inline-size < 40rem)': { gridTemplateColumns: '16px minmax(0, 1fr) auto' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   chevron: css.class({ color: 'fg-muted', 'details[open] > summary > &': { transform: 'rotate(90deg)' } }),
   name: css.class({ gridColumn: '2', fontFamily: 'mono', fontSize: 'xs', overflowWrap: 'anywhere' }),

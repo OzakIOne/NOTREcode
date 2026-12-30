@@ -89,7 +89,7 @@ const styles = {
     fontSize: 'md',
     outline: 'none',
     _focus: { borderColor: 'accent' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   groups: css.class({ minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 1.5 }),
   group: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5 }),

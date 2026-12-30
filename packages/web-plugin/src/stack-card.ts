@@ -32,13 +32,13 @@ export const stackCard = css.class({
  * line fill it, so a text that unfolds further lines keeps its first one where it was. A phone's 44 px line fills it alone.
  */
 const listed = { position: 'relative', minHeight: '36px', paddingBlock: 0.5, paddingInlineStart: '40px', touch: { paddingBlock: 0 } } as const
-const listedPhone = { minHeight: '44px', paddingBlock: 0 } as const
+const listedPhone = { minHeight: 'tap', paddingBlock: 0 } as const
 /** The fold's 44 px target on a phone or a touch screen: over the mark's column too, its glyph where a pointer has it. */
 const listedFoldTouch = {
   insetInlineStart: 0,
   top: 0,
-  width: '44px',
-  height: '44px',
+  width: 'tap',
+  height: 'tap',
   justifyContent: 'flex-start',
   paddingInlineStart: '8px',
 } as const
@@ -169,8 +169,8 @@ const quietControl = {
   whiteSpace: 'nowrap',
   cursor: 'pointer',
   _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-  touch: { minHeight: '44px', minWidth: '44px', justifyContent: 'center' },
-  phone: { minHeight: '44px', minWidth: '44px', justifyContent: 'center' },
+  touch: { minHeight: 'tap', minWidth: 'tap', justifyContent: 'center' },
+  phone: { minHeight: 'tap', minWidth: 'tap', justifyContent: 'center' },
 } as const
 
 /** The parts of one live row of the stack (DSH's Working, process and subagent rows). */
@@ -203,7 +203,7 @@ export const stackRow = {
     color: 'fg',
     whiteSpace: 'nowrap',
     touch: { lineHeight: 3.385, paddingBlock: 0 },
-    phone: { minHeight: '44px', gap: 0.75, lineHeight: 3.385, paddingBlock: 0 },
+    phone: { minHeight: 'tap', gap: 0.75, lineHeight: 3.385, paddingBlock: 0 },
     '[data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': listed,
     '[data-phone] [data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': listedPhone,
     ...pressed,
@@ -226,8 +226,8 @@ export const stackRow = {
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     '& > span': { width: '14px', height: '14px', transitionProperty: 'transform', transitionDuration: 'fast' },
     '&[aria-expanded="true"] > span': { transform: 'rotate(90deg)' },
-    touch: { width: '44px', height: '44px' },
-    phone: { width: '44px', height: '44px' },
+    touch: { width: 'tap', height: 'tap' },
+    phone: { width: 'tap', height: 'tap' },
     '[data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': {
       position: 'absolute',
       insetInlineStart: '4px',
@@ -429,8 +429,8 @@ export const stackBanner = {
     width: '28px',
     color: 'fg-subtle',
     '& > span': { width: '14px', height: '14px' },
-    touch: { width: '44px' },
-    phone: { width: '44px' },
+    touch: { width: 'tap' },
+    phone: { width: 'tap' },
     // The rows' own inset is those columns in the Status box.
     '[data-part="thread-status"][data-open]:not(:has([data-dock-approval])) &': { display: 'none' },
   }),

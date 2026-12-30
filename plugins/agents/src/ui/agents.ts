@@ -956,7 +956,7 @@ const styles = {
     font: 'inherit',
     textAlign: 'left',
     cursor: 'pointer',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   rowHead: css.class({ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, fontSize: 'md' }),
   rowName: css.class({
@@ -998,8 +998,8 @@ const styles = {
     fontSize: 'md',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    phone: { width: '44px', height: '44px' },
-    touch: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
+    touch: { width: 'tap', height: 'tap' },
   }),
   detail: css.class({
     position: 'relative',
@@ -1100,7 +1100,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outline: '2px solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   floating: css.class({ margin: 0, padding: 0, border: 0, backgroundColor: 'transparent', overflow: 'visible' }),
   accountPopover: css.class({
@@ -1135,7 +1135,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outline: 'none', backgroundColor: 'bg-hover' },
     '&:disabled': { color: 'fg-muted', cursor: 'default', _hover: { backgroundColor: 'transparent' } },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   accountLine: css.class({ display: 'flex', alignItems: 'center', gap: 0.25, paddingRight: 0.5 }),
   accountName: css.class({ flex: '1', minWidth: 0 }),
@@ -1160,8 +1160,8 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     '&:disabled': { opacity: 0.5, cursor: 'default', _hover: { backgroundColor: 'transparent' } },
-    phone: { width: '44px', height: '44px' },
-    touch: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
+    touch: { width: 'tap', height: 'tap' },
   }),
   // An account's move buttons in the popover: larger than a header's icon buttons, because they stand side by side.
   routeButton: css.class({
@@ -1180,8 +1180,8 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     '&:disabled': { color: 'fg-subtle', cursor: 'default', _hover: { backgroundColor: 'transparent' } },
     '& > span': { width: '20px', height: '20px', phone: { width: '24px', height: '24px' }, touch: { width: '24px', height: '24px' } },
-    phone: { width: '44px', height: '44px' },
-    touch: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
+    touch: { width: 'tap', height: 'tap' },
   }),
   aside: css.class({ color: 'fg-muted', fontSize: 'xs', fontWeight: 'normal', fontVariantNumeric: 'tabular-nums' }),
   input: css.class({
@@ -1200,7 +1200,7 @@ const styles = {
     fontSize: 'sm',
     '&[readonly]': { backgroundColor: 'bg-muted', color: 'fg-muted', borderColor: 'border' },
     '&[aria-invalid="true"]': { borderColor: 'danger' },
-    phone: { minHeight: '44px', fontSize: 'base' },
+    phone: { minHeight: 'tap', fontSize: 'base' },
   }),
   mono: css.class({ fontFamily: 'mono' }),
   glyphRow: css.class({ display: 'flex', alignItems: 'center', gap: 0.25, flexWrap: 'wrap' }),
@@ -1220,7 +1220,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     '&[aria-checked="true"]': { backgroundColor: 'bg-active', borderColor: 'selected-edge' },
-    phone: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
   }),
   swatches: css.class({ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }),
   swatch: css.class({
@@ -1234,8 +1234,8 @@ const styles = {
     '&[aria-checked="true"]': { outlineWidth: '2px', outlineStyle: 'dashed', outlineColor: 'fg' },
     // A 44 px target around the same small dot: the transparent border is the touch area.
     phone: {
-      width: '44px',
-      height: '44px',
+      width: 'tap',
+      height: 'tap',
       borderWidth: '14px',
       borderStyle: 'solid',
       borderColor: 'transparent',
@@ -1310,7 +1310,7 @@ const styles = {
     textAlign: 'left',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   eventKind: css.class({ fontWeight: 'medium' }),
   /** One tool preset row: the whole left side opens it, Hide/Reset stay on the right (VS Code's extension list). */

@@ -333,7 +333,7 @@ const styles = {
     _hover: { textDecoration: 'underline' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
     '&[disabled]': { color: 'fg-subtle', cursor: 'not-allowed', textDecoration: 'none' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   // Sections the search found by their own words: one quiet row each, above the matched settings.
   hits: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5 }),
@@ -379,7 +379,7 @@ const styles = {
     font: 'inherit',
     fontSize: 'md',
     '&::placeholder': { color: 'fg-subtle' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   // DSH's Modified: a quiet button beside the search, on the search's own surface, pressed (the toggles' active fill, the
   // strong border, the text at full weight) while only changed settings are listed.
@@ -398,7 +398,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     '&[aria-pressed="true"]': { backgroundColor: 'bg-active', borderColor: 'border-strong', color: 'fg', fontWeight: 'semibold' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
 }
 

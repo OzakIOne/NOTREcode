@@ -439,7 +439,7 @@ const styles = {
     minWidth: '24px',
     minHeight: '24px',
     cursor: 'pointer',
-    phone: { minWidth: '44px', minHeight: '44px' },
+    phone: { minWidth: 'tap', minHeight: 'tap' },
   }),
 }
 

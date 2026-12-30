@@ -44,7 +44,7 @@ const chromeClasses = {
     borderRadius: 'sm',
     _hover: { color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { minHeight: '44px', display: 'flex', alignItems: 'center' },
+    phone: { minHeight: 'tap', display: 'flex', alignItems: 'center' },
   }),
   lines: css.class({ marginBlock: 0.5, marginInline: 0, paddingInlineStart: '16px', display: 'flex', flexDirection: 'column', gap: 0.25 }),
   code: css.class({
@@ -74,7 +74,7 @@ const chromeClasses = {
     fontSize: 'sm',
   }),
   // As tall as the actions row that takes its place, so the text under the card stays where it is.
-  buildingMore: css.class({ display: 'flex', alignItems: 'center', minHeight: '28px', fontSize: 'sm', phone: { minHeight: '44px' } }),
+  buildingMore: css.class({ display: 'flex', alignItems: 'center', minHeight: '28px', fontSize: 'sm', phone: { minHeight: 'tap' } }),
   // The expand dialog: the page's dialog frame at a card's reading width, a bottom sheet on a phone.
   layer: css.class({
     position: 'fixed',

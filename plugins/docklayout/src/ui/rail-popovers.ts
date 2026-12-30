@@ -38,8 +38,8 @@ const styles = {
     fontSize: 'sm',
     _placeholder: { color: 'fg-subtle' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    touch: { minHeight: '44px', fontSize: 'base' },
-    phone: { minHeight: '44px', fontSize: 'base' },
+    touch: { minHeight: 'tap', fontSize: 'base' },
+    phone: { minHeight: 'tap', fontSize: 'base' },
   }),
   // Seven 32 px rows, five and a half 44 px ones on touch: the rest scrolls inside, the actions and layouts stay put.
   // Short of room, the views give way first, down to three rows, so the group's actions and the layouts stay on screen; a list
@@ -131,7 +131,7 @@ const styles = {
     font: 'inherit',
     fontSize: 'sm',
     flex: 'none',
-    phone: { minHeight: '44px', fontSize: 'base' },
+    phone: { minHeight: 'tap', fontSize: 'base' },
   }),
   // The part between the field and the foot scrolls: a long list never pushes Organize rail out of the popover.
   grid: css.class({ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 0.5, flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }),
@@ -190,7 +190,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     '&[aria-pressed="true"]': { borderColor: 'border-strong', backgroundColor: 'bg-active', color: 'fg' },
-    phone: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
   }),
   foot: css.class({
     display: 'flex',
@@ -241,8 +241,8 @@ const styles = {
     touchAction: 'manipulation',
     _hover: { backgroundColor: 'bg-hover' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    touch: { minHeight: '72px', minWidth: '44px' },
-    phone: { minHeight: '72px', minWidth: '44px' },
+    touch: { minHeight: '72px', minWidth: 'tap' },
+    phone: { minHeight: '72px', minWidth: 'tap' },
   }),
   tileIcon: css.class({
     display: 'inline-flex',

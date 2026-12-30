@@ -240,7 +240,7 @@ const cardStyles = {
     textAlign: 'left',
     cursor: 'pointer',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   text: css.class({ display: 'flex', flex: '1 1 auto', flexDirection: 'column', gap: 0.5, minWidth: 0 }),
   name: css.class({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 'sm', fontWeight: 'medium' }),
@@ -331,7 +331,7 @@ const rowStyles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     '&[aria-selected="true"]': { backgroundColor: 'bg-active' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   star: css.class({ flex: 'none', width: '12px', color: 'fg-subtle', '&[data-favorite="true"]': { color: 'warning' } }),
   name: css.class({ flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 'medium' }),
@@ -379,7 +379,7 @@ const disclosure = css.class({
   fontSize: 'xs',
   cursor: 'pointer',
   _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-  phone: { minHeight: '44px' },
+  phone: { minHeight: 'tap' },
 })
 
 export class AccountParts {

@@ -12,7 +12,7 @@ const focusRing = {
   outlineOffset: '-2px',
 } as const
 
-const touch = { minWidth: '44px', minHeight: '44px' } as const
+const touch = { minWidth: 'tap', minHeight: 'tap' } as const
 
 const buttonReset = {
   boxSizing: 'border-box',
@@ -198,7 +198,7 @@ export const styles = {
     height: '24px',
     flex: 'none',
     color: 'fg-subtle',
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   topBar: css.class({
     display: 'flex',

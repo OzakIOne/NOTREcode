@@ -92,9 +92,9 @@ const styles = {
   line: css.class({ display: 'flex', alignItems: 'center', gap: 2 }),
   message: css.class({ minWidth: 0, overflowWrap: 'anywhere' }),
   /** Undo is what a toast is for: the accent's ink, so it reads before the message (toolbar council 2026-12-18). */
-  action: css.class({ flex: 'none', color: 'accent-ink', fontWeight: 'semibold', touch: { minWidth: '44px', minHeight: '44px' } }),
+  action: css.class({ flex: 'none', color: 'accent-ink', fontWeight: 'semibold', touch: { minWidth: 'tap', minHeight: 'tap' } }),
   /** Dismiss is a thumb's target too, on the phone the toast is made for. */
-  dismiss: css.class({ flex: 'none', touch: { minWidth: '44px', minHeight: '44px' } }),
+  dismiss: css.class({ flex: 'none', touch: { minWidth: 'tap', minHeight: 'tap' } }),
 }
 
 /** The page's toast, or nothing: an empty `#toast` box would still take a corner of the window. */

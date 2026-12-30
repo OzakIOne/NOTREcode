@@ -506,8 +506,8 @@ const styles = {
     // The `>` fold every folded row of the stack draws (owner 2026-12-19), turning down when open.
     '& > [data-part="chevron"]': { width: '14px', height: '14px', color: 'fg-subtle', transitionProperty: 'transform', transitionDuration: 'fast' },
     '&[aria-expanded="true"] > [data-part="chevron"]': { transform: 'rotate(90deg)' },
-    touch: { minHeight: '44px' },
-    phone: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
+    phone: { minHeight: 'tap' },
   }),
   total: css.class({ color: 'fg', fontWeight: 'medium', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }),
   counts: css.class({
@@ -624,7 +624,7 @@ const styles = {
     '&[aria-expanded="true"] > [data-part="chevron"]': { transform: 'rotate(180deg)' },
     // A subagent somewhere under it failed: its own glyph keeps its state, the way in says where to look.
     '& > [data-part="chevron"][data-tone="danger"]': { color: 'danger-ink' },
-    touch: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
     // A narrow list (a phone, a side panel) gives the name the first line, with how many subagents it started and the clock
     // at its right edge as in a wide one, and puts the model and the outcome on the second (dshfiles' narrow pane); the
     // chevron sits between both, level with the row's ↗.
@@ -719,7 +719,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    touch: { width: '44px' },
+    touch: { width: 'tap' },
   }),
   // The whole task, first in the opened row: the line above only had room for the name.
   task: css.class({
@@ -823,8 +823,8 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     _active: { backgroundColor: 'bg-active' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    touch: { minHeight: '44px' },
-    phone: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
+    phone: { minHeight: 'tap' },
   }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }),
   // The opened failed row's one primary verb (DESIGN: the inverse fill, not the accent).

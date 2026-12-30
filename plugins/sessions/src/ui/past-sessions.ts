@@ -190,7 +190,7 @@ const styles = {
     cursor: 'pointer',
     overflowWrap: 'anywhere',
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   source: css.class(pillBase, { backgroundColor: 'bg-muted', color: 'fg-muted' }),
   title: css.class({ fontSize: 'md', fontWeight: 'medium', overflowWrap: 'anywhere' }),

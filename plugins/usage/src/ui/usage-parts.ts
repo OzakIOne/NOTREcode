@@ -43,7 +43,7 @@ const partStyles = {
     cursor: 'pointer',
     _hover: { textDecoration: 'underline' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
 }
 
@@ -161,7 +161,7 @@ const segmentStyles = {
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
     '&[aria-pressed="true"]': { backgroundColor: 'bg-active', color: 'fg', fontWeight: 'medium' },
-    phone: { height: '44px', minWidth: '44px' },
+    phone: { height: 'tap', minWidth: 'tap' },
   }),
 }
 

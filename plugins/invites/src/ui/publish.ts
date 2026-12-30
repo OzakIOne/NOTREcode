@@ -448,7 +448,7 @@ const styles = {
     color: 'fg-muted',
     fontFamily: 'mono',
     fontSize: 'xs',
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   actions: css.class({
     display: 'flex',
@@ -459,7 +459,7 @@ const styles = {
   }),
   warning: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
   // A finger's target on a phone or a touch screen: the small buttons grow to 44 px there, as Share's own.
-  target: css.class({ phone: { minHeight: '44px', minWidth: '44px' }, touch: { minHeight: '44px', minWidth: '44px' } }),
+  target: css.class({ phone: { minHeight: 'tap', minWidth: 'tap' }, touch: { minHeight: 'tap', minWidth: 'tap' } }),
   pages: css.class({ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column' }),
   page: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '44px', paddingBlock: 0.25 }),
   pageFacts: css.class({ flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }),

@@ -182,7 +182,7 @@ const styles = {
     fontSize: 'md',
     _placeholder: { color: 'fg-subtle' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '0', borderColor: 'accent' },
-    phone: { height: '44px', fontSize: 'base' },
+    phone: { height: 'tap', fontSize: 'base' },
   }),
   sections: css.class({ display: 'flex', flexDirection: 'column', gap: 3 }),
   section: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),

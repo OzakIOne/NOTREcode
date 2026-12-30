@@ -46,8 +46,8 @@ const styles = {
   copy: css.class({
     display: 'inline-flex',
     flex: 'none',
-    phone: { '& button': { minWidth: '44px', minHeight: '44px' } },
-    touch: { '& button': { minWidth: '44px', minHeight: '44px' } },
+    phone: { '& button': { minWidth: 'tap', minHeight: 'tap' } },
+    touch: { '& button': { minWidth: 'tap', minHeight: 'tap' } },
   }),
 }
 

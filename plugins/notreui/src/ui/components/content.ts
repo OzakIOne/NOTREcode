@@ -45,7 +45,7 @@ const { isAction, isComponent, isRecord, list, number, text } = Coerce
 const focusRing = { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' } as const
 const hairlineAbove = { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' } as const
 const textBase = { margin: 0, minWidth: 0, overflowWrap: 'anywhere' } as const
-const touch44 = { minHeight: '44px' } as const
+const touch44 = { minHeight: 'tap' } as const
 const clampTwo = { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: '2', overflow: 'hidden' } as const
 
 const noticeBase = {
@@ -320,8 +320,8 @@ const styles = {
     _focusVisible: focusRing,
     '&[aria-current="true"]': { color: 'fg' },
     '&::before': { content: '""', width: '6px', height: '6px', borderRadius: 'full', backgroundColor: 'currentColor' },
-    phone: { width: '32px', height: '44px' },
-    touch: { width: '32px', height: '44px' },
+    phone: { width: '32px', height: 'tap' },
+    touch: { width: '32px', height: 'tap' },
   }),
   counter: css.class({ fontSize: 'xs', color: 'fg-muted', fontVariantNumeric: 'tabular-nums', textAlign: 'center' }),
   video: css.class({ display: 'block', width: '100%', maxHeight: '360px', borderRadius: 'md', backgroundColor: 'bg-muted' }),

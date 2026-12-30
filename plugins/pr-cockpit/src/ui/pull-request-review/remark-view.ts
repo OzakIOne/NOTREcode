@@ -72,7 +72,7 @@ const styles = {
       minWidth: '24px',
       height: '24px',
       minHeight: '24px',
-      phone: { width: '44px', minWidth: '44px', height: '44px', minHeight: '44px' },
+      phone: { width: 'tap', minWidth: 'tap', height: 'tap', minHeight: 'tap' },
     },
   }),
   content: css.class({

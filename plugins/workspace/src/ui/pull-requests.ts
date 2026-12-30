@@ -250,7 +250,7 @@ const styles = {
     color: 'fg',
     textDecoration: 'none',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   icon: css.class({
     display: 'inline-flex',

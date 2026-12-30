@@ -682,7 +682,7 @@ const styles = {
     _hover: { opacity: 0.75 },
     _disabled: { visibility: 'hidden' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
   }),
   jump: css.class({
     display: 'inline-flex',
@@ -702,7 +702,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { opacity: 0.75 },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   lead: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: 1 }),
   heading: css.class({ display: 'flex', flexDirection: 'column', minWidth: 0 }),

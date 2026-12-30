@@ -300,7 +300,7 @@ const chipBase = {
   cursor: 'pointer',
   _hover: { backgroundColor: 'bg-hover', color: 'fg' },
   _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-  phone: { height: '44px', maxWidth: '180px' },
+  phone: { height: 'tap', maxWidth: '180px' },
 } as const
 
 /** The New page's chooser on a phone: a bordered 44 px control, a raised surface and 13 px medium text. */
@@ -315,7 +315,7 @@ const newPageChipBase = {
   boxShadow: 'raised',
   color: 'fg',
   fontWeight: 'medium',
-  phone: { height: '44px', maxWidth: '180px' },
+  phone: { height: 'tap', maxWidth: '180px' },
 } as const
 
 const styles = {
@@ -396,7 +396,7 @@ const styles = {
     appearance: 'none',
     outline: 'none',
     _focusVisible: { borderColor: 'focus' },
-    phone: { height: '44px', fontSize: 'lg' },
+    phone: { height: 'tap', fontSize: 'lg' },
   }),
   list: css.class({ display: 'flex', flexDirection: 'column', gap: 'px', minHeight: 0, overflowY: 'auto' }),
   // Linear's and GitHub's two-way scope switch: one quiet segmented control beside the search.
@@ -451,7 +451,7 @@ const styles = {
     // Grey words, not a faded row: why a machine cannot be picked still has to read.
     '&[data-disabled]': { color: 'fg-subtle', cursor: 'not-allowed' },
     '&[data-disabled][data-highlighted]': { backgroundColor: 'transparent' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   label: css.class({ flex: 1, minWidth: 0 }),
   check: css.class({ flex: 'none', color: 'fg-muted' }),
@@ -499,7 +499,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
 }
 

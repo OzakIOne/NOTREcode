@@ -57,7 +57,7 @@ const styles = {
     fontSize: 'md',
     outline: 'none',
     _focusVisible: { borderColor: 'field-edge' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   list: css.class({ display: 'flex', flexDirection: 'column', gap: 'px', minHeight: 0, overflowY: 'auto' }),
   row: css.class({ justifyContent: 'flex-start', gap: 1 }),

@@ -239,7 +239,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     '&[aria-pressed="true"]': { backgroundColor: 'bg-active', borderColor: 'border-strong', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
   }),
   time: css.class({
     boxSizing: 'border-box',
@@ -255,7 +255,7 @@ const styles = {
     fontSize: 'sm',
     fontVariantNumeric: 'tabular-nums',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-1px' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   dash: css.class({ color: 'fg-muted', fontSize: 'sm' }),
   table: css.class({ width: '100%', borderCollapse: 'collapse', fontSize: 'sm' }),
@@ -301,7 +301,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   mono: css.class({ fontFamily: 'mono', fontSize: 'xs', overflowWrap: 'anywhere' }),
 }

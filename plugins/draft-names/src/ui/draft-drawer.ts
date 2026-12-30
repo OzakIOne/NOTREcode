@@ -53,7 +53,7 @@ const styles = {
     minHeight: '30px',
     paddingInline: 2,
     borderRadius: 'md',
-    phone: { minWidth: '44px', minHeight: '44px' },
+    phone: { minWidth: 'tap', minHeight: 'tap' },
     '&[data-draft-name="next"], &[data-draft-name="close"]': { paddingInlineEnd: 0, textAlign: 'right', fontSize: 'md' },
     '&[data-draft-name="close"]': { display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-start', paddingBlock: 0, $raw: { lineHeight: '20px' } },
     _hover: { backgroundColor: 'bg-hover' },

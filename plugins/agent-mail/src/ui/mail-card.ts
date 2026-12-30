@@ -174,7 +174,7 @@ const styles = {
     paddingBlock: 0.25,
     color: 'fg-muted',
     fontSize: 'sm',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   toggle: css.class({
     position: 'absolute',

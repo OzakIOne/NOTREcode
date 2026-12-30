@@ -37,7 +37,7 @@ export const ComposerTrayEvents = UiSchema.TaggedEnum({
   OpenedPending: { index: Schema.Number },
 })
 
-const tapArea = { content: '""', position: 'absolute', left: '50%', top: '50%', width: '44px', height: '44px', transform: 'translate(-50%, -50%)' } as const
+const tapArea = { content: '""', position: 'absolute', left: '50%', top: '50%', width: 'tap', height: 'tap', transform: 'translate(-50%, -50%)' } as const
 
 const styles = {
   // The rail takes the row's full width so it sits under the plugin chips that lead it (DSH's stack). DSH pulls the
@@ -197,8 +197,8 @@ const styles = {
     fontSize: 'base',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-muted', color: 'fg' },
-    touch: { width: '44px', height: '44px' },
-    phone: { width: '44px', height: '44px' },
+    touch: { width: 'tap', height: 'tap' },
+    phone: { width: 'tap', height: 'tap' },
   }),
 }
 

@@ -162,7 +162,7 @@ const styles = {
     fontWeight: 'medium',
   }),
   headIcon: css.class({ flex: 'none', width: '14px', height: '14px' }),
-  asker: css.class({ minWidth: 0, touch: { minHeight: '44px', alignItems: 'center' } }),
+  asker: css.class({ minWidth: 0, touch: { minHeight: 'tap', alignItems: 'center' } }),
   reason: css.class({ minWidth: 0, overflowWrap: 'anywhere' }),
   fold: css.class({
     alignSelf: 'flex-start',
@@ -178,8 +178,8 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { minHeight: '44px' },
-    touch: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
+    touch: { minHeight: 'tap' },
   }),
   text: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }),
 }

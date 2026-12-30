@@ -34,7 +34,7 @@ const styles = {
     minHeight: '32px',
     paddingInline: 1,
     fontSize: 'sm',
-    touch: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
     phone: {
       gridTemplateColumns: '14px auto auto minmax(0, 1fr) 44px',
       gridTemplateAreas: '"glyph heading heading heading go" ". model time time go"',
@@ -103,8 +103,8 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    touch: { width: '44px', minHeight: '44px' },
-    phone: { width: '44px', minHeight: '44px' },
+    touch: { width: 'tap', minHeight: 'tap' },
+    phone: { width: 'tap', minHeight: 'tap' },
   }),
   goIcon: css.class({ width: '12px', height: '12px' }),
   /**
@@ -125,7 +125,7 @@ const styles = {
     paddingInline: 1,
     paddingBlock: 0.5,
     fontSize: 'sm',
-    touch: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
     phone: { gridTemplateColumns: '12px minmax(0, 1fr) auto 44px' },
   }),
   stackedName: css.class({ gridArea: 'heading', minWidth: 0, color: 'fg', fontWeight: 'medium' }),

@@ -114,8 +114,8 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     // Indigo, as selection is elsewhere: grey is the pointer alone, so the agent's work has its clock and no fill.
     '&[aria-selected="true"]': { backgroundColor: 'accent-subtle' },
-    phone: { minHeight: '44px', alignContent: 'center' },
-    touch: { minHeight: '44px', alignContent: 'center' },
+    phone: { minHeight: 'tap', alignContent: 'center' },
+    touch: { minHeight: 'tap', alignContent: 'center' },
   }),
   time: css.class({ color: 'fg-muted', fontSize: 'xs', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', textAlign: 'end' }),
   title: css.class({
@@ -155,7 +155,7 @@ const styles = {
     _focusVisible: { outline: 'none' },
     // The browser's own cross stands next to the one that closes the list, and looks the same.
     '&::-webkit-search-cancel-button': { display: 'none' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   glass: css.class({ flex: 'none', color: 'fg-muted' }),
   adding: css.class({ flex: 'none', margin: 0, paddingInline: 2, paddingBlock: 1, color: 'fg-muted', fontSize: 'sm' }),

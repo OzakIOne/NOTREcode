@@ -247,7 +247,7 @@ const styles = {
     fontFamily: 'sans',
     textAlign: 'left',
     cursor: 'pointer',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** A folded thread is one line in a row sized for two: centred, not hung from the top. */
   fold: css.class({ justifyContent: 'center' }),

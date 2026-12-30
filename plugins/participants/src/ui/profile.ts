@@ -232,7 +232,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     '&[aria-checked="true"]': { borderColor: 'accent' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   picker: css.class({ position: 'relative', cursor: 'pointer', '&:focus-within': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' } }),
   fileInput: css.class({ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }),

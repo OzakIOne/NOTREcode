@@ -85,7 +85,7 @@ const styles = {
     color: 'fg',
     fontSize: 'sm',
   }),
-  rail: css.class({ position: 'relative', height: '28px', phone: { height: '44px' }, touch: { height: '44px' } }),
+  rail: css.class({ position: 'relative', height: '28px', phone: { height: 'tap' }, touch: { height: 'tap' } }),
   track: css.class({
     position: 'absolute',
     insetInline: 0,

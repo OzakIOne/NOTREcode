@@ -736,7 +736,7 @@ const field = {
   color: 'fg',
   font: 'inherit',
   fontSize: 'md',
-  phone: { minHeight: '44px', fontSize: 'base' },
+  phone: { minHeight: 'tap', fontSize: 'base' },
 } as const
 
 /** A property chip (Linear's card and row chips): 20 tall, a hairline, the glyph then a short word. */
@@ -777,7 +777,7 @@ const iconButton = {
   color: 'fg-subtle',
   cursor: 'pointer',
   _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-  phone: { width: '44px', height: '44px' },
+  phone: { width: 'tap', height: 'tap' },
 } as const
 
 /** The line an item's thread buttons share, wherever it stands. */
@@ -866,7 +866,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     '&[aria-expanded="true"]': { backgroundColor: 'bg-active' },
-    phone: { height: '44px', minWidth: '44px', justifyContent: 'center', paddingInline: 1 },
+    phone: { height: 'tap', minWidth: 'tap', justifyContent: 'center', paddingInline: 1 },
   }),
   kbd: css.class({
     display: 'inline-flex',
@@ -924,7 +924,7 @@ const styles = {
     minHeight: '28px',
     color: 'fg',
     cursor: 'pointer',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   sectionLabel: css.class({ margin: 0, color: 'fg-subtle', fontSize: 'xs', fontWeight: 'medium' }),
   propChips: css.class({ display: 'flex', flexWrap: 'wrap', gap: 0.5 }),
@@ -1028,7 +1028,7 @@ const styles = {
     font: 'inherit',
     cursor: 'pointer',
     _hover: { color: 'fg' },
-    touch: { minHeight: '44px', minWidth: '44px' },
+    touch: { minHeight: 'tap', minWidth: 'tap' },
   }),
   threadChip: css.class(chip, { color: 'inherit', backgroundColor: 'bg-raised' }),
   menuHead: css.class({ color: 'fg-subtle', fontSize: 'xs' }),
@@ -1098,7 +1098,7 @@ const styles = {
     borderBottomWidth: '1px',
     borderBottomStyle: 'solid',
     borderBottomColor: 'border',
-    phone: { paddingRight: 1, minHeight: '44px' },
+    phone: { paddingRight: 1, minHeight: 'tap' },
   }),
   rows: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none' }),
   row: css.class({
@@ -1135,7 +1135,7 @@ const styles = {
       phone: { gridTemplateColumns: '16px 16px minmax(0, 1fr) auto 84px' },
       paneCompact: { gridTemplateColumns: '16px 16px minmax(0, 1fr) auto 84px' },
     },
-    phone: { gridTemplateColumns: '16px 16px minmax(0, 1fr) auto', minHeight: '44px', paddingInline: 1, columnGap: 1 },
+    phone: { gridTemplateColumns: '16px 16px minmax(0, 1fr) auto', minHeight: 'tap', paddingInline: 1, columnGap: 1 },
     paneCompact: { gridTemplateColumns: '16px 16px minmax(0, 1fr) auto', paddingInline: 1 },
   }),
   rowId: css.class({
@@ -1370,7 +1370,7 @@ const styles = {
     color: 'fg-inverse',
     cursor: 'pointer',
     _disabled: { backgroundColor: 'bg-muted', color: 'fg-subtle', cursor: 'default' },
-    phone: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
   }),
   /** The picked items' bar, floating at the bottom centre like Linear's: what a property key would change. */
   bulk: css.class({
@@ -1578,7 +1578,7 @@ const styles = {
     alignItems: 'center',
     gap: 1,
     minHeight: '32px',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   propName: css.class({ color: 'fg-muted', fontSize: 'sm' }),
   propValue: css.class({
@@ -1599,7 +1599,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     '&[data-unset="true"]': { color: 'fg-subtle' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** The project picker as a property's value: its icon and its words start where the other rows' do. */
   propPicker: css.class({
@@ -1628,7 +1628,7 @@ const styles = {
     textAlign: 'left',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   picture: css.class({ maxWidth: '100%', maxHeight: '180px', objectFit: 'contain' }),
   comment: css.class({

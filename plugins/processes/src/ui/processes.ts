@@ -202,7 +202,7 @@ const styles = {
     color: 'fg',
     width: 'fit-content',
     minHeight: '28px',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   status: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.75, color: 'fg-muted', fontSize: 'sm', whiteSpace: 'nowrap' }),
   mark: css.class({ width: '8px', height: '8px', borderRadius: 'full', flexShrink: 0 }),

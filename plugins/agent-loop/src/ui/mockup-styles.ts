@@ -40,8 +40,8 @@ export const mockupStyles = {
     boxSizing: 'border-box',
     width: '100%',
     minHeight: '36px',
-    phone: { minHeight: '44px' },
-    touch: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
+    touch: { minHeight: 'tap' },
     paddingInline: 1.25,
     paddingBlock: 1,
     border: 'none',
@@ -79,7 +79,7 @@ export const mockupStyles = {
   /** A tool that is on is filled quietly; the accent is left to Choose and Send. */
   tool: css.class({ '&[aria-pressed="true"]': { backgroundColor: 'bg-active', color: 'fg' } }),
   /** Compare says its name where there is room; a phone has the icon. */
-  toolNamed: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.75, phone: { width: '44px', padding: 0, justifyContent: 'center' } }),
+  toolNamed: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.75, phone: { width: 'tap', padding: 0, justifyContent: 'center' } }),
   toolName: css.class({ phone: { display: 'none' } }),
   stage: css.class({
     position: 'relative',
@@ -236,7 +236,7 @@ export const mockupStyles = {
     color: 'fg',
     font: 'inherit',
     fontSize: 'sm',
-    phone: { fontSize: 'field', minHeight: '44px' },
+    phone: { fontSize: 'field', minHeight: 'tap' },
   }),
   tiles: css.class({
     flex: '1 1 0',
@@ -358,7 +358,7 @@ export const mockupStyles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: ring,
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   bottom: css.class({
     flex: 'none',
@@ -417,8 +417,8 @@ export const mockupStyles = {
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     '&[aria-checked="true"]': { backgroundColor: 'bg-active', color: 'fg', fontWeight: 'medium' },
     _focusVisible: ring,
-    phone: { minHeight: '44px' },
-    touch: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
+    touch: { minHeight: 'tap' },
   }),
   toolIcon: css.class({ flex: 'none', width: '16px', height: '16px' }),
   small: css.class({ flex: 'none', width: '14px', height: '14px' }),

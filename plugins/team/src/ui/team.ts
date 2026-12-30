@@ -407,7 +407,7 @@ const styles = {
     _hover: { color: 'fg' },
     '&[aria-pressed="true"]': { color: 'fg', borderBottomColor: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** A member's initial, Linear's square avatar without a picture to show. */
   avatar: css.class({
@@ -474,7 +474,7 @@ const styles = {
     fontFamily: 'mono',
     fontSize: 'sm',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '0', borderColor: 'accent' },
-    phone: { minHeight: '44px', fontSize: 'base' },
+    phone: { minHeight: 'tap', fontSize: 'base' },
   }),
   comments: css.class({
     display: 'flex',

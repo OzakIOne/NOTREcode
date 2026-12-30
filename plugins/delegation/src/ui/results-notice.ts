@@ -139,7 +139,7 @@ const bot = css.class({
 
 const styles = {
   notices: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, margin: 0, padding: 0, listStyle: 'none' }),
-  line: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '28px', color: 'fg-muted', fontSize: 'sm', phone: { minHeight: '44px' } }),
+  line: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '28px', color: 'fg-muted', fontSize: 'sm', phone: { minHeight: 'tap' } }),
   // A quiet text link, no box: the line reads as the notice it was, and a press jumps to the list.
   link: css.class({
     display: 'inline-flex',
@@ -159,8 +159,8 @@ const styles = {
     _active: { backgroundColor: 'bg-active' },
     // A finger's target on a phone or any touch screen: the whole line, 44 px tall, drawn as one (a quiet fill with no
     // hover to reveal it), so it reads as something to press and not as a caption.
-    touch: { minHeight: '44px', paddingInline: 1.5, backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px', width: '100%', paddingInline: 1.5, backgroundColor: 'bg-hover' },
+    touch: { minHeight: 'tap', paddingInline: 1.5, backgroundColor: 'bg-hover' },
+    phone: { minHeight: 'tap', width: '100%', paddingInline: 1.5, backgroundColor: 'bg-hover' },
   }),
   linkIcon: css.class({ width: '12px', height: '12px' }),
   time: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums' }),
@@ -187,8 +187,8 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
     _active: { backgroundColor: 'bg-active' },
-    touch: { minHeight: '44px' },
-    phone: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
+    phone: { minHeight: 'tap' },
   }),
   resultGlyph: css.class({ flex: 'none', width: '12px', height: '12px' }),
   resultDone: css.class({ color: 'fg-subtle' }),
@@ -214,7 +214,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { minHeight: '44px', minWidth: '44px', justifyContent: 'center' },
+    phone: { minHeight: 'tap', minWidth: 'tap', justifyContent: 'center' },
   }),
 }
 

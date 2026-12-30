@@ -32,7 +32,7 @@ const styles = {
     color: 'fg',
     font: 'inherit',
     fontSize: 'sm',
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   search: css.class({
     boxSizing: 'border-box',
@@ -49,7 +49,7 @@ const styles = {
     color: 'fg',
     font: 'inherit',
     fontSize: 'sm',
-    phone: { height: '44px', maxWidth: 'none', fontSize: 'base' },
+    phone: { height: 'tap', maxWidth: 'none', fontSize: 'base' },
   }),
   scroll: css.class({ overflowX: 'auto', minWidth: 0 }),
   table: css.class({ width: '100%', borderCollapse: 'collapse', fontSize: 'sm' }),
@@ -81,7 +81,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** The column the table is sorted by reads as the table's own ink, not as a quiet label. */
   sorted: css.class({ color: 'fg' }),

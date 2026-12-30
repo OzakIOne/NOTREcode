@@ -155,7 +155,7 @@ const styles = {
     cursor: 'pointer',
     boxSizing: 'content-box',
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   watching: css.class({ flex: 'none', width: '6px', height: '6px', borderRadius: 'round', backgroundColor: 'fg-subtle' }),
   running: css.class({ flex: 'none', width: '6px', height: '6px', borderRadius: 'round', backgroundColor: 'accent' }),
@@ -173,7 +173,7 @@ const styles = {
     fontSize: 'xs',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   // The name as a field, the row's own height and type, so nothing moves while it is renamed (Finder, Linear).
   renameField: css.class({
@@ -191,7 +191,7 @@ const styles = {
     color: 'fg',
     fontFamily: 'sans',
     fontWeight: 'medium',
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   hiddenText: css.class({ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)' }),
   renameError: css.class({ color: 'danger-ink', fontSize: 'xs' }),
@@ -210,7 +210,7 @@ const styles = {
     textAlign: 'start',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
 }
 

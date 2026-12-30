@@ -50,7 +50,7 @@ const styles = {
   body: css.class({ margin: 0, fontSize: 'base', color: 'fg' }),
   command: css.class({ fontFamily: 'mono', fontSize: 'sm', color: 'fg' }),
   /** 44px on a phone (PRINCIPLES.md): the one control on the page is pressed with a thumb. */
-  reload: css.class({ phone: { minHeight: '44px', minWidth: '44px' }, touch: { minHeight: '44px' } }),
+  reload: css.class({ phone: { minHeight: 'tap', minWidth: 'tap' }, touch: { minHeight: 'tap' } }),
 }
 
 export const AccessEndedMessage = UiSchema.TaggedEnum({

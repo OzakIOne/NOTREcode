@@ -141,7 +141,7 @@ const styles = {
     font: 'inherit',
     fontSize: 'md',
     _focusVisible: { borderColor: 'accent' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** One row of layer choices; a phone scrolls it sideways rather than wrapping a lone chip onto a second line. */
   choices: css.class({ display: 'flex', flexWrap: 'nowrap', gap: 0.5, overflowX: 'auto', maxWidth: '100%' }),

@@ -127,8 +127,8 @@ const styles = {
     textAlign: 'left',
     cursor: 'pointer',
     _hover: { color: 'fg' },
-    phone: { minHeight: '44px' },
-    touch: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
+    touch: { minHeight: 'tap' },
   }),
   revisions: css.class({
     display: 'flex',

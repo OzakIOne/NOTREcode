@@ -63,7 +63,7 @@ const styles = {
     font: 'inherit',
     fontSize: 'sm',
     cursor: 'pointer',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   search: css.class({
     boxSizing: 'border-box',
@@ -88,7 +88,7 @@ const styles = {
     cursor: 'pointer',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
     '&[aria-selected="true"]': { fontWeight: 'medium' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   link: css.class({ color: 'accent-ink', textDecoration: 'underline', cursor: 'pointer' }),
   grow: css.class({ flex: 1, minWidth: 0, textAlign: 'start' }),

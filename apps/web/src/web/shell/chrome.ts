@@ -373,7 +373,7 @@ export const shellStyles = {
     // neighbours keep theirs; 40 px keep its "+N" whole.
     '& > [data-ui-region] > [data-ui-item]:has([data-gives-way])': { flexShrink: 1000, minWidth: '40px' },
     // A plugin's status control is a target like the shell's own: 44 px wherever the pointer is a finger.
-    touch: { '& :is(button, a, [role="button"])': { minWidth: '44px', minHeight: '44px' } },
+    touch: { '& :is(button, a, [role="button"])': { minWidth: 'tap', minHeight: 'tap' } },
     // A phone drops whole items instead of cutting words ("Keeping awak"): the plugins' items wrap inside one 44 px line
     // whose overflow is hidden, so the last in the person's order (the lowest priority) goes first, and the menu at the
     // bar's end still lists it. VS Code's and Android's status bars hide the items that do not fit, never half of one.
@@ -381,10 +381,10 @@ export const shellStyles = {
     phone: {
       flexWrap: 'wrap',
       borderTopWidth: '1px',
-      '& :is(button, a, [role="button"])': { minWidth: '44px', minHeight: '44px' },
+      '& :is(button, a, [role="button"])': { minWidth: 'tap', minHeight: 'tap' },
       '& > [data-ui-region]': { display: 'flex', flexWrap: 'wrap', flex: '1 1 100%', minWidth: 0 },
       // An item wider than the sheet wraps its own content instead of being cut at the edge (the AI accounts' chips).
-      '& > [data-ui-region] > [data-ui-item]': { flexShrink: 0, maxWidth: '100%', minHeight: '44px' },
+      '& > [data-ui-region] > [data-ui-item]': { flexShrink: 0, maxWidth: '100%', minHeight: 'tap' },
       // The phone keeps every item as it is, the one that folds its own content included: the sheet wraps instead.
       '& > [data-ui-region] > [data-ui-item]:has([data-gives-way])': { flexShrink: 0, minWidth: 0 },
     },

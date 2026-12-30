@@ -18,7 +18,7 @@ const fieldBase = {
   _placeholder: { color: 'fg-subtle' },
   _focusVisible: { borderColor: 'accent' },
   '&[aria-invalid="true"]': { borderColor: 'danger' },
-  phone: { minHeight: '44px', fontSize: 'base' },
+  phone: { minHeight: 'tap', fontSize: 'base' },
 } as const
 
 export const styles = {
@@ -43,7 +43,7 @@ export const styles = {
     '[open] > &': { '&::before': { transform: 'rotate(90deg)' } },
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   jsonState: css.class({ color: 'fg-subtle', fontSize: 'xs' }),
   // An object's overrides, folded to `1 of 3 kinds overridden` until opened (VS Code's settings editor groups).
@@ -104,7 +104,7 @@ export const styles = {
     '&::-webkit-details-marker': { display: 'none' },
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   overrideChevron: css.class({
     flex: 'none',
@@ -216,7 +216,7 @@ export const styles = {
     fontSize: 'sm',
     cursor: 'pointer',
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
-    phone: { minWidth: '44px', minHeight: '44px' },
+    phone: { minWidth: 'tap', minHeight: 'tap' },
   }),
   addButton: css.class({ alignSelf: 'flex-start' }),
   empty: css.class({ margin: 0, color: 'fg-subtle', fontSize: 'sm' }),
@@ -256,7 +256,7 @@ export const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    phone: { minWidth: '44px', minHeight: '44px' },
+    phone: { minWidth: 'tap', minHeight: 'tap' },
   }),
   tokenEntry: css.class({
     flex: '1 1 96px',
@@ -321,7 +321,7 @@ export const styles = {
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
     '&[aria-pressed="true"]': { borderColor: 'fg', color: 'fg', backgroundColor: 'bg-muted' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   pickMove: css.class({
     display: 'inline-flex',
@@ -340,7 +340,7 @@ export const styles = {
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     _disabled: { opacity: 0.35, cursor: 'default' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
   }),
   pickAdd: css.class({ display: 'flex', minWidth: 0, maxWidth: '320px' }),
   // A record or a list of objects (VS Code's object-setting table): one quiet box, a hairline between rows, the key as code
@@ -390,7 +390,7 @@ export const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    phone: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
   }),
   objectItem: css.class({ display: 'flex', flexDirection: 'column', minWidth: 0 }),
   // A nested group (a token's participant): its fields under its name, set in by a hairline, never a box in a box.

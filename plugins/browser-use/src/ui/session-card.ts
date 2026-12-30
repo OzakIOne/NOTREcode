@@ -117,8 +117,8 @@ const styles = {
     gap: 1,
     // Under the words, past the mark.
     paddingInlineStart: '15px',
-    phone: { '& button': { minHeight: '44px' } },
-    touch: { '& button': { minHeight: '44px' } },
+    phone: { '& button': { minHeight: 'tap' } },
+    touch: { '& button': { minHeight: 'tap' } },
   }),
   /** On a phone the answers share one row evenly, and what does more than answer stands under a line. */
   answer: css.class({ phone: { flex: '1 1 0' } }),

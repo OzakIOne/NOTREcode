@@ -39,7 +39,7 @@ export const styles = {
     paddingInline: 0.5,
     borderRadius: 'sm',
     fontVariantNumeric: 'tabular-nums',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   icon: css.class({ display: 'inline-flex', width: '16px', height: '16px', color: 'fg-muted' }),
   name: css.class({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 'sm' }),
@@ -53,7 +53,7 @@ export const styles = {
     padding: 0,
     backgroundColor: 'transparent',
     fontSize: 'sm',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   action: css.class({
     border: 0,
@@ -67,7 +67,7 @@ export const styles = {
     fontSize: 'sm',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px', paddingInline: 1 },
+    phone: { minHeight: 'tap', paddingInline: 1 },
   }),
   missing: css.class({ color: 'fg-subtle', fontSize: 'xs' }),
 }

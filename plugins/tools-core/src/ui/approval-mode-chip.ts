@@ -82,8 +82,8 @@ const styles = {
     '&[aria-expanded="true"]': { backgroundColor: 'bg-active', color: 'fg' },
     // Nothing asks any more: the one mode that says so at a glance.
     '&[data-full-access]': { color: 'warning-ink' },
-    touch: { height: '44px', composerTight: { minWidth: '44px', justifyContent: 'center', paddingInline: 0 } },
-    composerTouchFull: { minWidth: '44px', justifyContent: 'center', paddingInline: 0 },
+    touch: { height: 'tap', composerTight: { minWidth: 'tap', justifyContent: 'center', paddingInline: 0 } },
+    composerTouchFull: { minWidth: 'tap', justifyContent: 'center', paddingInline: 0 },
   }),
   /** Existing threads only: a new thread's chip is the only way to pick its first message's mode. */
   folded: css.class({
@@ -93,7 +93,7 @@ const styles = {
     touch: { composerMark: { display: 'none' } },
   }),
   /** On a phone a new thread's chip is its mark alone, a 44 px target. */
-  phoneMark: css.class({ phoneLayout: { justifyContent: 'center', minWidth: '44px', paddingInline: 0 } }),
+  phoneMark: css.class({ phoneLayout: { justifyContent: 'center', minWidth: 'tap', paddingInline: 0 } }),
   /** The mode's name: drawn wherever the row has room for it, and never in a pane that folds it into the mark alone. */
   words: css.class({
     display: 'inline-flex',

@@ -206,7 +206,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     boxSizing: 'border-box',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
     '&[aria-selected="true"]': { backgroundColor: 'bg-active' },
     '&[data-highlighted]': { outlineWidth: '1px', outlineStyle: 'solid', outlineColor: 'border' },
   }),

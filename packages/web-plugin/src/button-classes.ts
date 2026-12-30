@@ -9,7 +9,7 @@ import { css } from '@notrecode/design/css'
  * target: a finger presses a tablet or a touch laptop as it presses a phone. The press itself is the preset's fill shift on
  * every button (DESIGN.md, "Motion"), so the classes pull no framework into a component's chunk.
  */
-const touchTarget = { minHeight: '44px', minWidth: '44px' } as const
+const touchTarget = { minHeight: 'tap', minWidth: 'tap' } as const
 
 const press = {
   transitionProperty: 'background-color, color, border-color, opacity',
@@ -60,7 +60,7 @@ const squareHeader = {
   padding: 0,
   gap: 0,
   $raw: { fontSize: '0' },
-  touch: { minWidth: '44px', minHeight: '44px' },
+  touch: { minWidth: 'tap', minHeight: 'tap' },
 } as const
 
 /**
@@ -109,8 +109,8 @@ export const buttonClasses = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-active' },
     '&[data-popup-open]': { backgroundColor: 'bg-active' },
-    phone: { width: '44px', height: '44px' },
-    touch: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
+    touch: { width: 'tap', height: 'tap' },
     // Under either phone setting the plus is bare: no fill, no border, a 20 px glyph in its 44 px target.
     ':is([data-phone-header="project"], [data-new-page-choosers]) &': {
       backgroundColor: 'transparent',

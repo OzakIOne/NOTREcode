@@ -81,6 +81,7 @@ describe('web styles', () => {
             '--notre-space-2',
             '--notre-space-neg-1',
             '--notre-radius-md',
+            '--notre-size-tap',
             '--notre-font-sans',
             '--notre-text-base',
             '--notre-weight-semibold',

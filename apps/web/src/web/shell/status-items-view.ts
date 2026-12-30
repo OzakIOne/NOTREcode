@@ -102,8 +102,8 @@ const styles = {
     paddingInline: 0.5,
     borderRadius: 'sm',
     color: 'fg',
-    phone: { minHeight: '44px' },
-    touch: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
+    touch: { minHeight: 'tap' },
   }),
   // One view's glyph on its plugin's subtle identity tone (the rail popover's 24 px tile).
   toneIcon: css.class({
@@ -132,8 +132,8 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    phone: { width: '44px', height: '44px' },
-    touch: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
+    touch: { width: 'tap', height: 'tap' },
   }),
   foot: css.class({
     display: 'flex',

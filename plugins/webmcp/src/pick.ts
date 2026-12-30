@@ -215,7 +215,7 @@ const drawOverlay = (document: Document, onCancel: () => void) => {
   cancel.type = 'button'
   cancel.textContent = 'Cancel'
   cancel.style.cssText =
-    'flex:none;min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--notre-color-border-strong, #ccc);border-radius:var(--notre-radius-sm, 3px);background:transparent;color:inherit;font:inherit;cursor:pointer'
+    'flex:none;min-height:var(--notre-size-tap, 44px);min-width:var(--notre-size-tap, 44px);padding:0 12px;border:1px solid var(--notre-color-border-strong, #ccc);border-radius:var(--notre-radius-sm, 3px);background:transparent;color:inherit;font:inherit;cursor:pointer'
   cancel.addEventListener('click', event => {
     event.stopPropagation()
     onCancel()

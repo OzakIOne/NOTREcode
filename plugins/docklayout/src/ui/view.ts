@@ -194,13 +194,13 @@ const styles = {
     '&[data-focused="true"]::before': { content: '""', position: 'absolute', insetInline: 0, top: 0, height: '2px', backgroundColor: 'accent' },
     '&[data-insert="before"]::after': { content: '""', position: 'absolute', left: '-1px', top: 0, bottom: 0, width: '2px', backgroundColor: 'accent' },
     '&[data-insert="after"]::after': { content: '""', position: 'absolute', right: '-1px', top: 0, bottom: 0, width: '2px', backgroundColor: 'accent' },
-    touch: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
   }),
   tabTitle: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   // A restored tab whose kind this device never saw, while the plugins' UI registers: a still bar where its name goes.
   titlePending: css.class({ display: 'inline-block', width: '32px', maxWidth: '100%', height: '8px', borderRadius: 'xs', backgroundColor: 'bg-muted' }),
   // The `+` after a strip's last tab (DSH's New tab): a 28 px square on the tabs' own centre line, or centred under a rail.
-  newTab: css.class(iconButtonBase, { width: '28px', height: '28px', alignSelf: 'center', marginInline: 0.5, touch: { width: '44px', height: '44px' } }),
+  newTab: css.class(iconButtonBase, { width: '28px', height: '28px', alignSelf: 'center', marginInline: 0.5, touch: { width: 'tap', height: 'tap' } }),
   icon: css.class({ display: 'inline-flex', flex: '0 0 auto', color: 'fg-subtle', fontSize: 'xs' }),
   // A tab's glyph in its view's plugin ink (`view-tint.ts`): the colour its rail tile, palette row and card wear.
   iconToned: css.class({ display: 'inline-flex', flex: '0 0 auto', fontSize: 'xs' }),
@@ -236,8 +236,8 @@ const styles = {
   iconButton: css.class(iconButtonBase, {
     minWidth: '24px',
     minHeight: '24px',
-    touch: { minWidth: '44px', minHeight: '44px' },
-    phone: { minWidth: '44px', minHeight: '44px' },
+    touch: { minWidth: 'tap', minHeight: 'tap' },
+    phone: { minWidth: 'tap', minHeight: 'tap' },
   }),
   actions: css.class({ position: 'relative', display: 'flex', alignItems: 'center', gap: 0.25, paddingInline: 0.5, flex: '0 0 auto' }),
   // A panel action that cannot run now: dimmed in its place, its tip says why.
@@ -260,8 +260,8 @@ const styles = {
     '& > button': {
       minWidth: '28px',
       minHeight: '28px',
-      touch: { minWidth: '44px', minHeight: '44px' },
-      phone: { minWidth: '44px', minHeight: '44px' },
+      touch: { minWidth: 'tap', minHeight: 'tap' },
+      phone: { minWidth: 'tap', minHeight: 'tap' },
     },
   }),
   // A group's and the layout chip's menu inside its kit popover: the rows scroll when the window is short.
@@ -288,9 +288,9 @@ const styles = {
     '&[data-wb-danger]': { color: 'danger-ink' },
     // The key an entry's action runs (`KeyHints.labelMenu`), right-aligned and quiet as in Linear's menus.
     '&[data-wb-keys]::after': { content: 'attr(data-wb-keys)', marginLeft: 'auto', paddingLeft: 2, color: 'fg-subtle', fontSize: 'xs' },
-    touch: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
     // A phone has no Ctrl+Alt to press: its menus leave the key hints out.
-    phone: { minHeight: '44px', '&[data-wb-keys]::after': { display: 'none' } },
+    phone: { minHeight: 'tap', '&[data-wb-keys]::after': { display: 'none' } },
   }),
   contents: css.class({ display: 'contents' }),
   grow: css.class({ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
@@ -314,7 +314,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     '&[type="submit"]': { backgroundColor: 'accent', borderColor: 'accent', color: 'bg' },
     '&:disabled': { opacity: 0.5, cursor: 'default' },
-    touch: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
   }),
   /** The menu's check column: the shown layout's check, an empty place for the others, so the names line up (macOS). */
   presetCheck: css.class({ width: '14px', flex: 'none', color: 'accent-ink', fontSize: 'xs', textAlign: 'center' }),
@@ -389,7 +389,7 @@ const styles = {
     fontSize: 'sm',
     _placeholder: { color: 'fg-subtle' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    touch: { minHeight: '44px', fontSize: 'base' },
+    touch: { minHeight: 'tap', fontSize: 'base' },
   }),
   menuSeparated: css.class({ marginTop: 0.5, borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border', borderRadius: 0, paddingTop: 0.5 }),
   // The pane is the box its view measures (DESIGN.md, "A pane, not the viewport"): `paneNarrow` / `paneCompact` in a

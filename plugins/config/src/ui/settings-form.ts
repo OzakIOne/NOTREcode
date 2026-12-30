@@ -713,7 +713,7 @@ const styles = {
     borderRadius: 'sm',
     backgroundColor: 'bg-raised',
     minHeight: '32px',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   themeSearchIcon: css.class({ flex: 'none', width: '14px', height: '14px', color: 'fg-muted' }),
   themeSearchInput: css.class({
@@ -786,7 +786,7 @@ const styles = {
     fontSize: 'sm',
     color: 'accent',
     _hover: { textDecoration: 'underline' },
-    phone: { display: 'inline-flex', alignItems: 'center', minHeight: '44px' },
+    phone: { display: 'inline-flex', alignItems: 'center', minHeight: 'tap' },
   }),
   // A view a state names, pressable in the sentence itself, so the words that name the next step are the step.
   // Underlined at rest, because a word inside a sentence is not a link otherwise; a phone's 44 px press area reaches over

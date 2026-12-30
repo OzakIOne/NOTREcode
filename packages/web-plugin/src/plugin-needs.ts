@@ -22,7 +22,7 @@ const enable = (client: Client, plugin: string): Effect.Effect<void, unknown> =>
 const setUp = (setting: string) => IslandEvents.RunCommand({ command: 'settings.section', input: { section: 'general', query: setting } })
 
 const styles = {
-  row: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', phone: { '& button': { minHeight: '44px' } } }),
+  row: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', phone: { '& button': { minHeight: 'tap' } } }),
 }
 
 /**

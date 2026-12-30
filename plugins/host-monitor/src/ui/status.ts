@@ -139,8 +139,8 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { height: 'auto', minHeight: '44px' },
-    touch: { height: 'auto', minHeight: '44px' },
+    phone: { height: 'auto', minHeight: 'tap' },
+    touch: { height: 'auto', minHeight: 'tap' },
   }),
   label: css.class({ color: 'fg-subtle', fontWeight: 'medium' }),
   meter: css.class({

@@ -110,7 +110,7 @@ const styles = {
     cursor: 'pointer',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px', borderRadius: 'sm' },
     '& > span:last-child': { minWidth: 0 },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   nameLine: css.class({ display: 'flex', flexDirection: 'column', minWidth: 0 }),
   name: css.class({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 'sm', fontWeight: 'medium' }),
@@ -179,8 +179,8 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-active', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { width: '44px', height: '44px' },
-    touch: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
+    touch: { width: 'tap', height: 'tap' },
   }),
 }
 

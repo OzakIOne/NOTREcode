@@ -1,7 +1,7 @@
 import { css } from '@notrecode/design/css'
 import { type KitEntry, kitLayout } from './kit.ts'
 
-const line = css.class({ display: 'inline-flex', alignItems: 'center', gap: 1, fontSize: 'sm', cursor: 'pointer', phone: { minHeight: '44px' } })
+const line = css.class({ display: 'inline-flex', alignItems: 'center', gap: 1, fontSize: 'sm', cursor: 'pointer', phone: { minHeight: 'tap' } })
 
 export const checkboxKit: KitEntry = {
   id: 'checkbox',

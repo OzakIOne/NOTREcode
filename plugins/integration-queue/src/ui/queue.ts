@@ -291,7 +291,7 @@ const styles = {
     fontWeight: 'medium',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
     '&::before': { content: '"▸ "' },
     '&[aria-expanded="true"]::before': { content: '"▾ "' },
   }),

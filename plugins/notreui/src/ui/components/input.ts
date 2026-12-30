@@ -23,7 +23,7 @@ const { formatNumber, isAction, isBinding, isList, list, number, text, truthy, u
 
 // ---------------------------------------------------------------- styles
 
-const touch = { minHeight: '44px' } as const
+const touch = { minHeight: 'tap' } as const
 
 const styles = {
   column: css.class({ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }),
@@ -100,8 +100,8 @@ const styles = {
     cursor: 'pointer',
     _disabled: { opacity: 0.5, cursor: 'not-allowed' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
-    phone: { minHeight: '44px', minWidth: '44px' },
-    touch: { minHeight: '44px', minWidth: '44px' },
+    phone: { minHeight: 'tap', minWidth: 'tap' },
+    touch: { minHeight: 'tap', minWidth: 'tap' },
   }),
   stepper: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.5 }),
   stepperValue: css.class({ minWidth: '28px', textAlign: 'center', fontVariantNumeric: 'tabular-nums', fontWeight: 'medium', color: 'fg' }),

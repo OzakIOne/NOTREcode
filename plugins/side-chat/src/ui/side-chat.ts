@@ -206,7 +206,7 @@ const styles = {
   composer: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
   input: css.class({ width: '100%', boxSizing: 'border-box', resize: 'none', fontFamily: 'inherit', fontSize: 'sm', padding: 1.25, borderRadius: 'md' }),
   actions: css.class({ display: 'flex', gap: 1, justifyContent: 'flex-end' }),
-  touch: css.class({ phone: { minHeight: '44px', minWidth: '44px' } }),
+  touch: css.class({ phone: { minHeight: 'tap', minWidth: 'tap' } }),
   // Desktop keeps the thread beside the dock; only the sheet needs a way back to it.
   sheetClose: css.class({ display: 'none', phone: { display: 'flex' } }),
 }

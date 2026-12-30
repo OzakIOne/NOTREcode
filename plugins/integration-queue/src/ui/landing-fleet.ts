@@ -160,8 +160,8 @@ const styles = {
   refresh: css.class({
     flex: 'none',
     marginInlineStart: '2px',
-    phone: { minHeight: '44px', minWidth: '44px' },
-    touch: { minHeight: '44px', minWidth: '44px' },
+    phone: { minHeight: 'tap', minWidth: 'tap' },
+    touch: { minHeight: 'tap', minWidth: 'tap' },
     paneNarrow: { minHeight: '44px', minWidth: '44px', paddingInline: 0 },
   }),
   refreshFull: css.class({ paneNarrow: { display: 'none' } }),
@@ -184,8 +184,8 @@ const styles = {
     '& + &': { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' },
     '&[data-fleet-open]': { backgroundColor: 'bg-muted' },
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
-    touch: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
+    touch: { minHeight: 'tap' },
   }),
   body: css.class({
     display: 'flex',
@@ -303,8 +303,8 @@ const styles = {
     whiteSpace: 'nowrap',
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-1px' },
-    phone: { minHeight: '28px', minWidth: '44px' },
-    touch: { minHeight: '28px', minWidth: '44px' },
+    phone: { minHeight: '28px', minWidth: 'tap' },
+    touch: { minHeight: '28px', minWidth: 'tap' },
   }),
   checkWrap: css.class({
     boxSizing: 'border-box',
@@ -500,8 +500,8 @@ const styles = {
    * (WCAG 2.5.8 asks 24, the owner's phone rule 44), without growing the pointer's dense row.
    */
   actionTap: css.class({
-    phone: { minHeight: '44px', minWidth: '44px' },
-    touch: { minHeight: '44px', minWidth: '44px' },
+    phone: { minHeight: 'tap', minWidth: 'tap' },
+    touch: { minHeight: 'tap', minWidth: 'tap' },
   }),
   /** Why this refusal no longer needs attention, in the words `landing.queue` answered (`replaced by 3099`, `on main`). */
   attention: css.class({ flex: 'none', color: 'fg-muted', fontSize: 'xs', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
@@ -530,7 +530,7 @@ const styles = {
   stoppedTitle: css.class({ minWidth: 0, overflowWrap: 'anywhere' }),
   stoppedNote: css.class({ margin: 0, paddingInlineStart: '24px', fontSize: 'xs', color: 'fg-muted', paneNarrow: { paddingInlineStart: 0 } }),
   reasonForm: css.class({ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, paddingInlineStart: '24px', paneNarrow: { paddingInlineStart: 0 } }),
-  reasonInput: css.class({ flex: '1 1 auto', phone: { minHeight: '44px' }, touch: { minHeight: '44px' } }),
+  reasonInput: css.class({ flex: '1 1 auto', phone: { minHeight: 'tap' }, touch: { minHeight: 'tap' } }),
   historyText: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   setup: css.class({ display: 'flex', flexDirection: 'column', gap: 1.5, maxWidth: '560px', minWidth: 0 }),
   setupActions: css.class({ display: 'flex', alignItems: 'center', gap: 1 }),
@@ -557,8 +557,8 @@ const styles = {
     flex: 'none',
     minHeight: '28px',
     minWidth: '28px',
-    phone: { minHeight: '44px', minWidth: '44px' },
-    touch: { minHeight: '44px', minWidth: '44px' },
+    phone: { minHeight: 'tap', minWidth: 'tap' },
+    touch: { minHeight: 'tap', minWidth: 'tap' },
   }),
 }
 

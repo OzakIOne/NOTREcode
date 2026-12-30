@@ -17,5 +17,5 @@ export const searchField = css.class({
   font: 'inherit',
   fontSize: 'md',
   _focusVisible: { borderColor: 'accent' },
-  phone: { minHeight: '44px' },
+  phone: { minHeight: 'tap' },
 })

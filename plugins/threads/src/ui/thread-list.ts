@@ -2598,7 +2598,7 @@ const selectBase = {
   cursor: 'pointer',
   // Keyboard focus stays visible on the row's one Tab stop (owner 2026-12-16): a 2 px ring inside the row.
   _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-  phone: { minHeight: '44px' },
+  phone: { minHeight: 'tap' },
 } as const
 
 /** The open row's wash puts `fg-subtle` under 4.5:1 (4.21 light, 4.22 dark): its quiet text steps up to `fg-muted`. */
@@ -2811,7 +2811,7 @@ const styles = {
     _placeholder: { color: 'fg-subtle' },
     _focus: { borderColor: 'accent', backgroundColor: 'bg-raised' },
     '&::-webkit-search-cancel-button': { appearance: 'none' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   empty: css.class({ marginBlock: 1, marginInline: 1.25, color: 'fg-subtle', fontSize: 'sm' }),
   groups: css.class({ display: 'flex', flexDirection: 'column', gap: 'px', margin: 0, padding: 0, listStyle: 'none' }),
@@ -2837,7 +2837,7 @@ const styles = {
       cursor: 'pointer',
       // A phone's section heads are muted labels no larger than the rows, under the list's 18 px title (toolbar council
       // round 6, 2026-12-18; the settings nav's headings follow the same rule).
-      phone: { minHeight: '44px', fontSize: 'sm', fontWeight: 'semibold' },
+      phone: { minHeight: 'tap', fontSize: 'sm', fontWeight: 'semibold' },
     }),
   ),
   groupLabel: css.class({ flex: 1, minWidth: 0 }),
@@ -3029,7 +3029,7 @@ const styles = {
     wide: { _groupHover: { visibility: 'hidden' }, _groupFocusWithin: { visibility: 'hidden' } },
     // A finger's row keeps its tools in the flow, after the trail: nothing to make room for.
     touch: { minWidth: 0 },
-    phone: { height: '44px', minWidth: 0 },
+    phone: { height: 'tap', minWidth: 0 },
   }),
   rowTools: css.class({
     position: 'absolute',
@@ -3058,7 +3058,7 @@ const styles = {
       _focusWithin: {
         position: 'static',
         width: 'auto',
-        height: '44px',
+        height: 'tap',
         overflow: 'visible',
         opacity: 1,
         '& > :not([data-row-actions]), & > [data-row-actions] > span': { visibility: 'visible' },
@@ -3085,7 +3085,7 @@ const styles = {
     fontVariantNumeric: 'tabular-nums',
     cursor: 'pointer',
     _hover: { color: 'fg' },
-    phone: { height: '44px', minWidth: '44px', justifyContent: 'center' },
+    phone: { height: 'tap', minWidth: 'tap', justifyContent: 'center' },
   }),
   /** The maker's logo keeps its column whether or not the row has a model, so the ages line up. */
   /** At least one logo wide, and as wide as a route's two logos (provider, maker) so the second never covers the age. */
@@ -3160,7 +3160,7 @@ const styles = {
     gap: 1,
     minWidth: 0,
     minHeight: '32px',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
     // Let only visible badges take a flex gap. Each island keeps its host even when its badge is hidden.
     '& > [data-slot-item]': { display: 'contents' },
   }),
@@ -3243,7 +3243,7 @@ const styles = {
     paddingInline: 1,
     color: 'fg-muted',
     fontSize: 'sm',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   childFailedWords: css.class({ flex: 1, minWidth: 0 }),
   // A group the sections do not hold (orphaned subagents, empty drafts): its title, its count and Archive all.
@@ -3396,10 +3396,10 @@ const styles = {
     '&[aria-expanded="true"]': { backgroundColor: 'bg-hover' },
     '&[aria-pressed="true"]': { backgroundColor: 'accent-subtle', borderColor: 'accent', color: 'accent-ink' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   /** An icon-only head button (Display, Select threads): square, its name in the tip and for a screen reader. */
-  headIcon: css.class({ justifyContent: 'center', width: '28px', paddingInline: 0, flex: 'none', phone: { width: '44px' } }),
+  headIcon: css.class({ justifyContent: 'center', width: '28px', paddingInline: 0, flex: 'none', phone: { width: 'tap' } }),
   /** A switch that only matters with the one above it on (Only running under Expand subagents). */
   menuIndent: css.class({ paddingInlineStart: '26px' }),
   filtersPopup: css.class({
@@ -3451,10 +3451,10 @@ const styles = {
       borderStyle: 'solid',
       borderColor: 'border',
       color: 'fg-muted',
-      phone: { width: '44px', minHeight: '40px' },
+      phone: { width: 'tap', minHeight: '40px' },
     },
   }),
-  sortSpacer: css.class({ flex: 'none', width: '28px', phone: { width: '44px' } }),
+  sortSpacer: css.class({ flex: 'none', width: '28px', phone: { width: 'tap' } }),
   sortArrow: css.class({ transition: 'transform 120ms ease', '[data-ascending="true"] > &': { transform: 'rotate(180deg)' } }),
   sheetHead: css.class({
     display: 'none',
@@ -3548,7 +3548,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     '&[aria-pressed="true"]': { color: 'fg' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** Beside Archived while the facts are out, unseen for the first 300 ms: a quick answer flashes nothing. */
   footerChecking: css.class({
@@ -3596,7 +3596,7 @@ const styles = {
     color: 'fg-muted',
     opacity: 0,
     touch: { opacity: 1 },
-    phone: { width: '44px', opacity: 1 },
+    phone: { width: 'tap', opacity: 1 },
   }),
   viewActionsPopup: css.class({ '&[id]': { minWidth: '140px' } }),
   /**
@@ -3627,7 +3627,7 @@ const styles = {
     outline: 'none',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent-subtle' },
     '&[aria-invalid="true"]': { borderColor: 'danger' },
-    phone: { minHeight: '44px', fontSize: 'field' },
+    phone: { minHeight: 'tap', fontSize: 'field' },
   }),
   viewNameHint: css.class({
     display: 'flex',
@@ -3717,7 +3717,7 @@ const styles = {
     // Keyboard focus is a ring, apart from a picked row's tint: after a rename it shows where the keys carry on.
     '&:focus-visible': { $raw: { boxShadow: 'inset 0 0 0 2px var(--notre-color-accent)' } },
     // Phone rows read at 15 px, not desktop's 13 (visual council 3).
-    phone: { minHeight: '44px', $raw: { fontSize: '15px' } },
+    phone: { minHeight: 'tap', $raw: { fontSize: '15px' } },
   }),
   menuLabel: css.class({ flex: 1, minWidth: 0 }),
   /** The folder that tells two projects of the same name apart, muted after the name (VS Code's `index.ts · src/a`). */
@@ -3778,7 +3778,7 @@ const styles = {
     fontWeight: 'semibold',
     lineHeight: 'none',
     $raw: { minHeight: 'auto', paddingTop: '14px', paddingBottom: '6px' },
-    phone: { $raw: { minHeight: '44px', paddingTop: 0, paddingBottom: 0 } },
+    phone: { $raw: { minHeight: 'var(--notre-size-tap)', paddingTop: 0, paddingBottom: 0 } },
   }),
   hitTitleRow: css.class({ display: 'flex', alignItems: 'baseline', gap: 1, width: '100%', minWidth: 0 }),
   // A project header: the toggle takes the row, its actions sit at the end (the toggle never holds a button).
@@ -3839,7 +3839,7 @@ const styles = {
     backgroundColor: 'bg-hover',
     color: 'fg-subtle',
     fontSize: 'sm',
-    phone: { minHeight: '44px', gap: 1, paddingInline: 1.25, marginInline: 0 },
+    phone: { minHeight: 'tap', gap: 1, paddingInline: 1.25, marginInline: 0 },
   }),
   selectionCount: css.class({ flex: 1, minWidth: 0, fontSize: 'xs', phone: { fontSize: 'sm' } }),
   /** The label a thumb hits to pick a row: the checkbox inside stays a checkbox, the target around it is 44 px. */
@@ -3851,7 +3851,7 @@ const styles = {
     width: '24px',
     minHeight: '32px',
     cursor: 'pointer',
-    phone: { width: '44px', minHeight: '44px' },
+    phone: { width: 'tap', minHeight: 'tap' },
   }),
   // Above the title's stretched press area (`select::after`), so a tap ticks the box instead of opening the row.
   pick: css.class({

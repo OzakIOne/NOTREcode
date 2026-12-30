@@ -246,7 +246,7 @@ const chipBase = {
   cursor: 'pointer',
   _hover: { backgroundColor: 'bg-hover', color: 'fg' },
   _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-  phone: { height: '44px', maxWidth: '160px' },
+  phone: { height: 'tap', maxWidth: '160px' },
 } as const
 
 /** The New page's chooser on a phone: a bordered 44 px control, a raised surface and 13 px medium text. */
@@ -263,7 +263,7 @@ const newPageChipBase = {
   fontWeight: 'medium',
   // The row is 358 px on a 390 px phone: the two choosers and their 8 px gap fit, and the project's name is cut only once
   // the row is really full (the project's chooser gives way before the machine's).
-  phone: { height: '44px', flexShrink: 100 },
+  phone: { height: 'tap', flexShrink: 100 },
 } as const
 
 const styles = {
@@ -333,7 +333,7 @@ const styles = {
     appearance: 'none',
     outline: 'none',
     _focusVisible: { borderColor: 'focus' },
-    phone: { height: '44px', fontSize: 'lg' },
+    phone: { height: 'tap', fontSize: 'lg' },
   }),
   list: css.class({ display: 'flex', flexDirection: 'column', gap: 'px', minHeight: 0, overflowY: 'auto' }),
   heading: css.class({ paddingInline: 1.25, paddingTop: 0.75, paddingBottom: 0.25, color: 'fg-subtle', fontSize: 'xs', fontWeight: 'medium' }),
@@ -345,7 +345,7 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   entry: css.class({
     display: 'flex',
@@ -359,7 +359,7 @@ const styles = {
     userSelect: 'none',
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   label: css.class({ flex: 1, minWidth: 0 }),
   searchHinted: css.class({ $raw: { paddingRight: '96px' } }),
@@ -408,7 +408,7 @@ const styles = {
       outlineOffset: '-2px',
     },
     '&[aria-selected="true"]': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   tileLabel: css.class({ width: '100%', textAlign: 'center', fontSize: 'xs' }),
   icon: css.class({ flex: 'none', color: 'fg-muted' }),

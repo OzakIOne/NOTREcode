@@ -36,7 +36,7 @@ const styles = {
     fontFamily: 'sans',
     fontSize: 'xs',
     lineHeight: 'snug',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
   }),
   gapText: css.class({ flex: '1 1 auto', minWidth: 0, overflowWrap: 'anywhere' }),

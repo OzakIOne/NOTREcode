@@ -373,7 +373,7 @@ const styles = {
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
     '&[data-disabled]': { color: 'fg-subtle', cursor: 'default' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   label: css.class({ flex: 1, minWidth: 0 }),
   keys: css.class({ flex: 'none', fontFamily: 'inherit', fontSize: 'xs', color: 'fg-muted' }),

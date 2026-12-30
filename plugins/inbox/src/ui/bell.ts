@@ -204,7 +204,7 @@ const styles = {
   line: css.class({ display: 'flex', alignItems: 'stretch' }),
   /** The row's one step, under its words and beside its press, never inside it. */
   step: css.class({ display: 'flex', marginLeft: 1.25, paddingLeft: 4, paddingBottom: 1 }),
-  stepButton: css.class({ phone: { minHeight: '44px' } }),
+  stepButton: css.class({ phone: { minHeight: 'tap' } }),
   /** The row's press: its mark, title, thread and age. The hover actions sit beside it, never inside it. */
   open: css.class({
     display: 'flex',
@@ -253,7 +253,7 @@ const styles = {
     outline: 'none',
     '&[data-highlighted], &:focus-visible': { backgroundColor: 'bg-hover', color: 'fg' },
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   /**
    * The phone sheet's top-layer box: the drawer behind it sets its own stacking context (`zIndex: 20`), so a sheet drawn

@@ -90,9 +90,9 @@ const styles = {
     fontSize: 'sm',
     _focus: { outline: 'none' },
     // 16 px keeps iOS from zooming the page when the field takes the keys.
-    phone: { fontSize: 'md', minHeight: '44px' },
+    phone: { fontSize: 'md', minHeight: 'tap' },
   }),
-  send: css.class({ flex: 'none', phone: { minHeight: '44px' } }),
+  send: css.class({ flex: 'none', phone: { minHeight: 'tap' } }),
   error: css.class({ margin: 0, color: 'danger-ink', fontSize: 'xs' }),
 }
 

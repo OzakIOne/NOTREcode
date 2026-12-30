@@ -312,7 +312,7 @@ const styles = {
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
     '&[data-disabled]': { color: 'fg-subtle', cursor: 'default' },
-    touch: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
   }),
   icon: css.class({ flex: 'none', color: 'fg-muted' }),
   separator: css.class({ height: '1px', marginBlock: 0.5, backgroundColor: 'border' }),

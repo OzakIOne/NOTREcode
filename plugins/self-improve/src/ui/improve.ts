@@ -260,7 +260,7 @@ const styles = {
     marginTop: 0.5,
     phone: { display: 'grid', gridTemplateColumns: '1fr 1fr' },
   }),
-  primaryAction: css.class({ phone: { gridColumn: '1 / -1', minHeight: '44px' } }),
+  primaryAction: css.class({ phone: { gridColumn: '1 / -1', minHeight: 'tap' } }),
   toolbar: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5, marginBottom: 1.25 }),
   /** One fold: the evidence, the diff, or the reasons. Hairline box, quiet, never a dialog. */
   fold: css.class({
@@ -325,7 +325,7 @@ const styles = {
     font: 'inherit',
     fontSize: 'sm',
     cursor: 'pointer',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   ask: css.class({ display: 'flex', flexDirection: 'column', gap: 1, marginTop: 1.5 }),
   field: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5 }),
@@ -345,7 +345,7 @@ const styles = {
     font: 'inherit',
     fontSize: 'md',
     _focusVisible: { borderColor: 'accent' },
-    phone: { minHeight: '44px', fontSize: 'lg' },
+    phone: { minHeight: 'tap', fontSize: 'lg' },
   }),
   questionBox: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }),
 }

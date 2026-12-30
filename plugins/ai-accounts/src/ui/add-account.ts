@@ -324,7 +324,7 @@ const styles = {
     backgroundColor: 'bg',
     color: 'fg',
     fontSize: 'md',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   fold: css.class({
     display: 'inline-flex',
@@ -339,7 +339,7 @@ const styles = {
     fontSize: 'sm',
     cursor: 'pointer',
     _hover: { color: 'fg' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   chevron: css.class({
     display: 'inline-block',

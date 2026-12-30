@@ -764,7 +764,7 @@ const styles = {
     // The card takes the press instead (`card`).
     '&:not(:disabled):active': { transform: 'none' },
     _focusVisible: { outline: 'none' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   openText: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   // The card's ring when its title has the keys: the title's own ring would hug the name only.
@@ -785,7 +785,7 @@ const styles = {
   // Two lines of pitch, so every card in a row has the same height.
   pitchShort: css.class({ maxHeight: '2.8em' }),
   meta: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, color: 'fg-subtle', fontSize: 'xs' }),
-  switch: css.class({ phone: { minHeight: '44px' } }),
+  switch: css.class({ phone: { minHeight: 'tap' } }),
   cardSwitch: css.class({ position: 'relative', zIndex: 1 }),
   // Steam's store search: the results left, Narrow by … right, at the panel's own top while the results scroll.
   split: css.class({ display: 'flex', alignItems: 'flex-start', gap: 3, minWidth: 0 }),
@@ -818,7 +818,7 @@ const styles = {
     _hover: { color: 'fg' },
     '& > input': { margin: 0 },
     '&[data-empty]': { color: 'fg-subtle' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   filterName: css.class({ flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   filterCount: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums' }),
@@ -826,7 +826,7 @@ const styles = {
   // The preview of the drafted address: what it lists, then the button that saves it (registries.md R3).
   sourcePreview: css.class({ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }),
   sourceCheck: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs', overflowWrap: 'anywhere' }),
-  sourcePreviewActions: css.class({ display: 'flex', alignItems: 'center', gap: 1, phone: { minHeight: '44px' } }),
+  sourcePreviewActions: css.class({ display: 'flex', alignItems: 'center', gap: 1, phone: { minHeight: 'tap' } }),
   sourceError: css.class({ margin: 0, color: 'danger-ink', fontSize: 'xs' }),
   // The Filters button: only where the column does not fit (a narrow pane, a phone).
   filtersButton: css.class({ display: 'none', paneNarrow: { display: 'inline-flex' }, phone: { display: 'inline-flex' } }),
@@ -914,7 +914,7 @@ const styles = {
     alignItems: 'center',
     gap: 0.75,
     '@container (inline-size < 60rem)': { display: 'inline-flex' },
-    phone: { display: 'inline-flex', minHeight: '44px', minWidth: '44px' },
+    phone: { display: 'inline-flex', minHeight: 'tap', minWidth: 'tap' },
   }),
   displayDot: css.class({ width: '6px', height: '6px', borderRadius: 'full', backgroundColor: 'accent' }),
   // Inline, the view, the card size and the grouping are plain toolbar controls; narrow, they become Backlog's Display
@@ -1024,7 +1024,7 @@ const styles = {
     font: 'inherit',
     cursor: 'pointer',
     _hover: { color: 'fg', textDecoration: 'underline' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   technical: css.class({
     display: 'flex',
@@ -1035,7 +1035,7 @@ const styles = {
     borderTopStyle: 'solid',
     borderTopColor: 'border',
     paddingTop: 2,
-    '& > summary': { cursor: 'pointer', fontSize: 'md', fontWeight: 'medium', color: 'fg', minHeight: '28px', phone: { minHeight: '44px' } },
+    '& > summary': { cursor: 'pointer', fontSize: 'md', fontWeight: 'medium', color: 'fg', minHeight: '28px', phone: { minHeight: 'tap' } },
     '&[open] > summary': { marginBottom: 2 },
   }),
   shotWaiting: css.class({ display: 'block' }),
@@ -1075,7 +1075,7 @@ const styles = {
     backgroundColor: 'warning-subtle',
   }),
   grantText: css.class({ margin: 0, color: 'fg', fontSize: 'sm', fontWeight: 'medium' }),
-  grantActions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, '& > button': { phone: { minHeight: '44px' } } }),
+  grantActions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, '& > button': { phone: { minHeight: 'tap' } } }),
 }
 
 /** A stable hash of the plugin's id: it keeps one colour on every card, row and page (the shared view tint). */

@@ -273,7 +273,7 @@ const styles = {
   button: css.class({
     width: '100%',
     minHeight: '32px',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
   }),
 }

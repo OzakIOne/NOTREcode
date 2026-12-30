@@ -228,7 +228,7 @@ const styles = {
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
     '&[aria-disabled="true"]': { color: 'fg-muted', cursor: 'default' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   menuRule: css.class({ height: '1px', marginBlock: 0.5, backgroundColor: 'border' }),
   menuPopup: css.class({
@@ -268,7 +268,7 @@ const styles = {
     '&:is([aria-pressed="true"], [data-active])': { color: 'accent-ink', backgroundColor: 'accent-subtle' },
     '&:disabled': { opacity: 0.4, cursor: 'default' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
   }),
   up: css.class({ transform: 'rotate(180deg)' }),
   // DSH's pill: the marks on a rounded track, scrolling inside it when the thread's day holds more than fit.

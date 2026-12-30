@@ -100,7 +100,7 @@ const styles = {
     userSelect: 'none',
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   mark: css.class({ width: '14px', height: '14px', flexShrink: 0, '[aria-current="false"] > &': { visibility: 'hidden' } }),
   label: css.class({ flex: 1, minWidth: 0 }),

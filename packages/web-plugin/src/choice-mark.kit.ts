@@ -21,7 +21,7 @@ const row = css.class({
   cursor: 'pointer',
   _hover: { backgroundColor: 'bg-hover' },
   _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-  phone: { minHeight: '44px' },
+  phone: { minHeight: 'tap' },
 })
 
 const storage = ['SQLite', 'libSQL', 'Postgres']

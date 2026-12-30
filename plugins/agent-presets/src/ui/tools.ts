@@ -205,8 +205,8 @@ const styles = {
     '&[data-popup-open]': { backgroundColor: 'bg-hover', color: 'fg' },
     '&:disabled': { cursor: 'default', opacity: 0.6 },
     // A phone draws the wrench alone, a 44 px square: the row's words were cut to "Al" (dogfood 2026-12-05 d-phone #11).
-    phone: { height: '44px', minWidth: '44px', justifyContent: 'center' },
-    touch: { height: '44px', composerBare: { minWidth: '44px', justifyContent: 'center', paddingInline: 0 } },
+    phone: { height: 'tap', minWidth: 'tap', justifyContent: 'center' },
+    touch: { height: 'tap', composerBare: { minWidth: 'tap', justifyContent: 'center', paddingInline: 0 } },
     // On a phone the default profile's chip says nothing: folded out of the row, its menu stays reachable from the
     // composer's ⋯ (`composer-more-component.ts`).
     phoneLayout: {
@@ -222,7 +222,7 @@ const styles = {
     composerCramped: { maxWidth: '92px' },
     composerPaneCramped: { maxWidth: '92px' },
     composerTouchCramped: { maxWidth: '92px' },
-    composerTouchFull: { minWidth: '44px', justifyContent: 'center', paddingInline: 0 },
+    composerTouchFull: { minWidth: 'tap', justifyContent: 'center', paddingInline: 0 },
     // Folded into ⋯ as above: its menu still opens from here.
     composerTouchLess: { display: 'block', position: 'absolute', left: 0, bottom: 0, visibility: 'hidden', pointerEvents: 'none' },
   }),
@@ -273,7 +273,7 @@ const styles = {
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
     '&[data-disabled]': { color: 'fg-subtle', cursor: 'default' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   list: css.class({ flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }),
   entryLabel: css.class({ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),

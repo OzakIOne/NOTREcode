@@ -15,7 +15,7 @@ const styles = {
     color: 'fg',
     textDecoration: 'underline',
     cursor: 'pointer',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   setup: css.class({ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0, maxWidth: '72ch' }),
   progress: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm' }),
@@ -77,8 +77,8 @@ const managerFace = {
   cursor: 'pointer',
   _hover: { backgroundColor: 'bg-hover', color: 'fg' },
   _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-  phone: { minHeight: '44px', minWidth: '44px' },
-  touch: { minHeight: '44px', minWidth: '44px' },
+  phone: { minHeight: 'tap', minWidth: 'tap' },
+  touch: { minHeight: 'tap', minWidth: 'tap' },
 } as const
 
 const managerStyles = {

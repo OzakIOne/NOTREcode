@@ -247,7 +247,7 @@ export const AttachTerminal = Mount.makeStream('TerminalAttach', { args: { name:
 
 const styles = {
   phoneHeader: css.class({ display: 'none', phone: { display: 'block', flex: 'none', paddingInline: 3 } }),
-  back: css.class({ phone: { minWidth: '44px', minHeight: '44px' } }),
+  back: css.class({ phone: { minWidth: 'tap', minHeight: 'tap' } }),
   root: css.class({
     position: 'relative',
     display: 'flex',

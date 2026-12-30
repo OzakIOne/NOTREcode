@@ -337,7 +337,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   item: css.class({ '& + &': { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' } }),
   grouped: css.class(groupColumns),
@@ -406,7 +406,7 @@ const styles = {
     fontFamily: 'mono',
     fontSize: 'sm',
     _focus: { borderColor: 'border-strong' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   waterfall: css.class({ margin: 0, padding: 0, listStyle: 'none', fontSize: 'sm' }),
   span: css.class({
@@ -440,7 +440,7 @@ const styles = {
     '&[aria-expanded="true"]::before': { content: '"▾"' },
     _hover: { backgroundColor: 'bg-muted' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   track: css.class({ position: 'relative', height: '10px', borderRadius: 'full', backgroundColor: 'bg-muted', phone: { display: 'none' } }),
   fill: css.class({

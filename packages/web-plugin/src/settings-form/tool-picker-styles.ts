@@ -38,7 +38,7 @@ export const styles = {
     font: 'inherit',
     cursor: 'pointer',
     _hover: { color: 'fg' },
-    phone: { minWidth: '44px', minHeight: '44px' },
+    phone: { minWidth: 'tap', minHeight: 'tap' },
   }),
   /** The unpicked choices, folded to their counted line until a person opens them (a registry is hundreds of rows). */
   choices: css.class({ minWidth: 0 }),
@@ -53,7 +53,7 @@ export const styles = {
     cursor: 'pointer',
     _hover: { textDecoration: 'underline' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** The choices not picked yet: one row each, its id and what it is, added on click. */
   rest: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, margin: 0, padding: 0, listStyle: 'none' }),
@@ -73,13 +73,13 @@ export const styles = {
     textAlign: 'left',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   pickId: css.class({ fontFamily: 'mono', fontSize: 'xs', color: 'fg-muted', overflowWrap: 'break-word' }),
   /** A narrow screen (a phone, a compact pane) puts the id under the name instead of beside it, where it has room whole. */
   pickStacked: css.class({
     wide: { paneCompact: { gridTemplateColumns: 'minmax(0, 1fr)' } },
-    phone: { gridTemplateColumns: 'minmax(0, 1fr)', minHeight: '44px' },
+    phone: { gridTemplateColumns: 'minmax(0, 1fr)', minHeight: 'tap' },
   }),
   custom: css.class({ color: 'accent-ink' }),
   empty: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm' }),
@@ -98,7 +98,7 @@ export const styles = {
     font: 'inherit',
     fontSize: 'md',
     _focus: { borderColor: 'border-strong' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   summary: css.class({ margin: 0, fontSize: 'sm', color: 'fg-muted' }),
   count: css.class({ fontVariantNumeric: 'tabular-nums' }),

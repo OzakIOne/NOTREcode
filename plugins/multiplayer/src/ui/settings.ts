@@ -465,7 +465,7 @@ const styles = {
     color: 'fg-muted',
     fontFamily: 'mono',
     fontSize: 'xs',
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
 }
 

@@ -244,7 +244,7 @@ const styles = {
     font: 'inherit',
     cursor: 'pointer',
     _hover: { textDecoration: 'underline' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** The unread dot, then the kind's mark or who asks, as one column the title and the line below start after. */
   lead: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.5 }),
@@ -306,7 +306,7 @@ const styles = {
     fontSize: '2xs',
     cursor: 'pointer',
     _hover: { color: 'fg', textDecoration: 'underline' },
-    phoneLayout: { minHeight: '44px', $raw: { marginBlock: '-8px' } },
+    phoneLayout: { minHeight: 'tap', $raw: { marginBlock: '-8px' } },
   }),
   /** The row's body, indented under the title; flush left in the phone layout and once its pane is as narrow as a phone, whatever the window. */
   body: css.class({
@@ -353,7 +353,7 @@ const styles = {
     _hover: { textDecoration: 'underline' },
   }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, marginTop: 0.5 }),
-  touch: css.class({ phone: { minHeight: '44px', minWidth: '44px' } }),
+  touch: css.class({ phone: { minHeight: 'tap', minWidth: 'tap' } }),
   days: css.class({ display: 'grid', gap: 0.25, phoneLayout: { display: 'flex', flexDirection: 'column' } }),
   /** A day's heading and its rows: one block on a phone, so the heading stays over its rows while the days run upward. */
   day: css.class({ display: 'contents', phoneLayout: { display: 'block', flex: 'none' } }),

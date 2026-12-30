@@ -67,7 +67,7 @@ const columnHead = css.class({
   gap: 0.75,
   minHeight: '36px',
   paddingInline: 0.5,
-  phone: { minHeight: '44px' },
+  phone: { minHeight: 'tap' },
 })
 
 const columnName = css.class({
@@ -114,7 +114,7 @@ const emptyColumn = css.class({
   fontSize: 'sm',
   cursor: 'pointer',
   _hover: { color: 'fg-muted', borderColor: 'border-strong' },
-  phone: { minHeight: '44px' },
+  phone: { minHeight: 'tap' },
 })
 
 /** The same line where nothing can be dropped or added: no dashed target, no cursor. */
@@ -128,7 +128,7 @@ const note = css.class({
   color: 'fg-subtle',
   font: 'inherit',
   fontSize: 'sm',
-  phone: { minHeight: '44px' },
+  phone: { minHeight: 'tap' },
 })
 
 /**

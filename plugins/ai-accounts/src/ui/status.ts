@@ -1048,7 +1048,7 @@ const styles = {
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
     '&[data-disabled]': { color: 'fg-subtle', cursor: 'default' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   // One folded account in the "+N" chip's list: its mark, its name, then the words the bar could not fit.
   overflowRow: css.class({ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, minHeight: '28px', paddingInline: 1.25, fontSize: 'xs' }),
@@ -1077,8 +1077,8 @@ const styles = {
     // An account that is off keeps its place, dimmed, with its mark in grey.
     '&[data-off]': { color: 'fg-subtle' },
     '&[data-off] > [data-mark]': { backgroundColor: 'fg-subtle' },
-    phone: { height: 'auto', minHeight: '44px' },
-    touch: { height: 'auto', minHeight: '44px' },
+    phone: { height: 'auto', minHeight: 'tap' },
+    touch: { height: 'auto', minHeight: 'tap' },
   }),
   name: css.class({
     maxWidth: '48px',
@@ -1245,7 +1245,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg' },
     '& > span:first-child': { flex: 1, minWidth: 0 },
-    touch: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
   }),
   sortRow: css.class({
     display: 'inline-flex',
@@ -1273,8 +1273,8 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    touch: { minHeight: '44px' },
-    phone: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
+    phone: { minHeight: 'tap' },
   }),
   chevron: css.class({ '[aria-expanded="true"] > &': { transform: 'rotate(180deg)' } }),
   hiddenRows: css.class({
@@ -1304,7 +1304,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    touch: { width: '44px', height: '44px' },
+    touch: { width: 'tap', height: 'tap' },
   }),
   // dshfiles' AccountUsageCard: 8 px padding and radius, 6 px between rows, a spent account's card tinted.
   card: css.class({
@@ -1381,8 +1381,8 @@ const styles = {
     '&:focus': { opacity: 1 },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
     '&[aria-expanded="true"]': { opacity: 1 },
-    touch: { opacity: 1, width: '44px', height: '44px' },
-    phone: { opacity: 1, width: '44px', height: '44px' },
+    touch: { opacity: 1, width: 'tap', height: 'tap' },
+    phone: { opacity: 1, width: 'tap', height: 'tap' },
   }),
   cardRename: css.class({
     flex: 1,
@@ -1398,8 +1398,8 @@ const styles = {
     font: 'inherit',
     fontSize: 'xs',
     fontWeight: 'semibold',
-    touch: { height: '44px' },
-    phone: { fontSize: 'sm', height: '44px' },
+    touch: { height: 'tap' },
+    phone: { fontSize: 'sm', height: 'tap' },
   }),
   cardName: css.class({
     flex: 1,
@@ -1470,7 +1470,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    touch: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
   }),
 }
 

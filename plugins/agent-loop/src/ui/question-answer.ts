@@ -151,7 +151,7 @@ const styles = {
     backgroundColor: 'transparent',
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** The kit's radio or check mark, on the label's first line. */
   mark: css.class({ marginTop: 0.25 }),
@@ -207,8 +207,8 @@ const styles = {
     cursor: 'zoom-in',
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { width: '44px', height: '44px' },
-    touch: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
+    touch: { width: 'tap', height: 'tap' },
   }),
   cornerIcon: css.class({ width: '14px', height: '14px' }),
   /** The key that picks a choice of the large question. */
@@ -275,7 +275,7 @@ const styles = {
     justifyContent: 'flex-end',
     gap: 1,
     minHeight: '32px',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   action: css.class({
     minHeight: '32px',
@@ -293,7 +293,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     '&[disabled]': { opacity: 0.5, cursor: 'default' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    phone: { minHeight: '44px', minWidth: '44px', fontSize: 'sm' },
+    phone: { minHeight: 'tap', minWidth: 'tap', fontSize: 'sm' },
   }),
 }
 

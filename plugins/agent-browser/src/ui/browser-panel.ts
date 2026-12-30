@@ -209,7 +209,7 @@ const styles = {
     phone: { height: '36px' },
   }),
   url: css.class({ flex: '1 1 auto', minWidth: 0, fontFamily: 'mono', fontSize: 'xs', color: 'fg-muted' }),
-  link: css.class({ flex: 'none', fontSize: 'xs', color: 'accent-ink', phone: { display: 'inline-flex', alignItems: 'center', minHeight: '44px' } }),
+  link: css.class({ flex: 'none', fontSize: 'xs', color: 'accent-ink', phone: { display: 'inline-flex', alignItems: 'center', minHeight: 'tap' } }),
   // The frame is bounded, not scaled to the panel: a screenshot keeps the page's own proportions and a phone gets a
   // short viewport instead of a 3000 px column.
   shot: css.class({

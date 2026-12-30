@@ -205,7 +205,7 @@ const styles = {
     appearance: 'none',
     outline: 'none',
     _focusVisible: { borderColor: 'field-edge' },
-    phone: { height: '44px' },
+    phone: { height: 'tap' },
   }),
   group: css.class({ margin: 0, paddingInline: 1.25, paddingTop: 1, paddingBottom: 0.5, color: 'fg-muted', fontSize: 'sm' }),
   hint: css.class({ margin: 0, paddingInline: 1.25, paddingBottom: 0.5, color: 'fg-subtle', fontSize: 'xs' }),
@@ -229,8 +229,8 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     '&[data-active="true"]': { backgroundColor: 'bg-hover' },
     // A row is a touch target wherever the finger is, not only on a phone-width viewport.
-    touch: { minHeight: '44px' },
-    phone: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
+    phone: { minHeight: 'tap' },
   }),
   icon: css.class({ flex: 'none', color: 'fg-muted' }),
   // An agent with no glyph: its initial in a 16 px tile, as the Agents panel draws it.

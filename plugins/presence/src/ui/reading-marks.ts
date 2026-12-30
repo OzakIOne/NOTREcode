@@ -338,7 +338,7 @@ const styles = {
         overflow: 'visible',
       },
       // Its press area: 44 px wide around the stripe, and never shorter than 44 px.
-      '&[data-edge]::after': { content: '""', position: 'absolute', top: 0, left: '-20px', width: '44px', height: '100%', minHeight: '44px' },
+      '&[data-edge]::after': { content: '""', position: 'absolute', top: 0, left: '-20px', width: 'tap', height: '100%', minHeight: 'tap' },
       '&[data-edge] > [data-part="presence-extra-count"]': { display: 'none' },
     },
   }),

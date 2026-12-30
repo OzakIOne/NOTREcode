@@ -29,8 +29,8 @@ const chipBase = {
   cursor: 'pointer',
   _hover: { backgroundColor: 'bg-hover', color: 'fg' },
   '&[aria-expanded="true"]': { backgroundColor: 'bg-active', color: 'fg' },
-  touch: { height: '44px' },
-  phone: { height: '44px', minWidth: '44px', justifyContent: 'center' },
+  touch: { height: 'tap' },
+  phone: { height: 'tap', minWidth: 'tap', justifyContent: 'center' },
 } as const
 
 const mask = {
@@ -70,7 +70,7 @@ export const headerChip = {
     gridAutoFlow: 'column',
     gridTemplateColumns: '14px minmax(0, max-content)',
     minWidth: 'min-content',
-    phone: { height: '44px', minWidth: '44px', justifyContent: 'center', gridTemplateColumns: '14px' },
+    phone: { height: 'tap', minWidth: 'tap', justifyContent: 'center', gridTemplateColumns: '14px' },
   }),
   /** A chip that names a thing (the diff, the workspace): DSH draws these outlined. */
   outlined: css.class(chipBase, { borderColor: 'border' }),
@@ -200,7 +200,7 @@ export const headerChip = {
     cursor: 'pointer',
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
-    touch: { minHeight: '44px' },
-    phone: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
+    phone: { minHeight: 'tap' },
   }),
 } as const

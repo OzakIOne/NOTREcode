@@ -28,7 +28,7 @@ const noticeStyles = {
     '&[data-status="connected"]': { color: 'fg-muted', animation: 'fade 600ms ease-out 1.6s reverse forwards' },
     // WhatsApp's connection status sits at the top. Leave the thread title, composer and navigation available.
     phone: {
-      minHeight: '44px',
+      minHeight: 'tap',
       right: '8px',
       '&[data-status]': { bottom: 'auto', top: 'calc(env(safe-area-inset-top) + var(--ios-top-extra, 0px) + 56px)' },
     },

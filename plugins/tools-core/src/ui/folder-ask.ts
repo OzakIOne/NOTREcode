@@ -55,7 +55,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-    phone: { height: '44px', fontSize: 'sm' },
+    phone: { height: 'tap', fontSize: 'sm' },
   }),
 }
 

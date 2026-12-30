@@ -957,7 +957,7 @@ const checkBase = {
   color: 'fg',
   cursor: 'pointer',
   whiteSpace: 'nowrap',
-  phone: { minHeight: '44px' },
+  phone: { minHeight: 'tap' },
 } as const
 
 const styles = {
@@ -1010,7 +1010,7 @@ const styles = {
     cursor: 'pointer',
   }),
   drawerHead: css.class({ display: 'flex', alignItems: 'center', gap: 1, paddingInlineStart: '12px', fontSize: 'sm', fontWeight: 'semibold' }),
-  iconButton: css.class({ minWidth: '32px', minHeight: '32px', phone: { minWidth: '44px', minHeight: '44px' } }),
+  iconButton: css.class({ minWidth: '32px', minHeight: '32px', phone: { minWidth: 'tap', minHeight: 'tap' } }),
   filterRow: css.class({ position: 'relative', display: 'flex', alignItems: 'center', gap: 0.5, marginInlineEnd: '8px' }),
   invalid: css.class({ margin: 0, paddingInline: 1, paddingBottom: 0.5, color: 'danger-ink', fontSize: 'xs' }),
   filter: css.class({
@@ -1032,7 +1032,7 @@ const styles = {
     // One ring: the border steps aside while the focus outline draws.
     _focus: { outlineStyle: 'none' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-1px', borderColor: 'transparent' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** The magnifier inside the filter field, as Linear's and VS Code's search boxes draw it. */
   filterIcon: css.class({ position: 'absolute', insetInlineStart: '16px', color: 'fg-subtle', pointerEvents: 'none' }),
@@ -1049,7 +1049,7 @@ const styles = {
   }),
   filterTrigger: css.class({ position: 'relative' }),
   chipIcon: css.class({ width: '12px', height: '12px', color: 'fg-muted' }),
-  clear: css.class({ phone: { minHeight: '44px' } }),
+  clear: css.class({ phone: { minHeight: 'tap' } }),
   treeIcon: css.class({ width: '14px', height: '14px', flex: 'none', color: 'fg-subtle' }),
   crumbText: css.class({ phone: { display: 'none' } }),
   chips: css.class({ display: 'flex', flexWrap: 'wrap', gap: 0.5, paddingInline: 1, paddingBottom: 0.5 }),
@@ -1067,7 +1067,7 @@ const styles = {
     fontSize: 'xs',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   invalidChip: css.class({ backgroundColor: 'danger-subtle', color: 'danger-ink' }),
   rows: css.class({ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', margin: 0, padding: 0, paddingBottom: 2, listStyle: 'none' }),
@@ -1087,7 +1087,7 @@ const styles = {
     textAlign: 'left',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px', paddingBlock: 0 },
+    phone: { minHeight: 'tap', paddingBlock: 0 },
     // Indent guides: one hairline per level, VS Code's tree.
     $raw: {
       backgroundImage: 'repeating-linear-gradient(to right, transparent 0 5px, var(--notre-color-border) 5px 6px, transparent 6px 12px)',
@@ -1174,7 +1174,7 @@ const styles = {
     fontFamily: 'mono',
     color: 'fg-muted',
     whiteSpace: 'nowrap',
-    phone: { minWidth: '44px', minHeight: '44px', justifyContent: 'center' },
+    phone: { minWidth: 'tap', minHeight: 'tap', justifyContent: 'center' },
   }),
   codeWrap: css.class({ position: 'relative', display: 'flex', flexDirection: 'column', flex: '1 1 auto', minHeight: 0 }),
   code: css.class({
@@ -1269,7 +1269,7 @@ const styles = {
     color: 'fg',
     font: 'inherit',
     fontSize: 'sm',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   // A hover's signature reads as code, not as a framed block: one container level, so the fence's frame and bar drop
   // (VS Code's and GitHub's hovers).
@@ -1381,7 +1381,7 @@ const styles = {
     font: 'inherit',
     fontFamily: 'mono',
     fontSize: 'sm',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   kbd: css.class({
     fontFamily: 'mono',
@@ -1420,7 +1420,7 @@ const styles = {
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
   }),
   commentActions: css.class({ display: 'flex', gap: 1 }),
-  commentButton: css.class({ phone: { minHeight: '44px' } }),
+  commentButton: css.class({ phone: { minHeight: 'tap' } }),
   keyRow: css.class({ display: 'flex', justifyContent: 'space-between', gap: 2, paddingBlock: 0.25 }),
   /** The phone tap hint under the bar, until a first card opened this session. */
   tapHint: css.class({

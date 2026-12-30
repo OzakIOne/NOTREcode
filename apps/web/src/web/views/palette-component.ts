@@ -801,7 +801,7 @@ const styles = {
     fontWeight: 'medium',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   /** A phone's sheet: Cancel closes it, as a sheet's own chrome does. */
   cancel: css.class({
@@ -929,7 +929,7 @@ const styles = {
     fontSize: 'sm',
     cursor: 'pointer',
     _hover: { color: 'fg', backgroundColor: 'bg-active' },
-    phone: { minHeight: '44px', minWidth: '44px', justifyContent: 'center' },
+    phone: { minHeight: 'tap', minWidth: 'tap', justifyContent: 'center' },
   }),
   /** The chip's menu, under the field: one row per scope, the chosen one marked. */
   menu: css.class({
@@ -959,7 +959,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     '&[data-active="true"]': { backgroundColor: 'bg-active' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   menuPlate: css.class({
     display: 'inline-flex',
@@ -987,7 +987,7 @@ const styles = {
     fontSize: 'sm',
     cursor: 'pointer',
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   footer: css.class({
     display: 'flex',
@@ -1016,7 +1016,7 @@ const styles = {
   field: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, fontSize: 'sm' }),
   fieldLabel: css.class({ color: 'fg', fontWeight: 'medium' }),
   fieldDescription: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
-  confirm: css.class({ display: 'flex', alignItems: 'center', gap: 1, color: 'danger-ink', fontSize: 'sm', phone: { minHeight: '44px' } }),
+  confirm: css.class({ display: 'flex', alignItems: 'center', gap: 1, color: 'danger-ink', fontSize: 'sm', phone: { minHeight: 'tap' } }),
   actions: css.class({ display: 'flex', justifyContent: 'space-between', gap: 1, paddingTop: 0.5 }),
   // The palette footer's key hints, pressable: Escape and Enter, as Raycast's action bar names them.
   action: css.class({
@@ -1034,7 +1034,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     _disabled: { cursor: 'default', opacity: 0.6 },
-    phone: { minHeight: '44px', minWidth: '44px' },
+    phone: { minHeight: 'tap', minWidth: 'tap' },
   }),
   primaryAction: css.class({ color: 'fg', fontWeight: 'medium' }),
   output: css.class({ margin: 0, maxHeight: '220px', overflow: 'auto', fontFamily: 'mono', fontSize: 'xs', whiteSpace: 'pre-wrap' }),

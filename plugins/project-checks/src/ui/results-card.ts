@@ -60,7 +60,7 @@ const styles = {
   // On a phone the button is a 44 px square with the refresh icon alone; on the desktop it keeps its words.
   rerun: css.class({
     flex: 'none',
-    phone: { width: '44px', minWidth: '44px', height: '44px', minHeight: '44px', paddingInline: 0, justifyContent: 'center' },
+    phone: { width: 'tap', minWidth: 'tap', height: 'tap', minHeight: 'tap', paddingInline: 0, justifyContent: 'center' },
   }),
   rerunIcon: css.class({
     display: 'none',
@@ -90,7 +90,7 @@ const styles = {
     fontSize: 'sm',
     textAlign: 'left',
     cursor: 'pointer',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
     _hover: { backgroundColor: 'bg-hover' },
   }),
   label: css.class({ flex: '1 1 0px', minWidth: 0, overflowWrap: 'anywhere' }),

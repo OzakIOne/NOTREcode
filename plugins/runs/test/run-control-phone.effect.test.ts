@@ -164,7 +164,7 @@ describe('the approval card on a phone', () => {
         for (const id of ['#reject', '#approve-thread', '#approve']) {
           const answer = drawn(element(host, id))
           assert.include(answer.phone, 'width:100%', `${id} takes the width of the card under the phone condition`)
-          assert.include(answer.phone, 'min-height:44px', `${id} is a 44 px target under the phone condition`)
+          assert.include(answer.phone, 'min-height:var(--notre-size-tap)', `${id} is a 44 px target under the phone condition`)
           assert.notInclude(answer.base, 'width:100%', `${id} keeps its own width on a wide screen`)
         }
       }).pipe(Effect.scoped),
@@ -204,7 +204,7 @@ describe('the approval card on a phone', () => {
       assert.notInclude(drawn(actions).phone, 'flex-direction:column', 'one row on a phone')
       for (const id of ['#approval-declared-0', '#approval-declared-1']) {
         const answer = drawn(element(host, id))
-        assert.include(answer.phone, 'min-height:44px', `${id} is a 44 px target under the phone condition`)
+        assert.include(answer.phone, 'min-height:var(--notre-size-tap)', `${id} is a 44 px target under the phone condition`)
         assert.include(answer.phone, 'flex:1 1 0', `${id} takes half the row under the phone condition`)
       }
     }).pipe(Effect.scoped),
@@ -246,8 +246,8 @@ describe('the approval card on a phone', () => {
       )
       for (const id of ['#approval-declared-0', '#approval-declared-1']) {
         const seat = drawn(element(host, id))
-        assert.include(seat.phone, 'min-height:44px', `${id} is a 44 px target under the phone condition`)
-        assert.notInclude(seat.base, 'min-height:44px', `${id} keeps the desktop's own height`)
+        assert.include(seat.phone, 'min-height:var(--notre-size-tap)', `${id} is a 44 px target under the phone condition`)
+        assert.notInclude(seat.base, 'min-height:var(--notre-size-tap)', `${id} keeps the desktop's own height`)
       }
     }).pipe(Effect.scoped),
   )

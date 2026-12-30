@@ -124,7 +124,7 @@ const rowBase = {
   color: 'fg',
   font: 'inherit',
   textAlign: 'left',
-  touch: { minHeight: '44px' },
+  touch: { minHeight: 'tap' },
 } as const
 
 const styles = {
@@ -148,9 +148,9 @@ const styles = {
   /** Each answer after the first starts under a quiet line. */
   ruled: css.class({ borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' }),
   /** The answer under its question at any width, for one answer and for many: both keep the whole line. */
-  row: css.class({ ...rowBase, gridTemplateColumns: 'minmax(0, 1fr)', phone: { minHeight: '44px' } }),
+  row: css.class({ ...rowBase, gridTemplateColumns: 'minmax(0, 1fr)', phone: { minHeight: 'tap' } }),
   /** Only a row that opens gives up room for the chevron. */
-  rowOpens: css.class({ ...rowBase, gridTemplateColumns: 'minmax(0, 1fr) 14px', phone: { minHeight: '44px' } }),
+  rowOpens: css.class({ ...rowBase, gridTemplateColumns: 'minmax(0, 1fr) 14px', phone: { minHeight: 'tap' } }),
   pressable: css.class({
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
@@ -203,8 +203,8 @@ const styles = {
     '& > [data-part="fold-chevron"]': { flex: 'none', width: '14px', height: '14px', color: 'fg-subtle', transform: 'rotate(90deg)' },
     '&[aria-expanded="true"] > [data-part="fold-chevron"]': { transform: 'rotate(-90deg)' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    touch: { minHeight: '44px' },
-    phone: { minHeight: '44px' },
+    touch: { minHeight: 'tap' },
+    phone: { minHeight: 'tap' },
   }),
 }
 

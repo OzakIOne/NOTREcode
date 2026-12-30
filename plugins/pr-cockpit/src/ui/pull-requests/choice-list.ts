@@ -33,7 +33,7 @@ export const choiceListClasses = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   name: css.class({ flex: '1 1 0', minWidth: 0, overflowWrap: 'anywhere' }),
   picked: css.class({ flex: 'none', color: 'fg-muted' }),

@@ -21,7 +21,7 @@ import { statusDot } from './status-dot.ts'
  * a panel's parts by; the Settings dialog drops the page inset and the title (it draws its own) through them.
  */
 
-const touchTarget = { minHeight: '44px', minWidth: '44px' } as const
+const touchTarget = { minHeight: 'tap', minWidth: 'tap' } as const
 
 /** The page's 16 px mask glyph, in the text role of where it sits. */
 const maskBase = {
@@ -263,8 +263,8 @@ export const panelClasses = {
     fontSize: 'sm',
     cursor: 'pointer',
     userSelect: 'none',
-    phone: { minHeight: '44px' },
-    touch: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
+    touch: { minHeight: 'tap' },
   }),
   search: css.class({
     boxSizing: 'border-box',
@@ -284,7 +284,7 @@ export const panelClasses = {
     _placeholder: { color: 'fg-subtle' },
     // GitHub Primer's field focus: the ring is drawn over the border, one crisp 2 px edge and no halo around it.
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-1px' },
-    phone: { height: '44px', maxWidth: 'none', fontSize: 'base' },
+    phone: { height: 'tap', maxWidth: 'none', fontSize: 'base' },
   }),
   /** A labelled field of a form: the muted label above its control. */
   field: css.class({ display: 'flex', flexDirection: 'column', gap: 0.75, minWidth: 0, fontSize: 'sm', color: 'fg-muted' }),
@@ -305,7 +305,7 @@ export const panelClasses = {
     fontSize: 'sm',
     _placeholder: { color: 'fg-subtle' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-1px' },
-    phone: { height: '44px', fontSize: 'base' },
+    phone: { height: 'tap', fontSize: 'base' },
   }),
   /** One part of the page: its own small heading and a line, then its content. */
   section: css.class({ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }),
@@ -585,7 +585,7 @@ const failed = {
   words: css.class({ display: 'grid', gap: 0.25, flex: 1, minWidth: 0, paneTight: { flexBasis: 'calc(100% - 32px)' } }),
   title: css.class({ margin: 0, fontWeight: 'medium', color: 'fg' }),
   reason: css.class({ margin: 0, color: 'fg-muted' }),
-  retry: css.class({ flex: 'none', paneTight: { marginInlineStart: '28px' }, phone: { minHeight: '44px', minWidth: '44px' } }),
+  retry: css.class({ flex: 'none', paneTight: { marginInlineStart: '28px' }, phone: { minHeight: 'tap', minWidth: 'tap' } }),
 }
 
 /**

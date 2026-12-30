@@ -16,8 +16,8 @@ const switchStyles = {
     cursor: 'pointer',
     _disabled: { cursor: 'default', opacity: 0.6 },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
-    phone: { minHeight: '44px', minWidth: '44px' },
-    touch: { minHeight: '44px', minWidth: '44px' },
+    phone: { minHeight: 'tap', minWidth: 'tap' },
+    touch: { minHeight: 'tap', minWidth: 'tap' },
   }),
   track: css.class({
     position: 'relative',
@@ -58,8 +58,8 @@ const switchStyles = {
     cursor: 'pointer',
     _disabled: { cursor: 'default', opacity: 0.6 },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
-    phone: { minHeight: '44px', minWidth: '44px', justifyContent: 'center' },
-    touch: { minHeight: '44px', minWidth: '44px', justifyContent: 'center' },
+    phone: { minHeight: 'tap', minWidth: 'tap', justifyContent: 'center' },
+    touch: { minHeight: 'tap', minWidth: 'tap', justifyContent: 'center' },
   }),
   smallTrack: css.class({
     position: 'relative',

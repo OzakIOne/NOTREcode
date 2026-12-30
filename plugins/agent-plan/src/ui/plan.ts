@@ -85,7 +85,7 @@ const styles = {
     whiteSpace: 'nowrap',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
     // The disclosure mark, drawn rather than written: the button's text stays the plan's words.
     '&::after': { content: '"▸"', marginLeft: 'auto', paddingLeft: 1, fontSize: 'xs', color: 'fg-subtle' },
     '&[aria-expanded="true"]::after': { content: '"▾"' },
@@ -112,7 +112,7 @@ const styles = {
     gap: 1,
     minHeight: '24px',
     fontSize: 'sm',
-    phone: { minHeight: '44px', alignItems: 'center' },
+    phone: { minHeight: 'tap', alignItems: 'center' },
   }),
   status: css.class({ flex: '0 0 auto', width: '12px', color: 'fg-muted' }),
   content: css.class({ flex: '1 1 0px', minWidth: 0, overflowWrap: 'anywhere' }),

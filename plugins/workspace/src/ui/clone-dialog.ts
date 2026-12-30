@@ -180,7 +180,7 @@ const styles = {
     fontSize: 'md',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-1px' },
     '&:disabled': { color: 'fg-muted' },
-    phone: { minHeight: '44px', fontSize: 'lg' },
+    phone: { minHeight: 'tap', fontSize: 'lg' },
   }),
   segments: css.class({
     display: 'grid',
@@ -206,7 +206,7 @@ const styles = {
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
     '&[aria-checked="true"]': { backgroundColor: 'bg-muted', color: 'fg' },
     '&:disabled': { cursor: 'default' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   progress: css.class({ display: 'flex', flexDirection: 'column', gap: 0.75, fontSize: 'sm', color: 'fg-muted' }),
   progressLine: css.class({ display: 'flex', justifyContent: 'space-between', gap: 2 }),

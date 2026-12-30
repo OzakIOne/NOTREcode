@@ -394,7 +394,7 @@ const styles = {
     fontSize: 'sm',
     _placeholder: { color: 'fg-subtle' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-1px' },
-    phone: { height: '44px', fontSize: 'base' },
+    phone: { height: 'tap', fontSize: 'base' },
   }),
   filters: css.class({
     display: 'flex',
@@ -432,7 +432,7 @@ const styles = {
     font: 'inherit',
     cursor: 'pointer',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px', borderRadius: 'sm' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   sectionMeta: css.class({ color: 'fg-subtle', fontSize: 'sm', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
   sectionAction: css.class({ marginInlineStart: 'auto' }),
@@ -529,7 +529,7 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     paneTable: { gridArea: 'check', alignSelf: 'stretch' },
-    phone: { gridArea: 'check', alignSelf: 'stretch', minWidth: '28px', minHeight: '44px' },
+    phone: { gridArea: 'check', alignSelf: 'stretch', minWidth: '28px', minHeight: 'tap' },
   }),
   check: css.class({ width: '16px', height: '16px', margin: 0, cursor: 'pointer' }),
   name: css.class({
@@ -559,7 +559,7 @@ const styles = {
     fontWeight: 'medium',
     textAlign: 'start',
     cursor: 'pointer',
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   chip: css.class({
     display: 'inline-flex',

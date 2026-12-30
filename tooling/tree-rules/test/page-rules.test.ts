@@ -48,13 +48,32 @@ describe('stylesheet rules', () => {
     ])
   })
 
+  it('a touch seat under phone, touch or phoneLayout names the tap token', () => {
+    const good = `const styles = {
+      // \`phone: { minHeight: '44px' }\` is the seat written by hand.
+      seat: css.class({ phone: { minHeight: 'tap', minWidth: 'tap' }, touch: { height: 'tap' } }),
+      avatar: css.class({ width: '44px', height: '44px' }),
+      inset: css.class({ phone: { paddingRight: '44px' } }),
+    }`
+    assert.deepStrictEqual(StyleScan.tapSeatOffenders({ path: 'good.ts', text: good }), [])
+    const bad = `const styles = {
+      row: css.class({ phone: { minHeight: '44px' } }),
+      button: css.class({ touch: { width: "44px", height: '44px' } }),
+    }`
+    assert.deepStrictEqual(StyleScan.tapSeatOffenders({ path: 'bad.ts', text: bad }), [
+      `bad.ts:2: minHeight: '44px' is a touch seat: write 'tap'`,
+      `bad.ts:3: width: '44px' is a touch seat: write 'tap'`,
+      `bad.ts:3: height: '44px' is a touch seat: write 'tap'`,
+    ])
+  })
+
   // A good recipe (container query, duration token, 44 px touch seat) is clean and a bad one is counted, so a rule that
   // stopped matching cannot pass as "no debt".
   it('a pane recipe sizes to its own box and spends a duration token', () => {
     const goodPane = `const styles = {
       card: css.class({ display: 'flex', transitionDuration: 'fast', animationDuration: 'base' }),
       row: css.class({ display: 'grid', containerType: 'inline-size', '@container (min-width: 30rem)': { gridTemplateColumns: '1fr 1fr' } }),
-      seat: css.class({ phone: { minHeight: '44px', minWidth: '44px' } }),
+      seat: css.class({ phone: { minHeight: 'tap', minWidth: 'tap' } }),
     }`
     const badPane = `const styles = {
       dot: css.class({ animation: 'pulse 1.4s ease-in-out infinite' }),

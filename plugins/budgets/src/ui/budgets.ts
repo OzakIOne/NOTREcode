@@ -365,7 +365,7 @@ const styles = {
     fontSize: 'sm',
     cursor: 'pointer',
     _hover: { textDecoration: 'underline' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   formFoot: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap' }),
   field: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0, fontSize: 'sm', color: 'fg-muted' }),
@@ -384,12 +384,12 @@ const styles = {
       font: 'inherit',
       fontSize: 'md',
       _focus: { borderColor: 'border-strong' },
-      phone: { minHeight: '44px' },
+      phone: { minHeight: 'tap' },
     },
     { width: '100%' },
   ),
   heading: css.class({ margin: 0, fontSize: 'md', fontWeight: 'semibold' }),
-  tap: css.class({ flex: 'none', phone: { minWidth: '44px', minHeight: '44px' } }),
+  tap: css.class({ flex: 'none', phone: { minWidth: 'tap', minHeight: 'tap' } }),
 }
 
 const BudgetsModel = Schema.Struct({

@@ -58,7 +58,7 @@ const styles = {
     fontSize: 'sm',
     _hover: { color: 'fg' },
     '&[aria-pressed="true"]': { color: 'warning' },
-    touch: { width: '44px', height: '44px' },
+    touch: { width: 'tap', height: 'tap' },
   }),
   check: css.class({ padding: 0, cursor: 'pointer' }),
   pill: css.class({
@@ -85,7 +85,7 @@ const styles = {
     textAlign: 'left',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   foot: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }),
   footEnd: css.class({ display: 'flex', alignItems: 'center', gap: 1.5 }),

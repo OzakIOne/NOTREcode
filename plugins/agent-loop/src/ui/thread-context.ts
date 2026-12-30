@@ -264,7 +264,7 @@ const meterButton = css.class({
   cursor: 'pointer',
   _hover: { backgroundColor: 'bg-hover', color: 'fg' },
   '&[aria-expanded="true"]': { backgroundColor: 'bg-active', color: 'fg' },
-  phone: { width: '44px', height: '44px' },
+  phone: { width: 'tap', height: 'tap' },
 })
 
 /** The share of the window as a ring: a conic fill to `--context-fill`, hollowed by a radial mask. */

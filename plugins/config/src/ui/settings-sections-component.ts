@@ -125,7 +125,7 @@ const styles = {
     // The ring a Tab stop is drawn with (`packages/design`'s `:focus-visible`, as `controlBase` keeps it): the accent
     // border alone is a 1 px hint a keyboard user cannot see.
     _focusVisible: { borderColor: 'accent', outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '0' },
-    phone: { minHeight: '44px', fontSize: 'base' },
+    phone: { minHeight: 'tap', fontSize: 'base' },
   }),
   scroll: css.class({ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', phone: { paddingBottom: 2 } }),
   empty: css.class({ margin: 0, paddingInline: 1.5, color: 'fg-subtle', fontSize: 'sm' }),
@@ -174,7 +174,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     '&[aria-selected="true"]': { backgroundColor: 'bg-active', fontWeight: 'medium' },
-    phone: { minHeight: '44px', fontSize: 'md' },
+    phone: { minHeight: 'tap', fontSize: 'md' },
   }),
   rowIcon: css.class({ flex: 'none', width: '16px', height: '16px' }),
   rowLabel: css.class({ flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
@@ -207,7 +207,7 @@ const styles = {
     cursor: 'pointer',
     opacity: 0,
     _hover: { backgroundColor: 'bg-active', color: 'fg' },
-    phone: { opacity: 1, width: '44px', height: '44px', right: '0px' },
+    phone: { opacity: 1, width: 'tap', height: 'tap', right: '0px' },
   }),
   // The kit's positioner draws the popup in the top layer, so the list's scroll box neither grows nor clips it (PP2).
   menuPositioner: css.class({ margin: 0, padding: 0, border: 0, backgroundColor: 'transparent', overflow: 'visible', outline: 'none' }),
@@ -242,7 +242,7 @@ const styles = {
     cursor: 'pointer',
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
   }),
   menuRule: css.class({ height: '1px', marginBlock: 0.5, backgroundColor: 'border' }),
   phoneHead: css.class({ display: 'flex', flex: '0 0 auto', alignItems: 'center', gap: 1 }),

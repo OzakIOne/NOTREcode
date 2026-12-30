@@ -243,7 +243,7 @@ const line = {
   textAlign: 'start',
   _hover: { backgroundColor: 'bg-hover' },
   _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-  phone: { minHeight: '44px' },
+  phone: { minHeight: 'tap' },
 } as const
 
 const styles = {

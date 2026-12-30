@@ -107,7 +107,7 @@ export class ActOnRow extends Command.Service<ActOnRow>()('status-rows/Act', {
 }
 
 const styles = {
-  item: css.class({ phone: { height: 'auto', minHeight: '44px' }, touch: { height: 'auto', minHeight: '44px' } }),
+  item: css.class({ phone: { height: 'auto', minHeight: 'tap' }, touch: { height: 'auto', minHeight: 'tap' } }),
   popup: css.class({ width: 'min(400px, calc(100vw - 24px))', phone: { width: 'auto' } }),
   body: css.class({ minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', paddingBottom: 0.5 }),
   heading: css.class({
@@ -119,7 +119,7 @@ const styles = {
     fontSize: 'xs',
     fontWeight: 'medium',
     textAlign: 'start',
-    '&:is(button)': { cursor: 'pointer', phone: { minHeight: '44px' } },
+    '&:is(button)': { cursor: 'pointer', phone: { minHeight: 'tap' } },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
   }),
   headingPlace: css.class({
@@ -168,8 +168,8 @@ const styles = {
     color: 'fg',
     fontFamily: 'sans',
     textAlign: 'start',
-    phone: { minHeight: '44px', paddingBlock: 0.75 },
-    touch: { minHeight: '44px', paddingBlock: 0.75 },
+    phone: { minHeight: 'tap', paddingBlock: 0.75 },
+    touch: { minHeight: 'tap', paddingBlock: 0.75 },
     '&:is(button)': { cursor: 'pointer', _hover: { backgroundColor: 'bg-hover' } },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
     // A subagent under its parent: indented, with a hairline down from the parent's mark.
@@ -197,8 +197,8 @@ const styles = {
     justifyContent: 'center',
     width: '28px',
     height: '28px',
-    phone: { width: '44px', height: '44px' },
-    touch: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
+    touch: { width: 'tap', height: 'tap' },
   }),
   actionButton: css.class({
     borderWidth: 0,
@@ -251,7 +251,7 @@ const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    phone: { minHeight: '44px', fontSize: 'sm' },
+    phone: { minHeight: 'tap', fontSize: 'sm' },
   }),
   moreAlone: css.class({ paddingInline: 1.5 }),
   moreColumn: css.class({

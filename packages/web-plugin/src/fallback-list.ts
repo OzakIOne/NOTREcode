@@ -233,7 +233,7 @@ const styles = {
     fontSize: 'sm',
     outline: 'none',
     _focusVisible: { borderColor: 'focus' },
-    phone: { height: '44px', fontSize: 'lg' },
+    phone: { height: 'tap', fontSize: 'lg' },
   }),
   offers: css.class({ display: 'flex', flexDirection: 'column', minHeight: 0, overflowY: 'auto' }),
   // An account's heading reads apart from its models: a rule above every group but the first, the name in medium weight.

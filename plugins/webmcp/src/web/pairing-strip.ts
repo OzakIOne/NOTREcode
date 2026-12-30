@@ -101,7 +101,7 @@ const styles = {
     color: 'fg-muted',
     fontSize: 'sm',
     // The glyph starts on the 16 px gutter of the header under it (VP22); the buttons keep their 8 px at the end.
-    phone: { minHeight: '44px', paddingLeft: 2, paddingRight: 1, gap: 0.5 },
+    phone: { minHeight: 'tap', paddingLeft: 2, paddingRight: 1, gap: 0.5 },
   }),
   glyph: css.class({ display: 'inline-flex', flex: 'none' }),
   sentence: css.class({ flex: '0 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'fg' }),
@@ -120,7 +120,7 @@ const styles = {
     backgroundColor: 'bg-raised',
   }),
   status: css.class({ position: 'relative', display: 'inline-flex', alignItems: 'center' }),
-  statusIcon: css.class({ minHeight: '20px', phone: { minHeight: '44px', minWidth: '44px' } }),
+  statusIcon: css.class({ minHeight: '20px', phone: { minHeight: 'tap', minWidth: 'tap' } }),
   popover: css.class({
     position: 'absolute',
     bottom: 'calc(100% + 4px)',
@@ -140,7 +140,7 @@ const styles = {
     color: 'fg',
     boxShadow: 'popover',
   }),
-  entry: css.class({ justifyContent: 'flex-start', phone: { minHeight: '44px' } }),
+  entry: css.class({ justifyContent: 'flex-start', phone: { minHeight: 'tap' } }),
 }
 
 const WebMcpStripDef = Html.component({

@@ -443,7 +443,7 @@ const styles = {
     textAlign: 'left',
     '&:first-child': { borderTopWidth: 0 },
     paneNarrow: { gridTemplateColumns: '96px minmax(0, 1fr) 56px 72px', paddingInline: 1.25 },
-    phone: { gridTemplateColumns: '96px minmax(0, 1fr) 56px 72px', minHeight: '44px', paddingInline: 1.25 },
+    phone: { gridTemplateColumns: '96px minmax(0, 1fr) 56px 72px', minHeight: 'tap', paddingInline: 1.25 },
   }),
   ownerRow: css.class({
     backgroundColor: 'transparent',
@@ -501,7 +501,7 @@ const styles = {
     paddingInline: 1.5,
     fontSize: 'sm',
     '& + &': { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' },
-    phone: { minHeight: '44px', paddingInline: 1.25 },
+    phone: { minHeight: 'tap', paddingInline: 1.25 },
   }),
   surplusText: css.class({ minWidth: 0, overflowWrap: 'anywhere' }),
 }

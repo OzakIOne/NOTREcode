@@ -40,8 +40,8 @@ const addTriggerBase = {
   fontSize: 'sm',
   cursor: 'pointer',
   _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
-  phone: { minHeight: '44px', fontSize: 'base' },
-  touch: { minHeight: '44px' },
+  phone: { minHeight: 'tap', fontSize: 'base' },
+  touch: { minHeight: 'tap' },
 } as const
 
 const styles = {
@@ -74,8 +74,8 @@ const styles = {
     // line is up, on the row that draws one above itself and on the row that follows one below.
     '&[data-drop-edge="before"]::before': { display: 'none' },
     '&[data-drop-edge="after"] + &::before': { display: 'none' },
-    phone: { minHeight: '44px' },
-    touch: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
+    touch: { minHeight: 'tap' },
   }),
   unresolved: css.class({ color: 'fg-subtle' }),
   label: css.class({ flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 'sm' }),
@@ -97,8 +97,8 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _disabled: { opacity: 0.4, cursor: 'not-allowed' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    phone: { width: '44px', height: '44px' },
-    touch: { width: '44px', height: '44px' },
+    phone: { width: 'tap', height: 'tap' },
+    touch: { width: 'tap', height: 'tap' },
   }),
   rowButtonIcon: css.class({ width: '14px', height: '14px' }),
   addRow: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'nowrap', gap: 1 }),
@@ -155,8 +155,8 @@ const styles = {
     font: 'inherit',
     fontSize: 'md',
     _focusVisible: { borderColor: 'accent' },
-    phone: { minHeight: '44px', fontSize: 'base' },
-    touch: { minHeight: '44px' },
+    phone: { minHeight: 'tap', fontSize: 'base' },
+    touch: { minHeight: 'tap' },
   }),
   // Whole rows only: the kit reveals a hovered row with scrollIntoView on the first frame, so a half-clipped last row
   // (a phone's 6 rows of 44 px, a pointer's 9 of 32) would scroll the first option out under the search field.
@@ -182,8 +182,8 @@ const styles = {
     cursor: 'pointer',
     outline: 'none',
     '&[data-highlighted]': { backgroundColor: 'bg-hover' },
-    phone: { minHeight: '44px' },
-    touch: { minHeight: '44px' },
+    phone: { minHeight: 'tap' },
+    touch: { minHeight: 'tap' },
   }),
   optionLabel: css.class({ flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   empty: css.class({ paddingInline: 1, paddingBlock: 1, color: 'fg-subtle', fontSize: 'sm' }),

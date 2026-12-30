@@ -184,8 +184,8 @@ const styles = {
   copy: css.class({
     display: 'inline-flex',
     flex: 'none',
-    phone: { '& button': { minWidth: '44px', minHeight: '44px' } },
-    touch: { '& button': { minWidth: '44px', minHeight: '44px' } },
+    phone: { '& button': { minWidth: 'tap', minHeight: 'tap' } },
+    touch: { '& button': { minWidth: 'tap', minHeight: 'tap' } },
   }),
   actionList: css.class({ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0 }),
   action: css.class({ display: 'flex', alignItems: 'baseline', gap: 0.75, minWidth: 0 }),

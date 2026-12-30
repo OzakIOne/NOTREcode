@@ -262,7 +262,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     '&[aria-expanded="true"]': { backgroundColor: 'bg-hover', color: 'fg' },
     '&[data-open-count]': { color: 'accent' },
-    phone: { minHeight: '44px', minWidth: '44px', justifyContent: 'center' },
+    phone: { minHeight: 'tap', minWidth: 'tap', justifyContent: 'center' },
   }),
   // A tool row's Comment with nothing open waits for the row's hover or focus, as the message row's actions do; a touch
   // screen has no hover, so it stays shown there.
@@ -324,7 +324,7 @@ const styles = {
     fontSize: 'xs',
     lineHeight: 'tight',
   }),
-  close: css.class({ flex: 'none', phone: { width: '44px', height: '44px' } }),
+  close: css.class({ flex: 'none', phone: { width: 'tap', height: 'tap' } }),
   body: css.class({
     flex: '1 1 auto',
     overflowY: 'auto',
