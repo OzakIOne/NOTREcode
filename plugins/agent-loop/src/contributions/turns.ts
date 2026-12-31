@@ -216,9 +216,7 @@ const leftBy = Effect.fn('agent-loop left by turn')(function* (turn: TurnInput, 
     limit: 500,
   })
   const selfId = agent.participantId
-  const messages = (yield* liveGoalRounds(page.messages)).filter(
-    message => (message.seq > output.seenThrough || unread.includes(message.seq)) && TurnMessages.isInput(message, selfId),
-  )
+  const messages = TurnMessages.leftBy(yield* liveGoalRounds(page.messages), selfId, output.seenThrough, unread)
   if (turn.readsAfter === undefined) return { joining: messages.length > 0, others: [] }
   const others = yield* TurnMessages.closedTo(messages, { threadId: turn.threadId, reader: { user: turn.user, readsAfter: turn.readsAfter, selfId } })
 

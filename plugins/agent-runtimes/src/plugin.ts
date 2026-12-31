@@ -1229,7 +1229,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         return yield* probe
       })
       const kind = externalTurnKindOf(definition.id)
-      const wakesTurn = (message: Message) => UnreadMail.wakes(message, ExternalThreadHistory.participantIdOf(definition.id))
+      const wakesTurn = (message: Message) => TurnMessages.wakes(message, ExternalThreadHistory.participantIdOf(definition.id))
       const backgroundKind = `${kind}.background`
       /** Held by the one wake run that reads a warm session at a time, whichever server started it: two would post its lines twice. */
       const wakeKeyOf = (keeperId: string) => `${kind}.wake:${keeperId}`
