@@ -418,6 +418,8 @@ export const unasked = {
     'plugins.whatsNewAck',
     'pools.join',
     'presence.leave',
+    'presence.room.join',
+    'presence.room.leave',
     'presence.setStatus',
     'presence.setVisibility',
     'presence.watch',
