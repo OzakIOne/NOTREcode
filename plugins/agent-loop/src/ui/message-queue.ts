@@ -556,8 +556,12 @@ const stateWordsOf = (queued: QueuedMessage): string | null => {
       return 'Maybe sent'
     case 'failed':
       return queued.error ?? 'Not sent, and no reason was given'
-    case 'queued':
-      return queued.retryAt === null ? null : 'Tries again by itself'
+    case 'queued': {
+      if (queued.retryAt === null) return null
+      // A recovered send uses zero for immediate retry, not a calendar date.
+      const next = queued.retryAt === 0 ? 'Retries now' : `Retries at ${RunWaits.clock({ at: queued.retryAt, now: WallClock.currentTimeMillis() })}`
+      return queued.error === null ? next : `${next} · ${queued.error}`
+    }
   }
 }
 

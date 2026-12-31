@@ -538,7 +538,16 @@ describe('the queue in the composer stack', () => {
     }),
   )
 
-  it.effect('a row refused for now says it tries again by itself, and words already in the thread are not edited', () =>
+  it.effect('a recovered send due immediately shows no date or invented refusal', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(Queue, { panel: 'p1', threadId: 't1', version: 'v1', busy: false, paused: null, pending: [], ...unsent })
+      const recovered = { ...queued('q1', 'first'), retryAt: 0, posted: true }
+      s.subscription(Subscription.keyOf('queue', ['t1', 'v1']), QueueMessage.Loaded({ messages: [recovered], paused: false, held: null }))
+      s.expect(Locator.inside(row('q1'), Locator.attr('data-state', 'queued'))).toHaveText('Retries now')
+    }),
+  )
+
+  it.effect('a row shows the next retry time and reason, and words already in the thread are not edited', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(Queue, { panel: 'p1', threadId: 't1', version: 'v1', busy: false, paused: null, pending: [], ...unsent })
       const waiting = { ...queued('q1', 'first'), error: 'The server is restarting and starts no new turn', retryAt: 5_000, posted: true }
@@ -546,7 +555,7 @@ describe('the queue in the composer stack', () => {
         .emitted(read('q1', 'q2'))
         .expectMount(queueDrag)
       const said = Locator.inside(row('q1'), Locator.attr('data-state', 'queued'))
-      s.expect(said).toHaveText('Tries again by itself')
+      s.expect(said).toHaveText(/^Retries at .+ · The server is restarting and starts no new turn$/u)
       s.expect(said).toHaveAttribute('data-tip', 'The server is restarting and starts no new turn')
       s.expect(act('q1', 'retry')).toBeAbsent()
       s.expect(act('q1', 'edit')).toBeAbsent()
