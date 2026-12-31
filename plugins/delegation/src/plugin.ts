@@ -392,6 +392,7 @@ const migrations: ReadonlyArray<Migration> = [
   },
   {
     // Keep only the stalled sweep's candidates, in sweep order, without opening their task text.
+    // migration-guard-allow: building it over 20,000 made-up delegations takes 7 ms in memory (2026-12-31), once
     id: '021-delegations-open',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
       sql`CREATE INDEX delegations_open ON delegations (created_at, child_thread, parent_thread, run_id, agent, title, depth,

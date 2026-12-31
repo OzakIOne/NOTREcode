@@ -233,6 +233,7 @@ const migrations: ReadonlyArray<Migration> = [
   },
   {
     // Restart and sweep reads have no recipient or thread. SQLite breaks creation time ties by rowid.
+    // migration-guard-allow: building it over 20,000 made-up questions takes 4 ms in memory (2026-12-31), once
     id: '010-questions-open',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
       Effect.asVoid(sql`CREATE INDEX inbox_questions_open ON inbox_questions (created_at) WHERE status = 'open'`),
