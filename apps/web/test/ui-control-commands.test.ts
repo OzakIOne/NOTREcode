@@ -357,6 +357,7 @@ describe('the web command catalog', () => {
       'ui.part.hide',
       'ui.part.menu',
       'ui.part.move',
+      'ui.part.view',
       'webmcp.hide',
       'webmcp.menu',
       'webmcp.show',

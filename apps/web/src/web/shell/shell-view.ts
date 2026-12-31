@@ -1486,6 +1486,17 @@ export const makeShellView = (options: ShellViewOptions) => {
                   label: 'Move back',
                   run: () => ShellMessage.MovedPart({ ...identity, destination: open.slot }),
                 })
+                const view = Regions.viewMode(model.regionLayout, selected)
+                for (const { id, title } of selected.viewModes ?? []) {
+                  if (id !== view) actions.set(`view:${id}`, {
+                    label: `View as ${title}`,
+                    run: () => ShellMessage.ChangedPartView({ ...identity, mode: id }),
+                  })
+                }
+                if (view) actions.set('default-view', {
+                  label: 'Restore default view',
+                  run: () => ShellMessage.ChangedPartView({ ...identity, mode: '' }),
+                })
                 const items = Array.from(actions, ([value, action]) => ({ value, label: action.label }))
                 return PartMenu(h, {
                   key: 'part-menu',

@@ -728,3 +728,22 @@ it.effect('a declared destination moves the same plugin body and reset restores 
     assert.deepStrictEqual(Regions.move(registry, layout, { slot, item, destination: slot }), initial)
   }).pipe(Effect.scoped),
 )
+
+it.effect('a declared view survives a move and can be reset independently', () =>
+  Effect.sync(() => {
+    const registry = shellRegistry()
+    const slot = 'shell.notices'
+    const item = 'readout'
+    const destination = 'shell.overlays'
+    registry.registerSlotItem({
+      slot, id: item, plugin: 'example', body: () => Promise.resolve(demoBody('Reading')),
+      destinations: [{ slot: destination, title: 'Overlays' }],
+      viewModes: [{ id: 'compact', title: 'Compact' }],
+    })
+    const moved = Regions.move(registry, {}, { slot, item, destination })
+    assert.strictEqual(Regions.view(registry, moved, { slot, item, mode: 'missing' }), moved)
+    const compact = Regions.view(registry, moved, { slot, item, mode: 'compact' })
+    assert.deepStrictEqual(compact, { [slot]: { destinations: { [item]: destination }, views: { [item]: 'compact' } } })
+    assert.deepStrictEqual(Regions.view(registry, compact, { slot, item, mode: '' }), moved)
+  }),
+)

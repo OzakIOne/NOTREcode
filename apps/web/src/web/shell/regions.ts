@@ -116,6 +116,15 @@ export class Regions {
   static readonly parts = parts
   static readonly destinations = destinations
   static readonly destination = destination
+  static viewMode(layout: RegionLayout, entry: Part) {
+    const saved = layout[entry.slot]?.views?.[entry.id]
+    return entry.viewModes?.find(mode => mode.id === saved)?.id ?? ''
+  }
+  static view(registry: Catalog, layout: RegionLayout, input: { slot: string; item: string; mode: string }): RegionLayout {
+    const entry = parts(registry, input.slot).find(part => part.id === input.item)
+    if (!entry?.viewModes || (input.mode && !entry.viewModes.some(mode => mode.id === input.mode))) return layout
+    return preference(layout, input.slot, input.item, 'views', input.mode)
+  }
   static move(registry: Catalog, layout: RegionLayout, input: { slot: string; item: string; destination: string }): RegionLayout {
     const entry = parts(registry, input.slot).find(part => part.id === input.item)
     if (!entry?.destinations) return layout
@@ -390,6 +399,7 @@ export const makeRegion = (options: { readonly registry: ShellRegistry }) => {
         ordered.map(item => {
           const source = items.find(entry => entry.id === item.id)
           const slot = source?.slot ?? input.name
+          const viewMode = source?.viewModes ? Regions.viewMode(model.regionLayout, source) : ''
           const content = input.core[item.id]
           const command = 'command' in item ? item.command : undefined
           const drawn = () => {
@@ -397,12 +407,14 @@ export const makeRegion = (options: { readonly registry: ShellRegistry }) => {
             if (command !== undefined) return input.command?.({ id: item.id, title: item.title, icon: item.icon, command }) ?? null
             const wrap = (message: LayoutMessage) =>
               (message._tag === 'BodyEmitted' ? input.onItemEvent?.(item.id, message.event) : undefined) ?? toPanels(message)
-            return itemView(h, model.panels, { wrap, slot: { name: slot, input: input.input, when: input.when, key: input.key, item: item.id } })
+            const params = viewMode ? { ...input.input, viewMode } : input.input
+            return itemView(h, model.panels, { wrap, slot: { name: slot, input: params, when: input.when, key: input.key, item: item.id } })
           }
           let wrapper = h.div
             .key(item.id)
             .class(input.drag === undefined ? styles.contents : input.dragAxis === 'row' ? styles.draggedRow : styles.dragged)
             .attr('data-ui-item', item.id)
+            .attr('data-ui-view', viewMode || undefined)
           if (('hideable' in item && item.hideable !== undefined) || source?.destinations || source?.viewModes) {
             const open = (x: number, y: number) => ShellMessage.OpenedPartMenu({ slot, item: item.id, x, y })
             wrapper = wrapper

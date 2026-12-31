@@ -969,4 +969,4 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 
 ◐ Workers share installed dependencies to reduce disk use. missing: measured savings on a warm store.
 
-◐ Hide composer controls without changing what they do. Show a hidden control by its original label in one row for all its locations. Move a declared item to a location its plugin supports. missing: view modes.
+◐ Hide composer controls without changing what they do. Show a hidden control by its original label in one row for all its locations. Move a declared item to a location its plugin supports. Choose a declared view or restore the original. missing: batch evidence and owner review.

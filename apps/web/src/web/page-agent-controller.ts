@@ -63,6 +63,8 @@ const stateOf = (model: ShellModel, renderRevision: number, registry: ShellRegis
         item: entry.id,
         title: entry.title ?? entry.id,
         hideable: entry.hideable !== undefined,
+        mode: Regions.viewMode(model.regionLayout, entry),
+        viewModes: (entry.viewModes ?? []).map(({ id, title }) => ({ id, title })),
         destination: Regions.destination(registry, model.regionLayout, entry),
         destinations: Regions.destinations(registry, entry).map(({ slot, title }) => ({ slot, title })),
         hidden: StatusItems.isHidden(model.regionLayout[name], entry),

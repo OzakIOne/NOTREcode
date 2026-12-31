@@ -3413,6 +3413,16 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     run: call => [call.m.MovedPart(call.input)],
   }),
   action({
+    name: 'ui.part.view',
+    affects: ['kernel'],
+    paletteless: 'The item menu lists the views declared by its plugin.',
+    webmcpLocal: true,
+    title: 'Change the view of a page item',
+    description: 'Choose a declared view for an item by its original slot and id. An empty mode restores the default. Run only when the user asked.',
+    input: Schema.Struct({ slot: Schema.NonEmptyString, item: Schema.NonEmptyString, mode: Schema.String }),
+    run: call => [call.m.ChangedPartView(call.input)],
+  }),
+  action({
     name: 'ui.part.hide',
     affects: ['kernel'],
     paletteless: 'The selected part supplies the slot and item in its context menu.',

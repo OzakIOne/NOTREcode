@@ -32,7 +32,9 @@ Ask 7g85ky5w. A person can leave Full access and Auto-retry on while hiding thei
 
 DECIDED UC6. The original slot and item identify a moved contribution. A destination must be a named region declared by the plugin. When a destination disappears or has a conflicting id, use the original placement. Move back clears the override.
 
-Resume here with slice 4. New product choices remain open pending megacook.
+DECIDED UC7. A declared mode sets the viewMode input of the plugin body and data-ui-view on its wrapper. Restore default view removes the preference. A mode no longer declared falls back to the original view.
+
+Resume here with batch evidence and owner review for slices 1–4. New product choices remain open pending megacook.
 
 ### Review 76830dba
 
