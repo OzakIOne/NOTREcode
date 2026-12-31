@@ -471,7 +471,7 @@ is given them, or for what their line names.
 
 ## Open work from the December 7 list
 
-- [ ] **PARTIAL** Images reach Claude Code and Codex turns (B2) — queue C; no workspace — vision.look is the workaround today (`fef0e5fe28`); a native image part to Claude Code/Codex is still open ^n3khr430
+- [x] **DONE** Images reach Claude Code and Codex turns (B2). Native delivery landed in `57b0758adfca`. On 31 December, `plugins/agent-runtimes/test/attachment-prompt.test.ts` passed all five tests, including Claude Code image blocks and Codex CLI image arguments. The pasted-picture test in `codex-app-server.test.ts` also passed with a readable scratch file in a `localImage` part. ^n3khr430
 - [ ] **PARTIAL** No length or image limit on a message: long text split or turned into an attachment, images batched (r19.13) — image size limits landed (`wtqksuqs`); long-text split and image batching still open; no plan row (§4) ^gwnweaxm
 - [ ] **PARTIAL** Hardening the wrapped-CLI + keeper runtime (`plans/work/runtime-hardening.md`) — R1–R4 landed (`3f348d24`, `936507b3`, `492f6fcb`, `b58c3b4b`), R7 grants (`a74737e08e`, `a3580598eb`), warm unposted answers (`0b420b0123`, `862262ec8d`), R9 (`ccd4ef19dd`), truth pass (`5e79d57ca6`); open: remote, quota/routing and warm rows, F6 capture ^7yhqr7fr
 - [ ] **IN FLIGHT** Empty `~/.codex/*.sqlite-{shm,wal}` directories no longer break a Codex turn — dshfiles `ai-accounts` skips SQLite sidecars (`b7198a44`), the app-server names the directories (`f45a739d`), and a notrecode codex-home mirror is ruled out (`8f26c59740`); the DSH on that commit must still restart ^w7pn2m4q
