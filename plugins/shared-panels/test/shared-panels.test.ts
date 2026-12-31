@@ -34,7 +34,15 @@ import { Base64 } from 'effect/encoding'
 import * as Y from 'yjs'
 import { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
-import { sharedPanelsChange, sharedPanelsHistory, sharedPanelsRestore, sharedPanelsRevertRun, sharedPanelsGet, sharedPanelsUndo } from '../src/contracts.ts'
+import {
+  sharedPanelsCompact,
+  sharedPanelsChange,
+  sharedPanelsHistory,
+  sharedPanelsRestore,
+  sharedPanelsRevertRun,
+  sharedPanelsGet,
+  sharedPanelsUndo,
+} from '../src/contracts.ts'
 import { entries } from '../src/exposures.ts'
 import { sharedPanelsPlugin } from '../src/index.ts'
 import { makeSharedPanelStore } from '../src/store.ts'
@@ -1441,6 +1449,39 @@ describe('the change log', () => {
     })
 
   const address = { ...panel, panel: 'one' }
+  it.effect('previews compaction, keeps whole writes and refuses changes beyond the cutoff', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      yield* run(kernel)
+      const before = yield* logOf
+      const values = yield* valuesOf(kernel)
+      const input = { ...address, seq: 6 }
+      const preview = yield* kernel.invoke(sharedPanelsCompact, input).pipe(withInvocation(alice))
+      assert.strictEqual(preview.changes, 3)
+      assert.isAbove(preview.bytes, 0)
+      assert.deepStrictEqual(preview.limited, ['undo', 'revertRun', 'restore'])
+      assert.isFalse(preview.applied)
+      const apply = kernel.invoke(sharedPanelsCompact, { ...input, confirm: true })
+      const denied = yield* apply.pipe(withInvocation(agent('coder')), Effect.flip)
+      assert.instanceOf(denied, SharedPanelRefused)
+      assert.strictEqual(denied.reason, 'people-only')
+      assert.deepStrictEqual(yield* logOf, before)
+      assert.deepStrictEqual(yield* apply.pipe(withInvocation(alice)), { ...preview, applied: true })
+      assert.deepStrictEqual(yield* logOf, before.slice(3))
+      assert.deepStrictEqual(yield* valuesOf(kernel), values)
+      const restoreError = yield* kernel.invoke(sharedPanelsRestore, { ...address, seq: 3 }).pipe(withInvocation(alice), Effect.flip)
+      const undoError = yield* kernel.invoke(sharedPanelsUndo, { ...address, revision: 1 }).pipe(withInvocation(alice), Effect.flip)
+      for (const error of [restoreError, undoError]) {
+        assert.instanceOf(error, SharedPanelRefused)
+        assert.include(error.hint, 'sequence 6')
+      }
+      yield* kernel.invoke(sharedPanelsCompact, { ...input, seq: 7, confirm: true }).pipe(withInvocation(alice))
+      const refused = yield* Effect.flip(revert(kernel))
+      assert.instanceOf(refused, SharedPanelRefused)
+      assert.include(refused.hint, 'sequence 7')
+      assert.deepStrictEqual(yield* valuesOf(kernel), values)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
   it.effect('restores a fresh read at a write boundary and keeps the original log', () =>
     Effect.gen(function* () {
       const kernel = yield* start()

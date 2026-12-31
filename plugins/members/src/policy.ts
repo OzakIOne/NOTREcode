@@ -296,6 +296,7 @@ export const defaultOperationRights = {
   'sharedPanels.undo': 'edit',
   'sharedPanels.revertRun': 'edit',
   'sharedPanels.restore': 'edit',
+  'sharedPanels.compact': 'manage',
   // A page's error reports are kept from people who may post in the thread.
   'artifacts.pageErrors.report': 'queue',
   // Posts the page's reports as the person's message: the right to post.
@@ -468,6 +469,7 @@ const operationsNeeding = (needed: ReadonlyArray<Right>) =>
     .map(([operation]) => operation)
 /** A member shares, unshares, publishes or hands a capability only on threads it created (the creator rule), never by role. */
 const sharingOperations = new Set([
+  'sharedPanels.compact',
   'threads.share',
   'threads.unshare',
   'threads.approvals.set',
@@ -641,7 +643,10 @@ const covers = (granted: ReadonlyArray<Right>, right: Right) => granted.includes
  * otherwise the member's role decides by operation pattern.
  */
 const decide = (options: DecideOptions): Decision => {
+  const compact = options.operation === 'sharedPanels.compact'
+  const ownerOnly = 'Ask the thread creator or an administrator to compact panel history.'
   if (isGuestSubject(options.subject)) {
+    if (compact) return deny(ownerOnly)
     if (options.thread === undefined)
       return deny(`a guest acts only on the thread it was invited to, and ${options.operation} names none; ask for a new invitation to that thread`)
     const right = options.right
@@ -655,6 +660,8 @@ const decide = (options: DecideOptions): Decision => {
   if (org === undefined) return allow
   const membership = membershipOf(options.snapshot, { org: org.id, subject: options.subject, project })
   if (isAdminRole(membership?.role)) return allow
+  // A delegated manage grant does not transfer ownership of history.
+  if (compact && (!membership || options.thread?.createdBy !== options.subject)) return deny(ownerOnly)
   if (options.thread !== undefined) {
     if (membership !== undefined && options.thread.createdBy === options.subject) return allow
     const setting = settingOf({ snapshot: options.snapshot, thread: options.thread, defaultVisibility: options.defaultVisibility })

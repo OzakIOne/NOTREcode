@@ -43,6 +43,8 @@ snapshots (`plugins/drafts/src/store.ts:43`).
 
 **DECIDED (H4).** List whole writes by final revision, newest first, with an exclusive cursor and no values. Only a person with edit rights can restore keyed values from the page in one new write. Refuse changes involving SharedText. Implementation unverified by owner order 416mw5f0.
 
+**DECIDED (H6).** Only a person on the page may compact history. Use the members manage right restricted to the thread creator or an owner or admin. Preview key changes and UTF-8 payload bytes by default. Confirmation keeps the selected whole write and all later writes. Remember the cutoff and affected run ids to refuse partial reverts. Unverified by owner order 416mw5f0.
+
 ## 5. Slices
 
 | Slice | What                                                                                                                                                                                                                                                                                                                                                        | Proof                                                                                                                                                                                                                                                                                                |

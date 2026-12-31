@@ -14,6 +14,7 @@ export const entries: ReadonlyArray<Exposure> = [
       lines: [{ each: 'changes', lines: ['{seq}  {writer}  {runId}  {at|time}  {keys|json}'], empty: 'No changes yet' }, 'Next before: {nextBefore}'],
     },
   },
+  { _tag: 'View', operation: 'sharedPanels.compact', reason: 'Only a person managing the panel can remove older changes on the page.' },
   { _tag: 'View', operation: 'sharedPanels.restore', reason: 'Only a person with edit rights can restore a panel from its history on the page.' },
   {
     _tag: 'Tool',

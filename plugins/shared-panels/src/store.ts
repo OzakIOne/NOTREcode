@@ -115,6 +115,14 @@ export const migrations: ReadonlyArray<Migration> = [
     id: '007-shared-panel-run',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => Effect.asVoid(sql`ALTER TABLE shared_panel_change ADD COLUMN run_id TEXT`)),
   },
+  {
+    id: '008-shared-panel-cut',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(sql`CREATE TABLE shared_panel_cut (
+ scope TEXT NOT NULL, owner TEXT NOT NULL, kind TEXT NOT NULL, panel TEXT NOT NULL,
+ run_id TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY(scope,owner,kind,panel,run_id))`),
+    ),
+  },
 ]
 
 /** How long the last call of a client is known: a call sent again after this counts as a new one. */
@@ -212,6 +220,7 @@ type Change = (typeof sharedPanelsSet.input.Type)['changes'][number] & { readonl
 
 interface WriteInput extends PanelAt {
   readonly runId?: string | undefined
+  readonly reach?: { readonly seq: number } | { readonly run: string } | undefined
   readonly restoreHead?: number | undefined
   readonly revert?: boolean
   readonly undo?: { readonly revision: number; readonly key: string; readonly beforeRevision: number }
@@ -247,6 +256,50 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
     )
     return yield* Effect.forEach(rows, toEntry)
   }, Effect.mapError(failureOf))
+
+  // The empty run id holds the floor. Remember only ids of affected runs so a later
+  // revert cannot silently apply just the surviving suffix of a run.
+  const reach = (at: PanelAt, target: { readonly seq: number } | { readonly run: string }) =>
+    Effect.gen(function* () {
+      const [cut] = yield* sql<{
+        seq: number
+      }>`SELECT MAX(seq) AS seq FROM shared_panel_cut WHERE ${within(at)} AND run_id IN ('',${'run' in target ? target.run : ''}) HAVING COUNT(*) > 0 AND ${'run' in target ? sql`MAX(run_id) <> ''` : sql`MAX(seq) > ${target.seq}`}`
+      if (cut)
+        return yield* new SharedPanelRefused({
+          reason: 'condition',
+          message: 'Earlier panel history was removed.',
+          hint: `Choose a change from sharedPanels.history at sequence ${cut.seq} or later. Only complete runs can be reverted.`,
+        })
+    }).pipe(Effect.mapError(error => (error._tag === 'SharedPanelRefused' ? error : failureOf(error))))
+
+  const compact = (input: PanelAt & { readonly seq: number; readonly confirm?: boolean }) =>
+    Effect.gen(function* () {
+      const here = within(input)
+      const [boundary] = yield* sql<{ first: number }>`SELECT MIN(revision) AS first FROM shared_panel_change WHERE ${here}
+    GROUP BY client,count,at,run_id HAVING MAX(revision)=${input.seq}`
+      if (!boundary)
+        return yield* new SharedPanelRefused({
+          reason: 'condition',
+          message: 'This sequence is unavailable.',
+          hint: 'Choose a saved sequence from sharedPanels.history.',
+        })
+      const older = sql`${here} AND revision < ${boundary.first}`
+      // UTF-8 payload bytes, including inverses, independent of SQLite page allocation.
+      const [stats] = yield* sql<{ changes: number; bytes: number }>`SELECT COUNT(*) AS changes, COALESCE(SUM(length(CAST(
+     key || COALESCE(value,'') || COALESCE(before,'') || COALESCE(text_update,'') AS BLOB))),0) AS bytes FROM shared_panel_change WHERE ${older}`
+      const changes = stats?.changes ?? 0
+      if (input.confirm && changes > 0) {
+        yield* sql`INSERT OR REPLACE INTO shared_panel_cut(scope,owner,kind,panel,run_id,seq)
+      SELECT DISTINCT scope,owner,kind,panel,run_id,${input.seq} FROM shared_panel_change WHERE ${older} AND run_id IS NOT NULL`
+        yield* sql`INSERT OR REPLACE INTO shared_panel_cut VALUES(${input.scope},${input.owner},${input.kind},${input.panel},'',${input.seq})`
+        yield* sql`DELETE FROM shared_panel_change WHERE ${older}`
+      }
+
+      return { changes, bytes: stats?.bytes ?? 0 }
+    }).pipe(
+      sql.withTransaction,
+      Effect.mapError(error => (error._tag === 'SharedPanelRefused' ? error : failureOf(error))),
+    )
 
   // Read only metadata. Page by the last revision of a whole write, never by row offset.
   const history = Effect.fn('shared-panels history')(function* (input: PanelAt & { readonly before?: number; readonly limit?: number }) {
@@ -388,6 +441,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
   const write = Effect.fn('shared-panels write')(
     function* (input: WriteInput) {
       const here = within(input)
+      if (input.reach) yield* reach(input, input.reach)
       if (input.restoreHead !== undefined && (yield* newest(input)) !== input.restoreHead)
         return yield* new SharedPanelRefused({ reason: 'condition', message: 'The panel changed during restore.', hint: 'Read its history and try again.' })
       // The writer is part of the client: two people who send the same client name are still two.
@@ -636,6 +690,8 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
       if (Array.isReadonlyArrayNonEmpty(moved)) {
         yield* sql`UPDATE shared_panel_value SET scope = 'installation', owner = ''
           WHERE scope = 'thread' AND owner = ${thread} AND ${sql.in('kind', moved)}`
+        yield* sql`UPDATE shared_panel_cut SET scope = 'installation', owner = ''
+          WHERE scope = 'thread' AND owner = ${thread} AND ${sql.in('kind', moved)}`
         yield* sql`UPDATE shared_panel_change SET scope = 'installation', owner = ''
           WHERE scope = 'thread' AND owner = ${thread} AND ${sql.in('kind', moved)}`
         // The values that moved still say whose they are. An id stands for one person everywhere, so one row is enough.
@@ -644,6 +700,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
           ON CONFLICT (scope, owner, person) DO NOTHING`
       }
       yield* sql`DELETE FROM shared_panel_value WHERE scope = 'thread' AND owner = ${thread}`
+      yield* sql`DELETE FROM shared_panel_cut WHERE scope = 'thread' AND owner = ${thread}`
       yield* sql`DELETE FROM shared_panel_change WHERE scope = 'thread' AND owner = ${thread}`
       yield* sql`DELETE FROM shared_panel_person WHERE scope = 'thread' AND owner = ${thread}`
       yield* sql`DELETE FROM shared_panel_write WHERE scope = 'thread' AND owner = ${thread}`
@@ -676,7 +733,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
     )
   }, Effect.mapError(failureOf))
 
-  return { entries, history, changes, includesText, newest, panels, people, changedByOthers, write, seed, purging, settled, unsettled, remove }
+  return { entries, compact, reach, history, changes, includesText, newest, panels, people, changedByOthers, write, seed, purging, settled, unsettled, remove }
 }
 
 export type SharedPanelStore = ReturnType<typeof makeSharedPanelStore>

@@ -39,6 +39,7 @@ import {
   operations,
   sharedPanelsChange,
   sharedPanelsGet,
+  sharedPanelsCompact,
   sharedPanelsHistory,
   sharedPanelsRestore,
   sharedPanelsRevertRun,
@@ -182,6 +183,7 @@ interface Person {
 
 /** One write, as `set` and `change` hand it to the store. */
 interface CommitInput {
+  readonly reach?: { readonly seq: number } | { readonly run: string }
   readonly restoreHead?: number
   readonly revertPanel?: string
   readonly history?: boolean
@@ -644,6 +646,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
                 writer,
                 ...input.write,
                 runId,
+                reach: input.reach,
                 restoreHead: input.restoreHead,
                 revert: input.revertPanel !== undefined,
                 ...(undo === undefined ? {} : { undo }),
@@ -783,6 +786,22 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         return yield* store.history({ ...input, ...ownerOf(namedOf(input)) })
       })
 
+      const compact = Effect.fn('shared-panels compact')(function* (input: typeof sharedPanelsCompact.input.Type) {
+        if (!(yield* callerIsPerson))
+          return yield* new SharedPanelRefused({
+            reason: 'people-only',
+            message: 'Only a person can compact panel history.',
+            hint: 'Ask the panel owner to review the preview.',
+          })
+        if (input.thread !== undefined) yield* requireThread(input.thread)
+        const owner = ownerOf(namedOf(input))
+        const { panel, seq } = input
+        const stats = yield* alone(owner, store.compact({ ...input, ...owner }))
+        yield* Effect.annotateCurrentSpan({ panel, seq, ...stats })
+
+        return { ...stats, panel, oldestSeq: seq, applied: input.confirm === true, limited: stats.changes ? (['undo', 'revertRun', 'restore'] as const) : [] }
+      })
+
       const restore = Effect.fn('shared-panels restore')(function* (input: typeof sharedPanelsRestore.input.Type) {
         const { kind, panel, seq } = input
         if (!(yield* callerIsPerson))
@@ -794,6 +813,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
         if (!declared) return yield* unknownKind(kind)
         const at = { ...ownerOf(namedOf(input)), kind, panel }
+        yield* store.reach(at, { seq })
         const head = yield* store.newest(at)
         const rows = yield* store.changes({ ...at, after: seq, through: head })
         if (seq > head || rows.length !== head - seq || (seq > 0 && (yield* store.history({ ...at, before: seq + 1, limit: 1 })).changes[0]?.seq !== seq))
@@ -818,6 +838,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
           declared,
           person,
           changes,
+          reach: { seq },
           restoreHead: head,
           revertPanel: panel,
           together: true,
@@ -836,7 +857,9 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
           return yield* new SharedPanelRefused({ reason: 'people-only', message: 'Only a person can revert a run.', hint: 'Ask a panel editor to revert it.' })
         const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
         if (!declared) return yield* unknownKind(kind)
-        const rows = yield* store.changes({ ...ownerOf(namedOf(input)), kind, panel, after: 0 })
+        const at = { ...ownerOf(namedOf(input)), kind, panel }
+        yield* store.reach(at, { run: runId })
+        const rows = yield* store.changes({ ...at, after: 0 })
         if (rows.some(row => row.runId === runId && row.hasText))
           return yield* new SharedPanelRefused({
             reason: 'bad-value',
@@ -868,6 +891,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
             declared,
             writer: Hearing.writerOf((yield* CurrentInvocation).participant),
             person: undefined,
+            reach: { run: runId },
             changes: [...inverses.values()],
             write: { client: 'revert/' + runId, count: agentCount },
           })
@@ -884,6 +908,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
         if (declared === undefined) return yield* unknownKind(kind)
         const writer = Hearing.writerOf((yield* CurrentInvocation).participant)
+        yield* store.reach({ ...ownerOf(namedOf(input)), kind, panel }, { seq: revision })
         const [row] = yield* store.changes({ ...ownerOf(namedOf(input)), kind, panel, after: revision - 1, through: revision })
         if (row === undefined || row.revision !== revision || row.writer !== writer || row.count === null) {
           return yield* unknownPanel('No change of yours matches this revision.', 'Check the panel and revision with sharedPanels.get.')
@@ -912,6 +937,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
           declared,
           changes,
           person,
+          reach: { seq: revision },
           undo: { panel, revision, beforeRevision: row.beforeRevision, key },
           write: { client: 'undo', count: agentCount },
         })
@@ -920,6 +946,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
       })
 
       return [
+        contribute(sharedPanelsCompact).impl({ name: 'sqlite', strength: 'default', run: compact }),
         contribute(sharedPanelsHistory).impl({ name: 'sqlite', strength: 'default', run: history }),
         contribute(sharedPanelsRestore).impl({ name: 'sqlite', strength: 'default', run: restore }),
         contribute(sharedPanelsRevertRun).impl({ name: 'sqlite', strength: 'default', run: revertRun }),

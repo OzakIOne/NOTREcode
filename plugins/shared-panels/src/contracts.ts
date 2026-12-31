@@ -123,6 +123,26 @@ export const sharedPanelsHistory = defineOperation({
   error: Schema.Union([SharedPanelRefused, SharedPanelFailure]),
 })
 
+export const sharedPanelsCompact = defineOperation({
+  id: 'sharedPanels.compact',
+  kind: 'mutation',
+  exposure: ['ui'],
+  description:
+    'Preview permanent removal of changes before a saved sequence. Runs only when the user asked. Only a person who manages the panel can confirm deletion.',
+  input: Schema.Struct({ ...panelOwnerFields, kind: PanelKind, panel: PanelId, seq: PanelCount, confirm: Schema.optionalKey(Schema.Literal(true)) }).check(
+    oneOwner,
+  ),
+  output: Schema.Struct({
+    panel: PanelId,
+    oldestSeq: PanelCount,
+    changes: Schema.Int,
+    bytes: Schema.Int,
+    applied: Schema.Boolean,
+    limited: Schema.Array(Schema.Literals(['undo', 'revertRun', 'restore'])),
+  }),
+  error: Schema.Union([SharedPanelRefused, SharedPanelFailure]),
+})
+
 export const sharedPanelsRestore = defineOperation({
   id: 'sharedPanels.restore',
   kind: 'mutation',
@@ -148,6 +168,7 @@ export const sharedPanelsRevertRun = defineOperation({
 export { sharedPanelsUndo }
 
 export const operations = [
+  sharedPanelsCompact,
   sharedPanelsHistory,
   sharedPanelsRestore,
   sharedPanelsRevertRun,

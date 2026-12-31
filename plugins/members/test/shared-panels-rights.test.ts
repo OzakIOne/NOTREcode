@@ -453,6 +453,8 @@ describe('the values of a shared panel follow the rights on their thread', { tim
           ['agent of the guest', agentOf(guest)],
         ] as const)
           assert.strictEqual(yield* changeTo(made, who, { thread }, 9), 'OperationDenied', name)
+        assert.strictEqual(yield* made.said(dave, 'sharedPanels.compact', { ...at(thread), panel: 'votes', seq: 1, confirm: true }), 'OperationDenied')
+        assert.strictEqual(yield* made.said(bob, 'sharedPanels.compact', { ...at(thread), panel: 'votes', seq: 1, confirm: true }), 'OperationDenied')
         assert.strictEqual(
           yield* made.said(bob, 'sharedPanels.restore', { ...at(thread), panel: 'votes', seq: 1 }),
           'OperationDenied',
