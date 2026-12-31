@@ -501,9 +501,13 @@ describe('portal mux', () => {
         if (upgraded._tag !== 'Upgraded') return assert.fail('the upgrade was refused')
         const total = 512
         const size = 8 * 1024
-        const sending = yield* Effect.forEach(Array.from({ length: total }, (_, index) => index), index => upgraded.send({ _tag: 'Binary', bytes: numbered(index, size) }), {
-          discard: true,
-        }).pipe(Effect.forkScoped)
+        const sending = yield* Effect.forEach(
+          Array.from({ length: total }, (_, index) => index),
+          index => upgraded.send({ _tag: 'Binary', bytes: numbered(index, size) }),
+          {
+            discard: true,
+          },
+        ).pipe(Effect.forkScoped)
 
         assert.isAtMost(yield* writtenBeforeStall, 1024 * 1024 + size, 'the 4 MiB of frames the owner did not read stay within one 1 MiB window')
 

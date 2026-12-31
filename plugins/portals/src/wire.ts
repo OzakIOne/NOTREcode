@@ -334,8 +334,7 @@ const assemble = (assembly: WsAssembly, record: WsPieceRecord): Effect.Effect<Po
       assembly.kind = kind
       return Effect.succeed(undefined)
     }
-    const frame: PortalWsFrame =
-      kind === 'Text' ? { _tag: 'Text', text: assembly.texts.join('') } : { _tag: 'Binary', bytes: joinBytes(assembly.bytes) }
+    const frame: PortalWsFrame = kind === 'Text' ? { _tag: 'Text', text: assembly.texts.join('') } : { _tag: 'Binary', bytes: joinBytes(assembly.bytes) }
     assembly.kind = undefined
     assembly.texts = []
     assembly.bytes = []
@@ -355,8 +354,7 @@ const joinBytes = (parts: ReadonlyArray<Uint8Array>): Uint8Array => {
 }
 
 /** A WebSocket frame above what one stream's window holds, refused before anything of it is sent. */
-const frameTooLarge = (cost: number, limit: number) =>
-  invalid('too-large', `a WebSocket frame of ${cost} bytes exceeds the portal's ${limit}-byte frame limit`)
+const frameTooLarge = (cost: number, limit: number) => invalid('too-large', `a WebSocket frame of ${cost} bytes exceeds the portal's ${limit}-byte frame limit`)
 
 /** A WebSocket frame larger than one record: cut into pieces on one side, put together on the other. */
 export class PortalWsPieces {

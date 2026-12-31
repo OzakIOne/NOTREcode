@@ -12,7 +12,8 @@ const write = (directory: string, name: string, second: number) =>
     yield* fs.utimes(file, second, second)
   })
 
-const listed = (directory: string) => Effect.flatMap(Effect.service(FileSystem.FileSystem), fs => Effect.map(fs.readDirectory(directory), names => names.toSorted()))
+const listed = (directory: string) =>
+  Effect.flatMap(Effect.service(FileSystem.FileSystem), fs => Effect.map(fs.readDirectory(directory), names => names.toSorted()))
 
 describe('heap snapshots in the diagnostics folder', () => {
   it.effect('the first start moves every snapshot already there to kept/, so none of them is deleted', () =>

@@ -105,16 +105,17 @@ export const makeAnimationFrames = Effect.fn('animation frames make')(function* 
         hint: 'Pass an `artifact:sha256:…` URI that animations.save answered, or the path of a video file.',
       })
     const kernel = yield* Kernel
-    const read = yield* kernel
-      .invoke(artifactsGet, { id, include: 'base64' })
-      .pipe(
-        Effect.mapError(cause =>
-          // A guard's refusal carries its reason and next step in `reason` and `hint`, not in `message`: keep both.
-          cause._tag === 'OperationDenied'
-            ? failure('artifact-unavailable', uri, { message: `you may not read the stored video: ${cause.reason}`, ...(cause.hint === undefined ? {} : { hint: cause.hint }) })
-            : failure('artifact-unavailable', uri, { message: `the stored video could not be read: ${cause.message}` }),
-        ),
-      )
+    const read = yield* kernel.invoke(artifactsGet, { id, include: 'base64' }).pipe(
+      Effect.mapError(cause =>
+        // A guard's refusal carries its reason and next step in `reason` and `hint`, not in `message`: keep both.
+        cause._tag === 'OperationDenied'
+          ? failure('artifact-unavailable', uri, {
+              message: `you may not read the stored video: ${cause.reason}`,
+              ...(cause.hint === undefined ? {} : { hint: cause.hint }),
+            })
+          : failure('artifact-unavailable', uri, { message: `the stored video could not be read: ${cause.message}` }),
+      ),
+    )
     // Refused before the bytes are decoded: a file over the limit is not one this call reads.
     if (read.artifact.size > AnimationLimits.maxFileBytes) return yield* failure('too-large', uri)
     const bytes = yield* Effect.fromResult(Base64.decode(read.base64 ?? '')).pipe(

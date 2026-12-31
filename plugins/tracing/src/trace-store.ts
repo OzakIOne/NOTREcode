@@ -677,36 +677,37 @@ export const makeTraceStore = Effect.fn('trace store make')(function* (options: 
 
   // The queue empties inside the transaction, and transactions run one at a time: a read that finds nothing waiting
   // has waited for the batch another fiber was writing. `totalsNow` also writes the totals still folded in memory.
-  const flushWith = (totalsNow: boolean) => Effect.gen(function* () {
-    if (dropped > 0) {
-      const reported = report({ _tag: 'Dropped', spans: dropped })
-      dropped = 0
-      yield* reported
-    }
-    yield* sql
-      .withTransaction(
-        Effect.gen(function* () {
-          const spans = yield* Queue.clear(pending)
-          if (spans.length > 0 || hasFolded()) yield* write(spans, totalsNow)
+  const flushWith = (totalsNow: boolean) =>
+    Effect.gen(function* () {
+      if (dropped > 0) {
+        const reported = report({ _tag: 'Dropped', spans: dropped })
+        dropped = 0
+        yield* reported
+      }
+      yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            const spans = yield* Queue.clear(pending)
+            if (spans.length > 0 || hasFolded()) yield* write(spans, totalsNow)
 
-          return spans.length
-        }),
-      )
-      .pipe(
-        Effect.matchCauseEffect({
-          onSuccess: written => {
-            if (written === 0) return Effect.void
-            const outcome = report({ _tag: 'Written', afterFailure: failing })
-            failing = false
-            return outcome
-          },
-          onFailure: cause => {
-            failing = true
-            return report({ _tag: 'Failed', error: String(cause).slice(0, 500) })
-          },
-        }),
-      )
-  }).pipe(Effect.uninterruptible)
+            return spans.length
+          }),
+        )
+        .pipe(
+          Effect.matchCauseEffect({
+            onSuccess: written => {
+              if (written === 0) return Effect.void
+              const outcome = report({ _tag: 'Written', afterFailure: failing })
+              failing = false
+              return outcome
+            },
+            onFailure: cause => {
+              failing = true
+              return report({ _tag: 'Failed', error: String(cause).slice(0, 500) })
+            },
+          }),
+        )
+    }).pipe(Effect.uninterruptible)
   /** Writes every span and total still waiting: the close and the analytics reads. */
   const flush = flushWith(true)
   /** Writes the waiting spans; the totals only once their interval passed. */
