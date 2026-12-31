@@ -25,7 +25,7 @@ import { scopedId } from '@notrecode/web-plugin/id-scope'
 import { TimelineRead } from '@notrecode/threads/timeline'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { Pending, PickedFile } from '@notrecode/threads/web/attachments'
-import { QueueChange, sendsQueued } from '@notrecode/threads/web/queue-change'
+import { QueueChange, queueVersion, sendsQueued } from '@notrecode/threads/web/queue-change'
 import { PageDialog } from '@notrecode/web-plugin/dialog'
 import { pageAddFlow } from '@notrecode/web-plugin/add-flow'
 import { pageThreadViews, type QueueEvent } from '@notrecode/web-plugin/thread-views'
@@ -1199,9 +1199,6 @@ const leavesCommand = (view: ThreadPanelModel['threadView']): boolean =>
 /** The queue rows among the newest messages: a row is posted under its own id, and stays drawn until the queue is read again. */
 const landedNow = (view: ThreadPanelModel['threadView']): ReadonlyArray<string> =>
   view.messages.slice(-30).flatMap(item => (item.author.kind === 'human' && item.correlationId !== '' ? [item.correlationId] : []))
-
-/** The states of a turn that ends well: none of them holds the queue of a thread at rest. */
-const wentWell: ReadonlyArray<ThreadPanelModel['runControl']['state']> = ['queued', 'running', 'completed']
 
 /** A stopped or failed turn sends nothing from the queue on its own (owner, council decision 9): the queue says so. */
 const queuePausedBy = (state: ThreadPanelModel['runControl']['state']): 'stopped' | 'failed' | null =>
@@ -2666,10 +2663,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                       return null
                                     const sends = Record.filter(view.steers, steer => steer.row === true)
                                     const going = view.sendingAll !== null || Record.some(sends, steer => steer.taking !== undefined)
-                                    // The turn's state too: one that starts to wait for a refill, or goes on after it, changes why the queue waits.
-                                    // A thread opened at rest hears its last turn go by again (queued, running, completed): that is no change.
-                                    const turn = !view.busy && wentWell.includes(model.runControl.state) ? '' : model.runControl.state
-                                    const version = `${view.queued}:${model.queue}:${view.busy ? view.runId : 'idle'}:${turn}`
+                                    const version = queueVersion(view, model.queue, model.runControl.state)
                                     return h.div.key(`queue:${inputs.panel}:${view.threadId}`).children(
                                       pageThreadViews.of().queue(h, {
                                         key: `queue:${inputs.panel}:${view.threadId}`,
