@@ -2,7 +2,7 @@ import type { Migration } from '@notrecode/storage'
 import { participantKinds } from '@notrecode/threads/contracts'
 import { Effect, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { type Comment, type CommentAnchor, type CommentAuthor, CommentStorageFailure, anchorKinds } from './contracts.ts'
+import { type Comment, type CommentAnchor, type CommentAuthor, CommentStorageFailure } from './contracts.ts'
 
 /**
  * The comments in this plugin's own SQLite table, apart from the thread's messages: the agent loop reads messages, so it
@@ -69,7 +69,8 @@ const AuthorJson = Schema.fromJsonString(Author)
 const CommentRow = Schema.Struct({
   id: Schema.String,
   thread: Schema.String,
-  anchor_kind: Schema.Literals(anchorKinds),
+  // A kind a plugin declares, or one nobody declares (stored and listed all the same): any non-empty name.
+  anchor_kind: Schema.NonEmptyString,
   anchor_id: Schema.String,
   excerpt: Schema.String,
   rev: Schema.String,

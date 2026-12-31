@@ -24,13 +24,17 @@ const Text = Schema.String.check(Schema.isPattern(/\S/u)).annotate({
   description: 'What the person says; `@name` mentions a participant of the thread, who gets an inbox row. Surrounding whitespace is dropped.',
 })
 
-/** What a discussion hangs on: a message, a tool call (by its call id) or a line of a workspace file (`path:line`). */
-export const anchorKinds = ['message', 'toolCall', 'diffLine'] as const
-export type AnchorKind = (typeof anchorKinds)[number]
+/**
+ * What a discussion hangs on, by its kind: `message`, `toolCall` and `diffLine` (a line of a workspace file, `path:line`),
+ * or any kind a plugin declares with `commentAnchor` (`./anchors.ts`); `comments.anchorKinds` lists them all.
+ */
+const AnchorKind = Schema.NonEmptyString.annotate({
+  description: 'What the comment is on: `message`, `toolCall`, `diffLine`, or a kind a plugin declares (`comments.anchorKinds` lists them).',
+})
 
 export const CommentAnchor = Schema.Struct({
-  kind: Schema.Literals(anchorKinds),
-  /** The message id, the tool call id, or `path:line` with the path relative to the thread's workspace. */
+  kind: AnchorKind,
+  /** The message id, the tool call id, `path:line` with the path relative to the thread's workspace, or the id a declared kind knows its thing by. */
   id: Schema.String,
   /**
    * The anchored words when the comment was made, on one line, cut to `maxExcerptLength`: the message's text, the call's
@@ -46,6 +50,25 @@ export const CommentAnchor = Schema.Struct({
 })
 export type CommentAnchor = typeof CommentAnchor.Type
 
+/** A declared kind's answer for one of its things as it reads now: the id it is known by, its excerpt and its digest. */
+export const AnchorAnswer = Schema.Struct({
+  id: Schema.NonEmptyString,
+  excerpt: Schema.String,
+  rev: Schema.String,
+})
+export type AnchorAnswer = typeof AnchorAnswer.Type
+
+/** A kind of thing a comment can be on, as `comments.anchorKinds` lists it: who declares it and what its people call it. */
+export const CommentAnchorKind = Schema.Struct({
+  kind: AnchorKind,
+  plugin: Schema.NonEmptyString.annotate({ description: 'The plugin that declares the kind.' }),
+  label: Schema.NonEmptyString.annotate({ description: 'What a person calls one thing of the kind, such as `message` or `line`.' }),
+  toAgent: Schema.Boolean.annotate({
+    description: 'Whether a new comment of this kind is also pushed into a running agent. Stored only for now: nothing pushes comments yet.',
+  }),
+})
+export type CommentAnchorKind = typeof CommentAnchorKind.Type
+
 /**
  * Whether the anchored content is still what the comment was made on, worked out on every read: `outdated` once the
  * line was edited or is gone (GitHub's Outdated), `unknown` when the file cannot be read back (no file tools, a refused
@@ -54,15 +77,26 @@ export type CommentAnchor = typeof CommentAnchor.Type
 const anchorStates = ['current', 'outdated', 'unknown'] as const
 export type AnchorState = (typeof anchorStates)[number]
 
+/** A thing a comment is on, as `comments.add` names it: its kind and id, and the excerpt the caller gives for a kind nobody declares. */
+const NamedAnchor = Schema.Struct({
+  kind: AnchorKind,
+  id: Schema.NonEmptyString.annotate({ description: 'The thing, as its kind names it (for a `diffLine` kind, `path:line`).' }),
+  excerpt: Schema.optionalKey(
+    Schema.String.annotate({ description: 'What the comment quotes, for a kind nobody declares; a declared kind quotes what its plugin answers.' }),
+  ),
+})
+
 /** What a `comments.add` names, as one anchor; undefined unless it names exactly one (a `path` always with its `line`). */
 const anchorOf = (input: {
   readonly message?: string | undefined
   readonly toolCall?: string | undefined
   readonly path?: string | undefined
   readonly line?: number | undefined
-}): { readonly kind: AnchorKind; readonly id: string } | undefined => {
-  const named = [input.message, input.toolCall, input.path ?? input.line].filter(value => value !== undefined).length
+  readonly anchor?: typeof NamedAnchor.Type | undefined
+}): typeof NamedAnchor.Type | undefined => {
+  const named = [input.message, input.toolCall, input.anchor, input.path ?? input.line].filter(value => value !== undefined).length
   if (named !== 1) return undefined
+  if (input.anchor !== undefined) return input.anchor
   if (input.message !== undefined) return { kind: 'message', id: input.message }
   if (input.toolCall !== undefined) return { kind: 'toolCall', id: input.toolCall }
   if (input.path === undefined || input.line === undefined) return undefined
@@ -183,7 +217,7 @@ export const commentsAdd = defineOperation({
   kind: 'mutation',
   exposure: ['default', 'guest'],
   description:
-    'Comment on a thread, for the people sharing it (the agent never reads comments): a new discussion on exactly one of a `message`, a `toolCall` (its call id) or a line of a workspace file (`path` and `line`), or a reply when `replyTo` names a comment of that discussion. A line comment quotes the line and reads Outdated once it is edited. `@name` mentions reach that person’s inbox. Runs only when the user asked. Returns the comment.',
+    'Comment on a thread, for the people sharing it (the agent never reads comments): a new discussion on exactly one of a `message`, a `toolCall` (its call id), a line of a workspace file (`path` and `line`), or any other thing a plugin declares (`anchor`, named by its kind as `comments.anchorKinds` lists it), or a reply when `replyTo` names a comment of that discussion. A line comment quotes the line and reads Outdated once it is edited. `@name` mentions reach that person’s inbox. Runs only when the user asked. Returns the comment.',
   input: Schema.Struct({
     thread: ThreadId,
     message: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: 'The message the comment is on, as `messages.list` names it.' })),
@@ -192,9 +226,12 @@ export const commentsAdd = defineOperation({
     ),
     path: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: 'With `line`: the file the comment is on, relative to the thread’s workspace.' })),
     line: Schema.optionalKey(LineNumber.annotate({ description: 'With `path`: the line the comment is on, from 1, as the file reads now.' })),
+    anchor: Schema.optionalKey(
+      NamedAnchor.annotate({ description: 'Any other thing a plugin declares: its `kind` and `id`, as `comments.anchorKinds` names the kind.' }),
+    ),
     text: Text,
     replyTo: Schema.optionalKey(CommentId.annotate({ description: 'A comment of the discussion to reply in; omit to start a discussion.' })),
-  }).check(Schema.makeFilter(input => anchorOf(input) !== undefined || 'name exactly one anchor: `message`, `toolCall`, or `path` with `line`')),
+  }).check(Schema.makeFilter(input => anchorOf(input) !== undefined || 'name exactly one anchor: `message`, `toolCall`, `path` with `line`, or `anchor`')),
   output: Comment,
   error: Schema.Union([CommentNotFound, CommentAnchorUnknown, CommentLimit, CommentStorageFailure]),
 })
@@ -231,4 +268,32 @@ export const commentsEdit = defineOperation({
   error: Schema.Union([CommentNotFound, CommentNotYours, CommentStorageFailure]),
 })
 
-export const operations = [commentsList, commentsWatch, commentsAdd, commentsResolve, commentsEdit] as const
+/**
+ * The kinds of thing a comment can be on, each with the plugin that declares it (`commentAnchor`, `./anchors.ts`). A plugin
+ * that is off declares nothing, so its kind is not listed.
+ */
+export const commentsAnchorKinds = defineOperation({
+  id: 'comments.anchorKinds',
+  kind: 'query',
+  exposure: ['default', 'guest'],
+  description:
+    'The kinds of thing a comment can be on: `message`, `toolCall`, `diffLine` and every kind a plugin declares, each with the plugin that declares it, what a person calls one of its things, and whether a new comment of that kind is also pushed into a running agent (`toAgent`). Read-only.',
+  input: Schema.Struct({}),
+  output: Schema.Array(CommentAnchorKind),
+})
+
+/**
+ * What a thing of a declared kind reads as now, for a comment on it: its id, excerpt and digest, or null when it is not
+ * there. The plugin that declares the kind answers it, as the caller; `comments.add` asks before it stores the comment.
+ */
+export const commentsAnchorAt = defineOperation({
+  id: 'comments.anchorAt',
+  kind: 'query',
+  description: 'What a thing of a declared comment kind reads as now (its id, excerpt and digest), or null when it is not there. Read-only.',
+  input: Schema.Struct({ kind: AnchorKind, thread: ThreadId, id: Schema.NonEmptyString }),
+  output: Schema.NullOr(AnchorAnswer),
+  // Each declaring plugin answers for its own kind, so two plugins declaring one kind is a conflict the kernel refuses to load.
+  matchKey: input => input.kind,
+})
+
+export const operations = [commentsList, commentsWatch, commentsAdd, commentsResolve, commentsEdit, commentsAnchorKinds, commentsAnchorAt] as const

@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./anchors": "./src/anchors.ts",
     "./builtin": "./src/builtin.ts",
     "./contracts": "./src/contracts.ts",
     "./mentions": "./src/mentions.ts",

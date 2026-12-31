@@ -4,7 +4,7 @@ import { withConfigBuiltin } from '@notrecode/config/builtin'
 import type { Kernel } from '@notrecode/kernel/kernel-service'
 import { modelsPlugin, scriptedModels } from '@notrecode/models'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
-import { builtin, local, type Runtime } from '@notrecode/runtime'
+import { builtin, local, type ProfileOptions, type Runtime } from '@notrecode/runtime'
 import { ShellJobs, toolsCorePlugin, Workspace } from '@notrecode/tools-core'
 import { ConfigProvider, Effect, FileSystem, Layer, Path, Schema } from 'effect'
 
@@ -35,7 +35,10 @@ export const scratch = Effect.gen(function* () {
  * with the scripted provider and the agent loop so `agent.context` can say what a model call would read. `project` boots
  * in that folder, so the file tools load and a comment can sit on one of its lines.
  */
-export const session = <A, E>(options: { readonly home: string; readonly project?: string }, use: Effect.Effect<A, E, Kernel | Runtime>) => {
+export const session = <A, E>(
+  options: { readonly home: string; readonly project?: string; readonly plugins?: NonNullable<ProfileOptions['plugins']> },
+  use: Effect.Effect<A, E, Kernel | Runtime>,
+) => {
   const extra = [
     builtin({
       id: 'models',
@@ -70,7 +73,7 @@ export const session = <A, E>(options: { readonly home: string; readonly project
     project: null,
     pluginLoad: 'off',
     builtins: distribution => withConfigBuiltin([...distribution.filter(each => !extra.some(mine => mine.id === each.id)), ...extra]),
-    plugins: [],
+    plugins: options.plugins ?? [],
   })
   const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.home } })))
   return use.pipe(Effect.provide(runtime.pipe(Layer.provide(environment))))

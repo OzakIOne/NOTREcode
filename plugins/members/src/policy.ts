@@ -178,6 +178,9 @@ export const defaultOperationRights = {
   'comments.add': 'comment',
   'comments.resolve': 'comment',
   'comments.edit': 'comment',
+  // What a thing a comment names reads as now, asked before the comment is stored: whoever reads the thread may ask.
+  // `comments.anchorKinds` names no thread and lists only declarations, so it is not guarded here.
+  'comments.anchorAt': 'read',
   // Line comments (multiplayer M14, D53): drafts are the caller's own on the thread, so even listing them is commenting;
   // a viewer has none. Sending them is a message to the agent, so `queue`, on the thread `to` moves them to as well.
   // Sending them to people (M15) adds the comments' discussions, so `comment`, like `comments.add` each one makes.

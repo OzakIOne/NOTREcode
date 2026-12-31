@@ -6,13 +6,14 @@ Reopen, and `@name` mentions that reach the person's inbox. Comments are for the
 this plugin's own SQLite table, never in the thread's messages, so the agent's context, which is built from messages,
 never reads them.
 
-| Operation          | What it does                                                                                                                   |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `comments.list`    | A thread's comments, oldest first, and whether the caller may comment; `message`, `toolCall` or `path` (with `line`) narrows.  |
-| `comments.watch`   | The same, then all of them again after every change.                                                                           |
-| `comments.add`     | A new discussion on one anchor (`message`, `toolCall`, or `path` and `line`), or a reply when `replyTo` names a comment of it. |
-| `comments.resolve` | Resolves (`resolved: true`) or reopens a discussion, named by any of its comments.                                             |
-| `comments.edit`    | New words for a comment the caller wrote; it then reads edited (`editedAt`) and its earlier words are kept (D84).              |
+| Operation              | What it does                                                                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `comments.list`        | A thread's comments, oldest first, and whether the caller may comment; `message`, `toolCall` or `path` (with `line`) narrows.                               |
+| `comments.watch`       | The same, then all of them again after every change.                                                                                                        |
+| `comments.add`         | A new discussion on one anchor (`message`, `toolCall`, `path` and `line`, or `anchor` of a declared kind), or a reply when `replyTo` names a comment of it. |
+| `comments.anchorKinds` | The kinds of thing a comment can be on, each with the plugin that declares it.                                                                              |
+| `comments.resolve`     | Resolves (`resolved: true`) or reopens a discussion, named by any of its comments.                                                                          |
+| `comments.edit`        | New words for a comment the caller wrote; it then reads edited (`editedAt`) and its earlier words are kept (D84).                                           |
 
 Discussions are one level deep, as Linear's: a reply to a reply joins the discussion's first comment. Each comment keeps
 what its anchor quoted as its excerpt and its author's name at the time it was written (`participants.resolve`,
@@ -48,6 +49,12 @@ Every comment carries `anchor: {kind, id, excerpt, rev}` and, on each read, `anc
 | `message`  | message id    | the message's words                                      | the message's words    |
 | `toolCall` | the call's id | the tool and what it acted on (`shell.run rm -rf build`) | the tool and its input |
 | `diffLine` | `path:line`   | the line as it read                                      | the line as it read    |
+
+A plugin declares any other kind of thing with `commentAnchor` (`@notrecode/comments/anchors`): its `kind`, `plugin`, `label`
+and a `resolve(thread, id)` that answers the thing as it reads now (`{id, excerpt, rev}`) or undefined. `comments.anchorKinds`
+lists every declared kind with its plugin. A comment on a kind nobody declares is stored and listed with the excerpt the
+caller gave (`anchor: {kind, id, excerpt}`) and no digest. `toAgent` is stored in the declaration only: nothing pushes a
+comment into an agent yet. Such a comment reads `unknown` until its owner is asked again on a read (plan 37 C4).
 
 A message (an edit forks the thread) and a recorded tool call never change, so they read `current`. A line comment is
 read back through `fs.readText` as the caller, in the thread's workspace: `outdated` once that line differs or the file

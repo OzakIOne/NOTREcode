@@ -1,6 +1,6 @@
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
-import { commentsAdd, commentsEdit, commentsList, commentsResolve, commentsWatch } from './contracts.ts'
+import { commentsAdd, commentsAnchorAt, commentsAnchorKinds, commentsEdit, commentsList, commentsResolve, commentsWatch } from './contracts.ts'
 
 const comments = {
   _tag: 'Text',
@@ -26,10 +26,17 @@ export const exposures = whenLoaded(
       { _tag: 'Tool', operation: commentsAdd.id, cli: { positional: threadArgument }, render: one },
       { _tag: 'Tool', operation: commentsResolve.id, cli: { positional: threadArgument }, render: one },
       { _tag: 'Tool', operation: commentsEdit.id, cli: { positional: threadArgument }, render: one },
+      { _tag: 'Tool', operation: commentsAnchorKinds.id },
       {
         _tag: 'Internal',
         operation: commentsWatch.id,
         reason: 'subscription: a thread’s message discussion follows its comments as they change; comments.list is the exposed read',
+      },
+      {
+        _tag: 'Internal',
+        operation: commentsAnchorAt.id,
+        reason:
+          'asks the plugin that declares a kind what one of its things reads as now, before a comment on it is stored; an agent names the thing in comments.add',
       },
     ],
   }),
