@@ -178,7 +178,12 @@ export const buttonClasses = {
   choiceHint: css.class({ color: 'fg-muted', fontSize: '2xs', fontWeight: 'normal' }),
   /** Text on the page: toolbars, rows, the dialog's dismissive action. */
   ghost: css.class(base, press, sizeMd, { color: 'fg', _hover: { backgroundColor: 'bg-hover' } }),
-  ghostSm: css.class(base, press, sizeSm, { color: 'fg', _hover: { backgroundColor: 'bg-hover' } }),
+  ghostSm: css.class(base, press, sizeSm, {
+    // Compact's 28 px control is md. Phones and touch screens keep the larger tap target.
+    densityCompact: { wide: { hoverable: { minHeight: 'control-md' } } },
+    color: 'fg',
+    _hover: { backgroundColor: 'bg-hover' },
+  }),
   ghostXs: css.class(base, press, sizeXs, { color: 'fg-muted', _hover: { backgroundColor: 'bg-hover', color: 'fg' } }),
   /** A destructive action states its tone at rest, not only under the pointer. */
   danger: css.class(base, press, sizeSm, { color: 'danger-ink', borderColor: 'danger', _hover: { backgroundColor: 'danger-subtle' } }),

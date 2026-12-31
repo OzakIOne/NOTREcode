@@ -27,7 +27,7 @@ export const buttonKit: KitEntry = {
     {
       name: 'class',
       type: 'keyof typeof buttonClasses',
-      description: 'primary, secondary, accent, ghost, danger; Sm and Xs sizes; icon, iconSm, iconHeader, iconSquare.',
+      description: 'primary, secondary, accent, ghost, danger, Sm sizes, icon, iconSm, iconHeader, iconSquare.',
     },
   ],
   usage: "Button(h, { props: { type: 'button' }, onPress: Message.Saved() }).class(buttonClasses.primary).children('Save')",
@@ -44,7 +44,7 @@ export const buttonKit: KitEntry = {
     })),
     {
       id: 'sizes',
-      label: 'Sizes: default, Sm, Xs',
+      label: 'Sizes: default, Sm and ghost Sm',
       states: ['size'],
       code: "Button(h, { onPress }).class(buttonClasses.secondarySm).children('Small')",
       render: (h, act) =>
@@ -55,9 +55,9 @@ export const buttonKit: KitEntry = {
           Button(h, { props: { type: 'button' }, onPress: act('Pressed Small') })
             .class(buttonClasses.secondarySm)
             .children('Small'),
-          Button(h, { props: { type: 'button' }, onPress: act('Pressed Extra small') })
-            .class(buttonClasses.ghostXs)
-            .children('Extra small'),
+          Button(h, { props: { type: 'button' }, onPress: act('Pressed Small ghost') })
+            .class(buttonClasses.ghostSm)
+            .children('Small ghost'),
         ),
     },
     {
