@@ -193,6 +193,22 @@
       "since": "2026-12-31",
       "reason": "red on main aa5a25fc in run 8e019d27ba5051dd (not red in the lead's main-check of 8f96a02e): the thread view's Docked chip and default part run past the pane edge, the PR toolbar wraps into three rows, and the device view overflows, in left, right, stacked and centre. Lands since 8f96a02e: #205 only. Cause not found; the assertions stay",
       "issue": "plans/17-verification-debt.md Q45"
+    },
+    {
+      "file": "plugins/ai-accounts/test/accounts-panel.system.test.ts",
+      "name": "the thread header's route chip opens the panel on the thread's account, with its Models, Settings and Usage tabs",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red twice on main 4bcb070d on another test host: the route chip never shows [data-route-account=\"claude-work\"] within 20 s, and a first run timed out at 120 s (run 4d5f33aad5ba922f). Cause not found",
+      "issue": "plans/17-verification-debt.md Q46"
+    },
+    {
+      "file": "verification/test/web-traffic-budget.system.test.ts",
+      "name": "a 30 s cold boot and a 2 min idle with the Host panel closed stay within budgets.json",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red on main 4bcb070d in run 718a94c31a12c099 on m1: ui.contributions 154175 B against 139264 B and ui.operations 20787 B against 19456 B in the cold scenario. The budgets are not raised; the cause is not found",
+      "issue": "plans/17-verification-debt.md Q47"
     }
   ]
 }
