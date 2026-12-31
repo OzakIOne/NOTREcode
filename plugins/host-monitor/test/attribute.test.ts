@@ -128,6 +128,26 @@ describe('attributeOwners', () => {
 })
 
 describe('threadUsage', () => {
+  it('ranks threads by total CPU, breaking ties by total memory', () => {
+    const rows = [
+      { ...row(1, 0, 'dev'), cpuPercent: 10, memoryBytes: 300 },
+      { ...row(2, 0, 'build'), cpuPercent: 6, memoryBytes: 200 },
+      { ...row(3, 2, 'worker'), cpuPercent: 4, memoryBytes: 200 },
+      { ...row(4, 0, 'test'), cpuPercent: 11, memoryBytes: 100 },
+    ]
+    const owners = new Map<number, ProcessOwner>([
+      [1, { kind: 'supervised', label: 'dev', thread: 'a' }],
+      [2, { kind: 'supervised', label: 'build', thread: 'b' }],
+      [3, { kind: 'supervised', label: 'worker', thread: 'b' }],
+      [4, { kind: 'supervised', label: 'test', thread: 'c' }],
+    ])
+    assert.deepStrictEqual(HostOwners.threads({ rows, owners }), [
+      { thread: 'c', processes: 1, cpuPercent: 11, memoryBytes: 100 },
+      { thread: 'b', processes: 2, cpuPercent: 10, memoryBytes: 400 },
+      { thread: 'a', processes: 1, cpuPercent: 10, memoryBytes: 300 },
+    ])
+  })
+
   it('sums what each thread started, its harness CLIs and their children included, heaviest first (Chrome’s task manager per tab)', () => {
     const rows = [
       ...machine,
