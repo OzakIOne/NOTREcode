@@ -5,8 +5,8 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 
 /**
  * A caller in another language reaches notrecode operations over HTTP (VISION 2.20). `notre serve` binds the real product
- * on a scratch installation; a Python fixture (`fixtures/foreign/client.py`, standard library only, run as
- * `python3 -I`) reads the describe document over HTTP, rebuilds each contract fingerprint from the served JSON Schemas,
+ * on a scratch installation; each standard-library caller in `fixtures/foreign`
+ * reads the describe document over HTTP, rebuilds each contract fingerprint from the served JSON Schemas,
  * calls a read-only operation, is refused a write with no token, and refuses a call whose contract drifted before it
  * sends it. It prints one JSON report, decoded here.
  */
@@ -29,7 +29,10 @@ const executable = (name: string) =>
     return undefined
   })
 
-const python = await Effect.runPromise(executable('python3').pipe(Effect.provide(NodeServices.layer)))
+const callers = [
+  { language: 'Python', binary: 'python3', file: 'client.py' },
+  { language: 'Ruby', binary: 'ruby', file: 'client.rb' },
+] as const
 
 const Contract = Schema.Struct({
   served: Schema.String,
@@ -67,20 +70,20 @@ const decodeReport = Schema.decodeUnknownSync(Report)
 const token = 'foreign-token'
 const stale = '0123456789abcdef'
 
-/** A scratch installation that exposes only what this test calls, with one static token for the Python caller. */
+/** A scratch installation that exposes only what this test calls, with one static token for the caller. */
 const installation = () =>
   JSON.stringify({
     server: {
-      tokens: [{ token: 'secret:FOREIGN', participant: { id: 'py-foreign', kind: 'human' } }],
+      tokens: [{ token: 'secret:FOREIGN', participant: { id: 'foreign-caller', kind: 'human' } }],
       expose: ['operations.contracts', 'threads.list', 'threads.create'],
     },
   })
 
 const repo = (path: Path.Path) => path.join(import.meta.dirname, '..', '..', '..')
 
-describe.skipIf(python === undefined)('a caller in another language over HTTP', () => {
+const callerSuite = ({ language, binary, file }: (typeof callers)[number], command: string | undefined) => () => {
   it.live(
-    'a Python client reads the describe document, calls threads.list and refuses a drifted write before sending it',
+    'reads the describe document, calls threads.list and refuses a drifted write before sending it',
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -115,24 +118,26 @@ describe.skipIf(python === undefined)('a caller in another language over HTTP', 
         )
         const baseUrl = yield* Deferred.await(address).pipe(Effect.timeout('45 seconds'))
 
+        const fixture = path.join(import.meta.dirname, 'fixtures', 'foreign', file)
+        const args = language === 'Python' ? ['-I', fixture, '--base-url', baseUrl, '--expect', `threads.create=${stale}`] : [fixture, baseUrl, stale]
         const client = yield* spawner.spawn(
-          ChildProcess.make(
-            python ?? 'python3',
-            ['-I', path.join(import.meta.dirname, 'fixtures', 'foreign', 'client.py'), '--base-url', baseUrl, '--expect', `threads.create=${stale}`],
-            { env: { NOTRECODE_FOREIGN_TOKEN: token }, extendEnv: true, killSignal: 'SIGKILL' },
-          ),
+          ChildProcess.make(command ?? binary, args, {
+            env: { NOTRECODE_FOREIGN_TOKEN: token },
+            extendEnv: true,
+            killSignal: 'SIGKILL',
+          }),
         )
         const [stdout, stderr, exitCode] = yield* Effect.all(
           [Stream.mkString(Stream.decodeText(client.stdout)), Stream.mkString(Stream.decodeText(client.stderr)), client.exitCode],
           { concurrency: 'unbounded' },
         )
-        if (exitCode !== 0) return yield* Effect.die(new Error(`the Python caller failed: ${stderr}${yield* Ref.get(trace)}`))
+        if (exitCode !== 0) return yield* Effect.die(new Error(`the ${language} caller failed: ${stderr}${yield* Ref.get(trace)}`))
 
         const report = decodeReport(JSON.parse(stdout.trim().split('\n').at(-1) ?? 'null'))
 
         // Its own copy of the compatibility key, rebuilt from the served schemas, is the one the server published.
         for (const contract of [report.contracts['threads.list'], report.contracts['threads.create']]) {
-          assert.isTrue(contract.agrees, `a fingerprint rebuilt in Python is the served one (${contract.served})`)
+          assert.isTrue(contract.agrees, `a fingerprint rebuilt in ${language} is the served one (${contract.served})`)
           assert.match(contract.derived, /^[0-9a-f]{16}$/u)
         }
         assert.strictEqual(report.contracts['threads.list'].kind, 'query')
@@ -163,7 +168,12 @@ describe.skipIf(python === undefined)('a caller in another language over HTTP', 
         // Nothing reached the server in either case, so the list is where it started.
         assert.strictEqual(report.after.threads, 0)
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-    // One CLI process from source (its plugins load first) and a Python start.
+    // One CLI process from source (its plugins load first) and one foreign runtime start.
     60_000,
   )
-})
+}
+
+for (const caller of callers) {
+  const command = await Effect.runPromise(executable(caller.binary).pipe(Effect.provide(NodeServices.layer)))
+  describe.skipIf(command === undefined)(`a ${caller.language} caller over HTTP`, callerSuite(caller, command))
+}
