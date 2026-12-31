@@ -48,11 +48,16 @@ press in your signed-in tab. Visiting a thread in Chrome can move its “Since y
 
 ## What always holds
 
-No setting switches these off:
+No setting switches these off, but for the one exception in 2:
 
 1. **No files and no pages of Chrome.** Only `http` and `https` addresses open, also after a link or a redirect.
-2. **Your own computer and network ask first.** `localhost`, `192.168.1.1`, `nas.local` and the like open after your yes on
-   the card, once per thread and address. List an address under Sites, and agents open it without asking.
+2. **Your own computer and network ask first.** `localhost`, `192.168.1.1`, `100.64.0.1`, `nas.local` and the like open
+   after your yes on the card, once per thread and address, also when agents may use every website. The card is in the
+   NOTREcode thread that asks (under "Needs you" and in the inbox), not in Chrome. List an address under Sites, and agents
+   open it without asking. The one exception is a Tailscale name (`*.ts.net`) while **Tailscale names are websites** is on
+   (the default, the owner's choice of 2026-12-31): it opens like any website. Agents can then open, without asking, every
+   device of your tailnet that has a name there, a router or a NAS without a password included. Switch it off in
+   Settings, Plugins, Browser use to be asked first again. A tailnet address written as a number (`100.x.y.z`) always asks.
 3. **Passwords, codes and card numbers are yours to type.** The agent does not type into such a field; it hands you the tab.
 4. **Your stop lasts**, see below.
 
@@ -119,5 +124,6 @@ two an agent could run any code in a page you are signed in to.
    Empty by default.
 4. `browser-use.command`: the Browse command, when it is not `browse` on the PATH.
 5. `browser-use.ownPage`: closed, look only (default) or everything for NOTREcode pages. WebMCP keeps its own rules.
+6. `browser-use.tailnetAsPublic`: a Tailscale name (`*.ts.net`) opens like any website, without a question. On by default.
 
 Only a person changes them.

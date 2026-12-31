@@ -154,6 +154,8 @@ export const chrome = Effect.fn('test chrome')(function* (
     /** What a person may switch on: only the listed sites, and a question before the first page and each button. */
     readonly onlyListedSites?: boolean
     readonly askFirst?: boolean
+    /** Off: a Tailscale name is asked about like the owner's own network. */
+    readonly tailnetAsPublic?: boolean
     readonly ownPage?: 'closed' | 'look only' | 'everything'
     readonly page?: Partial<Page>
     /** A command another plugin already ran: what NOTREcode finds after a restart. */
@@ -164,7 +166,14 @@ export const chrome = Effect.fn('test chrome')(function* (
   const { sites = [], onlyListedSites = false, askFirst = false } = options
   const kernel = yield* makeKernel([
     personOnlyPlugin,
-    browserUsePlugin({ sites, onlyListedSites, askFirst, command, ...(options.ownPage ? { ownPage: options.ownPage } : {}) }),
+    browserUsePlugin({
+      sites,
+      onlyListedSites,
+      askFirst,
+      command,
+      ...(options.ownPage ? { ownPage: options.ownPage } : {}),
+      ...(options.tailnetAsPublic === undefined ? {} : { tailnetAsPublic: options.tailnetAsPublic }),
+    }),
   ])
 
   return { ...(yield* sidesOf(kernel)), now, ran }
