@@ -137,12 +137,10 @@ It would delay more lines than it could save, and S1 and S1b already excuse a re
 delete the hold), and the rate over a week. After both, this file goes: its living facts are in
 [the plugin README](../../plugins/integration-queue/README.md) and [tooling/land-queue](../../tooling/land-queue/README.md).
 
-- [ ] A red batch names its failing step or test while it is being split, in the queue's status and in `gates.jsonl`.
-      Seen 2026-12-24 (seqs 3347, 3350, 3352, 3353): the status said `new reds ?` for 24 minutes and no row was written, while
-      two lint findings were the whole cause. The split branch at the end of `land` in `land-git.sh` prints `BATCH_FAILED` and
-      gates the halves without `gate_record`. Also: a line marked withdrawn while it runs (its corrected version is queued) is left
-      out of the next split and of every new gate of that batch; the gate that is running is not stopped. Planted case: a batch
-      of four with one withdrawn is gated again as three. Owner: the landing-plan thread, after its clean-links line. ^b7t3nw9r
+- [x] A red batch names the failing step in status and in `gates.jsonl` before the first half starts. A withdrawal
+      leaves the running gate alone and keeps the line out of later gates. Verified on `ba78a017a607` by
+      `fleet-status.test.ts` (9 passed) and `bisect-culprit.test.ts` (1 passed, including four lines reduced to
+      three). ^b7t3nw9r
 - [ ] **NOT STARTED** A jj write of the land tool that meets a busy `.git/index.lock` can be repeated safely when it moves git's HEAD.
       Measured 2026-12-26 in a scratch repository, jj 0.46.0 and 0.48.0: a describe of the parent of a colocated workspace's `@`
       moves HEAD, then fails on the lock (exit 1), and the next jj command takes the half-done write for a second copy of the
