@@ -58,6 +58,8 @@ import { UpdateWords } from './update-words.ts'
  */
 
 const pollMillis = 5_000
+// The Host panel shows 60 two-second readings. Fleet samples only on its existing five-second poll.
+const historyPoints = 120_000 / pollMillis
 const tickMillis = 1_000
 const pauses = [
   { label: '1 hour', minutes: 60 },
@@ -143,6 +145,9 @@ const HostsModel = Schema.Struct({
   renewing: Schema.Boolean,
   /** Each connected host's last machine reading, by host id; a host that never answered has none. */
   readings: Schema.Record(Schema.String, KeptReading),
+  history: Schema.Array(
+    Schema.Struct({ at: Schema.Number, hosts: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.NullOr(Schema.Number))) }),
+  ),
   /** The coordinator's machine, which runs no fleet work but carries the server: null until read or when nothing reads it. */
   local: Schema.NullOr(HostReading),
   /** Each host's tools as last read, by host id. */
@@ -770,6 +775,11 @@ const metersOf = (reading: HostReading | null, noReading: string, slots: RowSlot
   })
 }
 
+const localSlots = { none: 'This machine hands out the work and takes none of it.' }
+
+const sampleOf = (reading: HostReading | null, slots: RowSlots) =>
+  Object.fromEntries(metersOf(reading, '', slots).map(({ kind, measure }) => [kind, measure === null ? null : measure.value / measure.max] as const))
+
 const mono = { fontFamily: 'mono', fontSize: 'xs' } as const
 // Lucide's copy and check, filled by the text colour: GitHub's and Tailscale's icon in the command's corner.
 const copyIcon = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='14' height='14' x='8' y='8' rx='2'/%3E%3Cpath d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/%3E%3C/svg%3E")`
@@ -1000,6 +1010,8 @@ const styles = {
   summary: css.class({ display: 'none', phone: { display: 'block', gridColumn: '2 / -1', color: 'fg-muted', fontSize: 'base' } }),
   metersStale: css.class({ opacity: 0.5 }),
   meterCell: css.class({ display: 'grid', rowGap: 0.5, minWidth: 0 }),
+  history: css.class({ display: 'flex', alignItems: 'flex-end', height: '16px', minWidth: 0, overflow: 'hidden' }),
+  sample: css.class({ flex: '1 1 0', minWidth: 0, backgroundColor: 'accent', opacity: 0.7 }),
   // A phone or a pane too tight for the table labels each meter in its cell instead: the meters fold under the host's name.
   columnsRow: css.class({ minHeight: 'auto', paddingBlock: 0.75, phone: { display: 'none' }, paneTable: { display: 'none' } }),
   meterCellLabel: css.class({ display: 'none', color: 'fg-muted', fontSize: 'base', phone: { display: 'block' }, paneTable: { display: 'block' } }),
@@ -1319,6 +1331,7 @@ const started: HostsModel = {
   now: 0,
   renewing: false,
   readings: {},
+  history: [],
   local: null,
   tools: {},
   here: null,
@@ -1405,6 +1418,13 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
     Titled: ($, titled) => $.evolve({ titles: titles => ({ ...titles, ...titled.titles }) }),
     Read: ($, read) =>
       $.evolve({
+        history: history => {
+          const hosts = Object.fromEntries(
+            ($.model.hosts ?? []).map(host => [host.id, sampleOf(read.readings[host.id] ?? null, slotsOf(host))] as const),
+          )
+          const point = { at: read.at, hosts: { ...hosts, [localId]: sampleOf(read.local, localSlots) } }
+          return [...history.filter(old => read.at - old.at < historyPoints * pollMillis), point].slice(-historyPoints)
+        },
         readings: readings => ({
           ...Object.fromEntries(
             read.missed.flatMap(worker => {
@@ -2315,7 +2335,28 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
       readonly quiet?: boolean
     }) => {
       const { owner, reading, noReading = '', slots, stale = false, quiet = false } = input
-      const entries = metersOf(reading, noReading, slots).filter(entry => entry.kind !== 'slots' || entry.measure !== null)
+      const entries = metersOf(reading, noReading, slots)
+      const latest = Math.max(model.now, model.history.at(-1)?.at ?? 0)
+      const samples = new Map(model.history.map(point => [Math.round((latest - point.at) / pollMillis), point.hosts[owner]]))
+      const trend = (kind: string, label: string) => {
+        const values = Array.from({ length: historyPoints }, (_, i) => samples.get(historyPoints - i - 1)?.[kind] ?? null)
+        const known = values.filter(value => value !== null)
+        const range = known.length === 0 ? 'unavailable' : `${percent(Math.min(...known) * 100)} to ${percent(Math.max(...known) * 100)} of capacity`
+        return h.span
+          .attr('data-fleet-history', kind)
+          .attr('role', 'img')
+          .attr('aria-label', `${label}, last two minutes: ${range}`)
+          .class(styles.history)
+          .children(
+            ...values.map((value, i) =>
+              h.span
+                .key(String(i))
+                .attr('data-fleet-sample', value === null ? 'gap' : 'known')
+                .class(styles.sample)
+                .style({ height: `${value === null ? 0 : Math.max(6, Math.min(100, value * 100))}%` }),
+            ),
+          )
+      }
       const summary = entries.flatMap(({ kind, label, measure }) =>
         (kind === 'cpu' || kind === 'memory') && measure !== null ? [`${label} ${measure.text}`] : [],
       )
@@ -2349,6 +2390,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
                     .attr('data-tip', entry.missing ?? '')
                     .class(styles.meterValue)
                     .children('—'),
+                  trend(entry.kind, entry.label),
                 )
               const full = entry.kind !== 'slots' && measure.value / measure.max >= meterThresholds.danger
               return cell.children(
@@ -2368,6 +2410,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
                   thresholds: meterThresholds,
                   size: 'lg',
                 }),
+                trend(entry.kind, entry.label),
               )
             }),
             // The dashes' own labels already say it to a screen reader.
@@ -2422,7 +2465,7 @@ export const HostsPanelNoDeps = HostsPanelDef.make({
               h.span
                 .class(styles.state)
                 .children(h.span.class(styles.statusTone.success).children('Ready'), h.span.class(styles.seen).children('Last seen now')),
-              ...meters({ open, owner: localId, reading, slots: { none: 'This machine hands out the work and takes none of it.' }, quiet: true }),
+              ...meters({ open, owner: localId, reading, slots: localSlots, quiet: true }),
             ),
           ...(open
             ? [

@@ -416,9 +416,9 @@ describe('fleet: the Fleet panel', () => {
         .expect(
           Locator.inside(Locator.attr('data-fleet-local'), Locator.inside(Locator.attr('data-fleet-meter', 'slots'), Locator.attr('data-fleet-meter-value'))),
         )
-        .toBeAbsent()
+        .toHaveText('—')
         .expect(meter('mac-mini', 'slots'))
-        .toBeAbsent()
+        .toHaveText('—')
         .expect(Locator.attr('data-fleet-count'))
         .toHaveText('5 hosts · 3 connected · 1 paused')
         .expect(meter('linux-tower', 'cpu'))
@@ -443,6 +443,36 @@ describe('fleet: the Fleet panel', () => {
         .toHaveCount(1)
         .expect(meter('wsl-box', 'cpu'))
         .toHaveText('—')
+        .resolve(LoadHosts, HostsMessage.Failed({ message: 'stopped' }))
+        .expectNone()
+    }),
+  )
+
+  it.effect('keeps two minutes per machine and leaves a gap for a missed poll instead of repeating stale CPU', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(HostsPanelNoDeps, {})
+      const samples = (kind: string, state: string) => Locator.inside(Locator.attr('data-fleet-history', kind), Locator.attr('data-fleet-sample', state))
+      s.resolve(LoadHosts, HostsMessage.Seen({ hosts: roster, now: at }))
+        .resolve(LoadTitles, untitled)
+        .resolve(LoadReadings, read)
+        .expect(inHost('linux-tower', Locator.attr('data-fleet-history')))
+        .toHaveCount(5)
+        .expect(Locator.inside(Locator.attr('data-fleet-local'), Locator.attr('data-fleet-history')))
+        .toHaveCount(5)
+        .expect(Locator.inside(Locator.attr('data-fleet-local'), samples('slots', 'gap')))
+        .toHaveCount(24)
+        .resolve(LoadHosts, HostsMessage.Seen({ hosts: roster, now: at + 5_000 }))
+        .resolve(LoadReadings, readAt({ answered: ['mac-mini'], missed: ['linux-tower'], at: at + 5_000 }))
+        .expect(inHost('linux-tower', samples('cpu', 'known')))
+        .toHaveCount(1)
+        .expect(inHost('linux-tower', samples('slots', 'known')))
+        .toHaveCount(2)
+        .expect(inHost('mac-mini', samples('cpu', 'known')))
+        .toHaveCount(2)
+        .resolve(LoadHosts, HostsMessage.Seen({ hosts: roster, now: at + 120_000 }))
+        .resolve(LoadReadings, readAt({ answered: ['linux-tower', 'mac-mini'], missed: [], at: at + 120_000 }))
+        .expect(inHost('linux-tower', samples('cpu', 'known')))
+        .toHaveCount(1)
         .resolve(LoadHosts, HostsMessage.Failed({ message: 'stopped' }))
         .expectNone()
     }),
