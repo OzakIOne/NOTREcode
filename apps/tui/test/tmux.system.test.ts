@@ -350,7 +350,7 @@ describe('notretui in tmux', () => {
   )
 
   it.live(
-    '200x50: the frame fills the multiplexer cell grid and the shell gets that same size back',
+    '200x50: eleven screens return to the composer and the shell gets the full cell grid back',
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -358,6 +358,10 @@ describe('notretui in tmux', () => {
         const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: 'notre-tmux-wide-' }))
         const mux: Multiplexer = { socket: path.join(root, 'mux') }
         const tui = yield* installation(root, 'wide')
+        // Team needs federation. Keep the optional screens on this pane's scratch installation only.
+        const enabled = ['ai-accounts', 'budgets', 'federation', 'team', 'portals', 'tracing']
+        const builtin = Object.fromEntries(enabled.map(id => [id, { enabled: true }]))
+        yield* fs.writeFileString(path.join(tui.home, 'config.json'), JSON.stringify({ plugins: { builtin } }))
         yield* server(mux)
         yield* tmux(mux, ['new-session', '-d', '-s', 'tui', '-x', '200', '-y', '50', '-c', tui.project, '/bin/sh', '-c', paneScript(tui)], 'new-session 200x50')
         yield* tmux(mux, ['set-option', '-g', 'mouse', 'on'], 'set-option mouse')
@@ -368,6 +372,47 @@ describe('notretui in tmux', () => {
         assert.lengthOf(lines, 50, 'the frame did not fill 50 rows of the 200x50 pane')
         assert.strictEqual(Math.max(...lines.map(line => line.length)), 200, 'the frame did not fill 200 columns of the 200x50 pane')
         yield* record({ name: 'tmux-200x50-boot', note: '$ notre tui, in tmux at 200x50 (first frame)', text: wide })
+
+        // Portals needs a selected thread. The turn can also leave a checkpoint, usage and traces.
+        yield* drawn(mux, 'tui', '● idle', 'the wide pane is connected')
+        yield* send(mux, 'tui', 'open the screen tour', { literal: true })
+        yield* send(mux, 'tui', 'Enter')
+        yield* drawn(mux, 'tui', lastLine, 'the wide pane has a thread')
+        const screens = [
+          ['Checkpoints', /· seq \d+|nothing yet/u],
+          ['Workspaces', /\[s\] Status|nothing yet/u],
+          ['Processes', /\[s\] Start|nothing yet/u],
+          ['Usage', /Usage · by |nothing yet/u],
+          ['Budgets', /nothing yet/u],
+          ['Plugins', /\[i\] Info/u],
+          ['Accounts', /Accounts · (?:enabled|disabled)|nothing yet/u],
+          ['Team', /No team yet/u],
+          ['Portals', /nothing yet/u],
+          ['Traces', /\[s\] Spans|nothing yet/u],
+          ['Decisions', /No decision yet|\[⏎\] Details/u],
+        ] as const
+        for (const [title, content] of screens) {
+          const slash = `/${title.toLowerCase()}`
+          const heading = `${title} · `
+          yield* send(mux, 'tui', slash, { literal: true })
+          yield* drawn(mux, 'tui', slash, `the composer offers ${slash}`)
+          yield* send(mux, 'tui', 'Enter')
+          const frame = yield* eventually(
+            paneText(mux, 'tui').pipe(
+              Effect.map(text => (text.includes(heading) && !text.includes('loading…') && content.test(text) ? text : undefined)),
+            ),
+            `${slash} never drew its rows or empty state`,
+            '60 seconds',
+          )
+          // A failed read also draws "nothing yet", with a recovery message above the footer.
+          assert.notInclude(frame, ' ! ', `${slash} reported an error`)
+          yield* send(mux, 'tui', 'Escape')
+          yield* cleared(mux, 'tui', heading, `Escape closes ${title}`)
+          yield* send(mux, 'tui', '?', { literal: true })
+          yield* drawn(mux, 'tui', 'keys · composer', `composer focus after ${slash}`)
+          yield* send(mux, 'tui', 'Escape')
+          yield* cleared(mux, 'tui', 'keys · composer', `close help after ${slash}`)
+        }
 
         yield* send(mux, 'tui', 'C-q')
         yield* drawn(mux, 'tui', 'notre tui exited', 'the shell after Ctrl+Q at 200x50')
@@ -380,7 +425,7 @@ describe('notretui in tmux', () => {
           '60 seconds',
         )
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.orDie),
-    // One boot of the runtime and one tmux start: two seconds on an idle machine, past this only on a loaded one.
+    // One boot, a scripted turn and eleven screen reads through the terminal.
     120_000,
   )
 
