@@ -1,3 +1,7 @@
+import { makeKernel } from '@notrecode/kernel/kernel'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { leftoversScan, leftoversReap } from '@notrecode/leftovers/contracts'
+import { serveLogLeftovers } from '../src/serve-log.ts'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Option, Path } from 'effect'
@@ -41,7 +45,7 @@ describe('a restart whose next server stopped before it served', () => {
       const log = path.join(home, 'logs', 'serve.log')
       yield* fs.makeDirectory(path.dirname(log), { recursive: true })
       yield* fs.writeFileString(log, 'error: an older failure\n')
-      const offset = yield* RestartFailures.logSize(log)
+      const offset = yield* RestartFailures.prepareLog(log)
       yield* fs.writeFileString(log, `error: an older failure\n${refused}`)
       const said = RestartFailures.describe({ output: yield* RestartFailures.outputSince(log, offset), log, retry: 'restart again' })
       assert.include(said.error, 'Expected no excess property')
@@ -54,3 +58,36 @@ describe('a restart whose next server stopped before it served', () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 })
+
+it.live('Leftovers requests rotation and the next writer starts from offset zero without dropping concurrent output', () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const home = yield* fs.makeTempDirectoryScoped()
+    const dir = path.join(home, 'logs')
+    const log = path.join(dir, 'serve.log')
+    yield* fs.makeDirectory(dir)
+    yield* fs.writeFileString(log, 'previous\n')
+    const writer = yield* fs.open(log, { flag: 'a' })
+    const plugin = definePlugin({
+      id: 'fixture',
+      version: '1.0.0',
+      operations: [leftoversScan, leftoversReap],
+      setup: Effect.succeed(serveLogLeftovers(home, fs, path)),
+    })
+    const kernel = yield* makeKernel([plugin])
+    const criteria = { kind: 'serve-log', project: null, olderThanDays: 0 }
+    const ids = (yield* kernel.invoke(leftoversScan, criteria)).map(item => item.id)
+    assert.lengthOf(ids, 1)
+    assert.isTrue((yield* kernel.invoke(leftoversReap, { ...criteria, ids }))[0]?.removed)
+    assert.strictEqual(yield* fs.readFileString(log), 'previous\n')
+    assert.strictEqual(yield* RestartFailures.prepareLog(log), 0)
+    yield* fs.writeFileString(log, 'next\n')
+    yield* writer.writeAll(new TextEncoder().encode('last\n'))
+    const old = (yield* fs.readDirectory(dir)).find(name => name.startsWith('serve.log.'))
+    if (!old) return assert.fail('rotation left no archive')
+    assert.strictEqual(yield* fs.readFileString(path.join(dir, old)), 'previous\nlast\n')
+    assert.strictEqual(yield* RestartFailures.prepareLog(log), 5)
+    assert.isFalse((yield* kernel.invoke(leftoversReap, { ...criteria, ids }))[0]?.removed)
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+)

@@ -212,6 +212,7 @@ export const leftoverKinds = [
   'keeper-spool',
   'keeper-log',
   'claude-transcript',
+  'serve-log',
   'node-compile',
   'cli-commands',
   'owned',

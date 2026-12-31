@@ -1,3 +1,4 @@
+import { rotateRequestedLog } from './serve-log.ts'
 import { RestartFailure, restartFailurePath } from '@notrecode/runtime-contracts/serve-restart'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 
@@ -66,8 +67,9 @@ const outputSince = Effect.fn('restart failure output')(function* (log: string, 
 })
 
 /** The log's size now, so the output of a server started next can be read alone. */
-const logSize = Effect.fn('restart failure log size')(function* (log: string) {
+const prepareLog = Effect.fn('restart failure log size')(function* (log: string) {
   const fs = yield* FileSystem.FileSystem
+  yield* rotateRequestedLog(log, fs)
   return yield* fs.stat(log).pipe(
     Effect.map(info => Number(info.size)),
     Effect.orElseSucceed(() => 0),
@@ -81,5 +83,5 @@ export class RestartFailures {
   static readonly fromOutput = fromOutput
   static readonly describe = describe
   static readonly outputSince = outputSince
-  static readonly logSize = logSize
+  static readonly prepareLog = prepareLog
 }

@@ -10,10 +10,10 @@ DECIDED (rxzsc7r4) Leftovers owns the only cleanup cycle. The owning plugins con
 | Node compile and CLI command caches | Disk contributes both kinds. The CLI declares readers and project paths. Age follows the Leftovers grace period, with optional byte budgets and later expiry. Older unmarked caches stay. cache-leftovers.test.ts 1 passed | Byte and age limits, active versions preserved, project absence confirmed separately from inaccessible paths |
 | Keeper | Leftovers scan and reap replace boot deletion for settled spools and diagnostic logs. ended-session.test.ts 6 passed, keeper-end-log-prune.test.ts 1 passed. Registry shared by all built-in runtimes | Both durable acknowledgement and closure required, reconnect preserves pending output |
 | Artifacts | Preview and conditional removal, artifacts.test.ts 27 passed | Preview names references and excludes incomplete scans |
-| Logs | Open | Writer rotates at a record boundary under concurrent writes |
+| Logs | Leftovers requests rotation by file identity. The next writer archives the log before measuring its restart offset. restart-failure.test.ts 4 passed | Writer rotates at a record boundary under concurrent writes |
 | Scheduling | Existing Leftovers automatic preview and reap include keeper and cache kinds when enabled. Integration pending | Revalidate previews before apply, scratch-only integration and fleet preflight |
 
-Resume here with writer rotation and restart offsets.
+Resume here with the automatic Leftovers preview and a scratch receipt. Rotation retains the previous file and claims zero bytes freed.
 
 ## Verification checkpoint
 

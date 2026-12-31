@@ -151,7 +151,7 @@ const phasesOf = (groups: ReadonlyArray<readonly [string, ReadonlyArray<string>]
  * `jj-workspace` is not one: no thread record says who made it or that they are done (a land queue's checkout looks the
  * same as a forgotten one), so it is listed and only a person's removal takes it.
  */
-const managedKinds = ['node-compile', 'cli-commands', 'keeper-spool', 'keeper-log', 'claude-transcript']
+const managedKinds = ['node-compile', 'cli-commands', 'keeper-spool', 'keeper-log', 'claude-transcript', 'serve-log']
 const autoReapKinds: ReadonlyArray<string> = ['workspace', ...managedKinds]
 
 /**

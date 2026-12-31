@@ -1895,6 +1895,9 @@ importers:
       '@notrecode/language-host':
         specifier: workspace:*
         version: link:../language-host
+      '@notrecode/leftovers':
+        specifier: workspace:*
+        version: link:../../plugins/leftovers
       '@notrecode/mcp':
         specifier: workspace:*
         version: link:../../plugins/mcp

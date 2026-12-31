@@ -129,7 +129,7 @@ export const replaceServe = Effect.fn('serve replace command')(function* (option
   const ask = { by, reason: options.restart ? undefined : 'the running server is another build' }
   if (unit === undefined) yield* recordAsk({ home, ask, live: options.live })
   // What the next server prints lands after this point of the log: read alone if it stops before it serves.
-  const logOffset = yield* RestartFailures.logSize(path.join(home, 'logs', 'serve.log'))
+  const logOffset = yield* RestartFailures.prepareLog(path.join(home, 'logs', 'serve.log'))
   const started =
     unit === undefined
       ? yield* startSuccessor({
