@@ -28,7 +28,7 @@ The owner asked why Run doctor appeared to do nothing (ccjp7yv2) and how to star
 | Baseline | Unchanged main at `fbcbdbe75e2c` reproduced the read-growth failure in `827cb63758428ef7` and the exposure check in `0dfb9578c3614272`. |
 
 - [x] For fqawsy29, the lead approved the pictures and the individual actions landed in `85ff1b0e8e8b` after the browser proof in `fe3b87e5b58b3aca`. ^hth29thr
-- [ ] For 2nvcjp8x, send the combined action for landing once the visual lead approves the matching desktop and phone pictures. ^hth30grp
+- [x] For 2nvcjp8x, the visual lead approved the pictures and the combined action landed in `953549396ed4`. `plugins/health/test/health-threads.test.ts` verifies that all current problems share one thread separate from the individual threads. ^hth30grp
 - [x] For ccjp7yv2, prove the REPL and removed-account fixes in `877334bc6abe` and `4e125aa72f9c`. Red in `30c9678ed409a04a` and `0fdee9f5dbacba9c`, green in `b3b6a161bc00b4e4`. Scratch CLI recording refreshed in `a75c148719888490`. ^hth29drs
 - [ ] For ccjp7yv2, add a command to remove an account declaration from a profile without deleting the account or its login. The doctor repair is read-only. Resume when profile edits are in scope and the rule for inherited declarations is settled. ^hth29acc
 - [ ] For ccjp7yv2, group storage and retention only when both reports identify the same cause. Storage currently reports a threshold alone. Resume when the backup work supplies evidence for both reports. ^hth29sts
