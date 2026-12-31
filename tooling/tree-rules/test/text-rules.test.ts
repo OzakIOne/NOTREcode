@@ -27,7 +27,10 @@ describe('the vocabulary glossary', () => {
         '| Outside | ignored | `outside` |',
       ].join('\n'),
     )
-    assert.deepStrictEqual(rows.map(row => row.say), ['in line', 'queued', 'pull request', 'summary', 'plugin', 'Zen mode'])
+    assert.deepStrictEqual(
+      rows.map(row => row.say),
+      ['in line', 'queued', 'pull request', 'summary', 'plugin', 'Zen mode'],
+    )
     assert.deepStrictEqual(rows[2]?.entries, [{ kind: 'context', text: "PR, except where a phone's bar has no room" }])
     assert.deepStrictEqual(rows[3]?.entries, [{ kind: 'none', text: '—' }])
     assert.strictEqual(rows[4]?.never, 'extension (of the harness), `add-on`, `addon`')

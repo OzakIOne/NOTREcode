@@ -86,7 +86,10 @@ describe('OpenAI-compatible provider over HTTP', () => {
   it.live('Flash still receives the image when the same turn includes a PDF', () =>
     Effect.gen(function* () {
       const { parts } = yield* flashAttachments
-      assert.deepStrictEqual(parts.filter(part => part.type === 'image_url').map(part => part.image_url?.url), [`data:image/png;base64,${flashImage}`])
+      assert.deepStrictEqual(
+        parts.filter(part => part.type === 'image_url').map(part => part.image_url?.url),
+        [`data:image/png;base64,${flashImage}`],
+      )
     }),
   )
 

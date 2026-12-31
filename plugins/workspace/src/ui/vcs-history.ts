@@ -2366,8 +2366,8 @@ export const VcsHistoryNoDeps = VcsHistoryDef.make({
         detail: selected === null ? null : $.model.detail,
       })
       const next = $.model.log === null ? evolved.emit(IslandEvents.TitleChanged({ title: '' })) : evolved
-      const after = $.model.focus !== '' ? focusOn(next, $.model.focus)
-        : selected === null && $.model.selected !== null ? next.run(vcsUrl.save({ revision: '' })) : next
+      const after =
+        $.model.focus !== '' ? focusOn(next, $.model.focus) : selected === null && $.model.selected !== null ? next.run(vcsUrl.save({ revision: '' })) : next
       return after.run(LoadLastFetch.make({ root: log.root }), LoadLogPullRequests.make({ root: log.root }))
     },
     LastFetchLoaded: ($, { root, at }) => (root === $.model.log?.root ? $.evolve({ fetchedAt: at, fetchedKnown: true }) : $.evolve({})),

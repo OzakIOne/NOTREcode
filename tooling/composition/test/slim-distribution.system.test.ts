@@ -156,10 +156,7 @@ describe('a slim distribution built from its profile document', () => {
               profiles: { default: 'custom.json', 'minimal-distribution': 'custom.json' },
             }),
           )
-          yield* fs.writeFileString(
-            path.join(runtime, 'custom.json'),
-            JSON.stringify({ format: 'notrecode.profile', version: 1, name: 'custom', packages }),
-          )
+          yield* fs.writeFileString(path.join(runtime, 'custom.json'), JSON.stringify({ format: 'notrecode.profile', version: 1, name: 'custom', packages }))
           const custom = yield* build('custom', ['--profile', 'minimal-distribution'], source)
           const expected = full.index.entries.filter(entry => packages.includes(entry.package))
           assert.deepStrictEqual(

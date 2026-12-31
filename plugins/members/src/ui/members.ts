@@ -582,8 +582,7 @@ type MembersModel = typeof MembersModel.Type
 
 const MembersDef = Html.component({ name: 'Members', model: MembersModel, message: MembersMessage, events: IslandEvents })
 
-const cellLabel = (h: Html.H<MembersMessage>, label: string) =>
-  h.span.class(styles.label).attr('data-member-label', label).children(label)
+const cellLabel = (h: Html.H<MembersMessage>, label: string) => h.span.class(styles.label).attr('data-member-label', label).children(label)
 
 const roleNames = (roles: ReadonlyArray<Role>): ReadonlyArray<string> => roles.map(role => role.name)
 
@@ -765,14 +764,16 @@ const rolesView = MembersDef.fragment((h, model: MembersModel) =>
     .children(
       h.h3.class(styles.heading).children('Roles'),
       h.table.class(styles.table).children(
-        h.thead.class(styles.head).children(
-          h.tr.children(
-            h.th.class(styles.th).children('Role'),
-            h.th.class(styles.th).children('Kind'),
-            h.th.class(styles.th).children('May call'),
-            managesRoles(model) ? h.th.children() : [],
+        h.thead
+          .class(styles.head)
+          .children(
+            h.tr.children(
+              h.th.class(styles.th).children('Role'),
+              h.th.class(styles.th).children('Kind'),
+              h.th.class(styles.th).children('May call'),
+              managesRoles(model) ? h.th.children() : [],
+            ),
           ),
-        ),
         h.tbody.class(styles.body).children(
           ...model.roles.map(role =>
             h.tr
@@ -803,14 +804,16 @@ const invitationsView = MembersDef.fragment((h, model: MembersModel, invitations
       open.length === 0
         ? h.p.class(settingsNote).children('No open invitation.')
         : h.table.class(styles.table).children(
-            h.thead.class(styles.head).children(
-              h.tr.children(
-                h.th.class(styles.th).children('Role'),
-                h.th.class(styles.th).children('Made by'),
-                h.th.class(styles.th).children('Expires'),
-                h.th.children(),
+            h.thead
+              .class(styles.head)
+              .children(
+                h.tr.children(
+                  h.th.class(styles.th).children('Role'),
+                  h.th.class(styles.th).children('Made by'),
+                  h.th.class(styles.th).children('Expires'),
+                  h.th.children(),
+                ),
               ),
-            ),
             h.tbody.class(styles.body).children(
               ...open.map(invitation =>
                 h.tr
@@ -938,14 +941,16 @@ const rulesView = MembersDef.fragment((h, model: MembersModel) =>
       model.rules.length === 0
         ? h.p.attr('data-members-rules-empty', '').class(settingsNote).children('No rules: new threads stay with their organization.')
         : h.table.class(styles.table).children(
-            h.thead.class(styles.head).children(
-              h.tr.children(
-                h.th.class(styles.th).children('Project'),
-                h.th.class(styles.th).children('Shared with'),
-                h.th.class(styles.th).children('As'),
-                h.th.children(),
+            h.thead
+              .class(styles.head)
+              .children(
+                h.tr.children(
+                  h.th.class(styles.th).children('Project'),
+                  h.th.class(styles.th).children('Shared with'),
+                  h.th.class(styles.th).children('As'),
+                  h.th.children(),
+                ),
               ),
-            ),
             h.tbody.class(styles.body).children(
               ...model.rules.map(rule =>
                 h.tr
@@ -1020,14 +1025,16 @@ const orgView = MembersDef.fragment((h, model: MembersModel) =>
       h.table
         .class(styles.table)
         .children(
-          h.thead.class(styles.head).children(
-            h.tr.children(
-              h.th.class(styles.th).children('Participant'),
-              h.th.class(styles.th).children('Role'),
-              h.th.class(styles.th).children('Source'),
-              h.th.children(),
+          h.thead
+            .class(styles.head)
+            .children(
+              h.tr.children(
+                h.th.class(styles.th).children('Participant'),
+                h.th.class(styles.th).children('Role'),
+                h.th.class(styles.th).children('Source'),
+                h.th.children(),
+              ),
             ),
-          ),
           h.tbody.class(styles.body).children(...model.members.map(member => memberRow(h, model, member))),
         ),
       isTeam(model)

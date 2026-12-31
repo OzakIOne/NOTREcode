@@ -535,7 +535,7 @@ counting model and judge calls per scenario:
 | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | 1. `doneWhen` / `node` / verdict on the goal, probe-first, refusal, suite (§7.2)                                           | landed (`Work-Item: fa36qjta`)  |
 | 2. §6 compiled guards C1, C2, C4 under G2 (a): shared clause contract, guards plugin, a `Guard` done condition             | landed (`Work-Item: fa36qjta`)  |
-| 3. Judge agreement report on labelled fixtures (non-gating) and the §5.3 PoC numbers                                       | `DECIDED` 3s3d7w8b (§7.4 P1)           |
+| 3. Judge agreement report on labelled fixtures (non-gating) and the §5.3 PoC numbers                                       | `DECIDED` 3s3d7w8b (§7.4 P1)    |
 | 4. Durable steps, `Approval` and `Event` conditions through the plan run; one decide function shared with the plans engine | landed (`Work-Item: fa36qjta`)  |
 | Tamper guard (an agent editing the checks it is judged by)                                                                 | DEFERRED ([31](31-deferred.md)) |
 
@@ -556,7 +556,7 @@ Each row is `CANDIDATE`: an assistant proposal, not a decision, until the owner 
 
 | #   | Proposal                                                                                                                                                           | From       | Status                                                                                                       |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------ |
-| P1  | Slice 3: a judge agreement report on labelled fixtures (non-gating), and the §5.3 PoC numbers for the land-and-fix loop's 3 arms                                   | §5.3, §7.3 | `DECIDED` 3s3d7w8b                                                                                                  |
+| P1  | Slice 3: a judge agreement report on labelled fixtures (non-gating), and the §5.3 PoC numbers for the land-and-fix loop's 3 arms                                   | §5.3, §7.3 | `DECIDED` 3s3d7w8b                                                                                           |
 | P2  | Slice 4: durable steps, `Approval` and `Event` conditions through the plan run, one decide function shared with the plans engine                                   | §7.3       | `DONE`: waits start a plan (`goal.planId`), no round while only waits are left; `ConditionProbes` shared     |
 | P3  | C3: `guards.compile`, a sentence to a guard, with fixtures and the deterministic review rendering (G6, G7)                                                         | §6.5       | `DONE`                                                                                                       |
 | P4  | C4 rest: a plan step's `Guard` condition with probe, a guard as a trigger source, a guard as a `decide` rule (G5)                                                  | §6.5       | `DONE`                                                                                                       |

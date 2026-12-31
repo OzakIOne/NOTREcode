@@ -4117,7 +4117,11 @@ export const Timeline = TimelineDef.make({
                                 // An agent's mail is an agent's answer: Markdown, as its own thread draws it.
                                 ...(mail === null
                                   ? paragraph
-                                    ? [h.div.attr('data-wrap-message', item.messageId).children(...userTextNodes(text, item.files, refsOf(item.key, triggerOf)))]
+                                    ? [
+                                        h.div
+                                          .attr('data-wrap-message', item.messageId)
+                                          .children(...userTextNodes(text, item.files, refsOf(item.key, triggerOf))),
+                                      ]
                                     : userTextNodes(text, item.files, refsOf(item.key, triggerOf))
                                   : markdownNodes(h, text, { ...refsOf(item.key, triggerOf, { ...noNamedMedia, ...item.named }), breaks: true })),
                               ),

@@ -69,11 +69,13 @@ export type Overlay =
       readonly _tag: 'Picker'
       readonly query: Field
       readonly index: number
-      readonly pending?: {
-        readonly screen: Extract<Overlay, { _tag: 'Screen' }>
-        readonly command: Extract<Command, { _tag: 'ScreenAction' }>
-        readonly label: string
-      } | undefined
+      readonly pending?:
+        | {
+            readonly screen: Extract<Overlay, { _tag: 'Screen' }>
+            readonly command: Extract<Command, { _tag: 'ScreenAction' }>
+            readonly label: string
+          }
+        | undefined
     }
   /**
    * A request asked as data (`@notrecode/ui-control/dialog`): the question, and which button holds the keys (`0` is always

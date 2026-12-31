@@ -245,23 +245,17 @@ describe('Host panel', () => {
     Effect.gen(function* () {
       const s = yield* opened
       s.click(Locator.attr('data-host-sort', 'memory'))
-         .expectExact(
-          hostUrl.save({ sort: 'memory' }, 'push'),
-          LoadHost.make({ host: null, scope: 'notrecode', sort: 'memory', query: ''}),
-        )
+        .expectExact(hostUrl.save({ sort: 'memory' }, 'push'), LoadHost.make({ host: null, scope: 'notrecode', sort: 'memory', query: '' }))
         .resolve(hostUrl.writing, undefined)
         .resolve(LoadHost, loaded)
         .click(Locator.attr('data-host-scope', 'all'))
-         .expectExact(
-          hostUrl.save({ scope: 'all' }, 'push'),
-          LoadHost.make({ host: null, scope: 'all', sort: 'memory', query: ''}),
-        )
+        .expectExact(hostUrl.save({ scope: 'all' }, 'push'), LoadHost.make({ host: null, scope: 'all', sort: 'memory', query: '' }))
         .resolve(hostUrl.writing, undefined)
         .resolve(LoadHost, HostMessage.Loaded({ metrics, processes: [claude, server, zed], matched: 3, scope: 'all', limits: [] }))
         .click(Locator.attr('data-owner-row', 'dev'))
-         .expectExact(
+        .expectExact(
           hostUrl.save({ scope: 'notrecode', query: 'dev' }, 'push'),
-          LoadHost.make({ host: null, scope: 'notrecode', sort: 'memory', query: 'dev'}),
+          LoadHost.make({ host: null, scope: 'notrecode', sort: 'memory', query: 'dev' }),
         )
         .resolve(hostUrl.writing, undefined)
         .resolve(LoadHost, HostMessage.Loaded({ metrics, processes: [], matched: 0, scope: 'notrecode', limits: [] }))
@@ -281,9 +275,9 @@ describe('Host panel', () => {
         .expect(Locator.attr('data-thread-row', 'th_web'))
         .toHaveText(/th_web/)
         .click(Locator.attr('data-thread-row', 'th_api'))
-         .expectExact(
+        .expectExact(
           hostUrl.save({ scope: 'notrecode', query: 'th_api' }, 'push'),
-          LoadHost.make({ host: null, scope: 'notrecode', sort: 'cpu', query: 'th_api'}),
+          LoadHost.make({ host: null, scope: 'notrecode', sort: 'cpu', query: 'th_api' }),
         )
         .resolve(hostUrl.writing, undefined)
         .resolve(LoadHost, HostMessage.Loaded({ metrics, processes: [claude], matched: 1, scope: 'notrecode', limits: [] }))

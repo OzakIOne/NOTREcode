@@ -107,10 +107,14 @@ describe('links in the installed app', () => {
               const untouched = (button: number, modifiers: MouseEventInit = {}) => {
                 const type = button === 0 ? 'click' : 'auxclick'
                 let nativeAction = false
-                document.addEventListener(type, event => {
-                  nativeAction = !event.defaultPrevented
-                  event.preventDefault()
-                }, { once: true })
+                document.addEventListener(
+                  type,
+                  event => {
+                    nativeAction = !event.defaultPrevented
+                    event.preventDefault()
+                  },
+                  { once: true },
+                )
                 link.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button, ...modifiers }))
                 return nativeAction
               }
@@ -122,8 +126,10 @@ describe('links in the installed app', () => {
               document.body.append(panel)
               panel.append(log)
               log.append(link)
-              return outside && untouched(2) && [0, 1].every(button =>
-                [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }].every(keys => untouched(button, keys)),
+              return (
+                outside &&
+                untouched(2) &&
+                [0, 1].every(button => [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }].every(keys => untouched(button, keys)))
               )
             }),
           )

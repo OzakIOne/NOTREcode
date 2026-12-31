@@ -114,7 +114,10 @@ describe('the results pinned to the top of Search', () => {
     const move = { key: oldThread.key, target: newThread.key, after: true }
     const moved = SearchPins.move(pins, move)
     assert.deepStrictEqual(moved, [hidden, newThread, oldThread])
-    assert.deepStrictEqual(pinnedOf(resting(moved)).map(row => row.pin), [newThread.key, oldThread.key])
+    assert.deepStrictEqual(
+      pinnedOf(resting(moved)).map(row => row.pin),
+      [newThread.key, oldThread.key],
+    )
     assert.deepStrictEqual(SearchPins.move(moved, { ...move, after: false }), [hidden, oldThread, newThread])
     assert.strictEqual(SearchPins.move(moved, move), moved)
     assert.strictEqual(SearchPins.move(pins, { ...move, target: oldThread.key }), pins)

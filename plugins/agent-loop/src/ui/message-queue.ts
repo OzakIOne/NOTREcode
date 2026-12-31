@@ -720,9 +720,14 @@ export const Queue = QueueDef.make({
     return [
       ...($.props.threadId === '' ? [] : [Subscription.make('queue', [$.props.threadId, $.props.version] as const, watchQueue)]),
       ...($.model.messages.length > 0 && $.model.readVersion !== $.props.version
-        ? [Subscription.make('queue-age', $.props.threadId, () =>
-            Stream.fromEffectSchedule(Effect.sync(() => QueueMessage.Aged({ now: WallClock.currentTimeMillis() })), Schedule.spaced('1 minute')),
-          )]
+        ? [
+            Subscription.make('queue-age', $.props.threadId, () =>
+              Stream.fromEffectSchedule(
+                Effect.sync(() => QueueMessage.Aged({ now: WallClock.currentTimeMillis() })),
+                Schedule.spaced('1 minute'),
+              ),
+            ),
+          ]
         : []),
       ...($.model.read && sending.length === 0
         ? []
@@ -1163,10 +1168,12 @@ export const Queue = QueueDef.make({
             .class(styles.sendWaits)
             .attr('data-part', 'queue-send-waits')
             .children(`Send now also waits until ${RunWaits.clock({ at: sendWaits, now: WallClock.currentTimeMillis() })}`),
-        model.messages.length > 0 && model.readVersion !== h.props.version &&
-          h.p.class(styles.paused).attr('data-part', 'queue-age').children(
-            `Last known queue · read ${TextKit.age({ at: model.readAt, now: model.now, style: 'detail' })}`,
-          ),
+        model.messages.length > 0 &&
+          model.readVersion !== h.props.version &&
+          h.p
+            .class(styles.paused)
+            .attr('data-part', 'queue-age')
+            .children(`Last known queue · read ${TextKit.age({ at: model.readAt, now: model.now, style: 'detail' })}`),
         !model.folded && holds && h.p.class(styles.paused).attr('data-part', 'queue-paused').children(why),
         !model.folded &&
           h.ul

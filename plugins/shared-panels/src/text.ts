@@ -25,9 +25,10 @@ export const mergeText = (entry: SharedPanelEntry | undefined, update: string) =
         doc.destroy()
       }
     },
-    catch: cause => new SharedPanelRefused({
-      reason: 'bad-value',
-      message: `The shared text update could not be merged (${cause instanceof Error ? cause.name : 'invalid update'}).`,
-      hint: 'Reopen the field and resend the complete plain text update.',
-    }),
+    catch: cause =>
+      new SharedPanelRefused({
+        reason: 'bad-value',
+        message: `The shared text update could not be merged (${cause instanceof Error ? cause.name : 'invalid update'}).`,
+        hint: 'Reopen the field and resend the complete plain text update.',
+      }),
   })

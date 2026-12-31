@@ -697,11 +697,7 @@ const makeOwnStore = (options: StoreOptions) => {
     readonly runIds?: ReadonlyArray<string> | undefined
     readonly extension?: string | undefined
     readonly comment?: string | undefined
-  }) =>
-    input.correlationId === undefined &&
-    input.runIds === undefined &&
-    input.extension === undefined &&
-    input.comment !== cardComment
+  }) => input.correlationId === undefined && input.runIds === undefined && input.extension === undefined && input.comment !== cardComment
   /** The mark a page is read from: SQLite goes over the marks in order and stops at the page's limit, however many the thread has. */
   const markOf = (input: Parameters<typeof walksThread>[0]) => {
     if (input.correlationId !== undefined || input.runIds !== undefined) return undefined

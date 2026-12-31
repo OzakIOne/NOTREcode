@@ -981,7 +981,9 @@ describe('VCS graph on Effect UI', () => {
       const one = yield* opened()
       const two = yield* opened()
       one.click(Locator.inside(row('wwwwwwww'), Locator.attr('role', 'option')))
-      one.resolve(vcsUrl.writing, undefined).resolve(ShowRevision, VcsHistoryMessage.ShowFailed({ changeId: 'wwwwwwww', problem: { message: 'gone', hint: '' } }))
+      one
+        .resolve(vcsUrl.writing, undefined)
+        .resolve(ShowRevision, VcsHistoryMessage.ShowFailed({ changeId: 'wwwwwwww', problem: { message: 'gone', hint: '' } }))
       one.click(Locator.attr('data-vcs-action', 'search'))
       one.resolve(vcsUrl.writing, undefined).resolve(HtmlCommand.Focus, { found: true })
       one.type(Locator.attr('id', 'vcs-history-search'), 'fix')
@@ -1456,7 +1458,10 @@ describe('which repository the VCS graph reads', () => {
     Effect.gen(function* () {
       const s = yield* story({}, LoadLog.make({ ...follows, revset: '', hideEmpty: true, hideLanded: true, limit: 200 }))
       s.send(VcsHistoryMessage.PickedRoot({ root: other }))
-      s.expectExact(vcsUrl.save({ root: other, revision: '' }, 'push'), LoadLog.make({ root: other, thread: '', revset: '', hideEmpty: true, hideLanded: true, limit: 200 }))
+      s.expectExact(
+        vcsUrl.save({ root: other, revision: '' }, 'push'),
+        LoadLog.make({ root: other, thread: '', revset: '', hideEmpty: true, hideLanded: true, limit: 200 }),
+      )
       s.resolve(vcsUrl.writing, undefined)
       s.resolve(LoadLog, VcsHistoryMessage.Loaded({ log: { ...logOf('jj'), root: other }, now }))
         .resolve(LoadLastFetch, VcsHistoryMessage.LastFetchFailed({ root }))
@@ -1543,10 +1548,22 @@ describe('which repository the VCS graph reads', () => {
       patch: vcsUrl.patch({ instance: 'p4', values: { root: 'C:/work/win', q: 'fix', landed: 'show', avatars: 'hide', revision: 'aaaaaaaa' } }),
     })
     assert.deepStrictEqual(vcsUrl.decode({ instance: 'p0', search: both }), { root: other, q: '', landed: '', avatars: '', revision: '' })
-    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p4', search: both }), { root: 'C:/work/win', q: 'fix', landed: 'show', avatars: 'hide', revision: 'aaaaaaaa' })
+    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p4', search: both }), {
+      root: 'C:/work/win',
+      q: 'fix',
+      landed: 'show',
+      avatars: 'hide',
+      revision: 'aaaaaaaa',
+    })
     const cleared = PanelUrl.apply({ search: both, patch: vcsUrl.patch({ instance: 'p0', values: { root: '' } }) })
     assert.deepStrictEqual(vcsUrl.decode({ instance: 'p0', search: cleared }), { root: '', q: '', landed: '', avatars: '', revision: '' })
-    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p4', search: cleared }), { root: 'C:/work/win', q: 'fix', landed: 'show', avatars: 'hide', revision: 'aaaaaaaa' })
+    assert.deepStrictEqual(vcsUrl.decode({ instance: 'p4', search: cleared }), {
+      root: 'C:/work/win',
+      q: 'fix',
+      landed: 'show',
+      avatars: 'hide',
+      revision: 'aaaaaaaa',
+    })
   })
 
   it.effect('scene: a copied revision id reports through the page toast, not a line in the graph', () =>
