@@ -20,6 +20,11 @@ const live = (name: string, test: () => Effect.Effect<void, unknown, NodeService
 
 const notre = (dirs: Scratch, args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args })
 
+// Reuse the read-only result across assertions. Each command's scratch home closes before the result is shared.
+const freshHelp = (args: ReadonlyArray<string>) => Effect.runSync(Effect.cached(Effect.scoped(Effect.flatMap(scratch, dirs => notre(dirs, args)))))
+const everydayHelp = freshHelp(['--help'])
+const fullHelp = freshHelp(['--help', '--all'])
+
 /** The names listed under one help heading, in printed order (`EVERYDAY`, `GROUPS`, `SUBCOMMANDS`). */
 const section = (help: string, heading: string): ReadonlyArray<string> => {
   const lines = help.split('\n')
@@ -145,9 +150,9 @@ describe('the tier a command belongs to is declared where the command is declare
 describe('notre --help on a fresh home', () => {
   live('prints the everyday commands and the groups, not the whole inventory', () =>
     Effect.gen(function* () {
-      const dirs = yield* scratch
-      const help = yield* notre(dirs, ['--help'])
+      const help = yield* everydayHelp
       assert.isTrue(help.success, help.output)
+      assert.notInclude(help.stderr, 'not loaded')
       // The twelve entry points the lead decision names, less `help` (a word, not a command) and plus `status`.
       assert.deepStrictEqual(everyday(help.stdout), [
         'accounts',
@@ -195,9 +200,9 @@ describe('notre --help on a fresh home', () => {
 
   live('notre --help --all lists every command, group and generated verb', () =>
     Effect.gen(function* () {
-      const dirs = yield* scratch
-      const all = yield* notre(dirs, ['--help', '--all'])
+      const all = yield* fullHelp
       assert.isTrue(all.success, all.output)
+      assert.notInclude(all.stderr, 'not loaded')
       assert.include(all.stdout, 'SUBCOMMANDS')
       assert.include(all.stdout, 'GENERATED (exposed operations)')
       // What the tiered screen leaves out and an agent still needs: the long tail is printed in full.
@@ -207,11 +212,14 @@ describe('notre --help on a fresh home', () => {
     }),
   )
 
-  live('the help screens all stay boot-free, an alias included: the home is never written', () =>
+  live('group help and its alias stay boot-free', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
       // `t --help` is the aliased group: expansion is a lookup over declared data, so it must not boot either.
-      for (const args of [['--help'], ['--help', '--all'], ['help', 'threads'], ['t', '--help']]) {
+      for (const args of [
+        ['help', 'threads'],
+        ['t', '--help'],
+      ]) {
         const helped = yield* notre(dirs, args)
         assert.isTrue(helped.success, helped.output)
         assert.notInclude(helped.stderr, 'not loaded', `notre ${args.join(' ')} boots nothing`)
@@ -248,8 +256,7 @@ const groupNames = (help: string): ReadonlyArray<string> => {
 describe('notre --help names only the groups a command serves', () => {
   live('offers no group word no command answers, and keeps the ones that are served', () =>
     Effect.gen(function* () {
-      const dirs = yield* scratch
-      const help = yield* notre(dirs, ['--help'])
+      const help = yield* everydayHelp
       assert.isTrue(help.success, help.output)
       const named = groupNames(help.stdout)
       for (const word of ['traces', 'hooks', 'spaces', 'discovery', 'layout', 'webmcp']) {
@@ -339,8 +346,7 @@ describe('notre --help --all names every path, the ones below a group included',
 describe('notre --help --all reaches the commands the root help doc cannot', () => {
   live('names the verbs below a group, keeps them inside 80 cells, and says which group is gated', () =>
     Effect.gen(function* () {
-      const dirs = yield* scratch
-      const all = yield* notre(dirs, ['--help', '--all'])
+      const all = yield* fullHelp
       assert.isTrue(all.success, all.output)
       const paths = pathsIn(all.stdout, 'EVERY PATH')
       // The bug this covers: the root help doc lists one line per top-level word, so a verb three words down was
@@ -368,7 +374,7 @@ describe('notre --help --all reaches the commands the root help doc cannot', () 
   live('names every nested path `notre guide commands` prints, under the groups it prints them for', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
-      const all = yield* notre(dirs, ['--help', '--all'])
+      const all = yield* fullHelp
       const guide = yield* notre(dirs, ['guide', 'commands'])
       assert.isTrue(all.success, all.output)
       assert.isTrue(guide.success, guide.output)
@@ -391,8 +397,7 @@ describe('notre --help --all reaches the commands the root help doc cannot', () 
    */
   live('sends --detach at `notre server restart`, the command that publishes a shared-server slot', () =>
     Effect.gen(function* () {
-      const dirs = yield* scratch
-      const all = yield* notre(dirs, ['--help', '--all'])
+      const all = yield* fullHelp
       assert.isTrue(all.success, all.output)
       const line = all.stdout.split('\n').find(each => each.trim().startsWith('--detach')) ?? ''
       assert.include(line, 'notre server restart')
