@@ -65,6 +65,15 @@ export const migrations: ReadonlyArray<Migration> = [
       Effect.asVoid(sql`CREATE TABLE watchtower_schedule (id TEXT PRIMARY KEY, generation INTEGER NOT NULL, missing INTEGER NOT NULL)`),
     ),
   },
+  {
+    id: '004-watchtower-latest',
+    // Reading the ascending index backwards orders both at and the implicit rowid descending.
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(
+        Effect.all([sql`CREATE INDEX watchtower_scans_by_at ON watchtower_scans (at)`, sql`CREATE INDEX watchtower_reports_by_at ON watchtower_reports (at)`]),
+      ),
+    ),
+  },
 ]
 
 const Strings = Schema.Array(Schema.String)
@@ -214,6 +223,7 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
       ),
 
     lastScan: () =>
+      // whole-table-read: the reverse walk of watchtower_scans_by_at stops after one row. See latest.test.ts.
       sql`SELECT id, at FROM watchtower_scans ORDER BY at DESC, rowid DESC LIMIT 1`.pipe(
         Effect.flatMap(decodeScans),
         Effect.map(rows => rows[0] ?? null),
@@ -256,6 +266,7 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
       }).pipe(Effect.mapError(storageFailure)),
 
     lastReport: () =>
+      // whole-table-read: the reverse walk of watchtower_reports_by_at stops after one row. See latest.test.ts.
       sql`SELECT id, at, scan_id, featuremap FROM watchtower_reports ORDER BY at DESC, rowid DESC LIMIT 1`.pipe(
         Effect.flatMap(decodeReports),
         Effect.map((rows): StoredReport | null => {

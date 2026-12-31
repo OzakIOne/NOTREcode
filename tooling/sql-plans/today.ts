@@ -106,10 +106,8 @@ const byRow = {
     'plugins/tracing/src/analytics.ts': ['SELECT operation_id AS "operationId", participant AS caller, via, slowest_us'],
     'plugins/triggers/src/store.ts': ['SELECT * FROM trigger_fires'],
     'plugins/watchtower/src/store.ts': [
-      'SELECT id, at FROM watchtower_scans',
       'SELECT scan_id, source_id, at, head, previous_head, commits, changelog, signals, detected, summary, warnings FROM watchtower_snapshots AS s WHERE s.rowid = (SELECT rowid FROM watchtower_snapshots WHERE source_id = s.source_id ORDER',
       'SELECT scan_id, source_id, at, head, previous_head, commits, changelog, signals, detected, summary, warnings FROM watchtower_snapshots AS s WHERE s.rowid = (SELECT rowid FROM watchtower_snapshots WHERE source_id = s.source_id AND',
-      'SELECT id, at, scan_id, featuremap',
       'SELECT id, started_at, finished_at,',
     ],
   },
