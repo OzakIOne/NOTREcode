@@ -36,8 +36,12 @@ const markKinds = ['agent.external.session', 'agent.external.spent']
 const subagentKind = 'agent.subagent'
 const cardComment = 'notreui'
 const cardMark = `comment:${cardComment}`
-/** The kinds a page is read from its marks for: the ones above, and since migration 036 a quote a person sent. */
-const isMarked = (kind: string | undefined) => kind !== undefined && (kind === subagentKind || kind === quotePartKind || markKinds.includes(kind))
+// Keep existing keys. Prefix other extensions so even a plugin kind named "comment:notreui" cannot match a card.
+const existingKinds = [...markKinds, subagentKind, quotePartKind]
+const extensionMark = (kind: string) => (existingKinds.includes(kind) ? kind : `extension:${kind}`)
+const otherExtension = `json_extract(part.value, '$._tag') = 'Extension'
+  AND json_extract(part.value, '$.kind') NOT IN (${[...existingKinds, modelChangePartKind].map(kind => `'${kind}'`).join(', ')})`
+const otherMark = `'extension:' || json_extract(part.value, '$.kind')`
 const markKindList = markKinds.map(kind => `'${kind}'`).join(', ')
 const isMark = `json_extract(part.value, '$._tag') = 'Extension' AND json_extract(part.value, '$.kind') IN (${markKindList})`
 /** The later marks a message row takes, one row per kind: read once per message, whatever the number of kinds. */
@@ -394,13 +398,32 @@ export const migrations: ReadonlyArray<Migration> = [
       ),
     ),
   },
+  // As in 021, cover concurrent writers before backfilling old messages in short batches.
+  rewriteInBatches({
+    id: '039-extension-marks',
+    table: 'messages',
+    prepare: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.gen(function* () {
+        yield* sql`CREATE TRIGGER message_marks_extension_added AFTER INSERT ON messages WHEN NEW.parts LIKE '%"Extension"%' BEGIN
+          INSERT OR IGNORE INTO message_marks (thread_id, kind, seq)
+          SELECT NEW.thread_id, ${sql.literal(otherMark)}, NEW.seq FROM json_each(NEW.parts) part WHERE ${sql.literal(otherExtension)};
+        END`
+        yield* sql`CREATE TRIGGER message_marks_extension_removed AFTER DELETE ON messages WHEN OLD.parts LIKE '%"Extension"%' BEGIN
+          DELETE FROM message_marks WHERE thread_id = OLD.thread_id AND seq = OLD.seq
+            AND kind IN (SELECT ${sql.literal(otherMark)} FROM json_each(OLD.parts) part WHERE ${sql.literal(otherExtension)});
+        END`
+      }),
+    ),
+    rewrite: ({ after, upTo }) =>
+      Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+        Effect.asVoid(
+          sql`INSERT OR IGNORE INTO message_marks (thread_id, kind, seq)
+            SELECT m.thread_id, ${sql.literal(otherMark)}, m.seq FROM messages m CROSS JOIN json_each(m.parts) part
+            WHERE m.rowid > ${after} AND m.rowid <= ${upTo} AND m.parts LIKE '%"Extension"%' AND ${sql.literal(otherExtension)}`,
+        ),
+      ),
+  }),
 ]
-
-/**
- * `parts LIKE '%"agent.model"%'`, written out rather than bound: SQLite plans a partial index only for the very term in its
- * WHERE, and a bound pattern is not. A kind that is not a plain dotted name is bound, never written into the SQL.
- */
-const plainKind = /^[a-z][a-z0-9.-]*$/
 
 const ParticipantJson = Schema.fromJsonString(ParticipantRefSchema)
 const ChainJson = Schema.fromJsonString(Schema.Array(ParticipantRefSchema))
@@ -677,13 +700,12 @@ const makeOwnStore = (options: StoreOptions) => {
   }) =>
     input.correlationId === undefined &&
     input.runIds === undefined &&
-    !isMarked(input.extension) &&
-    input.extension !== modelChangePartKind &&
+    input.extension === undefined &&
     input.comment !== cardComment
   /** The mark a page is read from: SQLite goes over the marks in order and stops at the page's limit, however many the thread has. */
   const markOf = (input: Parameters<typeof walksThread>[0]) => {
     if (input.correlationId !== undefined || input.runIds !== undefined) return undefined
-    if (isMarked(input.extension)) return input.extension
+    if (input.extension !== undefined && input.extension !== modelChangePartKind) return extensionMark(input.extension)
 
     return input.comment === cardComment ? cardMark : undefined
   }
@@ -707,13 +729,13 @@ const makeOwnStore = (options: StoreOptions) => {
           ]),
         )}) AS span CROSS JOIN messages AS posted WHERE posted.thread_id = ${thread}
           AND posted.correlation_id >= json_extract(span.value, '$[0]') AND posted.correlation_id < json_extract(span.value, '$[1]'))`
-  // The LIKE skips parsing the JSON of every message without the kind's name in it; the EXISTS is the exact check.
+  // Keep the literal predicate of the model-change partial index. Other kinds use bound mark keys.
   const extensionKey = (kind: string | undefined, thread: string) =>
     kind === undefined
       ? sql.literal('')
-      : isMarked(kind)
-        ? sql`AND +seq IN (SELECT seq FROM message_marks WHERE thread_id = ${thread} AND kind = ${kind})`
-        : sql`AND ${plainKind.test(kind) ? sql.literal(`parts LIKE '%"${kind}"%'`) : sql`parts LIKE ${`%${JSON.stringify(kind)}%`}`} AND EXISTS (SELECT 1 FROM json_each(parts) part
+      : kind !== modelChangePartKind
+        ? sql`AND +seq IN (SELECT seq FROM message_marks WHERE thread_id = ${thread} AND kind = ${extensionMark(kind)})`
+        : sql`AND parts LIKE '%"${sql.literal(modelChangePartKind)}"%' AND EXISTS (SELECT 1 FROM json_each(parts) part
           WHERE json_extract(part.value, '$._tag') = 'Extension' AND json_extract(part.value, '$.kind') = ${kind})`
   /** The messages that hold `<!--name`; the contract keeps the name to letters, digits and dashes, so it holds no wildcard. */
   const commentKey = (name: string | undefined, thread: string) =>
