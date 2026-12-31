@@ -277,6 +277,10 @@ pnpm exec alchemy profile edit --profile prod --add cloudflare
 export NOTRECODE_TOKEN="$(openssl rand -hex 32)"
 export NOTRECODE_INSTALLATIONS=me
 export ALCHEMY_PROFILE=prod
+# Optional: serve it on one name of a zone this account holds as well. Refused before anything is written when the
+# name is outside the account's zones, holds a record of its own or belongs to another stack's Worker. Deploying again
+# without it detaches the name and removes the one record it made.
+export NOTRECODE_DOMAIN=threads.example.com
 
 pnpm exec alchemy plan --config alchemy.cloudflare.ts --stage prod     # preview: Worker + DO namespace
 pnpm exec alchemy deploy --config alchemy.cloudflare.ts --stage prod    # prints { url }

@@ -14,7 +14,7 @@ const ours = 'invented-worker'
 const attachment = { type: 'AAAA', content: '100::' }
 const address = { type: 'A', content: '203.0.113.7' }
 const check = (records: Parameters<typeof domainCheck>[0]['records'], attachedTo: Parameters<typeof domainCheck>[0]['attachedTo']) =>
-  domainCheck({ hostname: 'tasks.example.com', worker: ours, records, attachedTo })
+  domainCheck({ hostname: 'tasks.example.com', ours: worker => worker === ours, records, attachedTo })
 
 describe('the check of the host name', () => {
   it('goes on with a free name, and with the name this Worker holds already', () => {
