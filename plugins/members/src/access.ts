@@ -101,11 +101,13 @@ const namesNoThread = new Set(['sharedPanels.kinds'])
  */
 const installationPanels = new Set([
   'sharedPanels.get',
+  'sharedPanels.history',
   'sharedPanels.watch',
   'sharedPanels.look',
   'sharedPanels.show',
   'sharedPanels.set',
   'sharedPanels.change',
+  'sharedPanels.restore',
   'sharedPanels.changeAs',
   'sharedPanels.seed',
 ])
@@ -264,6 +266,7 @@ const outlivesThread = new Set([
   'threads.subscriptionsWatch',
   'handoff.brief',
   'sharedPanels.get',
+  'sharedPanels.history',
   'sharedPanels.watch',
   'sharedPanels.look',
   'sharedPanels.show',
@@ -333,6 +336,7 @@ const outlivesThread = new Set([
   'drafts.append',
   'sharedPanels.set',
   'sharedPanels.change',
+  'sharedPanels.restore',
   'sharedPanels.changeAs',
   'sharedPanels.seed',
   'artifacts.pageErrors.tell',

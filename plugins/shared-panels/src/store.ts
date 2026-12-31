@@ -104,10 +104,7 @@ export const migrations: ReadonlyArray<Migration> = [
   {
     id: '005-shared-panel-text',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
-      Effect.asVoid(Effect.all([
-        sql`ALTER TABLE shared_panel_value ADD COLUMN state TEXT`,
-        sql`ALTER TABLE shared_panel_change ADD COLUMN text_update TEXT`,
-      ])),
+      Effect.asVoid(Effect.all([sql`ALTER TABLE shared_panel_value ADD COLUMN state TEXT`, sql`ALTER TABLE shared_panel_change ADD COLUMN text_update TEXT`])),
     ),
   },
   {
@@ -127,6 +124,9 @@ const JsonText = Schema.fromJsonString(Schema.Json)
 const encodeValue = Schema.encodeEffect(JsonText)
 const decodeValue = Schema.decodeUnknownEffect(JsonText)
 const Keys = Schema.fromJsonString(Schema.Array(Schema.String))
+const decodeHistory = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ seq: Schema.Int, writer: Schema.String, runId: Schema.NullOr(Schema.String), at: Schema.Int, keys: Keys })),
+)
 const encodeKeys = Schema.encodeEffect(Keys)
 const utf8 = new TextEncoder()
 const utf8Bytes = (text: string) => utf8.encode(text).length
@@ -137,7 +137,12 @@ const decodeOrigins = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ rest
 const decodeClient = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.String])))
 const decodeRevisions = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ revision: Schema.Int })))
 const decodeWriter = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.NullOr(Schema.String)])))
-const EntryRow = Schema.Struct({ state: Schema.optionalKey(Schema.NullOr(Schema.String)), key: Schema.String, value: Schema.NullOr(Schema.String), revision: Schema.Int })
+const EntryRow = Schema.Struct({
+  state: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  key: Schema.String,
+  value: Schema.NullOr(Schema.String),
+  revision: Schema.Int,
+})
 const StoredRow = Schema.Struct({ ...EntryRow.fields, client: Schema.String })
 const ListedRow = Schema.Struct({ ...EntryRow.fields, kind: Schema.String, panel: Schema.String, updated_at: Schema.Int })
 
@@ -207,6 +212,7 @@ type Change = (typeof sharedPanelsSet.input.Type)['changes'][number] & { readonl
 
 interface WriteInput extends PanelAt {
   readonly runId?: string | undefined
+  readonly restoreHead?: number | undefined
   readonly revert?: boolean
   readonly undo?: { readonly revision: number; readonly key: string; readonly beforeRevision: number }
   /** Who writes, from the invocation. */
@@ -240,6 +246,19 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
       decodeEntries,
     )
     return yield* Effect.forEach(rows, toEntry)
+  }, Effect.mapError(failureOf))
+
+  // Read only metadata. Page by the last revision of a whole write, never by row offset.
+  const history = Effect.fn('shared-panels history')(function* (input: PanelAt & { readonly before?: number; readonly limit?: number }) {
+    const limit = input.limit ?? 50
+    const rows = yield* sql`SELECT MAX(revision) AS seq,
+      json_extract(json_extract(client, '$[0]'), '$[0]') AS writer, run_id AS runId, at, json_group_array(key) AS keys
+      FROM shared_panel_change WHERE ${within(input)}
+      GROUP BY client,count,at,run_id HAVING MAX(revision) < ${input.before ?? Number.MAX_SAFE_INTEGER}
+      ORDER BY seq DESC LIMIT ${limit + 1}`
+    const changes = yield* decodeHistory(rows.slice(0, limit))
+
+    return { changes, nextBefore: rows.length > limit ? (changes.at(-1)?.seq ?? null) : null }
   }, Effect.mapError(failureOf))
 
   const includesText = Effect.fn('shared-panels text check')(function* (input: PanelAt & { readonly revision: number }) {
@@ -369,6 +388,8 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
   const write = Effect.fn('shared-panels write')(
     function* (input: WriteInput) {
       const here = within(input)
+      if (input.restoreHead !== undefined && (yield* newest(input)) !== input.restoreHead)
+        return yield* new SharedPanelRefused({ reason: 'condition', message: 'The panel changed during restore.', hint: 'Read its history and try again.' })
       // The writer is part of the client: two people who send the same client name are still two.
       const client = yield* encodeKeys([input.writer, input.client])
       const keys = yield* encodeKeys(input.changes.map(change => change.key))
@@ -655,7 +676,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
     )
   }, Effect.mapError(failureOf))
 
-  return { entries, changes, includesText, newest, panels, people, changedByOthers, write, seed, purging, settled, unsettled, remove }
+  return { entries, history, changes, includesText, newest, panels, people, changedByOthers, write, seed, purging, settled, unsettled, remove }
 }
 
 export type SharedPanelStore = ReturnType<typeof makeSharedPanelStore>

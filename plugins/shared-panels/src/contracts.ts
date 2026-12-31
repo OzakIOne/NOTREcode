@@ -99,6 +99,39 @@ export const sharedPanelsChange = defineOperation({
   error: Schema.Union([SharedPanelRefused, SharedPanelFailure]),
 })
 
+export const sharedPanelsHistory = defineOperation({
+  id: 'sharedPanels.history',
+  kind: 'query',
+  exposure: ['default', 'ui'],
+  description:
+    'List writes to one shared panel, newest first, without values. Pass nextBefore as before for older writes. Each seq is the last revision of a write.',
+  input: Schema.Struct({
+    ...panelOwnerFields,
+    kind: PanelKind,
+    panel: PanelId,
+    before: Schema.optionalKey(PanelCount),
+    limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
+  }).check(oneOwner),
+  output: Schema.Struct({
+    changes: Schema.Array(
+      Schema.Struct({ seq: PanelCount, writer: Schema.String, runId: Schema.NullOr(Schema.String), at: Schema.Int, keys: Schema.Array(PanelKey) }),
+    ),
+    nextBefore: Schema.NullOr(PanelCount),
+  }),
+  error: Schema.Union([SharedPanelRefused, SharedPanelFailure]),
+})
+
+export const sharedPanelsRestore = defineOperation({
+  id: 'sharedPanels.restore',
+  kind: 'mutation',
+  exposure: ['ui'],
+  description:
+    'Restore keyed values of a shared panel to a seq from sharedPanels.history in one new write. Runs only when the user asked. Only a person with edit rights can restore.',
+  input: Schema.Struct({ ...panelOwnerFields, kind: PanelKind, id: PanelId, panel: PanelId, seq: PanelCount }).check(oneOwner),
+  output: Schema.Struct({ panel: PanelId, seq: PanelCount }),
+  error: Schema.Union([SharedPanelRefused, SharedPanelFailure]),
+})
+
 export const sharedPanelsRevertRun = defineOperation({
   id: 'sharedPanels.revertRun',
   kind: 'mutation',
@@ -113,6 +146,8 @@ export const sharedPanelsRevertRun = defineOperation({
 export { sharedPanelsUndo }
 
 export const operations = [
+  sharedPanelsHistory,
+  sharedPanelsRestore,
   sharedPanelsRevertRun,
   sharedPanelsUndo,
   sharedPanelsGet,

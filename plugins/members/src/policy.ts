@@ -114,6 +114,7 @@ export const defaultOperationRights = {
   'handoff.brief': 'read',
   // What people set together in a thread is read with the thread. The kinds are what plugins declared, of no thread.
   'sharedPanels.get': 'read',
+  'sharedPanels.history': 'read',
   'sharedPanels.watch': 'read',
   // Who looks, and where, is seen by everyone who may read the panel; a reader shows where they are too.
   'sharedPanels.look': 'read',
@@ -294,6 +295,7 @@ export const defaultOperationRights = {
   'sharedPanels.changeAs': 'edit',
   'sharedPanels.undo': 'edit',
   'sharedPanels.revertRun': 'edit',
+  'sharedPanels.restore': 'edit',
   // A page's error reports are kept from people who may post in the thread.
   'artifacts.pageErrors.report': 'queue',
   // Posts the page's reports as the person's message: the right to post.

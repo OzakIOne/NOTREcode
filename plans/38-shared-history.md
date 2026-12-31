@@ -41,6 +41,8 @@ snapshots (`plugins/drafts/src/store.ts:43`).
 | SH4 | History is kept until an opt-in compaction; compaction previews first. A history starts on the engine: what a pruned log (drafts) already dropped is not invented | `CANDIDATE` |
 | SH5 | Spaces revisions move onto this history (plan 41 R7); draft snapshots stay compaction state                                                                       | `CANDIDATE` |
 
+**DECIDED (H4).** List whole writes by final revision, newest first, with an exclusive cursor and no values. Only a person with edit rights can restore keyed values from the page in one new write. Refuse changes involving SharedText. Implementation unverified by owner order 416mw5f0.
+
 ## 5. Slices
 
 | Slice | What                                                                                                                                                                                                                                                                                                                                                        | Proof                                                                                                                                                                                                                                                                                                |

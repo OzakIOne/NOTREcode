@@ -454,6 +454,11 @@ describe('the values of a shared panel follow the rights on their thread', { tim
         ] as const)
           assert.strictEqual(yield* changeTo(made, who, { thread }, 9), 'OperationDenied', name)
         assert.strictEqual(
+          yield* made.said(bob, 'sharedPanels.restore', { ...at(thread), panel: 'votes', seq: 1 }),
+          'OperationDenied',
+          'a reader cannot restore a panel',
+        )
+        assert.strictEqual(
           yield* made.said(bob, 'sharedPanels.revertRun', { ...at(thread), panel: 'votes', runId: 'run-1' }),
           'OperationDenied',
           'a reader cannot revert a run',
