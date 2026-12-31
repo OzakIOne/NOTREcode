@@ -4,11 +4,26 @@ Shares selected open Workstream tasks with a maintainer service, and takes tasks
 built-in (`shared-work`, on by default): switching it off leaves the Workstream board and every local task working, and
 switching Workstreams off leaves the shared list, take and hand in working.
 
+## How to join and use a shared task list
+
+1. Ask the maintainer of the shared work service for an invite link.
+2. Open the palette (⌘K), choose **Open Workstreams**, then **Shared →** in the header.
+3. Paste the link in **Join with a new invite link** and join. The field is masked and only a person can submit it.
+   Paste it there, not in a terminal command: a command stays in the shell history, and the link is private.
+4. The page lists the open tasks with their holders. Press **Take** on one, and hand in your pull request number when
+   it is done. `notre shared-work list` shows the same list in a terminal.
+5. When the service does not answer, the page says so and offers **Retry**; **Join with a new invite link** replaces
+   a connection that stopped working.
+
+A maintainer who runs their own service connects with its address instead: `notre shared-work connect --address
+https://<service address> --workspace <workspace> --alias secret:<ALIAS>`.
+
 ## Operations
 
 | Operation               | Who             | What                                                                                   |
 | ----------------------- | --------------- | -------------------------------------------------------------------------------------- |
 | `sharedWork.connect`    | person only     | Verify and save a connection to a workspace of a service (HTTPS origin, or localhost). |
+| `sharedWork.join`       | person only     | Join a workspace from an invite link; the token it gives is kept in the secret store.  |
 | `sharedWork.list`       | person or agent | List the shared tasks, their holders and pull requests.                                |
 | `sharedWork.disconnect` | person only     | Forget the connection.                                                                 |
 | `sharedWork.preview`    | person or agent | The exact public title and text of the open tasks named by id, read from the board.    |
