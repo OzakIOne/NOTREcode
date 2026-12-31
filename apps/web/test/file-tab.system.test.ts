@@ -306,10 +306,16 @@ describe('web: a named page in a browser tab', () => {
 
             // The step it names works: the link shows the setting, and with the folder added there the page opens.
             const address = refused.url()
-            yield* Effect.promise(() => notice.getByRole('link', { name: 'Open Read roots' }).click())
+            const openSetting = notice.getByRole('link', { name: /^Open .+/u })
+            const label = (yield* Effect.promise(() => openSetting.innerText())).trim().replace(/^Open /u, '')
+            assert.isNotEmpty(label)
+            assert.notInclude(label, 'tools.readRoots', 'the link names the setting in words')
+            assert.include(yield* Effect.promise(() => notice.innerText()), `folder to ${label} in Settings`, 'the instructions name the same setting as the link')
+            yield* Effect.promise(() => openSetting.click())
             const setting = refused.locator('[data-key="tools.readRoots"]').first()
             yield* waitStep({ page: refused, step: 'the setting', locator: setting, state: 'visible', timeout: 60_000 })
-            assert.include(yield* Effect.promise(() => setting.innerText()), 'Read roots', 'the row has the name the refusal gives it')
+            const rowLabel = setting.locator('label[data-tip="tools.readRoots"]')
+            assert.strictEqual((yield* Effect.promise(() => rowLabel.innerText())).trim(), label, 'the setting label matches the refusal link')
             const row = yield* Effect.promise(() => setting.boundingBox())
             assert.isTrue(row !== null && row.y >= 0 && row.y + 44 <= viewport.height, 'the link lands on the row, on the screen')
             yield* shoot(refused, `${name}-06-setting.png`)
