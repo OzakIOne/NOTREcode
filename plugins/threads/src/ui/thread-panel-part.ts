@@ -1777,8 +1777,8 @@ const styles = {
     phoneLayout: { display: 'none' },
     '[data-wb-focus] &': { display: 'none' },
     // Spelled whole: nested under `phoneLayout`, the panel's selector would land before `[data-phone]`, not inside it.
-    '[data-phone] &:has([data-ui-moved])': { display: 'flex' },
-    '[data-phone] [data-thread-panel]:not(:has([data-meter-toggle] > input:checked)) &:has([data-ui-moved]) [data-ui-item]:not([data-ui-moved])': {
+    '&:is([data-phone] *):has([data-ui-moved])': { display: 'flex' },
+    '&:is([data-phone] [data-thread-panel]:not(:has([data-meter-toggle] > input:checked)) *):has([data-ui-moved]) [data-ui-item]:not([data-ui-moved])': {
       display: 'none',
     },
     '[data-phone] [data-thread-panel]:has([data-meter-toggle] > input:checked) &': {
