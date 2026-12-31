@@ -29,7 +29,10 @@ jj -R <repo> workspace add --name <agent> --revision main@origin <repo-parent>/a
    brief's inline text. Wait on long commands with the job tools instead of stopping.
 3. Touch only the files your chunk lists. Lead-owned files (docs, plans, the other session's edits) are not yours.
 4. jj: you may `jj describe -m "<conventional commit title>\n\n<why>"` your own working-copy commit. Never `jj new` on
-   another revision, never rebase, never touch bookmarks, never push.
+   another revision, never touch bookmarks, never push. Rebase only when the lead asks, and only with `-r` or `-s` on
+   your own change ids, never a revset, and only after `jj log --ignore-working-copy -r 'descendants(<id>) ~ <id>'`
+   prints nothing: a rebase also rewrites every descendant, and other agents' work sitting on your change becomes
+   divergent copies (2026-12-31, docs/incidents/2026-12-31-rebase-copied-other-work.md).
 
 ## Checks
 
