@@ -5556,11 +5556,12 @@ const makeThreadList = (compact: boolean, options?: { readonly pinned?: boolean 
         const thread = knownThreads($.model).find(each => each.id === threadId)
         const move = thread === undefined ? undefined : dropOf($.model, thread, to)
         if (move === undefined || move._tag === 'Refused') return $.evolve({ dragging: '' })
-        if (move.command === 'archive') return $.evolve({ dragging: '', menu: '' }).run(ArchiveThread.make({ threadId }))
-        if (move.command === 'unarchive') return $.evolve({ dragging: '', menu: '' }).run(UnarchiveThread.make({ threadId }))
+        if (move.command === 'archive') return $.evolve({ held: null, dragging: '', menu: '' }).run(ArchiveThread.make({ threadId }))
+        if (move.command === 'unarchive') return $.evolve({ held: null, dragging: '', menu: '' }).run(UnarchiveThread.make({ threadId }))
+        // The pointer that dropped the card is still on the list: its rows let go, so the card lands at once.
         const mark: RowMark = move.command === 'pin' ? 'pin' : 'unpin'
         const drawn = markDrawn($.model, { threadId, mark })
-        return (drawn === null ? $.evolve({ dragging: '' }) : $.evolve({ dragging: '', ...drawn })).run(MarkThread.make({ threadId, mark }))
+        return (drawn === null ? $.evolve({ dragging: '' }) : $.evolve({ held: null, dragging: '', ...drawn })).run(MarkThread.make({ threadId, mark }))
       },
       DoneSelected: $ => {
         const { command, error } = selectionAction($.model, 'done')
