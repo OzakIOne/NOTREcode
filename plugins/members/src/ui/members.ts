@@ -468,7 +468,8 @@ const ruleRoles: ReadonlyArray<{ readonly value: RuleRole; readonly label: strin
 const ruleRoleOf = (value: string): RuleRole => (value === 'commenter' ? 'commenter' : 'viewer')
 
 const styles = {
-  section: css.class({ display: 'flex', flexDirection: 'column', gap: 2 }),
+  panel: css.class({ containerType: 'inline-size', minWidth: 0 }),
+  section: css.class({ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }),
   field: css.class({
     fontFamily: 'sans',
     fontSize: 'md',
@@ -482,7 +483,21 @@ const styles = {
     backgroundColor: 'bg-raised',
     color: 'fg',
   }),
-  table: css.class({ width: '100%', borderCollapse: 'collapse', fontSize: 'sm' }),
+  // A 400 px sidebar on a desktop needs the same labels and stacking as a phone.
+  table: css.class({ width: '100%', borderCollapse: 'collapse', fontSize: 'sm', paneNarrow: { display: 'block' } }),
+  head: css.class({ paneNarrow: { display: 'none' } }),
+  body: css.class({ paneNarrow: { display: 'block' } }),
+  row: css.class({
+    paneNarrow: {
+      display: 'grid',
+      gridTemplateColumns: 'minmax(0, 1fr)',
+      paddingBlock: 1,
+      borderTopWidth: '1px',
+      borderTopStyle: 'solid',
+      borderTopColor: 'border',
+    },
+  }),
+  label: css.class({ display: 'none', paneNarrow: { display: 'inline', color: 'fg-muted', fontSize: 'xs', marginRight: 1 } }),
   th: css.class({ color: 'fg-subtle', fontWeight: 'medium', textAlign: 'left', padding: 1 }),
   td: css.class({
     textAlign: 'left',
@@ -491,11 +506,9 @@ const styles = {
     borderTopStyle: 'solid',
     borderTopColor: 'border',
     overflowWrap: 'anywhere',
+    paneNarrow: { display: 'block', minWidth: 0, borderTopWidth: 0, paddingBlock: 0.5 },
   }),
-  /**
-   * A role's name and kind: whole words, since a phone's table would otherwise break "Built-in" mid-word to make room for
-   * the Edit and Delete column (`anywhere` lets the table shrink a column below its longest word, `break-word` does not).
-   */
+  /** Keep short role names whole in columns. A stacked name may use the full line. */
   word: css.class({
     textAlign: 'left',
     padding: 1,
@@ -503,6 +516,7 @@ const styles = {
     borderTopStyle: 'solid',
     borderTopColor: 'border',
     overflowWrap: 'break-word',
+    paneNarrow: { display: 'block', minWidth: 0, borderTopWidth: 0, paddingBlock: 0.5, overflowWrap: 'anywhere' },
   }),
   form: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }),
   heading: css.class({ margin: 0, fontSize: 'md', fontWeight: 'semibold', color: 'fg' }),
@@ -567,6 +581,9 @@ const MembersModel = Schema.Struct({
 type MembersModel = typeof MembersModel.Type
 
 const MembersDef = Html.component({ name: 'Members', model: MembersModel, message: MembersMessage, events: IslandEvents })
+
+const cellLabel = (h: Html.H<MembersMessage>, label: string) =>
+  h.span.class(styles.label).attr('data-member-label', label).children(label)
 
 const roleNames = (roles: ReadonlyArray<Role>): ReadonlyArray<string> => roles.map(role => role.name)
 
@@ -748,7 +765,7 @@ const rolesView = MembersDef.fragment((h, model: MembersModel) =>
     .children(
       h.h3.class(styles.heading).children('Roles'),
       h.table.class(styles.table).children(
-        h.thead.children(
+        h.thead.class(styles.head).children(
           h.tr.children(
             h.th.class(styles.th).children('Role'),
             h.th.class(styles.th).children('Kind'),
@@ -756,15 +773,16 @@ const rolesView = MembersDef.fragment((h, model: MembersModel) =>
             managesRoles(model) ? h.th.children() : [],
           ),
         ),
-        h.tbody.children(
+        h.tbody.class(styles.body).children(
           ...model.roles.map(role =>
             h.tr
+              .class(styles.row)
               .key(role.name)
               .attr('data-members-role', role.name)
               .children(
                 h.td.class(styles.word).children(role.name),
-                h.td.class(styles.word).children(role.builtin ? 'Built-in' : 'Custom'),
-                h.td.class(styles.td).children(operationsLabel(role.operations)),
+                h.td.class(styles.word).children(cellLabel(h, 'Kind'), role.builtin ? 'Built-in' : 'Custom'),
+                h.td.class(styles.td).children(cellLabel(h, 'May call'), operationsLabel(role.operations)),
                 managesRoles(model) ? h.td.class(styles.td).children(role.builtin ? [] : roleActions(h, model, role)) : [],
               ),
           ),
@@ -785,7 +803,7 @@ const invitationsView = MembersDef.fragment((h, model: MembersModel, invitations
       open.length === 0
         ? h.p.class(settingsNote).children('No open invitation.')
         : h.table.class(styles.table).children(
-            h.thead.children(
+            h.thead.class(styles.head).children(
               h.tr.children(
                 h.th.class(styles.th).children('Role'),
                 h.th.class(styles.th).children('Made by'),
@@ -793,15 +811,16 @@ const invitationsView = MembersDef.fragment((h, model: MembersModel, invitations
                 h.th.children(),
               ),
             ),
-            h.tbody.children(
+            h.tbody.class(styles.body).children(
               ...open.map(invitation =>
                 h.tr
+                  .class(styles.row)
                   .key(invitation.id)
                   .attr('data-members-invitation', invitation.id)
                   .children(
                     h.td.class(styles.td).children(invitation.project === null ? invitation.role : `${invitation.role} · ${invitation.project}`),
-                    h.td.class(styles.td).children(invitation.createdBy),
-                    h.td.class(styles.td).children(day(invitation.expiresAt)),
+                    h.td.class(styles.td).children(cellLabel(h, 'Made by'), invitation.createdBy),
+                    h.td.class(styles.td).children(cellLabel(h, 'Expires'), day(invitation.expiresAt)),
                     h.td.class(styles.td).children(
                       Button(h, { props: { type: 'button', disabled: model.busy }, onPress: MembersMessage.ClickedRevoke({ id: invitation.id }) })
                         .attr('data-members-action', 'revoke-invitation')
@@ -872,11 +891,13 @@ const checkAgain = MembersDef.fragment(h =>
 /** One member: their name and id, their role as a select, where they came from, and Remove (asks first). */
 const memberRow = MembersDef.fragment((h, model: MembersModel, member: Membership) =>
   h.tr
+    .class(styles.row)
     .key(member.participant)
     .attr('data-member', member.participant)
     .children(
       h.td.class(styles.td).children(member.name === null ? member.participant : `${member.name} (${member.participant})`),
       h.td.class(styles.td).children(
+        cellLabel(h, 'Role'),
         isTeam(model)
           ? member.role
           : SelectField(h, {
@@ -885,7 +906,7 @@ const memberRow = MembersDef.fragment((h, model: MembersModel, member: Membershi
               onEmit: ({ value }) => MembersMessage.UpdateRole({ org: model.org, participant: member.participant, role: value }),
             }),
       ),
-      h.td.class(styles.td).children(member.source),
+      h.td.class(styles.td).children(cellLabel(h, 'Source'), member.source),
       h.td.class(styles.td).children(
         isTeam(model)
           ? []
@@ -917,7 +938,7 @@ const rulesView = MembersDef.fragment((h, model: MembersModel) =>
       model.rules.length === 0
         ? h.p.attr('data-members-rules-empty', '').class(settingsNote).children('No rules: new threads stay with their organization.')
         : h.table.class(styles.table).children(
-            h.thead.children(
+            h.thead.class(styles.head).children(
               h.tr.children(
                 h.th.class(styles.th).children('Project'),
                 h.th.class(styles.th).children('Shared with'),
@@ -925,15 +946,16 @@ const rulesView = MembersDef.fragment((h, model: MembersModel) =>
                 h.th.children(),
               ),
             ),
-            h.tbody.children(
+            h.tbody.class(styles.body).children(
               ...model.rules.map(rule =>
                 h.tr
+                  .class(styles.row)
                   .key(`${rule.org}:${rule.project}`)
                   .attr('data-members-rule', `${rule.org}:${rule.project}`)
                   .children(
                     h.td.class(styles.td).children(rule.project),
-                    h.td.class(styles.td).children(orgName(model, rule.org)),
-                    h.td.class(styles.td).children(rule.role === 'commenter' ? 'Can comment' : 'Can view'),
+                    h.td.class(styles.td).children(cellLabel(h, 'Shared with'), orgName(model, rule.org)),
+                    h.td.class(styles.td).children(cellLabel(h, 'As'), rule.role === 'commenter' ? 'Can comment' : 'Can view'),
                     h.td.class(styles.td).children(
                       Button(h, {
                         props: { type: 'button', disabled: model.busy },
@@ -998,7 +1020,7 @@ const orgView = MembersDef.fragment((h, model: MembersModel) =>
       h.table
         .class(styles.table)
         .children(
-          h.thead.children(
+          h.thead.class(styles.head).children(
             h.tr.children(
               h.th.class(styles.th).children('Participant'),
               h.th.class(styles.th).children('Role'),
@@ -1006,7 +1028,7 @@ const orgView = MembersDef.fragment((h, model: MembersModel) =>
               h.th.children(),
             ),
           ),
-          h.tbody.children(...model.members.map(member => memberRow(h, model, member))),
+          h.tbody.class(styles.body).children(...model.members.map(member => memberRow(h, model, member))),
         ),
       isTeam(model)
         ? h.p
@@ -1169,7 +1191,7 @@ export const MembersNoDeps = MembersDef.make({
     h.section
       .attr('id', 'members-panel')
       .attr('aria-busy', String(model.busy))
-      .class(classes(settingsPanel, phoneTargets))
+      .class(classes(settingsPanel, phoneTargets, styles.panel))
       .children(
         model.error === '' ? h.p.attr('id', 'members-error') : h.p.attr('id', 'members-error').attr('role', 'alert').class(inlineError).children(model.error),
         model.notice === '' ? [] : h.p.attr('id', 'members-notice').attr('role', 'status').class(settingsNote).children(model.notice),
