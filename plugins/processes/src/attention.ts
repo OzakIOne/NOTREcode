@@ -4,7 +4,7 @@ import { repeatWhileCurrent } from '@notrecode/kernel/repeat-while-current'
 import { notificationsTerminal } from '@notrecode/inbox/contracts'
 import { scanOsc } from '@notrecode/inbox/osc'
 import { ParticipantRef } from '@notrecode/threads/contracts'
-import { Cause, Duration, Effect, FileSystem, Option, Path, Schema, Semaphore } from 'effect'
+import { Cause, Duration, Effect, FileSystem, Option, Path, Schedule, Schema, Semaphore } from 'effect'
 import { logWindow } from './protocol.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
@@ -65,17 +65,41 @@ export const makeAttention = Effect.fn('attention make')(function* (options: { r
   const file = path.join(options.home, 'processes', 'attention.json')
   const lock = yield* Semaphore.make(1)
 
-  const read: Effect.Effect<State> = fs.readFileString(file).pipe(
+  const read = fs.readFileString(file).pipe(
     Effect.flatMap(decodeState),
-    Effect.orElseSucceed((): State => ({ entries: {} })),
+    Effect.catchIf(
+      error => 'reason' in error && error.reason._tag === 'NotFound',
+      () => Effect.succeed<State>({ entries: {} }),
+    ),
   )
-  const write = (state: State) =>
+
+  // Only serialize the read-modify-rename. Log reads and inbox calls may overlap across servers.
+  const directory = `${file}.lock`
+  const acquire = fs
+    .makeDirectory(directory)
+    .pipe(Effect.retry({ while: error => error.reason._tag === 'AlreadyExists', times: 100, schedule: Schedule.spaced('10 millis') }))
+  const update = (change: (entries: Record<string, Entry>) => boolean) =>
     Effect.gen(function* () {
       yield* fs.makeDirectory(path.dirname(file), { recursive: true })
-      const temporary = `${file}.${WallClock.randomId()}.tmp`
-      yield* fs.writeFileString(temporary, yield* encodeState(state))
-      yield* fs.rename(temporary, file)
-    }).pipe(Effect.catchCause(cause => Effect.logWarning('processes: could not save the notification cursor; a notification may repeat', { cause })))
+      yield* Effect.acquireUseRelease(
+        acquire,
+        () =>
+          Effect.gen(function* () {
+            const entries = { ...(yield* read).entries }
+            if (!change(entries)) return
+            const temporary = `${file}.${WallClock.randomId()}.tmp`
+            yield* fs.writeFileString(temporary, yield* encodeState({ entries: bounded(entries) }))
+            yield* fs.rename(temporary, file)
+          }),
+        () => fs.remove(directory).pipe(Effect.orDie),
+      )
+    }).pipe(
+      Effect.catchCause(cause =>
+        Effect.logWarning('processes: could not save notification positions. Check permissions and clear attention.json.lock only with all servers stopped.', {
+          cause,
+        }),
+      ),
+    )
 
   const sizeOf = (log: string) =>
     fs.stat(log).pipe(
@@ -100,22 +124,24 @@ export const makeAttention = Effect.fn('attention make')(function* (options: { r
         const invocation = yield* Effect.serviceOption(CurrentInvocation)
         const participant = Option.getOrNull(Option.map(invocation, value => humanBehind(value.participant)))
         const thread = Option.getOrNull(Option.map(invocation, value => value.scope.thread ?? null))
-        const state = yield* read
         const cursor = yield* sizeOf(input.log)
-        yield* write({
-          entries: bounded({ ...state.entries, [input.name]: { log: input.log, cursor, participant, thread, run: WallClock.randomId(), restarts: 0 } }),
+        yield* update(entries => {
+          Object.defineProperty(entries, input.name, {
+            value: { log: input.log, cursor, participant, thread, run: WallClock.randomId(), restarts: 0 },
+            enumerable: true,
+            configurable: true,
+          })
+          return true
         })
       }),
     )
 
   const forget: Attention['forget'] = name =>
     lock.withPermit(
-      Effect.gen(function* () {
-        const state = yield* read
-        if (!(name in state.entries)) return
-        const entries = { ...state.entries }
+      update(entries => {
+        if (!Object.hasOwn(entries, name)) return false
         delete entries[name]
-        yield* write({ entries })
+        return true
       }),
     )
 
@@ -133,7 +159,7 @@ export const makeAttention = Effect.fn('attention make')(function* (options: { r
     lock
       .withPermit(
         Effect.gen(function* () {
-          const state = yield* read
+          const state = yield* read.pipe(Effect.orElseSucceed((): State => ({ entries: {} })))
           let sent = 0
           let changed = false
           const entries = { ...state.entries }
@@ -184,7 +210,20 @@ export const makeAttention = Effect.fn('attention make')(function* (options: { r
               Effect.catchCause(cause => Effect.logWarning(`processes: the notification from ${name} could not be recorded`, { cause: Cause.pretty(cause) })),
             )
           }
-          if (changed) yield* write({ entries })
+          if (changed)
+            yield* update(current => {
+              let applied = false
+              for (const [name, before] of Object.entries(state.entries)) {
+                const next = entries[name]
+                const latest = current[name]
+                // A stop, new run, or another scan supersedes our snapshot of this log.
+                if (next === before || !latest || latest.run !== before.run || latest.cursor !== before.cursor || latest.restarts !== before.restarts) continue
+                if (next === undefined) delete current[name]
+                else current[name] = next
+                applied = true
+              }
+              return applied
+            })
 
           return sent
         }),

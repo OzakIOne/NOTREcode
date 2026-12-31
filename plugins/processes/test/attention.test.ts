@@ -34,8 +34,9 @@ describe('process terminal notifications', () => {
       yield* fs.writeFileString(kept, '')
       yield* fs.writeFileString(gone, '')
 
-      yield* attention.track({ name: 'kept', log: kept })
-      yield* attention.track({ name: 'gone', log: gone })
+      const peer = yield* makeAttention({ home })
+      yield* Effect.all([attention.track({ name: 'kept', log: kept }), peer.track({ name: 'gone', log: gone })], { concurrency: 2 })
+      assert.deepStrictEqual(yield* ledgers(home), ['gone', 'kept'])
       yield* fs.remove(gone)
       assert.strictEqual(yield* attention.scan(handle), 0)
       assert.deepStrictEqual(yield* ledgers(home), ['kept'], 'a log that no longer exists is never stat-ed again')
@@ -97,9 +98,13 @@ const twoLoops = (home: string) =>
     yield* Deferred.await(reading)
     yield* fs.writeFileString(log, `\n${esc}]9;compiled${bel}`, { flag: 'a' })
     assert.strictEqual(yield* other.scan(handle), 2, 'the same words twice in the log are two notifications')
+    yield* other.track({ name: 'worker', log })
+    const ledger = path.join(home, 'processes', 'attention.json')
+    const latest = yield* fs.readFileString(ledger)
     yield* Deferred.succeed(release, undefined)
     assert.strictEqual(yield* Fiber.join(pass), 0, 'the slow loop adds nothing')
-    // It saved an older cursor than the other loop did, so the second escape is read once more.
+    assert.strictEqual(yield* fs.readFileString(ledger), latest, 'a stale pass preserves newer positions and newly tracked logs')
+    yield* other.forget('worker')
     assert.strictEqual(yield* other.scan(handle), 0)
     assert.deepStrictEqual(yield* bodies, ['compiled', 'compiled'])
 
