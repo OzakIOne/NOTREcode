@@ -100,10 +100,13 @@ export class AskSignOut extends Command.Service<AskSignOut>()('sessions-island/A
 }) {
   /** The question's words; `unsaved`: the shared panels' changes this tab kept, which signing this device out deletes. */
   static readonly body = (unsaved: number) => {
-    const words = 'It will need a new link to sign in again: run notre web login on the server.'
-    if (unsaved === 0) return words
-    if (unsaved === 1) return `${words} 1 change on shared panels in this tab is not saved yet. Signing out deletes it.`
-    return `${words} ${unsaved} changes on shared panels in this tab are not saved yet. Signing out deletes them.`
+    const warning =
+      unsaved === 0
+        ? ''
+        : unsaved === 1
+          ? ' 1 change on shared panels in this tab is not saved yet. Signing out deletes it.'
+          : ` ${unsaved} changes on shared panels in this tab are not saved yet. Signing out deletes them.`
+    return ['It will need a new link to sign in again: run ', { code: 'notre web login' }, ` on the server.${warning}`]
   }
 
   static readonly layer = this.toLayer(

@@ -1,3 +1,4 @@
+import { dialogBodyText } from '@notrecode/ui-control/dialog'
 import type { ScreenRow } from './screens/spec.ts'
 import { Match } from 'effect'
 import { ModelChanges } from '@notrecode/threads/contracts'
@@ -520,7 +521,7 @@ const drawOverlay = (screen: Screen, model: Model, theme: Theme, hits: Array<Hit
       // first, then the request's own choices, the one holding the keys inverted. Never wider than 60 cells, so a box on
       // a wide terminal still reads as a question rather than as a page.
       const request = overlay.dialog.request
-      const body = request.body === undefined ? [] : Text.wrap(request.body, Math.min(60, model.width - 4) - 4)
+      const body = request.body === undefined ? [] : Text.wrap(dialogBodyText(request.body), Math.min(60, model.width - 4) - 4)
       const rect = overlayRect(model, { width: 60, height: Math.max(4, body.length + 3) })
       overlayBox(screen, rect, theme, hits)
       Canvas.box(screen, rect, theme.focusBorder, request.title)

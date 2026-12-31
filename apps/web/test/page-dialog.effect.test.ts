@@ -29,8 +29,9 @@ describe('the page dialog', () => {
   it.live('shows the question as overlay `dialog`, refuses an agent on a person’s question, and settles on the person’s answer', () =>
     Effect.gen(function* () {
       const page = yield* bootShell()
-      const asked = yield* Effect.forkChild(pageDialogs.confirm(purgeQuestion))
-      yield* appeared(page.element, '#page-dialog', /Purge “Old” for good\?There is no Undo\.CancelPurge for good/u)
+      const asked = yield* Effect.forkChild(pageDialogs.confirm({ ...purgeQuestion, body: ['Run ', { code: 'notre web login' }, ' here.'] }))
+      yield* appeared(page.element, '#page-dialog', /Purge “Old” for good\?Run notre web login here\.CancelPurge for good/u)
+      assert.strictEqual(page.element.querySelector('#page-dialog p code')?.textContent, 'notre web login')
       const open = page.model().dialog
       assert.isNotNull(open, 'the Model holds the question')
       if (open === null) return

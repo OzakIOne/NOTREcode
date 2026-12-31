@@ -1,4 +1,4 @@
-import type { DialogHost } from '@notrecode/ui-control/dialog'
+import type { DialogBody, DialogHost } from '@notrecode/ui-control/dialog'
 import { Effect } from 'effect'
 
 /**
@@ -10,7 +10,7 @@ export const askPerson = <M>(
   options: {
     readonly plugin: string
     readonly title: string
-    readonly body?: string
+    readonly body?: DialogBody
     readonly confirmLabel: string
     readonly tone: 'primary' | 'danger'
     readonly yes: M

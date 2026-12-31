@@ -660,8 +660,7 @@ export const webRevoke = defineOperation({
   id: 'web.revoke',
   kind: 'mutation',
   exposure: ['admin'],
-  description:
-    'End a browser session: its next call is refused and it can no longer list threads. Cannot be undone (mint a new link). Runs only when the user asked.',
+  description: 'Sign out a browser. It will need a new link to sign in again: run notre web login on the server. Runs only when the user asked.',
   input: Schema.Struct({
     id: Bounded(100).annotate({ description: 'The browser session id `notre web sessions` lists, or the session this browser signed in with.' }),
     confirm: Schema.Literal(true),

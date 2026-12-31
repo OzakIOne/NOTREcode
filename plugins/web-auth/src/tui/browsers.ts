@@ -43,7 +43,7 @@ const rows = (output: Schema.Json): ReadonlyArray<ScreenRow> => {
   const sessions = ScreenSpecs.decode(Listed, output).sessions
   // No session at all: one row names how a browser signs in, instead of an empty list whose keys do nothing.
   if (sessions.length === 0)
-    return [{ key: 'empty', label: 'no browser session', detail: '`notre web login` prints a link, and redeeming it signs a browser in', data: {} }]
+    return [{ key: 'empty', label: 'No browsers signed in.', detail: 'Run notre web login on the server to get a new link.', data: {} }]
   return sessions.map(session => ({
     key: `session:${session.id}`,
     label: `● ${deviceOf(session)}`,
@@ -54,7 +54,7 @@ const rows = (output: Schema.Json): ReadonlyArray<ScreenRow> => {
 
 /** The id of the session a row names, or the reason this row names none: the empty row is not a session. */
 const idOf = (row: ScreenRow): string => {
-  if (row.key === 'empty') throw new Error('no browser session to act on yet: mint a link with `notre web login`')
+  if (row.key === 'empty') throw new Error('No browsers signed in. Run notre web login on the server to get a new link.')
   return ScreenSpecs.decode(RowKey, row.data).id
 }
 
@@ -66,13 +66,13 @@ const extendedText = (output: Schema.Json): string => {
 
 const revokedText = (output: Schema.Json): string => {
   const session = ScreenSpecs.decode(WebSession, output)
-  return `${deviceOf(session)} is signed out · its next call is refused; \`notre web login\` mints a fresh link`
+  return `${deviceOf(session)} is signed out.\nIt will need a new link to sign in again: run notre web login on the server.`
 }
 
 /** The browsers signed in to this installation's served page: `/browsers` lists them, `e` extends one by a day, `x` ends one. */
 const browsersScreen: ScreenSpec = {
   id: 'browsers',
-  title: 'Browsers',
+  title: 'Signed-in browsers',
   slash: 'browsers',
   load: { operation: webSessions.id, input: () => ({}) },
   when: model => model.channel === 'local' || (model.tools ?? []).some(tool => tool.operation === webSessions.id),
@@ -90,7 +90,7 @@ const browsersScreen: ScreenSpec = {
     },
     {
       key: 'x',
-      label: 'Revoke',
+      label: 'Sign out',
       operation: webRevoke.id,
       input: row => ({ id: idOf(row), confirm: true }),
       confirm: true,

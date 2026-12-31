@@ -8,12 +8,12 @@
 │                              ││                                                                                      │
 │                              ││                                                                                      │
 │                              ││                                                                                      │
-│              ┌─ Browsers · 1 ─────────────────────────────────────────────────────────────────────────┐              │
+│              ┌─ Signed-in browsers · 1 ───────────────────────────────────────────────────────────────┐              │
 │              │ › ● test-browser ends 2026-01-01 00:00 · idle until 2026-01-01 00:00 · last seen neve… │              │
 │              │                                                                                        │              │
 │              │                                                                                        │              │
 │              │                                                                                        │              │
-│              │ [e] Extend twice  [x] Revoke twice  [esc] close                                        │              │
+│              │ [e] Extend twice  [x] Sign out twice  [esc] close                                      │              │
 │              └────────────────────────────────────────────────────────────────────────────────────────┘              │
 │                              ││                                                                                      │
 │                              ││                                                                                      │
@@ -37,4 +37,4 @@
 │                              │┌─ new thread · enter sends ───────────────────────────────────────────────────────────┐
 │                              ││                                                                                      │
 └──────────────────────────────┘└──────────────────────────────────────────────────────────────────────────────────────┘
- local  ● idle  default  pair <lease>                            esc close · ↑↓ move · e Extend twice · x Revoke twice
+ local  ● idle  default  pair <lease>                          esc close · ↑↓ move · e Extend twice · x Sign out twice

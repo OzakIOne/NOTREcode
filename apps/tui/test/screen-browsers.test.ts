@@ -106,11 +106,11 @@ describe('the browsers screen', () => {
         // `/browsers` is the plugin's own screen, listed from its manifest row: the palette names it and its first read.
         yield* term.type('/browsers')
         const listed = yield* frameMatching(frames, seen => seen.text.includes('/browsers') && seen.model.focus === 'composer', 'the slash row')
-        assert.include(listed.text, 'Browsers · web.sessions', 'the slash list carries the plugin screen and the operation it loads')
+        assert.include(listed.text, 'Signed-in browsers · web.sessions', 'the slash list carries the plugin screen and the operation it loads')
 
         yield* term.press('return')
         const opened = yield* frameMatching(frames, seen => inScreen(seen, 1), 'the browsers screen')
-        assert.include(opened.text, 'Browsers · 1', 'one row: the one browser that signed in')
+        assert.include(opened.text, 'Signed-in browsers · 1', 'one row: the one browser that signed in')
         // The row says the device, when it signed in and was last seen, when it ends and when idleness closes it.
         const row = said(opened)
         assert.include(row, '● test-browser', 'the row is the device the browser reported, never a token')
@@ -119,7 +119,7 @@ describe('the browsers screen', () => {
         assert.include(row, 'ends ', 'the row says when the session expires')
         assert.include(row, 'idle until ', 'the row says when the configured idle window closes it')
         assert.notInclude(row, 'mws_', 'no row carries a session token')
-        assert.include(opened.text, '[e] Extend twice  [x] Revoke twice  [esc] close', 'every key the screen answers is in the footer')
+        assert.include(opened.text, '[e] Extend twice  [x] Sign out twice  [esc] close', 'every key the screen answers is in the footer')
         yield* snapshot('browsers', opened)
 
         yield* term.resize(120, 40)
@@ -179,7 +179,7 @@ describe('the browsers screen', () => {
 
         // Esc goes back to the list, read again: no live session left, so the screen names the way to sign one in.
         yield* term.press('escape')
-        const empty = yield* frameMatching(frames, seen => inScreen(seen, 1) && seen.text.includes('no browser session'), 'the empty screen')
+        const empty = yield* frameMatching(frames, seen => inScreen(seen, 1) && seen.text.includes('No browsers signed in.'), 'the empty screen')
         assert.include(said(empty), 'notre web login', 'the empty screen names how a browser signs in')
         yield* snapshot('browsers-empty', empty)
 
