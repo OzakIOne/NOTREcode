@@ -6,6 +6,7 @@
  */
 
 import { ParsedCommand } from '@notrecode/host'
+import { RuntimeLocations } from '@notrecode/runtime-contracts/profile'
 import { contribute } from '@notrecode/kernel/contribution'
 import { CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
@@ -128,7 +129,7 @@ export const makeDiskPlugin = (options: DiskPluginOptions = {}) =>
 
       const configuredHome = env('NOTRECODE_HOME')
       const home = configuredHome !== undefined && configuredHome !== '' ? configuredHome : (env('HOME') ?? '/')
-      const cacheHome = configuredHome || (home !== '/' ? path.join(home, '.notrecode') : undefined)
+      const cacheHome = Option.getOrNull(yield* Effect.serviceOption(RuntimeLocations))?.home
       const settings = {
         floorBytes: options.floorBytes ?? defaultFloorBytes,
         percentFloor: options.percentFloor ?? defaultPercentFloor,
@@ -226,7 +227,7 @@ export const makeDiskPlugin = (options: DiskPluginOptions = {}) =>
               hint: 'Removes packages no project uses; a later install downloads them again. Its own prune reports what it freed.',
             })
           }
-          const compileCache = path.join(home, 'cache', 'node-compile')
+          const compileCache = path.join(cacheHome ?? home, 'cache', 'node-compile')
           if (yield* fs.exists(compileCache).pipe(Effect.orElseSucceed(() => false))) {
             roots.push({ id: 'cache:node-compile', path: compileCache, label: 'Node compile cache', kind: 'store', source: 'cache' })
             stores.push({

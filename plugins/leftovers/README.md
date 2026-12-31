@@ -27,7 +27,7 @@ is the one place this package ends a process or deletes a folder itself, and onl
 | `leftovers.disown`      | mutation | Internal seam: the owner stopped what it started, so the record goes                                                                                                                                            |
 | `leftovers.ownerGone`   | query    | Internal seam: whether the owner recorded for a leftover is gone (an archived or purged thread, a dead test or CLI pid); an unanswered key is unknown                                                           |
 
-The default kinds are `process`, `workspace`, `unlanded-thread`, `jj-workspace`, `git-lock`, `run`, `artifact`, `owned`, `trigger`, `pull-request-ref` and `worker-run`. Each is contributed by the plugin
+The default kinds are `process`, `workspace`, `unlanded-thread`, `jj-workspace`, `git-lock`, `run`, `artifact`, `node-compile`, `cli-commands`, `keeper-spool`, `keeper-log`, `claude-transcript`, `serve-log`, `owned`, `trigger`, `pull-request-ref` and `worker-run`. Each is contributed by the plugin
 that owns it, only when that plugin is loaded; a kind with no owner shows `unavailable` and hides no other kind. Every item
 names the `owner` it was started for (thread, participant, test run, pid, since) and `ownerGone`, judged in one place by
 `leftovers.ownerGone`: an owner nobody can judge is a doubt, so the item is listed without claiming it is an orphan.
@@ -42,6 +42,12 @@ names the `owner` it was started for (thread, participant, test run, pid, since)
 | `jj-workspace`     | `workspace` | A JJ workspace no thread record owns (`agent-<name>`), gone or older than the threshold                                                                                                | `jj workspace forget`, then its folder                                             |
 | `git-lock`         | `workspace` | A repository's `packed-refs.lock` older than two minutes; listed with a blocker while a process holds it                                                                               | delete the lock file                                                               |
 | `run`              | `runs`      | A run parked in `waitingApproval`, `waiting` or `paused` longer than the threshold                                                                                                     | `runs.cancel`                                                                      |
+| `node-compile` | `disk` | A stamped cache with all recorded readers gone | Recheck while holding the build lock |
+| `cli-commands` | `disk` | A manifest whose project path matches its key and whose parent still exists, with the project confirmed gone | Recheck under the manifest writer lock |
+| `keeper-spool` | `agent-runtimes` | Closed, acknowledged output of completed turns | Verify settlement and file identity again |
+| `keeper-log` | `agent-runtimes` | An old keeper exit diagnostic | Remove the matching file |
+| `claude-transcript` | `agent-runtimes` | An unpinned session of an idle local managed profile | Compress or expire as specified on the receipt |
+| `serve-log` | `runtime` | An old server log | Request rotation at the next managed restart and retain the old output |
 | `artifact`         | `artifacts` | An unpinned artifact no holder keeps, past its `expiresAt` or of a thread archived longer than the threshold                                                                           | `artifacts.remove`                                                                 |
 | `trigger`          | `triggers`  | In a list narrowed to one thread: each wake or trigger of that thread that is still on, declared or not                                                                                | `triggers.disable`                                                                 |
 | `pull-request-ref` | `workspace` | The local refs fetched for a pull request that is closed, merged or stale                                                                                                              | `git update-ref -d` on that ref                                                    |
@@ -57,6 +63,25 @@ delete them first. `node_modules`, `dist`, `build`, `.turbo`, `.cache`, `coverag
 folder. A kind the installation cannot list
 (`leftovers.kinds` names it but its owner is off) reports `unavailable` with the plugin to enable; a kind whose scan throws reports
 `failed` with the error, and the others are still listed.
+
+## Managed retention
+
+Use `leftovers.list` with `automatic: true` to preview a scheduled pass. The timer stays off until you enable
+`leftovers.autoReap`. These installation-wide kinds skip project and thread cleanup. Their minimum age is
+`leftovers.olderThanDays`. A configured `leftovers.kinds` list limits both manual removal and scheduled work.
+
+- For a longer cache lifetime, set `disk.cacheDays`. The optional `disk.compileCacheBytes` and
+  `disk.commandCacheBytes` budgets select the oldest eligible entries first after the minimum age. Unmarked
+  builds and manifests with unknown projects stay. A live or unverified reader keeps a build.
+- Set `agent-runtimes.claudeCompressDays` to enable verified gzip archives. The managed CLI restores the file
+  before resuming the session. A separate `agent-runtimes.claudeDeleteDays`, strictly greater than the compression
+  age, permits permanent deletion of verified archives. Both ages count from the original modification time.
+  List session IDs in `agent-runtimes.claudeTranscriptPins` to keep them out of both actions. A busy profile,
+  ambiguous session or failed verification blocks cleanup. Conversion reserves 15 GiB of free space.
+- A server log rotation receipt requests a new log at the next managed restart. Existing descriptors keep writing
+  to the archived file. This action claims no freed bytes.
+- For expired artifact candidates, `artifacts.prune` without confirmation shows holder references.
+  Leftovers skips held files and checks again when deleting.
 
 ## The ownership ledger
 
@@ -147,11 +172,11 @@ Design and slices: [research/thread-cleanup-2026-12-20.md](../../research/thread
 
 | Field                     | Default                                                                                                                                        | Meaning                                                                                                      |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `kinds`                   | `process`, `workspace`, `unlanded-thread`, `jj-workspace`, `git-lock`, `run`, `artifact`, `owned`, `trigger`, `pull-request-ref`, `worker-run` | The kinds to fan out over                                                                                    |
+| `kinds`                   | `process`, `workspace`, `unlanded-thread`, `jj-workspace`, `git-lock`, `run`, `artifact`, `node-compile`, `cli-commands`, `keeper-spool`, `keeper-log`, `claude-transcript`, `serve-log`, `owned`, `trigger`, `pull-request-ref`, `worker-run` | The kinds to fan out over                                                                                    |
 | `olderThanDays`           | `7`                                                                                                                                            | Grace period: a younger leftover is left alone                                                               |
 | `autoScan`                | `false`                                                                                                                                        | Answer the last scan while it is fresh instead of scanning on open                                           |
 | `autoScanIntervalMinutes` | `60`                                                                                                                                           | How long a scan stays fresh with auto-scan on, and the sweep period                                          |
-| `autoReap`                | `false`                                                                                                                                        | Remove removable thread workspaces, and the scratch homes and artifacts of long-archived threads, on a timer |
+| `autoReap`                | `false`                                                                                                                                        | Apply eligible managed retention actions and clean up archived thread resources on a timer |
 | `autoReapAfterDays`       | `7`                                                                                                                                            | With `autoReap` on, how many days after its thread's archive a scratch home or artifact goes                 |
 | `branchBudget`            | `20`                                                                                                                                           | How many branches a remote the ledger names may hold before `leftovers.list` warns                           |
 

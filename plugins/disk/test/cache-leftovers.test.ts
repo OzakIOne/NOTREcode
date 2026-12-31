@@ -7,7 +7,10 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { leftoversPlugin } from '@notrecode/leftovers'
 import { TestClock } from 'effect/testing'
 import { leftoversList, leftoversLastCleanup, leftoversReap, leftoversScan } from '@notrecode/leftovers/contracts'
-import { Effect, FileSystem, Logger, Queue, Path } from 'effect'
+import { Effect, FileSystem, Layer, Logger, Queue, Path } from 'effect'
+import { RuntimeLocations } from '@notrecode/runtime-contracts/profile'
+import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
+import { makeDiskPlugin } from '../src/plugin.ts'
 import { cacheLeftovers } from '../src/cache-leftovers.ts'
 
 it.live('revalidates vanished projects and idle versions under the writer lock', () =>
@@ -83,9 +86,13 @@ it.effect('automatic preview and saved receipt agree on a vanished project', () 
       }),
     ])
     const kernel = yield* makeKernel([
-      definePlugin({ id: 'caches', version: '1.0.0', setup: Effect.succeed(cacheLeftovers(home, fs, path, {})) }),
+      makeDiskPlugin({ watch: false, inlineScan: true }),
       leftoversPlugin({ home, kinds: ['cli-commands'], autoReap: true }),
-    ]).pipe(Effect.provide(logger))
+    ]).pipe(
+      Effect.provideService(RuntimeLocations, { home, dataDir: home, project: null }),
+      Effect.provideContext(yield* Layer.build(SqlitePlatform.node({ filename: path.join(home, 'data.sqlite') }))),
+      Effect.provide(logger),
+    )
     const preview = yield* kernel.invoke(leftoversList, { automatic: true })
     assert.lengthOf(preview.items, 1)
     assert.isTrue(yield* fs.exists(file))
