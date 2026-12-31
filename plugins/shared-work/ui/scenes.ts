@@ -48,7 +48,7 @@ const listed = (output: Listed) => [{ operation: 'sharedWork.list', reply: { ok:
 const unanswered = [
   {
     operation: 'sharedWork.list',
-    reply: { ok: false as const, error: 'Cannot read shared work. Check the address, workspace and secret alias, then connect again.' },
+    reply: { ok: false as const, error: 'The shared work service did not answer. Check that it is running and reachable, then try again.' },
   },
 ]
 
