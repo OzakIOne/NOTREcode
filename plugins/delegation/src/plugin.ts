@@ -2073,6 +2073,13 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
 
       const cliSubagents = CliSubagentCheck.make()
       const backgroundJobs = BackgroundJobs.make()
+      // Only stamped steps can contribute a CLI child. Keep empty positions for the transcript limit,
+      // and check the last message through messages.list on every refresh, including permission checks.
+      const recentSteps = new Map<string, {
+        readonly id: string
+        readonly seq: number
+        readonly steps: ReadonlyArray<Message | undefined>
+      }>()
       /**
        * The turn's messages, newest first in pages, until the pages reach back before the turn started. A turn's start
        * is usually a few dozen messages back on a long thread, so the pages start small and grow: the facts poll reads
@@ -2081,13 +2088,35 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
       const turnMessages = (threadId: string, startedAt: number, pages = activityPages) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
+          const key = pages === activityPages ? JSON.stringify([yield* SharedSubagents.viewerKey, threadId, startedAt]) : undefined
+          const known = key === undefined ? undefined : recentSteps.get(key)
+          const step = (message: Message) => Option.isSome(stepStampOf(message)) ? message : undefined
+          const remember = (head: Message, steps: ReadonlyArray<Message | undefined>) => {
+            if (key !== undefined) {
+              recentSteps.delete(key)
+              recentSteps.set(key, { id: head.id, seq: head.seq, steps })
+              const oldest = recentSteps.keys().next()
+              if (recentSteps.size > 16 && !oldest.done) recentSteps.delete(oldest.value)
+            }
+
+            return steps.filter(message => message !== undefined)
+          }
+          if (known !== undefined) {
+            const page = yield* kernel.invoke(messagesList, { thread: threadId, order: 'asc', cursor: Math.max(0, known.seq - 1), limit: 500 })
+            const head = page.messages.at(-1)
+            if (head !== undefined && page.messages[0]?.id === known.id && page.next === null) {
+              const added = page.messages.slice(1).reverse().map(step)
+
+              return remember(head, [...added, ...known.steps].slice(0, pages * 500))
+            }
+          }
           const { messages } = yield* MessagePages.upTo(page => kernel.invoke(messagesList, page), {
             query: { thread: threadId, order: 'desc', limit: startedAt > 0 ? 25 : 500 },
             atMost: pages * 500,
             enough: read => (read.at(-1)?.at ?? 0) < startedAt,
           })
 
-          return messages
+          return key === undefined || messages[0] === undefined ? messages : remember(messages[0], messages.map(step))
         }).pipe(Effect.orElseSucceed((): ReadonlyArray<Message> => []))
 
       /**

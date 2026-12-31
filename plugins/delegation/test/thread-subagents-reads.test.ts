@@ -146,7 +146,9 @@ describe("a page of turns' subagents", () => {
           // The marker sits behind the newest message by the time the page asks again.
           yield* kernel.invoke(messagesSend, { thread: threadId, parts: [{ _tag: 'Text', text: 'after' }] })
           assert.deepStrictEqual((yield* page).names, ['Count the apples'])
-          assert.deepStrictEqual((yield* page).names, ['Count the apples'], 'and keeps listing it')
+          assert.deepStrictEqual(yield* page, { names: ['Count the apples'], read: 2 })
+          yield* kernel.invoke(messagesSend, { thread: threadId, parts: [{ _tag: 'Text', text: 'later' }] })
+          assert.deepStrictEqual(yield* page, { names: ['Count the apples'], read: 3 })
         }),
       ),
     // Boots the local runtime.
