@@ -2357,7 +2357,7 @@ const commentAction = (h: H, range: readonly [number, number]) =>
       h.button
         .attr('type', 'button')
         .attr('data-files-action', 'comment')
-        .class(classes(buttonClasses.ghostXs, phoneTargets))
+        .class(classes(buttonClasses.ghostSm, phoneTargets))
         .on('click', FilesMessage.ClickedComment())
         .children(h.span.attr('aria-hidden', 'true').class(iconMasks.chat), `Comment on ${linesLabel(range)}`),
     )

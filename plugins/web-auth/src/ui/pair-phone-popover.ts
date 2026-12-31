@@ -141,7 +141,7 @@ const body = Def.fragment((h, model: Model) => {
       h.button
         .attr('type', 'button')
         .attr('data-pair-phone', 'tab')
-        .class(buttonClasses.ghostXs)
+        .class(buttonClasses.ghostSm)
         .on('click', PairPopoverMessage.PressedTab())
         .children('Open in a tab'),
     ],
