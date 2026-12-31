@@ -232,16 +232,18 @@ class PrepareCodeBlock extends Command.Service<PrepareCodeBlock>()('PrepareCodeB
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const client = yield* KernelClient
+      // The replay page draws this timeline with no server behind it.
+      const client = yield* Effect.serviceOption(KernelClient)
 
       return ({ operations }) =>
         Effect.gen(function* () {
+          if (Option.isNone(client)) return {}
           const now = yield* Clock.currentTimeMillis
           const due = pagePrepareCalls.due(operations, now)
           yield* Effect.forEach(
             due,
             operation =>
-              client.invokeById(operation, {}).pipe(
+              client.value.invokeById(operation, {}).pipe(
                 Effect.catchCause(() => Effect.void),
                 Effect.ensuring(Effect.sync(() => pagePrepareCalls.ended(operation))),
               ),
