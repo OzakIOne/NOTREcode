@@ -62,13 +62,13 @@ describe('workstream.asks.get', () => {
       })
       yield* Effect.gen(function* () {
         const kernel = yield* makeKernel([workstreamPlugin()])
-        const before = starts
+        starts = 0
         const missing = yield* Effect.exit(kernel.invoke(workstreamAsksGet, { root, id: 'zzzz9999' }))
         assert.isTrue(Exit.isFailure(missing))
         assert.include(JSON.stringify(missing), '"reason":"no-ask"')
         const found = yield* kernel.invoke(workstreamAsksGet, { root, id: 'k7f2m9qa' })
         assert.deepStrictEqual(found.commits, [])
-        assert.strictEqual(starts, before)
+        assert.strictEqual(starts, 0)
       }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, recording), Effect.provide(SqlitePlatform.node({ filename: database })))
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )

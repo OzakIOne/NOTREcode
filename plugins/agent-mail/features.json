@@ -8,6 +8,13 @@
       "surfaces": ["web", "cli", "agent"],
       "operations": ["agents.send", "agents.mail", "agents.read", "agents.get"],
       "settings": ["agent-mail.maxDepth"],
+      "evidence": {
+        "web": {
+          "scenes": ["agent-mail-populated", "agent-mail-phone", "agent-mail-empty", "agent-mail-loading", "agent-mail-error"],
+          "screenshots": ["apps/web/artifacts/scene-agent-mail-populated-1280-dark.webp", "apps/web/artifacts/scene-agent-mail-phone-390-dark.webp"],
+          "recordings": []
+        }
+      },
       "proof": [
         {
           "kind": "unit",
@@ -22,11 +29,6 @@
         {
           "kind": "cli",
           "recording": "plugins/agent-mail/artifacts/agents-send-tasks-session.txt"
-        },
-        {
-          "kind": "screenshot",
-          "desktop": "apps/web/artifacts/scene-agent-mail-populated-1280-dark.webp",
-          "phone": "apps/web/artifacts/scene-agent-mail-phone-390-dark.webp"
         }
       ]
     },
