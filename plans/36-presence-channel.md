@@ -3,7 +3,7 @@
 Status: building (owner, 2026-12-30: "Yes, in that order"; orchestrator, 2026-12-31: first slices in parallel). Building block 1 of 5. Audit rows D1, D2, D7 in
 [plan 34](34-duplicate-systems.md).
 
-Resume here: P1 is split in two for executors. P1a (rooms, kinds, coalescing and rights in one process) is being built by an executor (thread a2e067bf); P1b carries the values across processes through `@notrecode/events-bus` and adds the two-process fleet test.
+Resume here: P1 is split in two for executors. P1a (rooms, kinds, coalescing and rights in one process) is handed over (change kwsmlwmq, keep/p1a-presence-rooms, fleet unit 5d12f049b270d750, 32 tests). Next P1b: it carries the values across processes through `@notrecode/events-bus` and adds the two-process fleet test. A room member leaves only by `presence.room.leave` until P4 keeps membership in the lease table, which ends it when the connection does.
 
 ## 1. The question
 
