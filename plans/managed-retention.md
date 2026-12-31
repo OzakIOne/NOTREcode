@@ -6,17 +6,17 @@ DECIDED (rxzsc7r4) Leftovers owns the only cleanup cycle. The owning plugins con
 
 | Milestone | Progress | Scratch proof required |
 | --- | --- | --- |
-| Managed Claude profiles | Open | Pin and lease exclusions, configurable compression age, opt-in later expiry, atomic verified round trip with original mode, restore under the same lease before resume, interrupted writes |
-| Node compile and CLI command caches | Disk contributes both kinds. The CLI declares readers and project paths. Age follows the Leftovers grace period, with optional byte budgets and later expiry. Older unmarked caches stay | Byte and age limits, active versions preserved, project absence confirmed separately from inaccessible paths |
-| Keeper | Leftovers scan and reap replace boot deletion for settled spools and diagnostic logs. ended-session.test.ts 6 passed, keeper-end-log-prune.test.ts 1 passed. Registration currently requires the built-in Claude runtime | Both durable acknowledgement and closure required, reconnect preserves pending output |
+| Managed Claude profiles | Transcript settings, scan and reap, launch leases and verified gzip restore. transcript-files.test.ts 2 passed. Full CLI lifecycle unverified | Pin and lease exclusions, configurable compression age, opt-in later expiry, atomic verified round trip with original mode, restore under the same lease before resume, interrupted writes |
+| Node compile and CLI command caches | Disk contributes both kinds. The CLI declares readers and project paths. Age follows the Leftovers grace period, with optional byte budgets and later expiry. Older unmarked caches stay. cache-leftovers.test.ts 1 passed | Byte and age limits, active versions preserved, project absence confirmed separately from inaccessible paths |
+| Keeper | Leftovers scan and reap replace boot deletion for settled spools and diagnostic logs. ended-session.test.ts 6 passed, keeper-end-log-prune.test.ts 1 passed. Registry shared by all built-in runtimes | Both durable acknowledgement and closure required, reconnect preserves pending output |
 | Artifacts | Preview and conditional removal, artifacts.test.ts 27 passed | Preview names references and excludes incomplete scans |
 | Logs | Open | Writer rotates at a record boundary under concurrent writes |
 | Scheduling | Existing Leftovers automatic preview and reap include keeper and cache kinds when enabled. Integration pending | Revalidate previews before apply, scratch-only integration and fleet preflight |
 
-Resume here with the managed profile launch and resume paths. Establish exclusive ownership before changing files.
+Resume here with writer rotation and restart offsets.
 
 ## Verification checkpoint
 
 The m1 preflight 251f84707afbc94f on 1a512f8e0890 reported five failures. The follow-up changes copy the readonly preview in the assertion, regenerate the SDK and declare the CLI output. The artifact file passed again (27 tests). The exposure audit named PR cockpit operations outside this change. No second preflight was requested.
 
-Resume here with the managed Claude account environment and keeper launch. The account selection returns an environment and does not hold a file lease for the lifetime of the CLI. Cover both surviving keepers and new launches before allowing compression. The CLI manifest filename is a hash, so require a verified project path before pruning. Coordinate serve log rotation with the successor and service writers and restart failure offsets.
+Initial findings before integration. The account selection returns an environment and does not hold a file lease for the lifetime of the CLI. Cover both surviving keepers and new launches before allowing compression. The CLI manifest filename is a hash, so require a verified project path before pruning. Coordinate serve log rotation with the successor and service writers and restart failure offsets.

@@ -58,14 +58,7 @@ import { agentCodexGuardHook } from '@notrecode/agent-runtime-contracts/accounts
 import { guardHookPersonOnly } from '@notrecode/agent-runtime-contracts/guard-hook-caller'
 import { agentExternalCli, agentExternalModels, type ExternalCli } from '@notrecode/agent-runtime-contracts/cli'
 import { harnessProcesses } from '@notrecode/agent-runtime-contracts/harness-processes'
-import {
-  claudeCodeAgentId,
-  claudeCodeProtocolId,
-  codexProtocolId,
-  externalTurnKindOf,
-  piProtocolId,
-  vibeProtocolId,
-} from '@notrecode/agent-runtime-contracts/ids'
+import { claudeCodeProtocolId, codexProtocolId, externalTurnKindOf, piProtocolId, vibeProtocolId } from '@notrecode/agent-runtime-contracts/ids'
 import { accountsOfProfile } from '@notrecode/agent-runtime-contracts/profile-accounts'
 import { type ExternalProtocol, protocolRegistry, UnknownProtocol } from '@notrecode/agent-runtime-contracts/protocol'
 import {
@@ -89,7 +82,6 @@ import { codexGuardHook } from './codex-hook-trust.ts'
 import type { StartedCli } from './process.ts'
 import { artifactScheme, decodeArtifactBytes, externalTurnBody, resolveTurnPreset, type TurnDeps } from './turn.ts'
 import { cannotHoldAgentToolList, heldToolList } from './tool-list.ts'
-import { keeperLeftovers } from './keeper-leftovers.ts'
 import { ExternalReceipt, warmStep } from './external-receipt.ts'
 import { cliInstalled } from './cli-installed.ts'
 import { CliLedger, makeCliLedger } from './cli-ledger.ts'
@@ -1275,10 +1267,6 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
       /** The output files of this runtime's background commands; none is followed with the notice off. */
       const outputs =
         keeperHome === null || protocol.id !== claudeCodeProtocolId || definition.backgroundOutputNotice === false ? undefined : OutputGuard.of(keeperHome)
-      const spools =
-        definition.id === claudeCodeAgentId && keeperHome !== null && protocol.id === claudeCodeProtocolId
-          ? keeperLeftovers({ home: keeperHome, fs: fileSystem, path, gone: host.isGone, kind })
-          : []
       /**
        * Whether this thread wants the follow-up: its own `agent-runtimes.quotaResume`, else the value the generation was
        * built with (the project's or the installation's). A kernel without `config.resolve` keeps the latter.
@@ -2327,10 +2315,6 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           ]
         : []
 
-      return [
-        ...runtimeContributionDomains.toSorted((left, right) => left.order - right.order).flatMap(domain => domain.build(sources)),
-        ...guardHook,
-        ...spools,
-      ]
+      return [...runtimeContributionDomains.toSorted((left, right) => left.order - right.order).flatMap(domain => domain.build(sources)), ...guardHook]
     }),
   })

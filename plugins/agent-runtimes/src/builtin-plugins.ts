@@ -1,9 +1,12 @@
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { definePlugin, type Plugin, provideSetup } from '@notrecode/kernel/plugin'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
-import { LaunchPriority } from '@notrecode/host'
+import { claudeCodeAgentId, externalTurnKindOf } from '@notrecode/agent-runtime-contracts/ids'
+import { keeperLeftovers } from './keeper-leftovers.ts'
+import { Host, LaunchPriority } from '@notrecode/host'
 import { runtimeHome } from '@notrecode/runtime-contracts/profile'
-import { Effect } from 'effect'
+import { Effect, FileSystem, Path } from 'effect'
+import { transcriptLeftovers } from './transcript-leftovers.ts'
 import type { AgentRuntimesConfig } from './builtin.ts'
 import { entries as catalogRows } from './exposures.ts'
 import {
@@ -136,6 +139,7 @@ const entryPlugins = (config: AgentRuntimesConfig) => {
       }),
     })
   }
+  const registry = keeperPlugin()
   return [
     homed(claudeCodeRuntime({ ...modelOf('claude-code'), ...claudeOptions, ...setup }), true),
     homed(codexRuntime({ ...modelOf('codex'), ...turnOptions, ...setup }), true),
@@ -148,7 +152,19 @@ const entryPlugins = (config: AgentRuntimesConfig) => {
     homed(antigravityRuntime({ ...modelOf('antigravity'), ...turnOptions, ...leftoverLimit, ...setup }), false),
     homed(vibeRuntime({ auth, ...modelOf('vibe'), ...turnOptions, ...setup }), false),
     // The keeper registry these runtimes share: the draining `notre serve` hands their CLI turns over through it.
-    keeperPlugin(),
+    {
+      ...registry,
+      setup: Effect.gen(function* () {
+        const home = yield* runtimeHome
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        return [
+          ...(yield* registry.setup),
+          ...keeperLeftovers({ home, fs, path, gone: (yield* Host).isGone, kind: externalTurnKindOf(claudeCodeAgentId) }),
+          ...transcriptLeftovers(home, config, fs, path),
+        ]
+      }),
+    },
   ]
 }
 
