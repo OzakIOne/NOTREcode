@@ -69,7 +69,8 @@ const withThread = <A, E>(
                 const span = new Tracer.NativeSpan(options)
                 const attribute = span.attribute.bind(span)
                 span.attribute = (key, value) => {
-                  if (key === 'db.query.text' && typeof value === 'string' && value.includes(`"${kind}"`)) bounded.push(value.includes('OFFSET'))
+                  // The kind is a bound parameter now (`message_marks`, 6df06843), so the query text names the table, not the kind.
+                  if (key === 'db.query.text' && typeof value === 'string' && value.includes('message_marks')) bounded.push(value.includes('OFFSET'))
                   attribute(key, value)
                 }
                 return span
