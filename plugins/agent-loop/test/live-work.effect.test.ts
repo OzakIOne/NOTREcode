@@ -180,12 +180,14 @@ describe('the Working row', () => {
       s.subscription('tick', LiveWorkMessage.Ticked({ now: 140_000 }))
       s.expect(Locator.attr('data-part', 'working-word')).toHaveText('Working')
       s.expect(Locator.attr('data-part', 'working-detail')).toHaveText('Run the queue tests')
+      s.expect(Locator.attr('data-part', 'working-detail')).toHaveAttribute('data-tip', 'Run the queue tests')
       s.expect(Locator.attr('data-part', 'working-more')).toHaveText('+1 running')
       s.expect(Locator.attr('data-part', 'working-duration')).toHaveText('2m 19s')
 
       s.click(Locator.attr('data-part', 'working-toggle'))
       const steps = Locator.textOf(s.get(Locator.attr('data-part', 'working-steps'))) ?? ''
       assert.isBelow(steps.indexOf('Run the queue tests'), steps.indexOf('git log'))
+      s.expect(Locator.attr('data-tip', 'cd /x; pnpm exec vitest run a.test.ts')).toBeAbsent()
       assert.isBelow(steps.indexOf('git log'), steps.indexOf('Finished'))
       assert.isBelow(steps.indexOf('Finished'), steps.indexOf('notre mail'))
       s.expect(Locator.attr('data-step', 'mail')).toHaveText(/took 2m 10s/u)

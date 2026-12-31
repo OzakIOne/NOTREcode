@@ -13,7 +13,7 @@ import { classes, phoneTargets, srOnly } from '@notrecode/web-plugin/design'
 import { CommandLines } from '@notrecode/web-plugin/command-line'
 import { Format } from '@notrecode/web-plugin/format'
 import { pageRegistry } from '@notrecode/web-plugin/page-registry'
-import { stackBanner, stackCard, stackIcons, stackRow, stackText } from '@notrecode/web-plugin/stack-card'
+import { stackBanner, stackCard, stackIcons, stackReadable, stackRow, stackText } from '@notrecode/web-plugin/stack-card'
 import { StripFold } from '@notrecode/web-plugin/strip-fold'
 import { statusDot } from '@notrecode/web-plugin/status-dot'
 import { threadStarts } from '@notrecode/web-plugin/thread-starts'
@@ -655,14 +655,14 @@ const workRow = (h: Html.H<typeof LiveWorkMessage.Type>, model: LiveWorkModel) =
 
 /**
  * The Working row, first in Status: how long the turn runs, what it waits for now (a command in the code face, cut to one
- * line, whole on hover), Stop, and the fold. Unfolded: the calls that run, oldest first, then the finished ones, newest first, each saying it is over.
+ * line, with a short tip), Stop, and the fold. Unfolded: the calls that run, oldest first, then the finished ones, newest first, each saying it is over.
  */
 const workingView = (h: Html.H<typeof LiveWorkMessage.Type>, model: LiveWorkModel) => {
   const steps = model.turn.steps
   const { step: current, others } = waitOf(model.turn)
   const described = describedOf(current)
   const line = current === undefined ? 'waiting for the model' : (described ?? lineOf(current.tool, summaryOf(current)))
-  const tip = current?.command ?? line
+  const tip = current?.command === undefined ? line : stackReadable(described ?? current.command)['data-tip']
   const since = model.workingSince > 0 ? model.workingSince : model.turn.startedAt
   const duration = since > 0 && model.now > 0 ? TextKit.elapsed({ since, now: model.now }) : ''
   const stop = model.stop?.runId === model.runId ? model.stop : null
@@ -670,7 +670,8 @@ const workingView = (h: Html.H<typeof LiveWorkMessage.Type>, model: LiveWorkMode
   const running = steps.filter(isOpen).toSorted((left, right) => left.startedAt - right.startedAt)
   const finished = steps.filter(step => !isOpen(step)).toSorted((left, right) => (right.endedAt ?? 0) - (left.endedAt ?? 0))
   const stepRow = (step: Step) => {
-    const name = describedOf(step) ?? summaryOf(step)
+    const description = describedOf(step)
+    const name = description ?? summaryOf(step)
     const over = !isOpen(step)
     return h.div
       .key(step.callId)
@@ -683,8 +684,8 @@ const workingView = (h: Html.H<typeof LiveWorkMessage.Type>, model: LiveWorkMode
         h.span.class(over ? classes(styles.stepTool, styles.over) : styles.stepTool).children(toolLabel(step.tool)),
         h.span
           .class(classes(styles.stepSummary, stackText))
-          .attr('data-tip', step.command ?? name)
-          .attr('data-tip-when', describedOf(step) === undefined ? 'cut' : undefined)
+          .attr('data-tip', step.command === undefined ? name : stackReadable(description ?? step.command)['data-tip'])
+          .attr('data-tip-when', description === undefined ? 'cut' : undefined)
           .children(name),
         h.span.class(styles.stepTime).children(stepTime(step, model.now)),
         h.button
