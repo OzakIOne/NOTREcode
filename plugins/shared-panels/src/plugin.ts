@@ -33,7 +33,7 @@ import { migrate } from '@notrecode/storage'
 import { Clock, Context, Effect, Layer, RcMap, Schema, Semaphore, Stream } from 'effect'
 import { Digest } from 'effect/crypto'
 import { SqlClient } from 'effect/sql'
-import { agentKeys, operations, sharedPanelsChange, sharedPanelsGet, sharedPanelsUndo } from './contracts.ts'
+import { agentKeys, operations, sharedPanelsChange, sharedPanelsGet, sharedPanelsRevertRun, sharedPanelsUndo } from './contracts.ts'
 import { entries as exposures } from './exposures.ts'
 import { Hearing } from './hear.ts'
 import type { SharedPanelsOptions } from './options.ts'
@@ -137,6 +137,7 @@ interface Person {
 
 /** One write, as `set` and `change` hand it to the store. */
 interface CommitInput {
+  readonly revertPanel?: string
   readonly history?: boolean
   readonly undo?: { readonly beforeRevision: number; readonly panel: string; readonly revision: number; readonly key: string }
   readonly thread?: string | undefined
@@ -497,6 +498,8 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
        */
       const commit = Effect.fn('shared-panels commit')(function* (input: CommitInput) {
         const { thread, project, kind, id, changes: requested, writer, person, declared } = input
+        const invocation = yield* CurrentInvocation
+        const runId = invocation.participant.kind === 'agent' ? invocation.correlationId : undefined
         const { startsFrom } = declared
         const limits = limitsOf(declared.limits)
         const unordered =
@@ -552,7 +555,8 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
           if (found.bad.length > 0) return yield* refusedValues(kind, declared.plugin, found.bad)
 
           const { undo } = input
-          if (undo !== undefined && undo.panel !== found.panel) {
+          const expected = input.revertPanel ?? undo?.panel
+          if (expected !== undefined && expected !== found.panel) {
             return yield* unknownPanel('This view now shows another panel.', 'Open the original panel and try again.')
           }
           const at = { ...owner, kind, panel: found.panel }
@@ -564,6 +568,8 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
                 ...at,
                 writer,
                 ...input.write,
+                runId,
+                revert: input.revertPanel !== undefined,
                 ...(undo === undefined ? {} : { undo }),
                 changes,
                 together: input.together === true,
@@ -679,6 +685,55 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         return yield* changedAs(input, declared, JSON.stringify([signer.id, null]), { client: 'plugin', count: pluginCount })
       })
 
+      const revertRun = Effect.fn('shared-panels revert run')(function* (input: typeof sharedPanelsRevertRun.input.Type) {
+        const { kind, panel, runId } = input
+        if (!(yield* callerIsPerson))
+          return yield* new SharedPanelRefused({ reason: 'people-only', message: 'Only a person can revert a run.', hint: 'Ask a panel editor to revert it.' })
+        const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
+        if (!declared) return yield* unknownKind(kind)
+        const rows = yield* store.changes({ ...ownerOf(namedOf(input)), kind, panel, after: 0 })
+        if (rows.some(row => row.runId === runId && row.hasText))
+          return yield* new SharedPanelRefused({
+            reason: 'bad-value',
+            message: 'This run includes SharedText. Nothing was reverted.',
+            hint: 'Use the client’s Yjs UndoManager for text undo and redo (plan 38 H5).',
+          })
+        const heads = new Map(rows.map(row => [row.key, row.revision] as const))
+        const inverses = new Map<string, (typeof sharedPanelsSet.input.Type)['changes'][number]>()
+        const skipped = new Set<string>()
+        // Fold each chain backwards. Stop at an intervening writer, whose value the next inverse restores.
+        for (const row of [...rows].reverse()) {
+          const { key, before } = row
+          if (row.runId !== runId) continue
+          if (heads.get(key) !== row.revision) {
+            if (!inverses.has(key)) skipped.add(key)
+            continue
+          }
+          const from = inverses.get(key)?.from ?? row.revision
+          inverses.set(key, { key, from, ...(before === undefined ? {} : { value: before }) })
+          heads.set(key, row.beforeRevision)
+        }
+        if (!inverses.size && !skipped.size) return yield* unknownPanel('No recorded changes match this run.', 'Check the run ID and stored panel.')
+        const reverted: string[] = []
+        if (inverses.size) {
+          agentCount = Math.max(agentCount + 1, yield* Clock.currentTimeMillis)
+          const written = yield* commit({
+            ...input,
+            revertPanel: panel,
+            declared,
+            writer: Hearing.writerOf((yield* CurrentInvocation).participant),
+            person: undefined,
+            changes: [...inverses.values()],
+            write: { client: 'revert/' + runId, count: agentCount },
+          })
+          for (const { saved, entry } of written.changes)
+            if (saved) reverted.push(entry.key)
+            else skipped.add(entry.key)
+        }
+        yield* Effect.annotateCurrentSpan({ panel, runId, reverted: reverted.length, skipped: skipped.size })
+
+        return { panel, reverted, skipped: [...skipped] }
+      })
       const undo = Effect.fn('shared-panels undo')(function* (input: typeof sharedPanelsUndo.input.Type) {
         const { kind, panel, revision } = input
         const declared = (yield* invoke(sharedPanelsKinds, {})).find(each => each.kind === kind)
@@ -720,6 +775,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
       })
 
       return [
+        contribute(sharedPanelsRevertRun).impl({ name: 'sqlite', strength: 'default', run: revertRun }),
         contribute(sharedPanelsUndo).impl({ name: 'sqlite', strength: 'default', run: undo }),
         contribute(sharedPanelsGet).impl({ name: 'sqlite', strength: 'default', run: get }),
         contribute(sharedPanelsWatch).impl({

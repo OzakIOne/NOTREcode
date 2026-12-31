@@ -453,6 +453,11 @@ describe('the values of a shared panel follow the rights on their thread', { tim
           ['agent of the guest', agentOf(guest)],
         ] as const)
           assert.strictEqual(yield* changeTo(made, who, { thread }, 9), 'OperationDenied', name)
+        assert.strictEqual(
+          yield* made.said(bob, 'sharedPanels.revertRun', { ...at(thread), panel: 'votes', runId: 'run-1' }),
+          'OperationDenied',
+          'a reader cannot revert a run',
+        )
         assert.deepStrictEqual(yield* valuesFor(made, alice, thread), [], 'nothing was changed')
         assert.include(yield* changeTo(made, agentOf(alice), { thread }, 1), '"saved":true', 'the agent of who may post')
 

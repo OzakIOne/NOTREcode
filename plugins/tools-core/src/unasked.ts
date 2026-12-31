@@ -304,6 +304,7 @@ export const unasked = {
     'runs.storeLists',
     'sharedPanels.change',
     'sharedPanels.undo',
+    'sharedPanels.revertRun',
     'spaces.create',
     'spaces.link',
     'spaces.media.put',

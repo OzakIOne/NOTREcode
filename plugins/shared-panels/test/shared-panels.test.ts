@@ -33,7 +33,7 @@ import { Base64 } from 'effect/encoding'
 import * as Y from 'yjs'
 import { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
-import { sharedPanelsGet, sharedPanelsUndo } from '../src/contracts.ts'
+import { sharedPanelsChange, sharedPanelsRevertRun, sharedPanelsGet, sharedPanelsUndo } from '../src/contracts.ts'
 import { entries } from '../src/exposures.ts'
 import { sharedPanelsPlugin } from '../src/index.ts'
 import { makeSharedPanelStore } from '../src/store.ts'
@@ -1253,6 +1253,73 @@ describe('the change log', () => {
   const storeOf = Effect.map(Effect.service(SqlClient.SqlClient), makeSharedPanelStore)
   const logOf = Effect.flatMap(storeOf, store => store.changes({ ...logged, after: 0 }))
 
+  const target = { ...panel, panel: 'one', runId: 'run-1' }
+  const revert = (kernel: KernelShape) => kernel.invoke(sharedPanelsRevertRun, target).pipe(withInvocation(alice))
+  const keys = ['agent/a', 'agent/b', 'agent/c']
+  const run = (kernel: KernelShape) =>
+    Effect.gen(function* () {
+      yield* set(kernel, { client: 'phone', count: 1, changes: keys.map(key => ({ key, value: 0 })) })
+      const as = { ...agent('coder'), correlationId: target.runId }
+      yield* kernel
+        .invoke(sharedPanelsChange, { ...panel, changes: keys.map((key, index) => ({ key, value: 1, revision: index + 1 })) })
+        .pipe(withInvocation(as))
+      yield* kernel.invoke(sharedPanelsChange, { ...panel, changes: [{ key: 'agent/a', revision: 4, value: 2 }] }).pipe(withInvocation(as))
+    })
+  it.effect('reverts three keys in one new write by the person, including repeated edits', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      yield* run(kernel)
+      const before = yield* logOf
+      const answer = yield* revert(kernel)
+      assert.sameMembers(answer.reverted, keys)
+      assert.deepStrictEqual(answer.skipped, [])
+      assert.deepStrictEqual(yield* valuesOf(kernel), { 'agent/a': 0, 'agent/b': 0, 'agent/c': 0 })
+      const log = yield* logOf
+      assert.deepStrictEqual(log.slice(0, 7), before)
+      const added = log.slice(7)
+      assert.lengthOf(added, 3)
+      assert.strictEqual(new Set(added.map(row => row.count)).size, 1)
+      assert.isTrue(added.every(row => row.writer === before[0]?.writer))
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+  it.effect('keeps and names a later personal edit after reopening the database', () =>
+    withDatabaseFile('revert.db', filename =>
+      Effect.gen(function* () {
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const first = yield* startAt(filename)
+            yield* run(first)
+            yield* set(first, { client: 'phone', count: 2, changes: [{ key: 'agent/b', value: 9 }] })
+          }),
+        )
+        const next = yield* startAt(filename)
+        assert.deepStrictEqual((yield* revert(next)).skipped, ['agent/b'])
+        assert.deepStrictEqual(yield* valuesOf(next), { 'agent/a': 0, 'agent/b': 9, 'agent/c': 0 })
+      }),
+    ),
+  )
+  it.effect('refuses the whole run when a write mixes SharedText with a keyed value', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start([owner({ writers: 'anyone', value: key => key === 'body' ? SharedText : Schema.Number })])
+      const doc = new Y.Doc()
+      doc.getText('text').insert(0, 'keep')
+      const update = Base64.encode(Y.encodeStateAsUpdate(doc))
+      doc.destroy()
+      yield* set(kernel, {
+        as: { ...agent('coder'), correlationId: target.runId },
+        client: 'agent',
+        count: 1,
+        changes: [{ key: 'count', value: 1 }, { key: 'body', update }],
+      })
+      const before = yield* get(kernel)
+      const error = yield* Effect.flip(revert(kernel))
+      assert.instanceOf(error, SharedPanelRefused)
+      assert.include(error.hint, 'Yjs UndoManager')
+      assert.deepStrictEqual(yield* get(kernel), before)
+      assert.lengthOf(yield* logOf, 2)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
   it.effect('keeps one row per accepted change, numbered by the panel revision, with the value and revision it replaced', () =>
     Effect.gen(function* () {
       const kernel = yield* start()
@@ -1286,7 +1353,10 @@ describe('the change log', () => {
       const sql = yield* SqlClient.SqlClient
       yield* sql`DELETE FROM shared_panel_change WHERE revision = 1`
       const before = yield* logOf
-      assert.deepStrictEqual(before.map(row => row.revision), [2])
+      assert.deepStrictEqual(
+        before.map(row => row.revision),
+        [2],
+      )
       const error = yield* Effect.flip(kernel.invoke(sharedPanelsUndo, { ...panel, panel: 'one', revision: 1 }).pipe(withInvocation(alice)))
       assert.instanceOf(error, SharedPanelRefused)
       assert.strictEqual(error.reason, 'unknown-panel')

@@ -114,6 +114,10 @@ export const migrations: ReadonlyArray<Migration> = [
     id: '006-shared-panel-restored',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => Effect.asVoid(sql`ALTER TABLE shared_panel_change ADD COLUMN restored INTEGER`)),
   },
+  {
+    id: '007-shared-panel-run',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => Effect.asVoid(sql`ALTER TABLE shared_panel_change ADD COLUMN run_id TEXT`)),
+  },
 ]
 
 /** How long the last call of a client is known: a call sent again after this counts as a new one. */
@@ -138,6 +142,8 @@ const StoredRow = Schema.Struct({ ...EntryRow.fields, client: Schema.String })
 const ListedRow = Schema.Struct({ ...EntryRow.fields, kind: Schema.String, panel: Schema.String, updated_at: Schema.Int })
 
 const ChangeRow = Schema.Struct({
+  run_id: Schema.NullOr(Schema.String),
+  has_text: Schema.Int,
   revision: Schema.Int,
   key: Schema.String,
   value: Schema.NullOr(Schema.String),
@@ -200,6 +206,8 @@ interface PanelAt extends PanelOwner {
 type Change = (typeof sharedPanelsSet.input.Type)['changes'][number] & { readonly state?: string }
 
 interface WriteInput extends PanelAt {
+  readonly runId?: string | undefined
+  readonly revert?: boolean
   readonly undo?: { readonly revision: number; readonly key: string; readonly beforeRevision: number }
   /** Who writes, from the invocation. */
   readonly writer: string
@@ -247,7 +255,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
    */
   const changes = Effect.fn('shared-panels changes')(function* (input: PanelAt & { readonly after: number; readonly through?: number }) {
     const rows = yield* Effect.flatMap(
-      sql`SELECT revision, key, value, before, before_revision, json_extract(client, '$[0]') AS writer, count, at
+      sql`SELECT run_id, text_update IS NOT NULL AS has_text, revision, key, value, before, before_revision, json_extract(client, '$[0]') AS writer, count, at
         FROM shared_panel_change WHERE ${within(input)} AND revision > ${input.after} AND revision <= ${input.through ?? Number.MAX_SAFE_INTEGER} ORDER BY revision`,
       decodeChanges,
     )
@@ -259,6 +267,8 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
         ...(value === undefined ? {} : { value }),
         ...(before === undefined ? {} : { before }),
         beforeRevision: row.before_revision,
+        runId: row.run_id,
+        hasText: row.has_text === 1,
         writer: row.writer,
         count: row.count,
         at: row.at,
@@ -445,6 +455,10 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
       const { startsFrom } = input
       for (const change of input.changes) {
         const current = stored.get(change.key)
+        if (input.revert && current?.row.revision !== change.from) {
+          gaveWay.push(change.key)
+          continue
+        }
         if (change.state === current?.entry.state && isSame(entryOf(change.key), change)) continue
         if (startsFrom !== null && change.key.startsWith(startsFrom)) {
           // Made on a revision somebody replaced since, or on a key that is new to it: what was stored first stays.
@@ -488,9 +502,9 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
             ON CONFLICT (scope, owner, kind, panel, key) DO UPDATE SET
               state = excluded.state, value = excluded.value, revision = excluded.revision, client = excluded.client, unpressed = excluded.unpressed,
               updated_at = excluded.updated_at`
-          yield* sql`INSERT INTO shared_panel_change (scope, owner, kind, panel, revision, key, value, before, before_revision, restored, client, count, unpressed, at, text_update)
+          yield* sql`INSERT INTO shared_panel_change (scope, owner, kind, panel, revision, key, value, before, before_revision, restored, client, count, unpressed, at, text_update, run_id)
             VALUES (${input.scope}, ${input.owner}, ${input.kind}, ${input.panel}, ${revision}, ${key}, ${text},
-              ${previous?.value ?? null}, ${previous?.revision ?? 0}, ${restored}, ${client}, ${input.count}, ${unpressed}, ${input.at}, ${fresh[index]?.update ?? null})`
+              ${previous?.value ?? null}, ${previous?.revision ?? 0}, ${restored}, ${client}, ${input.count}, ${unpressed}, ${input.at}, ${fresh[index]?.update ?? null}, ${input.runId ?? null})`
           const value = fresh[index]?.value
           stored.set(key, {
             row: { key, value: text, revision, client },

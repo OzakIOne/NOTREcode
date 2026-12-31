@@ -99,9 +99,21 @@ export const sharedPanelsChange = defineOperation({
   error: Schema.Union([SharedPanelRefused, SharedPanelFailure]),
 })
 
+export const sharedPanelsRevertRun = defineOperation({
+  id: 'sharedPanels.revertRun',
+  kind: 'mutation',
+  exposure: ['default', 'ui'],
+  description:
+    "Revert an agent run's keyed changes to a shared panel, keeping later edits. Runs only when the user asked. Only a person with edit rights can revert.",
+  input: Schema.Struct({ ...panelOwnerFields, kind: PanelKind, id: PanelId, panel: PanelId, runId: Schema.NonEmptyString }).check(oneOwner),
+  output: Schema.Struct({ panel: PanelId, reverted: Schema.Array(PanelKey), skipped: Schema.Array(PanelKey) }),
+  error: Schema.Union([SharedPanelRefused, SharedPanelFailure]),
+})
+
 export { sharedPanelsUndo }
 
 export const operations = [
+  sharedPanelsRevertRun,
   sharedPanelsUndo,
   sharedPanelsGet,
   sharedPanelsChange,
