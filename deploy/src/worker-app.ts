@@ -44,6 +44,8 @@ export interface WorkerAppOptions {
   readonly additionalPlugins?: ReadonlyArray<Plugin<SqlClient.SqlClient | EventBus>>
   /** Overrides {@link workerExposedOperations}. */
   readonly expose?: ReadonlyArray<string>
+  /** The commit id the deployment was built from, answered on `GET /health` as `build`. */
+  readonly build?: string | undefined
   /** Mounts the kernel probe at `GET /probe`. Off by default: a deployment should not expose kernel internals. */
   readonly probe?: boolean
   /**
@@ -91,7 +93,7 @@ export const makeWorkerApp = (options: WorkerAppOptions) => {
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest
       if (request.headers.upgrade?.toLowerCase() === 'websocket') return yield* serveWorkerSocket(expose)
-      return yield* yield* makeTransportApp({ expose, health: true })
+      return yield* yield* makeTransportApp({ expose, health: true, build: options.build })
     }),
   )
   // Uploads sign their own URLs and never touch the kernel: two routes, registered before the catch-all. The signing

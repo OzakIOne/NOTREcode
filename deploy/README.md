@@ -281,6 +281,8 @@ export ALCHEMY_PROFILE=prod
 # name is outside the account's zones, holds a record of its own or belongs to another stack's Worker. Deploying again
 # without it detaches the name and removes the one record it made.
 export NOTRECODE_DOMAIN=threads.example.com
+# Optional: the commit id the deploy is built from, answered on /health as `build`. Only a commit id is accepted.
+export NOTRECODE_BUILD="$(git rev-parse HEAD)"
 
 pnpm exec alchemy plan --config alchemy.cloudflare.ts --stage prod     # preview: Worker + DO namespace
 pnpm exec alchemy deploy --config alchemy.cloudflare.ts --stage prod    # prints { url }

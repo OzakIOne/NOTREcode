@@ -20,13 +20,19 @@ import { StateStore } from '@notrecode/work-service/state-store'
  * environment so no host name lands in the repository. The shared domain guard refuses before anything is written when
  * the name is outside the account's zones, holds a record of its own or is attached to a Worker of another stack.
  * Deploying again without it detaches the name and removes the one record the attachment made.
+ *
+ * `NOTRECODE_BUILD` (optional) is the commit id the deploy is built from, answered on `GET /health` as `build` so a person
+ * can tell which build is live. Anything but a hexadecimal commit id is refused before anything is created.
  */
 const shortestToken = 32
+
+/** A commit id, short or full: the only thing `GET /health` may say about a deployment. */
+const commitId = /^[0-9a-f]{7,64}$/
 
 /** The Worker's physical name starts with the stack's name: a host name attached to one of those is this stack's own. */
 const ourWorker = (worker: string) => worker.startsWith('notrecode-cloudflare-')
 
-const threadsWorker = (domain: { readonly name: string; readonly zoneId: string } | undefined) =>
+const threadsWorker = (domain: { readonly name: string; readonly zoneId: string } | undefined, build: string) =>
   Cloudflare.Worker('NotrecodeThreads', {
     ...(domain === undefined ? {} : { domain }),
     main: './src/worker.ts',
@@ -51,6 +57,7 @@ const threadsWorker = (domain: { readonly name: string; readonly zoneId: string 
       // (`wss://<this worker's host>`), read from the environment so no address lives in the repository.
       NOTRECODE_PAIRING: Config.String('NOTRECODE_PAIRING').pipe(Config.withDefault('off')),
       NOTRECODE_RELAY_URL: Config.String('NOTRECODE_RELAY_URL').pipe(Config.withDefault('')),
+      ...(build === '' ? {} : { NOTRECODE_BUILD: build }),
     },
   })
 
@@ -63,9 +70,14 @@ export default Alchemy.Stack(
       return yield* Effect.die(
         new Error(`NOTRECODE_TOKEN has fewer than ${String(shortestToken)} characters. Make one with \`openssl rand -hex 32\`, then deploy again.`),
       )
+    const build = (yield* Config.String('NOTRECODE_BUILD').pipe(Config.withDefault(''))).trim()
+    if (build !== '' && !commitId.test(build))
+      return yield* Effect.die(
+        new Error('NOTRECODE_BUILD is not a commit id. Set it with `NOTRECODE_BUILD="$(git rev-parse HEAD)"`, or leave it unset, then deploy again.'),
+      )
     const hostname = yield* Config.String('NOTRECODE_DOMAIN').pipe(Config.withDefault(''))
     const guarded = hostname === '' ? undefined : yield* DomainGuard.guard(hostname, ourWorker)
-    const worker = yield* threadsWorker(guarded === undefined ? undefined : { name: hostname, zoneId: guarded.zone.id })
+    const worker = yield* threadsWorker(guarded === undefined ? undefined : { name: hostname, zoneId: guarded.zone.id }, build)
 
     return { url: worker.url, ...(guarded === undefined ? {} : { domain: worker.domain, recordCheck: guarded.recordCheck }) }
   }),

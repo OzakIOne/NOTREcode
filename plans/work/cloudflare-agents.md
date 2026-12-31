@@ -75,9 +75,8 @@ What each can do, costs and leaves out is in [the research page](../../research/
 - [x] A person connects their client to a deployed Worker without editing files: Settings › Servers and `notre servers add` take an address and a token kept as a `secret:` reference, checked before it is saved (owner via orchestrator, mail d50d697a; proof: plugins/paired-servers/test/servers-pairing.test.ts and add-machine.effect.test.ts) ^cfagcnct
 - [x] A connected client sees the Worker's threads change live: the Worker serves what the paired link reads for its thread list (owner via orchestrator, mail d50d697a; proof: deploy/test/paired-link.system.test.ts in workerd) ^cfagwtch
 - [ ] One review of the connect flow, desktop and phone, before and after, sent to the orchestrator (owner via orchestrator, mail d50d697a) waits:cfagcnct ^cfagrvw2
-- [ ] The agent loop on the crew deploy, with a key by reference and daily limits; starts only on the owner's yes, which the orchestrator asks for (mail 1e062af9) ^cfagagnt
-- [ ] `GET /health` on a deployed Worker also answers the commit id it was built from, and nothing else about the deployment (no address, no host name), so a person can tell which build is live; a small revision after the crew stack is on main (orchestrator, mail a41140e3) ^cfagbdv3
-  - With it, the agent loop line `^cfagagnt` (still only in the crew stack) takes the owner's "Not yet" and stays open as deferred, as its row in [31-deferred](../31-deferred.md) says
+- [ ] The agent loop on the crew deploy, with a key by reference and daily limits; deferred: the owner answered "Not yet" (31 December 2026), so nothing is built and no key is stored until the owner says yes, as its row in [31-deferred](../31-deferred.md) says (mail 1e062af9) ^cfagagnt
+- [x] `GET /health` on a deployed Worker also answers the commit id it was built from, and nothing else about the deployment (no address, no host name), so a person can tell which build is live: `NOTRECODE_BUILD` at deploy time, refused unless it is a commit id; proof: `deploy/test/worker.system.test.ts` (orchestrator, mail a41140e3) ^cfagbdv3
 
 ### What a deploy makes, and how to undo it
 

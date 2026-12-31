@@ -33,6 +33,8 @@ export interface WorkerEnv extends AgentProfileEnv, PairingProfileEnv {
    * object is created. Empty or unset: `NOTRECODE_INSTALLATION` alone.
    */
   readonly NOTRECODE_INSTALLATIONS?: string | undefined
+  /** The commit id this deployment was built from, answered on `GET /health` as `build`. Unset: no `build` field. */
+  readonly NOTRECODE_BUILD?: string | undefined
   /** `1` mounts the kernel probe at `GET /probe` for rollout checks. Anything else (the default) leaves it out. */
   readonly NOTRECODE_PROBE?: string | undefined
 }
@@ -77,6 +79,7 @@ export class ThreadsObject {
       token: this.#env.NOTRECODE_TOKEN ?? '',
       participantId: this.#env.NOTRECODE_PARTICIPANT ?? 'cloudflare-worker',
       probe: this.#env.NOTRECODE_PROBE === '1',
+      ...(this.#env.NOTRECODE_BUILD ? { build: this.#env.NOTRECODE_BUILD } : {}),
     })
     return this.#app.handler(request)
   }
