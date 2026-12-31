@@ -145,6 +145,14 @@
       "since": "2026-12-31",
       "reason": "red on m1 for main 8f96a02e in run bd3b4dd7cad86ecb: after the switch back, two chrome items differ from before the switch. The cause is not found; the assertions stay",
       "issue": "plans/17-verification-debt.md Q39"
+    },
+    {
+      "file": "plugins/workspace/test/new-thread-start-folder.system.test.ts",
+      "name": "web: where a new thread works > a plain chat's first file tool asks for a folder, and Pick a folder gives it one without starting over",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red on main aa5a25fc in run 29a2806fe5c23946: the composer never shows the Pick a folder control (a 10 s timeout, no element matches). Reproduced on the tip; cause not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q40"
     }
   ]
 }
