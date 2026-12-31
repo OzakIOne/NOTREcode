@@ -1,0 +1,4 @@
+{
+  "test/cli-relay-pair.system.test.ts": ["devices.confirm","devices.list","devices.revoke","health.list","pairing.offer","relay.status","runs.recover","runs.watch","threads.list","threads.unlistedKinds","ui.contributions"],
+  "test/cli-relay-peers.system.test.ts": ["devices.list","devices.pair","health.list","relay.pair","relay.status","runs.recover","runs.watch","threads.list","threads.unlistedKinds","tools.exposed","tools.list","ui.contributions"]
+}

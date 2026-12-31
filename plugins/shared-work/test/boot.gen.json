@@ -1,0 +1,3 @@
+{
+  "test/shared-work-cli.system.test.ts": ["sharedWork.list"]
+}

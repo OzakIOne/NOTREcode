@@ -13,6 +13,8 @@ import { Row } from './rows.ts'
  * The first round boots the package under test alone, so most of it fails. Each round adds the operations the last one
  * reached, until a round reaches nothing new. A round is an ordinary Vitest run of the files the last one changed.
  *
+ * A folder records its unit files only. A system file is recorded when it is named: a folder of them takes minutes.
+ *
  * What an earlier recording saw stays: a test can end while a turn it started still runs, so how far that turn gets, and
  * which operations it reaches, differs from run to run. `--fresh` starts a file's row over, after its test changed.
  */
@@ -59,6 +61,8 @@ const program = Effect.gen(function* () {
     return new Map(rows.map(row => [row.file, row.operations] as const))
   })
 
+  // A package folder means its unit files: its system files take minutes, so they are recorded when named.
+  const projects = ['--project', 'unit', ...(args.some(each => each.endsWith('.system.test.ts')) ? ['--project', 'system'] : [])]
   let known: ReadonlyMap<string, ReadonlyArray<string>> = new Map()
   /** Each file's latest result: a round runs only some of them, and one that fails twice without learning is not run again. */
   const failed = new Map<string, boolean>()
@@ -68,7 +72,7 @@ const program = Effect.gen(function* () {
   for (let round = 1; round <= maxRounds && !settled; round += 1) {
     const report = path.join(work, `round-${round}.json`)
     const vitest = spawner.exitCode(
-      ChildProcess.make(path.join(root, 'node_modules/.bin/vitest'), ['run', '--project', 'unit', '--reporter=json', `--outputFile=${report}`, ...targets], {
+      ChildProcess.make(path.join(root, 'node_modules/.bin/vitest'), ['run', ...projects, '--reporter=json', `--outputFile=${report}`, ...targets], {
         cwd: root,
         env: { NOTRECODE_TEST_BOOT: `record:${rowsIn}` },
         extendEnv: true,

@@ -1,3 +1,5 @@
 {
+  "test/assist-cli.system.test.ts": ["devices.confirm","devices.list","devices.pair","devices.revoke","fs.read","fs.write","health.list","integrations.watch","relay.serve","relay.status","runs.recover","runs.watch","threads.list","threads.unlistedKinds","tools.exposed","tools.ids","tools.list","ui.contributions","workspace.root"],
+  "test/get-help-cli.system.test.ts": ["devices.confirm","devices.list","devices.pair","devices.revoke","events.watch","fs.read","fs.write","health.list","inbox.watch","integrations.watch","pairing.accept","pairing.decide","pairing.methods","pairing.offer","pairing.requests","relay.serve","relay.status","runs.kinds","runs.recover","runs.takeOver","runs.watch","secrets.used","threads.list","threads.unlistedKinds","threads.watch","tools.exposed","tools.ids","tools.list","tools.surface","triggers.get","triggers.run","ui.contributions","web.login","web.publicOrigin","workspace.root"],
   "test/list-plugin.test.ts": ["assist.list"]
 }

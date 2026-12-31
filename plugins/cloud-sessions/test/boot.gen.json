@@ -1,0 +1,4 @@
+{
+  "test/preview-cli.system.test.ts": ["accounts.list","cloud.preview","harness.versionTargets","harness.versions","health.list","integrations.watch","runs.recover","runs.watch","threads.list","threads.unlistedKinds","tools.exposed","tools.list","ui.contributions","workspace.root"],
+  "test/sessions-cli.system.test.ts": ["accounts.list","cloud.check","cloud.sessions","health.list","integrations.watch","runs.recover","runs.watch","threads.list","threads.unlistedKinds","tools.exposed","tools.list","ui.contributions"]
+}

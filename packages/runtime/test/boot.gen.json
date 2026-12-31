@@ -1,6 +1,7 @@
 {
   "test/activity-builtin.test.ts": ["activity.list","activity.scan","health.list","runs.watch","tools.exposed"],
   "test/boot-generations.test.ts": [],
+  "test/boot-recovery.system.test.ts": ["health.list","integrations.watch","runs.body","runs.drive","runs.get","runs.kinds","runs.lease","runs.list","runs.recover","runs.rested","runs.start","runs.watch"],
   "test/builtin-decode.test.ts": [],
   "test/builtin-not-installed.test.ts": [],
   "test/builtin-probation.test.ts": ["health.list","runs.recover","runs.watch","threads.list","threads.unlistedKinds","ui.contributions"],
@@ -20,7 +21,6 @@
   "test/live-settings.test.ts": ["agent.delegate","agent.run","agentPresets.list","agentPresets.resolve","agents.list","agents.read","agents.send","backlog.list","backlog.watch","checkpoints.list","code.actions","code.applyAction","code.definition","code.diagnostics","code.hover","code.outline","code.references","code.rename","code.renamePreview","code.symbols","codemode.run","delegation.fill","delegation.report","harness.processes","health.list","machine.metrics","integrations.watch","landing.enqueue","memory.note","memory.search","messages.list","messages.send","messages.watch","processes.list","processes.logs","processes.start","processes.stop","runs.get","runs.kinds","runs.list","runs.pool","runs.recover","runs.watch","runs.watchLifecycle","threads.ancestry","threads.archive","threads.create","threads.fork","threads.get","threads.list","threads.side.open","triggers.check","triggers.create","triggers.disable","vision.look","workspaces.get","workspaces.remove"],
   "test/multiplayer-inventory.test.ts": ["devices.list","health.list","invites.list","members.add","members.me","multiplayer.exposure","multiplayer.revoke","multiplayer.status","orgs.create","orgs.rules.list","orgs.rules.remove","orgs.rules.set","participants.resolve","relay.status","runs.recover","runs.watch","shareLinks.create","shareLinks.list","shareLinks.revoke","shares.list","threads.access","threads.create","threads.get","tunnel.status","web.publicOrigin"],
   "test/observer-health.test.ts": ["health.list","health.report"],
-  "test/only-builtins.test.ts": [],
   "test/only-reads-fork.test.ts": ["health.list","integrations.watch","messages.list","runs.list","runs.recover","runs.watch","sharedPanels.kinds","threads.ancestry","threads.archive","threads.create","threads.fork","threads.get","threads.list","threads.delete","threads.unlistedKinds"],
   "test/owner-operator-exposure.test.ts": ["events.watch","health.list","inbox.watch","runs.recover","runs.watch","secrets.used","threads.list","threads.watch","tools.exposed","tools.list","tools.surface","triggers.check","triggers.create","triggers.run","triggers.sources","web.signIn","web.publicOrigin"],
   "test/plugin-files-tracing.test.ts": ["tools.exposed"],

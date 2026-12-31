@@ -1,0 +1,3 @@
+{
+  "test/kept-draft-cli.system.test.ts": ["drafts.keep","drafts.kept","tools.exposed","tools.list"]
+}

@@ -9,7 +9,7 @@ import wholeSet from '../whole-set.json' with { type: 'json' }
 /** Tests whose subject is every plugin at once. */
 const aboutTheWholeSet = 16
 /** Tests that need a plugin no call of theirs reaches. */
-const needOneMore = 31
+const needOneMore = 34
 
 describe('the written lists of tests that boot more than they call', () => {
   it.live('name existing test files, each with a reason', () =>

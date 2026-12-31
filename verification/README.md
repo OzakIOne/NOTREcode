@@ -124,15 +124,16 @@ in a run that sets it, so set it once when you change how a home is created or m
 
 ### A test boots only the plugins it uses
 
-A unit test's boot composes the package's own plugin, plus every plugin that defines, guards, changes or observes an
+The boot of a unit or system test composes the package's own plugin, plus every plugin that defines, guards, changes or observes an
 operation the test file reaches (`packages/runtime/src/test-boot.ts`). Two generated files say which:
 
 - `<package>/test/boot.gen.json` holds the operations each test file reaches. `node --run test:boot -- plugins/<id>`
   writes it and keeps what an earlier recording saw, because a turn still running when its test ends does not get
-  equally far each time; add `--fresh` to start a row over. A test file that boots without a row of its own fails and names
+  equally far each time; add `--fresh` to start a row over. A folder records its unit files; name a system file to record it. A test file that boots without a row of its own fails and names
   the command for that file, unless `tooling/test-boot/whole-set.json` lists it with its reason: a test about the whole set.
   `tooling/test-boot/also.json` names the plugins a test needs without calling them, such as one that acts on its own.
-  Both lists can only shrink.
+  Both lists can only shrink. A live web page (`openLiveSession`) boots every plugin and needs no row: a plugin left out
+  would only be missing from the page, and no call would say so. A `notre` program a test starts is never narrowed.
   `tooling/test-boot/later.json` names the operations another one calls by id only when the timing asks for them, or
   without its contract saying so, such as the record of a shell command that outlives its call: every file that reaches the first boots for the others too. A
   plugin's id in its place names what every boot with that plugin starts by itself, such as the recovery of runs.
