@@ -2,7 +2,8 @@ import { SqliteClient } from '@effect/sql-sqlite-node'
 import { Cause, Effect, Exit, FileSystem, Layer, Option, Path, Scope } from 'effect'
 import { SqlClient } from 'effect/sql'
 import type { FreshDatabaseRequest } from './fresh-database.ts'
-import { type Migrated, migrate, type Recording, recordMigrations, startedFromCopy } from './index.ts'
+import { type MakeAtOnce, madeAtOnce, type Migrated, migrate, type Recording, recordMigrations, startedFromCopy } from './index.ts'
+import { makeTables } from './migrated-tables.ts'
 
 /** The migrations one boot of a plugin set ran, then the database file they make. */
 type Template =
@@ -36,7 +37,9 @@ const finished = (recorded: Recording) => {
  * back to migrating every home cost each start of most plugin sets 110 ms, and nothing said so (2026-12-31).
  */
 const replay = Effect.fn('database template replay')(function* (recorded: Recording) {
-  const replayed = recordMigrations(yield* SqlClient.SqlClient)
+  const sql = yield* SqlClient.SqlClient
+  const replayed = recordMigrations(sql)
+  madeAtOnce(sql, makeTables)
   yield* Effect.forEach(
     recorded.calls,
     call => Effect.catchCause(migrate(call), cause => Effect.fail(cannotReplay(call.plugin, `fail (${String(Cause.squash(cause))})`))),
@@ -61,6 +64,12 @@ const build = Effect.fn('database template build')(function* (request: FreshData
 
 /** Whether one of `ids` migrates under this ledger: its id, or a ledger named after it (`<id>-<part>`). */
 const owns = (ids: ReadonlyArray<string>, ledger: string) => ids.some(id => ledger === id || ledger.startsWith(`${id}-`))
+
+/** `makeTables` for the plugins a copy holds: the others' steps may count their runs or change between two homes. */
+const makeKept =
+  (others: ReadonlyArray<string>): MakeAtOnce =>
+  options =>
+    owns(others, options.plugin) ? Effect.succeed(false) : makeTables(options)
 
 /** The part of a recorded boot whose ledgers `kept` accepts. */
 const only = (recording: Recording, kept: (ledger: string) => boolean): Recording => ({
@@ -89,7 +98,9 @@ const refusing =
 const watch = (input: { readonly key: string; readonly others: ReadonlyArray<string>; readonly layer: Layer.Layer<SqlClient.SqlClient, unknown> }) =>
   Layer.tap(input.layer, context =>
     Effect.gen(function* () {
-      const recording = recordMigrations(yield* SqlClient.SqlClient.pipe(Effect.provideContext(context)))
+      const sql = yield* SqlClient.SqlClient.pipe(Effect.provideContext(context))
+      const recording = recordMigrations(sql)
+      madeAtOnce(sql, makeKept(input.others))
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => templates.set(input.key, { _tag: 'Recorded', recording: only(recording, ledger => !owns(input.others, ledger)) })),
       )
@@ -168,6 +179,7 @@ const fill = Effect.fn('database template fill')(function* (sql: SqlClient.SqlCl
   if (template === undefined) {
     openTemplates.set(key, { _tag: 'Recording' })
     const recording = recordMigrations(sql)
+    madeAtOnce(sql, makeKept(others))
 
     return Option.some((booted: boolean) => {
       if (booted) openTemplates.set(key, { _tag: 'Recorded', recording: only(recording, ledger => !owns(others, ledger)) })

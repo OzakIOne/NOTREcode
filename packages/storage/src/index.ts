@@ -104,7 +104,17 @@ export const startedFromCopy = (sql: SqlClient.SqlClient, calls: ReadonlyArray<M
   copies.set(sql, calls)
 }
 
-const sameStep = (a: Migration, b: Migration) => a.id === b.id && a.run === b.run && a.batches === b.batches
+/** Puts what a plugin's whole list makes in place at once; false when it cannot, and the list then runs step by step. */
+export type MakeAtOnce = (options: Migrated) => Effect.Effect<boolean, never, SqlClient.SqlClient>
+
+const makers = new WeakMap<SqlClient.SqlClient, MakeAtOnce>()
+
+/** For a test home nobody has written to (`migrated-tables.ts`): from now on `migrate` asks `make` before a list none of whose steps ran here. */
+export const madeAtOnce = (sql: SqlClient.SqlClient, make: MakeAtOnce) => {
+  makers.set(sql, make)
+}
+
+export const sameStep = (a: Migration, b: Migration) => a.id === b.id && a.run === b.run && a.batches === b.batches
 
 /** Whether every step of `made` is in `now`, the same step in the same order; `now` may hold newer ones. */
 const stillHolds = (made: ReadonlyArray<Migration>, now: ReadonlyArray<Migration>) => {
@@ -321,6 +331,12 @@ export const migrate = (options: { readonly plugin: string; readonly migrations:
     const held = yield* HeldSteps
     if (held !== undefined && waiting.length < options.migrations.length) return yield* hold(held, options.plugin, waiting)
     const recording = recordings.get(sql)
+    const make = makers.get(sql)
+    if (make !== undefined && waiting.length === options.migrations.length && (yield* make(options))) {
+      recording?.calls.push(options)
+
+      return options.migrations.map(migration => migration.id)
+    }
     // Migrations depend on the ones before them, so they run strictly in order.
     const steps = Effect.forEach(waiting, pending => {
       const migration = recording === undefined ? pending : counted(recording, options.plugin, pending)

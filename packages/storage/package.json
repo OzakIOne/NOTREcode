@@ -20,6 +20,7 @@
     "./fresh-database": "./src/fresh-database.ts",
     "./idempotency-store": "./src/idempotency-store.ts",
     "./off-thread-reads": "./src/off-thread-reads.ts",
+    "./migrated-tables": "./src/migrated-tables.ts",
     "./observer-start": "./src/observer-start.ts",
     "./platform-sqlite": "./src/platform-sqlite.ts",
     "./repeated-pass": "./src/repeated-pass.ts",
