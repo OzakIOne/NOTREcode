@@ -19,7 +19,7 @@ export const swarmBuiltin = {
     // The plugins a swarm cannot work without. `backlog` and `workstream` are read only when a packet names an item or a
     // work id: each degrades with a refusal that names it instead of keeping the whole plugin — and its
     // `notre swarm …` commands — off every channel when it is not enabled.
-    requires: { plugins: ['threads', 'runs', 'workspace', 'agent-loop', 'usage'] },
+    requires: { plugins: ['threads', 'runs', 'workspace', 'agent-loop'] },
     capabilities: { operations: ['swarm.*'] },
   },
   // Imported lazily: a boot never evaluates the plugin until the entry is enabled.

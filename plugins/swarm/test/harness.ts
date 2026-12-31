@@ -16,9 +16,6 @@ import type { SqlClient } from 'effect/sql'
 
 const NoConfig = Schema.Struct({})
 
-/** The built-ins a swarm's start, status and landing call; `session` mounts its own models, tools, workspace and agent loop. */
-const booted = onlyBuiltins(['reviews', 'runs', 'threads', 'usage'])
-
 /** A plugin whose setup needs services the local runtime does not provide itself. */
 const withSetupServices = <Rest, A>(plugin: Plugin<Rest | A>, services: Layer.Layer<A>): Plugin<Exclude<Rest, A>> =>
   definePlugin({
@@ -44,6 +41,7 @@ export interface SessionOptions {
   readonly project: string
   readonly turns: ReadonlyArray<ScriptedStep>
   readonly swarm?: SwarmOptions
+  readonly usage?: boolean
 }
 
 /**
@@ -52,6 +50,7 @@ export interface SessionOptions {
  * scripted router answers every turn from the request alone.
  */
 export const session = <A, E>(options: SessionOptions, use: Effect.Effect<A, E, Kernel | Scope.Scope>) => {
+  const booted = onlyBuiltins(['reviews', 'runs', 'threads', ...(options.usage === false ? [] : ['usage'])])
   const tools = withSetupServices(toolsCorePlugin(), Layer.mergeAll(NodeServices.layer, Workspace.layer(options.project), ShellJobs.layer))
   const workspaces = withSetupServices<SqlClient.SqlClient, NodeServices.NodeServices>(workspacePlugin({ environment: jjEnvironment }), NodeServices.layer)
   const entry = (id: string, plugins: () => ReadonlyArray<Plugin<RuntimeServices>>) =>

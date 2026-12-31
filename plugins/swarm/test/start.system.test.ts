@@ -1,7 +1,7 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { CurrentInvocation } from '@notrecode/kernel/invocation'
-import { type KernelShape, Kernel as KernelTag } from '@notrecode/kernel/kernel-service'
+import { isLoaded, type KernelShape, Kernel as KernelTag } from '@notrecode/kernel/kernel-service'
 import { human } from '@notrecode/kernel-test/invocation'
 import type { ScriptedStep } from '@notrecode/models'
 import { type ModelRequest } from '@notrecode/models/contracts'
@@ -10,6 +10,7 @@ import { SwarmStart, SwarmStatusQuery } from '@notrecode/swarm/contracts'
 import { messagesList, threadsCreate, threadsList } from '@notrecode/threads/contracts'
 import { workspacesPaths } from '@notrecode/workspace/contracts'
 import { Effect, Exit, FileSystem, Option, Path, Stream } from 'effect'
+import { swarmBuiltin } from '../src/builtin.ts'
 import { baseOf, initRepo, scratch, session } from './harness.ts'
 
 const alice = human('alice', { correlationId: 'test' })
@@ -59,14 +60,14 @@ const coordinator = (kernel: KernelShape, project: string) => kernel.invoke(thre
 
 describe('swarm.start', () => {
   it.live(
-    'starts every task of one layer on its own thread and workspace, journaled under one swarm run',
+    'starts every task of one layer on its own thread and workspace, journaled under one swarm run without Usage',
     () =>
       Effect.gen(function* () {
         const root = yield* scratch
         yield* initRepo(root.project)
         const base = yield* baseOf(root.project)
         yield* session(
-          { home: root.home, project: root.project, turns, swarm: { maxAgents: 3, executor: 'worker' } },
+          { home: root.home, project: root.project, turns, usage: false, swarm: { maxAgents: 3, executor: 'worker' } },
           Effect.gen(function* () {
             const kernel = yield* KernelTag
             const thread = yield* coordinator(kernel, root.project)
@@ -121,6 +122,13 @@ describe('swarm.start', () => {
             assert.strictEqual(swarm.state, 'completed')
             const status = yield* kernel.invoke(SwarmStatusQuery, { runId: started.runId })
             assert.strictEqual(status.state, 'completed')
+            assert.isFalse(yield* isLoaded(kernel, 'usage.report'))
+            assert.lengthOf(status.tasks, 3)
+            for (const task of status.tasks) {
+              assert.isNull(task.usage)
+              assert.isNull(task.firstCall)
+            }
+            assert.notInclude(swarmBuiltin.manifest.requires.plugins, 'usage')
           }),
         ).pipe(Effect.provideService(CurrentInvocation, alice))
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

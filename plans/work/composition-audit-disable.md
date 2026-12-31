@@ -151,7 +151,7 @@ Spaces revision `2258fe8c` lets people remove empty spaces, move pages and renam
 - [x] 2sm4rc77 · Watchtower scans and reports without Runs. The built-in failed to load before the fix. Weekly contributions now use `whenLoaded` and schedule registration checks for `runs.body`. Proof in `plugins/watchtower/test/watchtower.test.ts` (offline scan and report) and `runs.test.ts` (schedule and recovery). ^dsedge02
 - [x] 2sm4rc77 · PR Steward checks a changed PR manually without Triggers and names prSteward.check. plugins/pr-steward/test/pr-steward.test.ts passed all six cases. ^dsedge03
 - [x] 2sm4rc77 · Without Participants the guest name is null, the recovery hint is present and the grant stays on one thread. plugins/invites/test/invites.test.ts passed 25 cases. ^dsedge04
-- [ ] 2sm4rc77 · Verify Swarm coordination without Usage before removing the requirement. Start after the first three repairs, pending a focused provider-off test. ^dsedge05
+- [x] 2sm4rc77 · Swarm finishes three scripted tasks without Usage and reports null usage and first-call evidence. plugins/swarm/test/start.system.test.ts passed five cases. ^dsedge05
 - [ ] 2sm4rc77 · Check the REPL tools-core identifier against the tools switch before correcting its manifest. Start after the first three repairs, pending a focused provider-off test. ^dsedge06
 - [ ] 2sm4rc77 · Test unscoped Artifacts storage without Threads before narrowing observers. Start after the first three repairs, pending a focused provider-off test. ^dsedge07
 - [ ] 2sm4rc77 · Test Codemode without Models before separating its model decorator. Start after the first three repairs, pending a focused provider-off test. ^dsedge08
