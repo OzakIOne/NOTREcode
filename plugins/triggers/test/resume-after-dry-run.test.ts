@@ -1,3 +1,4 @@
+import type { StepsAction } from '@notrecode/runtime-contracts/trigger-spec'
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
@@ -10,7 +11,6 @@ import { layerEnvSecrets } from '@notrecode/runtime-contracts/secrets'
 import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { threadsPlugin } from '@notrecode/threads'
 import { ConfigProvider, Effect, Layer, Ref, Schema } from 'effect'
-import type { StepsAction } from '../src/contracts.ts'
 import { triggersCreate, triggersFire, triggersHistory, triggersPlugin } from '../src/index.ts'
 import { as, scratch } from './harness.ts'
 

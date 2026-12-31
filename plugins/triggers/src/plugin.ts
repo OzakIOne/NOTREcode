@@ -1,3 +1,4 @@
+import { TriggerSpec } from '@notrecode/runtime-contracts/trigger-spec'
 import { readClauses } from '@notrecode/kernel/clause-reader'
 import { contribute, contributeEach, Verdict } from '@notrecode/kernel/contribution'
 import { CallerOwner, CurrentInvocation } from '@notrecode/kernel/invocation'
@@ -35,7 +36,6 @@ import {
   type SourceEvent,
   type Trigger,
   TriggerNotFound,
-  TriggerSpec,
   triggersCheck,
   triggersCreate,
   triggersDisable,

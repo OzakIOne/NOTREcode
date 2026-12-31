@@ -1,7 +1,8 @@
+import type { MissedPolicy } from '@notrecode/runtime-contracts/trigger-spec'
 import { contribute, type Contribution } from '@notrecode/kernel/contribution'
 import { type Kernel } from '@notrecode/kernel/kernel-service'
 import { Effect, Schema, Stream } from 'effect'
-import { InvalidTrigger, type MissedPolicy, type SourceEvent, type SourceFailed, triggersCheck, triggersSource, triggersSources } from './contracts.ts'
+import { InvalidTrigger, type SourceEvent, type SourceFailed, triggersCheck, triggersSource, triggersSources } from './contracts.ts'
 import type { Json } from './template.ts'
 
 export interface SourceContext {

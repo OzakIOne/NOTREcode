@@ -8,7 +8,6 @@
     "plugins/federation → packages/runtime",
     "plugins/federation → plugins/config",
     "plugins/leftovers → packages/runtime",
-    "plugins/triggers → plugins/config",
     "plugins/web-auth → packages/runtime"
   ]
 }

@@ -112,6 +112,7 @@
     "./tokens": "./src/tokens.ts",
     "./tool-policy": "./src/tool-policy.ts",
     "./tool-view": "./src/tool-view.ts",
+    "./trigger-spec": "./src/trigger-spec.ts",
     "./tui-feature": "./src/tui-feature.ts",
     "./ui": "./src/ui.ts",
     "./ui-contribution": "./src/ui-contribution.ts",

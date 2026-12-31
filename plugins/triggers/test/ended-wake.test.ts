@@ -1,3 +1,4 @@
+import type { TriggerSpec } from '@notrecode/runtime-contracts/trigger-spec'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { contribute } from '@notrecode/kernel/contribution'
@@ -9,7 +10,7 @@ import { messagesList, messagesSend, threadsArchive, threadsCreate, threadsUnarc
 import { Duration, Effect, Option, Ref, Schema, Sink, Stream } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
 import { TestClock } from 'effect/testing'
-import { type Fire, triggersCreate, triggersHistory, triggersList, type TriggerSpec } from '../src/index.ts'
+import { type Fire, triggersCreate, triggersHistory, triggersList } from '../src/index.ts'
 import { as, boot, type Recorded, scratch, status, supervise } from './harness.ts'
 
 /**

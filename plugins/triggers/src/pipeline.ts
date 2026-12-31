@@ -1,22 +1,11 @@
+import type { StepAction, TriggerAction } from '@notrecode/runtime-contracts/trigger-spec'
 import { Participants, CurrentInvocation, type Invocation, localParticipant, type Participant, withInvocation } from '@notrecode/kernel/invocation'
 import { Kernel } from '@notrecode/kernel/kernel-service'
 import { cliTurnsOf, routeMovedSince } from './cli-turns.ts'
 import { runsKinds, runsSignal, runsStart } from '@notrecode/runs/contracts'
 import { type MessagePart, messagesSend, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
 import { Clock, Effect, Match, Option, Schema, type Scope } from 'effect'
-import {
-  type Fire,
-  type SourceEvent,
-  type StepAction,
-  type Trigger,
-  type TriggerAction,
-  triggersAdmit,
-  triggersWakeWords,
-  triggersCheck,
-  wakeOf,
-  wakeThreadOf,
-  type Writable,
-} from './contracts.ts'
+import { type Fire, type SourceEvent, type Trigger, triggersAdmit, triggersWakeWords, triggersCheck, wakeOf, wakeThreadOf, type Writable } from './contracts.ts'
 import type { Store } from './store.ts'
 import { type Json, Template } from './template.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'

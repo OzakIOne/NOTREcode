@@ -14,6 +14,7 @@
     "@notrecode/compositions": "workspace:*",
     "@notrecode/storage": "workspace:*",
     "@notrecode/transport": "workspace:*",
+    "@notrecode/triggers": "workspace:*",
     "@notrecode/web-plugin": "workspace:*",
     "@playwright/test": "catalog:",
     "effect": "catalog:",

@@ -1,5 +1,6 @@
+import type { TriggerAction, TriggerSpec } from '@notrecode/runtime-contracts/trigger-spec'
 import { participantKinds } from '@notrecode/threads/contracts'
-import type { TriggerAction, TriggerSpec, WakeInput, Writable } from './contracts.ts'
+import type { WakeInput, Writable } from './contracts.ts'
 import { Durations } from './duration.ts'
 import { Template, type Json } from './template.ts'
 import { RunStates } from '@notrecode/runs/contracts'

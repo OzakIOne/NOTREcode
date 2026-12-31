@@ -1,3 +1,4 @@
+import { TriggerSpec } from '@notrecode/runtime-contracts/trigger-spec'
 import type { PluginControlShape } from '@notrecode/runtime-contracts/services'
 import { ToCompletion } from '@notrecode/kernel/command-to-completion'
 import { Participants } from '@notrecode/kernel/invocation'
@@ -7,20 +8,11 @@ import { mcpServersAdd, mcpServersConfig, mcpServersRemove, mcpServersRestore } 
 import { promptsList, promptsRemove, promptsSave } from '@notrecode/prompt-stash/contracts'
 import type { PluginManifest } from '@notrecode/runtime'
 import { skillsAdd, skillsGet, skillsList, skillsRemove } from '@notrecode/skills/contracts'
-import {
-  triggersCreate,
-  triggersDisable,
-  triggersEnable,
-  triggersGet,
-  triggersList,
-  triggersRemove,
-  triggersUpdate,
-  type TriggerSpec,
-} from '@notrecode/triggers/contracts'
 import { type Scope, Cause, Clock, Effect, FileSystem, Match, Option, Path, Record, Schema, Stream } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { ClaudeCode } from './claude-code.ts'
+import { PackTriggers } from './pack-triggers.ts'
 import { PersonalConfig } from './personal-config.ts'
 import {
   AnyPack,
@@ -144,17 +136,11 @@ type Selector = typeof Selector.Type
 /** A selector with writable fields, so `plugin` and `path` are set only when present. */
 type SelectorFields = { -readonly [Key in keyof Selector]: Selector[Key] }
 
-/** What `triggers.update` takes, with writable fields. */
-type TriggerUpdateFields = { -readonly [Key in keyof typeof triggersUpdate.input.Type]: (typeof triggersUpdate.input.Type)[Key] }
-
 /** What `skills.add` takes, with writable fields. */
 type SkillAddFields = { -readonly [Key in keyof typeof skillsAdd.input.Type]: (typeof skillsAdd.input.Type)[Key] }
 
 /** A pack plugin with writable fields, so each optional one is set only when present. */
 type PackPluginFields = { -readonly [Key in keyof PackPlugin]: PackPlugin[Key] }
-
-/** A trigger spec with writable fields, so `where` and `dedupKey` are set only when present. */
-type TriggerSpecFields = { -readonly [Key in keyof TriggerSpec]: TriggerSpec[Key] }
 
 const RecordItem = Schema.Struct({
   kind: PackItemKind,
@@ -292,7 +278,7 @@ interface Step {
 const kindProviders = {
   skill: { plugin: 'skills', operation: skillsAdd.id },
   mcp: { plugin: 'mcp', operation: mcpServersAdd.id },
-  trigger: { plugin: 'triggers', operation: triggersCreate.id },
+  trigger: { plugin: 'triggers', operation: PackTriggers.operations.create },
   prompt: { plugin: 'prompt-stash', operation: promptsSave.id },
 } as const
 
@@ -300,6 +286,8 @@ const agentLoopId = 'agent-loop'
 
 const ErrorShape = Schema.Struct({
   message: Schema.optionalKey(Schema.String),
+  /** What a guard says when it refuses or asks: those errors have an empty `message`. */
+  reason: Schema.optionalKey(Schema.Unknown),
   _tag: Schema.optionalKey(Schema.String),
   hint: Schema.optionalKey(Schema.String),
 })
@@ -308,7 +296,10 @@ const ErrorShape = Schema.Struct({
 const describeError = (error: unknown): string =>
   Option.match(Schema.decodeUnknownOption(ErrorShape)(error), {
     onNone: () => String(error),
-    onSome: shape => `${shape.message ?? shape._tag ?? 'failed'}${shape.hint === undefined ? '' : ` (${shape.hint})`}`,
+    onSome: shape => {
+      const said = shape.message || (typeof shape.reason === 'string' ? shape.reason : '') || shape._tag || 'failed'
+      return `${said}${shape.hint === undefined ? '' : ` (${shape.hint})`}`
+    },
   })
 
 /** What an MCP item's record holds for a server the pack changed: that its settings were kept, never what they were. */
@@ -371,6 +362,18 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
           ),
         ),
     )
+
+  /** The same for a plugin packs work without, by the operation's id. */
+  const triggers = PackTriggers.over((operation, input) =>
+    Effect.flatMap(Kernel, kernel => kernel.invokeEncoded(operation, input)).pipe(
+      Effect.mapError(error =>
+        failed(
+          `${operation} failed: ${describeError(error._tag === 'OperationFailed' ? error.error : error)}`,
+          `Fix what ${operation} reported, then run the pack command again.`,
+        ),
+      ),
+    ),
+  )
 
   /** The pack's own action asked for its MCP servers; a trigger stays its caller's, who it later acts for. */
   const asPack = Participants.asPartOf('plugin-manager')
@@ -1052,12 +1055,19 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
           items.push(skip('trigger', id, detail, missing))
           continue
         }
-        const existing = view.registered.has(triggersGet.id) ? yield* Effect.option(call(triggersGet, { id })) : Option.none()
+        const existing = view.registered.has(PackTriggers.operations.get) ? yield* triggers.read(id) : Option.none<TriggerSpec>()
         const action = Option.match(existing, {
           onNone: () => 'add' as const,
-          onSome: current => (sameTrigger(specOf(current), trigger) ? 'unchanged' : 'change'),
+          onSome: current => (sameTrigger(current, trigger) ? 'unchanged' : 'change'),
         })
-        items.push({ kind: 'trigger', id, action, detail, operation: action === 'add' ? triggersCreate.id : triggersUpdate.id, reason: null })
+        items.push({
+          kind: 'trigger',
+          id,
+          action,
+          detail,
+          operation: action === 'add' ? PackTriggers.operations.create : PackTriggers.operations.update,
+          reason: null,
+        })
         if (action === 'unchanged') {
           carry('trigger', id)
           continue
@@ -1065,13 +1075,13 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
         steps.push({
           item: items[items.length - 1] ?? skip('trigger', id, detail, ''),
           apply: Effect.gen(function* () {
-            const before = yield* Effect.option(call(triggersGet, { id }))
-            yield* applyTrigger(id, trigger, Option.isSome(before))
+            const before = yield* triggers.read(id)
+            yield* triggers.save(id, trigger, Option.isSome(before))
 
             return {
               kind: 'trigger',
               id,
-              previous: previousOf('trigger', id, Option.getOrNull(Option.map(before, current => toJson(specOf(current))))),
+              previous: previousOf('trigger', id, Option.getOrNull(Option.map(before, toJson))),
               applied: { id },
             }
           }),
@@ -1148,24 +1158,6 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
       }
     })
 
-  const applyTrigger = (id: string, trigger: TriggerSpec, exists: boolean) =>
-    Effect.gen(function* () {
-      if (!exists) return yield* Effect.asVoid(call(triggersCreate, { ...trigger, id }))
-      const update: TriggerUpdateFields = {
-        id,
-        name: trigger.name,
-        source: trigger.source,
-        where: trigger.where ?? [],
-        action: trigger.action,
-        dedupKey: trigger.dedupKey ?? null,
-      }
-      if (trigger.rateLimit !== undefined) update.rateLimit = trigger.rateLimit
-      if (trigger.once !== undefined) update.once = trigger.once
-      yield* call(triggersUpdate, update)
-      if (trigger.enabled === false) yield* call(triggersDisable, { id })
-      else yield* call(triggersEnable, { id })
-    })
-
   const revertPrompt = (item: RecordItem, dryRun = false) =>
     Effect.gen(function* () {
       const applied = decodePromptApplied(item.applied)
@@ -1231,13 +1223,13 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
         }
         case 'trigger': {
           if (item.previous === null) {
-            if (!dryRun) yield* call(triggersRemove, { id: item.id, confirm: true })
+            if (!dryRun) yield* triggers.remove(item.id)
             return { outcome: 'removed' as const, reason: null }
           }
-          const previous = yield* Schema.decodeUnknownEffect(triggersCreate.input)(item.previous).pipe(
+          const previous = yield* Schema.decodeUnknownEffect(TriggerSpec)(item.previous).pipe(
             Effect.mapError(error => failed(`the previous trigger ${item.id} cannot be restored: ${error.message}`, 'Recreate it with notre triggers create.')),
           )
-          if (!dryRun) yield* applyTrigger(item.id, previous, true)
+          if (!dryRun) yield* triggers.save(item.id, previous, true)
           return { outcome: 'restored' as const, reason: null }
         }
         case 'prompt':
@@ -1878,10 +1870,7 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
               skill => Effect.map(call(skillsGet, { name: skill.name, files: true }), detail => ({ name: skill.name, files: detail.contents ?? {} })),
             )
           : []
-      const triggers =
-        wants('triggers') && view.registered.has(triggersList.id)
-          ? (yield* call(triggersList, { spentLimit: 1_000 })).filter(trigger => trigger.origin === 'api').map(specOf)
-          : []
+      const ownTriggers = wants('triggers') && view.registered.has(PackTriggers.operations.list) ? yield* triggers.list : []
       const reports = wants('mcpServers') && view.registered.has(mcpServersConfig.id) ? yield* call(mcpServersConfig, {}) : []
       const reserved = new Set(reports.flatMap(each => Object.values(serverFields(each.server))))
       const mcpServers = reports.map(each => portableServer(each.server, each.redacted, reserved))
@@ -1901,7 +1890,7 @@ export const makePacks = <V extends PackView>(deps: PackDeps<V>) => {
         plugins,
         agents,
         skills,
-        triggers: [...triggers].reverse(),
+        triggers: [...ownTriggers].reverse(),
         mcpServers,
         prompts: [...prompts].reverse(),
       }
@@ -1949,30 +1938,6 @@ const snapshotObject = (snapshots: Record.ReadonlyRecord<string, string | null>,
   })
 
 const withoutKey = (value: JsonObject, key: string): JsonObject => Record.remove(value, key)
-
-/** The spec of a stored trigger, as `triggers.create` takes it. */
-const specOf = (trigger: {
-  readonly name: string
-  readonly source: TriggerSpec['source']
-  readonly where: ReadonlyArray<NonNullable<TriggerSpec['where']>[number]>
-  readonly action: TriggerSpec['action']
-  readonly dedupKey: string | null
-  readonly rateLimit: NonNullable<TriggerSpec['rateLimit']>
-  readonly once: boolean
-  readonly enabled: boolean
-}): TriggerSpec => {
-  const spec: TriggerSpecFields = {
-    name: trigger.name,
-    source: trigger.source,
-    action: trigger.action,
-    rateLimit: trigger.rateLimit,
-    once: trigger.once,
-    enabled: trigger.enabled,
-  }
-  if (trigger.where.length > 0) spec.where = trigger.where
-  if (trigger.dedupKey !== null) spec.dedupKey = trigger.dedupKey
-  return spec
-}
 
 /** A stored trigger matches a pack's when every field the pack sets is equal; omitted fields take the stored defaults. */
 const sameTrigger = (stored: TriggerSpec, wanted: TriggerSpec) =>
