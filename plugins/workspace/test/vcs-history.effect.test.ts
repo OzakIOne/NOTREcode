@@ -721,6 +721,7 @@ describe('VCS graph on Effect UI', () => {
       s.fire(source, 'dragstart')
       s.fire(target, 'dragenter')
       s.drop(target, { data: { [dragTypes.revision]: 'aaaaaaaa' } })
+      s.resolve(HtmlCommand.Focus, { found: true })
       s.expect(label).toBeAbsent()
     }),
   )

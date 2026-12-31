@@ -265,7 +265,6 @@ decided in [09-decisions.md](../09-decisions.md); how others do it is in
 - [ ] An approval asked after a step's declared work failed, not cut off, says what failed before a person approves it (left out of t4wc8rk3) ^d3fa9kpx
 - [x] A run the live server takes back after its process died reaches the inbox like any other: today an approval it then waits on, or its failure, shows on its thread and in Plans but in nobody's inbox, because the sweep (`settleLapsed` in `plugins/runs/src/runs-plugin.ts`) resumes it outside every operation the inbox follows (seen with t4wc8rk3) ^r8wn4jxc
 - [ ] The approval card of a plan step is titled with the step it lets through ("Deploy 0.9.0 to production"), not with the operation's name `plans.step`; the request is built in `plugins/plans/src/conditions.ts` (seen in the pictures of t4wc8rk3) ^h7qk3vzt
-- [ ] A run the live server takes back after its process died reaches the inbox like any other: today an approval it then waits on, or its failure, shows on its thread and in Plans but in nobody's inbox, because the sweep (`settleLapsed` in `plugins/runs/src/runs-plugin.ts`) resumes it outside every operation the inbox follows (seen with t4wc8rk3) ^r8wn4jxc
 
 ## A message that arrives as a turn ends (2026-12-24)
 
