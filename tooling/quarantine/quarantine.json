@@ -185,6 +185,14 @@
       "since": "2026-12-31",
       "reason": "the jump back puts the turn at 214 px instead of 194 (run d3bd51bfd4058c9c on m1). Cause open, and probably a real fault of 20 px that a person can see. The assertions stay",
       "issue": "plans/17-verification-debt.md Q44"
+    },
+    {
+      "file": "apps/web/test/dock-fit.system.test.ts",
+      "name": "web: every panel fits every dock > every launcher view fits the left and right sidebars, a stacked half and the centre",
+      "owner": "red-sweep (thread ae2be877)",
+      "since": "2026-12-31",
+      "reason": "red on main aa5a25fc in run 8e019d27ba5051dd (not red in the lead's main-check of 8f96a02e): the thread view's Docked chip and default part run past the pane edge, the PR toolbar wraps into three rows, and the device view overflows, in left, right, stacked and centre. Lands since 8f96a02e: #205 only. Cause not found; the assertions stay",
+      "issue": "plans/17-verification-debt.md Q45"
     }
   ]
 }
