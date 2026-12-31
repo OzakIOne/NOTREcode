@@ -1,9 +1,9 @@
 # 41 — Moving the duplicates onto the building blocks
 
-Status: `CANDIDATE` (2026-12-30) until the owner validates. Runs after the building block each slice moves onto
+Status: building, read-first slices only (orchestrator, 2026-12-31). Runs after the building block each slice moves onto
 (owner, 2026-12-30: refactor the duplicates once the building blocks are done). Audit in [plan 34](34-duplicate-systems.md).
 
-Resume here: nothing built; plans 35–40 land first. Council rounds 1–2 folded in (two seats, Flash skipped by decision).
+Resume here: the reads R10 (invitations), R11 (fan-outs and outboxes) and R13 (display diffs) run as executors (threads cd49e30b, 15892f0f, a63913f9); their verdicts fold in here. Every other slice waits for plans 35–40. Council rounds 1–2 folded in (two seats, Flash skipped by decision).
 
 ## Order of the plans
 

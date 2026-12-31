@@ -4,16 +4,17 @@ Status: building (owner, 2026-12-30: "Yes, in that order"; first block first). T
 sync engine with optimistic requests, and one external data sync that is not a sync engine in the local-first sense.
 Audit rows D5, D6, D7 in [plan 34](34-duplicate-systems.md).
 
-Resume here: S1 written (plans/09). Next S2a, `since` on `sharedPanels.watch` (server side; the client waits for
-thread 784b668b's S3, `^pgkeept5`, to land), then S2b, the change log.
+Resume here: S1, S2a and S3 are on main; S2b (the change log) is with the landing lead. Next S4: views draw through
+the transport `optimistic` overlay and rebase on `seq`, and the client sends `since` on a re-watch (`^pgsnce4r`).
 
-| Slice        | State                                   | Revision        | Proof     |
-| ------------ | --------------------------------------- | --------------- | --------- |
-| S1           | written, waits for landing              | (this revision) | docs only |
-| S2a          | next                                    |                 |           |
-| S2b          | after S2a                               |                 |           |
-| S3           | thread 784b668b builds it (`^pgkeept5`) |                 |           |
-| S4–S7, E1–E3 | not started                             |                 |           |
+| Slice        | State                     | Revision                       | Proof                                                              |
+| ------------ | ------------------------- | ------------------------------ | ------------------------------------------------------------------ |
+| S1           | on main                   | 9eda6278b8e                    | docs only                                                          |
+| S2a          | on main (server side)     | 786adf2898c                    | fleet preflight babfcc9a38a464d5, unit 7d6fe2e6b5615e63            |
+| S2b          | handed over               | szslmwvv (keep/s2b-change-log) | fleet unit f6102094d10f60da (104 tests), handover f07c1570601c4388 |
+| S3           | on main (thread 784b668b) | 67587373ea4                    | in that thread                                                     |
+| S4           | next                      |                                |                                                                    |
+| S5–S7, E1–E3 | not started               |                                |                                                                    |
 
 ## 1. The question
 
