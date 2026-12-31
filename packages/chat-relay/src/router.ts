@@ -37,7 +37,7 @@ interface RoutedPlace {
 export type Route = { readonly _tag: 'Legacy' } | { readonly _tag: 'Server'; readonly server: string; readonly online: boolean }
 
 /** Held events per routed server while it is away; older ones are dropped and counted, never silently. */
-const outboxLimit = 5_000
+export const outboxLimit = 5_000
 
 /** A claim from a channel post whose thread was never mirrored is forgotten after a day. */
 const provisionalMs = 24 * 60 * 60_000

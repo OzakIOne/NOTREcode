@@ -1,8 +1,9 @@
 import * as NodeHttpServer from '@effect/platform-node/NodeHttpServer'
 import { assert, describe, it } from '@effect/vitest'
 import type { ChatChannelCommand, ChatCommand, ChatHandlers, ChatInbound, ChatPress } from '@notrecode/chat-bridge/contracts'
+import { outboxLimit } from '@notrecode/chat-relay/router'
 import { openSyncSqlite } from '@notrecode/storage/sync-sqlite'
-import { Clock, Effect, Exit, Layer, Queue, Redacted, Schedule, Schema, Scope } from 'effect'
+import { Clock, Effect, Exit, Layer, Logger, Queue, Redacted, Schedule, Schema, Scope } from 'effect'
 import { FetchHttpClient, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { slackAdapter } from '../src/adapter.ts'
 import {
@@ -280,4 +281,36 @@ describe('Slack routed across servers (M66)', () => {
       }),
     ),
   )
+
+  it.live('warns when held events for an offline server exceed the outbox limit', () => {
+    const warnings: Array<string> = []
+    const logger = Logger.make<unknown, void>(({ logLevel, message }) => {
+      if (logLevel === 'Warn') warnings.push(String(message))
+    })
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const slack = yield* fakeSlack
+        const hub = yield* hubServer(slack, yield* Effect.scope, 300)
+        const first = yield* Scope.make()
+        yield* peerServer(slack, hub.relayUrl, first)
+        yield* peerOnline(hub.relayUrl, true)
+        yield* Scope.close(first, Exit.void)
+        yield* peerOnline(hub.relayUrl, false)
+
+        for (let index = 0; index <= outboxLimit; index++) {
+          yield* deliver(hub.adapter, yield* reply(slack, peerMirror, 'U0ADA', `held-${index}`))
+          if (index % 100 === 0) yield* Effect.yieldNow
+        }
+
+        const matched = yield* Effect.sync(() =>
+          warnings.find(line => line.includes('the routed relay held more than its limit for server peer; it dropped the 1 oldest held events')),
+        ).pipe(
+          Effect.flatMap(line => (line === undefined ? Effect.fail('not yet') : Effect.succeed(line))),
+          Effect.retry(Schedule.spaced('25 millis')),
+          Effect.timeout('6 seconds'),
+        )
+        assert.include(matched, 'dropped the 1 oldest held events')
+      }),
+    ).pipe(Effect.provide(Logger.layer([logger], { mergeWithExisting: true })))
+  })
 })
