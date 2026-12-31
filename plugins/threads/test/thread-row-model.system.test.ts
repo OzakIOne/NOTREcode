@@ -31,8 +31,13 @@ describe('web: a thread list row names its model', () => {
             })),
           )
           yield* fs.makeDirectory(path.join(project, 'artifacts', 'thread-row-model'), { recursive: true })
-          const { open, paths, pageErrors } = yield* openSession(script, { devArgs: ['--project', project], artifacts: path.join(project, 'artifacts') })
+          const { open, paths, pageErrors, invoke } = yield* openSession(script, {
+            devArgs: ['--project', project],
+            artifacts: path.join(project, 'artifacts'),
+          })
           for (const viewport of viewports) {
+            // A phone's row leaves the logo out unless it is chosen: here the installation chooses it.
+            if (viewport.touch) yield* invoke('config.set', { key: 'threads.listDisplay', value: { modelLogos: true } })
             const page = yield* open(viewport)
             yield* fill(page, '#message-draft', `Name the model ${viewport.name}`)
             yield* press(page, '#message-draft', 'Enter')
