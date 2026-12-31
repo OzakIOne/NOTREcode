@@ -205,46 +205,32 @@ flags, or from an explicit variable. A missing file or key is an error that name
    nothing starts it.
    `main_check_leads=` names who hears of a red: `thread:<id>` is mailed through `notre`, any other name through `dshx`.
    `test/main-system.system.test.ts` proves it, and `test/main-check.system.test.ts` the loud warning a missing baseline prints.
-   `post_merge=` (default `shadow`, `off`/`shadow`/`revert`) is X1's scoped post-merge backstop
-   (`plugins/integration-queue/src/post-merge.ts` and the single moved-check plan `src/post-merge-plan.ts`). The consumer
-   tick starts `landq.sh post-merge` every `LANDQ_POST_MERGE_EVERY` (300 s). It has nothing to judge since 2026-12-31: it needs a record of the whole unit project, and no run writes one. The job reuses main-check's complete unit
-   reds in `known-reds.txt`, subtracts `main-system/reds.txt`, and confirms a culprit on its parent and itself from
-   main-check's recorded runs before acting. In `shadow` it only logs what it would revert (one `post-merge (shadow):
-   would revert <culprit> on <tip> …` line in `land-queue.log` and `post-merge.log`) and appends the escape to
-   `<state>/post-merge.jsonl`; no revert is called. A dependent later commit blocks it, names the incident owner from
-   `main_check_leads` and says to hold dispatch for the check's inputs; `revert` reverts through a worktree, verifies
-   the moved checks, publishes conditionally and halts past `LANDQ_POST_MERGE_RED_MINUTES` (30 min/day). `report.ts`
-   reads the ledger into `postMerge.escaped`, `reverted`, `blocked` and `escapedPer100Landings`. The gate owns every
-   moved check too until one family is rolled over; global guards stay pre-merge because M1 cannot scope their red.
 
-| Variable                       | Meaning                                                                                        |
-| ------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `LANDQ_CONFIG`                 | the queue config, default `landq.conf` beside `landq.sh`                                       |
-| `NOTRECODE_FLEET_DIR`          | overrides `fleet` (`land-queue.log`, `land-remote.txt`)                                        |
-| `LANDQ_DIR`                    | the queue's state; default `<fleet>/landq`                                                     |
-| `LANDQ_BATCH`                  | lines per batch, over landq.conf's `batch=`; default every queued line; 1 lands one at a time  |
-| `LANDQ_BATCH_SECONDS`          | predicted gate seconds one batch may add up to, default 900                                    |
-| `LANDQ_LANDERS`                | overrides the host lines (tests); its hosts use the two variables below                        |
-| `LANDQ_LANDER_CONFIG`          | the lander.conf path for hosts named by `LANDQ_LANDERS` / `LANDQ_LANDER`                       |
-| `LANDQ_LAND_CMD`               | the land command for those hosts                                                               |
-| `LANDQ_LANDERS_NEVER`          | overrides `never`; unset, the queue config's own `never=` line decides                         |
-| `LANDQ_LANDER`                 | one fixed lander (overrides the list; tests use a fake)                                        |
-| `LANDQ_NO_START`               | `1`: `enqueue` does not start a consumer (tests)                                               |
-| `LANDQ_STACK_LINES`            | most lines of the other lane's batch a lane may gate on top of (2); `0` gates on main always   |
-| `LANDQ_SELF_UPDATE_GATES`      | most gates that may still run when the queue updates itself (2); `0` waits for idle lanes      |
-| `LANDQ_STATE`                  | overrides `state`, default `$LANDQ_DIR/state`                                                  |
-| `LANDQ_REPO`                   | overrides `repo`, the bare repo the consumer fetches and pushes from                           |
-| `LANDQ_ORIGIN_URL`             | overrides `origin`, used once to create that repo                                              |
-| `LANDQ_BASE`                   | overrides `base`, the branch of origin the queue lands on (default `main`)                     |
-| `LANDQ_MAX_SELECTED`           | seconds one gate may run, over landq.conf's `gate_seconds=`; default 600                       |
-| `LANDQ_PROBE_TTL`              | seconds a cached probe result is trusted, default 600                                          |
-| `LANDQ_DOWN_TTL`               | seconds a lander stays down after a batch lost its ssh, default 300                            |
-| `LANDQ_MAIN_SYSTEM_EVERY`      | seconds since the last complete `main-system` run before the tick runs it again, default 21600 |
-| `LANDQ_MAIN_SYSTEM_LINES`      | commits main may move past `main-system/last-sha` before the tick runs it again, default 20    |
-| `LANDQ_POST_MERGE`             | X1 post-merge mode: `shadow` (default), `revert` or `off` (`post_merge=` in landq.conf)        |
-| `LANDQ_POST_MERGE_EVERY`       | seconds between consumer post-merge starts, default 300                                        |
-| `LANDQ_POST_MERGE_RED_MINUTES` | daily red-tree-minutes cap that halts a revert rollout, default 30                             |
-| `LANDQ_REQUIRE_PUSH`           | `1`: also prove `git push --dry-run` on a candidate (not needed under C)                       |
+| Variable                  | Meaning                                                                                        |
+| ------------------------- | ---------------------------------------------------------------------------------------------- |
+| `LANDQ_CONFIG`            | the queue config, default `landq.conf` beside `landq.sh`                                       |
+| `NOTRECODE_FLEET_DIR`     | overrides `fleet` (`land-queue.log`, `land-remote.txt`)                                        |
+| `LANDQ_DIR`               | the queue's state; default `<fleet>/landq`                                                     |
+| `LANDQ_BATCH`             | lines per batch, over landq.conf's `batch=`; default every queued line; 1 lands one at a time  |
+| `LANDQ_BATCH_SECONDS`     | predicted gate seconds one batch may add up to, default 900                                    |
+| `LANDQ_LANDERS`           | overrides the host lines (tests); its hosts use the two variables below                        |
+| `LANDQ_LANDER_CONFIG`     | the lander.conf path for hosts named by `LANDQ_LANDERS` / `LANDQ_LANDER`                       |
+| `LANDQ_LAND_CMD`          | the land command for those hosts                                                               |
+| `LANDQ_LANDERS_NEVER`     | overrides `never`; unset, the queue config's own `never=` line decides                         |
+| `LANDQ_LANDER`            | one fixed lander (overrides the list; tests use a fake)                                        |
+| `LANDQ_NO_START`          | `1`: `enqueue` does not start a consumer (tests)                                               |
+| `LANDQ_STACK_LINES`       | most lines of the other lane's batch a lane may gate on top of (2); `0` gates on main always   |
+| `LANDQ_SELF_UPDATE_GATES` | most gates that may still run when the queue updates itself (2); `0` waits for idle lanes      |
+| `LANDQ_STATE`             | overrides `state`, default `$LANDQ_DIR/state`                                                  |
+| `LANDQ_REPO`              | overrides `repo`, the bare repo the consumer fetches and pushes from                           |
+| `LANDQ_ORIGIN_URL`        | overrides `origin`, used once to create that repo                                              |
+| `LANDQ_BASE`              | overrides `base`, the branch of origin the queue lands on (default `main`)                     |
+| `LANDQ_MAX_SELECTED`      | seconds one gate may run, over landq.conf's `gate_seconds=`; default 600                       |
+| `LANDQ_PROBE_TTL`         | seconds a cached probe result is trusted, default 600                                          |
+| `LANDQ_DOWN_TTL`          | seconds a lander stays down after a batch lost its ssh, default 300                            |
+| `LANDQ_MAIN_SYSTEM_EVERY` | seconds since the last complete `main-system` run before the tick runs it again, default 21600 |
+| `LANDQ_MAIN_SYSTEM_LINES` | commits main may move past `main-system/last-sha` before the tick runs it again, default 20    |
+| `LANDQ_REQUIRE_PUSH`      | `1`: also prove `git push --dry-run` on a candidate (not needed under C)                       |
 
 `landq.sh` is a launcher for `plugins/integration-queue/src/landing-ledger-main.ts` (the plugin README, "The landing
 queue CLI"); landq.conf's `checkout=` key (`node tooling/land-queue/setup-lander.ts --queue --checkout <dir>`, or `LANDQ_CHECKOUT`) names the
@@ -276,7 +262,7 @@ NOTREcode in the repository.
    `node tooling/land-queue/setup-lander.ts --config <lander.conf> --clone <clone> --wt <worktree> --gates <folder> --gate-logs <folder> --checks "npm ci && npm test"`.
    The worktree is made at the first landing; ignored files such as `node_modules` stay in it between two gates.
 2. On the queue host, give the repository a queue of its own, never NOTREcode's folder:
-   `node tooling/land-queue/setup-lander.ts --queue --config <folder>/landq.conf --fleet <folder> --state <folder>/state --repo <folder>/git --checkout <NOTREcode checkout> --origin <url> --post-merge off --host <name>,config=<lander.conf>,cmd='bash <path>/land-project.sh'`.
+   `node tooling/land-queue/setup-lander.ts --queue --config <folder>/landq.conf --fleet <folder> --state <folder>/state --repo <folder>/git --checkout <NOTREcode checkout> --origin <url> --host <name>,config=<lander.conf>,cmd='bash <path>/land-project.sh'`.
    Add `--base <branch>` when it does not land on `main`, and `--gate-seconds <n>` when its checks take over 10 minutes.
 3. `LANDQ_CONFIG=<folder>/landq.conf bash tooling/land-queue/landq.sh enqueue <branch>`, then `… landq.sh status`.
 4. To see and land it from NOTREcode, name it:
@@ -491,9 +477,6 @@ node tooling/land-queue/report.ts --state <queue state dir> [--reds <dir>] [--si
 4. `known-reds.txt` and its `known-reds.txt.bak*` snapshots (optional, `--reds` when the queue mirrors them below its
    ledger) — `main <sha> <time>` then `red <test file> > …`, the only record of which reds main carried on which sha.
    `flakes.txt` beside them names a test that passed on the retry.
-5. `post-merge.jsonl` (optional) — the X1 backstop's incident ledger, one JSON row per escaped post-merge red with
-   `escaped`, `reverted` and `blocked` fields; the report counts them into `postMerge.escaped`, `reverted`, `blocked`
-   and `escapedPer100Landings` (reverts also add to `interventions.postMergeReverts`).
 
 A missing required file is an error naming the path and the flag that points elsewhere, never an empty result. `--since`
 and `--until` take `YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS`; the ledger, gates and snapshots write the queue host's wall clock
@@ -508,10 +491,10 @@ and `queue-ops.log` UTC, so `--offset` (default `+01:00`) is how the two are rea
    each class, the submissions whose first attempt it refused, how many landed, how many went green on the next attempt,
    and how many were abandoned.
 3. **Refusals per landed line** — every refused attempt over the landed lines of the window.
-4. **Interventions per landed line** (the headline) — refusals + intake rebases + post-merge reverts, each counted once and
+4. **Interventions per landed line** (the headline) — refusals + intake rebases + reverts, each counted once and
    attributed to the line it landed on, over the landed lines, with the median repair time (a landed submission's push
    minus its first refusal). Beside it, **original submissions needing intervention**: a submission with at least one
-   refused attempt, once, however many attempts. Work moved to intake or post-merge is charged here, never counted as a
+   refused attempt, once, however many attempts. Work moved to intake is charged here, never counted as a
    saving, and a refusal of an abandoned submission is listed apart instead of charged to a line that never landed.
 
 Holds, requeues (an attempt after a refusal or a no-verdict) and abandoned submissions are listed separately. A held line
@@ -527,7 +510,7 @@ need; an incident with no such line is listed as escaped, never blamed on the se
 discovered on two refused lines is still one incident, marked `two-lines`, with its first red sha and culprit unknown.
 
 **What it refuses to fake.** Any metric this state cannot answer is named in `unverified` (holds, intake rebases,
-post-merge reverts, escaped regressions, gate percentiles) rather than printed as a zero it never observed, and every
+reverts, gate percentiles) rather than printed as a zero it never observed, and every
 place the report and the old classifier disagree is named in `discrepancies`: the requalified no-verdict rows, the
 fingerprint cut, the proximity windows, the enqueue-time file attribution.
 

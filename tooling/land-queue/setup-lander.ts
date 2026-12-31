@@ -24,7 +24,7 @@ import { Runner } from '../land-shard/runner.ts'
  *     [--delete-landed <file> [--delete-landed-jj <jj checkout>] [--delete-landed-replaced preview|delete|off] [--delete-landed-local preview|delete|off] [--delete-landed-untouched '<branch> …']] [--main-check <file> --main-check-wt <dir> --main-check-out <dir>
  *     [--main-check-leads "<session> ..."] [--main-check-notify <file>]]
  *     [--main-system-workers <test-workers.json>] [--retake-main <command>] [--stats-cmd <command>]
- *     [--never "<host> ..."] [--origin <url>] [--base <branch it lands on, default main>] [--hold-on-red <shadow|on|off>] [--post-merge <shadow|revert|off>]
+ *     [--never "<host> ..."] [--origin <url>] [--base <branch it lands on, default main>] [--hold-on-red <shadow|on|off>]
  *     [--batch <lines per gate, default every queued line>] [--gate-seconds <n, default 600>] [--queue-file <land-queue.txt>]
  *     [--landing-store <https://… or file://<folder>> [--landing-store-token <file>]]
  *     --host <name>[,ssh=<alias, or local for this host>][,config=<lander.conf>][,cmd=<command>] ...   (one per candidate, in order)
@@ -139,7 +139,6 @@ const queueKeys: ReadonlyArray<KeyMap> = [
   { key: 'origin', flag: 'origin' },
   { key: 'base', flag: 'base' },
   { key: 'hold_on_red', flag: 'hold-on-red' },
-  { key: 'post_merge', flag: 'post-merge' },
   { key: 'batch', flag: 'batch' },
   { key: 'test_refill', flag: 'test-refill' },
   { key: 'gate_seconds', flag: 'gate-seconds' },

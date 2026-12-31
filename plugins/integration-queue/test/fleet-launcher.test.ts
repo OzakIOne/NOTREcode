@@ -6,7 +6,6 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { type QueueConfig, QueueConfigRules } from '../src/landing-config.ts'
 import { connectionEnv } from '../src/landing-git-connection.ts'
 import { BaseStatusRules, capture, DeferredSystemRules, MainSystemRules, makeLandingHostSteps } from '../src/landing-host-steps.ts'
-import { PostMergeRules } from '../src/post-merge.ts'
 import { makeLandingLedger } from '../src/landing-ledger.ts'
 import { type Answering, answeredPrograms } from './answered-programs.ts'
 import { deployLanderIn } from './deploy-lander-fake.ts'
@@ -147,24 +146,6 @@ describe('fleet launcher config', () => {
     assert.deepStrictEqual(configOf(conf).handBackAbove, Option.some(300))
     assert.deepStrictEqual(configOf(`${conf}\nhand_back=450`).handBackAbove, Option.some(450))
     assert.deepStrictEqual(configOf(`${conf}\nhand_back=off`).handBackAbove, Option.none())
-  })
-
-  it('reads the post-merge backstop mode from post_merge, shadow by default, and its window and red-minute cap', () => {
-    assert.deepStrictEqual(configOf(conf).postMerge, { mode: 'shadow', every: 300, maxRedMinutes: 30 })
-    assert.deepStrictEqual(configOf(`${conf}\npost_merge=off`).postMerge.mode, 'off')
-    assert.deepStrictEqual(configOf(`${conf}\npost_merge=revert`).postMerge.mode, 'revert')
-    assert.deepStrictEqual(configOf(`${conf}\npost_merge=#nonsense`).postMerge.mode, 'shadow')
-    assert.deepStrictEqual(configOf(conf, { LANDQ_POST_MERGE: 'off' }).postMerge.mode, 'off')
-    assert.deepStrictEqual(configOf(`${conf}\npost_merge=shadow`, { LANDQ_POST_MERGE_EVERY: '60', LANDQ_POST_MERGE_RED_MINUTES: '45' }).postMerge, {
-      mode: 'shadow',
-      every: 60,
-      maxRedMinutes: 45,
-    })
-  })
-
-  it('starts the post-merge job on the first turn, then once per window, and never when its mode is off', () => {
-    const due = (last: number, now: number, every: number, mode: 'off' | 'shadow' | 'revert' = 'shadow') => PostMergeRules.due({ last, now, every, mode })
-    assert.deepStrictEqual([due(0, 1000, 300), due(1000, 1299, 300), due(1000, 1300, 300), due(0, 1000, 300, 'off')], [true, false, true, false])
   })
 
   it("starts the static-only base-status run when main's tip has no record, once per tip every retry, sooner while a gate holds it up", () => {

@@ -21,7 +21,6 @@ import { makeLandingPush } from './landing-push.ts'
 import { checkGitPullRequests } from './pull-request-check.ts'
 import { makeLaneCandidates } from './lane-candidates.ts'
 import { deployScript, installLauncher, LandingScripts, noDeployScript, readLauncherCopy, type ScriptDrift } from './landing-scripts.ts'
-import { PostMergeRules } from './post-merge.ts'
 import { makeRefusedNotes } from './refused.ts'
 import { makeLandingStatus } from './landing-status.ts'
 import { makeLandingVerdicts } from './landing-verdicts.ts'
@@ -1025,23 +1024,6 @@ export const makeLandingHostSteps = Effect.fnUntraced(function* (input: {
     }
     yield* background(`bash ${quoted(config.launcher.value)} system-run`, 'main-system.log')
   }).pipe(Effect.ignore)
-  /**
-   * X1's post-merge backstop tick (post-merge.ts says why it has nothing to judge today): it runs on main's
-   * known reds (`post_merge`, shadow by default) without putting anything on the landing path.
-   */
-  const lastPostMerge = yield* Ref.make(0)
-  const postMergeTick = Effect.gen(function* () {
-    if (Option.isNone(config.launcher)) {
-      if (config.postMerge.mode !== 'off')
-        yield* log('WARNING post-merge: LANDQ_LAUNCHER is unset: start the queue through landq.sh so the post-merge job can run')
-      return
-    }
-    const now = yield* seconds
-    const mode = config.postMerge.mode
-    if (!PostMergeRules.due({ last: yield* Ref.get(lastPostMerge), now, every: config.postMerge.every, mode })) return
-    yield* Ref.set(lastPostMerge, now)
-    yield* background(`bash ${quoted(config.launcher.value)} post-merge`, 'post-merge.log')
-  }).pipe(Effect.ignore)
   /** A record for main's tip, from the static-only run; none yet: start one. */
   const lastBaseStatus = yield* Ref.make({ sha: '', at: 0 })
   const baseStatusTick = Effect.gen(function* () {
@@ -1074,7 +1056,6 @@ export const makeLandingHostSteps = Effect.fnUntraced(function* (input: {
     yield* systemBaseline
     yield* baseStatusTick
     yield* deferredSystemTick
-    yield* postMergeTick
     yield* openLinesTick
   })
 

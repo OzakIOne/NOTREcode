@@ -231,8 +231,6 @@ describe('setup-lander', () => {
           'git@example.invalid:org/repo.git',
           '--hold-on-red',
           'shadow',
-          '--post-merge',
-          'revert',
           '--batch',
           '4',
           '--test-refill',
@@ -278,7 +276,6 @@ describe('setup-lander', () => {
         assert.strictEqual(yield* shellValue(conf, 'never'), 'wsl-box wsl-box')
         assert.strictEqual(yield* shellValue(conf, 'origin'), 'git@example.invalid:org/repo.git')
         assert.strictEqual(yield* shellValue(conf, 'hold_on_red'), 'shadow')
-        assert.strictEqual(yield* shellValue(conf, 'post_merge'), 'revert')
         assert.strictEqual(yield* shellValue(conf, 'batch'), '4')
         assert.strictEqual(yield* shellValue(conf, 'test_refill'), 'on')
         assert.strictEqual(yield* shellValue(conf, 'hand_back'), '450')

@@ -110,7 +110,7 @@ Of the 139 refusals that count their reds, all had at least one new one; 91 also
 reruns, not refusals.
 
 May run after the push: the full unit project, the other system files, and the 10 files in the verdict list. That already happens for what
-the gate defers; what is missing is acting on it. The post-merge revert (X1) only logs, and it recorded no revert.
+the gate defers. The post-merge revert (X1) only logged, recorded no revert, and is removed since 2026-12-31.
 
 ## 4. Repeated work
 
@@ -400,4 +400,4 @@ landing lead's mail with that commit starts them, in this order.
 - [x] Everyone who waited for the narrow boots has the commit: on main since 2026-12-30 as 59434c6d2148 and 8371dedde58e, sent on 2026-12-31 to the agent who moves plugins apart and to the holders of `p8kd4xwm`, `z4hmw8qe`, `dtc6stb3`, `grd6cs3w` and `gst4wm7k` ^nb9tmw3s
 - [ ] The import cuts of version 10 that version 11 left out: the plugin sources still have 32 imports of another plugin's whole index (11 in version 10, 77 before it), and `plugins/notreui/src/plugin.ts` loads its checker, and with it the browser UI library (216 modules on 2026-12-23), at every start. Measure one start with and without, then bring back what pays; agree the imports with the agent who moves plugins apart ^nbt2cz5w
 - [ ] Remove what only the full unit run on main used, gone since 2026-12-31: `--record`, `--record-age` and `SHARD_EARLIER` of `shard-unit.ts`, `shard-record.ts`, `rerun-alone.ts --main`, `size-report.ts`, `coverage-upkeep.ts` with the function coverage (`trace-coverage.ts`, `function-carry.ts`). Starts when "one run on main after a push" has landed ^nc4drw8p
-- [ ] Decide what the post-merge backstop (`post_merge`, shadow) judges now that no run on main records the whole unit project: read the records of the run after the push, or remove it. Starts with the orchestrator's answer ^nc5pmg7t
+- [x] Decide what the post-merge backstop (`post_merge`, shadow) judges now that no run on main records the whole unit project. **Removed** (orchestrator, 2026-12-31): the check after each push already reports the reds and which landings left a file out ^nc5pmg7t

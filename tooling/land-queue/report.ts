@@ -26,8 +26,8 @@ import { Gates, type GateRecord } from './gates.ts'
  *
  * The four metrics (tooling/land-queue/README.md): refusal rate (refusals / (refusals + pushes)) with the class table;
  * first-attempt pass rate, overall and per cause; refusals per landed line; interventions per landed line (refusals +
- * intake rebases + post-merge reverts, each counted once and attributed to the line it landed on, with the median repair
- * time) beside the original submissions that needed one. Every metric this state cannot answer is named in `unverified`.
+ * intake rebases + reverts, each counted once and attributed to the line it landed on, with the median repair time)
+ * beside the original submissions that needed one. Every metric this state cannot answer is named in `unverified`.
  *
  * A main red is one incident, never N refusals: a red snapshot opens one per red and the next snapshot closes it, its
  * origin is classified (`selection-miss`, `direct-push`, `flake`, `environment`, `unknown`) from named evidence, and a
@@ -209,7 +209,7 @@ const QueueReport = Schema.Struct({
     /** The refusals of submissions that landed: an abandoned line's refusals are listed apart, not charged here. */
     refusalsOnLandedLines: Schema.Number,
     intakeRebases: Schema.Number,
-    postMergeReverts: Schema.Number,
+    reverts: Schema.Number,
     total: Schema.Number,
   }),
   requeues: Schema.Struct({
@@ -223,8 +223,6 @@ const QueueReport = Schema.Struct({
   /** Snapshot reds the window made no line pay for: open on main, but no refusal to attribute. */
   quietIncidents: Schema.Number,
   selectionRecall: Schema.Struct({ misses: Schema.Array(RecallReport), escaped: Schema.Array(Schema.String) }),
-  /** X1's post-merge ledger (`<state>/post-merge.jsonl`): escapes, reverts, blocked reverts and escapes per 100 pushes. */
-  postMerge: Schema.Struct({ escaped: Schema.Number, reverted: Schema.Number, blocked: Schema.Number, escapedPer100Landings: Schema.Number }),
   rows: Schema.Array(RefusalRowReport),
   /** Every metric this state cannot answer, named with why. */
   unverified: Schema.Array(Schema.String),
@@ -724,31 +722,6 @@ interface ReportInput {
   readonly flakesText: string
   /** The base-status records the hold decision reads: where they are and how many there are. */
   readonly baseStatus: { readonly directory: string; readonly records: number }
-  /** X1's post-merge incident ledger, read when the state holds one. */
-  readonly postMergeText?: string | undefined
-}
-
-/** One `post-merge.jsonl` row: only the escaped/reverted/blocked flags matter to the report. */
-const PostMergeRow = Schema.Struct({
-  escaped: Schema.optionalKey(Schema.Boolean),
-  reverted: Schema.optionalKey(Schema.Boolean),
-  blocked: Schema.optionalKey(Schema.NullOr(Schema.String)),
-})
-const decodePostMergeRow = Schema.decodeUnknownOption(Schema.fromJsonString(PostMergeRow))
-const parsePostMerge = (text: string) => {
-  let escaped = 0
-  let reverted = 0
-  let blocked = 0
-  for (const line of text.split('\n')) {
-    const trimmed = line.trim()
-    if (trimmed === '') continue
-    const parsed = decodePostMergeRow(trimmed)
-    if (Option.isNone(parsed)) continue
-    if (parsed.value.escaped === true) escaped += 1
-    if (parsed.value.reverted === true) reverted += 1
-    if (typeof parsed.value.blocked === 'string' && parsed.value.blocked !== '') blocked += 1
-  }
-  return { escaped, reverted, blocked }
 }
 
 const buildReport = (input: ReportInput): QueueReport => {
@@ -759,7 +732,6 @@ const buildReport = (input: ReportInput): QueueReport => {
   const ledger = parseLedger(input.ledger)
   const gateRecords = Gates.readRecords(input.gates)
   const events = parseOps(input.opsText, offset)
-  const postMergeCounts = parsePostMerge(input.postMergeText ?? '')
   /** The enqueue a changed-files table answers for: the old classifier read `QUEUED` rows and their commit ids. */
   const enqueues = events.filter(event => event.operation === 'QUEUED')
   const replaced = events.filter(event => event.operation === 'REPLACED').length
@@ -826,11 +798,8 @@ const buildReport = (input: ReportInput): QueueReport => {
   const requeues = submissions.flatMap(submission => submission.attempts.slice(1).map((attempt, index) => ({ attempt, previous: submission.attempts[index] })))
   const abandoned = submissions.filter(submission => submission.landed === null && !inFlight.has(submission.branch))
   const intakeRebases = events.filter(event => event.operation === 'REBASED').length
-  const postMergeReverts =
-    events.filter(event => event.operation === 'REVERT').length +
-    pushes.filter(push => /(?:^|-)revert(?:-|$)/u.test(push.branch)).length +
-    postMergeCounts.reverted
-  const interventions = { refusalsOnLandedLines: refusedOnLanded, intakeRebases, postMergeReverts, total: refusedOnLanded + intakeRebases + postMergeReverts }
+  const reverts = events.filter(event => event.operation === 'REVERT').length + pushes.filter(push => /(?:^|-)revert(?:-|$)/u.test(push.branch)).length
+  const interventions = { refusalsOnLandedLines: refusedOnLanded, intakeRebases, reverts, total: refusedOnLanded + intakeRebases + reverts }
 
   const rawPushes = pushes.filter(row => inWindow(row.atMs)).length
   const rawClasses: ReadonlyArray<RawClassRow> = sortedClasses(
@@ -938,8 +907,7 @@ const buildReport = (input: ReportInput): QueueReport => {
     )
   if (intakeRebases === 0)
     unverified.push('intake rebases (S4b/D3): `queue-ops.log` carries no `REBASED` operation in this state, so that term of interventions is 0 recorded')
-  if (postMergeReverts === 0) unverified.push('post-merge reverts: no post-merge ledger revert or revert-named branch in this state')
-  if (postMergeCounts.escaped === 0) unverified.push('escaped regressions per 100 landings: no post-merge red is recorded in this state')
+  if (reverts === 0) unverified.push('reverts: no `REVERT` operation and no revert-named branch in this state')
 
   unverified.push('gate p50/p95 and time-to-land: `landq.sh stats` reads them from `gates.jsonl`; this report does not duplicate that')
 
@@ -1036,7 +1004,6 @@ const buildReport = (input: ReportInput): QueueReport => {
     incidents: costing,
     quietIncidents,
     selectionRecall: { misses, escaped: costing.filter(incident => incident.culprit === null).map(incident => `${incident.red} (${incident.origin})`) },
-    postMerge: { ...postMergeCounts, escapedPer100Landings: ratio(postMergeCounts.escaped * 100, pushed.length) },
     rows,
     unverified,
     discrepancies,
@@ -1083,8 +1050,7 @@ const formatReport = (report: QueueReport) => {
   lines.push(`  first-attempt pass rate ${percent(reports.firstAttemptPassRate)} over ${String(reports.submissions)} original submissions`)
   lines.push(`  refusals per landed line ${reports.refusalsPerLandedLine.toFixed(2)}`)
   lines.push(
-    `  interventions per landed line ${reports.interventionsPerLandedLine.toFixed(2)} = (refusals ${String(report.interventions.refusalsOnLandedLines)} + intake rebases ${String(report.interventions.intakeRebases)} + post-merge reverts ${String(report.interventions.postMergeReverts)}) / ${String(reports.pushed)} landed lines, median repair ${clock(reports.medianRepairMilliseconds)}`,
-    `  post-merge: ${String(report.postMerge.escaped)} escaped, ${String(report.postMerge.reverted)} reverted, ${String(report.postMerge.blocked)} blocked, ${report.postMerge.escapedPer100Landings.toFixed(1)} escapes per 100 landings`,
+    `  interventions per landed line ${reports.interventionsPerLandedLine.toFixed(2)} = (refusals ${String(report.interventions.refusalsOnLandedLines)} + intake rebases ${String(report.interventions.intakeRebases)} + reverts ${String(report.interventions.reverts)}) / ${String(reports.pushed)} landed lines, median repair ${clock(reports.medianRepairMilliseconds)}`,
   )
   lines.push(`  original submissions needing intervention ${String(reports.submissionsNeedingIntervention)} of ${String(reports.submissions)}`)
   lines.push('')
@@ -1247,14 +1213,8 @@ const readState = Effect.fn('report read state')(function* (options: StateOption
   const baseStatusDirectory = Option.getOrElse(found, () => candidates[0] ?? path.join(state, 'base-status'))
   const baseStatusRecords = yield* fs.readDirectory(baseStatusDirectory).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
   const baseStatus = { directory: baseStatusDirectory, records: baseStatusRecords.filter(name => name.endsWith('.json')).length }
-  const postMergeCandidates = [path.join(state, 'post-merge.jsonl'), path.join(state, 'state', 'post-merge.jsonl')]
-  const postMergeFound = yield* Effect.findFirst(postMergeCandidates, file => fs.exists(file).pipe(Effect.orElseSucceed(() => false)))
-  const postMergeText = yield* Option.match(postMergeFound, {
-    onNone: () => Effect.succeed(''),
-    onSome: file => optionalFile({ fs, file }),
-  })
 
-  return { ledger, gates, opsText, filesText, redTexts: snapshots, flakesText, baseStatus, postMergeText }
+  return { ledger, gates, opsText, filesText, redTexts: snapshots, flakesText, baseStatus }
 })
 
 const program = Effect.gen(function* () {
