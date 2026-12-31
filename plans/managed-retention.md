@@ -1,0 +1,16 @@
+# Managed storage retention
+
+DECIDED (31 December, xjh739nn, rtn7dk3m) Build automatic clean-up and compress old transcripts. Only regenerable caches qualify for default deletion. Machine work starts off. Keep 15 GiB free. Unknown ownership, references, age or activity block removal.
+
+Adopt the preview and apply contract of artifacts.prune and the existing scheduler. Adapt the keeper client's end-log sweep only for diagnostics. Age cannot establish delivery of replay data.
+
+| Milestone | Progress | Scratch proof required |
+| --- | --- | --- |
+| Managed Claude profiles | Open | Pin and lease exclusions, configurable compression age, opt-in later expiry, atomic verified round trip with original mode, restore under the same lease before resume, interrupted writes |
+| Node compile and CLI command caches | Open | Byte and age limits, active versions preserved, project absence confirmed separately from inaccessible paths |
+| Keeper | Open | Both durable acknowledgement and closure required, reconnect preserves pending output |
+| Artifacts | Open | Preview names references and excludes incomplete scans |
+| Logs | Open | Writer rotates at a record boundary under concurrent writes |
+| Scheduling | Open | Revalidate previews before apply, scratch-only integration and fleet preflight |
+
+Resume here with the managed profile launch and resume paths. Establish exclusive ownership before changing files.

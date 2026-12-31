@@ -35,3 +35,7 @@ The owner asked why Run doctor appeared to do nothing (ccjp7yv2) and how to star
 - [ ] For ccjp7yv2, hold the clean-up action until the backup work can confirm a verified backup and enough free space. Explain any missing prerequisite and keep deletion under the person's control. ^hth29prn
 
 Resume with the visual review of the combined thread action.
+
+## Managed storage retention
+
+- [ ] xjh739nn Build automatic clean-up and compress old transcripts. Resume at the first open milestone in [managed retention](../managed-retention.md). ^rtn7dk3m
