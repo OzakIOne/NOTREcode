@@ -17,6 +17,7 @@ import {
   type ContinueTarget,
   type LimitCardContent,
   limitCardKey,
+  limitCardMessageChanged,
   LimitCardMessage,
   LimitCardNoDeps,
   readLimitCard,
@@ -194,6 +195,24 @@ afterEach(() => {
 })
 
 describe('the usage-limit card', () => {
+  it('skips repeated agent outlines while following a queue delivery and extension changes', () => {
+    const message = {
+      id: 'm1',
+      thread: 't1',
+      seq: 1,
+      parts: [],
+      author: { id: 'agent:a', kind: 'agent', installation: null },
+      onBehalfOf: null,
+      correlationId: 'c1',
+      at: 1,
+    } as const
+    const delta = { _tag: 'Delta', message, cursor: 1 } as const
+    assert.isFalse(limitCardMessageChanged({ _tag: 'Snapshot', thread: 't1', messages: [message], cursor: 1 }))
+    assert.isFalse(limitCardMessageChanged(delta))
+    assert.isTrue(limitCardMessageChanged({ ...delta, message: { ...message, author: { ...message.author, id: 'reader', kind: 'human' } } }))
+    assert.isTrue(limitCardMessageChanged({ ...delta, message: { ...message, parts: [{ _tag: 'Extension', kind: 'example', data: null }] } }))
+  })
+
   it('contributes the card on the composer dock, waiting on the person and not folded', () => {
     assert.deepStrictEqual(
       [slotItem._tag, slotItem.slot, slotItem.id, slotItem.asks, 'folds' in slotItem, slotItem.source.module],

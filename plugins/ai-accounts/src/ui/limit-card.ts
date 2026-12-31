@@ -2,7 +2,7 @@ import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { runsWatch } from '@notrecode/runs/contracts'
-import { messagesWatch } from '@notrecode/threads/contracts'
+import { type MessagesEvent, messagesWatch } from '@notrecode/threads/contracts'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { changeEvents } from '@notrecode/web-plugin/change-signals'
@@ -199,6 +199,11 @@ export const readLimitCard = (threadId: string) =>
     })
   }).pipe(Effect.match({ onFailure: () => LimitCardMessage.Hidden(), onSuccess: message => message }))
 
+/** The outline drops tool payloads and reply text. Neither changes a queue hold. The run watch reports
+ * the turn parking or ending. Keep extensions and other senders, including a queued message sent elsewhere. */
+export const limitCardMessageChanged = (event: MessagesEvent) =>
+  event._tag === 'Delta' && (event.message.author.kind !== 'agent' || event.message.parts.length > 0)
+
 /** The reads this card follows: the thread's runs and messages and its accounts changing, the settings, a reconnect. */
 const limitCardChanges = (threadId: string) =>
   changeEvents({
@@ -206,7 +211,7 @@ const limitCardChanges = (threadId: string) =>
       accountWatch(change => change !== 'working'),
       watchOf(messagesWatch, {
         input: { thread: threadId, tail: 1, view: 'outline' },
-        about: event => event._tag === 'Delta',
+        about: limitCardMessageChanged,
       }),
       watchOf(runsWatch, { input: { threadId, fromNow: true }, about: entry => entry.event._tag === 'Lifecycle' }),
     ],
