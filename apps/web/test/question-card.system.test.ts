@@ -2,6 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { platform, seeAttached, seeCount, seeText, seeVisible, shootInto } from '@notrecode/web-testing'
+import { openLiveSession } from './fixtures/live-app.ts'
 import { inBrowser, liveTimeout } from '@notrecode/web-testing/live'
 import {
   Asked,
