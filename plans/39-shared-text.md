@@ -2,7 +2,7 @@
 
 Status: `CANDIDATE` (2026-12-30) until the owner validates. Building block 4 of 5. The `text` merge type of plan 35.
 
-Resume here: nothing built. T1 first; plan 35 S6 follows it.
+Resume here: T1 implemented. Concurrent inserts and reopening passed in fleet run `0a622d946ad1b8ca`. Uses the kind’s valueBytes limit and keeps all updates. Separate server writers racing after the snapshot read must resend on a revision refusal. T2 next; plan 35 S6 follows it.
 
 ## 1. The question
 

@@ -95,7 +95,7 @@ export const sharedPanelsCheck = defineOperation({
     ...panelOwnerFields,
     kind: PanelKind,
     id: PanelId,
-    changes: Schema.Array(Schema.Struct({ key: PanelKey, value: Schema.optionalKey(Schema.Json) })),
+    changes: Schema.Array(Schema.Struct({ key: PanelKey, text: Schema.optionalKey(Schema.Boolean), value: Schema.optionalKey(Schema.Json) })),
   }).check(oneOwner),
   output: Schema.Union([
     Schema.TaggedStruct('Unknown', {}),
@@ -252,6 +252,8 @@ type Admit = (input: {
   readonly changes: ReadonlyArray<{ readonly key: string; readonly value?: Schema.Json }>
 }) => Effect.Effect<Admitted, unknown, Kernel>
 
+export const SharedText = Schema.String.annotate({ description: 'Plain text edited together through Yjs.' })
+
 /** Shares one kind of panel: put what it returns in the plugin's list of contributions. */
 export const sharePanel = (options: {
   readonly kind: string
@@ -323,9 +325,10 @@ export const sharePanel = (options: {
     )
     if (found === undefined) return { _tag: 'Unknown' as const }
 
-    const refused = yield* Effect.filter(input.changes, change =>
-      change.value === undefined ? Effect.succeed(false) : Effect.map(accepts(change.key, change.value), taken => !taken),
-    )
+    const refused = yield* Effect.filter(input.changes, change => {
+      if ((schemaOf(change.key) === SharedText) !== (change.text === true)) return Effect.succeed(true)
+      return change.value === undefined ? Effect.succeed(false) : Effect.map(accepts(change.key, change.value), taken => !taken)
+    })
     const admitted: Admitted =
       options.admit === undefined || input.changes.length === 0
         ? {}

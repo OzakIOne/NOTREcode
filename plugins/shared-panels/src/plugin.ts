@@ -38,6 +38,7 @@ import { entries as exposures } from './exposures.ts'
 import { Hearing } from './hear.ts'
 import type { SharedPanelsOptions } from './options.ts'
 import { type Looker, makeRooms } from './rooms.ts'
+import { mergeText } from './text.ts'
 import { makeSharedPanelStore, migrations, type SharedPanelStore } from './store.ts'
 
 /** A call changed a panel: which one and its newest revision, never a value. */
@@ -493,11 +494,11 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
        * kind looked at it, in one transaction, and everyone who follows the panel hears of it.
        */
       const commit = Effect.fn('shared-panels commit')(function* (input: CommitInput) {
-        const { thread, project, kind, id, changes, writer, person, declared } = input
+        const { thread, project, kind, id, changes: requested, writer, person, declared } = input
         const { startsFrom } = declared
         const limits = limitsOf(declared.limits)
         const unordered =
-          startsFrom === null ? [] : changes.filter(change => change.key.startsWith(startsFrom) && (change.from === undefined || change.value === undefined))
+          startsFrom === null ? [] : requested.filter(change => change.key.startsWith(startsFrom) && (change.from === undefined || change.value === undefined))
         if (unordered.length > 0) {
           return yield* new SharedPanelRefused({
             reason: 'bad-value',
@@ -509,8 +510,31 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         const owner = ownerOf(named)
         const writeAlone = Effect.gen(function* () {
           if (thread !== undefined) yield* requireThread(thread)
-          const found = yield* check({ ...named, kind, id, changes: changes.map(({ key, value }) => ({ key, ...(value === undefined ? {} : { value }) })) })
-          if (found._tag === 'Unknown') {
+          const target = requested.some(change => change.update !== undefined)
+            ? yield* check({ ...named, kind, id, changes: [] })
+            : undefined
+          const panel = target?._tag === 'Panel' ? target.panel : undefined
+          const current = panel === undefined ? [] : yield* store.entries({ ...owner, kind, panel, after: 0, keys: requested.map(change => change.key) })
+          const changes = yield* Effect.forEach(requested, change =>
+            Effect.gen(function* () {
+              const { key, update } = change
+              if (update === undefined) return change
+              if (change.value !== undefined) return yield* refusedValues(kind, declared.plugin, [key])
+              const entry = current.find(each => each.key === key)
+              const merged = yield* mergeText(entry, update)
+
+              return { ...change, ...merged }
+            }),
+          )
+          const revisions = requested.flatMap(({ key, update }) => update === undefined ? [] : [{
+            _tag: 'Revision' as const, key, revision: current.find(each => each.key === key)?.revision ?? 0,
+            refused: 'The text changed. Send the update again.',
+          }])
+          const found = yield* check({
+            ...named, kind, id,
+            changes: changes.map(({ key, value, update }) => ({ key, ...(value === undefined ? {} : { value }), text: update !== undefined })),
+          })
+          if (found._tag === 'Unknown' || (panel !== undefined && found.panel !== panel)) {
             return yield* unknownPanel(
               `${thread === undefined ? (project === undefined ? 'This installation' : 'This project') : 'This thread'} has no ${kind} behind this panel.`,
               'Open it again and use the panel it shows now.',
@@ -537,7 +561,7 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
                 changes,
                 together: input.together === true,
                 startsFrom,
-                conditions: found.conditions,
+                conditions: [...found.conditions, ...revisions],
                 person,
                 limits,
                 at: now,

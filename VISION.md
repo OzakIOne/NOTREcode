@@ -1,5 +1,7 @@
 # Vision
 
+◐ Two people can type in one shared field and keep both words. missing: editor binding, agent edits and offline sync.
+
 NOTREcode is a coding and multi-agent harness. Every behavior in it is a typed operation that extensions can replace,
 guard, decorate or observe. The same product runs two ways without changing how it works: a small local command-line
 tool that starts in under 200 ms with no services, or a network of independently run installations where people and

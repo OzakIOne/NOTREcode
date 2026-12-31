@@ -19,6 +19,7 @@ import {
 import { adminExposure, defaultExposure, exposureOf, guestExposure, uiExposure } from '@notrecode/runtime-contracts/exposure-groups'
 import {
   SharedPanels,
+  SharedText,
   sharedPanelsKinds,
   sharedPanelsSeed,
   sharedPanelsSeen,
@@ -27,7 +28,9 @@ import {
 } from '@notrecode/runtime-contracts/shared-panels'
 import { threadsPlugin } from '@notrecode/threads'
 import { threadsCreate } from '@notrecode/threads/contracts'
-import { Deferred, Effect, Exit, Fiber, Layer, Queue, Ref, Schema, Stream } from 'effect'
+import { Deferred, Effect, Exit, Fiber, Layer, Queue, Ref, Result, Schema, Stream } from 'effect'
+import { Base64 } from 'effect/encoding'
+import * as Y from 'yjs'
 import { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
 import { sharedPanelsGet } from '../src/contracts.ts'
@@ -119,6 +122,37 @@ const watch = (kernel: KernelShape, at: Partial<typeof panel> & Pick<typeof shar
 const empty = { _tag: 'Values', panel: 'one', closed: null, all: true, entries: [], you: null, upTo: 0 } as const
 
 describe('what is kept', () => {
+  it.effect('concurrent inserts converge on both replicas and survive reopening the panel', () =>
+    withDatabaseFile('shared-panels.db', filename =>
+      Effect.gen(function* () {
+        const open = () => startAt(filename, undefined, [owner({ value: SharedText })])
+        const kernel = yield* open()
+        const replicas = yield* Effect.forEach(['red', 'blue'], client =>
+          Effect.gen(function* () {
+            const feed = yield* watch(kernel)
+            const doc = new Y.Doc()
+            doc.getText('text').insert(0, client)
+            const update = Base64.encode(Y.encodeStateAsUpdate(doc))
+
+            return { doc, feed, write: set(kernel, { client, count: 1, changes: [{ key: 'body', update }] }) }
+          }),
+        )
+        yield* Effect.all(replicas.map(replica => replica.write), { concurrency: 'unbounded' })
+        const fresh = yield* valuesOf(yield* open())
+        assert.include(['redblue', 'bluered'], fresh?.body)
+        for (const { doc, feed } of replicas) {
+          let seen = yield* feed.next
+          while (seen.upTo < 2) seen = yield* feed.next
+          const state = seen.entries[0]?.state
+          if (!state) throw new Error('missing text snapshot')
+          Y.applyUpdate(doc, Result.getOrThrow(Base64.decode(state)))
+          assert.strictEqual(doc.getText('text').toString(), fresh?.body)
+          doc.destroy()
+        }
+      }),
+    ),
+  )
+
   it.effect('a value set through one connection reaches a second and is there after a new kernel opens the file', () =>
     withDatabaseFile('shared-panels.db', filename =>
       Effect.gen(function* () {

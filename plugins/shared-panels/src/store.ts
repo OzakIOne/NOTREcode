@@ -101,6 +101,15 @@ export const migrations: ReadonlyArray<Migration> = [
       ),
     ),
   },
+  {
+    id: '005-shared-panel-text',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(Effect.all([
+        sql`ALTER TABLE shared_panel_value ADD COLUMN state TEXT`,
+        sql`ALTER TABLE shared_panel_change ADD COLUMN text_update TEXT`,
+      ])),
+    ),
+  },
 ]
 
 /** How long the last call of a client is known: a call sent again after this counts as a new one. */
@@ -116,7 +125,7 @@ const utf8Bytes = (text: string) => utf8.encode(text).length
 const numbers = new Intl.NumberFormat('en-US')
 
 // The value stays text here: decoded in the row, SQL's NULL (a removed key) and JSON's `null` (a value) would be one.
-const EntryRow = Schema.Struct({ key: Schema.String, value: Schema.NullOr(Schema.String), revision: Schema.Int })
+const EntryRow = Schema.Struct({ state: Schema.optionalKey(Schema.NullOr(Schema.String)), key: Schema.String, value: Schema.NullOr(Schema.String), revision: Schema.Int })
 const StoredRow = Schema.Struct({ ...EntryRow.fields, client: Schema.String })
 const ListedRow = Schema.Struct({ ...EntryRow.fields, kind: Schema.String, panel: Schema.String, updated_at: Schema.Int })
 
@@ -171,6 +180,7 @@ const toEntry = (row: typeof EntryRow.Type) =>
   Effect.map(row.value === null ? Effect.succeed({}) : Effect.map(decodeValue(row.value), value => ({ value })), (value): SharedPanelEntry => ({
     key: row.key,
     ...value,
+    ...(row.state ? { state: row.state } : {}),
     revision: row.revision,
   }))
 
@@ -179,7 +189,7 @@ interface PanelAt extends PanelOwner {
   readonly panel: string
 }
 
-type Change = (typeof sharedPanelsSet.input.Type)['changes'][number]
+type Change = (typeof sharedPanelsSet.input.Type)['changes'][number] & { readonly state?: string }
 
 interface WriteInput extends PanelAt {
   /** Who writes, from the invocation. */
@@ -206,9 +216,10 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
   const within = (at: PanelAt) => sql`scope = ${at.scope} AND owner = ${at.owner} AND kind = ${at.kind} AND panel = ${at.panel}`
 
   /** Every key whose newest change came after a revision, removed ones too, oldest change first. */
-  const entries = Effect.fn('shared-panels entries')(function* (input: PanelAt & { readonly after: number }) {
+  const entries = Effect.fn('shared-panels entries')(function* (input: PanelAt & { readonly after: number; readonly keys?: ReadonlyArray<string> }) {
+    const filter = input.keys === undefined ? sql`1` : sql`key IN (SELECT value FROM json_each(${yield* encodeKeys(input.keys)}))`
     const rows = yield* Effect.flatMap(
-      sql`SELECT key, value, revision FROM shared_panel_value WHERE ${within(input)} AND revision > ${input.after} ORDER BY revision`,
+      sql`SELECT key, value, revision, state FROM shared_panel_value WHERE ${within(input)} AND ${filter} AND revision > ${input.after} ORDER BY revision`,
       decodeEntries,
     )
     return yield* Effect.forEach(rows, toEntry)
@@ -328,7 +339,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
       const client = yield* encodeKeys([input.writer, input.client])
       const keys = yield* encodeKeys(input.changes.map(change => change.key))
       const rows = yield* Effect.flatMap(
-        sql`SELECT key, value, revision, client FROM shared_panel_value WHERE ${here} AND key IN (SELECT value FROM json_each(${keys}))`,
+        sql`SELECT key, value, revision, state, client FROM shared_panel_value WHERE ${here} AND key IN (SELECT value FROM json_each(${keys}))`,
         decodeStored,
       )
       const stored = new Map(yield* Effect.forEach(rows, row => Effect.map(toEntry(row), entry => [row.key, { row, entry }] as const)))
@@ -355,7 +366,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
       if (input.conditions.length > 0) {
         const named = yield* encodeKeys(input.conditions.map(({ key }) => key))
         const held = yield* Effect.flatMap(
-          sql`SELECT key, value, revision FROM shared_panel_value WHERE ${here} AND key IN (SELECT value FROM json_each(${named}))`,
+          sql`SELECT key, value, revision, state FROM shared_panel_value WHERE ${here} AND key IN (SELECT value FROM json_each(${named}))`,
           decodeEntries,
         )
         const now = new Map(yield* Effect.forEach(held, row => Effect.map(toEntry(row), entry => [row.key, entry] as const)))
@@ -379,7 +390,7 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
       const { startsFrom } = input
       for (const change of input.changes) {
         const current = stored.get(change.key)
-        if (isSame(entryOf(change.key), change)) continue
+        if (change.state === current?.entry.state && isSame(entryOf(change.key), change)) continue
         if (startsFrom !== null && change.key.startsWith(startsFrom)) {
           // Made on a revision somebody replaced since, or on a key that is new to it: what was stored first stays.
           if ((current?.row.revision ?? 0) !== change.from) gaveWay.push(change.key)
@@ -415,19 +426,20 @@ export const makeSharedPanelStore = (sql: SqlClient.SqlClient) => {
           revision += 1
           const unpressed = fresh[index]?.pressed === false ? 1 : 0
           // Taken before the row is replaced: it is the inverse the log keeps for this change.
+          const state = fresh[index]?.state
           const previous = stored.get(key)?.row
-          yield* sql`INSERT INTO shared_panel_value (scope, owner, kind, panel, key, value, revision, client, unpressed, updated_at)
-            VALUES (${input.scope}, ${input.owner}, ${input.kind}, ${input.panel}, ${key}, ${text}, ${revision}, ${client}, ${unpressed}, ${input.at})
+          yield* sql`INSERT INTO shared_panel_value (scope, owner, kind, panel, key, value, revision, client, unpressed, updated_at, state)
+            VALUES (${input.scope}, ${input.owner}, ${input.kind}, ${input.panel}, ${key}, ${text}, ${revision}, ${client}, ${unpressed}, ${input.at}, ${state ?? null})
             ON CONFLICT (scope, owner, kind, panel, key) DO UPDATE SET
-              value = excluded.value, revision = excluded.revision, client = excluded.client, unpressed = excluded.unpressed,
+              state = excluded.state, value = excluded.value, revision = excluded.revision, client = excluded.client, unpressed = excluded.unpressed,
               updated_at = excluded.updated_at`
-          yield* sql`INSERT INTO shared_panel_change (scope, owner, kind, panel, revision, key, value, before, before_revision, client, count, unpressed, at)
+          yield* sql`INSERT INTO shared_panel_change (scope, owner, kind, panel, revision, key, value, before, before_revision, client, count, unpressed, at, text_update)
             VALUES (${input.scope}, ${input.owner}, ${input.kind}, ${input.panel}, ${revision}, ${key}, ${text},
-              ${previous?.value ?? null}, ${previous?.revision ?? 0}, ${client}, ${input.count}, ${unpressed}, ${input.at})`
+              ${previous?.value ?? null}, ${previous?.revision ?? 0}, ${client}, ${input.count}, ${unpressed}, ${input.at}, ${fresh[index]?.update ?? null})`
           const value = fresh[index]?.value
           stored.set(key, {
             row: { key, value: text, revision, client },
-            entry: { key, ...(value === undefined ? {} : { value }), revision },
+            entry: { key, ...(state ? { state } : {}), ...(value === undefined ? {} : { value }), revision },
           })
         }
         newest = revision

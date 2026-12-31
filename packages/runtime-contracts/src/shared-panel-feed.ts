@@ -72,6 +72,7 @@ export const PanelValue = Schema.Json.annotate({ description: 'Any JSON value th
 export const PanelCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
 export const SharedPanelEntry = Schema.Struct({
+  state: Schema.optionalKey(Schema.String).annotate({ description: 'Base64 Yjs snapshot for a shared text field.' }),
   key: PanelKey,
   value: Schema.optionalKey(PanelValue).annotate({ description: 'Absent when the key was removed or never set.' }),
   revision: PanelCount.annotate({ description: 'The number of the change that set it, counted per panel; 0 when nothing did.' }),
@@ -170,6 +171,7 @@ export const sharedPanelsWatch = defineOperation({
 })
 
 const Change = Schema.Struct({
+  update: Schema.optionalKey(Schema.String).annotate({ description: 'Base64 Yjs update for shared text, instead of value.' }),
   key: PanelKey,
   value: Schema.optionalKey(PanelValue).annotate({ description: 'The value to set; leave it out to remove the key.' }),
   held: Schema.optionalKey(PanelCount).annotate({
