@@ -75,10 +75,10 @@ describe('a plugin sets the values of its own panel kinds', () => {
       const read = yield* kernel.invoke(sharedPanelsGet, { thread: 't1' }).pipe(withInvocation(alice))
       assert.strictEqual(read.panels[0]?.values.title, 'Plan')
 
-      // The stored client is the pair of writer and client; the writer is the plugin, as the store keeps a writer: `[name, installation]`.
+      // The stored client is the pair of writer and client; the writer is the plugin, followed by the caller it answers.
       const sql = yield* SqlClient.SqlClient
       const rows = yield* sql`SELECT json_extract(client, '$[0]') AS writer FROM shared_panel_value WHERE key = 'title'`
-      assert.deepStrictEqual(rows, [{ writer: JSON.stringify(['boards', null]) }])
+      assert.deepStrictEqual(rows, [{ writer: JSON.stringify(['boards', null, ['alice', null]]) }])
     }).pipe(Effect.scoped, Effect.provide(database)),
   )
 

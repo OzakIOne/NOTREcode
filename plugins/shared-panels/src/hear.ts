@@ -47,8 +47,9 @@ interface Notice {
 
 const injectionOperationId = 'agent.context.inject'
 const Resolved = Schema.Struct({ profiles: Schema.Array(Schema.Struct({ participant: Schema.String, kind: Schema.String, name: Schema.String })) })
-const WriterOf = Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.NullOr(Schema.String)]))
-const writerOf = Schema.decodeUnknownOption(WriterOf)
+const Identity = Schema.Tuple([Schema.String, Schema.NullOr(Schema.String)])
+const PluginWriter = Schema.Tuple([Schema.String, Schema.Null, Schema.NullOr(Identity)])
+const decodeWriter = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Union([Identity, PluginWriter])))
 
 /** Who a call writes as, as the store keeps it in the client: the same text a write stores. */
 const writerOfInvocation = (participant: { readonly id: string; readonly installation?: string | undefined }) =>
@@ -97,12 +98,21 @@ const noticeText = (input: {
   ].join(' ')
 }
 
-/** Names the writers once per step: people by their name, an agent as one, anyone unknown as somebody. */
+/** Resolve only the caller behind a plugin write. A plugin id may also be a person's id. */
 const namesOf = Effect.fn('shared-panels writer names')(function* (writers: ReadonlyArray<string>) {
-  const ids = writers.flatMap(writer => {
-    const parsed = writerOf(writer)
-    return parsed._tag === 'Some' ? [parsed.value[0]] : []
-  })
+  const identities = new Map<string, typeof Identity.Type>()
+  const plugins = new Map<string, string>()
+  for (const writer of writers) {
+    const parsed = decodeWriter(writer)
+    if (parsed._tag === 'None') continue
+    const value = parsed.value
+    if (value.length === 2) identities.set(writer, value)
+    else {
+      plugins.set(writer, value[0])
+      if (value[2] !== null) identities.set(writer, value[2])
+    }
+  }
+  const ids = [...identities.values()].map(([id]) => id)
   const kernel = yield* Kernel
   const profiles =
     ids.length === 0 || !(yield* isLoaded(kernel, 'participants.resolve'))
@@ -114,10 +124,7 @@ const namesOf = Effect.fn('shared-panels writer names')(function* (writers: Read
         )
   const byId = new Map(profiles.map(profile => [profile.participant, profile]))
   // A person is named only when they show where they are, by the rule of `sharedPanels.seen`: who hides stays somebody.
-  const people = writers.flatMap(writer => {
-    const parsed = writerOf(writer)
-    return parsed._tag === 'Some' && byId.get(parsed.value[0])?.kind !== 'agent' ? [{ writer, id: parsed.value[0], installation: parsed.value[1] }] : []
-  })
+  const people = [...identities].flatMap(([writer, [id, installation]]) => (byId.get(id)?.kind === 'agent' ? [] : [{ writer, id, installation }]))
   const { seen } =
     people.length === 0
       ? { seen: [] }
@@ -126,14 +133,19 @@ const namesOf = Effect.fn('shared-panels writer names')(function* (writers: Read
           .pipe(Effect.orElseSucceed(() => nobodySeen))
   const shown = new Set(people.filter((_, index) => seen[index] === true).map(each => each.writer))
 
-  return (writer: string) => {
-    const parsed = writerOf(writer)
-    if (parsed._tag === 'None') return 'somebody'
-    const [id, installation] = parsed.value
+  const callerName = (writer: string) => {
+    const identity = identities.get(writer)
+    if (identity === undefined) return 'somebody'
+    const [id, installation] = identity
     const profile = byId.get(id)
     if (profile === undefined || (profile.kind !== 'agent' && !shown.has(writer))) return 'somebody'
     const name = profile.kind === 'agent' ? `the agent ${profile.name}` : profile.name
     return installation === null ? name : `${name} (from another installation)`
+  }
+  return (writer: string) => {
+    const plugin = plugins.get(writer)
+    if (plugin === undefined) return callerName(writer)
+    return identities.has(writer) ? `the plugin ${plugin} (for ${callerName(writer)})` : `the plugin ${plugin}`
   }
 })
 

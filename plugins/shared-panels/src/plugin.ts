@@ -715,7 +715,8 @@ export const sharedPanelsPlugin = (options: SharedPanelsOptions = {}) =>
         }
 
         pluginCount = Math.max(pluginCount + 1, yield* Clock.currentTimeMillis)
-        return yield* changedAs(input, declared, JSON.stringify([signer.id, null]), { client: 'plugin', count: pluginCount })
+        const caller = answering.kind === 'service' ? null : [answering.id, answering.installation ?? null]
+        return yield* changedAs(input, declared, JSON.stringify([signer.id, null, caller]), { client: 'plugin', count: pluginCount })
       })
 
       const history = Effect.fn('shared-panels list history')(function* (input: typeof sharedPanelsHistory.input.Type) {
