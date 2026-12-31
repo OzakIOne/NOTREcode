@@ -97,5 +97,5 @@ Our own servers and the trace exporter keep them. One default for outside addres
 
 ## Open work from the December 7 list
 
-- [ ] **NOT STARTED** The other direction of a portal has no bound: a viewer's upload (`Body` records) and its WebSocket frames queue on the owner when the local app reads slowly ⚠ found by reading, no test shows it yet — `plugins/portals/src/mux.ts`, 2026-12-24 ^hy4ge29h
+- [x] The other direction of a portal had no bound: a viewer's upload and its WebSocket frames queued on the owner when the local app read slowly. The viewer now starts each stream with one 1 MiB window and the owner returns credit as the local app reads; a viewer that writes past it gets its stream reset, and an upload waiting for credit stops when the stream ends. Proof: the two "stop the viewer near one window" tests of `plugins/portals/test/mux.test.ts`, red before ^hy4ge29h
 - [x] Over `notre portals attach`, one WebSocket frame above 16 KiB closed the socket with code 1011. A frame larger than one record now travels as `wsTextPart`/`wsBinaryPart` pieces and a last plain record, both ways, text cut between characters; a frame above 768 KiB is refused with 1009 and the reason. Proof: `plugins/portals/test/mux.test.ts` "carries a WebSocket frame larger than one record both ways", red before, and the two refusal tests next to it ^kzkgdrns
