@@ -1,8 +1,11 @@
+import { CurrentInvocation, withInvocation } from '@notrecode/kernel/invocation'
+import { Kernel } from '@notrecode/kernel/kernel-service'
+import { live, messagesOf, textOf, threadWith, withSession } from './harness.ts'
 import { assert, describe, it } from '@effect/vitest'
 import { OperationDenied } from '@notrecode/kernel/errors'
 import { drainGateContribution } from '@notrecode/runtime-contracts/serve-restart'
 import { Cause, Effect, Logger, References } from 'effect'
-import { unreadNotResumed } from '../src/unread-not-resumed.ts'
+import { unreadNotResumed, WaitingMail } from '../src/unread-not-resumed.ts'
 
 // 2026-12-21: about ten of these warnings followed a handover's "stopped pid" line, and nothing told whether the old or
 // the new server logged them.
@@ -52,3 +55,42 @@ describe('a recovery pass that did not resume unread input', () => {
     }),
   )
 })
+
+live(
+  'notifies each sender once across retries with 101 pending messages',
+  () =>
+    withSession('claude', () =>
+      Effect.gen(function* () {
+        const kernel = yield* Kernel
+        const invocation = yield* CurrentInvocation
+        const sender = yield* threadWith('sender')
+        const recipient = yield* threadWith('recipient')
+        const send = (thread: string, wake: boolean) =>
+          kernel
+            .invokeEncoded('agents.send', { to: `thread:${recipient}`, body: 'task', wake })
+            .pipe(withInvocation({ ...invocation, scope: { thread } }))
+        yield* send(sender, true)
+        // Fill a page without exceeding any sender's limit of 30 messages per minute.
+        const others = yield* Effect.forEach(['a', 'b', 'c', 'd'], threadWith)
+        for (const other of others) {
+          yield* Effect.forEach(Array.from({ length: 25 }), () => send(other, true), { discard: true })
+        }
+        const pending = yield* messagesOf(recipient)
+        yield* WaitingMail.notify(recipient, pending, 'spent')
+        yield* WaitingMail.notify(recipient, pending, 'spent')
+        for (const other of others) assert.lengthOf(yield* messagesOf(other), 2)
+        const first = yield* messagesOf(sender)
+        assert.lengthOf(first, 2)
+        assert.include(textOf(first), 'no account has room')
+        yield* send(sender, true)
+        yield* send(sender, false)
+        const more = yield* messagesOf(recipient)
+        yield* WaitingMail.notify(recipient, more, 'failed')
+        yield* WaitingMail.notify(recipient, more, 'failed')
+        const next = yield* messagesOf(sender)
+        assert.lengthOf(next, 3)
+        assert.include(textOf(next), 'the turn could not start')
+      }),
+    ),
+  10000,
+)

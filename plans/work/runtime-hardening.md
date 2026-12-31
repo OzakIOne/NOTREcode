@@ -423,7 +423,7 @@ every line is applied again as before, each message still posted once.
 ## A message sent while the server restarts (2026-12-24)
 
 - [x] An agent's message sent while the server hands over is posted once and its turn starts on the next server; before, the sender was told it lacked permission (orchestrator, mail 0fe45ee4) ^d8wk3rzn
-- [ ] When no account can handle a leftover message, the sender is told, not only the receiving thread (orchestrator, 25 Dec 22:10). Today a start that fails is only logged (`plugins/agent-runtimes/src/unread-not-resumed.ts`) and the wait for a spent account (`waitsForRoom` in its `plugin.ts`) says nothing; neither writes to the sender. Read in the code on main 37c5c91b1aeb, not run ^ndrvm4k7
+- [x] When no account can handle a leftover message, the sender is told, not only the receiving thread (orchestrator, 25 Dec 22:10). Sender delivery and retry deduplication with 101 pending messages checked by unread-not-resumed.test.ts ^ndrvm4k7
 
 ## What a resumed Codex thread runs with (2026-12-26, mail d76c1879)
 
