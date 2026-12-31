@@ -8218,6 +8218,9 @@ importers:
       '@notrecode/threads-test':
         specifier: workspace:*
         version: link:../../threads/test
+      '@notrecode/tweet-context':
+        specifier: workspace:*
+        version: link:../../tweet-context
       '@notrecode/web-plugin':
         specifier: workspace:*
         version: link:../../../packages/web-plugin

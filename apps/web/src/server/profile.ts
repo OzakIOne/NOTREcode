@@ -37,9 +37,9 @@ export interface WebProfileOptions {
  * entries that read one off (`startsOnServer: 'with-project'`).
  */
 const webEnabled = (project: string | null, entries: ReadonlyArray<BuiltinPlugin>): Readonly<Record<string, boolean>> => {
-  const page = ['ai-accounts', 'sessions']
-  const on = new Set([...ServerStarts.ids(entries, { project: project !== null }), ...page])
-  return Object.fromEntries([...ServerStarts.ids(entries, { project: true }), ...page].map(id => [id, on.has(id)]))
+  const on = new Set([...ServerStarts.ids(entries, { project: project !== null }), 'ai-accounts', 'sessions'])
+  const ids = [...ServerStarts.ids(entries, { project: true }), 'ai-accounts', 'sessions']
+  return Object.fromEntries(ids.map(id => [id, on.has(id)]))
 }
 
 /**
