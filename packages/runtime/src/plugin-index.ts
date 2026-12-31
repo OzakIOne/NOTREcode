@@ -35,6 +35,8 @@ const PluginIndexRow = Schema.Struct({
   entryPath: Schema.optionalKey(Schema.String),
   /** The HTTP routes the manifest declares (`notrecode.mounts`), each with the absolute file its module resolves to. */
   mounts: Schema.Array(Schema.Struct({ prefix: Schema.String, path: Schema.String })),
+  /** The absolute file the module of `notrecode.peerClient` resolves to. */
+  peerClientPath: Schema.optionalKey(Schema.String),
   configJsonSchema: Schema.optionalKey(Schema.Json),
   operationIds: Schema.Array(Schema.String),
   surfaces: Schema.Array(PluginIndexSurface),
@@ -201,6 +203,11 @@ const readPackage = Effect.fn('plugin index read package')(function* (options: {
   const unresolved = mounts.find(mount => mount.target === undefined)
   if (unresolved !== undefined) return invalid(`its manifest serves ${unresolved.prefix} from ${unresolved.module}, which its package.json exports do not list`)
 
+  const peerClient = manifest.value.peerClient
+  const peerClientTarget = peerClient === undefined ? undefined : exportTarget(packageJson.value.exports, peerClient)
+  if (peerClient !== undefined && peerClientTarget === undefined)
+    return invalid(`its manifest names the peer client ${peerClient}, which its package.json exports do not list`)
+
   const version = manifest.value.version ?? packageJson.value.version
   const found: Types.Mutable<Found> = {
     id: manifest.value.id,
@@ -213,6 +220,7 @@ const readPackage = Effect.fn('plugin index read package')(function* (options: {
   }
   if (packageJson.value.name !== undefined) found.package = packageJson.value.name
   if (version !== undefined) found.version = version
+  if (peerClientTarget !== undefined) found.peerClientPath = path.resolve(options.directory, peerClientTarget)
   if (builtinTarget !== undefined) found.entryPath = path.resolve(options.directory, builtinTarget)
   return Option.some<Found | PluginIndexInvalid>(found)
 })

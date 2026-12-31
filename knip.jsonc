@@ -351,6 +351,8 @@
     "plugins/*/src/builtin.ts": ["exports"],
     // The same for a plugin's routes: the server imports the module the manifest's `mounts` names and calls its `httpMount`.
     "plugins/*/src/http-mount.ts": ["exports"],
+    // And for the client that reaches peers behind a relay: federation's first call imports the module `peerClient` names.
+    "plugins/*/src/peer-client.ts": ["exports"],
     "docs/guide/*/ui/*.js": ["exports"],
     "apps/web/test/fixtures/*.ts": ["exports"],
     "apps/web/test/fixtures/*/ui/*.js": ["exports"],

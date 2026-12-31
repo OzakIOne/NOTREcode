@@ -293,6 +293,14 @@ export const renderPluginSurfaces = Effect.fn('plugin surfaces generate')(functi
     ),
   )
 
+  // Read from the plugin index too: peer calls have one HTTP client, so one plugin wraps it.
+  const peerClients = declared.filter(plugin => plugin.manifest.peerClient !== undefined)
+  if (peerClients.length > 1)
+    return yield* new InvalidSurface({
+      message: `${peerClients.map(plugin => plugin.pkg.name).join(' and ')} each declare a peerClient; peer calls have one client, so keep one.`,
+    })
+  yield* Effect.forEach(peerClients, plugin => moduleOf(plugin, plugin.manifest.peerClient ?? '', 'the peer client'))
+
   const rows = commands.map(({ command, plugin }) => ({ ...command, plugin }))
   const syntax = commands.map(({ route, syntax }) => [route, syntax])
   const loaders = commands.map(({ route, specifier, name }) => `  ['${route}', () => import('${specifier}').then(module => module.${name})],`)

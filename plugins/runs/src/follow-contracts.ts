@@ -1,6 +1,7 @@
 import { PlanDrift } from '@notrecode/kernel/errors'
 import { idempotencyKeyField } from '@notrecode/kernel/idempotency-key'
 import { defineOperation } from '@notrecode/kernel/operation'
+import { terminalRunStates } from '@notrecode/runtime-contracts/run-state'
 import { Effect, Option, Schema, Stream } from 'effect'
 import { ApprovalRemember } from './approval.ts'
 import { CompensationState, PendingApproval, PendingWait, RunState, RunStateFilter, RunWaits, SlotPlace, StoppedBy, WaitReason } from './run-schemas.ts'
@@ -183,12 +184,11 @@ export type RunEventBody = typeof RunEventBody.Type
 export const RunEvent = Schema.Struct({ cursor: Schema.Number, runId: Schema.String, at: Schema.Number, event: RunEventBody })
 export type RunEvent = typeof RunEvent.Type
 
-type TerminalRunState = 'completed' | 'failed' | 'cancelled'
+type TerminalRunState = (typeof terminalRunStates)[number]
 type RestingRunState = TerminalRunState | 'waitingApproval' | 'waiting' | 'paused'
 
-const terminalStates: ReadonlyArray<TerminalRunState> = ['completed', 'failed', 'cancelled']
-const restingStates: ReadonlyArray<RestingRunState> = ['waitingApproval', 'waiting', 'paused', ...terminalStates]
-const terminalSet: ReadonlySet<string> = new Set(terminalStates)
+const restingStates: ReadonlyArray<RestingRunState> = ['waitingApproval', 'waiting', 'paused', ...terminalRunStates]
+const terminalSet: ReadonlySet<string> = new Set(terminalRunStates)
 const restingSet: ReadonlySet<string> = new Set(restingStates)
 
 /**
@@ -204,7 +204,7 @@ export class RunStates {
     return state === 'waitingApproval' || state === 'paused' || state === 'queued' ? 'waiting' : 'working'
   }
 
-  static readonly terminal = terminalStates
+  static readonly terminal: ReadonlyArray<TerminalRunState> = terminalRunStates
   static readonly resting = restingStates
   static readonly isTerminal = (state: string): state is TerminalRunState => terminalSet.has(state)
   static readonly isResting = (state: string): state is RestingRunState => restingSet.has(state)

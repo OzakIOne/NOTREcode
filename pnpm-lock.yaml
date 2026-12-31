@@ -1901,18 +1901,9 @@ importers:
       '@notrecode/plugin-host':
         specifier: workspace:*
         version: link:../plugin-host
-      '@notrecode/relay':
-        specifier: workspace:*
-        version: link:../../plugins/relay
-      '@notrecode/runs':
-        specifier: workspace:*
-        version: link:../../plugins/runs
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../runtime-contracts
-      '@notrecode/server-clients':
-        specifier: workspace:*
-        version: link:../../plugins/server-clients
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../storage
@@ -1959,6 +1950,12 @@ importers:
       '@notrecode/pairing':
         specifier: workspace:*
         version: link:../../plugins/pairing
+      '@notrecode/relay':
+        specifier: workspace:*
+        version: link:../../plugins/relay
+      '@notrecode/runs':
+        specifier: workspace:*
+        version: link:../../plugins/runs
       '@notrecode/share-links':
         specifier: workspace:*
         version: link:../../plugins/share-links
@@ -9984,9 +9981,6 @@ importers:
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../packages/runtime-contracts
-      '@notrecode/server-clients':
-        specifier: workspace:*
-        version: link:../server-clients
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../packages/storage

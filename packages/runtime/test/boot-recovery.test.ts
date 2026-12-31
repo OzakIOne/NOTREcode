@@ -1,10 +1,12 @@
 import { assert, describe, it } from '@effect/vitest'
-import type { RecoveryReport, runsLease } from '@notrecode/runs/contracts'
-import { Clock, Deferred, Effect } from 'effect'
+import { contribute } from '@notrecode/kernel/contribution'
+import { makeKernel } from '@notrecode/kernel/kernel'
+import { defineOperation } from '@notrecode/kernel/operation'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { RecoveryPass, RunLease } from '@notrecode/runtime-contracts/run-recovery'
+import { Clock, Deferred, Effect, Schema } from 'effect'
 import { TestClock } from 'effect/testing'
-import { bootRecovery } from '../src/boot-recovery.ts'
-
-type RunLease = typeof runsLease.output.Type
+import { bootRecovery, RecoveryCalls } from '../src/boot-recovery.ts'
 
 const leaseMillis = 15_000
 
@@ -28,14 +30,14 @@ const journal = Effect.sync(() => {
   const recover = Effect.gen(function* () {
     passes += 1
     const now = yield* Clock.currentTimeMillis
-    const leased: Array<RecoveryReport['leased'][number]> = []
+    const leased: Array<RecoveryPass['leased'][number]> = []
     for (const row of rows.values()) {
       if (row.state !== 'running' && row.state !== 'queued') continue
       if (row.leaseUntil !== null && row.leaseUntil > now) leased.push({ runId: row.runId, owner: row.owner ?? 'another process', until: row.leaseUntil })
       else set({ runId: row.runId, state: 'completed', owner: 'this process', leaseUntil: null })
     }
 
-    return { resumed: [], drifted: [], failed: [], leased, parked: [] } satisfies RecoveryReport
+    return { resumed: [], drifted: [], failed: [], leased, parked: [] } satisfies RecoveryPass
   })
   const lease = (runId: string) =>
     Effect.suspend(() => {
@@ -115,5 +117,70 @@ describe('the watch over the leases of other processes', () => {
       yield* Deferred.await(passed)
       assert.strictEqual(unreadable.counts().passes, 2)
     }),
+  )
+})
+
+describe('boot recovery through the two operations, by id', () => {
+  const recovers = defineOperation({
+    id: 'runs.recover',
+    kind: 'mutation',
+    input: Schema.Struct({ concurrency: Schema.Int }),
+    output: RecoveryPass,
+    error: Schema.String,
+  })
+  /** A kernel whose `runs.recover` and `runs.lease` a plugin of the test serves, from a journal of the test. */
+  const served = <Lease extends Schema.Codec<unknown, unknown>>(
+    book: Effect.Success<typeof journal>,
+    answer: { readonly output: Lease; readonly of: (lease: RunLease) => Lease['Type'] },
+  ) => {
+    const leases = defineOperation({
+      id: 'runs.lease',
+      kind: 'query',
+      input: Schema.Struct({ runId: Schema.String }),
+      output: answer.output,
+      error: Schema.String,
+    })
+
+    return makeKernel([
+      definePlugin({
+        id: 'other-runs',
+        version: '1',
+        operations: [recovers, leases],
+        setup: Effect.succeed([
+          contribute(recovers).impl({ name: 'journal', run: () => book.recover }),
+          contribute(leases).impl({ name: 'journal', run: ({ runId }) => Effect.map(book.lease(runId), answer.of) }),
+        ]),
+      }),
+    ])
+  }
+
+  it.effect('a run another process leased is taken back after its deadline, and not before', () =>
+    Effect.gen(function* () {
+      const book = yield* journal
+      book.held.add('one')
+      book.set({ runId: 'one', leaseUntil: leaseMillis })
+      const { first } = yield* bootRecovery(RecoveryCalls.of(yield* served(book, { output: RunLease, of: lease => lease })))
+      assert.deepStrictEqual((yield* first).leased, [{ runId: 'one', owner: 'another process', until: leaseMillis }])
+      yield* book.live(60_000)
+      assert.strictEqual(book.counts().passes, 1, 'its owner still renews the lease')
+
+      book.held.delete('one')
+      yield* book.live(60_000)
+      assert.strictEqual(book.rows.get('one')?.owner, 'this process')
+      assert.strictEqual(book.counts().passes, 2)
+    }).pipe(Effect.scoped),
+  )
+
+  // An answer passed on undecoded has no deadline to compare: the watch would sleep on nothing and never look again.
+  it.effect('a lease answered in another shape is an unreadable lease: the run is still taken back', () =>
+    Effect.gen(function* () {
+      const book = yield* journal
+      book.set({ runId: 'one', leaseUntil: leaseMillis })
+      const other = Schema.Struct({ runId: Schema.String, state: Schema.String, owner: Schema.NullOr(Schema.String) })
+      yield* bootRecovery(RecoveryCalls.of(yield* served(book, { output: other, of: ({ runId, state, owner }) => ({ runId, state, owner }) })))
+      yield* book.live(60_000)
+      assert.strictEqual(book.rows.get('one')?.owner, 'this process')
+      assert.strictEqual(book.counts().passes, 2)
+    }).pipe(Effect.scoped),
   )
 })

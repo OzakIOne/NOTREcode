@@ -1,5 +1,6 @@
 import { ProposedChange } from '@notrecode/kernel/errors'
 import { channels } from '@notrecode/kernel/vocabulary'
+import { RunState } from '@notrecode/runtime-contracts/run-state'
 import { Schema } from 'effect'
 import { ApprovalMode } from './approval.ts'
 
@@ -7,15 +8,13 @@ import { ApprovalMode } from './approval.ts'
  * The run lifecycle's data, without the XState machine: `contracts.ts` (and every browser bundle that imports it) needs
  * the Schemas, only the runs plugin needs the machine.
  */
-const runStates = ['queued', 'running', 'waitingApproval', 'waiting', 'paused', 'completed', 'failed', 'cancelled'] as const
-export const RunState = Schema.Literals(runStates)
-export type RunState = typeof RunState.Type
+export { RunState }
 
 /**
  * A `runs.list` filter value: any state, plus `parked`, the word the CLI help and the approval prompts use for the two
  * states a run waits in (`waitingApproval` and `paused`). Not a state itself: the list expands it.
  */
-export const RunStateFilter = Schema.Literals([...runStates, 'parked'])
+export const RunStateFilter = Schema.Literals([...RunState.literals, 'parked'])
 export type RunStateFilter = typeof RunStateFilter.Type
 
 /** The states `parked` stands for; the list filters on them. */
