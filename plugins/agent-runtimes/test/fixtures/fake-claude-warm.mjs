@@ -359,6 +359,7 @@ const next = async () => {
       asks: text.includes('WAKE-ASK'),
       calls: text.includes('CALLS'),
       compacts: text.includes('WAKE-COMPACTS') ? (text.includes('WAKE-COMPACTS-TWICE') ? 2 : 1) : 0,
+      compactHeld: text.includes('WAKE-COMPACTS-HELD'),
     })
   if (subagent) void subagentSaysLater()
   void next()
@@ -374,7 +375,7 @@ const subagentSaysLater = async () => {
     message: { content: [{ type: 'text', text: 'subagent says hi between turns' }] },
   })
 }
-const reportLater = async (task, { asks, calls, compacts }) => {
+const reportLater = async (task, { asks, calls, compacts, compactHeld }) => {
   const gate = process.env.FAKE_WARM_TASK_GATE
   await gated(task === 'task-1' || gate === undefined ? gate : `${gate}-2`)
   if (!backgroundTasks.has(task)) return
@@ -385,10 +386,11 @@ const reportLater = async (task, { asks, calls, compacts }) => {
   await gated(process.env.FAKE_WARM_REPORT_GATE)
   write({ type: 'system', subtype: 'init', session_id: session, model: 'claude-opus-5-5' })
   // A message naming WAKE-COMPACTS makes the wake's own turn a summary that ends without failing, as the CLI prints it.
-  // WAKE-COMPACTS-TWICE makes it two summaries, one after the other.
+  // WAKE-COMPACTS-TWICE makes it two summaries, one after the other; WAKE-COMPACTS-HELD ends it once FAKE_WARM_CALL_GATE exists.
   for (let round = 0; round < compacts; round++) {
     write({ type: 'system', subtype: 'status', status: 'compacting', session_id: session })
     write({ type: 'system', subtype: 'status', status: 'compacting', session_id: session })
+    if (compactHeld) await gated(process.env.FAKE_WARM_CALL_GATE)
     write({ type: 'system', subtype: 'status', status: null, compact_result: 'success', session_id: session })
     write({ type: 'system', subtype: 'status', status: 'requesting', session_id: session })
   }
