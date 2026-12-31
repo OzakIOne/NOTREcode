@@ -170,8 +170,14 @@ describe('a stopping `notre serve` exits within its grace', () => {
             }),
           ),
       }).pipe(Effect.provideService(Host, seen.host), Effect.provideService(ProcessOwnership, { owned: false }))
-      // oxlint-disable-next-line notrecode/no-wall-clock-in-tests -- the post-teardown timer is a real unref'd setTimeout outside the Effect clock; letting the grace pass is what proves a hosted process is never signalled
-      yield* Effect.sleep(Duration.millis(120))
+      // The unref'd timer runs outside TestClock. Arm a later owned timer to witness the hosted grace passing.
+      const owned = yield* recorder
+      yield* ServeExit.bounded({
+        grace: Duration.millis(30),
+        report: owned.report,
+        serving: exit => Effect.scoped(exit.arm(Effect.succeed(['run-g']))),
+      }).pipe(Effect.provideService(Host, owned.host), Effect.provideService(ProcessOwnership, { owned: true }))
+      yield* Deferred.await(owned.signaled)
 
       assert.deepStrictEqual(yield* Ref.get(seen.signals), [])
       assert.deepStrictEqual(yield* Ref.get(seen.lines), [])
