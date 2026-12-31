@@ -814,10 +814,14 @@ const makePresence = (options: {
       yield* Effect.annotateCurrentSpan({ threads: threads.length })
     }).pipe(Effect.withSpan('presence sweep'))
 
-  const read = (thread: string, now: number, threadsLoaded: boolean) =>
+  const read = (thread: string, now: number, threadsLoaded: boolean, roomData?: { runs: ReadonlyArray<ActiveRun>; rows: ReadonlyArray<LeaseRow> }) =>
     Effect.gen(function* () {
       const [rows, runs, subscribed] = yield* Effect.all(
-        [store.live({ thread, now, limit: settings.maxWatchers }), activeRuns(thread), subscribers(thread, threadsLoaded)],
+        [
+          roomData === undefined ? store.live({ thread, now, limit: settings.maxWatchers }) : Effect.succeed(roomData.rows),
+          roomData === undefined ? activeRuns(thread) : Effect.succeed(roomData.runs),
+          subscribers(thread, threadsLoaded),
+        ],
         { concurrency: 3 },
       )
       const states = new Map(runs.map(run => [run.runId, activityOf(run.state)] as const))
@@ -836,9 +840,10 @@ const makePresence = (options: {
         unannounced,
         (run: ActiveRun) =>
           Effect.map(runOrigin(run.runId, machine), origin => {
-            facts.set(`run:${run.runId}`, origin)
+            const participant = roomData !== undefined && run.agent !== undefined ? agentPrefix + run.agent.id : `run:${run.runId}`
+            facts.set(participant, origin)
             return {
-              participant: `run:${run.runId}`,
+              participant,
               kind: 'agent',
               via: 'agent',
               session: run.runId,
@@ -1048,6 +1053,7 @@ const makePresence = (options: {
       })
       // A join and a move are presence changes; a plain renewal is not, unless the lease had gone quiet: the rows and the
       // header showed it gone or stale meanwhile, and the shared board (`board.ts`) learns of a return only this way.
+      if (joined.joined) yield* options.rooms.dropThread({ thread, participant: id, session })
       const revived = joined.seenBefore !== null && now - joined.seenBefore >= settings.staleAfterMillis
       if (joined.joined || joined.focusChanged || revived) yield* announce(thread)
 
@@ -1064,6 +1070,7 @@ const makePresence = (options: {
       // A page a program drives never had a lease, so it ends none: the one it could name is the person's.
       if (channel === 'automation') return { thread, left: false }
       const left = yield* store.leave({ thread, participant: presenceIdOf(participant), session: input.session ?? defaultSession })
+      yield* options.rooms.dropThread({ thread, participant: presenceIdOf(participant), session: input.session ?? defaultSession })
       if (left) yield* announce(thread)
 
       return { thread, left }
@@ -1712,55 +1719,73 @@ const makePresence = (options: {
       }),
     )
 
-  // A run identifies its thread, never a particular board or draft inside it. Use the same
-  // reader-scoped run events and directory as presence.list, without writing a second lease.
-  const roomAgents = (thread: string) =>
+  // Reuse the list reader for visibility, subscription precedence and leases that
+  // already represent a run. Only unleased run members need the room activity TTL.
+  const roomSnapshot = (thread: string) =>
     Effect.gen(function* () {
+      const loaded = yield* guard(thread)
       const now = yield* Clock.currentTimeMillis
-      const reader = presenceIdOf((yield* CurrentInvocation).participant)
-      const hidden = (yield* store.agentsOf(reader)) === 'hidden'
-      const live = (yield* activeRuns(thread)).flatMap(run => {
-        const expires = Math.max(run.updatedAt, run.lastActivityAt ?? run.createdAt) + settings.agentRoomTtlMillis
-        if (run.agent === undefined || expires <= now) return []
-        const participant = agentPrefix + run.agent.id
-        if (hidden && participant !== reader && run.state !== 'waitingApproval') return []
-        return [{ id: run.agent.id, participant, session: run.runId, expires }]
-      })
-      const faces = yield* facesOf([...new Set(live.map(run => run.id))])
+      const deadline = (run: ActiveRun) => Math.max(run.updatedAt, run.lastActivityAt ?? run.createdAt) + settings.agentRoomTtlMillis
+      const runs = (yield* activeRuns(thread)).filter(run => run.agent !== undefined && deadline(run) > now)
+      const rows = yield* store.live({ thread, now, limit: settings.maxWatchers })
+      const { watchers } = yield* read(thread, now, loaded, { runs, rows })
+      const hidden = yield* store.hidden(watchers.map(w => w.participant))
+      const members = watchers.map(w => ({
+        participant: w.participant,
+        session: w.session,
+        value: null,
+        lease: w.source === 'lease' && !hidden.has(w.participant) && !w.invisible ? w.since : null,
+        ...(w.kind === 'agent' ? { kind: w.kind } : {}),
+        ...(w.name === null ? {} : { name: w.name }),
+      }))
+      const expires = Math.min(...runs.map(deadline), ...rows.map(row => row.expires_at))
 
-      return {
-        expires: Math.min(...live.map(run => run.expires)),
-        members: live.map(({ id, participant, session }) => ({
-          participant,
-          session,
-          kind: 'agent' as const,
-          name: faces.get(id)?.name ?? id,
-          value: null,
-        })),
-      }
+      return { members, expires }
     })
 
   const room = makeRoomOps({
     hub: options.rooms,
     guard,
     accessChanges: bus.subscribe(accessChanges),
-    serverMembers: room => {
-      if (!settings.includeRuns || room.scope !== 'thread' || room.kind !== 'thread' || room.owner !== room.id) return undefined
-      return Stream.merge(Stream.succeed(null), runSteps(room.owner, decodeRoomStep)).pipe(
-        Stream.switchMap(() =>
-          Stream.unfold(0, deadline =>
-            Effect.gen(function* () {
-              if (!Number.isFinite(deadline)) return undefined
-              const delay = deadline - (yield* Clock.currentTimeMillis)
-              if (delay > 0) yield* Effect.sleep(Duration.millis(delay))
-              const snapshot = yield* roomAgents(room.owner)
+    joinThread: input =>
+      Effect.gen(function* () {
+        if ((yield* CurrentInvocation).channel === 'automation') return null
+        const view = yield* watch(input)
+        const lease = view.watchers.find(w => w.source === 'lease' && w.participant === view.you && w.session === input.session)
 
-              return [snapshot.members, snapshot.expires] as const
-            }),
-          ),
-        ),
-      )
-    },
+        return lease && !lease.invisible && (yield* seen()).seen ? lease.since : null
+      }),
+    leaveThread: leave,
+    leaseSince: (thread, session) =>
+      Effect.gen(function* () {
+        const caller = yield* CurrentInvocation
+        if (caller.channel === 'automation' || !(yield* seen()).seen) return null
+        const rows = yield* store.live({ thread, now: yield* Clock.currentTimeMillis, limit: settings.maxWatchers })
+
+        return rows.find(row => row.participant === presenceIdOf(caller.participant) && row.session === session && !row.invisible)?.since ?? null
+      }),
+    serverMembers: thread =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const notices = yield* bus.subscribe(presenceTopic)
+          const changes = notices.pipe(Stream.filter(d => d._tag === 'Lagged' || d.value.thread === thread))
+
+          return Stream.merge(Stream.concat(Stream.succeed(null), changes), runSteps(thread, decodeRoomStep)).pipe(
+            Stream.switchMap(() =>
+              Stream.unfold(0, deadline =>
+                Effect.gen(function* () {
+                  if (!Number.isFinite(deadline)) return undefined
+                  const delay = deadline - (yield* Clock.currentTimeMillis)
+                  if (delay > 0) yield* Effect.sleep(Duration.millis(delay))
+                  const snapshot = yield* roomSnapshot(thread)
+
+                  return [snapshot.members, snapshot.expires] as const
+                }),
+              ),
+            ),
+          )
+        }),
+      ),
   })
 
   return {
@@ -1798,7 +1823,7 @@ export const makePresencePlugin = (options: PresenceOptions = {}) =>
       const store = yield* makeLeaseStore(sql)
       const bus = yield* EventBus
       const boards = yield* makeBoards({ store, bus, staleAfterMillis: settings.staleAfterMillis, ttlMillis: settings.ttlMillis, limit: overviewLeases })
-      // Rooms keep their values in memory per process; the hub publishes each change on the events bus so the other processes see it (plan 36, P1b).
+      // Only the lease notice crosses a SQLite bus. Room values stay off disk (PC3).
       const rooms = yield* makeRoomHub(bus)
       const presence = makePresence({ settings, store, bus, boards, rooms, lastSweep: yield* Ref.make(Number.NEGATIVE_INFINITY) })
 

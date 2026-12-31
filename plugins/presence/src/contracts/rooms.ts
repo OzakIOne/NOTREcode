@@ -1,6 +1,6 @@
 import { defineOperation } from '@notrecode/kernel/operation'
 import { Schema } from 'effect'
-import { PresenceDenied, PresenceInputInvalid } from './heartbeat.ts'
+import { PresenceStorageFailure, PresenceDenied, PresenceInputInvalid } from './heartbeat.ts'
 
 /**
  * Presence rooms (plan 36, slice P1a): one channel that shows who is in a room and the value each one sends (a caret,
@@ -44,7 +44,7 @@ export class PresenceValueRefused extends Schema.TaggedError<PresenceValueRefuse
   hint: Schema.String,
 }) {}
 
-export const RoomError = Schema.Union([PresenceDenied, PresenceInputInvalid, PresenceValueRefused])
+export const RoomError = Schema.Union([PresenceStorageFailure, PresenceDenied, PresenceInputInvalid, PresenceValueRefused])
 
 export const presenceRoomJoin = defineOperation({
   id: 'presence.room.join',

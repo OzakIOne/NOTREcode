@@ -169,7 +169,7 @@ const LeaseRow = Schema.Struct({
   seen_at: Schema.Number,
 })
 export type LeaseRow = typeof LeaseRow.Type
-const decodeLeases = Schema.decodeUnknownEffect(Schema.Array(LeaseRow))
+const decodeLeases = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ ...LeaseRow.fields, expires_at: Schema.Number })))
 const decodeParticipants = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ participant: Schema.String })))
 const decodeThreads = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ thread: Schema.String })))
 const decodeFocus = Schema.decodeUnknownEffect(
@@ -327,7 +327,7 @@ export const makeLeaseStore = Effect.fn('presence store open')(function* (sql: S
   const live = (options: { readonly thread: string; readonly now: number; readonly limit: number }) =>
     run(
       Effect.flatMap(
-        sql`SELECT participant, session, kind, via, name, run_id, focus_panel, focus_anchor, focus_shared_kind, focus_shared_id, following, presenting, invisible, host, owner, since, seen_at FROM presence_leases
+        sql`SELECT expires_at, participant, session, kind, via, name, run_id, focus_panel, focus_anchor, focus_shared_kind, focus_shared_id, following, presenting, invisible, host, owner, since, seen_at FROM presence_leases
           WHERE thread = ${options.thread} AND expires_at > ${options.now} ORDER BY seen_at DESC LIMIT ${options.limit}`,
         decodeLeases,
       ),

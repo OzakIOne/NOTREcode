@@ -4,7 +4,7 @@ import { CurrentInvocation } from '@notrecode/kernel/invocation'
 import { invoke, type Kernel } from '@notrecode/kernel/kernel-service'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { Clock, Duration, Effect, Fiber, PubSub, Schema, Scope, Stream } from 'effect'
-import { type PresenceDenied, PresenceInputInvalid, presenceIdOf } from './contracts/heartbeat.ts'
+import { type PresenceError, type PresenceDenied, PresenceInputInvalid, presenceIdOf } from './contracts/heartbeat.ts'
 import {
   presenceRoomCheck,
   presenceRoomJoin,
@@ -26,13 +26,11 @@ import {
  *
  * The topic is `onDisk: false` (plan 36 PC3): on a home whose bus writes to disk (`sqlite`), a room value never reaches
  * the table, so room values stay in the process that made them: a watcher in another process does not see them there.
- * Membership across processes comes with plan 36 P4 (the lease table).
+ * Thread membership comes from the same SQLite leases as presence.list.
  *
  * Coalescing (PC4): a connection's value is replaced whole on each send, but a change reaches the watchers at most
  * once per `intervalMillis`. A send that comes too soon leaves one pending flush that carries the newest value, so the
  * last value always goes out. The coalescing runs on the sending hub, so the bus carries at most one notice per send.
- *
- * Membership expiry on connection close is not here: slice P4 keeps membership in the lease table.
  */
 
 type Json = typeof Schema.Json.Type
@@ -66,6 +64,7 @@ interface Member {
 }
 
 export interface RoomHub {
+  readonly dropThread: (input: { thread: string; participant: string; session: string }) => Effect.Effect<boolean>
   /** Whether a connection is in the room. */
   readonly has: (room: string, participant: string, session: string) => Effect.Effect<boolean>
   /** Joins a connection or replaces its value; the change reaches the watchers at most once per `intervalMillis`. */
@@ -150,6 +149,7 @@ export const makeRoomHub = Effect.fn('presence rooms')(function* (bus: EventBusS
   )
 
   const hub: RoomHub = {
+    dropThread: ({ thread, participant, session }) => hub.drop({ room: threadKey(thread), participant, session }),
     has: (room, participant, session) => Effect.sync(() => rooms.get(room)?.has(keyOf(participant, session)) === true),
     put: input =>
       Effect.gen(function* () {
@@ -259,8 +259,17 @@ export const genericCheckImpl = contribute(presenceRoomCheck).impl({
   run: input => Effect.succeed(genericCheck(input)),
 })
 
+const threadKey = (thread: string) => roomKeyOf({ scope: 'thread', kind: 'thread', owner: thread, id: thread })
+const isThread = (room: Room) => room.scope === 'thread' && room.kind === 'thread' && room.id === room.owner
+// A tab can reuse a session after expiry, even in a different process. Bind the
+// ephemeral value to the lease that sent it, without persisting the value.
+const decodeLeaseValue = Schema.decodeUnknownOption(Schema.Struct({ since: Schema.Number, value: Schema.Json }))
+type LeaseError = typeof PresenceError.Type
 interface RoomOptions {
-  readonly serverMembers: (room: Room) => Stream.Stream<ReadonlyArray<RoomPerson>, never, Kernel> | undefined
+  readonly serverMembers: (thread: string) => Stream.Stream<ReadonlyArray<RoomPerson & { readonly lease: number | null }>, LeaseError, Kernel>
+  readonly joinThread: (input: { thread: string; session: string }) => Effect.Effect<number | null, LeaseError, Kernel>
+  readonly leaseSince: (thread: string, session: string) => Effect.Effect<number | null, LeaseError, Kernel>
+  readonly leaveThread: (input: { thread: string; session: string }) => Effect.Effect<unknown, LeaseError, Kernel>
   readonly hub: RoomHub
   /** Whether the caller may read a thread: fails with `PresenceDenied` when it may not. */
   readonly guard: (thread: string) => Effect.Effect<boolean, PresenceDenied, Kernel>
@@ -274,18 +283,22 @@ export const makeRoomOps = (options: RoomOptions) => {
   const session = (input: { readonly session?: string | undefined }) => input.session ?? 'default'
 
   const localState = (room: Room) => Effect.map(hub.people(roomKeyOf(room)), (people): RoomState => ({ room, people: [...people] }))
-  const together = (state: RoomState, members: ReadonlyArray<RoomPerson>): RoomState => ({ ...state, people: [...state.people, ...members] })
-  const stateOf = (room: Room) => {
-    const members = options.serverMembers(room)
-    return members === undefined
-      ? localState(room)
-      : Effect.gen(function* () {
-          const first = yield* Stream.runHead(members)
-          const state = yield* localState(room)
+  // The hub contributes only values. A delayed notice can never add a lease back.
+  const together = (state: RoomState, members: ReadonlyArray<RoomPerson & { readonly lease: number | null }>): RoomState => ({
+    room: state.room,
+    people: members.map(({ lease, ...member }) => {
+      if (lease === null) return member
+      const sent = decodeLeaseValue(state.people.find(p => p.participant === member.participant && p.session === member.session)?.value)
+      return { ...member, value: sent._tag === 'Some' && sent.value.since === lease ? sent.value.value : null }
+    }),
+  })
+  const stateOf = (room: Room) =>
+    Effect.gen(function* () {
+      if (!isThread(room)) return yield* localState(room)
+      const members = yield* Stream.runHead(options.serverMembers(room.owner))
 
-          return first._tag === 'Some' ? together(state, first.value) : state
-        })
-  }
+      return together(yield* localState(room), members._tag === 'Some' ? members.value : [])
+    })
 
   /** The room kind's answer to a value: its refusal, or the send rate it allows. */
   const admit = (room: Room, value: Json | undefined) =>
@@ -314,11 +327,17 @@ export const makeRoomOps = (options: RoomOptions) => {
       const participant = presenceIdOf((yield* CurrentInvocation).participant)
       yield* options.guard(input.room.owner)
       const maxPerSecond = yield* admit(input.room, input.value)
+      const since = isThread(input.room) ? yield* options.joinThread({ thread: input.room.owner, session: session(input) }) : undefined
+      if (since === null) return yield* stateOf(input.room)
+      if (since !== undefined && input.value == null) {
+        yield* hub.dropThread({ thread: input.room.owner, participant, session: session(input) })
+        return yield* stateOf(input.room)
+      }
       yield* hub.put({
         room: roomKeyOf(input.room),
         participant,
         session: session(input),
-        value: input.value ?? null,
+        value: since === undefined ? (input.value ?? null) : { since, value: input.value ?? null },
         intervalMillis: 1_000 / maxPerSecond,
       })
 
@@ -330,13 +349,20 @@ export const makeRoomOps = (options: RoomOptions) => {
       const participant = presenceIdOf((yield* CurrentInvocation).participant)
       yield* options.guard(input.room.owner)
       const room = roomKeyOf(input.room)
-      if (!(yield* hub.has(room, participant, session(input))))
+      const since = isThread(input.room) ? yield* options.leaseSince(input.room.owner, session(input)) : undefined
+      if (since === null || (since === undefined && !(yield* hub.has(room, participant, session(input)))))
         return yield* new PresenceInputInvalid({
           message: 'the caller is not in this room',
           hint: 'Join it first with `presence.room.join`; a value is only sent from inside the room.',
         })
       const maxPerSecond = yield* admit(input.room, input.value)
-      yield* hub.put({ room, participant, session: session(input), value: input.value, intervalMillis: 1_000 / maxPerSecond })
+      yield* hub.put({
+        room,
+        participant,
+        session: session(input),
+        value: since === undefined ? input.value : { since, value: input.value },
+        intervalMillis: 1_000 / maxPerSecond,
+      })
 
       return yield* stateOf(input.room)
     })
@@ -345,7 +371,8 @@ export const makeRoomOps = (options: RoomOptions) => {
     Effect.gen(function* () {
       const participant = presenceIdOf((yield* CurrentInvocation).participant)
       yield* options.guard(input.room.owner)
-      yield* hub.drop({ room: roomKeyOf(input.room), participant, session: session(input) })
+      if (isThread(input.room)) yield* options.leaveThread({ thread: input.room.owner, session: session(input) })
+      else yield* hub.drop({ room: roomKeyOf(input.room), participant, session: session(input) })
 
       return yield* stateOf(input.room)
     })
@@ -373,8 +400,7 @@ export const makeRoomOps = (options: RoomOptions) => {
         )
 
         const states = Stream.concat(Stream.fromEffect(localState(input.room)), Stream.merge(moved, revoked))
-        const members = options.serverMembers(input.room)
-        return members === undefined ? states : Stream.zipLatestWith(states, members, together)
+        return isThread(input.room) ? Stream.zipLatestWith(states, options.serverMembers(input.room.owner), together) : states
       }),
     )
 
