@@ -56,7 +56,7 @@ through it in local workerd and checks the bundle stays free of `node:`. Not yet
 
 Served operations (Worker): the allow-list above over `POST /invoke/<operation id>` with `Authorization: Bearer
 <NOTRECODE_TOKEN>`, plus an unauthenticated `GET /health`. `x-notrecode-installation` picks the Durable Object (one isolated
-SQLite database per installation; default `default`), among the ones `NOTRECODE_INSTALLATIONS` lists (comma-separated;
+SQLite database per installation; left out, the first one listed, else `default`), among the ones `NOTRECODE_INSTALLATIONS` lists (comma-separated;
 unset, the default alone): any other name is answered 404 before an object exists. With `NOTRECODE_PROBE=1` (or `probe: true`) an unauthenticated
 `GET /probe` runs the kernel probe and returns one `{ name, ok, detail }` per feature. VPS: the runtime's default
 exposure (`threads.*`, `messages.*`, `runs.*`, `runtime.info`, …), same HTTP contract. Both answer `GET /health` with

@@ -141,8 +141,9 @@ describe('the installations a deployment serves', () => {
       const env = { THREADS: threads, NOTRECODE_TOKEN: 'token', NOTRECODE_INSTALLATIONS: ' work, home ' }
 
       assert.strictEqual((await worker.fetch(named('home'), env)).status, 200)
-      assert.strictEqual((await worker.fetch(named(undefined), env)).status, 404, 'the unlabelled default is not in the list')
-      assert.deepStrictEqual(threads.asked, ['home'])
+      assert.strictEqual((await worker.fetch(named(undefined), env)).status, 200, 'an unlabelled request belongs to the first listed')
+      assert.strictEqual((await worker.fetch(named('default'), env)).status, 404, 'the built-in default is not in the list')
+      assert.deepStrictEqual(threads.asked, ['home', 'work'])
     }),
   )
 

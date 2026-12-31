@@ -26,7 +26,7 @@ export interface WorkerEnv extends AgentProfileEnv, PairingProfileEnv {
   readonly NOTRECODE_TOKEN: string
   /** Participant id stamped into writes. Default `cloudflare-worker`. */
   readonly NOTRECODE_PARTICIPANT?: string | undefined
-  /** Installation an unlabelled request belongs to. Default `default`. */
+  /** Installation an unlabelled request belongs to. Default: the first of `NOTRECODE_INSTALLATIONS`, else `default`. */
   readonly NOTRECODE_INSTALLATION?: string | undefined
   /**
    * Comma-separated installations this deployment serves; a request naming any other one is answered 404 before an
@@ -117,11 +117,11 @@ export class ThreadsObject {
 
 /** The installation a request names, or `undefined` when it names one this deployment does not serve. */
 const installationOf = (request: Request, env: WorkerEnv): string | undefined => {
-  const fallback = env.NOTRECODE_INSTALLATION ?? 'default'
   const listed = (env.NOTRECODE_INSTALLATIONS ?? '')
     .split(',')
     .map(name => name.trim())
     .filter(name => name !== '')
+  const fallback = env.NOTRECODE_INSTALLATION ?? listed[0] ?? 'default'
   const served = listed.length === 0 ? [fallback] : listed
   const named = request.headers.get('x-notrecode-installation') ?? fallback
   return served.includes(named) ? named : undefined
