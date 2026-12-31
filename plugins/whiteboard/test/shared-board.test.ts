@@ -209,6 +209,50 @@ describe('an agent on a board drawn together', () => {
   const shape = (read: { readonly scene: { readonly elements: ReadonlyArray<Record<string, Schema.Json>> } }, id: string) =>
     read.scene.elements.find(element => element['id'] === id) ?? {}
 
+  it.effect('replays the original draw before checking its now stale revision, even after another draw', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      const { board } = yield* opened(kernel)
+      const input = { boardId: board.id, shapes: [{ kind: 'text', text: 'Once' }] } as const
+      const request = { ...input, expectedRevision: board.revision, idempotencyKey: 'first' }
+      const first = yield* kernel.invoke(whiteboardDraw, request)
+      const second = yield* kernel.invoke(whiteboardDraw, input)
+      const third = yield* kernel.invoke(whiteboardDraw, input)
+      assert.notDeepEqual(second.ids, third.ids)
+      assert.deepStrictEqual(yield* kernel.invoke(whiteboardDraw, request), first)
+      const after = yield* kernel.invoke(whiteboardRead, { boardId: board.id })
+      assert.strictEqual(after.board.revision, third.board.revision)
+      assert.strictEqual(after.board.elementCount, board.elementCount + 3)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('saves one drawing for concurrent calls with the same key', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      const { board } = yield* opened(kernel)
+      const draw = () => kernel.invoke(whiteboardDraw, { boardId: board.id, idempotencyKey: 'retry', shapes: [{ kind: 'rectangle' }] })
+      const [first, retry] = yield* Effect.all([draw(), draw()], { concurrency: 'unbounded' })
+      assert.deepStrictEqual(retry, first)
+      const after = yield* kernel.invoke(whiteboardRead, { boardId: board.id })
+      assert.strictEqual(after.board.elementCount, board.elementCount + 1)
+      assert.strictEqual(after.board.revision, first.board.revision)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
+  it.effect('keeps a draw answer across the first open and scopes it to its board', () =>
+    Effect.gen(function* () {
+      const kernel = yield* start()
+      const board = yield* oldBoard(kernel)
+      const draw = (boardId: string) => kernel.invoke(whiteboardDraw, { boardId, idempotencyKey: 'same', shapes: [{ kind: 'text', text: 'Once' }] })
+      const first = yield* draw(board.id)
+      assert.deepStrictEqual(yield* draw(board.id), first)
+      yield* kernel.invoke(whiteboardOpen, { boardId: board.id })
+      assert.deepStrictEqual(yield* draw(board.id), first)
+      const other = yield* opened(kernel)
+      assert.strictEqual((yield* draw(other.board.id)).board.id, other.board.id)
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  )
+
   it.effect('draws after the last shape, ties its arrow to the shape it starts on, and reports the revision of the panel', () =>
     Effect.gen(function* () {
       const kernel = yield* start()

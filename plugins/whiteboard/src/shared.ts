@@ -17,6 +17,8 @@ import {
   shapeRefused,
   StaleBoardRevision,
   type whiteboardDraw,
+  DrawResult,
+  drawRetentionMs,
   type whiteboardUpdate,
 } from './contracts.ts'
 import { SceneModel } from './scene.ts'
@@ -28,6 +30,9 @@ import type { StoredBoard } from './store.ts'
  * opened in the panel; then it is copied once, whole, and checked against the original.
  */
 
+const drawPrefix = 'draw:'
+const DrawReceipt = Schema.Struct({ ...DrawResult.fields, client: Schema.String })
+const isReceipt = Schema.is(DrawReceipt)
 const shapePrefix = 'shape:'
 const filePrefix = 'file:'
 const backgroundKey = 'view:background'
@@ -48,6 +53,7 @@ const FileValue = Schema.Struct({ artifact: Schema.NonEmptyString, mimeType: Sch
 type FileValue = typeof FileValue.Type
 
 const valueOf = (key: string): Schema.Decoder<unknown> | undefined => {
+  if (key.startsWith(drawPrefix)) return DrawReceipt
   if (key.startsWith(shapePrefix)) return ShapeValue(key.slice(shapePrefix.length))
   if (key.startsWith(filePrefix)) return FileValue
   if (key === backgroundKey) return Schema.String.check(Schema.isMaxLength(64))
@@ -365,7 +371,7 @@ const bumped = Effect.fnUntraced(function* (element: Element, now: number) {
   return next
 })
 
-type Change = { readonly key: string; readonly value: Schema.Json; readonly from?: number }
+type Change = { readonly key: string; readonly value: Schema.Json; readonly from?: number; readonly held?: number }
 
 /** One call that changes the panel all or nothing, as one connection of its own. */
 const writeTogether = Effect.fn('whiteboard shared write')(function* (
@@ -444,21 +450,30 @@ class ShapesMoved extends Data.TaggedError('ShapesMoved')<{ readonly names: Read
  */
 const drawShared = Effect.fn('whiteboard shared draw')(function* (board: BoardSummary, input: DrawInput) {
   const client = `whiteboard-${WallClock.randomId()}`
+  const key = input.idempotencyKey === undefined ? undefined : drawPrefix + input.idempotencyKey
+  // The receipt is written last, so its own revision completes the saved summary.
+  const replay = (entry: SharedPanelEntry | undefined) => {
+    if (entry === undefined || !isReceipt(entry.value) || entry.value.board.id !== board.id) return undefined
+    return { board: { ...entry.value.board, revision: entry.revision }, ids: entry.value.ids }
+  }
   let count = 0
   const attempt = Effect.gen(function* () {
     const entries = yield* entriesOfBoard(board)
+    const now = yield* Clock.currentTimeMillis
+    const receipt = key === undefined ? undefined : entries.find(entry => entry.key === key)
+    const prior = replay(receipt)
+    if (prior !== undefined && prior.board.updatedAt >= now - drawRetentionMs) return prior
     const revision = revisionOf(entries)
     if (input.expectedRevision !== undefined && revision !== input.expectedRevision) return yield* stale(revision, [])
     const stored = shapesOf(entries)
     const taken = input.shapes.find(shape => shape.id !== undefined && stored.has(shape.id))?.id
     if (taken !== undefined) return yield* shapeRefused({ _tag: 'DuplicateId', id: taken })
     const existing = inOrder(stored)
-    const now = yield* Clock.currentTimeMillis
     const drawn = yield* SceneModel.draw({ existing, shapes: input.shapes, now }).pipe(Effect.mapError(shapeRefused))
     const added = drawn.elements.slice(existing.length)
     const tied = drawn.elements.slice(0, existing.length).filter((element, at) => element !== existing[at])
     const places = yield* placesAfter(existing, added.length)
-    const changes: ReadonlyArray<Change> = [
+    const changes: Array<Change> = [
       ...(yield* Effect.forEach(tied, element =>
         Effect.map(bumped(element, now), value => ({
           key: `${shapePrefix}${String(element['id'])}`,
@@ -468,8 +483,20 @@ const drawShared = Effect.fn('whiteboard shared draw')(function* (board: BoardSu
       )),
       ...added.map((element, at) => ({ key: `${shapePrefix}${String(element['id'])}`, value: { ...element, index: places[at] ?? null }, from: 0 })),
     ]
+    // Holding the last seen revision makes a concurrent retry give way as a whole. The client distinguishes even
+    // identical answers, which the panel would otherwise treat as an unchanged value.
+    if (key !== undefined)
+      changes.push({
+        key,
+        held: receipt?.revision ?? 0,
+        value: { client, board: { ...board, elementCount: SceneModel.liveCount(drawn.elements), updatedAt: now }, ids: [...drawn.ids] },
+      })
     count += 1
     const answer = yield* writeTogether(board, changes, { client, count })
+    if (key !== undefined) {
+      const result = replay(answer.changes.at(-1)?.entry)
+      if (result !== undefined && result.board.updatedAt >= now - drawRetentionMs) return result
+    }
     const moved = gaveWay(changes, answer)
     if (moved.length > 0) return yield* new ShapesMoved({ names: moved.map(id => nameOf(id, drawn.elements)) })
 
