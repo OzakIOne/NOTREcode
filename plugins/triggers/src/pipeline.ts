@@ -151,12 +151,10 @@ const describe = (error: unknown): string =>
     },
   })
 
-/** Whether a fire failed because its thread's remembered route can no longer run (`TurnRouteLost`), wrapped or not. */
-const lostRoute = (error: unknown) => Option.exists(errorDetail(error), detail => detail._tag === 'TurnRouteLost')
-
-/** A `saved-agent` refusal crossed an encoded call, wrapped in `OperationFailed` or not. */
-const savedAgentRefusalOf = (error: unknown) =>
-  Option.filter(errorDetail(error), detail => detail._tag === 'AgentLoopFailure' && detail.refusal === 'saved-agent')
+/** Only typed configuration refusals stop a wake. Unknown failures keep the delivery backoff. */
+const permanentTurnErrors = new Set(['AgentNotFound', 'AgentModelMissing', 'TurnRouteMissing', 'TurnRouteLost'])
+const permanentRefusal = (error: unknown) =>
+  Option.filter(errorDetail(error), detail => permanentTurnErrors.has(detail._tag) || (detail._tag === 'AgentLoopFailure' && detail.refusal === 'saved-agent'))
 
 /** A step of a `Steps` action whose earlier attempt already finished it, so this attempt does not run it again. */
 type SkippedStep = { readonly step: number; readonly attempt: number }
@@ -166,6 +164,7 @@ type StepOutcome = { readonly result: Json; readonly skipped: ReadonlyArray<Skip
 
 /** The step journal of one firing: what its earlier attempt finished, and where this attempt records its own steps. */
 interface StepJournal {
+  readonly pause: (() => void) | undefined
   /** The attempt this fire makes: 1 for a first fire, n+1 for the retry of a firing that failed n attempts. */
   readonly attempt: number
   /** Steps a previous attempt finished, by index. Only a success is reused; a failure runs again. */
@@ -202,7 +201,13 @@ export const makePipeline = (options: {
   const store = options.store
 
   /** One action of a fire that is not `Steps`: the effect that runs for it. */
-  const actStep = (trigger: Trigger, action: StepAction, context: Json, produced: (subject: string) => Effect.Effect<void>) =>
+  const actStep = (
+    trigger: Trigger,
+    action: StepAction,
+    context: Json,
+    produced: (subject: string) => Effect.Effect<void>,
+    pause?: () => void,
+  ) =>
     Effect.gen(function* () {
       const kernel = yield* Kernel
       return yield* Match.valueTags(action, {
@@ -239,13 +244,14 @@ export const makePipeline = (options: {
             const previous: ReadonlyArray<MessagePart> = fresh
               ? [{ _tag: 'Extension', kind: 'trigger.previousRun', data: { threadId: wake.threadId, triggerId: trigger.id, trigger: shown.name } }]
               : []
-            const parts: ReadonlyArray<MessagePart> = [
+            const parts = (retryFire?: string): ReadonlyArray<MessagePart> => [
               { _tag: 'Text', text },
               ...previous,
               {
                 _tag: 'Extension',
                 kind: 'trigger.fire',
                 data: {
+                  ...(retryFire === undefined ? {} : { retryFire }),
                   triggerId: trigger.id,
                   trigger: shown.name,
                   fire: Template.render('{{fire}}', context),
@@ -258,20 +264,24 @@ export const makePipeline = (options: {
             const model = wake.model
             // agent.run posts the wake only once the turn starts or joins one, so a refused turn posts the wake itself,
             // with the refusal last, once per fire: nothing it was told to say is lost.
-            const started = yield* kernel.invokeEncoded('agent.run', Template.present({ threadId, agent, model, message: { parts } })).pipe(
+            const started = yield* kernel.invokeEncoded('agent.run', Template.present({ threadId, agent, model, message: { parts: parts() } })).pipe(
               Effect.flatMap(decodeAgentRun),
               Effect.catch(error =>
                 Effect.gen(function* () {
-                  const refused = savedAgentRefusalOf(error)
-                  if (Option.isNone(refused)) return yield* Effect.fail(error)
-                  const { message = '', hint = '' } = refused.value
+                  const refused = permanentRefusal(error)
+                  if (pause === undefined || Option.isNone(refused)) return yield* Effect.fail(error)
+                  const { message, reason, hint = '' } = refused.value
                   const fire = Template.renderText('{{fire.id}}', context)
                   yield* kernel.invoke(messagesSend, {
                     thread: threadId,
                     once: `trigger-not-started:${trigger.id}:${fire}`,
-                    parts: [...parts, { _tag: 'Text', text: `Not started: ${message}. ${hint}` }],
+                    parts: [
+                      ...parts(fire),
+                      { _tag: 'Text', text: `Not started: ${message ?? reason ?? 'This wake needs attention'}. ${hint} Wake paused. Fix the issue, then choose Retry.` },
+                    ],
                   })
 
+                  pause()
                   return yield* Effect.fail(error)
                 }),
               ),
@@ -344,7 +354,7 @@ export const makePipeline = (options: {
     journal: StepJournal,
   ): Effect.Effect<StepOutcome, StepFailure, Kernel> =>
     action._tag !== 'Steps'
-      ? Effect.map(actStep(trigger, action, context, produced), result => ({ result, skipped: [] }))
+      ? Effect.map(actStep(trigger, action, context, produced, journal.pause), result => ({ result, skipped: [] }))
       : Effect.gen(function* () {
           const outputs: Array<Json> = []
           const skipped: Array<SkippedStep> = []
@@ -358,7 +368,7 @@ export const makePipeline = (options: {
               skipped.push({ step: index + 1, attempt: finished.attempt })
               continue
             }
-            const output = yield* actStep(trigger, step, { ...Template.objectOf(context), steps: outputs }, produced).pipe(
+            const output = yield* actStep(trigger, step, { ...Template.objectOf(context), steps: outputs }, produced, journal.pause).pipe(
               Effect.tap(result => journal.record({ index, outcome: 'succeeded', output: result })),
               Effect.tapError(() => journal.record({ index, outcome: 'failed', output: null })),
               Effect.catch(error =>
@@ -500,7 +510,14 @@ export const makePipeline = (options: {
       }
 
       const previous = Option.isSome(resumed) ? yield* store.steps(fireId) : []
+      let paused = false
       const journal: StepJournal = {
+        pause:
+          mode === 'live'
+            ? () => {
+                paused = true
+              }
+            : undefined,
         attempt,
         done: new Map(previous.flatMap(step => (step.outcome === 'succeeded' ? [[step.index, { output: step.output, attempt: step.attempt }] as const] : []))),
         // A step whose outcome could not be journaled is only run again by a retry: the fire goes on.
@@ -524,10 +541,7 @@ export const makePipeline = (options: {
             }
       const settled = yield* settle(fire)
       if (fire.outcome === 'fired' && trigger.once && mode === 'live') yield* options.disabled(trigger)
-      // Owner 2026-12-16 (Q-B): a wake whose thread lost its remembered route stops firing until a person picks one.
-      // A wake refused because the thread's saved agent was deleted stops too: a repeating wake would fill the thread.
-      if (outcome._tag === 'Failure' && mode === 'live' && (lostRoute(outcome.failure) || Option.isSome(savedAgentRefusalOf(outcome.failure))))
-        yield* options.disabled(trigger)
+      if (paused) yield* options.disabled(trigger)
 
       return settled
     }).pipe(

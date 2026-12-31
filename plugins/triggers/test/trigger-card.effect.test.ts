@@ -5,7 +5,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@notrecode/web-plugin'
 import { Effect, Option } from 'effect'
 import { triggerFireCard, triggersPanel } from '../src/ui-metadata.ts'
-import TriggerCardIsland, { cardFromParams, ReadCard, TriggerCardMessage, TriggerCardNoDeps } from '../src/ui/trigger-card.ts'
+import TriggerCardIsland, { cardFromParams, ReadCard, RetryWake, TriggerCardMessage, TriggerCardNoDeps } from '../src/ui/trigger-card.ts'
 
 /**
  * Owner, 2026-12-20: a trigger's wake-up (`trigger:trg_773b8c78`, its prompt, then "Scheduled run date: …") read as plain
@@ -60,8 +60,23 @@ describe("a trigger's wake-up in a thread", () => {
       s.expect(Locator.attr('data-part', 'trigger-name')).toHaveText('overnight sweep')
       s.expect(Locator.attr('data-part', 'trigger-schedule')).toHaveText('every 30 minutes · 2026-12-20 11:59')
       s.expect(Locator.attr('data-part', 'trigger-body')).toHaveText(/^Overnight sweep:\s*land ready lines$/u)
+      s.expect(Locator.attr('data-part', 'trigger-retry')).toBeAbsent()
       s.expect(Locator.tag('strong')).toHaveText('land')
       s.click(Locator.attr('data-part', 'trigger-name')).emitted(IslandEvents.OpenPanel({ kind: triggersPanel.id, params: { triggerId: 'trg_773b8c78' } }))
+    }),
+  )
+
+  it.effect('Retry targets the paused firing and waits for the command before accepting another press', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(TriggerCardNoDeps, {})
+      const card = Option.getOrThrow(cardFromParams({ ...params, data: JSON.stringify({ ...fired, retryFire: fired.fire.id }) }))
+      s.resolve(ReadCard, TriggerCardMessage.Loaded({ card }))
+      const retry = Locator.attr('data-part', 'trigger-retry')
+      s.expect(retry).toHaveText('Retry')
+      s.click(retry)
+      s.expect(retry).toHaveText('Retrying…')
+      s.expectHas(RetryWake.make({ id: fired.triggerId, fire: fired.fire.id })).resolve(RetryWake, TriggerCardMessage.Retried({ status: 'Wake turned on.' }))
+      s.expect(Locator.attr('role', 'status')).toHaveText('Wake turned on.')
     }),
   )
 

@@ -23,6 +23,7 @@ import {
   type Fire,
   triggersCreate,
   triggersDisable,
+  triggersEnable,
   triggersFire,
   triggersList,
   triggersPlugin,
@@ -1271,10 +1272,58 @@ describe('wake', () => {
             assert.include(fire.reason, 'never swapped for another')
             const trigger = (yield* kernel.invoke(triggersList, {})).find(entry => entry.id === woken.trigger.id)
             assert.strictEqual(trigger?.enabled, false, 'it fires again only once a person picks a route')
+            assert.strictEqual(trigger?.fires, 0)
+            const { messages } = yield* kernel.invoke(messagesList, { thread: thread.id, limit: 20 })
+            const notices = messages.flatMap(message => message.parts).filter(part => part._tag === 'Text' && part.text.includes('Wake paused.'))
+            assert.lengthOf(notices, 1)
           }),
         )
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // Boots the local runtime with the config built-in and the supervisor: near 20 s at load 40.
+    60_000,
+  )
+
+  it.effect(
+    'an unclassified turn refusal keeps the same wake on backoff without a pause notice',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-wake-' })
+        const unavailable = definePlugin({
+          id: 'fixture-turn-unavailable',
+          version: '1.0.0',
+          setup: Effect.succeed([
+            contribute(agentRun).around({
+              name: 'unavailable',
+              band: 'policy',
+              wrap: () => () => Effect.fail(new AgentLoopFailure({ message: 'not available', hint: 'Try again.' })),
+            }),
+          ]),
+        })
+        yield* session(
+          home,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const thread = yield* kernel.invoke(threadsCreate, { title: 'temporary refusal' })
+            const woken = yield* kernel.invoke(wakeMe, { threadId: thread.id, on: 'timer', target: '30m', message: 'Check the deploy.' })
+            const fires = yield* Queue.unbounded<Fire>()
+            yield* Effect.forkScoped(Stream.runForEach(kernel.stream(triggersRun, {}), fire => Queue.offer(fires, fire)))
+            yield* TestClock.adjust('30 minutes')
+            const first = yield* Queue.take(fires)
+            yield* TestClock.adjust('5 seconds')
+            const retry = yield* Queue.take(fires)
+            assert.strictEqual(retry.id, first.id)
+            assert.strictEqual(retry.outcome, 'failed')
+            const trigger = (yield* kernel.invoke(triggersList, {})).find(entry => entry.id === woken.trigger.id)
+            assert.strictEqual(trigger?.enabled, true)
+            assert.strictEqual(trigger?.fires, 0)
+            const { messages } = yield* kernel.invoke(messagesList, { thread: thread.id, limit: 20 })
+            assert.isFalse(messages.some(message => message.parts.some(part => part._tag === 'Text' && part.text.includes('Wake paused.'))))
+          }),
+          [unavailable],
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    // Boots the local runtime and trigger supervisor, as in the saved-agent case below.
     60_000,
   )
 
@@ -1298,6 +1347,15 @@ describe('wake', () => {
             assert.include(fire.reason, 'was deleted, so the turn was not started. Choose another agent for this thread')
             const trigger = (yield* kernel.invoke(triggersList, {})).find(entry => entry.id === woken.trigger.id)
             assert.strictEqual(trigger?.enabled, false, 'it fires again only once a person chooses another agent')
+            assert.strictEqual(trigger?.fires, 0)
+            yield* kernel.invoke(triggersEnable, { id: woken.trigger.id })
+            yield* TestClock.adjust('1 minute')
+            const retry = yield* Queue.take(fires)
+            assert.strictEqual(retry.id, fire.id, 'Retry resumes the same delivery')
+            assert.strictEqual(retry.outcome, 'failed')
+            const paused = (yield* kernel.invoke(triggersList, {})).find(entry => entry.id === woken.trigger.id)
+            assert.strictEqual(paused?.enabled, false)
+            assert.strictEqual(paused?.fires, 0, 'a second refusal still does not spend the wake')
             const { messages } = yield* kernel.invoke(messagesList, { thread: thread.id, limit: 20 })
             const said = messages.flatMap(message => message.parts).flatMap(part => (part._tag === 'Text' ? [part.text] : []))
             assert.strictEqual(said.filter(text => text.startsWith('Check the deploy.')).length, 1, 'the wake text is in the thread once')
