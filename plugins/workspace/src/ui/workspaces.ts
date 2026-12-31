@@ -429,6 +429,7 @@ const styles = {
   titleLine: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }),
   /** The thread's title is the link to the thread. */
   title: css.class({
+    position: 'relative',
     minWidth: 0,
     padding: 0,
     border: 0,
@@ -444,6 +445,8 @@ const styles = {
     cursor: 'pointer',
     _hover: { textDecoration: 'underline', textUnderlineOffset: '2px' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px', borderRadius: 'xs' },
+    // It clips its ellipsis, so the target is the button's own height, not an overlay the clip would cut.
+    phone: { minWidth: 'tap', minHeight: 'tap' },
   }),
   meta: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   work: css.class({
