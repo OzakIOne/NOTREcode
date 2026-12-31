@@ -1751,7 +1751,9 @@ const styles = {
     flexDirection: 'column',
     // On a short window an open batch takes the column's room under the header (`dock`): the column grows with it.
     '@media (max-height: 520px)': {
-      '&:has([data-question-batch])': { flex: '1 1 0', minHeight: 0 },
+      // The column takes what the header leaves (the header is `flex: none`) and clips what the dock draws past it, so the
+      // batch card never runs up over the thread header (owner, 2026-12-31).
+      '&:has([data-question-batch])': { flex: '1 1 0', minHeight: 0, overflow: 'hidden' },
       // The composer folds to its input line while the batch waits: the tool row (folder, machine, Send) shows once the input has focus or holds a draft.
       '&:has([data-question-batch]) [data-part="composer-card"]:not(:focus-within):not(:has([data-holds-draft], [aria-expanded="true"])) [data-part="composer-bar"]':
         {
