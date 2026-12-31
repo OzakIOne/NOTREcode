@@ -1,13 +1,15 @@
 import { Clock, Effect, Redacted, Schema } from 'effect'
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { ContentHash } from '@notrecode/kernel/hash'
+import type { DecideImage } from './contracts.ts'
 import { jevDefaults, type JevConfig } from './config.ts'
 import { judgePrompt } from './rules.ts'
 
 /**
  * TypeSafe's Jev classifier as a `decide.ask` second opinion. The wire shape is `@dshfiles/jev`'s (`POST
  * /v1/systemone`: one Noul question, the material in `state`, the bearer key in the header), so the owner's existing
- * key answers the same way here. Nothing in this module is fatal to a verdict: a missing key, a timeout, a refused
+ * key answers the same way here. Images travel as Jev `assets`: each one's placeholder sits in the text and the
+ * request carries `TypeSafe-Danger-Zone-Images`, which the endpoint requires for any asset. Nothing in this module is fatal to a verdict: a missing key, a timeout, a refused
  * status, an unreadable answer or a spent budget abstains, and the caller judges with the rule it already had.
  */
 
@@ -60,14 +62,32 @@ export interface JevCall {
 
 /** The classifier one plugin generation owns: its cache, its budget and its audit ledger live as long as it does. */
 export interface JevClassifier {
-  readonly ask: (input: {
-    readonly question: string
-    readonly criteria: string
-    readonly evidence?: string | undefined
-  }) => Effect.Effect<JevAttempt, never, HttpClient.HttpClient>
+  readonly ask: (input: JevQuestion) => Effect.Effect<JevAttempt, never, HttpClient.HttpClient>
   /** The calls this generation made, oldest first, bounded to the newest `auditEntries`. */
   readonly calls: () => ReadonlyArray<JevCall>
 }
+
+export interface JevQuestion {
+  readonly question: string
+  readonly criteria: string
+  readonly evidence?: string | undefined
+  readonly images?: ReadonlyArray<DecideImage> | undefined
+}
+
+/** The header Jev requires before it reads an asset; without it a request with images is refused with 400. */
+const imagesHeader = 'TypeSafe-Danger-Zone-Images'
+
+const assetFormats = { 'image/png': 'png', 'image/jpeg': 'jpeg' } as const
+
+/**
+ * Each image as a Jev asset under a placeholder named by its content, so the same bytes keep the same name and the
+ * text cannot already hold it by accident.
+ */
+const assetsOf = (images: ReadonlyArray<DecideImage>) =>
+  images.map((image, index) => ({
+    placeholder: `decide-image-${index + 1}-${ContentHash.long(image.base64)}`,
+    asset: { type: 'image', format: assetFormats[image.mediaType], data_base64: image.base64 },
+  }))
 
 /** Calls kept for audit per generation: enough for a session's worth, bounded so a long run cannot grow. */
 const auditEntries = 128
@@ -101,7 +121,10 @@ const addressOf = (parts: ReadonlyArray<string>) => {
   return ContentHash.long(JSON.stringify(parts))
 }
 
-const rejectedHint = (status: number) => {
+const rejectedHint = (refused: { readonly status: number; readonly images: number }) => {
+  const status = refused.status
+  if (status === 400 && refused.images > 0)
+    return 'Jev refused the request with its images: send png or jpeg between 280 and 1568 px per side, or set `model` in the `decide.jev` setting to one with vision (`jev-latest` has it). The judge turn decides meanwhile.'
   if (status === 401 || status === 403)
     return 'Jev rejected the key: check the `credential` field of the `decide.jev` setting (the alias resolves from `NOTRECODE_SECRET_<ALIAS>`), store it with `notre secrets set <ALIAS>`, then retry. The judge turn decides meanwhile.'
   if (status === 429)
@@ -167,11 +190,15 @@ export const makeJevClassifier = (options: { readonly config: JevConfig; readonl
         return { _tag: 'Abstained' as const, ...refused }
       })
 
-    const ask = (input: { readonly question: string; readonly criteria: string; readonly evidence?: string | undefined }) =>
+    const ask = (input: JevQuestion) =>
       Effect.gen(function* () {
         const startedAt = yield* Clock.currentTimeMillis
-        /** What Jev classifies: the evidence the caller passed, or the one prompt the judge turn would read. */
-        const text = input.evidence ?? judgePrompt({ question: input.question, criteria: input.criteria })
+        const assets = assetsOf(input.images ?? [])
+        /** What Jev classifies: the evidence the caller passed, or the one prompt the judge turn would read; then each image's placeholder. */
+        const text = [
+          input.evidence ?? judgePrompt({ question: input.question, criteria: input.criteria }),
+          ...assets.map((entry, index) => `Image ${index + 1}: ${entry.placeholder}`),
+        ].join('\n\n')
         const address = addressOf([settings.model, input.question, input.criteria, text])
 
         const cached = cache.get(address)
@@ -217,13 +244,20 @@ export const makeJevClassifier = (options: { readonly config: JevConfig; readonl
           })
         spent.push(now)
         const client = yield* HttpClient.HttpClient
+        const question = {
+          model: settings.model,
+          state: { role: 'user', content: text },
+          questions: { verdict: { type: 'noul', instructions: input.question, criteria: { true: input.criteria, false: falseCriteria } } },
+        }
         const request = HttpClientRequest.post(settings.endpoint).pipe(
           HttpClientRequest.bearerToken(Redacted.value(resolved.key)),
-          HttpClientRequest.bodyJsonUnsafe({
-            model: settings.model,
-            state: { role: 'user', content: text },
-            questions: { verdict: { type: 'noul', instructions: input.question, criteria: { true: input.criteria, false: falseCriteria } } },
-          }),
+          assets.length === 0
+            ? HttpClientRequest.bodyJsonUnsafe(question)
+            : request =>
+                request.pipe(
+                  HttpClientRequest.setHeader(imagesHeader, 'true'),
+                  HttpClientRequest.bodyJsonUnsafe({ ...question, assets: Object.fromEntries(assets.map(entry => [entry.placeholder, entry.asset])) }),
+                ),
         )
         /**
          * A socket that never answers must not hold the caller past its timeout, and Effect runs `fetch` in an
@@ -283,7 +317,7 @@ export const makeJevClassifier = (options: { readonly config: JevConfig; readonl
           return yield* abstained(startedAt, address, {
             reason: 'status',
             message: `Jev answered HTTP ${sent.status}`,
-            hint: rejectedHint(sent.status),
+            hint: rejectedHint({ status: sent.status, images: assets.length }),
           })
 
         if (sent._tag === 'Unreadable')
@@ -322,6 +356,7 @@ export const makeJevClassifier = (options: { readonly config: JevConfig; readonl
           'decide.jev.model': sent.value.model ?? settings.model,
           'decide.jev.duration_ms': durationMillis,
           'decide.jev.input': address,
+          'decide.jev.images': assets.length,
         })
         if (inputTokens !== null) yield* Effect.annotateCurrentSpan({ 'gen_ai.usage.input_tokens': inputTokens })
         if (outputTokens !== null) yield* Effect.annotateCurrentSpan({ 'gen_ai.usage.output_tokens': outputTokens })
