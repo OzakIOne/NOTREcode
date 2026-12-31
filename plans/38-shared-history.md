@@ -3,7 +3,9 @@
 Status: `CANDIDATE` (2026-12-30) until the owner validates. Building block 3 of 5. Needs plan 35 S2 (the change log).
 Audit row D10 in [plan 34](34-duplicate-systems.md).
 
-Resume here: nothing built; waits on plan 35 S2.
+Resume here: H1 (change wszwpuvq, on S2b: `sharedPanels.undo` applies one change's logged inverse as a new change,
+refused for another writer's change, a revision with no change, or a key changed since) is handed over unverified
+(owner's order 416mw5f0). H2 next; H4 (history list and restore) stays after it.
 
 ## 1. The question
 
