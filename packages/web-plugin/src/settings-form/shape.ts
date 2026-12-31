@@ -427,6 +427,7 @@ export const RegionSlotItem = Schema.Struct({
   /** The plugin that declared it; absent for one of the shell's own. */
   plugin: Schema.optionalKey(Schema.String),
   rank: Schema.optionalKey(Schema.Number),
+  hideable: Schema.optionalKey(Schema.Struct({ peer: Schema.optionalKey(Schema.Struct({ slot: Schema.String, id: Schema.String })) })),
   hiddenByDefault: Schema.optionalKey(Schema.Boolean),
 })
 export type RegionSlotItem = typeof RegionSlotItem.Type

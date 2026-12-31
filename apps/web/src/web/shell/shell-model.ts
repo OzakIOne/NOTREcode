@@ -266,6 +266,7 @@ export const ShellModel = Schema.Struct({
   regionLayout: RegionLayout,
   /** The status bar's items popover is open (`page.status.menu`). */
   statusMenu: Schema.Boolean,
+  partMenu: Schema.NullOr(Schema.Struct({ slot: Schema.String, item: Schema.String, x: Schema.Number, y: Schema.Number })),
   /** The thread's context column on this device: shown or folded, and its folded cards (`page.context.toggle`, `page.context.fold`). */
   contextColumn: ContextColumnState,
   /** The side chats open beside their threads on this device, and the column's width (`page.thread.side`). */
@@ -571,6 +572,9 @@ export const ShellMessage = UiSchema.TaggedEnum({
   /** `page.status.reset`: every status bar item goes back to its default place and visibility. */
   ResetStatusItems: {},
   /** `page.status.hide`: a status bar item leaves the bar, or comes back (one offered hidden is added). */
+  OpenedPartMenu: { slot: Schema.String, item: Schema.String, x: Schema.Number, y: Schema.Number },
+  ClosedPartMenu: {},
+  HidPart: { slot: Schema.String, item: Schema.String, hidden: Schema.Boolean },
   HidStatusItem: { item: Schema.String, hidden: Schema.Boolean },
   /** `page.status.menu`: the status bar's items popover opens or closes. */
   ToggledStatusMenu: { open: Schema.Boolean },

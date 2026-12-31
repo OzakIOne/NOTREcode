@@ -22,6 +22,7 @@ export const approvalModeChip = {
   plugin: 'tools-core',
   slot: 'thread.composer.start',
   id: 'tools-core.approval-mode',
+  hideable: { peer: { slot: 'thread.composer.meter', id: 'tools-core.approval-mode-meter' } },
   title: 'Approval mode',
   after: ['core:attach'],
   // An open thread on a wide page shows it on the meter line instead (`approvalModeMeterChip`).
@@ -39,6 +40,7 @@ export const approvalModeMeterChip = {
   ...approvalModeChip,
   slot: 'thread.composer.meter',
   id: 'tools-core.approval-mode-meter',
+  hideable: { peer: { slot: 'thread.composer.start', id: 'tools-core.approval-mode' } },
   after: ['core:folder'],
   rank: 200,
   when: [{ param: 'controls', equals: 'meter' }],

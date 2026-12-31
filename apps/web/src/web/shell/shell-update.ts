@@ -1551,6 +1551,13 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         const { [slot]: _previous, ...layout } = model.regionLayout
         return step({ ...model, regionLayout: layout }, [StatusItems.save.make({ layout })])
       },
+      OpenedPartMenu: ({ slot, item, x, y }): ShellStep => step({ ...model, partMenu: { slot, item, x, y } }),
+      ClosedPartMenu: (): ShellStep => step({ ...model, partMenu: null }),
+      HidPart: (message): ShellStep => {
+        const layout = Regions.visibility(options.registry, model.regionLayout, message)
+        const closed = { ...model, partMenu: null }
+        return layout === model.regionLayout ? step(closed) : step(closed, [StatusItems.save.make({ layout })])
+      },
       HidStatusItem: (message): ShellStep => {
         const slot = StatusItems.slot
         const entry = options.registry.slotItems(slot).find(item => item.id === message.item) ?? { id: message.item }
@@ -2216,6 +2223,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       settingsExpanded: false,
       regionLayout: knownPhoneBar.prefs === undefined ? {} : { [ShellRegions.phoneBar]: knownPhoneBar.prefs },
       statusMenu: false,
+      partMenu: null,
       contextColumn: ContextColumnStore.read(),
       sideChats: SideChatColumnStore.read(),
       panelNames: {},

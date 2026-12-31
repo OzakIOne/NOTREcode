@@ -261,3 +261,23 @@ describe('Settings › Page regions is one card per region with names, not three
     }),
   )
 })
+
+it.effect('restoring an item in Settings restores its paired placement and keeps other hidden entries', () =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(ConfigNoDeps, { plugin: 'web', query: '', modifiedOnly: false })
+    const first = 'statusbar.items'
+    const second = 'shell.notices'
+    const item = (slot: string) => ({ id: 'meter', title: 'Meter', plugin: 'example', hideable: { peer: { slot, id: 'meter' } } })
+    const slots = { [first]: [item(second)], [second]: [item(first)] }
+    s.subscription('config:0', fresh({ 'web.regions': { [first]: { hidden: ['meter'] }, [second]: { hidden: ['other', 'meter'] } } }, { slotItems: slots }))
+      .click(Locator.inside(zone(first, 'available'), Locator.attr('data-region-item-action', 'meter/add')))
+      .expectExact(
+        SetConfigValue.make({
+          scope: null,
+          key: 'web.regions',
+          value: { [first]: { hidden: [], shown: [], order: ['meter'] }, [second]: { hidden: ['other'] } },
+        }),
+      )
+      .resolve(SetConfigValue, ConfigMessage.Saved({ key: 'web.regions', notice: 'Saved' }))
+  }),
+)

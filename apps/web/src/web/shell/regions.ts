@@ -66,7 +66,30 @@ const scopesProject = (registry: Pick<ShellRegistry, 'slotItems'>, model: Pick<S
 const offRail = (registry: Pick<ShellRegistry, 'slotItems' | 'kind'>, model: Pick<ShellModel, 'panels' | 'regionLayout'>, panel: Panel) =>
   registry.kind(panel.kind)?.project === 'follows' && scopesProject(registry, model) && fills(registry, model, ShellRegions.railProjectApps)
 
+const parts = (registry: Pick<ShellRegistry, 'slotItems'>, slot: string) =>
+  [...coreRegionItems, ...threadCoreItems, ...registry.slotItems(slot)].filter(entry => entry.slot === slot && entry.hideable !== undefined)
+
 export class Regions {
+  static readonly parts = parts
+  static visibility(registry: Pick<ShellRegistry, 'slotItems'>, layout: RegionLayout, input: { slot: string; item: string; hidden: boolean }): RegionLayout {
+    const entry = parts(registry, input.slot).find(part => part.id === input.item)
+    if (!entry) return layout
+    const peer = entry.hideable?.peer
+    const other =
+      peer &&
+      parts(registry, peer.slot).find(
+        part => part.id === peer.id && part.plugin === entry.plugin && part.hideable?.peer?.slot === input.slot && part.hideable.peer.id === input.item,
+      )
+    const next = { ...layout }
+    for (const part of other ? [entry, other] : [entry]) {
+      const prefs = StatusItems.toggled({ prefs: next[part.slot], entry: part, hidden: input.hidden })
+      const { hidden, shown, ...rest } = prefs
+      const value = { ...rest, ...(hidden?.length ? { hidden } : {}), ...(shown?.length ? { shown } : {}) }
+      if (Object.keys(value).length === 0) delete next[part.slot]
+      else next[part.slot] = value
+    }
+    return next
+  }
   static readonly ordered = ordered
   static readonly fills = fills
   static readonly scopesProject = scopesProject
@@ -180,6 +203,7 @@ export const coreRegionItems: ReadonlyArray<ShellSlotItem> = [
   coreItem(ShellRegions.overlays, 'core:shortcuts', 300),
   // A tab's own menu (`tab-menu.ts`), drawn against the tab it is open for.
   coreItem(ShellRegions.overlays, 'core:tab-menu', 400),
+  coreItem(ShellRegions.overlays, 'core:part-menu', 410),
   // The sheet a fifth phone quick action opens (`quick-actions-replace-view.ts`): which bound action gives way.
   coreItem(ShellRegions.overlays, 'core:quick-actions-replace', 500),
   // The page dialog last: a question stacks over every other overlay until it is answered.
@@ -321,6 +345,14 @@ export const makeRegion = (options: { readonly registry: ShellRegistry }) => {
             .key(item.id)
             .class(input.drag === undefined ? styles.contents : input.dragAxis === 'row' ? styles.draggedRow : styles.dragged)
             .attr('data-ui-item', item.id)
+          if ('hideable' in item && item.hideable !== undefined) {
+            const open = (x: number, y: number) => ShellMessage.OpenedPartMenu({ slot: input.name, item: item.id, x, y })
+            return wrapper
+              .attr('data-press-menu', '')
+              .on('contextmenu', ({ x, y }) => open(x, y), { preventDefault: true })
+              .on('keydown', ({ key, shift }) => (key === 'ContextMenu' || (key === 'F10' && shift) ? open(0, 0) : undefined), { preventDefault: true })
+              .children(drawn())
+          }
           const drag = input.drag
           if (drag === undefined) return wrapper.children(drawn())
           const dragged = wrapper.draggable({ [drag]: item.id }, { effectAllowed: 'move' })

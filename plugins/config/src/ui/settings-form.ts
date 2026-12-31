@@ -445,6 +445,7 @@ const slotItemsOf = (entries: ReadonlyArray<UiContribution>) => {
         title: entry.title ?? entry.id,
         plugin: entry.plugin,
         ...(entry.rank === undefined ? {} : { rank: entry.rank }),
+        ...(entry.hideable === undefined ? {} : { hideable: entry.hideable }),
         ...(entry.hiddenByDefault === true ? { hiddenByDefault: true } : {}),
       })
   return bySlot

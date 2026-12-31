@@ -14,7 +14,7 @@ import { layoutProjectsAttribute, layoutProjectScopeAttribute, phoneNavAttribute
 import { Effect, Schema } from 'effect'
 import { SceneKernel } from '@notrecode/web-testing/scenes/kernel'
 import { iconMasks, isMask } from '@notrecode/web-plugin/icons'
-import { coreRegionItems, ShellRegions } from '../src/web/shell/regions.ts'
+import { coreRegionItems, ShellRegions, Regions } from '../src/web/shell/regions.ts'
 import { StatusItems } from '../src/web/shell/status-items.ts'
 import { ThreadRegions } from '@notrecode/threads/web/thread-regions'
 import { threadListPanel } from '@notrecode/threads/ui-metadata'
@@ -61,6 +61,7 @@ const regions = {
     'core:palette',
     'core:shortcuts',
     'core:tab-menu',
+    'core:part-menu',
     'core:quick-actions-replace',
     'core:dialog',
     'core:tips',
@@ -79,7 +80,7 @@ const phoneNavRanks = [50, 100]
 /** The bar's places leave ranks free between Inbox and Search for the plugins' (Usage 400). */
 const phoneBarRanks = [100, 200, 900, 950]
 /** The overlays rank 100 apart, except the walkthrough (750) that sits between the tips (700) and the first visit (800). */
-const overlayRanks = [100, 200, 300, 400, 500, 600, 700, 750, 800]
+const overlayRanks = [100, 200, 300, 400, 410, 500, 600, 700, 750, 800]
 /** The regions whose core items leave such gaps; every other one ranks its items 100 apart. */
 const gapRanks = new Map<string, ReadonlyArray<number>>([
   [ShellRegions.railFoot, railFootRanks],
@@ -659,3 +660,17 @@ describe('the shell’s region items as data', () => {
     assert.deepStrictEqual(summary(slots), summary(expected))
   })
 })
+
+it.effect('hiding a folder follows its phone placement without changing order or neighboring controls', () =>
+  Effect.sync(() => {
+    const registry = shellRegistry()
+    const slot = ThreadRegions.composerMeter
+    const start = ThreadRegions.composerStart
+    const input = { slot, item: 'core:folder', hidden: true }
+    const before = { [slot]: { order: ['core:quota'] } }
+    const hidden = Regions.visibility(registry, before, input)
+    assert.deepStrictEqual(hidden, { [slot]: { order: ['core:quota'], hidden: ['core:folder'] }, [start]: { hidden: ['core:folder'] } })
+    assert.deepStrictEqual(Regions.visibility(registry, hidden, { ...input, slot: start, hidden: false }), before)
+    assert.strictEqual(Regions.visibility(registry, before, { slot: start, item: 'core:attach', hidden: true }), before)
+  }),
+)

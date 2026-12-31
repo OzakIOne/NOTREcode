@@ -885,6 +885,8 @@ export const UiContribution = Schema.Union([
      * Offered, not drawn, until a person adds it (the status bar's items popover writes `web.regions` › `shown`): for an item
      * that spends machine time while it draws, such as a host reading polled every few seconds. Default false.
      */
+    /** Allow the local Hide action. A peer placement must opt in reciprocally in the same plugin. */
+    hideable: Schema.optionalKey(Schema.Struct({ peer: Schema.optionalKey(Schema.Struct({ slot: Schema.String, id: Schema.String })) })),
     hiddenByDefault: Schema.optionalKey(Schema.Boolean),
     /** Whether the item follows the page's project scope (`ProjectScope`), as a rail item does in the project column. Default global. */
     project: Schema.optionalKey(ProjectScope),

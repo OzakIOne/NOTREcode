@@ -21,14 +21,14 @@ import { openSession, platform, pressKey, seeText, type Viewport, waitStep } fro
 
 /** The four looks the evidence is shot in: a wide page and a phone, light and dark, each its own page. */
 const looks: ReadonlyArray<{ readonly id: string; readonly viewport: Viewport; readonly phone: boolean }> = [
-  { id: 'u5-desktop-light', viewport: { name: 'desktop-light', width: 1280, height: 800, colorScheme: 'light' }, phone: false },
-  { id: 'u5-desktop-dark', viewport: { name: 'desktop-dark', width: 1280, height: 800, colorScheme: 'dark' }, phone: false },
+  { id: 'u5-desktop-light', viewport: { name: 'desktop-light', width: 1440, height: 800, colorScheme: 'light' }, phone: false },
+  { id: 'u5-desktop-dark', viewport: { name: 'desktop-dark', width: 1440, height: 800, colorScheme: 'dark' }, phone: false },
   { id: 'u5-phone-light', viewport: { name: 'phone-light', width: 390, height: 844, colorScheme: 'light', touch: true }, phone: true },
   { id: 'u5-phone-dark', viewport: { name: 'phone-dark', width: 390, height: 844, colorScheme: 'dark', touch: true }, phone: true },
 ]
 
 /** One answer per look: a page sends its draft and the scripted model answers it, which opens the thread. */
-const script = JSON.stringify(looks.map(look => ({ text: [`Answered (${look.id}).`] })))
+const script = JSON.stringify(looks.map(() => ({ text: ['Answered.'] })))
 
 const regions = {
   'thread.header': ['core:back', 'core:lead-actions', 'core:title', 'core:actions', 'core:run-state', 'core:replay', 'core:launchers', 'core:trail'],
@@ -153,7 +153,8 @@ describe('the thread panel’s regions on the real page', () => {
             yield* Effect.promise(() => page.locator('#message-draft').click())
             yield* Effect.promise(() => page.keyboard.type(`Hello from ${look.id}`))
             yield* pressKey(page, 'Enter')
-            yield* seeText(page, '#messages', `Answered (${look.id}).`)
+            yield* seeText(page, '#messages', `Hello from ${look.id}`)
+            yield* seeText(page, '#messages', 'Answered.')
             yield* waitStep({ page, step: 'the thread tab drew', locator: page.locator('[data-thread-panel]:not([data-thread-panel=""])') })
             // The models seat is a plugin item (`models.picker`): its island body loads after the panel, so wait for the chip.
             yield* waitStep({
@@ -193,6 +194,26 @@ describe('the thread panel’s regions on the real page', () => {
             }
             if (!look.phone) assert.isNotNull(state.trail, 'the header ends with the trail')
             yield* paths.shoot(page, `${look.id}.png`)
+            if (look.viewport.colorScheme === 'light') {
+              const more = page.locator('[data-ui-item="core:more"] button').first()
+              const quota = page.locator(look.phone ? '[data-more-entry="page:quota"]' : '[data-quota-toggle]').first()
+              const folder = page.locator(look.phone ? '[data-more-entry="page:folder"]' : '[data-ui-item="core:folder"] button').first()
+              const menu = page.locator('[data-part="part-menu"]')
+              if (look.phone) yield* Effect.promise(() => more.click())
+              yield* waitStep({ page, step: 'Auto-retry is available', locator: quota })
+              yield* paths.shoot(page, `${look.id}-before.png`)
+              yield* Effect.promise(() => quota.click({ button: 'right' }))
+              yield* waitStep({ page, step: 'Hide Auto-retry', locator: menu })
+              yield* paths.shoot(page, `${look.id}-menu.png`)
+              yield* Effect.promise(() => menu.getByText('Hide Auto-retry').click())
+              yield* Effect.promise(() => page.locator('[data-ui-item="core:quota"]').first().waitFor({ state: 'detached', timeout: 5000 }))
+              if (look.phone) yield* Effect.promise(() => more.click())
+              yield* waitStep({ page, step: 'Folder remains', locator: folder })
+              yield* paths.shoot(page, `${look.id}-after.png`)
+              yield* Effect.promise(() => folder.click({ button: 'right' }))
+              yield* Effect.promise(() => menu.getByText('Show Auto-retry').click({ timeout: 5000 }))
+              yield* waitStep({ page, step: 'Auto-retry restored', locator: page.locator('[data-ui-item="core:quota"]').first(), state: 'attached' })
+            }
             yield* Effect.promise(() => page.close())
           }
           assert.deepStrictEqual(pageErrors, [], 'no page errors')

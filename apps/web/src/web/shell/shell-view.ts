@@ -30,6 +30,8 @@ import { PanelBadgeCounts } from './panel-badges.ts'
 import { RailOrganize } from './rail-organize.ts'
 import { RailFolderIcons } from './rail-folder-icons.ts'
 import { paletteFrame } from './palette-frame.ts'
+import { Menu } from '@notrecode/web-plugin/menu'
+import { headerChip as partStyles } from '@notrecode/web-plugin/header-chip'
 import { makeRegion, type RegionOptions, Regions, ShellRegions } from './regions.ts'
 import { PanelPage } from './panel-page.ts'
 import { SettingsSectionsPart } from '@notrecode/web-plugin/settings-sections-part'
@@ -1457,6 +1459,35 @@ export const makeShellView = (options: ShellViewOptions) => {
                     }),
               'core:shortcuts': () => shortcuts(h, model),
               // A tab's own menu, against its tab (`tab-menu.ts`): open while the layout's menu is `tab:<panel>`.
+              'core:part-menu': () => {
+                const open = model.partMenu
+                if (!open) return null
+                const entries = Regions.parts(registry, open.slot)
+                const items = entries.flatMap(entry => {
+                  const hidden = StatusItems.isHidden(model.regionLayout[open.slot], entry)
+                  return entry.id === open.item || hidden ? [{ value: entry.id, label: (hidden ? 'Show ' : 'Hide ') + (entry.title ?? entry.id) }] : []
+                })
+                return Menu(h, {
+                  key: 'part-menu',
+                  props: { open: true, items, anchor: { x: open.x, y: open.y, width: 0, height: 0 }, side: 'bottom', align: 'start' },
+                  onEmit: {
+                    Picked: ({ value }) => ShellMessage.HidPart({ slot: open.slot, item: value, hidden: value === open.item }),
+                    Highlighted: () => undefined,
+                    RequestedQuery: () => undefined,
+                    Settled: () => undefined,
+                    RequestedOpen: () => undefined,
+                    RequestedClose: () => ShellMessage.ClosedPartMenu(),
+                  },
+                  view: menu =>
+                    menu.positioner(h.div.class(partStyles.positioner)).children(
+                      menu
+                        .popup(h.div.class(partStyles.popup))
+                        .attr('data-part', 'part-menu')
+                        .attr('aria-label', 'Customize')
+                        .children(...items.map(item => menu.item({ element: h.div, value: item.value }).class(partStyles.entry).children(item.label))),
+                    ),
+                })
+              },
               'core:tab-menu': () => TabMenu.view(h, model, { chips: (panel, threadId) => headerChips(h, model, { panel, threadId }) }),
               // The page dialog draws with its first question and stays mounted, so a settled one closes with its words
               // and hands the focus back to what opened it.

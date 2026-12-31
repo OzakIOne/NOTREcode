@@ -1,3 +1,6 @@
+import { slotCatalog } from '@notrecode/runtime-contracts/slot-catalog'
+import { Regions } from './shell/regions.ts'
+import { StatusItems } from './shell/status-items.ts'
 import type { PageController } from '@notrecode/webmcp/web/page-agent'
 import { Effect, type Schema } from 'effect'
 import type { ShellRegistry } from './shell/shell-layout.ts'
@@ -54,6 +57,15 @@ const stateOf = (model: ShellModel, renderRevision: number, registry: ShellRegis
       // `params` names what `page.layout.open` fills from the focused thread; `instanceKey` the param one tab is per
       // (`threadId` for a thread tab), so an agent knows which kinds show one thread.
       .map(kind => ({ id: kind.id, title: kind.title, multiple: kind.multiple ?? true, params: kind.params ?? [], instanceKey: kind.instanceKey ?? null })),
+    parts: slotCatalog.flatMap(({ name }) =>
+      Regions.parts(registry, name).map(entry => ({
+        slot: name,
+        item: entry.id,
+        title: entry.title ?? entry.id,
+        hidden: StatusItems.isHidden(model.regionLayout[name], entry),
+      })),
+    ),
+    partMenu: model.partMenu,
     plugins: model.enabledPlugins.slice(0, 128),
     walkthrough:
       model.walkthrough === null

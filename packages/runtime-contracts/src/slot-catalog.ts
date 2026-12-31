@@ -9,7 +9,13 @@ export interface SlotCatalogEntry {
   readonly params: ReadonlyArray<string>
   readonly what: string
   /** The page's own items there, for a slot a person arranges by name (Page regions); a plugin's come from its declaration. */
-  readonly items?: ReadonlyArray<{ readonly id: string; readonly title: string; readonly rank: number; readonly hiddenByDefault?: true }>
+  readonly items?: ReadonlyArray<{
+    readonly id: string
+    readonly title: string
+    readonly rank: number
+    readonly hiddenByDefault?: true
+    readonly hideable?: { readonly peer: { readonly slot: string; readonly id: string } }
+  }>
 }
 
 /**
@@ -128,6 +134,10 @@ export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
   },
   {
     name: 'thread.composer.start',
+    items: [
+      { id: 'core:folder', title: 'Folder', rank: 300, hideable: { peer: { slot: 'thread.composer.meter', id: 'core:folder' } } },
+      { id: 'core:quota', title: 'Auto-retry', rank: 250, hideable: { peer: { slot: 'thread.composer.meter', id: 'core:quota' } } },
+    ],
     params: ['threadId', 'project', 'controls'],
     what: "The composer card's control row, before the model chip; a new thread hands `project` too (the folder picked for it, empty for the server's own), so an item can name what the thread will run with. `controls` (for `when` only) is `meter` where an open thread's settings stand on the meter line instead (a wide page).",
   },
@@ -144,6 +154,10 @@ export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
   { name: 'thread.composer.working', params: ['threadId', 'runId', 'panel'], what: "The running turn's Working line." },
   {
     name: 'thread.composer.meter',
+    items: [
+      { id: 'core:folder', title: 'Folder', rank: 100, hideable: { peer: { slot: 'thread.composer.start', id: 'core:folder' } } },
+      { id: 'core:quota', title: 'Auto-retry', rank: 300, hideable: { peer: { slot: 'thread.composer.start', id: 'core:quota' } } },
+    ],
     params: ['threadId', 'panel', 'anchor', 'controls'],
     what: 'The meter line under the composer card: what the thread ran and cost, after its folder, approval mode and auto-retry on a wide page; `anchor` is the card a popover opens above, and `panel` the tab whose turns the line lists. `controls` (for `when` only) is `meter` where those settings stand here.',
   },

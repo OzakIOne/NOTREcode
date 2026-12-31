@@ -533,6 +533,7 @@ const regionRow = <Msg>(
   context: FieldContext<Msg>,
   row: {
     readonly entry: Schema.Json
+    readonly peer?: { readonly slot: string; readonly id: string; readonly offered: boolean } | undefined
     readonly entryPath: ReadonlyArray<string>
     readonly shown: ReadonlyArray<string>
     readonly item: SourceItem
@@ -559,11 +560,19 @@ const regionRow = <Msg>(
     const without = (field: string) => idsIn(row.entry, field).filter(id => id !== row.item.id)
     const hidden = without('hidden')
     const added = without('shown')
-    return context.events.set(row.entryPath, {
+    const update = {
       hidden: here && !row.offered ? [...hidden, row.item.id] : hidden,
       shown: !here && row.offered ? [...added, row.item.id] : added,
       order: here ? without('order') : [...row.shown, row.item.id],
-    })
+    }
+    const peer = row.peer
+    if (!peer) return context.events.set(row.entryPath, update)
+    const path = row.entryPath.slice(0, -1)
+    const layout = setIn(getIn(context.root, path), [row.region.id], update)
+    const entry = getIn(layout, [peer.slot])
+    const field = peer.offered ? 'shown' : 'hidden'
+    const ids = idsIn(entry, field).filter(id => id !== peer.id)
+    return context.events.set(path, setIn(layout, [peer.slot, field], here !== peer.offered ? [...ids, peer.id] : ids))
   }
   return h.li
     .key(row.item.id)
@@ -618,7 +627,7 @@ const regionCards = <Msg>(context: FieldContext<Msg>, shape: Extract<Shape, { re
   const h = context.h
   const value = getIn(context.root, path)
   const regions: NonNullable<typeof shape.regions> = shape.regions ?? new Map()
-  const saved = recordEntries(value).filter(([regionId]) => regions.has(regionId))
+  const saved = recordEntries(value).filter(([regionId, entry]) => regions.has(regionId) || idsIn(entry, 'hidden').length > 0)
   const untouched = [...regions].filter(([id, region]) => region.items !== undefined && !saved.some(([regionId]) => regionId === id))
   const entries: ReadonlyArray<readonly [string, Schema.Json]> = [...saved, ...untouched.map(([id]) => [id, {}] as const)]
   return h.ul
@@ -649,13 +658,20 @@ const regionCards = <Msg>(context: FieldContext<Msg>, shape: Extract<Shape, { re
             .class(regionStyles.zone)
             .attr('data-region-zone', name)
             .children(
-              h.p.class(regionStyles.zoneLabel).children(name === 'shown' ? `Shown (${ids.length})` : 'Available'),
+              h.p.class(regionStyles.zoneLabel).children(name === 'shown' ? `Shown (${ids.length})` : 'Hidden items'),
               ids.length === 0
                 ? h.p.class(regionStyles.missing).children(name === 'shown' ? 'Nothing shown' : 'Everything shown')
                 : h.ul.class(regionStyles.list).children(
                     ...ids.map(one => {
                       const plugin = pluginOf.get(one)
+                      const peer = held.find(part => part.id === one)?.hideable?.peer
+                      const other =
+                        peer &&
+                        [...(regions.get(peer.slot)?.items ?? []), ...(context.slotItemsOf?.(peer.slot) ?? [])].find(
+                          part => part.id === peer.id && part.plugin === plugin && part.hideable?.peer?.slot === regionId && part.hideable.peer.id === one,
+                        )
                       return regionRow(context, {
+                        peer: peer && other ? { ...peer, offered: other.hiddenByDefault === true } : undefined,
                         entry,
                         entryPath,
                         shown,

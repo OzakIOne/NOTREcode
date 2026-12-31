@@ -354,6 +354,8 @@ describe('the web command catalog', () => {
       'timeline.turn.reveal',
       // A plugin's UI item shown where it lives (the plugin panel's Contributions › Show).
       'ui.locate',
+      'ui.part.hide',
+      'ui.part.menu',
       'webmcp.hide',
       'webmcp.menu',
       'webmcp.show',
