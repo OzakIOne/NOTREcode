@@ -34,9 +34,6 @@
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",
-    "@notrecode/agent-runtimes": "workspace:*",
-    "@notrecode/artifacts": "workspace:*",
-    "@notrecode/chat-bridge": "workspace:*",
     "@notrecode/docklayout": "workspace:*",
     "@notrecode/events-bus": "workspace:*",
     "@notrecode/host": "workspace:*",
@@ -49,15 +46,15 @@
     "@notrecode/runs": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/server-clients": "workspace:*",
-    "@notrecode/share-links": "workspace:*",
     "@notrecode/storage": "workspace:*",
     "@notrecode/tools-core": "workspace:*",
     "@notrecode/transport": "workspace:*",
-    "@notrecode/triggers": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@notrecode/activity": "workspace:*",
+    "@notrecode/artifacts": "workspace:*",
+    "@notrecode/chat-bridge": "workspace:*",
     "@notrecode/compute": "workspace:*",
     "@notrecode/federation": "workspace:*",
     "@notrecode/fleet": "workspace:*",
@@ -66,9 +63,11 @@
     "@notrecode/members": "workspace:*",
     "@notrecode/notification-routing": "workspace:*",
     "@notrecode/pairing": "workspace:*",
+    "@notrecode/share-links": "workspace:*",
     "@notrecode/storage-test": "workspace:*",
     "@notrecode/team": "workspace:*",
     "@notrecode/threads": "workspace:*",
+    "@notrecode/triggers": "workspace:*",
     "@notrecode/web-auth": "workspace:*"
   }
 }

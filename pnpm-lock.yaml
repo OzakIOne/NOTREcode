@@ -1877,15 +1877,6 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
-      '@notrecode/agent-runtimes':
-        specifier: workspace:*
-        version: link:../../plugins/agent-runtimes
-      '@notrecode/artifacts':
-        specifier: workspace:*
-        version: link:../../plugins/artifacts
-      '@notrecode/chat-bridge':
-        specifier: workspace:*
-        version: link:../../plugins/chat-bridge
       '@notrecode/docklayout':
         specifier: workspace:*
         version: link:../../plugins/docklayout
@@ -1922,9 +1913,6 @@ importers:
       '@notrecode/server-clients':
         specifier: workspace:*
         version: link:../../plugins/server-clients
-      '@notrecode/share-links':
-        specifier: workspace:*
-        version: link:../../plugins/share-links
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../storage
@@ -1934,9 +1922,6 @@ importers:
       '@notrecode/transport':
         specifier: workspace:*
         version: link:../transport
-      '@notrecode/triggers':
-        specifier: workspace:*
-        version: link:../../plugins/triggers
       effect:
         specifier: 'catalog:'
         version: 4.2.1
@@ -1944,6 +1929,12 @@ importers:
       '@notrecode/activity':
         specifier: workspace:*
         version: link:../../plugins/activity
+      '@notrecode/artifacts':
+        specifier: workspace:*
+        version: link:../../plugins/artifacts
+      '@notrecode/chat-bridge':
+        specifier: workspace:*
+        version: link:../../plugins/chat-bridge
       '@notrecode/compute':
         specifier: workspace:*
         version: link:../../plugins/compute
@@ -1968,6 +1959,9 @@ importers:
       '@notrecode/pairing':
         specifier: workspace:*
         version: link:../../plugins/pairing
+      '@notrecode/share-links':
+        specifier: workspace:*
+        version: link:../../plugins/share-links
       '@notrecode/storage-test':
         specifier: workspace:*
         version: link:../storage/test
@@ -1977,6 +1971,9 @@ importers:
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../plugins/threads
+      '@notrecode/triggers':
+        specifier: workspace:*
+        version: link:../../plugins/triggers
       '@notrecode/web-auth':
         specifier: workspace:*
         version: link:../../plugins/web-auth

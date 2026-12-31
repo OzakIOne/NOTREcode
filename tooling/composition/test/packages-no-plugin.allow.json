@@ -5,7 +5,6 @@
     "packages/fanout → @notrecode/runs",
     "packages/fanout → @notrecode/threads",
     "packages/runtime → @notrecode/activity",
-    "packages/runtime → @notrecode/agent-runtimes",
     "packages/runtime → @notrecode/artifacts",
     "packages/runtime → @notrecode/chat-bridge",
     "packages/runtime → @notrecode/compute",

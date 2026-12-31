@@ -33,6 +33,8 @@ const PluginIndexRow = Schema.Struct({
   manifest: PluginManifest,
   /** The absolute file `entries.builtin` resolves to through the package's `exports`. */
   entryPath: Schema.optionalKey(Schema.String),
+  /** The HTTP routes the manifest declares (`notrecode.mounts`), each with the absolute file its module resolves to. */
+  mounts: Schema.Array(Schema.Struct({ prefix: Schema.String, path: Schema.String })),
   configJsonSchema: Schema.optionalKey(Schema.Json),
   operationIds: Schema.Array(Schema.String),
   surfaces: Schema.Array(PluginIndexSurface),
@@ -195,12 +197,17 @@ const readPackage = Effect.fn('plugin index read package')(function* (options: {
   if (builtinExport !== undefined && builtinTarget === undefined)
     return invalid(`its manifest names the builtin entry ${builtinExport}, which its package.json exports do not list`)
 
+  const mounts = (manifest.value.mounts ?? []).map(mount => ({ ...mount, target: exportTarget(packageJson.value.exports, mount.module) }))
+  const unresolved = mounts.find(mount => mount.target === undefined)
+  if (unresolved !== undefined) return invalid(`its manifest serves ${unresolved.prefix} from ${unresolved.module}, which its package.json exports do not list`)
+
   const version = manifest.value.version ?? packageJson.value.version
   const found: Types.Mutable<Found> = {
     id: manifest.value.id,
     source: options.kind,
     directory: options.directory,
     manifest: manifest.value,
+    mounts: mounts.flatMap(({ prefix, target }) => (target === undefined ? [] : [{ prefix, path: path.resolve(options.directory, target) }])),
     operationIds: operationIdsOf(manifest.value),
     surfaces: surfacesOf(manifest.value),
   }

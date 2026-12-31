@@ -9,7 +9,7 @@ import { buildPluginIndex, enabledPluginIds, PluginIndex, type PluginIndexProfil
  */
 
 const CachedIndex = Schema.Struct({
-  format: Schema.Literal(1),
+  format: Schema.Literal(2),
   key: Schema.String,
   index: PluginIndex,
 })
@@ -111,7 +111,7 @@ const writeCached = Effect.fn('plugin index write')(function* (options: { readon
   const path = yield* Path.Path
   yield* fs.makeDirectory(path.dirname(options.file), { recursive: true })
   const temporary = `${options.file}.${String(yield* Clock.currentTimeMillis)}.tmp`
-  yield* fs.writeFileString(temporary, yield* encodeCached({ format: 1, key: options.key, index: options.index }))
+  yield* fs.writeFileString(temporary, yield* encodeCached({ format: 2, key: options.key, index: options.index }))
   yield* fs.rename(temporary, options.file)
 })
 

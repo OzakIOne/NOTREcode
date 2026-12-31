@@ -4,15 +4,11 @@
     "plugins/activity → packages/runtime",
     "plugins/agent-loop → packages/runtime",
     "plugins/agent-loop → plugins/config",
-    "plugins/agent-runtimes → packages/runtime",
-    "plugins/chat-bridge → packages/runtime",
     "plugins/compute → plugins/compute-local",
     "plugins/federation → packages/runtime",
     "plugins/federation → plugins/config",
     "plugins/leftovers → packages/runtime",
-    "plugins/triggers → packages/runtime",
     "plugins/triggers → plugins/config",
-    "plugins/web-auth → packages/runtime",
-    "plugins/agent-runtimes → plugins/config"
+    "plugins/web-auth → packages/runtime"
   ]
 }

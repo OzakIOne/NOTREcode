@@ -2,6 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { testWebDirectory } from '@notrecode/cli-testing/served'
 import { Deferred, Duration, Effect, Fiber, FileSystem, Option, Path, Ref, Stream } from 'effect'
+import { FetchHttpClient, HttpClient } from 'effect/http'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 
 const root = new URL('../../../', import.meta.url)
@@ -22,7 +23,7 @@ const firstServeLine = (command: ReadonlyArray<string>, env: Record<string, stri
     }),
   )
 
-/** Starts `notre serve --port 0` from a built artifact, waits for its URL, then stops it with `signal`, keeping both streams. */
+/** Starts `notre serve --port 0` from a built artifact, waits for its URL, opens a dead share link, then stops it with `signal`, keeping both streams. */
 const stoppedBy = (options: {
   readonly command: ReadonlyArray<string>
   readonly env: Record<string, string>
@@ -45,9 +46,10 @@ const stoppedBy = (options: {
       )
       const url = yield* Deferred.await(bound).pipe(Effect.timeoutOption(Duration.seconds(60)))
       if (Option.isNone(url)) return yield* Effect.die(new Error(`notre serve exited ${yield* child.exitCode} before printing its address`))
+      const deadLink = yield* (yield* HttpClient.HttpClient).get(`${url.value}/share/none`)
       yield* child.kill({ killSignal: options.signal })
 
-      return { code: Number(yield* child.exitCode), stderr: yield* Fiber.join(stderr), stdout: yield* Ref.get(lines) }
+      return { deadLink, code: Number(yield* child.exitCode), stderr: yield* Fiber.join(stderr), stdout: yield* Ref.get(lines) }
     }),
   )
 
@@ -110,6 +112,9 @@ describe('notre serve from the build', () => {
           // printed an interactive "interrupting…" line into the journal.
           for (const signal of ['SIGTERM', 'SIGINT'] as const) {
             const stopped = yield* stoppedBy({ command: ['node', path.join(dist, 'notre.mjs')], env, cwd: work, signal })
+            // A plugin's route reaches the bundle through the index the build embeds: a build that loses it answers something else.
+            assert.strictEqual(stopped.deadLink.status, 404)
+            assert.strictEqual(stopped.deadLink.headers['x-robots-tag'], 'noindex, nofollow, noarchive, nosnippet', 'the share-links plugin answers its route')
             assert.strictEqual(stopped.code, 0, `${signal} exits 0, got ${stopped.code}: ${stopped.stderr}`)
             assert.notInclude(stopped.stderr, 'interrupting', 'no Ctrl-C prompt when stdin is not a terminal')
             // 2026-12-07: a server that died with no line at all left the silent notre-live death unexplainable (a SIGKILL
@@ -121,7 +126,7 @@ describe('notre serve from the build', () => {
             )
           }
         }),
-      ).pipe(Effect.provide(NodeServices.layer)),
+      ).pipe(Effect.provide([NodeServices.layer, FetchHttpClient.layer])),
     // A rolldown build, a Bun compile (~80 MiB) and two server boots.
     180_000,
   )

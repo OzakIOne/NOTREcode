@@ -7,8 +7,11 @@ import { CompositionWorkspace } from './workspace.ts'
 
 /** One plugin package the bundle ships with a built-in entry, and the file its `./builtin` resolves to. */
 export interface DistributionEntryFile {
+  readonly id: string
   readonly package: string
   readonly entryPath: string
+  /** The routes its manifest declares, each with the file its module resolves to. */
+  readonly mounts: ReadonlyArray<{ readonly prefix: string; readonly path: string }>
 }
 
 /**
@@ -19,21 +22,33 @@ export const readDistributionEntries = Effect.fn('build distribution entries')(f
   return yield* distributionEntryFiles({ home: undefined, ids: distributedBuiltinIds })
 })
 
+/** What a bundle puts in place of `distribution-bundle.ts`: each package with its entry and its routes, as `import()`s. */
+const bundledDistributionText = (files: ReadonlyArray<DistributionEntryFile>) => {
+  const mountsOf = (file: DistributionEntryFile) =>
+    file.mounts.map(
+      mount => `{ plugin: ${JSON.stringify(file.id)}, prefix: ${JSON.stringify(mount.prefix)}, load: () => import(${JSON.stringify(mount.path)}) }`,
+    )
+  const rows = files.map(
+    file => `  { package: ${JSON.stringify(file.package)}, load: () => import(${JSON.stringify(file.entryPath)}), mounts: [${mountsOf(file).join(', ')}] },`,
+  )
+
+  return `export const bundledDistribution = [\n${rows.join('\n')}\n]\n`
+}
+
 /**
  * The one module a bundle replaces: `distribution-bundle.ts` exports the placeholder `null`, and this `load` hook answers
- * it with each package's `import()` of its entry file, which the bundler turns into that entry's chunk. A bundle cannot
- * follow the `import(path)` a source run makes, so this map is how a release finds its built-in entries — `apps/cli`'s
+ * it with each package's `import()` of its entry file and of its routes' modules, which the bundler turns into chunks.
+ * A bundle cannot follow the `import(path)` a source run makes, so this map is how a release finds both — `apps/cli`'s
  * bundle (`apps/cli/build.ts`) and the TUI's (`apps/tui/bench/bundle.ts`) both apply it, so neither ships a runtime that
  * boots only its own entries and looks for a checkout's `plugins/` beside a binary.
  */
-export const distributionEntriesPlugin = (files: ReadonlyArray<DistributionEntryFile>): Plugin => ({
-  name: 'notre-distribution-entries',
-  load(id) {
-    if (!id.replaceAll('\\', '/').endsWith('/packages/runtime/src/distribution-bundle.ts')) return null
-    const rows = files.map(file => `  { package: ${JSON.stringify(file.package)}, load: () => import(${JSON.stringify(file.entryPath)}) },`)
-    return `export const bundledDistribution = [\n${rows.join('\n')}\n]\n`
-  },
-})
+export const distributionEntriesPlugin = (files: ReadonlyArray<DistributionEntryFile>) =>
+  ({
+    name: 'notre-distribution-entries',
+    load(id: string) {
+      return id.replaceAll('\\', '/').endsWith('/packages/runtime/src/distribution-bundle.ts') ? bundledDistributionText(files) : null
+    },
+  }) satisfies Plugin
 
 /**
  * `@notrecode/a|@notrecode/b` and every subpath of either, or with `contracts` only their runtime code: the root entry and every

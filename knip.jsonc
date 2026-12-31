@@ -349,6 +349,8 @@
     // A plugin's `./builtin` entry is loaded by path: boot imports the file its plugin index row names
     // (`packages/runtime/src/distribution-entries.ts`), so nothing imports its declarations by name.
     "plugins/*/src/builtin.ts": ["exports"],
+    // The same for a plugin's routes: the server imports the module the manifest's `mounts` names and calls its `httpMount`.
+    "plugins/*/src/http-mount.ts": ["exports"],
     "docs/guide/*/ui/*.js": ["exports"],
     "apps/web/test/fixtures/*.ts": ["exports"],
     "apps/web/test/fixtures/*/ui/*.js": ["exports"],

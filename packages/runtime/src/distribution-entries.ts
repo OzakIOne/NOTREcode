@@ -4,10 +4,11 @@ import { builtin } from './builtin.ts'
 import { distributionProfile } from './config.ts'
 import type { BuiltinPlugin } from './builtins.ts'
 import { distributionDirectories } from './distribution-directories.ts'
-import { bundledDistribution, type BundledEntryModule, type EntryModule } from './distribution-bundle.ts'
+import { bundledDistribution, type BundledEntryModule, type DistributionMount, type EntryModule } from './distribution-bundle.ts'
 import { buildPluginIndex, type PluginIndex, type PluginIndexProfile, type PluginIndexSource } from './plugin-index.ts'
 import { loadPluginIndex } from './plugin-index-cache.ts'
 import { loadPluginEffect } from './plugin-load.ts'
+import type { HttpMountModule } from '@notrecode/transport/http-mount'
 
 /**
  * The built-in entries the distribution's plugin packages carry (`./builtin`), found through the plugin index
@@ -65,7 +66,7 @@ const entriesOf = (module: EntryModule, named: ReadonlySet<string>): ReadonlyArr
 /* oxlint-enable antislop/no-unknown-parameters, antislop/no-known-value-widening, antislop/no-unsafe-dictionary-type */
 
 /**
- * The entry files of a source run: each indexed package with a `./builtin`, as its index row resolves it. `--hot` watches
+ * The entry files of a source run: each indexed package with a `./builtin`, and its routes, as its index row resolves them. `--hot` watches
  * the same files (`hot-plugins.ts`).
  */
 export const distributionEntryFiles = Effect.fn('distribution entry files')(function* (options: {
@@ -79,7 +80,9 @@ export const distributionEntryFiles = Effect.fn('distribution entry files')(func
       ? yield* buildPluginIndex({ profile, sources })
       : (yield* loadPluginIndex({ where: { home: options.home, project: null, buildId: 'source' }, profile, sources })).index
 
-  return index.plugins.flatMap(row => (row.entryPath === undefined ? [] : [{ package: row.package ?? row.id, entryPath: row.entryPath }]))
+  return index.plugins.flatMap(row =>
+    row.entryPath === undefined ? [] : [{ id: row.id, package: row.package ?? row.id, entryPath: row.entryPath, mounts: row.mounts }],
+  )
 })
 
 /** The entry modules of a source run, each imported by file URL. */
@@ -88,11 +91,35 @@ const indexedModules = Effect.fn('distribution entries index')(function* (option
   const files = yield* distributionEntryFiles(options)
 
   return yield* Effect.forEach(files, file =>
-    Effect.map(path.toFileUrl(file.entryPath), (url): BundledEntryModule => ({
-      package: file.package,
-      load: (): Promise<EntryModule> => import(url.href),
-    })),
+    Effect.gen(function* () {
+      const url = yield* path.toFileUrl(file.entryPath)
+      const mounts = yield* Effect.forEach(file.mounts, mount =>
+        Effect.map(path.toFileUrl(mount.path), (module): DistributionMount => ({
+          plugin: file.id,
+          // The manifest Schema refuses a prefix without its leading slash; the type only says so here.
+          prefix: `/${mount.prefix.slice(1)}`,
+          load: (): Promise<HttpMountModule> => import(module.href),
+        })),
+      )
+
+      return { package: file.package, load: (): Promise<EntryModule> => import(url.href), mounts } satisfies BundledEntryModule
+    }),
   )
+})
+
+/** One index per process: the entries and the routes of a boot read the same one. */
+const indexedOnce = new Map<string, ReadonlyArray<BundledEntryModule>>()
+
+/** What the build embeds, else what the index of this checkout or installation finds. */
+const distributionModules = Effect.fn('distribution modules')(function* (options: { readonly home: string | undefined; readonly ids: ReadonlyArray<string> }) {
+  if (bundledDistribution !== null) return bundledDistribution
+  const key = options.ids.join(',')
+  const known = indexedOnce.get(key)
+  if (known !== undefined) return known
+  const modules = yield* indexedModules(options)
+  indexedOnce.set(key, modules)
+
+  return modules
 })
 
 /** One catalogue per process: the distribution a process runs from does not change under it (`--hot` swaps loads, not entries). */
@@ -107,11 +134,9 @@ export const carriedBuiltins = Effect.fn('distribution entries load')(function* 
   const key = options.ids.join(',')
   const cached = loaded.get(key)
   if (cached !== undefined) return cached
-  const modules =
-    bundledDistribution ??
-    (yield* indexedModules({ home: options.home, ids: options.ids }).pipe(
-      Effect.catch(cause => Effect.as(Effect.logWarning('the distribution plugin packages could not be indexed; booting the runtime entries only', cause), [])),
-    ))
+  const modules = yield* distributionModules({ home: options.home, ids: options.ids }).pipe(
+    Effect.catch(cause => Effect.as(Effect.logWarning('the distribution plugin packages could not be indexed; booting the runtime entries only', cause), [])),
+  )
   const named = new Set(options.ids)
   const imported = yield* Effect.forEach(
     modules,
@@ -126,4 +151,16 @@ export const carriedBuiltins = Effect.fn('distribution entries load')(function* 
   loaded.set(key, entries)
 
   return entries
+})
+
+/**
+ * The HTTP routes the distribution's plugins declare, whether or not a profile turns the plugin on: each module decides
+ * from its plugin's own settings whether it serves. A server that cannot read them starts without them and says so.
+ */
+export const distributionMounts = Effect.fn('distribution mounts')(function* (options: { readonly home: string }) {
+  const modules = yield* distributionModules({ home: options.home, ids: distributedBuiltinIds }).pipe(
+    Effect.catch(cause => Effect.as(Effect.logWarning('the routes of the plugins could not be read; serving without them', cause), [])),
+  )
+
+  return modules.flatMap(module => module.mounts)
 })

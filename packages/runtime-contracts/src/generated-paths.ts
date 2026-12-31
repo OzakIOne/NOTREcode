@@ -38,7 +38,6 @@ export const surfaceFiles = [
   'apps/tui/src/app/screens.gen.ts',
   'apps/cli/src/replaces.gen.ts',
   'apps/cli/src/contributed-help.gen.ts',
-  'packages/runtime/src/http-mounts.gen.ts',
 ] as const
 export const cliExposedFile = 'apps/cli/src/exposed/builtin-operations.gen.ts'
 /** The pre-boot guard's slice of the exposed snapshot, written beside it so a typed command never loads the whole table. */
