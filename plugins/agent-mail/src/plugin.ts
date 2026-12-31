@@ -265,18 +265,14 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
           self => participant.installation !== undefined && participant.installation !== null && Option.getOrUndefined(self) !== participant.installation,
         )
 
-      /** A peer sees a message only when it sent or received it; others do not learn it exists. */
-      const visibleTo = (participant: Participant) =>
-        Effect.map(isForeign(participant), foreign => (mail: Mail) => !foreign || mail.from.id === participant.id || mail.to === `human:${participant.id}`)
-
       /** What a mail id that names no row stands for, among the mails this participant may see: a list shows ids shortened. */
       const mailNamed = (raw: string, participant: Participant) =>
         Effect.gen(function* () {
-          const visible = yield* visibleTo(participant)
+          const peer = (yield* isForeign(participant)) ? participant.id : undefined
 
           return yield* resolveIdPrefix({
             raw,
-            candidates: prefix => Effect.map(store.matching(prefix), mails => mails.filter(visible).map(mail => mail.id)),
+            candidates: prefix => store.matching(prefix, peer),
           })
         })
 

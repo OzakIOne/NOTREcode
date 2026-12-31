@@ -28,6 +28,19 @@ const mail = (id: string, body: string, at: number): NewMail => ({
   at,
 })
 
+const recordStatements = (statements: Array<string>) =>
+  Tracer.make({
+    span: options => {
+      const span = new Tracer.NativeSpan(options)
+      const attribute = span.attribute.bind(span)
+      span.attribute = (key, value) => {
+        if (key === 'db.query.text' && typeof value === 'string') statements.push(value)
+        attribute(key, value)
+      }
+      return span
+    },
+  })
+
 describe('the agent mail store', () => {
   it.effect('lists what a thread was sent and has not read, posted or not, and nothing it read', () =>
     Effect.gen(function* () {
@@ -46,17 +59,7 @@ describe('the agent mail store', () => {
 
       const sql = yield* SqlClient.SqlClient
       const statements: Array<string> = []
-      const recording = Tracer.make({
-        span: options => {
-          const span = new Tracer.NativeSpan(options)
-          const attribute = span.attribute.bind(span)
-          span.attribute = (key, value) => {
-            if (key === 'db.query.text' && typeof value === 'string') statements.push(value)
-            attribute(key, value)
-          }
-          return span
-        },
-      })
+      const recording = recordStatements(statements)
       const queued = yield* store.queuedFor(['t1']).pipe(Effect.provideService(Tracer.Tracer, recording))
       const posted = yield* store.postedUnread(['t1']).pipe(Effect.provideService(Tracer.Tracer, recording))
 
@@ -105,6 +108,26 @@ describe('the agent mail store', () => {
     }).pipe(Effect.provide(temporaryDatabase('agent-mail.db')), Effect.scoped, Effect.provide(NodeServices.layer)),
   )
 
+  it.effect('resolves a local reply address from the id index without opening message bodies', () =>
+    Effect.gen(function* () {
+      const store = yield* makeStore
+      const sql = yield* SqlClient.SqlClient
+      yield* store.insert(mail('abcdefgh-one', 'first', 1_000))
+      yield* store.insert(mail('abcdefgh-two', 'second', 1_000))
+      const statements: Array<string> = []
+      const recording = recordStatements(statements)
+      const matches = yield* store.matching('abcdefgh').pipe(Effect.provideService(Tracer.Tracer, recording))
+      assert.strictEqual(statements.length, 1)
+      const plan = yield* sql.unsafe<{ readonly detail: string }>(`EXPLAIN QUERY PLAN ${statements[0]}`, ['abcdefgh', 'abcdefgh\uffff'])
+      assert.include(plan.map(row => row.detail).join(' '), 'COVERING INDEX')
+      assert.deepStrictEqual(matches, ['abcdefgh-one', 'abcdefgh-two'])
+      yield* store.insert({ ...mail('abcdefgh-three', 'third', 1_000), to: 'human:reader', toKind: 'human' })
+      assert.deepStrictEqual(yield* store.matching('abcdefgh', 'reader'), ['abcdefgh-three'])
+      assert.deepStrictEqual(yield* store.matching('abcdefgh', 'did:key:peer1'), ['abcdefgh-one', 'abcdefgh-three', 'abcdefgh-two'])
+      assert.deepStrictEqual(yield* store.matching('abcdefgh', 'other'), [])
+    }).pipe(Effect.provide(temporaryDatabase('agent-mail.db')), Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
   it.effect('counts the answers to a mail without reading the other mails', () =>
     Effect.gen(function* () {
       const store = yield* makeStore
@@ -114,17 +137,7 @@ describe('the agent mail store', () => {
       yield* store.insert({ ...mail('elsewhere', 'elsewhere', 1_000), replyTo: 'm-other' })
 
       const statements: Array<string> = []
-      const recording = Tracer.make({
-        span: options => {
-          const span = new Tracer.NativeSpan(options)
-          const attribute = span.attribute.bind(span)
-          span.attribute = (key, value) => {
-            if (key === 'db.query.text' && typeof value === 'string') statements.push(value)
-            attribute(key, value)
-          }
-          return span
-        },
-      })
+      const recording = recordStatements(statements)
       assert.strictEqual(yield* store.answersTo('m-asked').pipe(Effect.provideService(Tracer.Tracer, recording)), 2)
 
       // 2026-12-24: 14,159 mails were read to count the answers to one, 123 ms from a cold disk.
@@ -180,17 +193,7 @@ describe('the agent mail store', () => {
       ] as const
 
       const statements: Array<string> = []
-      const recording = Tracer.make({
-        span: options => {
-          const span = new Tracer.NativeSpan(options)
-          const attribute = span.attribute.bind(span)
-          span.attribute = (key, value) => {
-            if (key === 'db.query.text' && typeof value === 'string') statements.push(value)
-            attribute(key, value)
-          }
-          return span
-        },
-      })
+      const recording = recordStatements(statements)
       const listed = yield* store.list({ any, thread: undefined, state: 'queued', limit: 4 }).pipe(Effect.provideService(Tracer.Tracer, recording))
       assert.deepStrictEqual(
         listed.map(found => found.id),

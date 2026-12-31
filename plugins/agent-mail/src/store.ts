@@ -270,12 +270,18 @@ export const makeStore = Effect.gen(function* () {
       Effect.mapError(storage('read mail')),
     )
 
-  /** The mails whose id starts with `prefix`: what a shortened id may name. */
-  const matching = (prefix: string) =>
-    Effect.flatMap(sql`SELECT * FROM agent_mail WHERE id >= ${prefix} AND id < ${`${prefix}\uffff`} ORDER BY id LIMIT 20`, decodeRows).pipe(
-      Effect.map(rows => rows.map(toMail)),
+  /** Local reply resolution needs only the id index. A peer can see only the candidates it sent or received. */
+  const matching = (prefix: string, peer?: string) => {
+    const range = sql`WHERE id >= ${prefix} AND id < ${`${prefix}\uffff`} ORDER BY id LIMIT 20`
+    const ids =
+      peer === undefined
+        ? sql`SELECT id FROM agent_mail ${range}`
+        : sql`SELECT id FROM (SELECT id, from_id, to_address FROM agent_mail ${range}) WHERE from_id = ${peer} OR to_address = ${`human:${peer}`} ORDER BY id`
+    return Effect.flatMap(ids, decodeIds).pipe(
+      Effect.map(rows => rows.map(row => row.id)),
       Effect.mapError(storage('read mail')),
     )
+  }
 
   /** Re-reads the row after a write and publishes it, so watchers see the committed state. */
   const publish = (id: string) =>

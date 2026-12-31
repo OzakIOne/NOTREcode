@@ -14,7 +14,7 @@ seven days. The time lost was not measured.
 
 - [ ] The shell answered "no matches found" 449 times in 58 threads. The count spans both sides of the 24 December fix. `shell-failures.test.ts` confirms that zsh and eval diagnostics produce identical records. Resume with a redacted post-fix example identifying the shell and whether it loaded the glob setting (ask tp9ekv5r) ^wfr5zf62
 - [ ] The shell answers "no such file": 392 times in 77 threads. Cause not looked into. Starts with sorting the paths by kind (deleted workspace, wrong folder, guessed name) (ask tp9ekv5r) ^wfr1vmht
-- [ ] Slow answers over 30 s: `agents.send` 155 in 47 threads, `workspaces.create` 120 in 18, `agent.delegate` 94 in 18. Starts with one trace of each (ask tp9ekv5r) ^wfr5hq99
+- [ ] Slow answers over 30 s: `agents.send` 155 in 47 threads, `workspaces.create` 120 in 18, `agent.delegate` 94 in 18. Starts with one trace of each (ask tp9ekv5r). Partial for agents.send: the scratch SQL trace in plugins/agent-mail/test/store.test.ts proves local reply lookup now uses the covering id index. A recorded slow send trace is still needed to locate the 30 s delay. ^wfr5hq99
 - [ ] Marking a request as built fails: 23 times in 7 threads, because it is a duplicate or its id is not found. The answer could name the request that holds it (ask tp9ekv5r) ^wfrvaj1e
 - [ ] Pictures that no longer exist: 330 of 389 `fs.readImage` calls failed in seven days, and 39 `artifacts.copyNamed` in one thread. Starts with who asks for them (ask tp9ekv5r) ^wfrdt0be
 - [x] Spent accounts no longer count as new `runs.body` failures in the friction list (148 in 25 threads, ask tp9ekv5r). Proof: self-improve.test.ts, 32 passed on m1, 6a5c88d7dbe32aed. ^wfr2j77j
