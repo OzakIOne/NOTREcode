@@ -465,7 +465,9 @@ describe('web: Runs on starts a machine of the fleet', () => {
               yield* seeVisible(page, '[data-question="open"]')
               const [question] = yield* Effect.flatMap(owner('questions.pending', { threadId: thread }), decodeQuestions)
               yield* refused('questions.answer', { id: question?.id ?? '', selected: ['Yes'] })
+              // A choice only fills the form: Submit sends it (as a batch of one, the question card's own contract).
               yield* clickOn(page, '[data-question="open"] [data-question-choice="Yes"]')
+              yield* clickOn(page, '[data-question="open"] button:has-text("Submit")')
               yield* seeText(page, '#messages', 'Published, as you said.')
 
               // Reject, with the reason typed: the agent there reads both.
